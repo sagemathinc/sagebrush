@@ -455,7 +455,14 @@ await section("the verify slot is owned by one attempt", async () => {
   await gate("verify-get-stall", true);
   let settled = false;
   const stalledGet = verify(sa, g3.sha256).then((r) => ((settled = true), r));
-  await new Promise((r) => setTimeout(r, 1000));
+  // (the server's own state, not a fixed wait: the first call holds the slot and its deadline has passed. On a loaded
+  // machine a fixed 1000 ms could end before the first call took the slot, and the second then took it itself)
+  let stalledSlot = null;
+  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+    const slot = (await acct.testFiles({ sha256: g3.sha256 })).slot;
+    if (slot && Date.now() > slot.until + 50) { stalledSlot = slot; break; }
+  }
+  ok(stalledSlot !== null, "the stalled call holds the slot past its deadline");
   const meanwhile = await verify(sa, g3.sha256);
   const mb = await meanwhile.json();
   ok(!settled && meanwhile.status === 429 && mb.limit === "verify_at_once", "past its deadline, a call whose R2 get is still outstanding keeps the slot: another call gets rate, and starts no R2 work (" + meanwhile.status + ")");

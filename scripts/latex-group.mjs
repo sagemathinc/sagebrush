@@ -165,7 +165,26 @@ export const LATEX_LAZY = {
 // (315,444 raw / 107,263 gzip: Dec 3 2026, the length registers (above) on the merge with master 0875d4b7, after
 //  control return and tab: 315,380 / 107,199 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,941 /
 //  +1,322 over master's 311,439 / 105,877), + 64)
-export const LATEX_CAPS = { raw: 315444, gzip: 107263 };
+// (313,386 raw / 106,615 gzip: Nov 27 2026, TikZ's plot (domain, samples, samples at, variable, smooth as pgf's curveto
+//  handler, plot coordinates) and pgfmath's stray ), in the worker's bundle with the paths: 313,322 / 106,551 measured on
+//  the shipped build of it on master 5963e768, with bun 1.4.4 and node 24.21.0 (+2,089 / +760 over master's 311,233 /
+//  105,791), + 64)
+// (314,080 raw / 106,944 gzip: Dec 2 2026, the plot after its review: TikZ's samples as \\foreach's "..." in TeX's fixed
+//  point (for \\foreach too), samples at written in as text, the plot's own transform, + points in plot coordinates,
+//  pgfmath's ^ left to right, braces grouping as TeX's in a point: 314,016 / 106,880 measured on the shipped build of its
+//  merge with master (bdcdb9ce), with bun 1.4.4 and node 24.21.0 (+2,679 / +1,051 over master's 311,337 / 105,829), + 64)
+// (315,039 raw / 107,288 gzip: Dec 2 2026, and a plot's variable shadowing an outer \\foreach's: 314,975 / 107,224
+//  measured on the same merge, the same tools (+3,638 / +1,395 over master's 311,337 / 105,829), + 64)
+// (315,390 raw / 107,427 gzip: Dec 2 2026, and a plot's variable= declaration read only in an option list (a node's
+//  text "variable=\\t" replaced as any text): 315,326 / 107,363 measured on the same build, + 64)
+// (315,574 raw / 107,503 gzip: Dec 2 2026, and a declaration read only from a path's or a plot's options, at their top
+//  level: 315,510 / 107,439 measured on the same build, + 64)
+// (315,715 raw / 107,553 gzip: Dec 3 2026, and "plot" in a value or text not an option list, an escaped brace not a
+//  group: 315,651 / 107,489 measured on the same build, + 64)
+// (319,880 raw / 108,957 gzip: Dec 4 2026, TikZ's plot (above) on the merge with master 20fa7425, after the length
+//  registers: 319,816 / 108,893 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+4,436 / +1,694 over
+//  master's 315,380 / 107,199), + 64)
+export const LATEX_CAPS = { raw: 319880, gzip: 108957 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

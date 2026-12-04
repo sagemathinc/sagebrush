@@ -42,8 +42,8 @@ try {
   writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
   writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
     "name: t\non: push\njobs:\n" +
-    "  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f a.txt && test -f b.txt\n" +
-    "  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n" +
+    "  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: test -f a.txt && test -f b.txt\n" +
+    "  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: \"false\"\n" +
     // (fails the first time anywhere on this machine, then passes: a clash between lanes, as the night run sees one)
     "  shaky:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f \"$SHAKY_MARK\" || { touch \"$SHAKY_MARK\"; false; }\n" +
     "  mac:\n    runs-on: macos-15\n    steps:\n      - run: \"false\"\n" +
@@ -70,6 +70,8 @@ try {
   // (a PR whose workflow no longer has the good job: master's plan still does, so it comes back missing)
   const wf = join(origin, ".github", "workflows", "ci.yml");
   const drops = branch("drops", ".github/workflows/ci.yml", readFileSync(wf, "utf8").replace(/  good:\n(?:    .*\n|      .*\n)*/, ""));
+  // (a PR whose workflow has none of master's jobs: every planned job comes back missing)
+  const nojobs = branch("nojobs", ".github/workflows/ci.yml", "name: t\non: push\njobs:\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: \"true\"\n");
   writeFileSync(join(origin, "c.txt"), "ours\n");
   writeFileSync(join(origin, "b.txt"), "on master\n");
   git(origin, "commit", "-q", "-am", "ours");
@@ -85,16 +87,22 @@ try {
   mkdirSync(marks);
 
   // the plain PR: 2 lanes, a pass, a fail, a flaky job, macOS not planned
-  const r = await O.run(at("plain", 7, plain), Date.now, { SHAKY_MARK: join(marks, "shaky") });
+  const r = await O.run(at("plain", 7, plain), Date.now, { SHAKY_MARK: join(marks, "shaky"), TMP_LOG: join(marks, "tmpdirs") });
   ok(r.outcome === "fail" && r.tree && r.engine === "pinned" && r.lanes === 2, `a PR with a failing job: fail, against the pinned engine (${r.outcome}${r.why ? ", " + r.why : ""})`);
   ok(r.jobs.good?.[0] === "pass" && r.jobs.bad?.[0] === "fail" && r.jobs.shaky?.[0] === "flaky" && !("mac" in r.jobs) && !("engine-wasm" in r.jobs),
     "good passes, bad fails, shaky failed in its lane and passed alone (flaky); macOS and engine-wasm (the engine is pinned) aren't planned");
   ok(r.fail.join() === "bad" && r.flaky.join() === "shaky" && r.missing.length === 0, "the result lists the failed and the flaky jobs by name");
   ok(existsSync(join(dir, "work-plain", "lane-0")) && existsSync(join(dir, "work-plain", "lane-1")), "each lane has its own clone");
+  const tmps = [...new Set(readFileSync(join(marks, "tmpdirs"), "utf8").trim().split("\n"))];
+  ok(tmps.length >= 2 && tmps.every((t) => t.startsWith(join(dir, "work-plain", "tmp-"))), `each lane's jobs get the lane's own TMPDIR (${tmps.join(" ")})`);
+  ok(existsSync(join(dir, "work-plain", "lane-0.ci-local-report.json")) && existsSync(join(dir, "work-plain", "lane-1.ci-local-report.json")), "each lane's ci-local report is named for its own clone, never shared");
   const line = O.writeOut(at("plain", 7, plain).out, r);
   ok(line.length <= 4000 && JSON.parse(readFileSync(at("plain", 7, plain).out, "utf8")).pr === 7 && !existsSync(at("plain", 7, plain).out + ".tmp"), "the result is one line of at most 4 KB, written whole");
   const big = O.resultLine({ ...r, jobs: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`job-${i}-xxxxxxxx`, ["pass", 100]])) });
   ok(big.length <= 4000 && JSON.parse(big).truncated === true && JSON.parse(big).fail.join() === "bad", "a line over 4 KB drops the per-job map, never the outcome or the failed names");
+  const parses = (t) => { try { return JSON.parse(t); } catch { return null; } };
+  const huge = O.resultLine({ ...r, fail: Array.from({ length: 500 }, (_, i) => `job-${i}-${"x".repeat(30)}`) });
+  ok(huge.length <= 4000 && parses(huge)?.truncated === true && parses(huge)?.outcome === "fail" && parses(huge)?.head === r.head, "a line still over 4 KB with its name lists cut is whole JSON, outcome and head kept");
 
   // a zero budget: no second run, so the shaky job is a fail
   const z = await O.run(at("zero", 7, plain, { budgetMin: -1 }), Date.now, { SHAKY_MARK: join(marks, "shaky-zero") });
@@ -107,12 +115,20 @@ try {
   // a PR that changes engine/: the engine is rebuilt (its jobs together)
   const e = await O.run(at("engine", 9, engine), Date.now, { SHAKY_MARK: join(marks, "shaky-e") });
   // (engine-wasm is planned; here ci-local refuses its lane, as there are no pinned modules in this scratch repository,
-  // so it comes back missing: never a pass)
-  ok(e.engine === "rebuilt" && "engine-wasm" in e.jobs && e.jobs["engine-wasm"][0] !== "pass" && e.outcome === "fail", "a PR that changes engine/ gets the engine rebuilt (engine-wasm is planned)");
+  // so that lane never reaches its report: the run is infra, never a pass)
+  ok(e.engine === "rebuilt" && "engine-wasm" in e.jobs && e.jobs["engine-wasm"][0] !== "pass" && e.outcome === "infra" && /^lane \d+: /.test(e.why ?? ""), `a PR that changes engine/ gets the engine rebuilt (engine-wasm is planned); its refused lane makes the run infra (${e.outcome}, ${e.why})`);
   // a job the PR's own workflow dropped: missing, so the PR isn't a pass
   const d = await O.run(at("drops", 12, drops), Date.now, { SHAKY_MARK: join(marks, "shaky-d") });
   ok(d.jobs.good?.[0] === "missing" && d.missing.join() === "good" && d.outcome === "fail", "a job the PR's workflow no longer has is missing, and the PR fails");
   ok(O.touchesEngine(join(dir, "work-plain", "base"), master2, plain) === false, "a PR that doesn't change engine/ doesn't");
+  git(origin, "checkout", "-q", "-b", "moveout", "master");
+  git(origin, "mv", "engine/e.txt", "e-moved.txt");
+  git(origin, "commit", "-q", "-m", "move out of engine");
+  const moveout = git(origin, "rev-parse", "HEAD");
+  git(origin, "checkout", "-q", "master");
+  ok(O.touchesEngine(origin, master2, moveout) === true, "a PR that moves a file out of engine/ changes engine/ (the rename's old path counts)");
+  const nj = await O.run(at("nojobs", 15, nojobs, { budgetMin: -1 }));
+  ok(nj.outcome === "infra" && /no job ran/.test(nj.why ?? "") && nj.missing.length > 0 && nj.fail.length === 0, `a run in which no planned job ran is infra, never a fail (${nj.outcome}, ${nj.why})`);
 
   // a head that isn't there: infra, never pass or fail
   const i = await O.run(at("missing", 10, "f".repeat(40)));
@@ -135,6 +151,8 @@ try {
   ok(o2.outcome === "fail" && o2.jobs.good?.[0] === "pass" && o2.jobs.bad?.[0] === "fail" && o2.missing.length === 0, "with --ci-local, the trusted copy plans and runs every lane over the old one");
   const o3 = await O.run({ ...at("old3", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "nope.py") });
   ok(o3.outcome === "infra" && /^ci-local: /.test(o3.why ?? ""), "a --ci-local file that isn't there is infra, before planning");
+  const o4 = await O.run({ ...at("old4", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "no<b>@all\"`'.py") });
+  ok(o4.outcome === "infra" && /^ci-local: /.test(o4.why ?? "") && !/[<>@"'`]/.test(o4.why), `why is cut to plain characters, whatever the error said (${o4.why})`);
 
   // the image's environment reaches this run's own steps (master's plan), not only the lanes'
   const shim = join(dir, "shim");
@@ -177,17 +195,37 @@ try {
   ok(/\| #7 \| fail \| bad \|  \| shaky \|  \| pinned \|/.test(md) && /\| #9 \| no result \|/.test(md), "each PR's row: outcome, failed, missing and flaky jobs, the engine; a result for another head is no result");
   ok(/\| #11 \| fail \| ok-job \|/.test(md) && !/https|<|@all|\]\(/.test(md), "a job name, or an engine, outside its form never reaches the table");
   ok(/can forge its own row, never another's/.test(md), "the table says what a row is worth");
+  put("14.txt", L({ pr: 14, head: "5".repeat(40), outcome: "pass", minutes: 1 }));
+  const row14 = (head) => { const p = [{ pr: 14, head, file: "consoles/14.txt" }]; return T.table({ master: master2, prs: p, results: T.readOwn(p, dir) }); };
+  ok(/\| #14 \| pass \|/.test(row14("5".repeat(40))) && /\| #14 \| no result \|/.test(row14("4".repeat(40))), "its own well-formed line counts only for the head launched: for another head, no result");
 
   // the control: master itself; a job failing on master too is the environment's (env), not the PR's
   const ctl = (o) => `noise\nsb-result ${JSON.stringify({ v: 1, pr: 0, head: master2, master: master2, outcome: "fail", fail: [], flaky: [], missing: [], ...o })}\n`;
   const control = T.controlPasses(ctl({ jobs: { good: ["pass", 1], shaky: ["pass", 1], bad: ["fail", 1] } }), master2);
   ok(control && control.has("good") && !control.has("bad"), "the control's passing jobs are read from its own line");
   ok(T.controlPasses(ctl({ head: plain, jobs: {} }), master2) === null && T.controlPasses(ctl({ pr: 5, jobs: {} }), master2) === null, "a control line that isn't master itself (pr 0, head = master) is no control");
-  const mdc = T.table({ master: master2, prs, results: own, control });
+  const mdc = T.table({ master: master2, prs, results: own, control: T.controlStates(ctl({ jobs: { good: ["pass", 1], shaky: ["pass", 1], bad: ["fail", 1] } }), master2) });
   ok(/\| #7 \| pass \|  \|  \| shaky \| bad \| pinned \|/.test(mdc), "a PR whose only failure fails on master too passes, the failure listed as env");
-  const control2 = T.controlPasses(ctl({ jobs: { good: ["pass", 1], bad: ["pass", 1] } }), master2);
+  const control2 = T.controlStates(ctl({ jobs: { good: ["pass", 1], bad: ["pass", 1] } }), master2);
   ok(/\| #7 \| fail \| bad \|  \| shaky \|  \| pinned \|/.test(T.table({ master: master2, prs, results: own, control: control2 })), "a job that passes on master and fails on the PR counts");
   ok(/\| #8 \| conflict \|/.test(mdc) && /Against a control run of master itself/.test(mdc), "a conflict stays a conflict, and the table says it's against a control");
+
+  // (the control counts a job as the environment's only when it ran it and it failed or was missing there too: a job the
+  //  control didn't run (a pinned control skips engine-wasm) counts against the PR, and an infra control is no control)
+  const ctlNoEngine = T.controlStates(ctl({ jobs: { good: ["pass", 1], bad: ["pass", 1] } }), master2);
+  const engRow = T.table({ master: master2, prs: [{ pr: 21, head: "2".repeat(39) + "1", file: "consoles/21.txt" }], results: new Map([[21, new Map([[21, { v: 1, pr: 21, head: "2".repeat(39) + "1", master: master2, outcome: "fail", fail: ["engine-wasm"], flaky: [], missing: [] }]])]]), control: ctlNoEngine });
+  ok(/\| #21 \| fail \| engine-wasm \|/.test(engRow), "a failure of a job the control didn't run (engine-wasm, skipped by a pinned control) still counts against the PR");
+  ok(T.controlStates(ctl({ outcome: "infra", jobs: {} }), master2) === null, "an infra control is no control: nothing is cleared as env");
+  // (a line cut to fit may not list every failure: its own outcome stands, the control can't clear it)
+  const cut = { v: 1, pr: 22, head: "2".repeat(39) + "2", master: master2, outcome: "fail", fail: [], flaky: [], missing: [], jobs: {}, truncated: true };
+  ok(/\| #22 \| fail \|/.test(T.table({ master: master2, prs: [{ pr: 22, head: cut.head }], results: new Map([[22, new Map([[22, cut]])]]), control: T.controlStates(ctl({ jobs: { good: ["pass", 1] } }), master2) })), "a truncated line's fail stands, whatever the control says");
+  // (pins: the launched head's line is kept though another head's line follows it; a line without the master is none)
+  put("23.txt", L({ pr: 23, head: "4".repeat(40), outcome: "pass", minutes: 1 }), L({ pr: 23, head: "5".repeat(40), outcome: "fail" }));
+  const p23 = [{ pr: 23, head: "4".repeat(40), file: "consoles/23.txt" }];
+  ok(/\| #23 \| pass \|/.test(T.table({ master: master2, prs: p23, results: T.readOwn(p23, dir, master2) })), "the launched head's line is kept even when a line for another head follows it");
+  put("24.txt", `sb-result ${JSON.stringify({ v: 1, pr: 24, head: "6".repeat(40), outcome: "pass", fail: [], flaky: [], missing: [] })}`);
+  const p24 = [{ pr: 24, head: "6".repeat(40), file: "consoles/24.txt" }];
+  ok(/\| #24 \| no result \|/.test(T.table({ master: master2, prs: p24, results: T.readOwn(p24, dir) })), "a line that doesn't name the master it tested is no result");
 
   // the control run itself: --pr 0 only for master
   ok(O.parseArgs(["--pr", "0", "--head", master2, "--master", master2, "--out", "x"]).pr === 0, "--pr 0 is the control, with head = master");
@@ -195,6 +233,12 @@ try {
   try { O.parseArgs(["--pr", "0", "--head", plain, "--master", master2, "--out", "x"]); } catch { bad0 = true; }
   ok(bad0, "--pr 0 with another head is refused");
   ok(O.NOT_ALONE.includes("examples-census"), "a job that reads another job's artifacts isn't planned");
+  ok(!O.retryable("node-tests", "rebuilt") && O.retryable("node-tests", "pinned") && O.retryable("web-sync", "rebuilt"), "with the engine rebuilt, an engine job that failed isn't run again alone (it would test the pinned engine)");
+  const okLane = { v: 1, error: null, interrupted: null, unresolved: null, failed: false, jobs: [{ name: "a", ok: true }] };
+  ok(O.laneTrouble(okLane) === null && O.laneTrouble({ ...okLane, error: "wasm_fetch" }) === "wasm_fetch" && O.laneTrouble({ ...okLane, interrupted: "SIGTERM" }) === "interrupted" && O.laneTrouble({ ...okLane, unresolved: "1 left" }) === "processes left" && O.laneTrouble({ ...okLane, failed: true }) === "run failed with no job failed" && O.laneTrouble({ ...okLane, failed: true, jobs: [{ name: "a", ok: false }] }) === null && O.laneTrouble({ log: "x", jobs: [] }) === "no result",
+    "a lane's result is trusted only when it ran its list to its report: an error, an interruption, a process left, a run that failed with no job failed, or no result at all is trouble");
+  const mainSrc = readFileSync(new URL("../ci/pretest/oneshot.mjs", import.meta.url), "utf8").split("if (import.meta.url")[1];
+  ok(/process\.exitCode = /.test(mainSrc) && !/process\.exit\(r\./.test(mainSrc) && mainSrc.indexOf("sb-result") < mainSrc.indexOf("sb-log"), "the console gets the result line first, and the process ends by itself, so a slow pipe still gets every line");
 
   // each failed job's log tail, for the console
   ok(Array.isArray(r.diag) && r.diag.some((l) => l.startsWith("bad ")) && !r.diag.some((l) => l.startsWith("good ")) && !JSON.parse(line).diag, "a failed job's log tail is in diag (sb-log lines), never in the result line");
