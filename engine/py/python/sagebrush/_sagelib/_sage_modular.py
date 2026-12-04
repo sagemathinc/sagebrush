@@ -303,16 +303,6 @@ class _Cyc:
             b, n = b * b, n >> 1
         return r
 
-    def parent(self):
-        """Q(zeta_m) (QQ for m <= 2).
-
-        EXAMPLES::
-
-            sage: DirichletGroup(5).gen()(2).parent()
-            Cyclotomic Field of order 4 and degree 2
-        """
-        return _space_base_ring(self.m)
-
     def __eq__(self, other):
         if isinstance(other, _NumberFieldElement):
             return NotImplemented
