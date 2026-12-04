@@ -48,6 +48,8 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   let oddThrew = null;
   try { C.planShards({ jobs: [...plan.jobs, { name: "unit_test", runs: 1, timeout_minutes: 5 }], skipped: [] }, 4); } catch (e) { oddThrew = e.message; }
   ok(oddThrew && /unit_test/.test(oddThrew), "a job id a worker can't be given (unit_test) is refused by name, never silently left out");
+  ok(["wasm-pins", "wasm-publish", "core-api-stamp"].every((n) => C.EXCLUDE.includes(n)) && C.planShards({ jobs: [{ name: "core-api-stamp", runs: 1, timeout_minutes: 5 }, { name: "checks", runs: 1, timeout_minutes: 5 }] }, 2).flatMap((s) => s.jobs).join() === "checks",
+    "master's own write jobs (pins, publishing, the Core API stamp) are never planned");
   // (the master checkout is cleaned before each plan, so the measurements can't live in it)
   const args = (out, bare = "/tmp/b.git") => ["--prs", "1", "--bare", bare, "--master-checkout", "/var/lib/pretest-ctl/master", "--out", out];
   const refused = (argv) => { try { C.parseArgs(argv); return false; } catch { return true; } };

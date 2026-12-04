@@ -40,6 +40,8 @@ try {
   mkdirSync(join(origin, "engine"), { recursive: true });
   copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
   writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
+  // (master's pins record its own engine source here; a master with pending pins is made below)
+  writeFileSync(join(origin, "scripts", "wasm-pins.mjs"), 'console.log(process.argv.includes("--state") ? "current" : "")\n');
   writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
     "name: t\non: push\njobs:\n" +
     "  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: test -f a.txt && test -f b.txt\n" +
@@ -161,6 +163,19 @@ try {
   ok(o2.outcome === "fail" && o2.jobs.good?.[0] === "pass" && o2.jobs.bad?.[0] === "fail" && o2.missing.length === 0, "with --ci-local, the trusted copy plans and runs every lane over the old one");
   const o3 = await O.run({ ...at("old3", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "nope.py") });
   ok(o3.outcome === "infra" && /^ci-local: /.test(o3.why ?? ""), "a --ci-local file that isn't there is infra, before planning");
+  // (a master whose pins are pending: its pinned modules are an older engine's, so the run builds the engine, as make
+  //  test does, though the PR doesn't change engine/)
+  const pend = join(dir, "pending-pins");
+  git(dir, "clone", "-q", origin, pend);
+  git(pend, "checkout", "-q", "master");
+  writeFileSync(join(pend, "scripts", "wasm-pins.mjs"), 'console.log("pending")\n');
+  git(pend, "commit", "-q", "-am", "pins pending");
+  const pendMaster = git(pend, "rev-parse", "HEAD");
+  git(pend, "update-ref", "refs/heads/plain", plain);
+  const pp = await O.run({ ...at("pend", 7, plain), master: pendMaster, repo: pend, budgetMin: -1 }, Date.now, { SHAKY_MARK: join(marks, "shaky-pend") });
+  ok(pp.engine === "rebuilt" && pp.pins === "pending" && "engine-wasm" in pp.jobs, `with master's pins pending, the run rebuilds the engine though the PR doesn't touch engine/ (${pp.engine}, pins ${pp.pins})`);
+  ok(r.engine === "pinned" && r.pins === "current", "with master's pins current and engine/ untouched, the pinned engine is tested");
+  ok(O.pinsState(join(dir, "nowhere")) === "unknown", "pins that can't be read are unknown, so the engine is rebuilt, never trusted");
   const o4 = await O.run({ ...at("old4", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "no<b>@all\"`'.py") });
   ok(o4.outcome === "infra" && /^ci-local: /.test(o4.why ?? "") && !/[<>@"'`]/.test(o4.why), `why is cut to plain characters, whatever the error said (${o4.why})`);
 

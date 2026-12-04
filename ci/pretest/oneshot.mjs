@@ -68,6 +68,13 @@ const must = (r, what) => {
   return r.stdout.trim();
 };
 
+// Master's pins against master's own engine source (scripts/wasm-pins.mjs --state, in master's checkout): "current",
+// or anything else (pending, or no answer: the engine is then rebuilt, never trusted)
+export function pinsState(checkout) {
+  const r = spawnSync(process.execPath, ["scripts/wasm-pins.mjs", "--state"], { cwd: checkout, encoding: "utf8", timeout: 120_000 });
+  return r.status === 0 && /^[a-z-]{1,20}$/.test(r.stdout.trim()) ? r.stdout.trim() : "unknown";
+}
+
 // Does the PR change the engine (anything under engine/, from the merge base)?
 export function touchesEngine(dir, master, head) {
   // (--no-renames: a file moved out of engine/ names its old path too)
@@ -137,7 +144,7 @@ function statuses(results, jobs) {
 
 export async function run(a, now = Date.now, extraEnv = {}) {
   const t0 = now();
-  const r = { v: 1, pr: a.pr, head: a.head, master: a.master, tree: null, outcome: "infra", why: null, engine: null, lanes: a.lanes, fail: [], flaky: [], missing: [], jobs: {}, minutes: 0 };
+  const r = { v: 1, pr: a.pr, head: a.head, master: a.master, tree: null, outcome: "infra", why: null, engine: null, pins: null, lanes: a.lanes, fail: [], flaky: [], missing: [], jobs: {}, minutes: 0 };
   const done = () => ((r.minutes = Math.round((now() - t0) / 60_000)), r);
   try {
     // (the toolchains' environment for this run's own steps too, master's plan included: sudo reset it)
@@ -153,9 +160,13 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     const m = mergeTree(base, a.master, a.head);
     if (m.conflict) return (r.outcome = "conflict"), done();
     r.tree = m.tree;
-    r.engine = touchesEngine(base, a.master, a.head) ? "rebuilt" : "pinned";
     if (a.ciLocal && !existsSync(a.ciLocal)) throw Object.assign(new Error(`no ${a.ciLocal}`), { why: "ci-local" });
     const plan = masterPlan(base, base, a.master, false, { ciLocal: a.ciLocal ?? null });
+    // (the engine the jobs test, as make test decides it: the merge's own, rebuilt, when the PR changes engine/ or when
+    //  master's pins don't record master's own engine source (pending: the pinned modules are an older engine's, and
+    //  master's own tests fail on them); else the pinned one. base is master's checkout here, after its plan)
+    r.pins = pinsState(base);
+    r.engine = touchesEngine(base, a.master, a.head) || r.pins !== "current" ? "rebuilt" : "pinned";
     plan.jobs = plan.jobs.filter((j) => !NOT_ALONE.includes(j.name) && !(r.engine === "pinned" && j.name === "engine-wasm"));
     const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt" });
     const all = shards.flatMap((s) => s.jobs);
