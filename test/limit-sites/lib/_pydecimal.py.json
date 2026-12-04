@@ -1,0 +1,525 @@
+{
+ "lib/_pydecimal.py ::  :: 'Emax': (0, MAX_EMAX, 'valid range for Emax is [0, MAX_EMAX]'), #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: 'MAX_PREC', 'MAX_EMAX', 'MIN_EMIN', 'MIN_ETINY', 'IEEE_CONTEXT_MAX_BITS', #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: 'prec': (1, MAX_PREC, 'valid range for prec is [1, MAX_PREC]'), #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: Emax=999999, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: IEEE_CONTEXT_MAX_BITS = 256 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: IEEE_CONTEXT_MAX_BITS = 512 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: MAX_EMAX = 425000000 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: MAX_EMAX = 999999999999999999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: MAX_PREC = 425000000 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: MAX_PREC = 999999999999999999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: MIN_ETINY = MIN_EMIN - (MAX_PREC-1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: ['prec', 'Emin', 'Emax', 'capitals', 'clamp', 'rounding', 'flags', 'traps'] #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: _hook = getattr(sys, '_sagebrush_unlimited_digits', None) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: _ssize_max = sys.maxsize #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: if _ssize_max == 2**63-1: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context :: Emax - Maximum exponent #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.Etop :: \"\"\"Returns maximum exponent (= Emax - prec + 1)\"\"\" #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.Etop :: return _dint(self.Emax - self.prec + 1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.__init__ :: def __init__(self, prec=None, rounding=None, Emin=None, Emax=None, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.__init__ :: self.Emax = Emax if Emax is not None else dc.Emax #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.__reduce__ :: (self.prec, self.rounding, self.Emin, self.Emax, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.__repr__ :: 'Emin=%(Emin)d, Emax=%(Emax)d, capitals=%(capitals)d, ' #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.__setattr__ :: if not -_ssize_max - 1 <= value <= _ssize_max: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.__setattr__ :: raise OverflowError('Python int too large to convert to C ssize_t') #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context._shallow_copy :: nc = Context(self.prec, self.rounding, self.Emin, self.Emax, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.copy :: nc = Context(self.prec, self.rounding, self.Emin, self.Emax, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.exp :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.is_normal :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.is_subnormal :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.ln :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.log10 :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.logb :: value of that digit and without limiting the resulting exponent). #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max :: \"\"\"max compares two values numerically and returns the maximum. #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max :: is chosen as the result. Otherwise the maximum (closer to positive #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max_mag :: >>> ExtendedContext.max_mag(1, -2) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max_mag :: >>> ExtendedContext.max_mag(1, Decimal(-2)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max_mag :: >>> ExtendedContext.max_mag(Decimal('7'), Decimal('-10')) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max_mag :: >>> ExtendedContext.max_mag(Decimal('7'), Decimal('NaN')) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max_mag :: >>> ExtendedContext.max_mag(Decimal(1), -2) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max_mag :: def max_mag(self, a, b): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.max_mag :: return a.max_mag(b, context=self) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.next_minus :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.next_plus :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.next_toward :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.number_class :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context.power :: >>> c.Emax = 999 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.__pow__ :: ans = _dec_from_triple(result_sign, '1', context.Emax+1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.__pow__ :: if bound >= len(_dstr(context.Emax)): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._divide :: 'quotient too large in //, % or divmod') #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._fix :: exp_max = [context.Emax, Etop][context.clamp] #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._fix :: new_exp = min(max(self._exp, Etiny), exp_max) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._fix_nan :: if len(payload) > max_payload_len: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._fix_nan :: max_payload_len = context.prec - context.clamp #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._fix_nan :: payload = payload[len(payload)-max_payload_len:].lstrip('0') #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._from_value :: if exact and not special and (exp < MIN_ETINY or exp + len(coeff) - 1 > MAX_EMAX): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._power_exact :: emax = p*10//3 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._power_exact :: emax = p*93//65 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._power_exact :: if e > emax: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._power_exact :: if e > emax: #1": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._power_exact :: if ye >= len(_dstr(emax)): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._power_exact :: if ye >= len(_dstr(emax)): #1": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal._power_exact :: nonzero. For efficiency, other._exp should not be too large, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.exp :: ans = _dec_from_triple(0, '1', context.Emax+1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.exp :: if self._sign == 0 and adj > len(_dstr((context.Emax+1)*3)): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.logb :: without limiting the resulting exponent). #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.max_mag :: def max_mag(self, other, context=None): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.normalize :: exp_max = [context.Emax, context.Etop()][context.clamp] #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.normalize :: while dup._int[end-1] == '0' and exp < exp_max: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.quantize :: 'exponent of quantize result too large for current context') #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.quantize :: 'exponent of quantize result too large for current context') #1": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.quantize :: if ans.adjusted() > context.Emax: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.quantize :: if not (context.Etiny() <= exp._exp <= context.Emax): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.quantize :: if self_adjusted > context.Emax: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.scaleb :: liminf = -2 * (context.Emax + context.prec) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.scaleb :: limsup = 2 * (context.Emax + context.prec) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: IEEEContext :: ctx.Emax = 3 * (1 << (bits//16 + 3)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: IEEEContext :: ctx.Emin = 1 - ctx.Emax #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: IEEEContext :: f\"with a maximum of {IEEE_CONTEXT_MAX_BITS}\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: IEEEContext :: if bits <= 0 or bits > IEEE_CONTEXT_MAX_BITS or bits % 32: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: IEEEContext :: than IEEE_CONTEXT_MAX_BITS. #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: InvalidContext :: checked on creation and either the precision exceeds the capability of #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: InvalidContext :: the underlying concrete representation or an unknown or unsupported #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Overflow :: can be handled by the implementation (the value Emax). #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Overflow.handle :: context.Emax-context.prec+1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Overflow.handle :: context.Emax-context.prec+1) #1": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _check_allocation :: if need > limit_bytes: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "python",
+  "reason": "decimal allocation estimate checked against a share of the session heap"
+ },
+ "lib/_pydecimal.py :: _check_allocation :: limit_bytes = _heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "python",
+  "reason": "decimal allocation estimate checked against a share of the session heap"
+ },
+ "lib/_pydecimal.py :: _check_allocation :: raise _memory_guard('A decimal operation', need, limit_bytes, 'one decimal operation') #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "python",
+  "reason": "decimal allocation estimate checked against a share of the session heap"
+ },
+ "lib/_pydecimal.py :: _dint :: return _unlimited(int, value) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _dstr :: return _unlimited(str, value) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _format_field :: if value > _ssize_max: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a format width or precision is a Py_ssize_t in the C decimal module (CPython's OverflowError); no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _group_lengths :: elif grouping[-1] == _locale.CHAR_MAX: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _parse_exponent :: exponent = limit if len(digits) > len(_dstr(limit)) else min(limit, _dint(digits or '0')) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _parse_exponent :: limit = _ssize_max #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _parse_tuple :: if not -_ssize_max - 1 <= exp <= _ssize_max: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _parse_tuple :: raise OverflowError('Python int too large to convert to C ssize_t') #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _unlimited :: _sys.set_int_max_str_digits(0) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _unlimited :: _sys.set_int_max_str_digits(limit) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _unlimited :: def _unlimited(convert, value): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _unlimited :: if not limit: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _unlimited :: limit = _sys.get_int_max_str_digits() #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
+ }
+}

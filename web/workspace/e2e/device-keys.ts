@@ -662,6 +662,7 @@ export class NewDeviceEnrollment {
     if (!this.#confirmed) throw new EnrollError("unconfirmed", "confirm that both devices show the same code first");
     const E = e2eCore();
     const p4 = await mailWait(this.t, this.session, 4, o);
+    if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
     const want = E.nextBody(this.#view, this.ctx, "add", { device: this.device, pop: null });
     const canon = fleetCore().canonText;
     if (canon(p4.draft) !== canon(want)) throw new EnrollError("mismatch", "the approval isn't for this browser; start again");
@@ -671,6 +672,9 @@ export class NewDeviceEnrollment {
     const final = { ...p4.draft, pop: { enc: p4.enc, mac: b64(mac) } };
     const signer = E.deviceSigner(this.#e.device.id, { key: await fleetCore().keyId("ed25519", unb64(this.#e.device.sign)) });
     const cosig = await rawSign(this.rec.sign.privateKey)(E.signedBytes(E.CHAIN_TYPE, signer, final));
+    // (a Cancel up to here is honoured: past this line nothing cancels, and the page is told so in the same tick)
+    if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
+    o?.onCommit?.();
     // (commit-uncertain, durably, BEFORE phase 5: from here E may append whatever happens to this page, H2)
     await pendingStep<PendingN>(nKey(this.account), 3, {
       role: "N", session: this.session, phase: 5, created: Date.now(),
@@ -699,6 +703,13 @@ export class NewDeviceEnrollment {
       for (;;) {
         const r = await reconcileN(this.account, this.t);
         if (r.state === "device") return r.keys;
+        // (the record gone: another tab of this browser reconciled the add first, or chose Start over. The device is
+        //  then this browser's, or the setup ended)
+        if (r.state === "none") {
+          const k = await DeviceKeys.load(this.account, this.t);
+          if (k && k.device.id === this.rec.id) return k;
+          throw new EnrollError("stale", "this setup ended in another tab");
+        }
         if (r.state === "gone") throw new EnrollError("stale", "another change reached the key chain first; start again");
         if ((o.now ?? Date.now)() >= until) throw new DeviceKeysError("enroll_pending", "finishing setup: open Sagebrush on your other device");
         await new Promise((ok) => setTimeout(ok, o.pollMs ?? 1500));
@@ -799,7 +810,13 @@ export class EnrollApproval {
       if (state.devices.has(p1.device.id)) throw new EnrollError("mismatch", "that browser is already a device of this account");
       const ap = new EnrollApproval(session, p1.device, a, state, p1.commit, release);
       await pendingStep<PendingE>(eKey(a.account, session), 0, { role: "E", session, phase: 2, created: Date.now() });
-      await mailPost(a.t, session, 2, { v: 1, device: { id: a.id, sign: b64(a.signRaw) }, head: { seq: state.seq, hash: state.head }, nE: b64(ap.#nE) });
+      try {
+        await mailPost(a.t, session, 2, { v: 1, device: { id: a.id, sign: b64(a.signRaw) }, head: { seq: state.seq, hash: state.head }, nE: b64(ap.#nE) });
+      } catch (e) {
+        // (nothing was sent that anyone can act on: the record goes with the failed start)
+        await pendingDelete(eKey(a.account, session)).catch(() => {});
+        throw e;
+      }
       return ap;
     } catch (e) {
       release();
@@ -839,6 +856,7 @@ export class EnrollApproval {
     const E = e2eCore();
     const F = fleetCore();
     const p5 = await mailWait(this.a.t, this.session, 5, o);
+    if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
     const { draft, pre, enc, secret } = this.#challenge;
     this.#challenge = null;
     // (checkResponse consumes `secret`: it zeroes it whether the MAC matches or not)
@@ -854,6 +872,10 @@ export class EnrollApproval {
     const wrapper = new TextDecoder().decode(await E.wrapEpoch({ hpke, state: next, ctx: this.a.ctx, sender: { id: this.a.id, sign: this.a.signer }, recipient: { kind: "device", id: this.device.id }, n, S }));
     const text = new TextDecoder().decode(entry);
     const requestBytes = F.canonText({ entry: text, wrappers: [wrapper] });
+    // (a Cancel up to here, through all the signing and wrapping above, is honoured: past this line nothing cancels, and
+    //  the page is told so in the same tick)
+    if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
+    o?.onCommit?.();
     // (the exact request, durably, before the first append: every retry re-sends these bytes, SEC A H2)
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 4, {
       role: "E", session: this.session, phase: 6, created: Date.now(),
