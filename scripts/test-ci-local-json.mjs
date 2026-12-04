@@ -78,6 +78,59 @@ try {
   const odd = scratch("name: t\non: push\njobs:\n  first:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ran > first.txt\n  j:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${{ vars.T }}\n    steps:\n      - run: echo ran > ran.txt\n");
   const o = run(odd, join(odd, "scripts", "ci-local.py"), ["--keep-going"]);
   ok(o.status !== 0 && /timeout-minutes/.test(o.stdout + o.stderr) && !existsSync(join(odd, "first.txt")) && !existsSync(join(odd, "ran.txt")), "an unmodelled timeout expression is refused before any job runs, the ones before it included");
+  // ---- GitHub's expressions as ci.yml uses them (evaluate(), called directly), then through a real run
+  const py = (code) => spawnSync("python3", ["-c", `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("cl", ${JSON.stringify(join(root, "scripts", "ci-local.py"))})
+cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+${code}`], { encoding: "utf8" });
+  const ev = py(`ctx = {"matrix": {"name": "latex", "shard": 2}, "temp": "/t", "sha": "s", "steps": {"queue": {"queue_tested": "false"}}, "job_total": 3}
+cases = ["github.event_name == 'push' && github.event.before || 'HEAD^1'", "matrix.name == 'latex' && 'test' || ''", "matrix.name == 'board' && 'test' || ''",
+         "strategy.job-total", "steps.queue.outputs.queue_tested", "github.token", "join(github.event.pull_request.labels.*.name, ',')", "!(matrix.shard == 2)", "format('{0}-{1}', matrix.name, matrix.shard)", "MATRIX.NAME == 'LATEX'"]
+out = []
+for c in cases:
+    v, t = cl.evaluate(c, cl.context_lookup(ctx))
+    out.append([cl.as_text(v), t])
+print(json.dumps(out))`);
+  let evs = null;
+  try { evs = JSON.parse(ev.stdout); } catch { /* checked below */ }
+  ok(evs && evs[0][0] === "HEAD^1" && evs[0][1].length === 0, `a short-circuit never reads what it skips: census's fallback is HEAD^1 here, nothing CI-only read (${ev.stderr.split("\n").slice(-2).join(" ")})`);
+  ok(evs && evs[1][0] === "test" && evs[2][0] === "", "&& and || return an operand, as GitHub's do (the latex bucket's preview flag)");
+  ok(evs && evs[3][0] === "3" && evs[4][0] === "false", "strategy.job-total and an earlier step's output are known");
+  ok(evs && evs[5][0] === "" && evs[5][1].join() === "github.token" && evs[6][0] === "" && evs[6][1].length === 1, "a context only CI has is empty, and named as read");
+  ok(evs && evs[7][0] === "false" && evs[8][0] === "latex-2", "! and format() as GitHub's");
+  // (a timeout whose first operand is falsy falls to the second, as GitHub's does; NaN, 0 and non-numbers are refused)
+  const to = py(`res = []
+for long in (False, True):
+    cl.LONG = long
+    res.append(cl.job_timeout({"timeout-minutes": "\${{ needs.changes.outputs.long == 'true' && 0 || 20 }}"}))
+for bad in (float("nan"), 0, -5, True, "\${{ vars.T }}", "\${{ 'abc' }}"):
+    try:
+        cl.job_timeout({"timeout-minutes": bad}); res.append("accepted")
+    except cl.Unsupported:
+        res.append("refused")
+print(json.dumps(res))`);
+  ok(to.stdout.trim() === '[20.0, 20.0, "refused", "refused", "refused", "refused", "refused", "refused"]', `a falsy timeout falls through to the second, and a timeout that isn't a positive number is refused (${to.stdout.trim()})`);
+  const inc = py(`res = []
+for v in ([], {}, None, [1], [{"a": 1}]):
+    cl.values_of = lambda _v, v=v: v
+    try:
+        res.append(len(cl.matrix_of({"strategy": {"matrix": {"include": "\${{ fromJSON(needs.changes.outputs.x) }}"}}})))
+    except (cl.Unsupported, TypeError):
+        res.append("refused")
+print(json.dumps(res))`);
+  ok(inc.stdout.trim() === '["refused", "refused", "refused", "refused", 1]', `an include that isn't a non-empty list of objects is refused, never zero runs (${inc.stdout.trim()})`);
+  // (through a real run: a step's output for a later step, the job's matrix total, CI's token refused in a script, and an
+  //  expression timeout on the run path; the report's temporary file never another file's)
+  const live = scratch("name: t\non: push\njobs:\n  outs:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 0 || 2 }}\n    steps:\n      - id: a\n        run: echo 'v=from-a' >> \"$GITHUB_OUTPUT\"\n      - run: test \"${{ steps.a.outputs.v }}\" = from-a && test \"${{ strategy.job-total }}\" = 1\n  token:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ github.token }} > leaked.txt\n");
+  const liveOut = join(live, "live.json");
+  writeFileSync(liveOut + ".tmp", "another file's bytes");
+  const lr2 = run(live, join(live, "scripts", "ci-local.py"), ["--keep-going", "--report-json", liveOut]);
+  let lrep = null;
+  try { lrep = JSON.parse(readFileSync(liveOut, "utf8")); } catch { /* checked below */ }
+  const byName2 = Object.fromEntries((lrep?.jobs ?? []).map((j) => [j.name, j]));
+  ok(byName2.outs?.ok === true, `a later step reads an earlier step's output and the matrix total, under an expression timeout (exit ${lr2.status}${lr2.stderr ? ", " + lr2.stderr.split("\n").slice(-2).join(" ") : ""})`);
+  ok(byName2.token?.ok === false && !existsSync(join(live, "leaked.txt")), "a script that reads CI's own token isn't run");
+  ok(readFileSync(liveOut + ".tmp", "utf8") === "another file's bytes", "the report's temporary file is its own: a file named like it is left alone");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
