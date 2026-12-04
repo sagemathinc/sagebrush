@@ -441,9 +441,9 @@ def ifelse(sess, call):
         from .dates import _method
         raise _method(Lang(sym("Ops.Date"), [(None, sym("test"))]), "Ops.Date",
                       'unary ! not defined for "Date" objects', "ifelse", "which", "Ops.Date")
-    if has_class(test, "difftime") or test.attrs and "origin" in test.attrs:
-        # (the result would keep the test's class over the chosen values, which print as differences or dates)
-        raise NotSupported("ifelse with a difftime or Julian-day test")
+    if has_class(test, "difftime"):
+        # (R 4.5.3: Ops.difftime has no unary ! either)
+        raise NotSupported("ifelse with a difftime test")
     n = len(test)
     with mem.reserve(n, "logical", (n, "integer")):
         mask = [None if x is None or x != x else bool(x) for x in test.data]

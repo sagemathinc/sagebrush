@@ -1037,6 +1037,18 @@
    "status": 0,
    "stderr": "",
    "stdout": ""
+  },
+  {
+   "id": "difftime-julian-print-max-one-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 0 1 2\n[1] 0 1 2\nattr(,\"origin\")\n[1] \"1970-01-01\"\n"
+  },
+  {
+   "id": "ifelse-julian-test",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\nattr(,\"origin\")\n[1] \"1970-01-01\"\n[1] \"b\" \"a\"\nattr(,\"origin\")\n[1] \"1970-01-01\"\n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",

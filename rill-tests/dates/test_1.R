@@ -401,3 +401,10 @@ options(max.print = 2)
 as.Date(0:4)
 #-- plot-date-refused
 plot(as.Date(c("2024-01-01", "2024-04-01")), 1:2, xlab = "Date")
+#-- difftime-julian-print-max-one-more
+options(max.print = 2)
+as.Date(0:2) - as.Date(0)
+julian(as.Date(0:2))
+#-- ifelse-julian-test
+ifelse(julian(as.Date(0:1)), 1, 0)
+ifelse(julian(as.Date(0:1)), "a", "b")

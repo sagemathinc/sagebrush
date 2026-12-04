@@ -1064,8 +1064,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
-        if len(v.data) > (sess.options["max.print"] if max_print is None else max_print):
-            # (R 4.5.3 prints the first max.print and a line counting the rest)
+        limit = sess.options["max.print"] if max_print is None else max_print
+        # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
+        # vector of differences or Julian days beyond one more, as numbers are)
+        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
             raise NotSupported("printing dates or time differences longer than max.print")
         from . import dates
         dates.print_value(v, sess.write_out, opts, quote)
