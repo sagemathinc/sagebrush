@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/copyreg.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Adapted from CPython 3.14 Lib/copyreg.py (PSF License; see cdn/LICENSE-CPython.txt).
 """Helper to provide extensibility for pickle.
 
 This is only useful to add pickle support for extension types defined in
@@ -31,9 +31,11 @@ def pickle_complex(c):
 
 pickle(complex, pickle_complex, complex)
 
+def _typing_union_unavailable():
+    raise NotImplementedError("pickle reducers backed by typing.Union are unavailable")
+
 def pickle_union(obj):
-    import typing, operator
-    return operator.getitem, (typing.Union, obj.__args__)
+    _typing_union_unavailable()
 
 pickle(type(int | str), pickle_union)
 
