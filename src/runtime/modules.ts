@@ -550,6 +550,18 @@ newBuiltinModule("sys", (m) => {
     return null;
   };
   fn(m, "set_int_max_str_digits", setDigits);
+  // (lib/_pydecimal.py's conversions, which the C decimal module makes without
+  // the digit limit: convert(value) with the limit lifted for that one call;
+  // sys.flags is left as it is, as no limit is set)
+  m._sagebrush_unlimited_digits = builtin((convert: any, value: any) => {
+    const saved = intDigits.max;
+    intDigits.max = 0;
+    try {
+      return callObj(convert, [value]);
+    } finally {
+      intDigits.max = saved;
+    }
+  }, "_sagebrush_unlimited_digits");
   m.set_int_max_str_digits.$kw = (pos: any[], names: string[], values: any[]) => {
     if (names.length !== 1 || names[0] !== "maxdigits" || pos.length !== 0)
       raise(T.TypeError, names.find((k) => k !== "maxdigits") !== undefined ? `set_int_max_str_digits() got an unexpected keyword argument '${names.find((k) => k !== "maxdigits")}'` : "set_int_max_str_digits() takes exactly one argument");
