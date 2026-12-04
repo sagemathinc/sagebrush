@@ -90,5 +90,10 @@
   "class": "none",
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
  }
 }
