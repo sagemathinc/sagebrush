@@ -4797,6 +4797,10 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         ([k, 1, +Infinity], True)
         sage: symbolic_sum(k, k, 3, 1), symbolic_sum(k, k, 1/2, 7/2), symbolic_sum(k, k, 1.5, 3), symbolic_sum(k, k, 0, -oo)
         (0, 8, 4.0, 0)
+        sage: symbolic_sum(abs(k), k, -1000, 1000), symbolic_sum((k - 10^12)^2, k, 10^12 + 0.0, 10^12 + 2000)
+        (1001000, 2668667000.0)
+        sage: symbolic_sum(1, k, 1/5, 1.2), symbolic_sum(1/(k^2 - 1/4), k, -oo, oo)  # the last: Sage's is 0
+        (2, sum(1/(k^2 - 1/4), k, -Infinity, +Infinity))
         sage: symbolic_sum(2^k, k, -oo, 0)
         Traceback (most recent call last):
         ...
@@ -4828,7 +4832,9 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
 def _sum_end_q(t):
     """An end of a sum's range as an exact rational: a float as the double it is."""
     import sage_all as _sa
-    return _sa.QQ(_Fraction(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
+    # (a float as Sage's QQ reads it, the simplest rational in its rounding interval: 1.2 is 6/5, so
+    # sum(1, k, 1/5, 1.2) has 2 terms, as Sage's, not 1 from the double's exact value; 2.0^60 stays 2^60)
+    return _sa.QQ(_sa.RR(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
 
 
 def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
@@ -4897,12 +4903,14 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         b = a + (count - 1)
     # (from -oo: Sage's Maxima asks for the summand's sign and Sage refuses, whatever the summand: sum(2^k, k, -oo, 0)
     # included; it was 2^+Infinity*2^(-Infinity) - 2^(-Infinity) here, and sum(k, k, -oo, 0) +Infinity)
-    if str(a) == "-Infinity":
+    # (a two-sided sum, -oo to oo, goes on to the forms below as before: sum(1/(k^2 - 1/4), k, -oo, oo) stays a sum)
+    if str(a) == "-Infinity" and not inf:
         raise ValueError("Computation failed since Maxima requested additional constraints; using the 'assume' command "
                          "before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for "
                          "more details)")
-    # small ranges with numeric ends: add the terms
-    if count is not None and count <= 2000 and a.is_numeric() and b.is_numeric():
+    # small ranges with numeric ends: add the terms (up to 2001 of them, b - a <= 2000, as before: sum(abs(k), k,
+    # -1000, 1000) is 1001000, and a float range of 2001 terms is added term by term, not by a closed form that cancels)
+    if count is not None and count <= 2001 and a.is_numeric() and b.is_numeric():
         r = _expr(0)
         for j in range(count):
             r = r + f.subs({v: a + j})
