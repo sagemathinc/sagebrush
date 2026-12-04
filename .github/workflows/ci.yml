@@ -294,7 +294,7 @@ jobs:
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install -r .github/requirements-ci.txt
-      - run: pnpm install --frozen-lockfile
+      - run: scripts/ci-pnpm-install.sh
       - run: pnpm run build
       # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
       - run: node scripts/build-cli.mjs
@@ -368,7 +368,7 @@ jobs:
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install -r .github/requirements-ci.txt
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: Sprig Node tests
         env:
           SAGEBRUSH_TIME_SCALE: "2"
@@ -418,7 +418,7 @@ jobs:
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/2
         env:
           # (3 on the engine's full pass, as engine-language had; see node-tests)
@@ -467,7 +467,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      - run: pnpm install --frozen-lockfile
+      - run: scripts/ci-pnpm-install.sh
       - run: pnpm run build
       - name: security, bundles, generated files and web assets
         env:
@@ -615,9 +615,9 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/size-base" "${{ steps.resolve.outputs.base }}"
       - name: install (the base)
         if: steps.resolve.outputs.need_new == 'true'
-        timeout-minutes: 5
+        timeout-minutes: 7
         working-directory: ${{ runner.temp }}/size-base
-        run: pnpm install --frozen-lockfile
+        run: '"$GITHUB_WORKSPACE/scripts/ci-pnpm-install.sh"'
       - name: build (the base)
         if: steps.resolve.outputs.need_new == 'true'
         timeout-minutes: 16
@@ -644,9 +644,9 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/size-side" "${{ steps.resolve.outputs.side }}"
       - name: install (the master side)
         if: steps.resolve.outputs.side != ''
-        timeout-minutes: 5
+        timeout-minutes: 7
         working-directory: ${{ runner.temp }}/size-side
-        run: pnpm install --frozen-lockfile
+        run: '"$GITHUB_WORKSPACE/scripts/ci-pnpm-install.sh"'
       - name: build (the master side)
         if: steps.resolve.outputs.side != ''
         timeout-minutes: 16
@@ -878,7 +878,7 @@ jobs:
       # (the share dialog's part-2 shard, in the long tier, on a run that doesn't change sharing: nothing to build or run,
       # ci-paths web_share)
       - if: matrix.shard != 'share-dialog-2' || needs.changes.outputs.web_share == 'true'
-        run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+        run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - if: matrix.shard != 'share-dialog-2' || needs.changes.outputs.web_share == 'true'
         name: the site and the test workers
         # (each install bounded and retried once, scripts/ci-npm-ci.sh; the step's bound is theirs together)
@@ -1011,7 +1011,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the export
         shell: bash
         run: |
@@ -1057,7 +1057,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: runner, workspace and board frame
         run: |
           python3 web/serve.py 8765 &
@@ -1114,7 +1114,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the lookalike report
         run: |
           python3 web/serve.py 8765 &
@@ -1160,7 +1160,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the workspace's sync operations, outbox, pins and old-sync detector
         run: |
           python3 web/serve.py 8765 &
@@ -1209,7 +1209,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the documents' sync
         run: |
           python3 web/serve.py 8765 &
@@ -1261,7 +1261,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       # (the agents chat's notebook and LaTeX artifacts, web/agents (the artifacts plan r2 + r2.1): the agents page built
       # (SAGEBRUSH_AGENTS=1) as the site builds it, with the LaTeX editor (on by default), and tested. The test serves
       # web/dist itself (serve.py, port 0))
@@ -1314,7 +1314,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: interrupt matrix (CI set)
         timeout-minutes: 16
         run: |
@@ -1357,8 +1357,9 @@ jobs:
     # (from the runs: build 14-26 s, install 28-64 s, test 32-58 s; one
     # install stalled on the apt mirror past the old 15-minute job limit,
     # so the install and the test each have their own, and a stall names
-    # its step)
-    timeout-minutes: 18
+    # its step; 26 since the Firefox step's two bounded npm attempts, up to
+    # 12 min, have to fit inside it with the rest, #3480)
+    timeout-minutes: 26
     env:
       PLAYWRIGHT_VERSION: "1.57.0"
     steps:
@@ -1379,7 +1380,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       # (WebKit's apt dependencies, about 180 packages and 117 MB, dominate the install, and the Azure apt
       # mirror has stalled their download past this step's 10 minutes: twice, Oct 26.
       # On GitHub's hosted runners (ephemeral VMs: the apt.conf.d line below dies with the job) their .debs
@@ -1509,7 +1510,7 @@ jobs:
           python-version: "3.14"
       # (the latex group: the LaTeX editor's build with its page also on loopback hosts, which its page tests open;
       # every other group the site's build)
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
         env:
           SAGEBRUSH_LATEX_PREVIEW: ${{ matrix.name == 'latex' && 'test' || '' }}
       - name: browser groups ${{ matrix.groups }}
@@ -1638,7 +1639,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: conformance, then the catalog examples and coverage, on node, deno and bun
         run: |
           failed=""
@@ -1687,7 +1688,7 @@ jobs:
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1 mpmath==1.3.0
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: mode groups sage, magma-matlab, numeric and aux
         env:
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
@@ -1750,7 +1751,7 @@ jobs:
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install mpmath==1.3.0
-      - run: pnpm install --frozen-lockfile && pnpm run build
+      - run: scripts/ci-pnpm-install.sh && pnpm run build
       - name: mpmath's suite, backend ${{ matrix.backend }}
         run: python3 bench/mpmath/suite.py --backend ${{ matrix.backend }} --shard 1/1 -j "$SAGEBRUSH_CPUS"
       - name: the fuzzer's fixed-seed subset, the core against CPython
@@ -1916,7 +1917,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      - run: pnpm install --frozen-lockfile
+      - run: scripts/ci-pnpm-install.sh
       - run: pnpm run build
       # (the Windows paths rows, here on Windows itself: not only under the test's own simulation)
       - env:
@@ -2228,7 +2229,7 @@ jobs:
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile
+      - run: scripts/ci-pnpm-install.sh
       - name: build and smoke-test a fresh WebAssembly engine
         env:
           PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
@@ -2283,7 +2284,7 @@ jobs:
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: Sage, calculus, Magma and MATLAB on the fresh engine
         env:
           SAGEBRUSH_TIME_SCALE: "3"
@@ -2333,7 +2334,7 @@ jobs:
         with:
           bun-version: "1.4.4"
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: the corpora, conformance and the doctests on the native engine
         env:
           SAGEBRUSH_TIME_SCALE: "3"
@@ -2389,7 +2390,7 @@ jobs:
       # packages the directory; scripts/sync-python-package.sh)
       - name: the CLI, and the package's documentation indexes
         run: |
-          pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+          scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
           scripts/sync-python-package.sh
       - name: CPython extension, audit regressions, MCP and Sage
         run: |
@@ -2526,7 +2527,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: shard ${{ matrix.shard }} of ${{ strategy.job-total }}
         env:
           EXAMPLES_IDS: ${{ needs.changes.outputs.examples_ids }}
@@ -2589,7 +2590,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the export at scale, its controls and the campaign check
         shell: bash
         run: |
@@ -2636,7 +2637,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the lookalike report's controls
         run: |
           python3 web/serve.py 8765 &
