@@ -578,9 +578,10 @@ class Expression:
                         if isinstance(r, Expression) and str(r) == str(self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
-                    # (the interval bounds first; then a positive multiple and a constant offset of one
-                    # assumption, which also decides irrational constants: assume(x > pi) gives x > 3)
-                    return _implied(kind, a - b) is True or _implied_offset(*_positive_form(kind, a, b))
+                    # (the interval bounds first; then, in one variable, a positive multiple and a constant
+                    # offset of one assumption, which also decides irrational constants: assume(x > pi) gives
+                    # x > 3; not in several, where Maxima doesn't: x >= y + 1 doesn't give x > y in Sage)
+                    return _implied(kind, a - b) is True or (len((a - b).variables()) == 1 and _implied_offset(*_positive_form(kind, a, b)))
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals); undecided is False, as in Sage
@@ -3199,9 +3200,9 @@ def assume(*args):
 
         sage: assume(x > 1); bool(x > 0), bool(2*x >= 2), bool(-x < 0), bool(x > 2)
         (True, True, True, False)
-        sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y)  # sagebrush only (Sage: True, False: undecided by Maxima, though x + 1 > x > y)
+        sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y)
         y
-        (True, True)
+        (True, False)
         sage: forget()
     """
     args = list(args)
