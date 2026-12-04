@@ -21,6 +21,17 @@ check(findQuoteRefs(`quote:${A}=`).length === 1 && findQuoteRefs(`(quote:${A})`)
 check(findQuoteRefs(`\`quote:${A}\``).length === 1, "inside a code span: found");
 check(findQuoteRefs("William said merge everything").length === 0, "a paraphrase alone: nothing");
 
+// --- Markdown link syntax around a token renders as it would without chips (Codex round at 28100ae8)
+{
+  const r = mdWithQuotes(md, `see <quote:${A}> here`);
+  check((r.match(/class="quote-ref"/g) ?? []).length === 1 && r.includes("see "), "an angle-bracket token is one chip, not lost", r);
+  const d = mdWithQuotes(md, `[details](quote:${A})`);
+  check(d.includes("details") && !/<a [^>]*href="quote:/.test(d) && !d.includes("QREF"), "a quote: destination never becomes a link, and no placeholder shows", d);
+  check(d === md(`[details](quote:${A})`), "a quote: destination renders exactly as the renderer does alone", { d, base: md(`[details](quote:${A})`) });
+  const ref = mdWithQuotes(md, `[read][quote:${A}]\n\n[quote:${A}]: /readme`);
+  check(/<a [^>]*href="\/readme"[^>]*>read<\/a>/.test(ref) && !ref.includes("QREF"), "a reference link with a token label keeps its target", ref);
+}
+
 // --- the chip ---
 const html = `<p>William said: quote:${A} <a href="https://x/quote:${A}">link</a></p>`;
 const out = quoteChipsHtml(html);

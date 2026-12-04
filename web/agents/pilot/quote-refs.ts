@@ -51,12 +51,27 @@ export function quoteChipsHtml(html: string): string {
 }
 
 /**
- * A message rendered by `render` (Markdown), its quote tokens taken out first and put back after, so the renderer
- * can't change one (an id's `_` would otherwise become emphasis): each is a chip in text and as written inside code.
+ * Whether the token at [start, end) of `text` is part of Markdown link syntax, where a placeholder would change what
+ * the renderer does: right after `<` (an autolink or a tag), a link destination (`](` before it), or a whole
+ * bracketed label (`[token]`, used as a reference label or definition). There it is left as written, so the
+ * renderer treats it exactly as it would without chips.
+ */
+function inLinkSyntax(text: string, start: number, end: number): boolean {
+  if (start > 0 && text[start - 1] === "<") return true;
+  if (/\]\(\s*<?$/.test(text.slice(Math.max(0, start - 8), start))) return true;
+  return start > 0 && text[start - 1] === "[" && text[end] === "]";
+}
+
+/**
+ * A message rendered by `render` (Markdown), its quote tokens in plain text taken out first and put back after, so the
+ * renderer can't change one (an id's `_` would otherwise become emphasis): each is a chip in text and as written
+ * inside code. A token that is part of link syntax is left to the renderer as written (inLinkSyntax), and any token
+ * that is still in the rendered text afterwards (an angle-bracket one the renderer shows as text, say) becomes a chip
+ * too; never inside a tag or inside code.
  */
 export function mdWithQuotes(render: (s: string) => string, text: string): string {
   const toks: string[] = [], nonce = freshNonce(text);
   // (a placeholder of letters and digits only: nothing a Markdown renderer reads as syntax)
-  const src = text.replace(QUOTE, (t) => `QREF${nonce}N${toks.push(t) - 1}E`);
-  return resolve(render(src), new RegExp(`QREF${nonce}N(\\d+)E`, "g"), toks);
+  const src = text.replace(QUOTE, (t, _id, at: number) => (inLinkSyntax(text, at, at + t.length) ? t : `QREF${nonce}N${toks.push(t) - 1}E`));
+  return quoteChipsHtml(resolve(render(src), new RegExp(`QREF${nonce}N(\\d+)E`, "g"), toks));
 }
