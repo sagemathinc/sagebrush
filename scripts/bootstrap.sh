@@ -9,6 +9,7 @@
 # What it can't install without root (a C compiler, git, the browser's system libraries) it names, with the exact
 # command to install it, and exits 1. Linux (x86-64, arm64) and macOS (Apple silicon, Intel).
 # It writes $SAGEBRUSH_TOOLS/env.sh: `. "$(scripts/bootstrap.sh --env)"` puts the tools first on PATH in your shell.
+# (it runs under macOS's /bin/bash 3.2 too: no empty "${a[@]}" under set -u, no bash-4 features)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -38,7 +39,7 @@ missing=() pkgs=()
 if [ "$os" = Darwin ]; then
   # (macOS's own tar unpacks .tar.xz itself; the command line tools give git, make and cc; Chromium needs nothing more)
   for c in git curl tar unzip make cc; do command -v "$c" > /dev/null || missing+=("$c"); done
-  if ((${#missing[@]})); then
+  if [ -n "${missing[0]+x}" ]; then
     echo "bootstrap: missing from this system: ${missing[*]}" >&2
     echo "  install: xcode-select --install" >&2
     exit 1
@@ -64,7 +65,7 @@ else
   else
     missing+=("fonts"); pkgs+=(fontconfig fonts-liberation fonts-dejavu)
   fi
-  if ((${#missing[@]})); then
+  if [ -n "${missing[0]+x}" ]; then
     echo "bootstrap: missing from this system: ${missing[*]}" >&2
     if command -v apt-get > /dev/null; then
       # (Ubuntu 24.04 and later renamed some libraries with a t64 suffix: the name this system's apt knows)
@@ -107,7 +108,7 @@ for d in "$T" "$ROOT"; do
   fi
 done
 if ((CHECK)); then
-  if ((${#todo[@]})); then echo "bootstrap: to install into $T: ${todo[*]}"; exit 1; fi
+  if [ -n "${todo[0]+x}" ]; then echo "bootstrap: to install into $T: ${todo[*]}"; exit 1; fi
   echo "bootstrap: every tool is at its pin in $T"; exit 0
 fi
 
@@ -123,7 +124,7 @@ fetch() {
   [ "$(sha256 "$3")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $1" >&2; rm -f "$3"; return 1; }
 }
 cd "$T/dl"
-for t in "${todo[@]}"; do
+for t in ${todo[@]+"${todo[@]}"}; do
   echo "bootstrap: $t"
   case $t in
     node)
@@ -191,6 +192,10 @@ chrome=$(find "$T/ms-playwright" -maxdepth 6 \( -path '*/chrome-linux*/chrome' -
   printf 'export PATH=%q:"$PATH"\n' "$T/py/bin:$T/cargo/bin:$T/npm/bin:$T/node/bin:$T/bin"
 } > "$T/env.sh.tmp"
 mv "$T/env.sh.tmp" "$T/env.sh"
+# (ci.yml's browser jobs run CHROME=google-chrome: on PATH here, that name is this Chromium)
+if [ -n "$chrome" ]; then
+  printf '#!/bin/sh\nexec %q "$@"\n' "$chrome" > "$T/bin/google-chrome.tmp" && chmod 0755 "$T/bin/google-chrome.tmp" && mv "$T/bin/google-chrome.tmp" "$T/bin/google-chrome"
+fi
 mkdir -p "$T/wasm-cache"
 
 # ---- the browser's system libraries (Linux): Chromium's own check -----------------------------------------------------

@@ -98,6 +98,10 @@ try {
   for (const [k, v] of Object.entries(at)) writeFileSync(join(spaced, `.stamp-${k}`), v + "\n");
   const r = bs([], { SAGEBRUSH_TOOLS: spaced, SAGEBRUSH_NEED_GB: "0" });
   const env = spawnSync("bash", ["-c", 'set -u; . "$1" && printf "%s\\n%s\\n%s" "$SAGEBRUSH_TOOLS" "$CHROME" "${PATH%%:*}"', "-", join(spaced, "env.sh")], { encoding: "utf8" });
+  const shim = spawnSync("bash", ["-c", '. "$1" && command -v google-chrome && cat "$(command -v google-chrome)"', "-", join(spaced, "env.sh")], { encoding: "utf8" });
+  ok(shim.status === 0 && shim.stdout.startsWith(join(spaced, "bin", "google-chrome")) && shim.stdout.includes("exec "), "google-chrome on PATH is the tools' Chromium (ci.yml's browser jobs name it)");
+  const ran = spawnSync(join(spaced, "bin", "google-chrome"), ["--version"], { encoding: "utf8" });
+  ok(ran.status === 0, `the google-chrome shim runs the Chromium at a path with spaces (${ran.stderr.trim()})`);
   ok(r.status === 0 && env.status === 0 && env.stdout === `${spaced}\n${chrome}\n${join(spaced, "py/bin")}`, `env.sh with spaces in its paths sources and reads back exactly (${env.stderr.trim() || r.stderr.trim().split("\n").pop()})`);
 } finally {
   rmSync(empty, { recursive: true, force: true });
