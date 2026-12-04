@@ -263,6 +263,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 10  2\n[1] 10  2\n[1] 10  2\n[1] 10  2\n[1]  2  3 10\n[1]  2  3 10\n[1] 10  2\n[1]  2  9 10 NA\n"
+  },
+  {
+   "id": "merge-composite-na-nan-next-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k  j\n1   1  0\n2   2  1\n3 NaN  0\n4  NA  9\n5  NA 10\n    k j\n1   1 0\n2   2 1\n3  NA 0\n4 NaN 9\n    k j\n1   1 0\n2   2 1\n3 NaN 5\n4  NA 5\n  k   j\n1 1   0\n2 2   1\n3 3   2\n4 3 NaN\n5 3  NA\n    k j\n1   2 1\n2   4 1\n3  NA 2\n4 NaN 2\n"
+  },
+  {
+   "id": "merge-composite-scipen-no-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n[1] 2\n"
   }
  ],
  "file": "rill-tests/df/test_12.R",

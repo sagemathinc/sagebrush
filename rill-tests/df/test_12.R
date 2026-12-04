@@ -200,3 +200,15 @@ merge(y3, x, all.x = TRUE)$k
 merge(y3, x, all.y = TRUE)$k
 x4 <- data.frame(k = c(2, 10, 9, NA), j = 1)
 merge(x4, x, all.x = TRUE)$k
+#-- merge-composite-na-nan-next-key
+y <- data.frame(k = c(1, 2), j = c(0, 1))
+merge(data.frame(k = c(NA_real_, NaN, 2, NA_real_), j = c(10, 0, 1, 9)), y, all = TRUE)
+merge(data.frame(k = c(NaN, NA), j = c(9, 0)), y, all = TRUE)
+merge(data.frame(k = c(NaN, NA), j = c(5, 5)), y, all = TRUE)
+merge(data.frame(k = c(3, 3, 3), j = c(NaN, NA, 2)), y, all = TRUE)
+merge(data.frame(k = c(NaN, NA, 2), j = c(1, 1, 1)), data.frame(k = c(2, NA, NaN, 4), j = c(1, 2, 2, 1)), all.y = TRUE)
+#-- merge-composite-scipen-no-order
+options(scipen = 20)
+merge(data.frame(k = numeric(0), j = integer(0)), data.frame(k = c(10, 2, 3), j = 1), all.x = TRUE)$k
+merge(data.frame(k = 2, j = 1), data.frame(k = c(10, 2, 3), j = 1))$k
+options(scipen = 0)

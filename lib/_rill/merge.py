@@ -166,10 +166,10 @@ def merge(sess, call, args):
         pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
     else:
         pairs = None
-    if (order and len(bx) > 1 and _by_text(pairs) and sess.options.get("scipen", 0)
+    if (order and len(bx) > 1 and _by_text(pairs) and pairs[4] > 1 and sess.options.get("scipen", 0)
             and any(x.data[i].type == "double" or y.data[j].type == "double" for i, j in zip(bx, by_))):
         # (R writes the numbers of joined keys as as.character does under options(scipen), which Rill's text
-        # doesn't follow yet: refused, never sorted by other text)
+        # doesn't follow yet: refused, never sorted by other text; a result of one row or none has no order)
         raise NotSupported("merge() sorting several keys with numbers under options(scipen)")
     return _result(x, y, bx, by_, kinds, pairs, order, names, held)
 
@@ -347,17 +347,17 @@ def _joined(df, at, types, row):
     return "\r".join(parts)
 
 
-def _sort_key(values, kinds, skey, made, nan_last=False):
+def _sort_key(values, kinds, skey, made):
     """A row's keys as sort = TRUE orders them: numbers by value, strings by R's collation, NA and NaN last and
-    equal, so in the rows' own order (R 4.5.3: x's keys 2, NaN, NA sort 2, NaN, NA; NA, NaN, 1 sort 1, NA, NaN).
+    equal, so the next key decides, then the rows' own order (R 4.5.3: x's keys 2, NaN, NA sort 2, NaN, NA; NA,
+    NaN, 1 sort 1, NA, NaN; with a second key, NA and NaN in the first are ordered by the second).
     A string's collation key is made once (made: by string), however many rows share it."""
     out = []
     for e, kd in zip(values, kinds):
         if e is None:
             out.append((2,))
         elif kd == "number" and e != e:
-            # (one key: NaN with NA, in the rows' order; several keys of an outer join: NaN after NA, R 4.5.3)
-            out.append((3,) if nan_last else (2,))
+            out.append((2,))
         elif kd == "number":
             out.append((0, e))
         else:
@@ -451,7 +451,7 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             xt = yt = made = None
         elif order and k:
             made = {}
-            sk = [_sort_key([c.data[r] for c in keycols], kinds, skey, made, k > 1) for r in range(len(rows))]
+            sk = [_sort_key([c.data[r] for c in keycols], kinds, skey, made) for r in range(len(rows))]
             made = None
         if order and k:
             perm = sorted(range(len(rows)), key=sk.__getitem__)
