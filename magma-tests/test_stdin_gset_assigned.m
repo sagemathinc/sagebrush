@@ -1,0 +1,23 @@
+// An orbit keeps its type (GSet) when assigned, copied into a sequence or passed on, as Magma prints it
+G := PermutationGroup< 6 | (1,2,3), (4,5) >;
+O := Orbits(G);
+O;
+print O;
+P := O;
+P[2];
+o := Orbit(G, 4);
+o;
+print Type(o), Type(O[1]);
+S := [ o, Orbit(G, 1) ];
+S;
+H := Sym(4);
+Q := Orbits(H);
+Q;
+f := func< x | x >;
+f(o);
+o := Orbit(Sym(3), 2); print ISA(Type(o), Type(o)), ISA(Type(o), SetIndx), ISA(SetIndx, GSetIndx);
+G := Sym(3); O := Orbits(G); O[1] := Orbit(G, 2); print Type(O[1]), O[1];
+S := [ Orbit(G,1) ]; S[1] := Orbit(G, 2); print Type(S[1]), S;
+S := [{@ 9, 8 @}]; S[1] := Orbit(Sym(3), 2); print Type(S[1]), S[1];
+S := [{@ 9, 8 @}]; Append(~S, Orbit(Sym(3), 2)); print Type(S[2]);
+S := [{@ 9, 8 @}]; Insert(~S, 1, Orbit(Sym(3), 2)); print Type(S[1]);
