@@ -1747,6 +1747,28 @@ newBuiltinModule("_pyjs_types", (m) => {
     (tp as any).$tpName = name;
     return null;
   }, "c_name");
+  // (CPython's Py_TPFLAGS_SEQUENCE / MAPPING for a class, as ABCMeta sets them: 32 a sequence, 64 a mapping, for match
+  // statements; recursive marks its subclasses too, as _abc's set_collection_flag_recursive, skipping an immutable
+  // (builtin) type and one already marked the same, a class marked the other way switched)
+  m.set_collection_flag = builtin((tp: any, flag: any, recursive: any = false) => {
+    if (!isType(tp)) raise(T.TypeError, "set_collection_flag(type, flag)");
+    const f = Number(flag) === 32 ? "seq" : Number(flag) === 64 ? "map" : null;
+    const mark = (c: any) => {
+      if ((c.$ctor === null && c.$module === "builtins") || c.$collFlag === f) return;
+      c.$collFlag = f;
+      if (O.truth(recursive)) for (const s of c.$subclasses) mark(s);
+    };
+    if (f !== null) {
+      if (O.truth(recursive)) mark(tp);
+      else (tp as any).$collFlag = f;
+    }
+    return null;
+  }, "set_collection_flag");
+  // (whether a class is abstract, CPython's Py_TPFLAGS_IS_ABSTRACT: set by the truth its __abstractmethods__ had when
+  // assigned, for inspect.isabstract)
+  m.is_abstract = builtin((tp: any) => isType(tp) && (tp as any).$abstract === true, "is_abstract");
+  // (a class's mark, 32 or 64, its own or taken from its MRO when made (object.ts's finishType), else 0)
+  m.collection_flag = builtin((tp: any) => (isType(tp) ? ((tp as any).$collFlag === "seq" ? 32 : (tp as any).$collFlag === "map" ? 64 : 0) : 0), "collection_flag");
   // (found, value): (False, None) when no class in the MRO has it
   m.lookup = builtin((tp: any, name: any) => {
     if (typeof name !== "string" || !isType(tp)) raise(T.TypeError, "lookup(type, str)");

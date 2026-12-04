@@ -1396,6 +1396,8 @@ export function truth(x: any): boolean {
 }
 function truthSlow(x: any): boolean {
   if (x === null) return false;
+  // (Python 3.14's: NotImplemented has no truth value)
+  if (x === NotImplemented) raise(T.TypeError, "NotImplemented should not be used in a boolean context");
   if (typeof x === "string") return x.length !== 0;
   if (typeof x === "bigint") return x !== 0n;
   if (x instanceof FloatBox) return x.v !== 0;

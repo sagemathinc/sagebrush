@@ -1,0 +1,7 @@
+{
+ "lib/_py_abc.py :: ABCMeta.__new__ :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython's own C-long conversion message (OverflowError: Python int too large to convert to C long), as its C _abc's _abc_init raises for an __abc_tpflags__ outside a C long; matches CPython 3.14.10; not a Sagebrush limit."
+ }
+}

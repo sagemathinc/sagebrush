@@ -2,7 +2,7 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, callObj, getattr, hasInstanceDict, isType } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, hooks, callObj, getattr, hasInstanceDict, isType } from "./object";
 import * as O from "./ops";
 import { repr } from "./format";
 import * as Ty from "./types";
@@ -173,8 +173,9 @@ newBuiltinModule("array", (m) => {
     return r;
   };
   const A = Ty.builtinTypeFor("array", PyArray, "array", make);
-  // (a sequence to a match statement's sequence patterns: builtins.ts)
+  // (array's __add__ message, ops.ts; a sequence to a match statement, Py_TPFLAGS_SEQUENCE: object.ts's finishType)
   (T as any).$arrayType = A;
+  (A as any).$collFlag = "seq";
   Ty.subclassable(A, PyArray, ["a", "n", "tc"]);
   const M = (name: string, f: any) => Ty.method(A, name, f);
   const items = (o: any): any[] | undefined => (o instanceof PyArray ? o.items() : undefined);
@@ -335,5 +336,9 @@ newBuiltinModule("array", (m) => {
   m.array = A;
   m.ArrayType = A;
   m._array_reconstructor = reconstruct;
+  // (registered as a MutableSequence, as CPython's array module registers itself at its exec; a Buffer by
+  // Buffer's hook, _collections_abc)
+  const abc = hooks.importModule("_collections_abc");
+  callObj(getattr(getattr(abc, "MutableSequence"), "register"), [A]);
   m.typecodes = "bBuhHiIlLqQfd";
 });

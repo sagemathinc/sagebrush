@@ -78,6 +78,10 @@ function finishType(cls: PyType, name: string, bases: PyType[], dict: Map<string
   // own implementation fields, so they are not exposed as Python attributes)
   for (const b of cls.$mro) if (b !== cls && b.$impl) for (const f of b.$impl) (cls.$impl ??= new Set()).add(f);
   for (const b of bases) b.$subclasses.push(cls);
+  // (the Sequence or Mapping mark, "seq" or "map", CPython's Py_TPFLAGS_SEQUENCE / MAPPING: taken when the class is
+  // made from the first class of its MRO that has one, as inherit_patma_flags; only ABCMeta changes it later)
+  const marked = cls.$mro.find((b) => b !== cls && (b as any).$collFlag !== undefined);
+  if (marked !== undefined) (cls as any).$collFlag = (marked as any).$collFlag;
   refreshFlags(cls);
 }
 
@@ -524,7 +528,10 @@ function construct(cls: PyType, args: any[]): any {
 export function constructPlain(cls: PyType, args: any[]): any {
   if (cls.$ctor === null) return cls(...args);
   let c = (cls as any).$ni;
-  if (c === undefined || c.ver !== cls.$ver) c = (cls as any).$ni = { ver: cls.$ver, nw: effectiveNew(lookupType(cls, "__new__")), init: dunderOf(lookupType(cls, "__init__")) };
+  if (c === undefined || c.ver !== cls.$ver) {
+    const raw = lookupType(cls, "__new__");
+    c = (cls as any).$ni = { ver: cls.$ver, nw: effectiveNew(raw), init: dunderOf(lookupType(cls, "__init__")), abs: raw === objectNew };
+  }
   let nw = c.nw;
   let o: any;
   let init = c.init;
@@ -538,7 +545,12 @@ export function constructPlain(cls: PyType, args: any[]): any {
     // as CPython's type.__call__ does: type(obj).__init__)
     const t = typeOf(o);
     if (t !== cls) ({ init, nw, sub } = subclassInit(t));
-  } else o = new cls.$ctor!();
+  } else {
+    // (only object's own __new__ refuses an abstract class; a builtin base's allocator, list's, doesn't, as CPython's
+    // object_new and list's tp_new)
+    if (c.abs) abstractCheck(cls, args.length > 0 && init === objectInit);
+    o = new cls.$ctor!();
+  }
   if (init === objectInit) {
     if (args.length && (nw === undefined || nw === objectNew)) noArgs(cls, sub);
   } else {
@@ -577,7 +589,8 @@ function noArgs(cls: any, sub: any): never {
 
 export function constructPlainKw(cls: PyType, pos: any[], names: string[], values: any[]): any {
   if (cls.$ctor === null) return callKw(cls, pos, names, values);
-  let nw = effectiveNew(lookupType(cls, "__new__"));
+  const raw = lookupType(cls, "__new__");
+  let nw = effectiveNew(raw);
   let o: any;
   let init = dunderOf(lookupType(cls, "__init__"));
   let sub: any = null;
@@ -586,7 +599,10 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
     if (!isinstance(o, cls)) return o;
     const t = typeOf(o);
     if (t !== cls) ({ init, nw, sub } = subclassInit(t));
-  } else o = new cls.$ctor!();
+  } else {
+    if (raw === objectNew) abstractCheck(cls, pos.length + names.length > 0 && init === objectInit);
+    o = new cls.$ctor!();
+  }
   if (init === objectInit) {
     if (nw === undefined || nw === objectNew) noArgs(cls, sub);
     return o;
@@ -599,10 +615,29 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
 export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
   return null;
 }, "__init__");
+// (an abstract class, one whose own __abstractmethods__ is set and true (type's getset sets $abstract), is not
+// instantiated, as CPython's object_new: Py_TPFLAGS_IS_ABSTRACT; `excess`, arguments object_new refuses (its class's
+// __new__ not object's own, or its __init__ object's), refused first, as object_new's order)
+export function abstractCheck(cls: PyType, excess: boolean): void {
+  if ((cls as any).$abstract !== true) return;
+  if (excess) noArgs(cls, null);
+  // (the names listed, sorted and joined, an exception from any of those steps propagating, as CPython's object_new)
+  const am = cls.$dict.get("__abstractmethods__");
+  if (am === undefined) raise(T.AttributeError, "__abstractmethods__");
+  const items = [...(hooks.toList(am) as any[])];
+  hooks.sortList(items);
+  const names = items.map((n) => {
+    if (!isinstance(n, T.str)) raise(T.TypeError, `sequence item: expected str instance, ${typeName(n)} found`);
+    return String(unbox(n));
+  });
+  const what = names.length === 1 ? `abstract method '${names[0]}'` : `abstract methods ${names.map((n) => `'${n}'`).join(", ")}`;
+  raise(T.TypeError, `Can't instantiate abstract class ${cls.$qualname ?? cls.$name} without an implementation for ${what}`);
+}
 export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
   if (cls.$ctor === null) raise(T.TypeError, `object.__new__(${cls.$name}) is not safe, use ${cls.$name}.__new__()`);
+  if ((cls as any).$abstract === true) abstractCheck(cls, args.length > 0 && (tpNew(cls) !== objectNew || dunderOf(lookupType(cls, "__init__")) === objectInit));
   return new cls.$ctor();
 }, "__new__");
 objectNew.$static = true; // (a builtin __new__ is static: never bound to an instance, as CPython's)
@@ -1753,12 +1788,16 @@ export function newDict(): PyDict {
 }
 
 // Hooks filled in by ops.ts (hash and equality need the full operator set).
-export const hooks: { hash: (x: any) => number; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean } = {
+export const hooks: { hash: (x: any) => number; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
   typeCall: null,
   // (isinstance() and issubclass()'s whole protocol, builtins.ts; never
   // through the replaceable builtins)
   isinstance: () => false,
   issubclass: () => false,
+  toList: (x) => (Array.isArray(x) ? x : []),
+  sortList: (a) => void a.sort(),
+  realIsinstance: () => false,
+  realIssubclass: () => false,
   // (a generator's handled exception, as it resumes; one thrown into a
   // generator: the traceback bookkeeping, index.ts)
   excResumed: () => {},
