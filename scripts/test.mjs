@@ -243,7 +243,8 @@ export async function main(a, now = Date.now) {
   const tiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
   const on = spawnSync("python3", ["-I", "-c", RUNS_ON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });
   if (on.status !== 0) throw new Error(`ci.yml's runs-on: ${String(on.stderr).trim().split("\n").pop()}`);
-  const elsewhere = otherPlatform(JSON.parse(on.stdout), process.platform);
+  // (and on macOS, the jobs that read Linux's /proc: ci/test-tiers.json's linux_only)
+  const elsewhere = [...otherPlatform(JSON.parse(on.stdout), process.platform), ...(process.platform === "darwin" ? tiers.linux_only ?? [] : [])];
   const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine, elsewhere });
   if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);
   // (every lane has the same engine, so the engine jobs pack like any other)
