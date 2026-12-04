@@ -7,7 +7,7 @@
 //   the emitted INTR_CHECK and every site that emits it), the runtime's poll sites per file, the
 //   library route registries (Magma's top-level intrinsics, MATLAB's @_bs/@_bi builtins,
 //   sage_all's __all__), and the list of lib/ modules.
-// test/interrupt-census.test.ts checks every name against web/interrupt-matrix.json;
+// scripts/records.mjs builds the matrix from it (web/interrupt-matrix-gen.py) and compares a pull request's with its base's;
 //   node web/interrupt-census.mjs          prints the census as JSON (for updating the matrix).
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";

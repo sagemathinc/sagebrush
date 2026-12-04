@@ -1,15 +1,18 @@
 // The js-arraybuffer gate's checks (plan-d0-2-gate r3): the census
-// (scripts/arraybuffer-sites.mjs) against the classifications in
-// test/arraybuffer-sites.json and the frozen base census in
-// test/arraybuffer-sites.base.json.
+// (scripts/arraybuffer-sites.mjs) against the reviewed classifications in
+// test/arraybuffer-sites.json.
 //
-//   node scripts/arraybuffer-sites-check.mjs [--check] [--update] [--report] [--seeds]
+//   node scripts/arraybuffer-sites-check.mjs [--check] [--report] [--seeds]
 //
 // --check (the default) prints the problems and exits 1 if there are any.
-// --update rewrites only the table's derived section (the per-declaration
-// entries, section 5), never a reviewed entry.
 // --report counts the records by kind and class; --seeds prints the hashes
-// of the reviewed seed sections and of the derived section, and the edges.
+// of the reviewed seed sections and of the derived entries, and the edges.
+//
+// Since Dec 1 2026 the census's records and the derived entries are a generated
+// record (scripts/records.mjs, record(): never committed), and the frozen base
+// census and its deltas ledger are retired: CI computes the record for a pull
+// request and for its base, and a record whose kind changed, or a declaration
+// newly allocating, needs a reviewer's sign-off there (compareRecords).
 //
 // What is classified where:
 //   lib     every lib member a call or read reaches, by its key ("lib:… :: Iface.member");
@@ -18,16 +21,15 @@
 //           record's key, bound to its declaration's fingerprint;
 //   derived the per-declaration entries: whether calling a scanned declaration may
 //           make a new backing store (section 5), computed from the reference
-//           graph and the reviewed lib and site classes, committed, and checked.
+//           graph and the reviewed lib and site classes (generated, not committed).
 // A delegating record is classified by itself (section 3.2): its target is dynamic,
 // and it says so; it is never no-new-store.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { census, censusText, closureSha, GENERATED, generatorClosure, generatorContract, ROOT } from "./arraybuffer-sites.mjs";
 
 export const TABLE = "test/arraybuffer-sites.json";
-export const BASE = "test/arraybuffer-sites.base.json";
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 
 // the classes (section 2), and where each may stand
@@ -44,7 +46,7 @@ export const CLASSES = {
 };
 const RETURNS = new Set(["existing-store-possible", "no-store"]);
 // the edges the derivation follows (scripts/arraybuffer-sites.mjs builds them):
-// a reviewer can check the derived section from the seeds and these
+// a reviewer can check the derived entries from the seeds and these
 export const EDGE_KINDS = [
   "a call or new whose target resolves to a scanned declaration (through const and destructuring bindings, overload implementations)",
   "a reference to a scanned function or class as a value (passed, stored, returned)",
@@ -55,7 +57,7 @@ export const EDGE_KINDS = [
   "implicit invocations, when an operand may be an object: coercion (unary + - ~ ++ --, arithmetic, bitwise, relational, loose equality and compound assignment, in, untagged template spans, a computed key, a lib parameter of primitive type) to every scanned valueOf, toString and [Symbol.toPrimitive]; iteration (for-of, spread, array destructuring, yield*, a lib Iterable/ArrayLike parameter) to every scanned [Symbol.iterator], [Symbol.asyncIterator], next, return, throw; awaiting (await, an async return, for await, a Promise or PromiseConstructor lib call given an object or a callback) to every scanned then; JSON.stringify to every scanned toJSON",
 ];
 const canon = (o) => JSON.stringify(Object.fromEntries(Object.entries(o ?? {}).sort((a, b) => (a[0] < b[0] ? -1 : 1))));
-export const seeds = (t) => ({ lib: sha(canon(t.lib)), sites: sha(canon(t.sites)), lib_entries: Object.keys(t.lib ?? {}).length, site_entries: Object.keys(t.sites ?? {}).length, derived: sha(canon(t.derived)), derived_entries: Object.keys(t.derived ?? {}).length });
+export const seeds = (t, derived) => ({ lib: sha(canon(t.lib)), sites: sha(canon(t.sites)), lib_entries: Object.keys(t.lib ?? {}).length, site_entries: Object.keys(t.sites ?? {}).length, derived: sha(canon(derived)), derived_entries: Object.keys(derived ?? {}).length });
 
 // the names a scanned declaration can have that implicit invocations reach
 // (iteration, coercion, awaiting, JSON): section 5's over-approximation
@@ -118,7 +120,7 @@ export function derive(c, table) {
   return { why, implicitTargets, implicitAlloc };
 }
 
-// the derived section: one entry per declaration some record calls or constructs
+// the derived entries: one per declaration some record calls or constructs
 export function derivedEntries(c, d) {
   const out = {};
   const name = (fp) => {
@@ -236,85 +238,69 @@ export function pyparseRule(c) {
   return { problems, excluded };
 }
 
-// section 1: the base census against the current one, through the deltas and
-// lifecycle entries.  Every base record still present with its kind needs
-// nothing; any other base record needs exactly one entry, and every entry must
-// match.  current.allSites knows the kind of every site, clean ones too.
-const textOf = (key) => key.split(" :: ").slice(2).join(" :: ").replace(/ #\d+$/, "");
-const fileOf = (key) => key.split(" :: ")[0];
-export function compareBase(base, cur, deltas) {
-  const problems = [];
-  const bmap = new Map(base.records.map((r) => [r.key, r]));
-  const cmap = new Map(cur.records.map((r) => [r.key, r]));
-  const byKey = new Map();
-  for (const e of deltas ?? []) {
-    if (byKey.has(e.key)) problems.push({ problem: "delta", key: e.key, detail: "more than one entry" });
-    byKey.set(e.key, e);
-  }
-  const curFps = new Set(cur.decls.keys());
-  for (const [k, b] of bmap) {
-    const e = byKey.get(k);
-    const now = cur.allSites.get(k);
-    if (!e) {
-      if (now === undefined) problems.push({ problem: "disappeared", key: k, detail: "a base record is gone with no delta or lifecycle entry" });
-      else if (now !== b.kind) problems.push({ problem: "changed", key: k, detail: `${b.kind} -> ${now} with no delta` });
-      continue;
-    }
-    if (e.before !== b.kind) problems.push({ problem: "delta", key: k, detail: `before is ${e.before}, the base says ${b.kind}` });
-    if (e.after === "absent") {
-      if (now !== undefined) problems.push({ problem: "delta", key: k, detail: "absent, but the site is still there" });
-      if (curFps.has(b.decl)) problems.push({ problem: "delta", key: k, detail: "absent, but its declaration is unchanged" });
-      const cands = cur.records.filter((r) => !bmap.has(r.key) && (textOf(r.key) === textOf(k) || (b.target?.name && r.target?.name === b.target.name && fileOf(r.key) === fileOf(k))));
-      const named = e.replacement === "none" ? [] : e.replacement ?? [];
-      if (e.replacement === "none" && cands.length) problems.push({ problem: "delta", key: k, detail: `replacement none, but ${cands[0].key} looks like one` });
-      for (const n of named) if (!cmap.has(n) || bmap.has(n)) problems.push({ problem: "delta", key: k, detail: `replacement ${n} is not a new record` });
-      if (e.replacement === undefined) problems.push({ problem: "delta", key: k, detail: "absent needs replacement: none or [keys]" });
-    } else if (e.after === "moved") {
-      const to = cmap.get(e.to);
-      if (curFps.has(b.decl)) problems.push({ problem: "delta", key: k, detail: "moved, but its declaration is unchanged" });
-      if (now !== undefined) problems.push({ problem: "delta", key: k, detail: "moved, but the old key is still a site" });
-      if (!to || bmap.has(e.to)) problems.push({ problem: "delta", key: k, detail: `moved to ${e.to}, not a new record` });
-      else {
-        if (textOf(e.to) !== textOf(k)) problems.push({ problem: "delta", key: k, detail: "moved to a key with different text" });
-        if (to.kind !== b.kind) problems.push({ problem: "delta", key: k, detail: `moved, but the kind changed (${b.kind} -> ${to.kind})` });
-      }
-    } else {
-      if (now !== e.after) problems.push({ problem: "delta", key: k, detail: `after is ${e.after}, the site is now ${now ?? "gone"}` });
-      if (b.kind === "store" && e.after === "clean") problems.push({ problem: "delta", key: k, detail: "a store record is never a delta to clean" });
-      if (!e.annotation || !e.decl) problems.push({ problem: "delta", key: k, detail: "a delta names the declaration annotated and the annotation text" });
-    }
-  }
-  for (const k of byKey.keys()) if (!bmap.has(k)) problems.push({ problem: "delta", key: k, detail: "an entry for a key the base doesn't have" });
-  return problems;
+// section 1, since Dec 1 2026: the generated record of a tree (its census's records by kind, and the derived
+// entries), and two of them compared.  Every record of the base still present with its kind needs nothing; a
+// record whose kind changed, a store, code-sink or delegating record gone (deleted, or made clean: a type
+// annotation can hide a store, section 1's "a store record is never a delta to clean"), and a declaration that newly
+// may allocate need a reviewer's sign-off (the classes scripts/records.mjs fails on until they are accepted for the
+// head).  Another record gone or new, and a declaration newly no-new-store, are reported: a new record is classified
+// by the gate itself, or it fails there.
+export function record(root = ROOT, { table = readTable(root), cur = census(root) } = {}) {
+  const d = derive(cur, table);
+  return recordOf(cur, derivedEntries(cur, d));
 }
 
-// section 1.6: a renewal.  T is the old base transformed by its entries; N is
-// computed, never authored: current(B') minus T.  The fold holds when T's keys
-// are all current with their kinds, and T ∪ N is the whole current census;
-// the precondition is a clean gate at B' (no stale or unclassified entry).
-export function renewal(oldBase, deltas, cur, problemsAtB) {
-  const problems = [];
-  if (problemsAtB.length) problems.push({ problem: "renewal", detail: `the gate at B' has ${problemsAtB.length} problems; renew only over a clean gate` });
-  const T = new Map(oldBase.records.map((r) => [r.key, r.kind]));
-  for (const e of deltas ?? []) {
-    if (!T.has(e.key)) {
-      problems.push({ problem: "renewal", key: e.key, detail: "an entry for a key the old base doesn't have" });
-      continue;
+// (records: key -> kind; declOf: key -> its declaration's fingerprint; fps: every declaration's fingerprint)
+export function recordOf(cur, derived) {
+  const keys = cur.records.map((r) => r.key).sort();
+  const by = new Map(cur.records.map((r) => [r.key, r]));
+  return { records: Object.fromEntries(keys.map((k) => [k, by.get(k).kind])), declOf: Object.fromEntries(keys.map((k) => [k, by.get(k).decl])), fps: [...cur.decls.keys()].sort(), derived };
+}
+
+const GONE_SIGNOFF = new Set(["store", "code-sink", "delegating"]);
+// (a record's key is "file :: declaration :: text #n": an edit of the text, or of the declaration's body, gives new
+// keys and fingerprints for the same thing.  So a risky record gone is paired with a new record of the same kind in
+// the same declaration (its text edited: reported), and a derived entry with no fingerprint in the base is matched
+// by its declaration's name; only a declaration the base had, and didn't have allocating, needs the sign-off.  A new
+// declaration that allocates is reported: most do, through what they call, and the gate classifies its records.)
+export function compareRecords(base, head) {
+  const out = { "arraybuffer:kind-changed": [], "arraybuffer:store-gone": [], "arraybuffer:made-clean": [], "arraybuffer:allocates": [], mechanical: [] };
+  // (a record gone while its declaration's fingerprint, its whole body, is unchanged: a type elsewhere made it clean,
+  // section 1's annotated "after: clean"; a base or head without fingerprints, a record from before Dec 1 2026, skips it)
+  const headFps = head.fps ? new Set(head.fps) : null;
+  const where = (k) => k.split(" :: ").slice(0, 2).join(" :: ");
+  const fresh = new Map();
+  for (const [k, kind] of Object.entries(head.records)) {
+    const was = base.records[k];
+    if (was === undefined) {
+      out.mechanical.push(`new record (${kind}): ${k}`);
+      const w = `${where(k)} ${kind}`;
+      fresh.set(w, (fresh.get(w) ?? 0) + 1);
+    } else if (was !== kind) out["arraybuffer:kind-changed"].push(`${was} -> ${kind}: ${k}`);
+  }
+  for (const [k, kind] of Object.entries(base.records)) {
+    if (k in head.records) continue;
+    const w = `${where(k)} ${kind}`;
+    if (GONE_SIGNOFF.has(kind) && !(fresh.get(w) > 0)) out["arraybuffer:store-gone"].push(`${kind}: ${k}`);
+    else if (headFps && base.declOf?.[k] && headFps.has(base.declOf[k])) out["arraybuffer:made-clean"].push(`${kind}: ${k}`);
+    else {
+      if (fresh.get(w) > 0) fresh.set(w, fresh.get(w) - 1);
+      out.mechanical.push(`record gone: ${k}`);
     }
-    if (e.after === "absent" || e.after === "clean") T.delete(e.key);
-    else if (e.after === "moved") {
-      const k = T.get(e.key);
-      T.delete(e.key);
-      T.set(e.to, k);
-    } else T.set(e.key, e.after);
   }
-  const C = new Map(cur.records.map((r) => [r.key, r.kind]));
-  for (const [k, kind] of T) {
-    if (!C.has(k)) problems.push({ problem: "renewal", key: k, detail: "in the transformed base, not in the census at B'" });
-    else if (C.get(k) !== kind) problems.push({ problem: "renewal", key: k, detail: `kind ${kind} in the transformed base, ${C.get(k)} at B'` });
+  // (by name, conservatively: two declarations can share "file :: name", nested helpers in two functions; a name any
+  // of whose base declarations didn't allocate reads as not allocating before, so an edit that makes one of them
+  // allocate is signed off, at the price of a rare extra sign-off for an edited twin that allocated already)
+  const byDecl = new Map();
+  for (const e of Object.values(base.derived)) byDecl.set(e.decl, (byDecl.get(e.decl) ?? true) && e.class === "allocates");
+  for (const [fp, e] of Object.entries(head.derived)) {
+    const was = base.derived[fp];
+    const before = was ? was.class === "allocates" : byDecl.get(e.decl);
+    if (e.class === "allocates" && before === false) out["arraybuffer:allocates"].push(`${e.decl}, via ${e.via}`);
+    else if (e.class === "allocates" && before === undefined) out.mechanical.push(`new declaration (allocates): ${e.decl}`);
+    else if (was && was.class !== e.class) out.mechanical.push(`${e.decl}: ${was.class} -> ${e.class}`);
   }
-  const N = [...C.keys()].filter((k) => !T.has(k)).sort();
-  return { problems, N, T };
+  return out;
 }
 
 // the whole gate, for the test and the command line
@@ -333,16 +319,13 @@ export function generatedProblems(cur) {
   return out;
 }
 
-export function gate(root = ROOT, { table = readTable(root), base = null, cur = census(root) } = {}) {
+export function gate(root = ROOT, { table = readTable(root), cur = census(root) } = {}) {
   const d = derive(cur, table);
   const derived = derivedEntries(cur, d);
   const { classes, problems } = classify(cur, table, derived);
-  const want = JSON.stringify(table.derived ?? {});
-  if (want !== JSON.stringify(derived)) problems.push({ problem: "stale", what: "derived", detail: "the derived section is out of date: run --update and review the diff" });
   const pp = pyparseRule(cur);
   problems.push(...pp.problems);
   problems.push(...generatedProblems(cur));
-  if (base) problems.push(...compareBase(base, cur, table.deltas));
   return { cur, derived, classes, problems, derivation: d, pyparseExcluded: pp.excluded };
 }
 
@@ -357,14 +340,13 @@ if (import.meta.url === `file://${process.argv[1]}` && process.argv.includes("--
 if (import.meta.url === `file://${process.argv[1]}`) {
   const t0 = Date.now();
   const table = readTable();
-  const g = gate(ROOT, { table, base: JSON.parse(readFileSync(join(ROOT, BASE), "utf8")) });
   if (process.argv.includes("--update")) {
-    table.derived = g.derived;
-    writeFileSync(join(ROOT, TABLE), tableText(table));
-    console.log(`derived: ${Object.keys(g.derived).length} declarations written`);
+    console.error("--update is gone: the derived entries are a generated record now (node scripts/records.mjs build)");
+    process.exit(2);
   }
+  const g = gate(ROOT, { table });
   if (process.argv.includes("--seeds")) {
-    console.log(JSON.stringify(seeds(table), null, 1));
+    console.log(JSON.stringify(seeds(table, g.derived), null, 1));
     for (const e of EDGE_KINDS) console.log("edge:", e);
   }
   if (process.argv.includes("--report")) {
@@ -377,7 +359,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(JSON.stringify(Object.fromEntries([...by].sort()), null, 1));
     console.log(`implicit targets ${g.derivation.implicitTargets.length}, allocating ${g.derivation.implicitAlloc.length}`);
   }
-  const shown = g.problems.filter((p) => !(process.argv.includes("--update") && p.what === "derived"));
+  const shown = g.problems;
   for (const p of shown.slice(0, 200)) console.log(JSON.stringify(p));
   console.log(`${shown.length} problems; ${g.cur.records.length} records; ${Date.now() - t0} ms`);
   process.exitCode = shown.length ? 1 : 0;
@@ -386,5 +368,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 // the table as committed: sections in order, one entry per line
 export function tableText(t) {
   const sec = (o) => `{\n${Object.entries(o ?? {}).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n")}\n }`;
-  return `{"version": 1,\n"lib": ${sec(t.lib)},\n"sites": ${sec(t.sites)},\n"deltas": [\n${(t.deltas ?? []).map((e) => "  " + JSON.stringify(e)).join(",\n")}\n],\n"parity": ${sec(t.parity)},\n"derived": ${sec(t.derived)}\n}\n`;
+  return `{"version": 2,\n"lib": ${sec(t.lib)},\n"sites": ${sec(t.sites)},\n"parity": ${sec(t.parity)}\n}\n`;
 }
