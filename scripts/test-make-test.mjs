@@ -192,6 +192,10 @@ try {
   const unpack = bsText.indexOf('tar -xzf "$f" -C "$T/python-ci"'), set = bsText.indexOf("ci_python_lib\n", unpack);
   const firstRun = bsText.indexOf('--python "$T/python-ci/bin/python3"');
   ok(unpack > 0 && set > unpack && set < firstRun && /\[ ! -d "\$T\/python-ci\/lib" \] \|\| ci_python_lib/.test(bsText), "bootstrap sets LD_LIBRARY_PATH for CI's CPython before its first run, and at the start when it's already unpacked");
+  // (macOS: actions/python-versions' asset there is an installer (.pkg + setup.sh) with no bin/ to unpack: uv's CPython)
+  const pyCase = bsText.slice(bsText.indexOf("    python)"), bsText.indexOf("    rust)"));
+  ok(!/CI_PYTHON_SHA256_darwin/.test(readFileSync(join(ROOT, "ci/toolchain.env"), "utf8")) && /want=\n\s+if \[ "\$os" = Linux \]; then[\s\S]*?want=\$\{!var:-\}\n\s+fi/.test(pyCase),
+    "CI's CPython build is taken on Linux only; macOS gets uv's (its CI asset is an installer, not a tree)");
   // (env.sh with spaces in every path, as macOS's browser path has: every tool already at its pin, so nothing installs)
   const spaced = join(empty, "my tools");
   const chrome = join(spaced, "chrome", "chrome-linux64", "chrome");

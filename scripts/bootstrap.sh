@@ -171,13 +171,13 @@ for t in ${todo[@]+"${todo[@]}"}; do
       # (CI's own CPython build where actions/python-versions has one for this machine, so its bundled libraries are
       #  CI's (expat 2.9.0, not uv's 2.10.0); unpacked, never its setup.sh. Elsewhere uv's, which checks each
       #  CPython download against its own built-in sha256)
+      # (Linux only: the macOS asset is an installer, a .pkg with its setup.sh, with no bin/ to unpack)
+      want=
       if [ "$os" = Linux ]; then
         ub=$(ci_python_ubuntu "$(host_glibc)")
         f=python-$PYTHON_VERSION-linux-$ub-${NODE_OS#linux-}.tar.gz; var="CI_PYTHON_SHA256_linux_$(echo "$ub" | tr . _)_${NODE_OS#linux-}"
-      else
-        f=python-$PYTHON_VERSION-$NODE_OS.tar.gz; var="CI_PYTHON_SHA256_$(echo "$NODE_OS" | tr - _)"
+        want=${!var:-}
       fi
-      want=${!var:-}
       rm -rf "$T/py" "$T/python-ci"
       if [ -n "$want" ]; then
         curl -fsSL --retry 3 -o "$f" "https://github.com/actions/python-versions/releases/download/$CI_PYTHON_RELEASE/$f"
