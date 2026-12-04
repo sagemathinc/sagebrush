@@ -77,3 +77,11 @@ refused(lambda: u + S.gen(), 'u + S.gen()')
 refused(lambda: PowerSeriesRing(Qp(5), 'u').gen() + L(3), 'Qp(5)[[u]] + L(3)')
 # a polynomial over K meets a series over QQ: refused, as Sage (its coefficients convert when rational)
 refused(lambda: PowerSeriesRing(QQ, 'u').gen() + K['x'].gen(), "QQ[[u]] + K['x'].gen()")
+# a zero series or polynomial over L still divides into ZeroDivisionError, as Sage
+P = L['u']
+for what, f in [("u / S(0)", lambda: PowerSeriesRing(QQ, 'u').gen() / S(0)), ("u / P(0)", lambda: PowerSeriesRing(QQ, 'u').gen() / P(0))]:
+    try:
+        f()
+        print(what, "no error")
+    except ZeroDivisionError:
+        print(what, "ZeroDivisionError")

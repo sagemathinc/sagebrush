@@ -1005,8 +1005,11 @@ class Series:
                 return o
             # (a series over another number field: its coefficients convert
             # when rational, but don't coerce: u + S(3), S over L, as Sage)
-            if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base):
-                return None
+            # (raised, as master's failed conversion did: Q(3) == S(3) is not
+            # silently False; a zero series converts, so u / S(0) is still a
+            # ZeroDivisionError)
+            if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
+                raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
             return self._R(o)
         if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
             return None

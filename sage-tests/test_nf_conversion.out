@@ -51,3 +51,5 @@ u + S(3) TypeError
 u + S.gen() TypeError
 Qp(5)[[u]] + L(3) TypeError
 QQ[[u]] + K['x'].gen() TypeError
+u / S(0) ZeroDivisionError
+u / P(0) ZeroDivisionError

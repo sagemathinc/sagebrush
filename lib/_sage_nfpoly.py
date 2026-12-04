@@ -747,12 +747,14 @@ class Polynomial_nf:
 
     def __rtruediv__(self, b):
         _refuse_inexact(self, b, "/", True)
-        # (by coercion, as the other operations, not the ring's conversion)
-        b2 = self._coerce(b)
-        if b2 is None:
+        # (another number field's element is refused, as the other operations;
+        # anything else by the ring's conversion, as before: u / L['u'].gen()
+        # with u a series over QQ is 1, in the fraction field)
+        import _sage_nf
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             return NotImplemented
         import _sage_frac
-        return _sage_frac.FractionFieldElement(b2, self)
+        return _sage_frac.FractionFieldElement(self._ring(b), self)
 
     def __eq__(self, b):
         if _inexact_number(b):
