@@ -701,7 +701,13 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (t^2 + O(t^5)).precision_relative()
             3
+            sage: R(0).precision_relative(), R(1).precision_relative()
+            (0, +Infinity)
         """
+        # (no known term, an exact zero or O(t^p): nothing to be relative to,
+        # Sage's Python int 0)
+        if not self._c:
+            return 0
         if self._prec is None:
             return _sa().infinity
         return _sa().Integer(self._prec - self._v)
@@ -713,9 +719,16 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (t^2 + t^3 + O(t^5)).valuation()
             2
+            sage: O(t^5).valuation()
+            5
+            sage: L.<u> = LaurentSeriesRing(QQ); O(u^5).valuation()
+            +Infinity
+
+        A power series with no known term has its precision as valuation; a
+        Laurent series, infinity (Sage's two conventions).
         """
         if not self._c:
-            return self.prec()
+            return _sa().infinity if self._R._laurent else self.prec()
         return _sa().Integer(self._v)
 
     def degree(self):
@@ -1477,7 +1490,13 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (1 + t + O(t^5)).add_bigoh(3)
             1 + t + O(t^3)
+            sage: R(1).add_bigoh(-1)
+            Traceback (most recent call last):
+            ...
+            ValueError: prec (= -1) must be nonnegative
         """
+        if not self._R._laurent and int(prec) < 0:
+            raise ValueError("prec (= %s) must be nonnegative" % prec)
         p = _minp(self._prec, int(prec))
         return Series(self._R, self._v, self._c, p)
 
@@ -1650,8 +1669,19 @@ class Series:
 
             sage: R.<q> = QQ[[]]; (1 + q + O(q^5)).sqrt()
             1 + 1/2*q - 1/8*q^2 + 1/16*q^3 - 5/128*q^4 + O(q^5)
+            sage: R(0).sqrt(), O(q^4).sqrt()
+            (0, O(q^2))
         """
         R = self._R
+        if not self._c:
+            # (zero is its own root, exactly; in a power series ring O(q^p) has
+            # O(q^(p/2)), for p even, and in a Laurent series ring O(q^p), as
+            # Sage's)
+            if self._prec is None or R._laurent:
+                return Series(R, 0, [], self._prec)
+            if self._prec % 2:
+                raise TypeError("no conversion of this rational to integer")
+            return Series(R, 0, [], self._prec // 2)
         if self._v % 2:
             raise ValueError("the valuation must be even")
         c0 = self._c[0]
