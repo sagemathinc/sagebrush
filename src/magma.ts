@@ -1640,8 +1640,39 @@ class Parser {
       const e = this.unary();
       return /^\d+$/.test(e) ? e : `_m._uplus(${e}, (${t.line}, ${t.col}))`;
     }
-    if (this.eat("#")) return `_m._card(${this.unary()})`;
+    if (this.at("#")) {
+      // (#x^n is (#x)^n: cardExpr)
+      const c = this.cardExpr();
+      if (!this.at("^")) return c;
+      const t = this.next();
+      return `_m._pow(${c}, ${this.unary()}, (${t.line}, ${t.col}))`;
+    }
     return this.power();
+  }
+
+  /** The operand of S!x and of #x, as Magma 2.18-5 binds them: a postfix expression, not a power, so S!x^n is
+   * (S!x)^n (Integers()!2^-1 is 1/2, G!(1, 2)^2 is Id(G)) and #x^n is (#x)^n (#[1, 2, 3]^2 is 9); one that starts
+   * with a sign is a whole unary expression, power and all, as elsewhere (GF(7)!-3^2 is GF(7)!(-9)) */
+  tightOperand(stop = false): string {
+    // (a sign or # starts a unary expression: unary, whose # takes a tight operand in turn)
+    // (in @'s operand a # counts its own operand only: 3 @ #S @ F is (3 @ #S) @ F, as Magma's)
+    if (this.at("#")) return this.deeper(() => this.cardExpr(!stop));
+    if (this.at("-") || this.at("+")) return this.unary();
+    return this.postfix(stop);
+  }
+
+  /** #x and what applies to it: # takes the operand right after it, a postfix expression up to its !, @ and @@,
+   * which then apply to the cardinality, as Magma 2.18-5 reads them (#K!3^2 is ((#K)!3)^2, #[1, 2, 3] @ F^2 is
+   * (#[1, 2, 3] @ F)^2, Integers()!#[1, 2, 3]^-1 is (Integers()!3)^-1); a power is the caller's */
+  cardExpr(apply = true): string {
+    const h = this.peek();
+    this.expect("#");
+    // (a # in #'s operand counts its own operand only: ##S @ F is #(#S) @ F, the outer # of an integer, as Magma's)
+    const inner = this.at("#") ? this.deeper(() => this.cardExpr(false)) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
+    let e = `_m._card(${inner}, (${h.line}, ${h.col}))`;
+    if (!apply) return e;
+    for (let next = this.coerceOrApply(e); next !== null; next = this.coerceOrApply(e)) e = next;
+    return e;
   }
 
   power(): string {
@@ -1676,7 +1707,7 @@ class Parser {
     return { code: [...pos, ...opts].join(", "), refs, refPos };
   }
 
-  postfix(): string {
+  postfix(card = false): string {
     const head = this.peek(), h0 = this.i;
     let e = this.primary();
     // (the callee just a name, its one token: in a function body its read is a placeholder, or the function's own)
@@ -1740,25 +1771,38 @@ class Parser {
       } else if (this.at("`")) {
         const f = this.field() as { code: string; line: number; col: number };
         e = `_m._getattr(${e}, ${f.code}, (${f.line}, ${f.col}))`;
-      } else if (this.at("!")) {
-        const t = this.next();
-        const w0 = this.witnessDepths.length, depth = this.capturing;
-        const x = this.unary();
-        // (x is evaluated in S's context, so that G!(1, 2) and a function G!f() calls make cycles: in a lambda; an
-        // operand that binds names in its own scope, a quantifier's witnesses (exists(w){ ... }, recorded as parsed
-        // with their depth, witnessDepths; not one inside a function or rule it makes, which binds there), in place
-        // between _ctx_enter and _coerce_after, as a lambda would make the names its own)
-        const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
-        e = binds ? `_m._coerce_after(_m._ctx_enter(${e}), ${x}, (${t.line}, ${t.col}))` : `_m._coerce_ctx(${e}, lambda: ${x}, (${t.line}, ${t.col}))`;
-      } else if (this.at("@")) {
-        const op = this.next();
-        e = `_m._apply(${this.unary()}, ${e}, (${op.line}, ${op.col}))`;
-      } else if (this.at("@@")) {
-        // y @@ f: the preimage
-        const op = this.next();
-        e = `_m._preimage(${this.unary()}, ${e}, (${op.line}, ${op.col}))`;
+      } else if (!card && (this.at("!") || this.at("@") || this.at("@@"))) {
+        // (not in #'s operand: there they apply to the cardinality, cardExpr)
+        e = this.coerceOrApply(e)!;
       } else return e;
     }
+  }
+
+  /** S!x, x @ f or y @@ f applied to e, or null when none follows: their operands are tight (tightOperand), so a
+   * power after them applies to the result (3 @ F^2 is (3 @ F)^2, 16 for n :-> n + 1: Magma 2.18-5); f stops
+   * before a further @ (3 @ F @ F is (3 @ F) @ F) */
+  coerceOrApply(e: string): string | null {
+    if (this.at("!")) {
+      const t = this.next();
+      const w0 = this.witnessDepths.length, depth = this.capturing;
+      const x = this.deeper(() => this.tightOperand());
+      // (x is evaluated in S's context, so that G!(1, 2) and a function G!f() calls make cycles: in a lambda; an
+      // operand that binds names in its own scope, a quantifier's witnesses (exists(w){ ... }, recorded as parsed
+      // with their depth, witnessDepths; not one inside a function or rule it makes, which binds there), in place
+      // between _ctx_enter and _coerce_after, as a lambda would make the names its own)
+      const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
+      return binds ? `_m._coerce_after(_m._ctx_enter(${e}), ${x}, (${t.line}, ${t.col}))` : `_m._coerce_ctx(${e}, lambda: ${x}, (${t.line}, ${t.col}))`;
+    }
+    if (this.at("@")) {
+      const op = this.next();
+      return `_m._apply(${this.deeper(() => this.tightOperand(true))}, ${e}, (${op.line}, ${op.col}))`;
+    }
+    if (this.at("@@")) {
+      // y @@ f: the preimage
+      const op = this.next();
+      return `_m._preimage(${this.deeper(() => this.tightOperand(true))}, ${e}, (${op.line}, ${op.col}))`;
+    }
+    return null;
   }
 
   primary(): string {

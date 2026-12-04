@@ -1395,6 +1395,84 @@ def _range(lo, hi, log):
     return lo, hi
 
 
+def _mpl_decade_less(x):
+    # (matplotlib.ticker._decade_less, base 10, for x > 0: the decade below x, strictly)
+    less = 10.0 ** math.floor(math.log(x) / math.log(10.0))
+    return less / 10.0 if less == x else less
+
+
+def _mpl_decade_greater(x, warn=None):
+    # (matplotlib.ticker._decade_greater, base 10, for x > 0: the decade above x, strictly; past the doubles inf, with
+    # numpy's overflow warning, given by warn (once per autoscaling) if given)
+    try:
+        greater = 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    except OverflowError:
+        if warn is not None:
+            warn()
+        else:
+            import warnings
+            warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
+        return math.inf
+    return greater * 10.0 if greater == x else greater
+
+
+def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
+    """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
+    data 1 to 10; a single value the decades around it, the data's smallest where the decade below underflows),
+    then the margins in log10 space, not past a positive sticky value (with a margin); a range still not finite 1
+    to 10, and equal limits the decades around them with the identical-limits warning, as matplotlib's"""
+    import warnings
+
+    def once(k, message, category):
+        # (warned: the set of warnings given, by key, until the data or scale changes)
+        if warned is None or k not in warned:
+            warnings.warn(message, category, stacklevel=3)
+            if warned is not None:
+                warned.add(k)
+    def power_overflow():
+        once(key + " power", "overflow encountered in scalar power", RuntimeWarning)
+    if lo is None or hi is None:
+        lo, hi = 1.0, 10.0
+    minpos = lo  # (the smallest positive value: LogLocator's minpos)
+    if lo == hi:
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
+    if lo <= 0:  # (the decade below a tiny value underflowing: the value itself)
+        lo = minpos
+    # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
+    lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0] if margin else ())
+    if margin:
+        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10; past the
+        # doubles numpy's exp is inf, with its warning)
+        lt, ht = math.log10(lo), math.log10(hi)
+        d = (ht - lt) * margin
+
+        def exp10(v):
+            try:
+                return math.exp(v * math.log(10.0))
+            except OverflowError:
+                once(key, "overflow encountered in exp", RuntimeWarning)
+                return math.inf
+        lo, hi = exp10(lt - d), exp10(ht + d)
+        if lo <= 0:  # (exp underflowing to 0: LogLocator.nonsingular's smallest positive value)
+            lo = minpos
+    if lob is not None:
+        lo = max(lo, lob)
+    if hib is not None:
+        hi = min(hi, hib)
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        # (LogLocator.view_limits: a range not finite is 1 to 10)
+        return 1.0, 10.0
+    if lo == hi:
+        # (LogLocator.view_limits' nonsingular, the decades around them; then, if they are still equal, set_xlim's
+        # identical-limits warning and its nonsingular again, as matplotlib's autoscale_view goes)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
+        if lo == hi:
+            once(key[:1] + " identical", "Attempting to set identical low and high %slims makes transformation "
+                 "singular; automatically expanding." % key[:1], UserWarning)
+            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
+    return lo, hi
+
+
 def _mpl_nonsingular(vmin, vmax, expander, tiny=1e-15):
     """matplotlib.transforms.nonsingular: a range widened when it is (nearly)
     a point; not finite: -expander to expander (ported from matplotlib,
@@ -1413,16 +1491,44 @@ def _mpl_nonsingular(vmin, vmax, expander, tiny=1e-15):
     return vmin, vmax
 
 
-def _mpl_autoscale(lo, hi, margin):
+def _mpl_sticky_bounds(lo, hi, stickies):
+    """matplotlib's autoscale_view sticky bounds: the largest sticky value below lo (within 1e-5 of the span) and
+    the smallest at or above hi, which the margins can't cross (a bar's base)"""
+    tol = 1e-5 * abs(hi - lo)
+    st = sorted(stickies)
+    below = [v for v in st if v < lo + tol]
+    above = [v for v in st if v >= hi - tol]
+    return (below[-1] if below else None), (above[0] if above else None)
+
+
+def _mpl_autoscale(lo, hi, margin, stickies=()):
     """matplotlib's autoscaled view of the data range lo..hi (None: no data):
-    the locator's nonsingular, the margins, then its view_limits'"""
+    the locator's nonsingular, the margins (not past a sticky value), then
+    its view_limits'"""
     if lo is None:
         return 0.0, 1.0
     lo, hi = _mpl_nonsingular(lo, hi, 0.05)
+    # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
+    lob, hib = _mpl_sticky_bounds(lo, hi, stickies if margin else ())
     d = (hi - lo) * margin
     if not math.isfinite(d):
         d = 0.0
-    return _mpl_nonsingular(lo - d, hi + d, 1e-12, 1e-13)
+    lo, hi = lo - d, hi + d
+    if lob is not None:
+        lo = max(lo, lob)
+    if hib is not None:
+        hi = min(hi, hib)
+    return _mpl_nonsingular(lo, hi, 1e-12, 1e-13)
+
+
+def _mpl_log_set_lim(lo, hi):
+    """matplotlib's Axis._set_lim on a log axis: equal limits widened to the decades around them (LogLocator's
+    nonsingular), the order kept"""
+    if lo is None:
+        return _range(lo, hi, True)
+    if lo == hi and lo > 0:
+        return _mpl_decade_less(lo), _mpl_decade_greater(hi)
+    return lo, hi
 
 
 def _mpl_set_lim(lo, hi):
@@ -1522,6 +1628,10 @@ class Panel:
     legend_loc, aspect_ratio (1 for equal scales), frame (a box with ticks,
     matplotlib style) or Sage's axes crossing at the origin, axes (False:
     none), xticks/yticks (positions), xticklabels/yticklabels, margins.
+    With autoscale 'matplotlib', log axes autoscale as matplotlib's unless
+    log_autoscale is 'domain' (MATLAB's log-domain rule); log_warned, a set,
+    holds the warnings matplotlib gives once ("x" for no positive values,
+    "x overflow"), until the data or the scale changes.
 
     Colors (CSS; each absent one is the page's text color, so the plot
     follows a light or dark theme): facecolor (the plot area's background),
@@ -1550,25 +1660,67 @@ class Panel:
     def ranges(self, w, h):
         o = self.options
         xlog, ylog = o.get("xscale") == "log", o.get("yscale") == "log"
+        # (matplotlib's log autoscaling, unless a front end keeps the log-domain rule: log_autoscale "domain")
+        mlog = o.get("autoscale") == "matplotlib" and o.get("log_autoscale") != "domain"
         bb = self.data_bbox()
-        if xlog or ylog:  # only positive values have a place on a log axis
+        xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
+        if xlog or ylog:
+            # (only positive values have a place on a log axis: each coordinate dropped on its own, as matplotlib's
+            # minpos data limits, so a point's other coordinate still counts on its axis)
             xs, ys = [], []
+            # (whether each axis has data at all, positive or not: matplotlib warns when none of it is positive)
+            had = [False, False]
             for p in self.primitives:
                 if isinstance(p, Rects):
                     pts = [(x + dx, y + dy) for x, y, w, h in p.rects for dx in (0, w) for dy in (0, h)]
+                elif mlog and isinstance(p, (AxLine, Image)):
+                    # (an image's extent and a reference line's value are data limits on a log axis too, each
+                    # coordinate on its own, as matplotlib's)
+                    b = p.bbox()
+                    for i, vals, log in ((0, xs, xlog), (2, ys, ylog)):
+                        if b is not None and b[i] is not None:
+                            had[i // 2] = True
+                            vals.extend(v for v in (b[i], b[i + 1]) if log and v > 0)
+                    continue
                 else:
                     pts = zip(getattr(p, "xs", ()), getattr(p, "ys", ()))
                 for x, y in pts:
                     if x is not None and y is not None:
-                        if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                        if not mlog:
+                            # (other front ends: a point with either coordinate out of a log domain left out)
+                            if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                                continue
+                            if not (xlog and x <= 0):
+                                xs.append(x)
+                            if not (ylog and y <= 0):
+                                ys.append(y)
                             continue
-                        if not (xlog and x <= 0):
+                        if not (math.isfinite(x) and math.isfinite(y)):
+                            continue
+                        had[0] = had[1] = True
+                        if xlog and x > 0:
                             xs.append(x)
-                        if not (ylog and y <= 0):
+                        if ylog and y > 0:
                             ys.append(y)
-            if xs and ys:
-                bb = (min(xs), max(xs), min(ys), max(ys))
-        xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
+            if not mlog:
+                if xs and ys:
+                    xlo, xhi, ylo, yhi = min(xs), max(xs), min(ys), max(ys)
+            else:
+                if xlog:
+                    xlo, xhi = (min(xs), max(xs)) if xs else (None, None)
+                if ylog:
+                    ylo, yhi = (min(ys), max(ys)) if ys else (None, None)
+                # (data, none of it positive: matplotlib's warning, once until the data or scale changes)
+                warned = o.get("log_warned")
+                for a, log, vals, h in (("x", xlog, xs, had[0]), ("y", ylog, ys, had[1])):
+                    # (only when the axis autoscales: limits set, or a shared axis's, give no warning)
+                    if o.get(a + "min") is not None or o.get(a + "max") is not None:
+                        continue
+                    if log and h and not vals and (warned is None or a not in warned):
+                        import warnings
+                        warnings.warn("Data has no positive values, and therefore cannot be log-scaled.", UserWarning, stacklevel=2)
+                        if warned is not None:
+                            warned.add(a)
         m = o.get("margins", 0.0)
         # (each axis's own margin where set, as autoscale(tight=True) sets it to 0; else the shared one)
         m_x = o.get("xmargin", m) if o.get("xmargin") is not None else m
@@ -1577,10 +1729,21 @@ class Panel:
         # widened by 5%, then the margins; an axis without data is 0 to 1)
         mpl = o.get("autoscale") == "matplotlib"
         mx, my = mpl and not xlog, mpl and not ylog
+        # (sticky values, as a bar's base: the margins stop there, as matplotlib's sticky edges)
+        sx, sy = o.get("xsticky") or (), o.get("ysticky") or ()
         if mx:
-            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x)
+            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx)
         if my:
-            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y)
+            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy)
+        # (an axis whose limits are both set doesn't autoscale: none of its warnings)
+        if mlog and xlog:
+            if o.get("xmin") is None or o.get("xmax") is None:
+                xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
+            m_x = 0.0
+        if mlog and ylog:
+            if o.get("ymin") is None or o.get("ymax") is None:
+                ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
+            m_y = 0.0
         if m_x and xlo is not None and not mx:
             if xlog:
                 f = (xhi / xlo) ** m_x
@@ -1612,8 +1775,8 @@ class Panel:
                     ylo = val
                 else:
                     yhi = val
-        xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _range(xlo, xhi, xlog)
-        ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _range(ylo, yhi, ylog)
+        xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _mpl_log_set_lim(xlo, xhi) if mlog and xlog else _range(xlo, xhi, xlog)
+        ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _mpl_log_set_lim(ylo, yhi) if mlog and ylog else _range(ylo, yhi, ylog)
         # (matplotlib's invert_xaxis/invert_yaxis of an autoscaled axis)
         if o.get("xinvert"):
             xlo, xhi = xhi, xlo

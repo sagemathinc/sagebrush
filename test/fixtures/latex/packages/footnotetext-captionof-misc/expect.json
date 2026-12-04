@@ -1,11 +1,10 @@
 {
  "recall": 0.7941,
- "stray": 14,
- "problems": 10,
+ "stray": 13,
+ "problems": 9,
  "strayTokens": [
   "1000\u00d71",
   "5\u00d71",
-  "baselineskip\u00d71",
   "captionof\u00d72",
   "figurea\u00d71",
   "footnotetext\u00d72",

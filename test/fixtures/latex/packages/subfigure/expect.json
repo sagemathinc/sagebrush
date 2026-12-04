@@ -1,7 +1,7 @@
 {
  "recall": 0.9286,
- "stray": 13,
- "problems": 5,
+ "stray": 11,
+ "problems": 3,
  "strayTokens": [
   "0\u00d72",
   "2\u00d71",
@@ -9,8 +9,7 @@
   "45\u00d72",
   "figure\u00d72",
   "fig\u00d71",
-  "subref\u00d71",
-  "textwidth\u00d72"
+  "subref\u00d71"
  ],
  "missingTokens": [
   "1a\u00d71"

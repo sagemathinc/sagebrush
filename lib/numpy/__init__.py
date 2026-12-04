@@ -2598,8 +2598,14 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
                 raise ValueError("Shape of weights must be consistent with shape of a along specified axis.")
             w = _np.transpose(w, sorted(range(len(axis)), key=lambda i: axis[i]))
             w = w.reshape(tuple(n if ax in axis else 1 for ax, n in enumerate(a.shape)))
-        scl = sum(broadcast_to(w, a.shape) * 1.0, axis, keepdims=keepdims)
-        avg = sum(a * w, axis, keepdims=keepdims) / scl
+        # (as NumPy: products and sums in the result dtype, float64 at least for integer or bool values, so integer
+        # weights never wrap; and weights summing to zero are refused, not divided by)
+        rd = result_type(a.dtype, w.dtype, "f8") if a.dtype.kind in "iub" else result_type(a.dtype, w.dtype)
+        w = broadcast_to(w, a.shape).astype(rd)
+        scl = sum(w, axis, keepdims=keepdims)
+        if any(scl == 0.0):
+            raise ZeroDivisionError("Weights sum to zero, can't be normalized")
+        avg = sum(a.astype(rd) * w, axis, keepdims=keepdims) / scl
     return (avg, scl) if returned else avg
 
 

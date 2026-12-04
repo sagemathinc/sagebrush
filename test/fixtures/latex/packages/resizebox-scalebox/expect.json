@@ -1,7 +1,7 @@
 {
  "recall": 0.6364,
- "stray": 21,
- "problems": 8,
+ "stray": 20,
+ "problems": 7,
  "strayTokens": [
   "0\u00d72",
   "1pt\u00d71",
@@ -12,7 +12,6 @@
   "7\u00d71",
   "8\u00d71",
   "90up\u00d71",
-  "columnwidth\u00d71",
   "mirror\u00d71",
   "raisebox\u00d71",
   "reflectbox\u00d71",
