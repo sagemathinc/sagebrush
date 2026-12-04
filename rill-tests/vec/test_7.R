@@ -237,5 +237,10 @@ as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3, Inf)), na.rm = "TRUE"))
 for (fin in c(TRUE, FALSE)) for (nr in list(matrix(TRUE), matrix(FALSE), c(remove = TRUE))) for (x in list(as.Date(c(0, NA, 3, Inf)), as.Date(c(0, NA, 3)))) print(as.numeric(range(finite = fin, x, na.rm = nr)))
 as.numeric(range(finite = TRUE, 2, as.Date(c(0, 3, Inf)), na.rm = matrix(TRUE)))
 as.numeric(range(finite = FALSE, NULL, as.Date(c(0, NA, 3)), na.rm = 1L))
-#-- range-difftime-date-refused
-range(as.Date(3) - as.Date(1), as.Date(4), na.rm = "TRUE")
+#-- range-number-first-difftime-date
+range(2, as.Date(3) - as.Date(1), as.Date(4))
+range(NULL, as.Date(3) - as.Date(1), as.Date(4))
+as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), Inf, na.rm = TRUE))
+as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), 9, na.rm = 1L))
+#-- range-finite-first-separate-inf-refused
+as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), Inf, na.rm = 1L))

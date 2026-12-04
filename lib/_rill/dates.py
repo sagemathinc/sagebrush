@@ -707,8 +707,8 @@ def range_finite_first(sess, call, args):
         return isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None
     fin, nr = _arg(args, "finite"), _arg(args, "na.rm")
     data = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
-    infinite = any(e is not None and e == e and math.isinf(e)
-                   for _, v in data if has_class(v, "Date") for e in v.data)
+    infinite = any(isinstance(e, float) and math.isinf(e)
+                   for _, v in data if isinstance(v, RVector) and v.type in ("double", "complex") for e in v.data)
     if any(is_factor(v) for _, v in args) or (nr is not None and not flag(nr) and infinite):
         # (a factor, or an infinite day with an na.rm = other than one TRUE or FALSE, where the general path
         # would drop the infinite day: refused)

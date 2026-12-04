@@ -589,10 +589,16 @@
    "stdout": "[1]   0 Inf\n[1] 0 3\n[1]   0 Inf\n[1] 0 3\n[1]   0 Inf\n[1] 0 3\n[1]   0 Inf\n[1] 0 3\n[1] NA NA\n[1] NA NA\n[1]   0 Inf\n[1] 0 3\n[1] 0 3\n[1] 0 3\n"
   },
   {
-   "id": "range-difftime-date-refused",
-   "status": 1,
-   "stderr": "Error in units == units[1L] : \n  comparison of these types is not implemented\nCalls: Summary.difftime\nExecution halted\n",
-   "stdout": ""
+   "id": "range-number-first-difftime-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n[1] 2 4\n[1]   0 Inf\n[1] 0 9\n"
+  },
+  {
+   "id": "range-finite-first-separate-inf-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0 Inf\n"
   }
  ],
  "file": "rill-tests/vec/test_7.R",

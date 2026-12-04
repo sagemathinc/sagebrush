@@ -161,10 +161,14 @@ def range_(sess, call, args):
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
-        if any(has_class(v, "difftime") for name, v in args if name not in ("na.rm", "finite")):
-            # (R 4.5.3's Summary.difftime rejects Dates among the differences; refused rather than ranged as days)
-            raise NotSupported("range() of time differences and Dates together")
         from . import dates
+        nr = _arg(args, "na.rm")
+        if nr is not None and not (isinstance(nr, RVector) and nr.type == "logical" and len(nr.data) == 1
+                                   and nr.data[0] is not None) and \
+                has_class(next(v for name, v in args if name not in ("na.rm", "finite")), "difftime"):
+            # (time differences first with Dates are R's error; an na.rm = other than TRUE or FALSE refused, as
+            # track/r refuses it, rather than ranged as days)
+            raise NotSupported("na.rm = other than TRUE or FALSE")
         if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
             return dates.range_finite_first(sess, call, args)
         return dates.range_(sess, call, args)
