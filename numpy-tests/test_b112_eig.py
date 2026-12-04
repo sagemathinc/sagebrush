@@ -364,3 +364,10 @@ s = 2.0 ** 1023
 inf_edge = np.array([[0., s - 2.0 ** 970], [s - 2.0 ** 970, 1.5 * s]])
 with np.errstate(all="ignore"):
     print("overflow edge Inf", L.eigvalsh(inf_edge).tolist(), L.eigh(inf_edge)[0].tolist(), int(L.matrix_rank(inf_edge, hermitian=True)))
+# (the NUMERIC review of 98116fd4: an eigenvalue at or past 2^1023 correctly rounded, in double-double: [[MAX/2,
+# MAX/2], [MAX/2, 2^1023]]'s rounds to DBL_MAX, 2^969 below the tie, where NumPy's LAPACK gives Inf (KNOWN, asserted))
+mx = np.finfo(np.float64).max
+tie = np.array([[mx / 2, mx / 2], [mx / 2, 2.0 ** 1023]])
+print("overflow edge below the tie", L.eigvalsh(tie)[0])
+if sagebrush and (L.eigvalsh(tie)[1] != mx or L.eigh(tie)[0][1] != mx):
+    sys.exit("the below-the-tie KNOWN row of test_b112_eig.py changed (%r): it needs re-review" % (L.eigvalsh(tie).tolist(),))

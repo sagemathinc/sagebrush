@@ -1435,11 +1435,27 @@ function symEig2Scaled(a: number, b: number, c: number, values = false): [Float6
   if (acc === null) return [w, v];
   const [aw, av] = acc;
   const small = Math.abs(aw[1]) >= Math.abs(aw[0]) ? 0 : 1, big = 1 - small;
-  if (Math.abs(aw[small] - w[small]) <= 2 ** -40 * Math.abs(aw[small])) return [w, v];
-  const out = new Float64Array(2);
-  out[small] = aw[small];
-  out[big] = w[big];
-  return [out, av];
+  let rw = w, rv = v;
+  if (!(Math.abs(aw[small] - w[small]) <= 2 ** -40 * Math.abs(aw[small]))) {
+    rw = new Float64Array(2);
+    rw[small] = aw[small];
+    rw[big] = w[big];
+    rv = av;
+  }
+  // (the large eigenvalue near overflow, at or past 2^1023: correctly rounded, so DBL_MAX or Inf as the exact one
+  // rounds, where LAPACK's few ulps can cross the edge either way: [[MAX/2, MAX/2], [MAX/2, 2^1023]]'s rounds to
+  // DBL_MAX, 2^969 below the tie, where LAPACK gives Inf (NUMERIC review of 98116fd4))
+  // (each eigenvalue so placed, ascending: the first (a + c - sqrt(...)) / 2, the second (a + c + sqrt(...)) / 2;
+  // both, where both are near overflow, as +-lambda)
+  for (const i of [0, 1]) {
+    if (Math.abs(rw[i]) < 2 ** 1023 || rw[i] !== rw[i]) continue;
+    const e = edgeEig2(a, b, c, i === 0 ? -1 : 1);
+    if (e !== null && e !== rw[i]) {
+      rw = Float64Array.from(rw);
+      rw[i] = e;
+    }
+  }
+  return [rw, rv];
 }
 
 // a finite symmetric 2 x 2's eigensystem, accurate however graded or tiny its entries: the matrix scaled by a power of
@@ -1470,6 +1486,37 @@ function symEig2Accurate(a: number, b: number, c: number): [Float64Array, Float6
   const w0 = big, w1 = rt2, v = [cs, -sn, sn, cs];
   if (w1 < w0) return [new Float64Array([w1, w0]), new Float64Array([v[1], v[0], v[3], v[2]])];
   return [new Float64Array([w0, w1]), new Float64Array(v)];
+}
+
+// a finite symmetric 2 x 2's eigenvalue (a + c + sign sqrt((a - c)^2 + 4 b^2)) / 2, correctly rounded to double
+// (+-Inf past the overflow threshold 2^1024 - 2^970, ties to even), in
+// double-double arithmetic (about 106 bits) on the matrix scaled by a power of two to a largest entry near 1, then
+// rounded once against the threshold scaled alike. null where it can't be formed (a zero matrix, a NaN or an Inf)
+function edgeEig2(a: number, b: number, c: number, sign: number): number | null {
+  const m = Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
+  if (!(m > 0 && Number.isFinite(m))) return null;
+  const k = -Math.floor(Math.log2(m));
+  const [x, y, z] = [ldexp(a, k), ldexp(b, k), ldexp(c, k)];
+  type DD = [number, number];
+  const quick = (s: number, e: number): DD => { const h = s + e; return [h, e - (h - s)]; };
+  const sum = (p: number, q: number): DD => { const s = p + q, bb = s - p; return [s, (p - (s - bb)) + (q - bb)]; };
+  const add = (p: DD, q: DD): DD => { const [s, e] = sum(p[0], q[0]); return quick(s, e + p[1] + q[1]); };
+  const mul = (p: DD, q: DD): DD => { const [h, e] = twoProduct(p[0], q[0]); return quick(h, e + p[0] * q[1] + p[1] * q[0]); };
+  const sqrt = (p: DD): DD => {
+    if (p[0] <= 0) return [0, 0];
+    const r = Math.sqrt(p[0]), [h, e] = twoProduct(r, r);
+    return quick(r, (p[0] - h - e + p[1]) / (2 * r));
+  };
+  const df = sum(x, -z), sm = sum(x, z);
+  const d = sqrt(add(mul(df, df), mul([4 * y, 0], [y, 0])));
+  const big = add(sm, [sign * d[0], sign * d[1]]);
+  const half: DD = [big[0] / 2, big[1] / 2];
+  // (|half| against the threshold 2^(1024+k) - 2^(970+k): at or past it, Inf; else round to double and scale back)
+  const t: DD = [ldexp(1, 1024 + k), -ldexp(1, 970 + k)];
+  const mag: DD = half[0] < 0 ? [-half[0], -half[1]] : half;
+  const diff = add(mag, [-t[0], -t[1]]);
+  if (diff[0] > 0 || (diff[0] === 0 && diff[1] >= 0)) return half[0] < 0 ? -Infinity : Infinity;
+  return ldexp(half[0] + half[1], -k);
 }
 
 function twoProduct(x: number, y: number): [number, number] {
