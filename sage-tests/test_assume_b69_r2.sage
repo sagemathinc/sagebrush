@@ -34,3 +34,8 @@ assume(c2 > 0)
 p = solve(True, c1, y)[0][0].rhs()
 print(str(p) not in ('c1', 'c2', 'y'), bool(p == c2), bool(p > 0))
 forget()
+# round four: an offset in several variables when the relation's own coefficient is irrational; never with a
+# floating-point coefficient
+q("pi(x-y)>0 r4", [pi*(x-y) > 0], [pi*(x-y)+1 > 0, 2*pi*(x-y)+1 > 0, (x-y)+1 > 0, x > y, 2*(x-y)+1 > 0, pi*(x-y) > -1])
+q("3x>y r4", [3*x > y], [1.0*x - (RR(1)/3)*y + 1 > 0, x - y/3 + 1 > 0, pi*(3*x-y)+1 > 0])
+forget()

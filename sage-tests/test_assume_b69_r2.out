@@ -6,3 +6,5 @@ x>pi [True, True, True]
 x>y r3 [True, True, True, False, False, False]
 x>=y+1 r3 [True, False]
 True False False
+pi(x-y)>0 r4 [True, True, False, True, False, True]
+3x>y r4 [False, False, True]
