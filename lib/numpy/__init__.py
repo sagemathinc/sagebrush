@@ -1041,13 +1041,16 @@ def _round_int(x, p):
 
 
 def _axis_ints(axis):
-    """an axis given as a 0-d integer array or a NumPy integer scalar (alone or in a tuple) as the int it indexes, as
-    NumPy reads it through __index__; anything else as given, for the checks that refuse it (Codex review of 4665afa9)"""
+    """an axis given as any object with __index__ (a 0-d integer array, a NumPy integer, a user class; alone or in a
+    tuple) as the int it indexes, as NumPy reads it; a bool, or anything __index__ refuses, as given, for the checks
+    that refuse it (Codex review of 4665afa9; NUMERIC review of 494f5ef3)"""
     def one(x):
-        if isinstance(x, (ndarray, generic)) and not isinstance(x, (bool_,)) and asarray(x).ndim == 0 \
-                and asarray(x).dtype.kind in "iu":
-            return _builtins.int(x)
-        return x
+        if type(x) is _builtins.int or isinstance(x, (_builtins.bool, bool_)) or not hasattr(type(x), "__index__"):
+            return x
+        try:
+            return _builtins.type(x).__index__(x) if not isinstance(x, (ndarray, generic)) else _builtins.int(x.__index__())
+        except TypeError:
+            return x
     return tuple(one(x) for x in axis) if isinstance(axis, tuple) else one(axis)
 
 

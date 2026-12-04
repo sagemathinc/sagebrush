@@ -569,3 +569,10 @@ class _Counter:
         _calls.append(1)
         return len(_calls)
 show("max initial converted once", lambda: (np.max(np.array([0]), initial=_Counter()), len(_calls)))
+class _Idx:
+    def __init__(self, v):
+        self.v = v
+    def __index__(self):
+        return self.v
+show("maximum.reduce axis=__index__ object", lambda: np.maximum.reduce(np.array([[np.nan, 1.], [2., 4.]]), axis=_Idx(1), initial=0))
+show("add.reduce axis=(__index__ object,)", lambda: np.add.reduce(a2, axis=(_Idx(0),), initial=1))
