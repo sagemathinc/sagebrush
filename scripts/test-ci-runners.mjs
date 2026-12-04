@@ -97,7 +97,9 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const routed2 = [];
     for (const [name, job] of Object.entries(w2.jobs)) {
       const on = String(job["runs-on"] ?? "");
-      if (!on.includes("SB_CI_RUNNER_APP")) { assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`); continue; }
+      // (a job that names either pool variable is inspected, so an unlisted job routed by SB_CI_RUNNER_PR alone fails the
+      //  exact-rule and listed-jobs checks below: Codex on #3737)
+      if (!/SB_CI_RUNNER_(APP|PR)/.test(on)) { assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`); continue; }
       routed2.push(name);
       assert.equal(on, APP, `${wf} ${name}: its runs-on is the rule, exactly`);
       const json = JSON.stringify(job);
