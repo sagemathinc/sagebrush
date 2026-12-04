@@ -1,0 +1,56 @@
+[
+  {
+    "name": "pickle.PickleBuffer",
+    "kind": "class",
+    "signature": "(buffer)",
+    "summary": "Wrap a buffer for protocol 5 pickling.",
+    "examples": [
+      {
+        "code": "import pickle\npickle.PickleBuffer(b'q')",
+        "expected": "NotImplementedError: pickle.PickleBuffer is unavailable\n"
+      }
+    ],
+    "differs": [
+      "Creating a PickleBuffer for protocol 5 raises NotImplementedError."
+    ],
+    "status": "stub-error",
+    "alternative": "Pickle bytes or bytearray in-band.",
+    "upstream_version": "Python 3.14.10"
+  },
+  {
+    "name": "codecs.escape_decode",
+    "kind": "function",
+    "signature": "(data, errors=None, /)",
+    "summary": "Decode backslash escapes in a byte string.",
+    "examples": [
+      {
+        "code": "import codecs\ncodecs.escape_decode(b'q')",
+        "expected": "NotImplementedError: codecs.escape_decode is unavailable\n"
+      }
+    ],
+    "differs": [
+      "Decoding byte escapes raises NotImplementedError, including for protocol 0 pickles containing the legacy STRING opcode."
+    ],
+    "status": "stub-error",
+    "alternative": "Regenerate legacy pickles in CPython with a binary protocol.",
+    "upstream_version": "Python 3.14.10"
+  },
+  {
+    "name": "copyreg.pickle_union",
+    "kind": "function",
+    "signature": "(obj)",
+    "summary": "Reduce a union of types through typing.Union.",
+    "examples": [
+      {
+        "code": "import pickle\npickle.dumps(int | str)",
+        "expected": "NotImplementedError: pickle reducers backed by typing.Union are unavailable\n"
+      }
+    ],
+    "differs": [
+      "Pickling type unions and loading their typing.Union reducers raise NotImplementedError."
+    ],
+    "status": "stub-error",
+    "alternative": "For a union of built-in types, pickle its member types and combine them with | after loading.",
+    "upstream_version": "Python 3.14.10"
+  }
+]

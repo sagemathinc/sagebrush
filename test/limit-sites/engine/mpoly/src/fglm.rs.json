@@ -1,0 +1,42 @@
+{
+ "engine/mpoly/src/fglm.rs :: check_q :: let bits = crate::bits_for(2 * maxe + 2) + 1; #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/fglm.rs :: check_q :: let maxe = g.iter().flat_map(|f| f.iter().flat_map(|t| t.0.iter().copied())).max().unwrap_or(0) as u64; #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/fglm.rs :: fglm_from :: bits = (bits * 2).min(maxb); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/fglm.rs :: fglm_from :: if bits >= maxb { #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/fglm.rs :: fglm_from :: let maxb = 64 / n as u32; #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/fglm.rs :: fglm_from :: let mut bits = (crate::bits_for(2 * d + 2) + 1).min(maxb); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/fglm.rs :: fglm_from :: return Err(\"exponents too large to pack\".into()); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/fglm.rs :: groebner_fglm :: let best = groups.iter().max_by_key(|(k, v)| (v.len(), current.as_ref() == Some(*k))).map(|(k, _)| k.clone()); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ }
+}
