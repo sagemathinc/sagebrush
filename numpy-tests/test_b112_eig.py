@@ -3,6 +3,8 @@
 # singular vectors) are compared through their defining equations; values to 10 significant digits relative to
 # the output's scale; errors, messages and dtypes exactly.
 import numpy as np
+import sys
+sagebrush = sys.implementation.name != "cpython"
 
 L = np.linalg
 nan, inf = np.nan, np.inf
@@ -312,4 +314,25 @@ for e in (-1060, -1000, -600, -486, -405, 300, 486, 900):
     for m in ([[1., 7.], [7., 49.]], [[0.3, -1.7], [-1.7, 2.9]], [[1.0, 1e-12], [1e-12, 2.0]]):
         m = np.array(m) * 2.0 ** e
         w, v = L.eigh(m)
-        print("scaled", e, w.tolist(), v.tolist(), L.eigvalsh(m).tolist(), L.eigvalsh(m, UPLO="U").tolist())
+        ws = [L.eigvalsh(m), L.eigvalsh(m, UPLO="U")]
+        if m[0, 0] * 49 == m[1, 1]:
+            # (exactly rank one: its 0 eigenvalue, which LAPACK's dlaev2 gives as rounding noise (-2.3e74 beside 1e92 at
+            # 2^300) and Sagebrush exactly, is asserted below (KNOWN); both within LAPACK's rounding of 0)
+            print("scaled", e, "rank one", w[1], v.tolist(), [x[1] for x in ws],
+                  all(abs(x[0]) <= 8 * 2.0 ** -52 * abs(x[1]) for x in [w] + ws))
+            if sagebrush and any(x[0] != 0 for x in [w] + ws):
+                sys.exit("the rank-one KNOWN row of test_b112_eig.py changed (2^%d): it needs re-review" % e)
+            continue
+        print("scaled", e, w.tolist(), v.tolist(), ws[0].tolist(), ws[1].tolist())
+
+# (KNOWN: graded 2 x 2s whose small eigenvalue LAPACK's dlaev2 cancels away (the Codex review of faf13a82): NumPy gives
+# 1.69e-226 for the exact 0 of [[2^-750, 2^-540], [2^-540, 2^-330]], and for [[2^-750, 2^-539], [2^-539, 2^-330]] the
+# same +1.69e-226 for -3 * 2^-750, so a wrong rank and pinv; Sagebrush the determinant over the large eigenvalue, the
+# determinant exact, asserted here; the large eigenvalue and the vectors as NumPy's)
+for b, want in ((-540, 0.0), (-539, -3 * 2.0 ** -750)):
+    g = np.array([[2.0 ** -750, 2.0 ** b], [2.0 ** b, 2.0 ** -330]])
+    w, v = L.eigh(g)
+    print("graded", b, w[1], v.tolist(), L.eigvalsh(g)[1])
+    got = (w[0], L.eigvalsh(g)[0], int(L.matrix_rank(g, hermitian=True, tol=0)))
+    if sagebrush and got != (want, want, 1 if want == 0 else 2):
+        sys.exit("the graded KNOWN row of test_b112_eig.py changed (%r): it needs re-review" % (got,))

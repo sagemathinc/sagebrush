@@ -1422,6 +1422,42 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 // a finite symmetric 2 x 2 as dsyevd scales it: anrm = dlansy's max, sigma = rmin / anrm below rmin = 2^-485 or
 // rmax / anrm above rmax = 2^485, the triangle times sigma by dlascl, then symEig2, the eigenvalues times 1 / sigma
 function symEig2Scaled(a: number, b: number, c: number, values = false): [Float64Array, Float64Array] {
+  const [w, v] = symEig2Lapack(a, b, c, values);
+  // (the eigenvalue of smaller magnitude as the determinant over the other, the determinant exact: where LAPACK's
+  // dlaev2 cancels it away (a graded rank-one [[2^-750, 2^-540], [2^-540, 2^-330]], whose 0 it gives as 1.7e-226,
+  // so a wrong rank and pinv), the accurate value; LAPACK's, bit for bit, wherever it is right to rounding)
+  const big = Math.abs(w[1]) >= Math.abs(w[0]) ? 1 : 0, small = 1 - big;
+  const acc = smallEig2(a, b, c, w[big]);
+  if (acc === acc && !(Math.abs(acc - w[small]) <= 2 ** -40 * Math.abs(acc))) w[small] = acc;
+  return [w, v];
+}
+
+// a symmetric 2 x 2's eigenvalue of smaller magnitude, det / big, big the other: det = a c - b^2 exact to about a unit
+// in the last place (each entry split into a mantissa near 1 and a power of two, the mantissas' products split exactly
+// by Dekker's two-product, the two products aligned to the larger's exponent), so a determinant LAPACK's formula
+// cancels away comes out right, however graded the entries; NaN where it can't be formed (big 0 or not finite)
+function smallEig2(a: number, b: number, c: number, big: number): number {
+  if (!(Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && big !== 0 && Number.isFinite(big))) return NaN;
+  const ex = (t: number) => (t === 0 ? 0 : Math.floor(Math.log2(Math.abs(t))));
+  const [ea, eb, ec, eg] = [ex(a), ex(b), ex(c), ex(big)];
+  const [p1, e1] = twoProduct(ldexp(a, -ea), ldexp(c, -ec)), [p2, e2] = twoProduct(ldexp(b, -eb), ldexp(b, -eb));
+  const k1 = a === 0 || c === 0 ? -Infinity : ea + ec, k2 = b === 0 ? -Infinity : 2 * eb, E = Math.max(k1, k2);
+  if (E === -Infinity) return 0;
+  const down = (t: number, k: number) => (k === -Infinity ? 0 : ldexp(t, k - E));
+  const det = (down(p1, k1) - down(p2, k2)) + (down(e1, k1) - down(e2, k2));
+  return ldexp(det / ldexp(big, -eg), E - eg);
+}
+
+function twoProduct(x: number, y: number): [number, number] {
+  const split = (t: number) => {
+    const u = 134217729 * t, hi = u - (u - t);
+    return [hi, t - hi];
+  };
+  const p = x * y, [xh, xl] = split(x), [yh, yl] = split(y);
+  return [p, xh * yh - p + xh * yl + xl * yh + xl * yl];
+}
+
+function symEig2Lapack(a: number, b: number, c: number, values = false): [Float64Array, Float64Array] {
   const anrm = Math.max(Math.abs(a), Math.abs(b), Math.abs(c)), rmin = 2 ** -485, rmax = 2 ** 485;
   const sigma = anrm > 0 && anrm < rmin ? rmin / anrm : anrm > rmax ? rmax / anrm : 1;
   if (sigma === 1) return symEig2(a, b, c, values);
