@@ -132,6 +132,27 @@ def _positions(i, x, call):
     raise NotSupported("a %s index" % i.type)
 
 
+
+def index_one(sess, call, args):
+    """Extract an atomic element with a single logical subscript."""
+    if not args:
+        raise NotSupported("[[ without a value")
+    x = _atomic(args[0][1], "`[[`")
+    if x is NULL:
+        return NULL
+    if len(args) != 2 or args[1][0] is not None:
+        raise NotSupported("[[ with these arguments")
+    i = args[1][1]
+    if not isinstance(i, RVector) or i.type != "logical" or len(i.data) != 1:
+        raise NotSupported("[[ with this subscript")
+    flag = i.data[0]
+    if flag is False:
+        raise RError("attempt to select less than one element in integerOneIndex", call)
+    if flag is None or not x.data:
+        raise RError("subscript out of bounds", call)
+    with mem.reserve(1, x.type):
+        return RVector(x.type, [x.data[0]])
+
 def dollar(sess, call, args):
     x = args[0][1]
     if x is NULL:
@@ -143,12 +164,18 @@ def dollar(sess, call, args):
 
 # ---------------------------------------------------------------- constructors
 
-def _length_arg(v, call):
-    """A constructor's length: one number (a string is read as one), at least 0 (R 4.5.3)."""
+def _length_arg(sess, v, call, na_message="vector size cannot be NA/NaN"):
+    """A constructor's length: one number (a string is read as one), at least 0 (R 4.5.3); an NA from a
+    string is na_message (complex()'s is "invalid length")."""
     if isinstance(v, RVector) and len(v.data) == 1 and v.type in ("integer", "double", "character"):
         e = v.data[0]
         if v.type == "character":
-            e = _parse_number(e)
+            text = e
+            e = _parse_number(text)
+            if e is False:
+                sess.warn("NAs introduced by coercion", call)
+            if e is None or e is False or e != e:
+                raise RError(na_message, call)
         if e is not None and e == e and not math.isinf(e) and e >= 0:
             return int(e)
     raise RError("invalid 'length' argument", call)
@@ -160,7 +187,7 @@ ZERO = {"logical": False, "integer": 0, "double": 0.0, "complex": complex(0.0, 0
 def _constructor(rtype):
     def make(sess, call, args):
         v = _arg(args, "length", None)
-        n = 0 if v is None else _length_arg(v, call)
+        n = 0 if v is None else _length_arg(sess, v, call)
         with mem.reserve(n, rtype):
             return RVector(rtype, [ZERO[rtype]] * n)
     return make
@@ -168,7 +195,7 @@ def _constructor(rtype):
 
 def complex_(sess, call, args):
     out_len = _arg(args, "length.out", None)
-    n0 = 0 if out_len is None else _length_arg(out_len, call)
+    n0 = 0 if out_len is None else _length_arg(sess, out_len, call, "invalid length")
     polar = _arg(args, "modulus", None) is not None or _arg(args, "argument", None) is not None
     pairs = (("modulus", 1.0), ("argument", 0.0)) if polar else (("real", 0.0), ("imaginary", 0.0))
     given = [_arg(args, formal, None) for formal, _ in pairs]
@@ -202,9 +229,18 @@ def _doubles(v):
 _NUMBER = re.compile(r"^\s*[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+|Inf|inf|NaN)\s*$")
 
 
+# (iswspace in glibc's C.UTF-8, as R's isBlankString reads it there: ASCII's six, U+1680, U+2000-U+2006,
+# U+2008-U+200A, U+2028, U+2029, U+205F and U+3000; not the no-break spaces U+00A0, U+2007 and U+202F, nor U+0085)
+_R_SPACE = " \t\n\v\f\r\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
+
+
 def _parse_number(s):
     """A string as R reads a number (None: NA; a float otherwise), or False where it isn't one."""
     if s is None:
+        return None
+    if not s.strip(_R_SPACE):
+        # (a blank string is NA, without the coercion warning, as R's as.numeric(""); blank is iswspace in the
+        # pinned C.UTF-8 locale, so an em space is blank and a no-break space is not: NA with the warning)
         return None
     if not _NUMBER.match(s):
         return False

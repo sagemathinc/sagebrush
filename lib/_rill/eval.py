@@ -24,10 +24,11 @@ LATER = {"function": "A1.3", "if": "A1.3", "for": "A1.3", "while": "A1.3", "repe
 class RError(Exception):
     """An R error: its message and the call R names in "Error in <call> :", or None."""
 
-    def __init__(self, message, call=None):
+    def __init__(self, message, call=None, calls=()):
         Exception.__init__(self, message)
         self.message = message
         self.call = call
+        self.calls = calls
 
 
 class NotSupported(Exception):

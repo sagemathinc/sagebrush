@@ -13,11 +13,12 @@ import math
 
 from . import fmt, mem
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
-                     double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
+                     double_, index, index_one, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .eval import NotSupported, RError
+from .sequence import rep, seq
 from .values import NULL, RVector
 
 INT_MAX = 2147483647
@@ -660,6 +661,17 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 
+def stop(sess, call, args):
+    if any(name == "domain" for name, _ in args):
+        raise NotSupported("stop() with a message domain")
+    values = [v for name, v in args if name != "call." and v is not NULL]
+    if any(not isinstance(v, RVector) for v in values):
+        raise NotSupported("stop() with this kind of value")
+    with _cat_reservation([(None, v) for v in values], " "):
+        # (every element of every argument, pasted together without a separator, as R's .makeMessage)
+        raise RError("".join("NA" if x is None else x for value in values for x in coerce(value, "character")))
+
+
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
@@ -676,6 +688,9 @@ FORMALS = {
     "complex": Closure("length.out", "real", "imaginary", "modulus", "argument"),
     "is.vector": Closure("x", "mode", required=("x",)),
     "options": Closure(DOTS),
+    "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
+    "rep": Closure("x", "times", "length.out", "each", DOTS, required=("x",)),
+    "stop": Closure(DOTS, "call.", "domain"),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -699,6 +714,10 @@ BUILTINS["cat"] = cat
 BUILTINS["length"] = length_
 BUILTINS["names"] = names_
 BUILTINS["["] = index
+BUILTINS["[["] = index_one
+BUILTINS["seq"] = seq
+BUILTINS["rep"] = rep
+BUILTINS["stop"] = stop
 BUILTINS["$"] = dollar
 BUILTINS["logical"] = logical_
 BUILTINS["integer"] = integer_
