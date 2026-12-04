@@ -28,7 +28,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, condition_message, stop
-from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, lgl, sym
+from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -479,6 +479,11 @@ def _table_arith(sess, call, args):
 
 def arith(sess, call, args):
     op = call.fn.name
+    if any(has_class(v, "Date") for _, v in args):
+        from .dates import arithmetic
+        return arithmetic(sess, call, args)
+    if any(has_class(v, "difftime") for _, v in args):
+        raise NotSupported("arithmetic on difftime values")
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if any(_is_table(v) for _, v in args):
@@ -606,8 +611,12 @@ _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a,
             "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b}
 
 
-def compare(sess, call, args):
-    op = call.fn.name
+def compare(sess, call, args, op=None):
+    """A comparison; op is the operator when call names a method (Ops.Date's `<.default`(d, m))."""
+    if any(has_class(v, "Date") for _, v in args):
+        from .dates import comparison
+        return comparison(sess, call, args)
+    op = op or call.fn.name
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
@@ -782,6 +791,9 @@ def _c_use_names(v):
 
 
 def combine(sess, call, args):
+    if any(has_class(v, "Date") for _, v in args):
+        from .dates import combine_dates
+        return combine_dates(sess, call, args)
     vals = []
     named = False
     use_names = True
@@ -898,9 +910,17 @@ def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
     method = Lang(sym("print.default"), call.args)
+    # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
+    date = any(name == "x" and has_class(a, "Date") for name, a in args)
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
+        elif date and name == "quote":
+            if not (isinstance(a, RVector) and a.type == "logical" and len(a.data) == 1 and a.data[0] is not None):
+                raise NotSupported("print.Date(quote =) other than TRUE or FALSE")
+            quote = a.data[0]
+        elif date and name != "digits":
+            raise NotSupported("print.Date() with additional arguments")
         elif name == "digits" and a is not NULL:
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
@@ -941,14 +961,14 @@ def print_(sess, call, args):
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
-    if not quote and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
+    if not quote and not date and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
             # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
             # <0 x 0 matrix>, then attr(,"names") and character(0))
             isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}
             and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
         raise NotSupported("print(quote = FALSE) of this kind of value")
-    print_value(sess, v, digits, width, max_print, gap)
+    print_value(sess, v, digits, width, max_print, gap, quote=quote)
     sess.visible = False
     return v
 
@@ -1010,7 +1030,7 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, max_print=None, gap=1):
+def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
     from .eval import is_language
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table(v) and not (
@@ -1043,6 +1063,15 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1):
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
+    if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
+        limit = sess.options["max.print"] if max_print is None else max_print
+        # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
+        # vector of differences or Julian days beyond one more, as numbers are)
+        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
+            raise NotSupported("printing dates or time differences longer than max.print")
+        from . import dates
+        dates.print_value(v, sess.write_out, opts, quote)
+        return
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
@@ -1529,6 +1558,8 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
+        elif module == "dates":
+            from .dates import ENTRIES
         elif module == "apply":
             from .apply import ENTRIES
         elif module == "graphics":
@@ -1604,6 +1635,16 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
+as_date_ = _lazy("dates", "as.Date")
+format_date_ = _lazy("dates", "format.Date")
+strftime_ = _lazy("dates", "strftime")
+weekdays_ = _lazy("dates", "weekdays")
+months_ = _lazy("dates", "months")
+julian_ = _lazy("dates", "julian")
+difftime_ = _lazy("dates", "difftime")
+units_ = _lazy("dates", "units")
+sys_date_ = _lazy("dates", "Sys.Date")
+sys_time_ = _lazy("dates", "Sys.time")
 model_frame_ = _lazy("models", "model.frame")
 model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
@@ -1702,6 +1743,16 @@ FORMALS = {
     "complex": Closure("length.out", "real", "imaginary", "modulus", "argument"),
     "is.vector": Closure("x", "mode", required=("x",)),
     "typeof": Closure("x", required=("x",)),
+    "as.Date": Closure("x", "format", "tryFormats", "optional", DOTS, "origin", required=("x",)),
+    "format.Date": Closure("x", "format", DOTS, required=("x",)),
+    "strftime": Closure("x", "format", "tz", required=("x",)),
+    "weekdays": Closure("x", "abbreviate", required=("x",)),
+    "months": Closure("x", "abbreviate", required=("x",)),
+    "julian": Closure("x", "origin", DOTS, required=("x",)),
+    "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
+    "units": Closure("x", required=("x",)),
+    "Sys.Date": Closure(),
+    "Sys.time": Closure(),
     "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
     "seq_len": Primitive("length.out"),
     "seq_along": Primitive("along.with"),
@@ -2035,6 +2086,17 @@ BUILTINS["format"] = format_
 BUILTINS["formatC"] = formatC
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
+# A3 calendar values (dates.py, rill-more)
+BUILTINS["as.Date"] = as_date_
+BUILTINS["format.Date"] = format_date_
+BUILTINS["strftime"] = strftime_
+BUILTINS["weekdays"] = weekdays_
+BUILTINS["months"] = months_
+BUILTINS["julian"] = julian_
+BUILTINS["difftime"] = difftime_
+BUILTINS["units"] = units_
+BUILTINS["Sys.Date"] = sys_date_
+BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
 BUILTINS["seq_len"] = seq_len

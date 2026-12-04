@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -155,6 +155,9 @@ def range_(sess, call, args):
         f = factor_summary(sess, call, args, "range")
         if f is not None:
             return f
+    if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
+        from . import dates
+        return dates.range_(sess, call, args)
     na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
@@ -283,6 +286,9 @@ def _minus(b, a, rtype):
 
 def diff(sess, call, args):
     x = _arg(args, "x")
+    if has_class(x, "Date") or has_class(x, "difftime"):
+        from . import dates
+        return dates.diff(sess, call, args)
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
@@ -722,6 +728,7 @@ def sort(sess, call, args):
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
     na_last = _arg(args, "na.last")
     keep_na = na_first = False
+    date = has_class(x, "Date")
     if na_last is not None:
         if not (isinstance(na_last, RVector) and na_last.type == "logical" and len(na_last.data) == 1):
             raise NotSupported("sort(na.last =) of this kind")
@@ -748,6 +755,9 @@ def sort(sess, call, args):
         seq_ = (bad, good) if na_first else (good, bad)
         out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
                     [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
+        if date or has_class(x, "difftime"):
+            from .dates import restore
+            return restore(out, x)
         # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 

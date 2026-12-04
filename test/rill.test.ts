@@ -3295,3 +3295,34 @@ print(json.dumps([res, len("".join(out))]))
 `);
   assert.deepEqual(got, ["admitted", 529559]);
 });
+
+test("Date loads on first use and reserves calendar sequences and formatting before building", () => {
+  const got = py(`
+import json, sys
+from _rill import mem, strings
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+cold = "_rill.dates" not in sys.modules
+s.evaluate(parse('x <- as.Date("2024-01-31")')[0])
+warm = "_rill.dates" in sys.modules
+from _rill import dates
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (8192 - mem.open_bytes(), None)
+built = []
+def fail(*args):
+    built.append(True)
+    raise AssertionError("allocated before reservation")
+dates._days = strings._piece = fail
+out = {}
+for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%9999999999999999999Y")'):
+    try:
+        s.evaluate(parse(src)[0])
+        out[src] = "admitted"
+    except _memguard.SagebrushMemoryError:
+        out[src] = mem.open_bytes()
+print(json.dumps([cold, warm, built, list(out.values())]))
+`);
+  assert.deepEqual(got, [true, true, [], [0, 0]]);
+});

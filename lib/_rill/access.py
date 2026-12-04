@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -125,6 +125,9 @@ def index(sess, call, args):
         picked = index(sess, call, [(None, RVector("integer", x.data, {"names": x.attrs["names"]} if "names" in x.attrs else None)), args[1]])
         return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
                     picked.attrs.get("names") if picked.attrs else None)
+    if has_class(x, "Date") or has_class(x, "difftime"):
+        from .dates import bare, restore
+        return restore(index(sess, call, [(None, bare(x)), (None, i)]), x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -423,6 +426,11 @@ def _coercion(to):
         v = _atomic(args[0][1], "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
+        if to == "character" and has_class(v, "Date"):
+            from .dates import as_character
+            return as_character(v)
+        if to == "character" and has_class(v, "difftime"):
+            raise NotSupported("as.character() of a difftime value")
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)
@@ -449,11 +457,11 @@ def _type_test(test):
     return f
 
 
-def _is_type(*types):
+def _is_type(*types, excluded=("factor",)):
     # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it; a table's counts
-    # are TRUE, R 4.5.3)
+    # are TRUE, R 4.5.3; is.numeric is FALSE for a Date or a difftime too, while is.double stays TRUE)
     return _type_test(lambda v: isinstance(v, RVector) and v.type in types
-                      and not (v.attrs and "class" in v.attrs and "factor" in v.attrs["class"].data))
+                      and not (v.attrs and "class" in v.attrs and any(c in excluded for c in v.attrs["class"].data)))
 
 
 def _elementwise(test):
@@ -613,7 +621,7 @@ as_integer = _coercion("integer")
 as_double = _coercion("double")
 as_character = _coercion("character")
 as_complex = _coercion("complex")
-is_numeric = _is_type("integer", "double")
+is_numeric = _is_type("integer", "double", excluded=("factor", "Date", "difftime"))
 is_character = _is_type("character")
 is_logical = _is_type("logical")
 is_integer = _is_type("integer")
