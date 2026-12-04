@@ -207,6 +207,8 @@ test("plan, the candidate: TOOLING_PATHS holds every script cloud-dev.yml runs f
   for (const [, f] of yml.matchAll(/\b(?:node|bash)\s+((?:web|scripts)\/[^\s"']+)/g)) visit(f);
   // (a directory the workflow installs npm packages in: its manifest and lockfile pick what then runs, npx cf deploy)
   for (const [, d] of yml.matchAll(/\bcd\s+((?:web|scripts)\/[^\s&;"']+)\s*&&\s*npm\s+ci\b/g)) for (const f of ["package.json", "package-lock.json"]) visit(`${d}/${f}`);
+  // (a local action or reusable workflow, `uses: ./...`, runs from the candidate's checkout too: it must be covered)
+  for (const [, p] of yml.matchAll(/\buses:\s*\.\/([^\s@"']+)/g)) assert.ok(covered(p), `uses: ./${p} isn't in TOOLING_PATHS`);
   assert.ok(seen.has("web/cloud/site/package-lock.json"), [...seen].join(" "));
   for (const p of TOOLING_PATHS) assert.ok(existsSync(join(root, p)), `${p} is in the repository`);
   assert.ok(seen.has("web/cloud/sync/dev-purge-canary.mjs") && seen.has("web/cloud/auto-dev/plan.mjs"), [...seen].join(" "));
