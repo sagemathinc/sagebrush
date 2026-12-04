@@ -113,6 +113,9 @@ export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
 // own. Resolves {jobs: [{name, ok, seconds}], log, error}
 // (what a clean keeps: dependency and build caches only, never a generated file a job could read stale)
 export const KEEP = ["node_modules", "/engine/target", "/wasm/*.wasm", "/wasm/.installed.json"];
+// Environment variables the tests read as a case filter (web/workspace/test-workspace-sync-old.mjs and others).
+export const CASE_FILTERS = ["ONLY", "ONLY_TABS", "SKIP", "REPEAT"];
+export const withoutCaseFilters = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !CASE_FILTERS.includes(k)));
 async function lane(a, key, jobs, commit, port) {
   const dir = join(a.work, `lane-${key}`), tmp = join(a.tmp, `tmp-${key}`), venv = join(a.work, `venv-${key}`);
   const log = join(a.work, `lane-${key}.log`);
@@ -124,8 +127,9 @@ async function lane(a, key, jobs, commit, port) {
     const r = spawnSync(cmd, args, { stdio: ["ignore", fd, fd], ...opts });
     if (r.status !== 0) throw new Error(`${what} exited ${r.status ?? r.signal}`);
   };
+  // A developer's shell may carry a test's case filter (ONLY=..., SKIP=...); CI never sets one, so neither do we.
   const env = {
-    ...process.env, TMPDIR: tmp, VIRTUAL_ENV: venv, PATH: `${join(venv, "bin")}:${process.env.PATH}`,
+    ...withoutCaseFilters(process.env), TMPDIR: tmp, VIRTUAL_ENV: venv, PATH: `${join(venv, "bin")}:${process.env.PATH}`,
     SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), CI_LOCAL_PORT: String(port),
   };
   const fresh = () => {

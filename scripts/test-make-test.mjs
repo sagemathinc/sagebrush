@@ -24,6 +24,13 @@ ok(T.KEEP.includes("node_modules") && T.KEEP.includes("/engine/target") && T.KEE
 const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry", "--keep"], 32);
 ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry && f.keep, "every argument read");
 ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names where the jobs' TMPDIRs go");
+{
+  const e = T.withoutCaseFilters({ ONLY: "web-export", ONLY_TABS: "1", SKIP: "a", REPEAT: "3", ONLY_X: "kept", PATH: "/bin" });
+  ok(Object.keys(e).join() === "ONLY_X,PATH", "a shell's test case filters (ONLY, ONLY_TABS, SKIP, REPEAT) never reach a job; other variables do");
+  const read = spawnSync("git", ["grep", "-lE", `process\\.env\\.(${T.CASE_FILTERS.join("|")})\\b`, "--", "web", "test"], { cwd: ROOT, encoding: "utf8" }).stdout;
+  ok(read.includes("web/workspace/test-workspace-sync-old.mjs"), "the filters scrubbed are ones the tests read");
+  ok(!/\.\.\.process\.env, TMPDIR: tmp/.test(readFileSync(join(ROOT, "scripts/test.mjs"), "utf8")) && /\.\.\.withoutCaseFilters\(process\.env\), TMPDIR: tmp/.test(readFileSync(join(ROOT, "scripts/test.mjs"), "utf8")), "a lane's job env is built without them");
+}
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
 
