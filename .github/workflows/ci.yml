@@ -138,6 +138,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-queue-tested.mjs >> "$GITHUB_OUTPUT"
+      # (the labels of a merge queue group's pull requests, which the queue's payload doesn't carry: master_fix, read by
+      # the hold below; its full_ci answer isn't read on this branch yet)
+      - id: queuelabels
+        name: do the queued pull requests carry master-fix?
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-queue-labels.mjs >> "$GITHUB_OUTPUT"
+      # (the queue's hold while master is red, Dec 1 2026: QUEUE_HOLD is the open master-red issue's number, set and
+      # cleared from it by scripts/queue-health-apply.mjs; scripts/queue-health.mjs opens the issue.  A held group fails
+      # here in about a minute instead of failing master's own breakage in about fifty, and its pull requests are listed
+      # on the issue, to be queued again once master is green.  A group whose every pull request has master-fix, the
+      # fix, passes)
+      - name: queue hold (master is red)
+        if: github.event_name == 'merge_group' && vars.QUEUE_HOLD != ''
+        env:
+          HOLD: ${{ vars.QUEUE_HOLD }}
+          MASTER_FIX: ${{ steps.queuelabels.outputs.master_fix }}
+          ISSUES: ${{ github.server_url }}/${{ github.repository }}/issues
+        run: |
+          case "$HOLD" in ''|*[!0-9]*) echo "::error::queue held: QUEUE_HOLD isn't an issue number"; exit 1 ;; esac
+          if [ "$MASTER_FIX" = true ]; then echo "every pull request here has master-fix: past the hold ($ISSUES/$HOLD)"; exit 0; fi
+          echo "::error::queue held: master is red, see $ISSUES/$HOLD (a group whose every pull request has the master-fix label passes)"
+          exit 1
       - id: paths
         name: classify changed paths and select the tier
         env:
