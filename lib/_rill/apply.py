@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
 
 
 def _data(value, caller):
@@ -436,6 +436,14 @@ def ifelse(sess, call):
         return lgl([])
     if not isinstance(test, RVector) or test.type not in ("logical", "integer", "double"):
         raise NotSupported("ifelse with this kind of test")
+    if has_class(test, "Date"):
+        # (ifelse negates the test, and Ops.Date has no unary !: R 4.5.3)
+        from .dates import _method
+        raise _method(Lang(sym("Ops.Date"), [(None, sym("test"))]), "Ops.Date",
+                      'unary ! not defined for "Date" objects', "ifelse", "which", "Ops.Date")
+    if has_class(test, "difftime"):
+        # (R 4.5.3: Ops.difftime has no unary ! either)
+        raise NotSupported("ifelse with a difftime test")
     n = len(test)
     with mem.reserve(n, "logical", (n, "integer")):
         mask = [None if x is None or x != x else bool(x) for x in test.data]

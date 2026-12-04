@@ -1057,6 +1057,54 @@
   "builtin:rank": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "builtin:Sys.Date": {
+   "decision": "refused",
+   "why": "reading the current clock is nondeterministic"
+  },
+  "builtin:Sys.time": {
+   "decision": "refused",
+   "why": "reading the current clock is nondeterministic"
+  },
+  "builtin:as.Date": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:difftime": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:format.Date": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:julian": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:months": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:strftime": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:units": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:weekdays": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "gate:current date and time": {
+   "decision": "refused",
+   "why": "no access to the current clock"
+  },
+  "import:datetime": {
+   "decision": "internal",
+   "why": "Gregorian calendar arithmetic on supplied day counts"
   }
  }
 }

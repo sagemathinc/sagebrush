@@ -276,6 +276,11 @@ def pretty(sess, call, args):
     """pretty(x, n = 5, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0, f.min = 2^-20, ...): about n + 1 equally spaced round values covering x's finite range."""
     a = dict(args)
+    from .values import has_class
+    if has_class(a.get("x"), "Date"):
+        # (R 4.5.3 dispatches to pretty.Date, calendar breaks as Dates: pretty(as.Date(c("2021-01-01",
+        # "2024-01-01")), n = 3) is the four years' first days; refused until that is fitted, not answered in days)
+        raise NotSupported("pretty() of a Date")
     r = _finite_range(sess, a.get("x"))
     if r is None:
         return RVector("double", [])

@@ -20,7 +20,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector, cplx_na
+from .values import MISSING, NULL, RVector, cplx_na, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
 # character takes up to 4 bytes in the host
@@ -858,6 +858,17 @@ _FORMAT_CALL = []
 
 
 def format_(sess, call, args):
+    x = _arg(args, "x")
+    if has_class(x, "Date"):
+        cls = list(x.attrs["class"].data)
+        if "AsIs" in cls and cls.index("AsIs") < cls.index("Date"):
+            # (R 4.5.3 dispatches I(d) to format.AsIs, which formats each element with toString:
+            # format(I(as.Date(0:1)), format = "%Y") is "1970-01-01" "1970-01-02")
+            raise NotSupported("format() of an AsIs value")
+        from .dates import format_date
+        return format_date(sess, call, args)
+    if has_class(_arg(args, "x"), "difftime"):
+        raise NotSupported("format() of a difftime value")
     if not _FORMAT_CALL:
         from .parse import parse
         _FORMAT_CALL.append(parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0])

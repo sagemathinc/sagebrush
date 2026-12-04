@@ -45,6 +45,11 @@ class RVector:
         return "RVector(%s, %r)" % (self.type, self.data)
 
 
+def has_class(v, name):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    return cls is not None and name in cls.data
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic
