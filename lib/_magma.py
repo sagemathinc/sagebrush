@@ -4533,6 +4533,24 @@ def _cat(a, b, pos=None):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
+        U = _cat_field(a, b, pos)
+        if U is not None:
+            # (the entries made here, integers and other fields' elements
+            # going into U, refused as a comprehension's are, before any is
+            # made, when there are more than _COLLECT_MAX; U's own elements
+            # are kept as they are, and undefined entries stay undefined)
+            if sum(s.size() if isinstance(s, MRange) else
+                   sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
+                   for s in (a, b)) > _COLLECT_MAX:
+                raise _collect_refusal()
+            # (only the entries made here go through the coercion, put back
+            # in place: a cat of U's own elements copies no more than before)
+            items = list(a) + list(b)
+            at = [k for k, x in enumerate(items) if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K)]
+            if at:
+                for k, y in zip(at, _into_universe([items[k] for k in at], U, "seq")):
+                    items[k] = y
+            return _carry(MSeq(items, U), a, b)
         ua, ub = _universe(a), _universe(b)
         if any(w and isinstance(w[1], _MVectorSpace) for w in (ua, ub)):
             raise MagmaError("concatenating sequences over a vector space is not supported yet", "'cat'", True, pos)
@@ -4552,6 +4570,61 @@ def _cat(a, b, pos=None):
         return _carry(MSeq(items, u,
                            getattr(a, "sample", None) or getattr(b, "sample", None)), a, b)
     raise _bad_types("cat", (a, b), pos)
+
+
+def _cat_field(a, b, pos):
+    """The finite field a cat b is over, as Magma 2.18-5's: the smallest
+    field containing both sides' fields (a side's universe, or its
+    elements'), the integers going in ([GF(4) | ] cat [1, 2] is [ 1, 0 ],
+    [GF(4) | ] cat [GF(8) | ] over GF(2^6)); two characteristics, or the
+    rationals, Magma's error.  None when the sides hold other values, or
+    are one field's elements made without it: as before."""
+    # (each field once, by its identity: the sides are walked, never copied)
+    fields, rational, declared = {}, False, False
+    for s in (a, b):
+        u = getattr(s, "universe", None)
+        if isinstance(u, _MFinField):
+            fields[id(u.K)] = u
+            declared = True
+        elif u is _QQ:
+            rational = True
+        elif u is not None and u is not _ZZ:
+            return None
+        if isinstance(s, MRange):
+            continue  # (integers)
+        # (an emptied sequence's universe too, as fixed when it was made:
+        # Q := [1/2]; Remove(~Q, 1); [GF(4) | 1] cat Q is Magma's error)
+        w = _universe(s, fixed=True)
+        if w is not None and w[0] == "struct" and w[1] is _QQ:
+            rational = True
+        for x in _itertools.chain(s, [w[1]] if w is not None and w[0] == "elt" else []):
+            if x is _UNDEF:
+                continue
+            if _is_ff(x):
+                K = x.parent()
+                if id(K) not in fields:
+                    fields[id(K)] = _ffwrap(K)
+            elif isinstance(x, (_Fraction, _sa.Rational)):
+                rational = True
+            elif not _int(x):
+                return None
+    if not fields:
+        return None
+    fields = list(fields.values())
+    if rational or len({F.p for F in fields}) > 1:
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    U = max(fields, key=lambda F: F.n)
+    if any(U.n % F.n for F in fields):
+        n = 1
+        for F in fields:
+            n = n * F.n // _math.gcd(n, F.n)
+        try:
+            U = GF(U.p, n)
+        except MagmaError as e:
+            raise MagmaError(str(e), "'cat'", True, pos)
+    elif not declared and all(F.q == U.q for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
+        return None
+    return U
 
 
 def _join(a, b, pos=None):
@@ -10273,6 +10346,12 @@ def Eltseq(x):
             raise MagmaError("Bad argument types\nArgument types given: %s[%s]" % (_type(x), et), "'Eltseq'", True)
     if isinstance(x, _MVectorSpace):
         raise _bad_types("Eltseq", (x,))
+    if isinstance(x, _MFFMat):
+        # (over a finite field: its entries row by row, the field their universe, kept when the sequence is
+        # emptied, as Magma's)
+        return MSeq([c for row in x.M._rows for c in row], x.F)
+    if isinstance(x, _MFFVec):
+        return MSeq(list(x.v), x.F)
     if isinstance(x, _smat.Matrix):
         # (its entries, row by row, in its ring, as Magma's; not its rows)
         return MSeq([c for row in x.rows() for c in row], BaseRing(x))
@@ -12512,6 +12591,9 @@ _FF_SIGS = {
     "Characteristic": lambda a: (len(a) == 1 and isinstance(a[0], _MFFPolyRing)) or None,
     "FieldOfFractions": lambda a: len(a) == 1 and isinstance(a[0], _MFFPolyRing),
     "AssignNames": lambda a: len(a) == 2 and isinstance(a[0], _MFFPolyRing),
+    # (of a matrix or vector its entries; of a polynomial over a finite field
+    # Magma has one Sagebrush doesn't: refused in words)
+    "Eltseq": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFMat, _MFFVec))) or None,
     "Determinant": _M1, "Rank": _M1, "Transpose": _M1, "NumberOfRows": _M1, "NumberOfColumns": _M1,
     "Nrows": _M1, "Ncols": _M1, "CharacteristicPolynomial": _M1, "Trace": lambda a: _M1(a) or None,
     # (of a polynomial or its ring: its signatures check the rest; of a
