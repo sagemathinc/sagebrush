@@ -782,7 +782,8 @@ def _cycle(items, pos=None):
     2.18-5's does (checked against it: an integer is "No permutation group
     context", an element of a ring or a tuple "Bad arguments", a string,
     boolean, collection or structure "No constructor")."""
-    if all(isinstance(g, _MPerm) for g in items) and all(g.G.n == items[0].G.n for g in items):
+    if len(items) > 1 and all(isinstance(g, _MPerm) for g in items) and all(g.G.n == items[0].G.n for g in items):
+        # ((y) alone is no commutator: G!(1, 2)(y) is Magma's error, below)
         # (x, y): the commutator x^-1 y^-1 x y, and (x, y, z) is ((x, y), z), as Magma's
         c = items[0]
         for g in items[1:]:
