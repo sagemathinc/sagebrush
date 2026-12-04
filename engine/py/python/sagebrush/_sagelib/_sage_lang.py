@@ -738,14 +738,13 @@ class RealNumber(float):
 
             sage: RR(8).nth_root(3), RR(-8).nth_root(3)
             (2.00000000000000, -2.00000000000000)
+            sage: RR(125/2^30).nth_root(3).exact_rational(), RR(32).nth_root(3)
+            (5/1024, 3.17480210393640)
         """
-        x = float(self)
-        n = int(n)
-        r = abs(x) ** (1.0 / n)
-        rr = round(r)
-        if rr ** n == abs(x):
-            r = float(rr)
-        return RealNumber(-r if x < 0 and n % 2 else r)
+        # correctly rounded, as MPFR's root: the 53-bit MP field's nth_root
+        # (an exact root exact; its errors for n <= 0 and an even root of a
+        # negative number), not the double abs(x) ** (1 / n)
+        return _rr_from_mp(_rr_mp()(self).nth_root(n))
 
     def sign(self):
         """-1, 0 or 1.
