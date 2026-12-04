@@ -47,4 +47,7 @@ forget()
 # round five: a floating-point offset with exact coefficients keeps the inference
 q("x>y r5", [x > y], [pi*(x-y) > -_sage_const_0p5 , pi*(x-y) + _sage_const_1p0  > _sage_const_0 ])
 forget()
+# final round: a rounded coefficient inside a product (RR(1)/3*pi) gives no offset
+q("3pi x > pi y", [_sage_const_3 *pi*x > pi*y], [pi*x - (RR(_sage_const_1 )/_sage_const_3 )*pi*y + _sage_const_1  > _sage_const_0 ])
+forget()
 
