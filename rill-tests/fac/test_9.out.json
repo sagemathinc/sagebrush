@@ -695,6 +695,24 @@
    "status": 0,
    "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \n",
    "stdout": "[1] b\nLevels: a < b\n"
+  },
+  {
+   "id": "fac-diff-empty-invalid",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \n",
+   "stdout": "[1] \"adding class \\\"factor\\\" to an invalid object\"\n"
+  },
+  {
+   "id": "fac-diff-empty-invalid-error",
+   "status": 1,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \nError in class(y) <- oldClass(x) : \n  adding class \"factor\" to an invalid object\nCalls: diff -> diff.default -> [ -> [.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-diff-empty-fractional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ordered()\nLevels: a < b\n"
   }
  ],
  "file": "rill-tests/fac/test_9.R",
