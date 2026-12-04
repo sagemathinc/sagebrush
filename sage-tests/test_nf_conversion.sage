@@ -61,3 +61,12 @@ E.<r> = NumberField(x^2 - 2, embedding=1.4)
 print([E.has_coerce_map_from(S) for S in (RR, CC, QQbar, AA, float, K, QQ)])
 print(E(L(5)), E(K(2/3)))
 print(K.coerce(3), K.coerce(2/3), K.coerce(a))
+# power series over K: mixed arithmetic with L's elements is refused too (the
+# series ring converts through K, which now takes a rational element of L);
+# K's own elements and the explicit conversion work
+u = PowerSeriesRing(K, 'u').gen()
+refused(lambda: u + L(3), 'u + L(3)')
+refused(lambda: u * L(3), 'u * L(3)')
+refused(lambda: u / L(3), 'u / L(3)')
+refused(lambda: L(3) + u, 'L(3) + u')
+print(u + K(3), u / K(3), u.parent()(L(3)))

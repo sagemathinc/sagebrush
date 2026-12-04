@@ -454,6 +454,24 @@ def _names(R):
     return tuple(R.variable_names()) if hasattr(R, "variable_names") else (R.variable_name(),)
 
 
+def _foreign_nf(o, B):
+    """Whether o is an element of another number field than the base B (QQ,
+    ZZ or a number field): K(x) and QQ(x) convert a rational one, but mixed
+    arithmetic is coercion, which refuses it (Sage: u + L(3) over K[[u]] is a
+    TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
+    TypeError here as on master)."""
+    if type(o).__name__ != "NumberFieldElement":
+        return False
+    K = o.parent()
+    if K is B:
+        return False
+    # (only where this conversion is new: a base of QQ, ZZ or a number field,
+    # whose K(x) or QQ(x) takes a rational element of another field; other
+    # bases convert as they did)
+    sa = _sa()
+    return B is sa.QQ or B is sa.ZZ or _number_field(B)
+
+
 def _number_field(K):
     """Whether K is a number field (QuadraticField(2), CyclotomicField(3) ...)."""
     return type(K).__name__.startswith("NumberField")
@@ -972,6 +990,8 @@ class Series:
             if o._R._laurent and not self._R._laurent and o._R._base == self._R._base:
                 return o
             return self._R(o)
+        if _foreign_nf(o, self._R._base):
+            return None
         try:
             return self._R(o)
         except (TypeError, ValueError, ArithmeticError):
@@ -1240,7 +1260,10 @@ class Series:
                 return s
         if F is not B and scalar:
             # by a scalar: over the fraction field (Sage: z/2 and z/1 are in
-            # QQ[[z]])
+            # QQ[[z]]); not another number field's element, which QQ(x)
+            # converts when rational (Sage's pushout into it is #3761)
+            if _foreign_nf(o, F):
+                return NotImplemented
             s = self._over(F)
             c = F(o)
             if _is_zero(c):
