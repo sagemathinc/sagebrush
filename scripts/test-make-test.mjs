@@ -121,6 +121,29 @@ ok(code === "0" && um === "0022" && sigs === "True", `a step starts with umask 0
 ok(ported === "python3 web/serve.py 20001 & node scripts/wait-for-port.mjs 20001; SB_URL=http://127.0.0.1:20001/ x18765 87650" && bad === "8765", "the lane's port replaces 8765 as a whole number only; a malformed CI_LOCAL_PORT changes nothing");
 rmSync(join(tmpdir(), `make-test-asci-${process.pid}`), { force: true });
 
+// ---- a step's if:, as GitHub decides at its turn: the evaluator over what this run knows, the status functions, an
+// implicit success() without one; a context only CI has skips, named
+const cond = spawnSync("python3", ["-I", "-c", `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+cl._CHANGES[cl.LONG] = {"web": "true", "engine": "false"}
+ctx = {"matrix": {"g": "a"}, "temp": "/t", "sha": "0" * 40, "steps": {"s": {"x": "1"}}}
+rows = [("", False), ("", True), ("always()", True), ("failure()", True), ("failure()", False), ("success()", True),
+        ("cancelled()", False), ("needs.changes.outputs.web == 'true'", False), ("needs.changes.outputs.engine == 'true'", False),
+        ("needs.changes.outputs.web == 'true'", True), ("always() && needs.changes.outputs.web == 'true'", True),
+        ("steps.s.outputs.x == '1'", False), ("matrix.g != 'a'", False), ("github.event_name == 'local'", False),
+        ("vars.SB_CI_RUNNER != ''", False), ("always() && needs.other.result == 'success'", False),
+        ("\${{ !cancelled() && matrix.g == 'a' }}", True)]
+print(json.dumps([list(cl.step_condition({"if": c}, ctx, f)) for c, f in rows]))
+`, join(ROOT, "scripts/ci-local.py")], { encoding: "utf8" });
+let got = null;
+try { got = JSON.parse(cond.stdout); } catch { /* (below) */ }
+const want = [[true, ""], [false, ""], [true, ""], [true, ""], [false, "its if: is false here (failure())"], [false, "its if: is false here (success())"],
+  [false, "its if: is false here (cancelled())"], [true, ""], [false, "its if: is false here (needs.changes.outputs.engine == 'true')"],
+  [false, ""], [true, ""], [true, ""], [false, "its if: is false here (matrix.g != 'a')"], [true, ""],
+  [false, "a CI-only condition: vars.SB_CI_RUNNER != ''"], [false, "a CI-only condition: always() && needs.other.result == 'success'"], [true, ""]];
+ok(JSON.stringify(got) === JSON.stringify(want), `a step's if: evaluated as on GitHub (${cond.stdout.trim().slice(0, 300) || cond.stderr.trim().split("\n").pop()})`);
+
 // ---- bootstrap.sh: --env and --check run without installing anything, and a bad argument is refused
 const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SYSTEM_CHECK: "warn", ...env } });
 const empty = mkdtempSync(join(tmpdir(), "make-test-tools-"));

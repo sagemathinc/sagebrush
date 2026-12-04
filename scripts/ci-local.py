@@ -187,8 +187,18 @@ class ExprError(Exception):
     pass
 
 
-def evaluate(expr, lookup):
-    """(value, touched): the expression's value (str, float, bool or None) and the CI-only contexts it read."""
+STATUS_FNS = ("always", "success", "failure", "cancelled")
+
+
+def truthy(v):
+    return not (v is None or v is False or v == "" or v == 0)
+
+
+def evaluate(expr, lookup, status=None):
+    """(value, touched): the expression's value (str, float, bool or None) and the CI-only contexts it read. status
+    ({"failed": bool}) is a step's if:, where GitHub's status functions mean: always() true, success() no earlier
+    step failed, failure() one did, cancelled() false (a local run is never cancelled mid-job); elsewhere they're
+    refused."""
     toks, i = [], 0
     while i < len(expr):
         m = EXPR_TOKEN.match(expr, i)
@@ -255,6 +265,10 @@ def evaluate(expr, lookup):
 
     def call(fn, args, skipped=False):
         f = fn.lower()
+        if f in STATUS_FNS:
+            if status is None or args:
+                raise ExprError(f"{fn}() outside a step's if:, or with arguments: {expr}")
+            return {"always": True, "success": not status["failed"], "failure": status["failed"], "cancelled": False}[f]
         if f not in ("join", "contains", "startswith", "endswith", "format", "fromjson", "tojson"):
             raise ExprError(f"a function this doesn't model: {fn}()")
         if skipped:
@@ -442,32 +456,41 @@ def substitute(text, ctx, lenient=False):
     return re.sub(r"\$\{\{((?:'(?:[^']|'')*'|[^'}]|\}(?!\}))*)\}\}", one, text)
 
 
+def step_if(step):
+    """A step's if:, without its ${{ }}."""
+    cond = str(step.get("if", "")).strip()
+    m = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", cond, re.S)
+    return m.group(1) if m else cond
+
+
 def step_runnable(step, combo):
-    """Whether a run: step runs here: (True, "") or (False, why). Its `if:` may be always(), matrix.X == / != 'v',
-    or a && of those; a condition on CI's own context (github.*, vars.*, steps.*, needs.*, cancelled()) skips the
-    step, named in the report; anything else is refused (Unsupported), not guessed at."""
+    """Before anything runs: whether a step is a run: step ((True, "") or (False, "uses")), and its if: one this can
+    read (else Unsupported, not guessed at). Whether it runs is step_condition's, at its turn."""
     if "run" not in step:
         return False, "uses"
-    cond = str(step.get("if", "")).strip()
-    m = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", cond)
-    if m:
-        cond = m.group(1)
-    if not cond:
-        return True, ""
-    if re.search(r"\b(github|vars|steps|needs)\.|cancelled\(\)", cond):
-        return False, "a CI-only condition: " + cond
-    for term in (x.strip() for x in cond.split("&&")):
-        if term == "always()":
-            continue
-        t = re.fullmatch(r"matrix\.([A-Za-z0-9_-]+)\s*(==|!=)\s*'([^']*)'", term)
-        if not t:
-            raise Unsupported("an if: this can't evaluate: " + cond)
-        k, op, v = t.groups()
-        if k not in combo:
-            raise Unsupported(f"an if: on matrix.{k}, which this job's matrix doesn't have: {cond}")
-        if (str(combo[k]) == v) != (op == "=="):
-            return False, f"its if: is false here ({cond})"
+    cond = step_if(step)
+    if cond:
+        try:
+            evaluate(cond, lambda n: (True, combo[n[7:]]) if n.startswith("matrix.") and n[7:] in combo else (False, None), {"failed": False})
+        except ExprError as e:
+            raise Unsupported("an if: this can't evaluate: " + cond + f" ({e})")
     return True, ""
+
+
+def step_condition(step, ctx, failed):
+    """At a step's turn: (runs, why not), as GitHub decides. The if: is evaluated with what this run knows (the
+    matrix, earlier steps' outputs, the changes job's outputs, github.event_name, the status functions); without a
+    status function it's success() && it, as on GitHub. A condition that reads a context only CI has (vars.*, another
+    job's result, github.ref) skips the step, named in the report."""
+    cond = step_if(step)
+    if not cond:
+        return (not failed), ""
+    if not re.search(r"\b(" + "|".join(STATUS_FNS) + r")\s*\(", cond) and failed:
+        return False, ""
+    v, touched = evaluate(cond, context_lookup(ctx), {"failed": failed})
+    if touched:
+        return False, "a CI-only condition: " + cond
+    return (True, "") if truthy(v) else (False, f"its if: is false here ({cond})")
 
 
 def order(jobs):
@@ -805,11 +828,12 @@ def run_job(name, job, combo, args, state, index=0, total=1):
         except KeyError:
             pass
         if not ok:
-            if why != "uses":
-                notes.append(f"skipped ({why}): {label}")
             continue
-        # (after a failure only always() steps run, as on CI)
-        if failed and "always()" not in str(step.get("if", "")):
+        # (whether it runs, as GitHub decides at its turn: after a failure only a status function lets it)
+        runs, why = step_condition(step, ctx, failed is not None)
+        if not runs:
+            if why:
+                notes.append(f"skipped ({why}): {label}")
             continue
         try:
             script = substitute(step["run"], ctx)
