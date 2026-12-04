@@ -7,7 +7,7 @@
 // this checkout here.
 //   node scripts/test-ci-local-json.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -186,7 +186,7 @@ print(json.dumps(res))`);
   // ---- the site's build once per commit: the first job builds, the next ones only install and copy it in
   const fakeBin = join(dir, "bin");
   mkdirSync(fakeBin, { recursive: true });
-  writeFileSync(join(fakeBin, "pnpm"), '#!/bin/bash\necho "$*" >> "$PNPM_LOG"\nif [ "$1" = run ] && [ "$2" = build ]; then sleep "${PNPM_SLEEP:-0}"; mkdir -p web/dist; echo "built-$$" > web/dist/x.txt; [ -z "$PNPM_FAIL" ]; fi\n', { mode: 0o755 });
+  writeFileSync(join(fakeBin, "pnpm"), '#!/bin/bash\necho "$*" >> "$PNPM_LOG"\nif [ "$1" = run ] && [ "$2" = build ] && [ -z "$PNPM_NOOUT" ]; then sleep "${PNPM_SLEEP:-0}"; mkdir -p web/dist; echo "built-$$" > web/dist/x.txt; if [ -n "$PNPM_DIST" ]; then mkdir -p dist; echo "new-$$" > dist/app.txt; fi; [ -z "$PNPM_FAIL" ]; fi\n', { mode: 0o755 });
   const bwf = "name: t\non: push\njobs:\n" + ["a", "b", "c"].map((j) => `  ${j}:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: pnpm install --frozen-lockfile && pnpm run build\n      - run: cat web/dist/x.txt >> seen.txt\n`).join("");
   const bfix = () => {
     const r2 = scratch(bwf);
@@ -246,10 +246,59 @@ print(json.dumps(res))`);
   // (web/link -> ../.. : in the kept files that's the entry itself, in a checkout it's the checkout's parent)
   symlinkSync("../..", join(lkEntry, "files", "web", "link"));
   writeFileSync(join(lkEntry, "outside-mark"), "planted\n");
-  writeFileSync(join(lkEntry, "manifest.json"), JSON.stringify({ paths: ["web/link", "web/link/outside-mark"] }));
+  writeFileSync(join(lkEntry, "manifest.json"), JSON.stringify({ paths: ["web/link", "web/link/outside-dir/outside-mark"] }));
+  mkdirSync(join(lkEntry, "outside-dir"));
+  writeFileSync(join(lkEntry, "outside-dir", "outside-mark"), "planted\n");
   const lr3 = run(lk, join(lk, "scripts", "ci-local.py"), ["--only", "a"], benv(lk, { CI_LOCAL_BUILD_CACHE: lkCache }));
-  ok(lr3.status === 0 && /the kept build can't be used/.test(lr3.stdout) && lines(`${lk}.pnpm.log`).filter((l) => l === "run build").length === 1 && !existsSync(join(dirname(lk), "outside-mark")),
-    "a kept build that would write through a link out of the checkout isn't used: the job builds its own");
+  ok(lr3.status === 0 && /the kept build can't be used/.test(lr3.stdout) && lines(`${lk}.pnpm.log`).filter((l) => l === "run build").length === 1 && !existsSync(join(dirname(lk), "outside-dir")),
+    "a kept build that would write through a link out of the checkout isn't used, and no directory is made beyond the link: the job builds its own");
+  // (an output directory a build writes into that was already there, ignored and left by an earlier build: what the
+  //  build wrote into it is kept, and a run that restores it gets the new build, never its own old one)
+  const distWf = bwf.replace(/cat web\/dist\/x\.txt >> seen\.txt/g, "cat dist/app.txt >> seen.txt");
+  const oldDist = () => {
+    const r2 = scratch(distWf);
+    writeFileSync(join(r2, ".gitignore"), "dist/\n");
+    spawnSync("git", ["add", ".gitignore"], { cwd: r2 });
+    spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "ignore dist"], { cwd: r2 });
+    mkdirSync(join(r2, "dist"));
+    writeFileSync(join(r2, "dist", "app.txt"), "OLD\n");
+    return r2;
+  };
+  const dCache = join(dir, "cache-dist");
+  const [dA, dB] = [oldDist(), oldDist()];
+  const dr1 = run(dA, join(dA, "scripts", "ci-local.py"), ["--only", "a"], benv(dA, { CI_LOCAL_BUILD_CACHE: dCache, PNPM_DIST: "1" }));
+  const dr2 = run(dB, join(dB, "scripts", "ci-local.py"), ["--only", "a"], benv(dB, { CI_LOCAL_BUILD_CACHE: dCache, PNPM_DIST: "1" }));
+  const sA = lines(join(dA, "seen.txt")), sB = lines(join(dB, "seen.txt"));
+  ok(dr1.status === 0 && dr2.status === 0 && /^new-/.test(sA[0] ?? "") && sB[0] === sA[0] && lines(`${dB}.pnpm.log`).join() === "install --frozen-lockfile",
+    `a build into an ignored directory both checkouts already had (an old build): the second gets the first's new build, not its own old one (${sA[0]} / ${sB[0]})`);
+  // (a lock whose holder never wrote its pid, and is long gone: taken over)
+  const st1 = bfix();
+  const stCache = join(dir, "cache-stale");
+  const stTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: st1, encoding: "utf8" }).stdout.trim();
+  const stLock = join(stCache, `${stTree}-${evKey.split("-")[1]}.lock`);
+  mkdirSync(stLock, { recursive: true });
+  utimesSync(stLock, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  const t0 = Date.now();
+  const sr = run(st1, join(st1, "scripts", "ci-local.py"), ["--only", "a"], benv(st1, { CI_LOCAL_BUILD_CACHE: stCache }));
+  ok(sr.status === 0 && lines(`${st1}.pnpm.log`).includes("run build") && Date.now() - t0 < 30_000, `a lock left with no pid, a minute old, is taken over at once (${Math.round((Date.now() - t0) / 1000)} s)`);
+  // (a lock held by a live process that never finishes: waited for half the job's time at most, then the job builds its own)
+  const lv = scratch(bwf.replace("  a:\n    runs-on: ubuntu-24.04\n", "  a:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 0.3\n"));
+  writeFileSync(join(lv, "tracked.txt"), "t\n");
+  spawnSync("git", ["add", "tracked.txt"], { cwd: lv });
+  spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "tracked"], { cwd: lv });
+  const lvCache = join(dir, "cache-live");
+  const lvTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: lv, encoding: "utf8" }).stdout.trim();
+  const lvLock = join(lvCache, `${lvTree}-${evKey.split("-")[1]}.lock`);
+  mkdirSync(lvLock, { recursive: true });
+  writeFileSync(join(lvLock, "pid"), String(process.pid));
+  const t1 = Date.now();
+  const lvr = run(lv, join(lv, "scripts", "ci-local.py"), ["--only", "a"], benv(lv, { CI_LOCAL_BUILD_CACHE: lvCache }));
+  ok(lvr.status === 0 && /took too long; building this job's own/.test(lvr.stdout) && lines(`${lv}.pnpm.log`).includes("run build") && Date.now() - t1 < 17_000,
+    `a lock whose live holder never finishes is waited for at most half the job's time, then the job builds its own (${Math.round((Date.now() - t1) / 1000)} s)`);
+  // (a build that made nothing is never kept: a restore of it would restore nothing)
+  const nb = bfix();
+  run(nb, join(nb, "scripts", "ci-local.py"), ["--keep-going"], benv(nb, { CI_LOCAL_BUILD_CACHE: join(dir, "cache-noout"), PNPM_NOOUT: "1" }));
+  ok(lines(`${nb}.pnpm.log`).filter((l) => l === "run build").length === 3, "a build that made nothing is never kept: every job runs it again");
   // (a failed build is never kept: each job builds again)
   const fb = bfix();
   const fr = run(fb, join(fb, "scripts", "ci-local.py"), ["--keep-going"], benv(fb, { CI_LOCAL_BUILD_CACHE: join(dir, "cache-fail"), PNPM_FAIL: "1" }));

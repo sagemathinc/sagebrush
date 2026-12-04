@@ -746,13 +746,21 @@ def build_key(script):
 
 
 def copy_paths(paths, src, dst):
+    os.makedirs(dst, exist_ok=True)
     top = os.path.realpath(dst)
     for rel in paths:
         a, b = os.path.join(src, rel), os.path.join(dst, rel)
-        # (never through a link out of dst, such as one an earlier path of the list made)
-        os.makedirs(os.path.dirname(b), exist_ok=True)
-        if os.path.commonpath([top, os.path.realpath(os.path.dirname(b))]) != top:
-            raise OSError(f"{rel} leads out of {dst}")
+        # (never through a link out of dst, such as one an earlier path of the list made: checked at the nearest
+        #  directory there is, before any is made, then again once they are)
+        near = os.path.dirname(b)
+        while not os.path.lexists(near):
+            near = os.path.dirname(near)
+        for d in (near, None):
+            if d is None:
+                os.makedirs(os.path.dirname(b), exist_ok=True)
+                d = os.path.dirname(b)
+            if os.path.commonpath([top, os.path.realpath(d)]) != top:
+                raise OSError(f"{rel} leads out of {dst}")
         if os.path.lexists(b):
             shutil.rmtree(b) if os.path.isdir(b) and not os.path.islink(b) else os.remove(b)
         if os.path.isdir(a) and not os.path.islink(a):
@@ -772,6 +780,36 @@ def cache_entry(cache, key):
     return paths if ok else None
 
 
+def signature(rel):
+    """What an untracked path is now, cheaply: a file's mtime and size, a directory's entry count and newest mtime
+    (node_modules left out), so a build that rewrites a directory that was already there shows as a change."""
+    p = os.path.join(ROOT, rel)
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return None
+    if os.path.islink(p) or not os.path.isdir(p):
+        return (st.st_mtime_ns, st.st_size)
+    n, newest = 0, st.st_mtime_ns
+    for d, dirs, files in os.walk(p):
+        dirs[:] = [x for x in dirs if x != "node_modules"]
+        for f in dirs + files:
+            try:
+                newest = max(newest, os.lstat(os.path.join(d, f)).st_mtime_ns)
+                n += 1
+            except OSError:
+                pass
+    return (n, newest)
+
+
+def snapshot():
+    paths = untracked()
+    return None if paths is None else {rel: signature(rel) for rel in paths}
+
+
+LOCK_GRACE = 10.0
+
+
 def holder_alive(lock):
     try:
         with open(os.path.join(lock, "pid")) as f:
@@ -780,19 +818,24 @@ def holder_alive(lock):
     except ProcessLookupError:
         return False
     except (OSError, ValueError):
-        # (a lock just made, its pid not written yet: alive)
-        return True
+        # (a lock just made, its pid not written yet: alive for LOCK_GRACE seconds, then its holder is taken as gone)
+        try:
+            return time.time() - os.lstat(lock).st_mtime < LOCK_GRACE
+        except OSError:
+            return False
 
 
-def build_once(script, state, run):
+def build_once(script, state, run, wait=1800.0):
     """Run a BUILD_ONCE line through the build cache. run(script) runs a line as a step and returns (code, cleanup).
-    Returns (code, cleanup, how): how is "built", "restored" or "uncached"."""
+    Returns (code, cleanup, how): how is "built", "restored" or "uncached". Another run's build is waited for at most
+    `wait` seconds; then this job builds its own, uncached."""
     key = build_key(script)
     cache = os.environ.get("CI_LOCAL_BUILD_CACHE") or state["build_cache"]
     if key is None or not cache:
         return (*run(script), "uncached")
     os.makedirs(cache, exist_ok=True)
     lock = os.path.join(cache, key + ".lock")
+    until = time.monotonic() + wait
     while True:
         paths = cache_entry(cache, key)
         if paths is not None:
@@ -814,15 +857,20 @@ def build_once(script, state, run):
             if not holder_alive(lock):
                 shutil.rmtree(lock, ignore_errors=True)
                 continue
+            if time.monotonic() > until:
+                print("(ci-local: another run's build of this commit took too long; building this job's own)", flush=True)
+                return (*run(script), "uncached")
             time.sleep(2)
     try:
         with open(os.path.join(lock, "pid"), "w") as f:
             f.write(str(os.getpid()))
-        before = untracked()
+        before = snapshot()
         code, cleanup = run(script)
-        after = untracked()
-        if code == 0 and before is not None and after is not None:
-            made = sorted(after - before)
+        after = snapshot()
+        # (what the build made: every untracked path that is new or changed, a directory that was already there and
+        #  that it wrote into included; a build that made nothing is never kept, as a restore of it would restore nothing)
+        made = sorted(rel for rel, sig in (after or {}).items() if (before or {}).get(rel) != sig)
+        if code == 0 and before is not None and after is not None and made:
             tmp = tempfile.mkdtemp(prefix=f".{key}-", dir=cache)
             try:
                 copy_paths(made, ROOT, os.path.join(tmp, "files"))
@@ -918,7 +966,7 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             inject = os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step"
             if script.strip() in BUILD_ONCE and cwd == ROOT:
                 started = time.monotonic()
-                code, cleanup, how = build_once(script.strip(), state, lambda s: run_step(s, cwd, senv, max(1, limit - (time.monotonic() - started)), inject=inject))
+                code, cleanup, how = build_once(script.strip(), state, lambda s: run_step(s, cwd, senv, max(1, limit - (time.monotonic() - started)), inject=inject), wait=max(1, limit / 2))
                 if how == "restored":
                     print("(ci-local: the site's build, as this commit's first build of it made it; only the install ran)", flush=True)
             else:
