@@ -409,11 +409,13 @@ try {
   const d = mkdtempSync(join(tmpdir(), "pretest-build-"));
   const log = join(d, "calls.log");
   const stub = join(d, "gcloud");
-  writeFileSync(stub, `#!/bin/sh\necho "$*" >> ${JSON.stringify(log)}\ncase "$*" in *describe-from-family*) echo "$BASE";; *"instances create"*) exit 1;; esac\nexit 0\n`, { mode: 0o755 });
+  // (the log's path reaches the stub through the environment, never pasted into its source: a TMPDIR holding "$" or a
+//  quote must not change what the stub runs; Codex on #3791)
+  writeFileSync(stub, '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$STUB_LOG"\ncase "$*" in *describe-from-family*) printf \'%s\\n\' "$BASE";; *"instances create"*) exit 1;; esac\nexit 0\n', { mode: 0o755 });
   const run = (base) => {
     writeFileSync(log, "");
     const r = spawnSync("bash", [join(here, "..", "ci", "pretest", "image", "build.sh"), "a".repeat(40)], {
-      env: { ...process.env, PATH: `${d}:${process.env.PATH}`, BASE: base, PROJECT_ID: "p", DRY_RUN: "0", BAKE_MINUTES: "0" }, encoding: "utf8", timeout: 20000 });
+      env: { ...process.env, PATH: `${d}:${process.env.PATH}`, STUB_LOG: log, BASE: base, PROJECT_ID: "p", DRY_RUN: "0", BAKE_MINUTES: "0" }, encoding: "utf8", timeout: 20000 });
     return { status: r.status, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
   };
   for (const evil of ["pretest-img-example", "", "Pretest-base-x", "pretest-base-x;rm"]) {
