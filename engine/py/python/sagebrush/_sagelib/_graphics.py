@@ -1304,9 +1304,11 @@ def _anchor(P, x, y, o):
     elif x is None or y is None:
         return None
     elif c == "axes fraction":
-        p = (P.left + x * P.w, P.top + (1 - y) * P.h)
+        p = P.frac(x, y)
     elif c == "axes pixels":
-        p = (P.left + x, P.top + P.h - y)
+        # (from the box's own lower left corner, which a negative box has on its right or top)
+        ox, oy = P.frac(0, 0)
+        p = (ox + x, oy - y)
     else:
         W, H = P.fig
         p = (x * W, (1 - y) * H) if c == "figure fraction" else (x, H - y)
@@ -1540,12 +1542,12 @@ class AxLine(Primitive):
             p = P.map(self.value, P.ylo, clamp=False)
             if p is None:
                 return ""
-            d = "M%s %sV%s" % (_fmt(p[0]), _fmt(P.top + P.h * (1 - a)), _fmt(P.top + P.h * (1 - b)))
+            d = "M%s %sV%s" % (_fmt(p[0]), _fmt(P.frac(0, a)[1]), _fmt(P.frac(0, b)[1]))
         else:
             p = P.map(P.xlo, self.value, clamp=False)
             if p is None:
                 return ""
-            d = "M%s %sH%s" % (_fmt(P.left + P.w * a), _fmt(p[1]), _fmt(P.left + P.w * b))
+            d = "M%s %sH%s" % (_fmt(P.frac(a, 0)[0]), _fmt(p[1]), _fmt(P.frac(b, 0)[0]))
         dash = DASHES.get(o.get("linestyle", "-"))
         return '<path d="%s" stroke="%s" stroke-width="%s"%s%s/>' % (
             d, _esc(to_color(o.get("color"), "currentColor")), _fmt(o.get("thickness", 1)),
@@ -1572,6 +1574,13 @@ class _Placed:
         self.xlog, self.ylog = xlog, ylog
         self._x0, self._x1 = self._t(xlo, xlog), self._t(xhi, xlog)
         self._y0, self._y1 = self._t(ylo, ylog), self._t(yhi, ylog)
+        # (a box of negative width or height, as negative spacing gives: its axes fractions run the other way too)
+        self.mirror = (False, False)
+
+    def frac(self, fx, fy):
+        """Axes fractions (from the left and the bottom) in pixels."""
+        mx, my = self.mirror
+        return (self.left + (1 - fx if mx else fx) * self.w, self.top + (fy if my else 1 - fy) * self.h)
 
     @staticmethod
     def _t(v, log):
@@ -2341,6 +2350,7 @@ class Panel:
         P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
+        P.mirror = getattr(self, "_mirror", (False, False))
         P.fig = getattr(self, "_fig", None) or (x + w, y + h)  # (the figure's size, for figure coordinates)
         # Sage's axes carry more ticks than matplotlib's frame
         dx, dy = (85, 55) if frame else (60, 45)
@@ -2807,11 +2817,13 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
         flips = [k for k, n in (("xinvert", fw), ("yinvert", fh)) if panel.options.get("exact") and n < 0]
         for k in flips:
             panel.options[k] = not panel.options.get(k)
+        panel._mirror = ("xinvert" in flips, "yinvert" in flips)
         try:
             s, d = panel.svg(*box(panel, fx, fy, fw, fh))
         finally:
             for k in flips:
                 panel.options[k] = not panel.options.get(k)
+            panel._mirror = (False, False)
         body.append(s)
         descs.append(d)
     if title:
