@@ -112,5 +112,8 @@ vapply(c(2, 3), function(v) eigen(v)$values, 1)
 #-- eigen-outer-result-length
 tryCatch(outer(1, 1, eigen), error = function(e) 42)
 tryCatch(outer(1:2, 1, eigen, only.values = TRUE), error = function(e) 42)
+tryCatch(outer(matrix(1), 1, eigen), error = function(e) 42)
+tryCatch(outer(1, matrix(1), eigen), error = function(e) 42)
+tryCatch(outer(list(1), 1, eigen), error = function(e) 42)
 `dim<-.eigen` <- function(x, value) stop("dimension rejected")
 tryCatch(outer(1, 1, eigen), error = function(e) 42)
