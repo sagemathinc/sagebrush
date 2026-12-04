@@ -487,12 +487,40 @@ def _leaves(e, out):
 
 def _term_key(e):
     """A formula term's identity, as terms() compares terms: a call by its function and arguments (names and
-    constants), a symbol by itself (one object per name), so nothing is copied or printed."""
-    if isinstance(e, Lang):
-        return ("call", _term_key(e.fn), tuple((n, _term_key(a)) for n, a in e.args))
-    if isinstance(e, RVector) and not e.attrs:
-        return ("value", tuple(_constant_key(x, e.type) for x in e.data))
-    return e
+    constants), a function's formals by their names and defaults, a symbol by itself (one object per name), so
+    nothing is copied or printed.  Read without recursion, however deep the term: its parts in order, each call and
+    list of formals with its length, so two keys are equal only when the terms are."""
+    from .values import Formals
+    out = []
+    todo = [e]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, _Label):
+            out.append(("name", x.name))
+        elif isinstance(x, Lang):
+            out.append(("call", len(x.args)))
+            for n, a in reversed(x.args):
+                todo.append(a)
+                todo.append(_Label(n))
+            todo.append(x.fn)
+        elif isinstance(x, Formals):
+            out.append(("formals", len(x.items)))
+            for n, d in reversed(x.items):
+                todo.append(d)
+                todo.append(_Label(n))
+        elif isinstance(x, RVector) and not x.attrs:
+            out.append(("value", len(x.data)) + tuple(_constant_key(v, x.type) for v in x.data))
+        else:
+            out.append(x)
+    return tuple(out)
+
+
+class _Label:
+    """An argument's or formal's name, in a term's key."""
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
 
 
 def _constant_key(x, t):
