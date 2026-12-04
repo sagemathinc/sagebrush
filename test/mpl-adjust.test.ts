@@ -113,3 +113,29 @@ for spec, shape, vert in (({"left": .8, "right": .9, "wspace": -3}, (1, 2), Fals
   // from (328, 12) to (328, 24); the text's anchor at (496, 150) and (204, 36))
   assert.deepEqual(out.trim().split("\n"), ["496 242.4 480 | 496 150", "328 12 24 | 204 36"]);
 });
+
+test("a shared axis's ticks are counted in the box of the Axes the others joined, as matplotlib's one shared locator: mixed grids, with and without negative spacing", () => {
+  const out = run(["-c", `
+import matplotlib.pyplot as plt
+for a, b, axis, lim, adjust in ((211, 224, "x", 7, None), (121, 224, "y", 7, None), (211, 224, "x", 100, {"left": .35, "right": .65, "wspace": -3}), (224, 211, "x", 7, None)):
+    fig = plt.figure(figsize=(6.4, 4.8))
+    lead, other = fig.add_subplot(a), fig.add_subplot(b)
+    getattr(other, "share" + axis)(lead)
+    for ax in (lead, other):
+        ax.plot([0, lim], [0, lim])
+        ax.set_xlim(0, lim)
+        ax.set_ylim(0, lim)
+    if adjust:
+        fig.subplots_adjust(**adjust)
+    g = "get_%sticks" % axis
+    print([int(t) for t in getattr(lead, g)()], [int(t) for t in getattr(other, g)()])
+    plt.close(fig)
+`]);
+  // (matplotlib 3.11.2: both Axes get the ticks of the one the other joined, its size deciding how many)
+  assert.deepEqual(out.trim().split("\n"), [
+    "[0, 1, 2, 3, 4, 5, 6, 7] [0, 1, 2, 3, 4, 5, 6, 7]",
+    "[0, 1, 2, 3, 4, 5, 6, 7] [0, 1, 2, 3, 4, 5, 6, 7]",
+    "[0, 25, 50, 75, 100] [0, 25, 50, 75, 100]",
+    "[0, 2, 4, 6, 8] [0, 2, 4, 6, 8]",
+  ]);
+});

@@ -2826,8 +2826,18 @@ class Axes:
             w *= nc * (0.9 - 0.125) / (nc + 0.2 * (nc - 1))
             h *= nr * (0.88 - 0.11) / (nr + 0.2 * (nr - 1))
         pt = size / PT
-        return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
+        bins = {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
+        # (a shared axis: one locator for all its Axes, matplotlib's sharex/sharey, which reads the tick space of the
+        # Axes it was made for, the one the others joined)
+        for a in ("x", "y"):
+            lead, seen = self, {id(self)}
+            while getattr(lead, "_share_lead", {}).get(a) is not None and id(lead._share_lead[a]) not in seen:
+                lead = lead._share_lead[a]
+                seen.add(id(lead))
+            if lead is not self:
+                bins[a] = lead._tick_bins(lead._opts.get("tick_size", lead._style["_sizes"].get("tick_size", size)))[a]
+        return bins
 
     def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
