@@ -1,0 +1,42 @@
+{
+ "lib/itertools.py :: _make_islice :: raise ValueError(\"Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: _make_islice :: raise ValueError(\"Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: _ssize :: if not -_sys.maxsize - 1 <= x <= _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: _ssize_or :: return v if -_sys.maxsize - 1 <= v <= _sys.maxsize else failed #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: count.__new__ :: if -_sys.maxsize - 1 <= n <= _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: count.__next__ :: if self._fast and current < _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: product.__new__ :: if args and repeat > _sys.maxsize // 8 // len(args): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython checks for overflow of the pointer-sized product indices array."
+ },
+ "lib/itertools.py :: product.__new__ :: raise OverflowError(\"repeat argument too large\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython checks for overflow of the pointer-sized product indices array."
+ }
+}

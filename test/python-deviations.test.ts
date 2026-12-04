@@ -6,11 +6,13 @@ import { execFileSync } from "node:child_process";
 // change to that list.
 const run = (src: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trim();
 
-test("every NaN is one object: the shared NaN as CPython's, NaNs computed apart equal inside containers", () => {
-  // (as CPython's: one NaN object)
-  assert.equal(run("import math\nx = float('nan')\nprint([x] == [x], math.nan in [math.nan], x in {x}, sorted([(x, 1), (x, 0)]))"), "True True True [(nan, 0), (nan, 1)]");
-  // (the deviation: NaNs computed apart)
-  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "True True 1 0");
+// (once a deviation, "Every NaN is one object", reversed by the ruling of Dec 1, 2026: each NaN has its own
+// identity, as CPython 3.14.10's; these lines are CPython's output, pinned so the deviation can't return)
+test("NaNs as CPython's: a shared NaN is itself, NaNs computed apart are distinct objects", () => {
+  assert.equal(run("import math\nx = float('nan')\nprint([x] == [x], math.nan in [math.nan], x in {x}, sorted([(x, 1), (x, 0)]), float.from_number(x) is x, round(x, 1) is x)"), "True True True [(nan, 0), (nan, 1)] True False");
+  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x) == hash(x), hash(x) != 0)"), "False False 2 True True");
+  // (audit B1032 item 6: a namespace's and a dict's NaN values computed apart)
+  assert.equal(run("import types\nN = types.SimpleNamespace\nprint(N(x=float('nan')) == N(x=float('nan')), {'x': float('nan')} == {'x': float('nan')})"), "False False");
 });
 
 test("a lone surrogate is never joined into a pair: NotImplementedError; lone surrogates alone are CPython's", () => {

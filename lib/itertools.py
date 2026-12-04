@@ -1,7 +1,7 @@
 """itertools, following the pure-Python equivalents in CPython's docs, with
 CPython's own behaviour where they differ: the iterators that go on after an
 exception from their source (cycle, accumulate, chain, compress, dropwhile,
-takewhile, filterfalse, starmap, tee) are objects whose state survives it;
+takewhile, filterfalse, groupby, starmap, tee) are objects whose state survives it;
 the others end, as generators do."""
 
 
@@ -20,39 +20,66 @@ def _is_number(x):
     return False
 
 
-def count(start=0, step=1):
-    # (start and step numbers, checked when it is made, as CPython's
-    # count_new: astra3 A27)
-    if not _is_number(start) or not _is_number(step):
-        raise TypeError("a number is required")
-    return _count(start, step)
+class count:
+    __slots__ = ("_current", "_step", "_fast")
 
+    def __new__(cls, start=0, step=1):
+        if not _is_number(start) or not _is_number(step):
+            raise TypeError("a number is required")
+        # (CPython's fast mode: a start that is an int in the signed-size
+        # range, as an exact int, with an int step equal to 1, counts by one
+        # up to sys.maxsize; from there it adds the step object itself)
+        fast = False
+        if issubclass(type(start), int) and issubclass(type(step), int) and int.__index__(step) == 1:
+            n = int.__index__(start)
+            if -_sys.maxsize - 1 <= n <= _sys.maxsize:
+                start, fast = n, True
+        self = object.__new__(cls)
+        object.__setattr__(self, "_current", start)
+        object.__setattr__(self, "_step", step)
+        object.__setattr__(self, "_fast", fast)
+        return self
 
-def _count(start, step):
-    # (a bool start counts from its int, as Python's: count(False) is 0, 1, ...)
-    n = int(start) if type(start) is bool else start
-    while True:
-        yield n
-        n += step
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        current = self._current
+        if self._fast and current < _sys.maxsize:
+            object.__setattr__(self, "_current", current + 1)
+        else:
+            object.__setattr__(self, "_fast", False)
+            object.__setattr__(self, "_current", current + self._step)
+        return current
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
 
 
 import operator as _operator
+import sys as _sys
+from _pyjs_types import admit_heap as _admit_heap
 
 _NULL = object()
 
 
-def _index(x, msg):
-    # (as CPython's islice: any failure of the index protocol, a result out
-    # of 0..sys.maxsize included, is this ValueError)
-    if x is None:
-        return None
+def _refuse_pickle(obj):
+    # (CPython 3.14's itertools objects can't be pickled or copied: the
+    # object protocol's refusal, in its words, named by the type's tp_name)
+    t = type(obj)
+    name = t.__name__ if t.__module__ != __name__ else "itertools." + t.__name__
+    raise TypeError("cannot pickle '%s' object" % name)
+
+
+def _ssize_or(x, failed):
+    # (PyNumber_AsSsize_t with its error cleared, as islice reads its
+    # arguments: any failure of the index protocol, or a value out of the
+    # signed-size range, is `failed`)
     try:
         v = _operator.index(x)
-    except Exception:
-        raise ValueError(msg) from None
-    if v < 0 or v > 9223372036854775807:
-        raise ValueError(msg)
-    return v
+    except BaseException:
+        return failed
+    return v if -_sys.maxsize - 1 <= v <= _sys.maxsize else failed
 
 
 # The iterators over a source are objects, as CPython's: an exception from
@@ -62,8 +89,12 @@ def _index(x, msg):
 
 
 class cycle:
-    def __init__(self, iterable):
-        self._it = iter(iterable)
+    def __init__(self, *args, **kwargs):
+        if kwargs:
+            raise TypeError("cycle() takes no keyword arguments")
+        if len(args) != 1:
+            raise TypeError("cycle expected 1 argument, got %d" % len(args))
+        self._it = iter(args[0])
         self._saved = []
         self._index = 0
 
@@ -117,8 +148,10 @@ class chain:
 
     @classmethod
     def from_iterable(cls, iterables):
-        c = cls()
-        c._source = iter(iterables)
+        source = iter(iterables)
+        c = object.__new__(cls)
+        object.__setattr__(c, "_source", source)
+        object.__setattr__(c, "_active", None)
         return c
 
     def __iter__(self):
@@ -158,7 +191,7 @@ class compress:
 
 
 class dropwhile:
-    def __init__(self, predicate, iterable):
+    def __init__(self, predicate, iterable, /):
         self._predicate = predicate
         self._it = iter(iterable)
         self._dropping = True
@@ -175,7 +208,7 @@ class dropwhile:
 
 
 class takewhile:
-    def __init__(self, predicate, iterable):
+    def __init__(self, predicate, iterable, /):
         self._predicate = predicate
         self._it = iter(iterable)
         self._stopped = False
@@ -194,7 +227,7 @@ class takewhile:
 
 
 class filterfalse:
-    def __init__(self, predicate, iterable):
+    def __init__(self, predicate, iterable, /):
         self._predicate = predicate
         self._it = iter(iterable)
 
@@ -208,42 +241,121 @@ class filterfalse:
                 return item
 
 
-def groupby(iterable, key=None):
-    # (its iterator taken when it is made, as CPython's: astra3 A27)
-    return _groupby(iter(iterable), key)
+class _State:
+    # (an iterator's state, kept off the iterator itself: a subclass's own
+    # __setattr__ never sees it, as a C iterator's fields aren't attributes)
+    __slots__ = ("__dict__",)
 
 
-def _groupby(it, key):
-    # (keys compare by identity, then ==, as CPython's PyObject_RichCompareBool:
-    # a shared NaN is one group)
-    keyfunc = (lambda x: x) if key is None else key
-    exhausted = False
+def _new_state(cls, **fields):
+    self = object.__new__(cls)
+    state = _State()
+    state.__dict__.update(fields)
+    object.__setattr__(self, "_s", state)
+    return self, state
+
+
+def _next_or_null(it):
+    # (next(it), or _NULL at its end: the StopIteration is never raised
+    # from inside a handler, so the one the caller raises has no context)
     try:
-        curr_value = next(it)
+        return next(it)
     except StopIteration:
-        return
-    curr_key = keyfunc(curr_value)
-
-    def grouper(target_key):
-        nonlocal curr_value, curr_key, exhausted
-        yield curr_value
-        for curr_value in it:
-            curr_key = keyfunc(curr_value)
-            if not (target_key is curr_key or target_key == curr_key):
-                return
-            yield curr_value
-        exhausted = True
-
-    while not exhausted:
-        target_key = curr_key
-        curr_group = grouper(target_key)
-        yield curr_key, curr_group
-        if target_key is curr_key or target_key == curr_key:
-            for _ in curr_group:
-                pass
+        pass
+    return _NULL
 
 
-def islice(iterable, *args):
+class groupby:
+    __slots__ = ("_s",)
+
+    def __new__(cls, iterable, key=None):
+        self, _ = _new_state(cls, it=iter(iterable), keyfunc=key, key=_NULL, value=_NULL, target=_NULL, group=None)
+        return self
+
+    def _step(self):
+        s = self._s
+        value = _next_or_null(s.it)
+        if value is _NULL:
+            raise StopIteration
+        key = value if s.keyfunc is None else s.keyfunc(value)
+        s.key = key
+        s.value = value
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        s = self._s
+        s.group = None
+        while True:
+            if s.key is not _NULL:
+                if s.target is _NULL or not (s.target is s.key or s.target == s.key):
+                    break
+            self._step()
+        s.target = s.key
+        token = object()
+        s.group = token
+        return s.key, _grouper(self, s.key, token)
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
+
+
+class _grouper:
+    __slots__ = ("_parent", "_target", "_token")
+
+    def __init__(self, parent, target, token):
+        self._parent = parent
+        self._target = target
+        self._token = token
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        parent = self._parent
+        s = parent._s
+        if s.group is not self._token:
+            raise StopIteration
+        if s.key is _NULL:
+            parent._step()
+        if not (self._target is s.key or self._target == s.key):
+            raise StopIteration
+        value = s.value
+        s.key = s.value = _NULL
+        return value
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
+
+
+class _generator_iterator:
+    __slots__ = ("_gen",)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self._gen)
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
+
+
+def _wrap_generator(cls, gen):
+    self = object.__new__(cls)
+    object.__setattr__(self, "_gen", gen)
+    return self
+
+
+class islice(_generator_iterator):
+    __slots__ = ()
+
+    def __new__(cls, iterable, /, *args):
+        return _wrap_generator(cls, _make_islice(iterable, *args))
+
+
+def _make_islice(iterable, *args):
     # (the source is read up to max(start, stop) whatever the step, as
     # CPython's: past the last item taken, the skipped ones are read too; any
     # exception from it ends the islice, as a generator's does)
@@ -258,16 +370,20 @@ def islice(iterable, *args):
         start, stop = args[0], args[1]
         if len(args) == 3:
             step = args[2]
-    stop = _index(stop, "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
-    start = _index(start, "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
-    if step is not None:
-        try:
-            step = _operator.index(step)
-        except Exception:
-            step = 0
-        if step < 1 or step > 9223372036854775807:
-            raise ValueError("Step for islice() must be a positive integer or None.")
-    return _islice(iter(iterable), 0 if start is None else start, stop, 1 if step is None else step)
+    # (as CPython's islice_new: a start that fails to convert is -1; a stop
+    # that fails, or is -1, is the stop's error; then a negative start or a
+    # stop below -1 is the indices' error; then a step that fails is -1)
+    start = 0 if start is None else _ssize_or(start, -1)
+    if stop is not None:
+        stop = _ssize_or(stop, -1)
+        if stop == -1:
+            raise ValueError("Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+    if start < 0 or (stop is not None and stop < -1):
+        raise ValueError("Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+    step = 1 if step is None else _ssize_or(step, -1)
+    if step < 1:
+        raise ValueError("Step for islice() must be a positive integer or None.")
+    return _islice(iter(iterable), start, stop, step)
 
 
 def _islice(it, nexti, stop, step):
@@ -290,7 +406,7 @@ def _islice(it, nexti, stop, step):
 
 
 class starmap:
-    def __init__(self, function, iterable):
+    def __init__(self, function, iterable, /):
         self._function = function
         self._it = iter(iterable)
 
@@ -309,11 +425,32 @@ class _tee_link:
         self.next = None
 
 
+class _tee_data:
+    __slots__ = ("it", "running")
+
+    def __init__(self, it):
+        self.it = it
+        self.running = False
+
+    def read(self):
+        if self.running:
+            raise RuntimeError("cannot re-enter the tee iterator")
+        self.running = True
+        try:
+            value = _next_or_null(self.it)
+        finally:
+            self.running = False
+        if value is _NULL:
+            raise StopIteration
+        return value
+
+
 class _tee:
-    # (the tees of one source share a linked list of the values read, so a
-    # value is read from the source once, and is freed once every tee has it)
-    def __init__(self, it, link):
-        self._source = it
+    # All forks share the linked values, with a separate cursor for each fork.
+    __slots__ = ("_source", "_link")
+
+    def __init__(self, source, link):
+        self._source = source
         self._link = link
 
     def __iter__(self):
@@ -322,7 +459,7 @@ class _tee:
     def __next__(self):
         link = self._link.next
         if link is None:
-            link = _tee_link(next(self._source[0]))
+            link = _tee_link(self._source.read())
             self._link.next = link
         self._link = link
         return link.value
@@ -330,50 +467,63 @@ class _tee:
     def __copy__(self):
         return _tee(self._source, self._link)
 
+    def __reduce__(self):
+        raise TypeError("cannot pickle '_tee' object")
 
-def tee(iterable, n=2):
-    import sys
-    if not isinstance(n, int):
-        if not hasattr(type(n), "__index__"):
-            raise TypeError("'%s' object cannot be interpreted as an integer" % type(n).__name__)
-        n = n.__index__()
+    def __reduce_ex__(self, protocol):
+        raise TypeError("cannot pickle 'itertools._tee' object")
+
+
+def tee(iterable, n=2, /):
+    n = _ssize(n)
     if n < 0:
         raise ValueError("n must be >= 0")
-    if n > sys.maxsize:
-        raise OverflowError("Python int too large to convert to C ssize_t")
-    # (n copies are n objects: past what the heap holds, a MemoryError, never
-    # the heap running out)
-    if n * 256 > getattr(sys, "_sagebrush_heap_limit", 1 << 30) // 4:
-        raise MemoryError("tee: %d copies are more than this heap holds" % n)
     if n == 0:
         return ()
     it = iter(iterable)
-    first = it if type(it) is _tee else _tee([it], _tee_link(None))
-    return (first,) + tuple(first.__copy__() for _ in range(n - 1))
+    if type(it) is _tee:
+        source, link = it._source, it._link
+    else:
+        source, link = _tee_data(iter(it)), _tee_link(None)
+    _admit_heap(n * 256, "tee copies")
+    return tuple(_tee(source, link) for _ in range(n))
 
 
-def zip_longest(*args, fillvalue=None):
-    # (the iterators taken when it is made, as CPython's: astra3 A27)
-    return _zip_longest([iter(it) for it in args], fillvalue)
+class zip_longest:
+    __slots__ = ("_s",)
 
+    def __new__(cls, *args, fillvalue=None):
+        self, _ = _new_state(cls, iterators=[iter(it) for it in args], fillvalue=fillvalue, active=len(args))
+        return self
 
-def _zip_longest(iterators, fillvalue):
-    num_active = len(iterators)
-    if not num_active:
-        return
-    while True:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        s = self._s
+        if not s.active:
+            raise StopIteration
         values = []
-        for i, it in enumerate(iterators):
-            try:
-                value = next(it)
-            except StopIteration:
-                num_active -= 1
-                if not num_active:
-                    return
-                iterators[i] = repeat(fillvalue)
-                value = fillvalue
+        for i, it in enumerate(s.iterators):
+            if it is None:
+                value = s.fillvalue
+            else:
+                try:
+                    value = _next_or_null(it)
+                except BaseException:
+                    s.active = 0
+                    raise
+                if value is _NULL:
+                    s.active -= 1
+                    if not s.active:
+                        raise StopIteration
+                    s.iterators[i] = None
+                    value = s.fillvalue
             values.append(value)
-        yield tuple(values)
+        return tuple(values)
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
 
 
 # (product, permutations and the combinations read their input when called,
@@ -381,7 +531,7 @@ def _zip_longest(iterators, fillvalue):
 def _ssize(x):
     # (an argument CPython takes as a Py_ssize_t: an index, in its range)
     x = _operator.index(x)
-    if not -9223372036854775808 <= x <= 9223372036854775807:
+    if not -_sys.maxsize - 1 <= x <= _sys.maxsize:
         raise OverflowError("Python int too large to convert to C ssize_t")
     return x
 
@@ -445,33 +595,65 @@ endlessly."""
         return self._cnt
 
 
-def product(*args, repeat=1):
-    # (repeat is a Py_ssize_t, as CPython's: an index, converted before
-    # anything is read; then 0 reads nothing)
-    repeat = _ssize(repeat)
-    if repeat < 0:
-        raise ValueError("repeat argument cannot be negative")
-    return _product([tuple(pool) for pool in args] * repeat if repeat != 0 else [])
+class product:
+    __slots__ = ("_s",)
+
+    def __new__(cls, *args, repeat=1):
+        repeat = _ssize(repeat)
+        if repeat < 0:
+            raise ValueError("repeat argument cannot be negative")
+        # CPython checks space for an array of pointer-sized indices.
+        if args and repeat > _sys.maxsize // 8 // len(args):
+            raise OverflowError("repeat argument too large")
+        size = len(args) * repeat
+        if size:
+            _admit_heap(size * 48, "product pools and indices")
+        pools = [tuple(pool) for pool in args] if repeat else []
+        stopped = any(not pool for pool in pools)
+        self, _ = _new_state(cls, pools=pools * repeat if pools else [], stopped=stopped,
+                             indices=[] if stopped else [0] * size, started=False)
+        return self
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        s = self._s
+        if s.stopped:
+            raise StopIteration
+        indices, pools = s.indices, s.pools
+        if s.started:
+            # Increment the rightmost index that can advance and reset the
+            # indices to its right.
+            for i in reversed(range(len(indices))):
+                index = indices[i] + 1
+                if index < len(pools[i]):
+                    indices[i] = index
+                    break
+                indices[i] = 0
+            else:
+                s.stopped = True
+                raise StopIteration
+        s.started = True
+        return tuple(pool[indices[i]] for i, pool in enumerate(pools))
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
 
 
-def _product(pools):
-    result = [[]]
-    for pool in pools:
-        result = [x + [y] for x in result for y in pool]
-    for prod in result:
-        yield tuple(prod)
+class permutations(_generator_iterator):
+    __slots__ = ()
 
-
-def permutations(iterable, r=None):
-    pool = tuple(iterable)
-    if r is not None:
-        # (an int itself, not an index, as CPython's)
-        if not isinstance(r, int):
-            raise TypeError("Expected int as r")
-        r = _ssize(int.__index__(r))
-    if r is not None and r < 0:
-        raise ValueError("r must be non-negative")
-    return _permutations(pool, len(pool) if r is None else r)
+    def __new__(cls, iterable, r=None):
+        pool = tuple(iterable)
+        if r is not None:
+            # (an int itself, not an index, as CPython's)
+            if not isinstance(r, int):
+                raise TypeError("Expected int as r")
+            r = _ssize(int.__index__(r))
+        if r is not None and r < 0:
+            raise ValueError("r must be non-negative")
+        return _wrap_generator(cls, _permutations(pool, len(pool) if r is None else r))
 
 
 def _permutations(pool, r):
@@ -496,14 +678,17 @@ def _permutations(pool, r):
             return
 
 
-def combinations(iterable, r):
-    # (r is converted before the pool is read, as CPython's arguments are;
-    # its sign is checked after, CORR-DBB-1)
-    r = _ssize(r)
-    pool = tuple(iterable)
-    if r < 0:
-        raise ValueError("r must be non-negative")
-    return _combinations(pool, r)
+class combinations(_generator_iterator):
+    __slots__ = ()
+
+    def __new__(cls, iterable, r):
+        # (r is converted before the pool is read, as CPython's arguments are;
+        # its sign is checked after, CORR-DBB-1)
+        r = _ssize(r)
+        pool = tuple(iterable)
+        if r < 0:
+            raise ValueError("r must be non-negative")
+        return _wrap_generator(cls, _combinations(pool, r))
 
 
 def _combinations(pool, r):
@@ -524,14 +709,17 @@ def _combinations(pool, r):
         yield tuple(pool[i] for i in indices)
 
 
-def combinations_with_replacement(iterable, r):
-    # (r is converted before the pool is read, as CPython's arguments are;
-    # its sign is checked after, CORR-DBB-1)
-    r = _ssize(r)
-    pool = tuple(iterable)
-    if r < 0:
-        raise ValueError("r must be non-negative")
-    return _combinations_with_replacement(pool, r)
+class combinations_with_replacement(_generator_iterator):
+    __slots__ = ()
+
+    def __new__(cls, iterable, r):
+        # (r is converted before the pool is read, as CPython's arguments are;
+        # its sign is checked after, CORR-DBB-1)
+        r = _ssize(r)
+        pool = tuple(iterable)
+        if r < 0:
+            raise ValueError("r must be non-negative")
+        return _wrap_generator(cls, _combinations_with_replacement(pool, r))
 
 
 def _combinations_with_replacement(pool, r):
@@ -550,9 +738,12 @@ def _combinations_with_replacement(pool, r):
         yield tuple(pool[i] for i in indices)
 
 
-def pairwise(iterable):
-    # (its iterator taken when it is made, as CPython's: astra3 A27)
-    return _pairwise(iter(iterable))
+class pairwise(_generator_iterator):
+    __slots__ = ()
+
+    def __new__(cls, iterable, /):
+        # (its iterator taken when it is made, as CPython's)
+        return _wrap_generator(cls, _pairwise(iter(iterable)))
 
 
 def _pairwise(it):
@@ -560,23 +751,59 @@ def _pairwise(it):
         a = next(it)
     except StopIteration:
         return
-    for b in it:
+    while True:
+        try:
+            b = next(it)
+        except StopIteration:
+            return
         yield a, b
         a = b
 
 
-def batched(iterable, n, *, strict=False):
-    n = _ssize(n)
-    if n < 1:
-        raise ValueError("n must be at least one")
-    return _batched(iter(iterable), n, strict)
+class batched:
+    # (as CPython's batched_next: a short batch at the source's end, and the
+    # source kept, so a source that goes on after StopIteration gives more;
+    # an empty batch, strict's error, or any other exception from the
+    # source drops the source, and the partial batch with it)
+    __slots__ = ("_it", "_n", "_strict")
 
+    def __new__(cls, iterable, n, *, strict=False):
+        n = _ssize(n)
+        strict = bool(strict)
+        if n < 1:
+            raise ValueError("n must be at least one")
+        self = object.__new__(cls)
+        object.__setattr__(self, "_it", iter(iterable))
+        object.__setattr__(self, "_n", n)
+        object.__setattr__(self, "_strict", strict)
+        return self
 
-def _batched(it, n, strict):
-    while True:
-        batch = tuple(islice(it, n))
-        if not batch:
-            return
-        if strict and len(batch) != n:
-            raise ValueError("batched(): incomplete batch")
-        yield batch
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        it = self._it
+        if it is None:
+            raise StopIteration
+        batch = []
+        stopped = False
+        for _ in range(self._n):
+            try:
+                batch.append(next(it))
+            except StopIteration:
+                stopped = True
+                break
+            except BaseException:
+                object.__setattr__(self, "_it", None)
+                raise
+        if stopped:
+            if not batch or self._strict:
+                object.__setattr__(self, "_it", None)
+            if not batch:
+                raise StopIteration
+            if self._strict:
+                raise ValueError("batched(): incomplete batch")
+        return tuple(batch)
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)

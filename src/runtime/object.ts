@@ -3,7 +3,7 @@
 //
 // Value representation (see PLAN.md):
 //   int    primitive integral number (always safe) | BigInt outside +-(2^53-1)
-//   float  primitive non-integral number | FloatBox for integral values and -0.0
+//   float  primitive non-integral number | FloatBox for integral values, -0.0 and NaNs
 //   bool   JS boolean;  None  null;  str  JS string
 //   list   JS Array;    tuple  JS Array with $t === true
 //   other builtin values are instances of runtime classes whose prototype
@@ -1785,7 +1785,8 @@ function primitiveKey(k: any): any {
       if (k === null) return null;
       if (k instanceof FloatBox) {
         const v = k.v + 0;
-        return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
+        if (Number.isNaN(v)) return undefined;
+        return Number.isInteger(v) && !Number.isSafeInteger(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
       // the same key as its value.
