@@ -14,8 +14,8 @@
 //    otherwise every job tests the engine M's pins name, and the engine jobs are packed like the rest;
 // 4. --lanes lanes at once (planShards), each in its own local clone (sharing objects, writing nothing to another's
 //    repository), its own TMPDIR and cpus/lanes CPUs, each one worker-run.mjs over its jobs;
-// 5. every job that failed is run once more, alone, after the lanes, while the budget lasts: failed twice is "fail",
-//    failed then passed is "flaky";
+// 5. every job that failed is run once more, alone, in a fresh clone, after the lanes, while the budget lasts:
+//    failed twice is "fail", failed then passed is "flaky";
 // 6. the result, one JSON object of at most 4 KB, to --out (whole, then renamed) and on stdout as
 //    `sb-result {json}`:
 //      {v, pr, head, master, tree, outcome: pass|fail|conflict|infra, why, engine, lanes, fail, flaky, missing,
@@ -116,12 +116,12 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     const results = await Promise.all(shards.map((s, i) => lane(a, base, i, s.jobs, m.tree, extraEnv)));
     if (results.some((x) => x?.error && x.error !== "conflict")) r.why = `lane: ${results.find((x) => x?.error).error}`;
     const { st, secs } = statuses(results, all);
-    // (each failed job once more, alone, in lane 0's clone, while the budget lasts)
+    // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts)
     const failed = all.filter((n) => st[n] === "fail");
     const again = {};
-    for (const n of failed) {
+    for (const [k, n] of failed.entries()) {
       if ((now() - t0) / 60_000 > a.budgetMin) break;
-      const x = await lane({ ...a, lanes: 1 }, base, 0, [n], m.tree, extraEnv);
+      const x = await lane({ ...a, lanes: 1 }, base, `again-${k}`, [n], m.tree, extraEnv);
       again[n] = statuses([x], [n]).st[n] ?? "missing";
     }
     for (const n of all) {

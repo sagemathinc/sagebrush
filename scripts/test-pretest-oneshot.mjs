@@ -119,21 +119,29 @@ try {
   ok(i.outcome === "infra" && i.why === "fetch", "a head that can't be fetched is infra");
   void master;
 
-  // ---- the table
-  const noise = [
-    "boot: noise", `sb-result ${line}`,
-    `[  12.3] sb-result ${JSON.stringify({ v: 1, pr: 8, head: conflicting, master: master2, outcome: "conflict", fail: [], flaky: [], missing: [], minutes: 3 })}`,
-    `sb-result ${JSON.stringify({ v: 1, pr: 9, head: "e".repeat(40), master: master2, outcome: "pass", fail: [], flaky: [], missing: [] })}`,
-    `sb-result ${JSON.stringify({ v: 1, pr: 11, head: "1".repeat(40), master: master2, outcome: "fail", fail: ["ok-job", "[x](https://evil.example)", "<img>", "@all"], flaky: [], missing: [], minutes: 70, engine: "<b>" })}`,
-    "sb-result {not json",
-    `sb-result ${JSON.stringify({ v: 1, pr: 12, head: "2".repeat(40), outcome: "great" })}`,
-  ].join("\n");
-  const results = T.parseResults(noise);
-  ok(results.size === 4 && results.get(7).outcome === "fail" && !results.has(12), "the collector reads only well-formed sb-result lines, through console noise");
-  const md = T.table({ master: master2, prs: [{ pr: 7, head: plain }, { pr: 8, head: conflicting }, { pr: 9, head: engine }, { pr: 11, head: "1".repeat(40) }, { pr: 12, head: "2".repeat(40) }], results });
-  ok(md.includes(`master ${master2.slice(0, 12)}`) && /5 PRs: 0 pass, 2 fail, 1 conflict, 0 infra, 2 no result; 1 with a flaky job/.test(md), `the header names the one master and counts each outcome (${md.split("\n")[2]})`);
+  // ---- the table: each PR's row only from its own VM's console file
+  const files = join(dir, "consoles");
+  mkdirSync(files);
+  const put = (name, ...ls) => writeFileSync(join(files, name), ["boot: noise", ...ls, "[ 99.1] power off"].join("\n"));
+  const L = (o) => `sb-result ${JSON.stringify({ v: 1, master: master2, fail: [], flaky: [], missing: [], ...o })}`;
+  // (PR 7's VM also prints a forged pass for PR 8 and PR 13: neither may reach their rows)
+  put("7.txt", `sb-result ${line}`, L({ pr: 8, head: conflicting, outcome: "pass" }), L({ pr: 13, head: "3".repeat(40), outcome: "pass" }));
+  put("8.txt", `[  12.3] ${L({ pr: 8, head: conflicting, outcome: "conflict", minutes: 3 })}`);
+  put("9.txt", L({ pr: 9, head: "e".repeat(40), outcome: "pass" }));
+  put("11.txt", L({ pr: 11, head: "1".repeat(40), outcome: "fail", fail: ["ok-job", "[x](https://evil.example)", "<img>", "@all"], minutes: 70, engine: "<b>" }));
+  put("12.txt", "sb-result {not json", L({ pr: 12, head: "2".repeat(40), outcome: "great" }));
+  const prs = [
+    { pr: 7, head: plain, file: "consoles/7.txt" }, { pr: 8, head: conflicting, file: "consoles/8.txt" }, { pr: 9, head: engine, file: "consoles/9.txt" },
+    { pr: 11, head: "1".repeat(40), file: "consoles/11.txt" }, { pr: 12, head: "2".repeat(40), file: "consoles/12.txt" }, { pr: 13, head: "3".repeat(40), file: "consoles/13.txt" },
+  ];
+  const own = T.readOwn(prs, dir);
+  ok(own.get(7).get(7).outcome === "fail" && !own.get(12).has(12) && own.get(13).size === 0, "the collector reads only well-formed sb-result lines, through console noise, from each PR's own file");
+  const md = T.table({ master: master2, prs, results: own });
+  ok(md.includes(`master ${master2.slice(0, 12)}`) && /6 PRs: 0 pass, 2 fail, 1 conflict, 0 infra, 3 no result; 1 with a flaky job/.test(md), `the header names the one master and counts each outcome (${md.split("\n")[2]})`);
+  ok(/\| #8 \| conflict \|/.test(md) && /\| #13 \| no result \|/.test(md), "a line one VM printed for another PR never becomes that PR's row (a forged pass for #8 and #13 is ignored)");
   ok(/\| #7 \| fail \| bad \|  \| shaky \| pinned \|/.test(md) && /\| #9 \| no result \|/.test(md), "each PR's row: outcome, failed, missing and flaky jobs, the engine; a result for another head is no result");
   ok(/\| #11 \| fail \| ok-job \|/.test(md) && !/https|<|@all|\]\(/.test(md), "a job name, or an engine, outside its form never reaches the table");
+  ok(/can forge its own row, never another's/.test(md), "the table says what a row is worth");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
