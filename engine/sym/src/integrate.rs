@@ -650,11 +650,14 @@ impl<'a> Ctx<'a> {
             out.push(mul2(&div(&r, &mul2(&int(2), a)), &log(&d)));
         }
         if !t.is_zero() {
+            // (either square root of the discriminant gives an antiderivative:
+            // both forms are even in sd, so the plain root serves for every
+            // value of the parameters, real or complex, as Sage's arctan(x/y)/y)
             if positive(&disc) {
-                let sd = sqrt_pos(&disc);
+                let sd = sqrt_even(&disc);
                 out.push(mul(vec![int(2), t, recip(&sd), fun1(Fun::Atan, &div(&lin, &sd))]));
             } else if positive(&neg(&disc)) {
-                let sd = sqrt_pos(&neg(&disc));
+                let sd = sqrt_even(&neg(&disc));
                 out.push(mul(vec![t, recip(&sd), log(&div(&sub(&lin, &sd), &add2(&lin, &sd)))]));
             } else {
                 return None;
@@ -1520,6 +1523,25 @@ fn sqrt_pos(e: &Expr) -> Expr {
             // (asin(x/a) is not an antiderivative of 1/sqrt(a^2 - x^2) for a < 0)
             Some(k) if k % 2 == 0 && ((k / 2) % 2 == 0 || crate::domain::positive_const(&b)) => out.push(pow(&b, &int(k / 2))),
             Some(k) if k % 2 == 0 => out.push(pow(&fun1(Fun::Abs, &b), &int(k / 2))),
+            _ => out.push(sqrt(&f)),
+        }
+    }
+    mul(out)
+}
+
+/// A square root of c b1^(2 j1) b2^(2 j2) ... as sqrt(c) b1^j1 b2^j2 ...,
+/// for a formula even in the root (either root serves, so no |b| and no
+/// principal-branch condition); any other expression its principal sqrt.
+fn sqrt_even(e: &Expr) -> Expr {
+    if let Kind::Add(_) = &e.kind {
+        return sqrt(e);
+    }
+    let (c, rest) = split_coeff(e);
+    let mut out = vec![sqrt(&num(c))];
+    for f in factors(&rest) {
+        let (b, k) = base_exp(&f);
+        match k.as_i64() {
+            Some(k) if k % 2 == 0 => out.push(pow(&b, &int(k / 2))),
             _ => out.push(sqrt(&f)),
         }
     }

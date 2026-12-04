@@ -550,8 +550,128 @@ fn primitive_sign(a: ZPoly) -> ZPoly {
     }
 }
 
+/// The resultant of a and b (constant term first), multimodular: the
+/// resultant modulo primes not dividing either leading coefficient, by
+/// Euclid's algorithm with Res(a, b) = (-1)^(deg a deg b) lc(b)^(deg a -
+/// deg r) Res(b, r) for r = a mod b (von zur Gathen and Gerhard, "Modern
+/// Computer Algebra", section 6.11), combined by Chinese remaindering
+/// until the product of the primes exceeds twice Hadamard's bound
+/// ||a||^deg b ||b||^deg a on the Sylvester determinant.  The resultant
+/// of a nonzero constant c and a polynomial of degree n is c^n; with a
+/// zero polynomial it is 0.
+pub fn resultant(a: &[BigInt], b: &[BigInt]) -> BigInt {
+    let (a, b) = (trim(a.to_vec()), trim(b.to_vec()));
+    if a.is_empty() || b.is_empty() {
+        return BigInt::zero();
+    }
+    let (m, n) = (a.len() - 1, b.len() - 1);
+    if m == 0 {
+        return pow_usize(&a[0], n);
+    }
+    if n == 0 {
+        return pow_usize(&b[0], m);
+    }
+    let bound = n as f64 * norm_log2(&a) + m as f64 * norm_log2(&b) + 2.0;
+    let mut crt = Crt::new();
+    // (Primes::new: no process-wide cache of every prime used, unlike ntt())
+    for p in Primes::new() {
+        let md = Modulus::new(p);
+        if mod_u64(a.last().unwrap(), &md) == 0 || mod_u64(b.last().unwrap(), &md) == 0 {
+            continue;
+        }
+        crt.add(resultant_mod(reduce(&a, &md), reduce(&b, &md), &md), &md);
+        if crt.m.bits() as f64 > bound {
+            return crt.signed();
+        }
+        sagebrush_interrupt::check_coarse();
+    }
+    unreachable!()
+}
+
+fn pow_usize(c: &BigInt, e: usize) -> BigInt {
+    num_traits::pow::pow(c.clone(), e)
+}
+
+/// An upper bound on log2 of the Euclidean norm: the largest coefficient's
+/// bits plus half log2 of their number (no squares formed).
+fn norm_log2(a: &[BigInt]) -> f64 {
+    max_bits(a) as f64 + (a.len() as f64).log2() / 2.0 + 1e-9
+}
+
+/// The resultant modulo p of a and b, both of their full degree modulo p.
+fn resultant_mod(mut a: Vec<u64>, mut b: Vec<u64>, md: &Modulus) -> u64 {
+    let mut res = 1u64;
+    // (Stop is polled about every 2^16 word operations: a remainder step
+    // costs about (deg a - deg b + 1) deg b of them)
+    let mut work = 0usize;
+    loop {
+        let (da, db) = (a.len() - 1, b.len() - 1);
+        work += (da.saturating_sub(db) + 1) * (db + 1);
+        if work >= 1 << 16 {
+            work = 0;
+            sagebrush_interrupt::check_coarse();
+        }
+        if db == 0 {
+            return md.mul(res, md.pow(b[0], da as u64));
+        }
+        let r = nmod_poly::rem(&a, &b, md);
+        if r.is_empty() {
+            return 0;
+        }
+        let dr = r.len() - 1;
+        if (da * db) % 2 == 1 {
+            res = md.neg(res);
+        }
+        res = md.mul(res, md.pow(*b.last().unwrap(), (da - dr) as u64));
+        a = b;
+        b = r;
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resultant_matches_sylvester() {
+        use crate::zmat::{det, ZMat};
+        let b = |v: &[i64]| v.iter().map(|&x| BigInt::from(x)).collect::<Vec<_>>();
+        // known values
+        assert_eq!(resultant(&b(&[-2, 0, 1]), &b(&[-3, 0, 1])), BigInt::from(1));
+        assert_eq!(resultant(&b(&[-1, 1]), &b(&[-1, 0, 1])), BigInt::from(0)); // shared root 1
+        assert_eq!(resultant(&b(&[5]), &b(&[1, 2, 3])), BigInt::from(25));
+        assert_eq!(resultant(&b(&[]), &b(&[1, 2])), BigInt::from(0));
+        assert_eq!(resultant(&b(&[7]), &b(&[3])), BigInt::from(1));
+        // (the dispatch replies in hex; a negative is a leading '-', as Python's int(s, 16) reads)
+        assert_eq!(BigInt::from(-255).to_str_radix(16), "-ff");
+        // against the Sylvester determinant on pseudo-random inputs
+        let mut seed = 12345u64;
+        let mut next = |lo: i64, hi: i64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            lo + (seed % (hi - lo + 1) as u64) as i64
+        };
+        for (m, n, h) in [(1, 1, 9), (3, 2, 50), (5, 5, 1000), (8, 3, 3), (6, 7, 1 << 30)] {
+            let mut a: Vec<i64> = (0..=m).map(|_| next(-h, h)).collect();
+            let mut c: Vec<i64> = (0..=n).map(|_| next(-h, h)).collect();
+            if a[m] == 0 { a[m] = 1; }
+            if c[n] == 0 { c[n] = -1; }
+            let (pa, pb) = (b(&a), b(&c));
+            let size = m + n;
+            let mut s = ZMat::zero(size, size);
+            for i in 0..n {
+                for (j, x) in pa.iter().rev().enumerate() {
+                    s.d[i * size + i + j] = x.clone();
+                }
+            }
+            for i in 0..m {
+                for (j, x) in pb.iter().rev().enumerate() {
+                    s.d[(n + i) * size + i + j] = x.clone();
+                }
+            }
+            assert_eq!(resultant(&pa, &pb), det(&s), "{m} {n} {h}");
+        }
+    }
+
     use super::*;
 
     fn rng(seed: &mut u64) -> u64 {
