@@ -386,3 +386,8 @@ o <- ordered(c("b", "a")) / factor(c("a", "b"))
 x <- diff(o, lag = 2)
 #-- fac-diff-empty-fractional
 diff(ordered(c("a", "b")), lag = 1.5, differences = 1.5)
+#-- fac-diff-empty-integer-codes
+o <- ordered(c("b", "a")) %% factor(c("a", "b"))
+tryCatch(diff(o, lag = 2), error = function(e) conditionMessage(e))
+o <- ordered(c("b", "a")) %/% factor(c("a", "b"))
+tryCatch(diff(o, lag = 2), error = function(e) conditionMessage(e))

@@ -299,10 +299,9 @@ def diff(sess, call, args):
     reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
         if factor:
-            from .summary import _well_formed
-            if not _well_formed(x):
-                # (R's x[0] of a factor whose codes aren't its levels' positions, as arithmetic leaves them: an
-                # error, R 4.5.3)
+            if x.type != "integer":
+                # (R's x[0] of a factor stored as doubles, as arithmetic like / leaves it: an error, R 4.5.3; one
+                # stored as integers, even with codes outside its levels (%% leaves 0), is an empty factor)
                 from .values import Lang, sym
                 err = RError('adding class "factor" to an invalid object', Lang(sym("<-"), [
                     (None, Lang(sym("class"), [(None, sym("y"))])),

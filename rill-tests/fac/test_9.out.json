@@ -713,6 +713,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "ordered()\nLevels: a < b\n"
+  },
+  {
+   "id": "fac-diff-empty-integer-codes",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"%%\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"%/%\" \n",
+   "stdout": "ordered()\nLevels: a < b\nordered()\nLevels: a < b\n"
   }
  ],
  "file": "rill-tests/fac/test_9.R",
