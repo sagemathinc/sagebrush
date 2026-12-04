@@ -380,6 +380,11 @@
    "reason": "range() with finite = written before a Date, an infinite value among the others and an na.rm = other than one TRUE or FALSE: refused, as track/r refuses it (B)",
    "sha256": "9900c17f8a9122ac1e95d5863f4616eb8e16514c746bd6fdcf02a6b80ecdffe5"
   },
+  "rill-tests/vec/test_7.R#range-use-names-na-rm-refused": {
+   "class": "not-implemented",
+   "reason": "range() with use.names = (read as a value, which R's c() takes as its own) and an na.rm = other than TRUE or FALSE: refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
   "rill-tests/fac/test_1.R#fac-9": {
    "class": "not-implemented",
    "reason": "tapply() (A3: merge and aggregate)",

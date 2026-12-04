@@ -156,17 +156,13 @@ def range_(sess, call, args):
     strings (R 4.5.3)."""
     from .base import combine
     from .summary import factor_summaries, max_, min_
-    data = [v for name, v in args if name not in ("na.rm", "finite")]
-    if any(name == "use.names" for name, _ in args) and data and not (
-            has_class(data[0], "Date") or has_class(data[0], "difftime") or _is_factor_value(data[0])):
-        # (range.default, a plain value first, hands its values to c(), whose use.names is no value; the range has no
-        # names either way, R 4.5.3: range(1, 5, use.names = FALSE) is 1 5. A Date's or a factor's method sees it as
-        # a value, as before)
-        args = [(name, v) for name, v in args if name != "use.names"]
-    elif any(name == "use.names" for name, _ in args) and data and (has_class(data[0], "Date") or
-                                                                    has_class(data[0], "difftime")):
-        # (range.Date's values, use.names among them, R 4.5.3: range(as.Date(4), use.names = NA) is NA NA)
-        args = [(None if name == "use.names" else name, v) for name, v in args]
+    if any(name == "use.names" for name, _ in args):
+        nr = _arg(args, "na.rm")
+        if nr is not None and not (isinstance(nr, RVector) and nr.type == "logical" and len(nr.data) == 1
+                                   and nr.data[0] is not None):
+            # (use.names = is read as a value here, which R's c() wouldn't: with an na.rm = other than TRUE or
+            # FALSE, refused, as track/r refuses it)
+            raise NotSupported("na.rm = other than TRUE or FALSE")
     if any(_is_factor_value(v) for _, v in args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:

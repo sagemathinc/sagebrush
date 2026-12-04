@@ -601,10 +601,10 @@
    "stdout": "[1]   0 Inf\n"
   },
   {
-   "id": "range-use-names",
+   "id": "range-use-names-na-rm-refused",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1 5\n[1] 2 4\n[1] 2 4\n[1] 1 5\n[1] NA NA\n"
+   "stdout": "[1] 2 4\n"
   }
  ],
  "file": "rill-tests/vec/test_7.R",
