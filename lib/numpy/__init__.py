@@ -2142,10 +2142,21 @@ def _store_may_refuse(src, dst):
 
 def _store_refused(r, dst):
     # (whether the runtime refuses storing r into the 8-byte integer dtype dst: a value whose wrap into dst no double
-    # holds; read element by element, so nothing output-sized is allocated)
-    k, u = r.dtype.kind, dst.kind == "u"
-    for idx in _itertools.product(*[range(d) for d in r.shape]):
-        v = r[idx]
+    # holds, which a value of r's dtypes (_store_may_refuse) gives only as a negative into uint64. With no negative, no
+    # refusal; else read element by element, its index unravelled from a counter, so nothing output-sized is built
+    # (Codex review of bc26fb2d: itertools.product built every index of a 1.2-million store first))
+    if dst.kind != "u" or r.size == 0:
+        return False
+    k = r.dtype.kind
+    if _builtins.float((r.real if k == "c" else r).min()) >= 0:
+        return False
+    shape, n = r.shape, r.size
+    for flat in range(n):
+        idx, q = [], flat
+        for d in reversed(shape):
+            q, rem = _builtins.divmod(q, d)
+            idx.append(rem)
+        v = r[tuple(reversed(idx))]
         if k in "fc":
             x = complex(v).real if k == "c" else _builtins.float(v)
             if x != x or x in (float("inf"), float("-inf")):
@@ -2153,7 +2164,7 @@ def _store_refused(r, dst):
             t = _builtins.int(x)
         else:
             t = _builtins.int(v)
-        w = t % 2**64 if u else ((t + 2**63) % 2**64) - 2**63
+        w = t % 2**64
         if _builtins.int(_builtins.float(w)) != w:
             return True
     return False

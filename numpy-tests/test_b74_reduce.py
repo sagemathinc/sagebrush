@@ -602,6 +602,23 @@ for n in (2, 8):
             pass
     print("broadcast uint64 out of %d after a refused fmin with no room for a copy: untouched or whole" % n,
           backing.tolist() in (91, 2**64 + min(-1, [4, -4, 1, 2, 3, 5, 6, -7][n - 1])))
+# (and a store that isn't refused completes with no room for the copy: every value non-negative, no scan; Codex
+# review of bc26fb2d)
+backing = np.array(91, dtype=np.uint64)
+o = np.broadcast_to(backing, (64,))
+o.flags.writeable = True
+try:
+    np.ndarray.copy = _no_room
+except TypeError:
+    pass
+try:
+    np.fmin.reduce(np.full((1, 64), 4, dtype=np.float32), axis=0, dtype=np.float32, initial=7, out=o)
+finally:
+    try:
+        np.ndarray.copy = _copy
+    except TypeError:
+        pass
+print("broadcast uint64 out of 64 after an fmin of 4s with no room for a copy:", backing.tolist())
 a2 = np.array([[2, 3], [4, 8]])
 show("add.reduce axis=np.array(0)", lambda: np.add.reduce(a2, axis=np.array(0), initial=1))
 show("add.reduce axis=np.int64(1)", lambda: np.add.reduce(a2, axis=np.int64(1), initial=1))
