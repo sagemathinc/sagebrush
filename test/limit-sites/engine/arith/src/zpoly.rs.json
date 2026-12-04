@@ -1,0 +1,7 @@
+{
+ "engine/arith/src/zpoly.rs :: norm_log2 :: max_bits(a) as f64 + (a.len() as f64).log2() / 2.0 + 1e-9 #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "the bit length of the largest coefficient in a norm bound for the resultant's Chinese remaindering; refuses nothing"
+ }
+}
