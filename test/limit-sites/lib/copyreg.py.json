@@ -1,0 +1,7 @@
+{
+ "lib/copyreg.py :: _typing_union_unavailable :: raise NotImplementedError(\"pickle reducers backed by typing.Union are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Named refusals for unsupported pickle capabilities."
+ }
+}

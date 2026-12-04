@@ -20,6 +20,7 @@ import { boardBytes, boardSlices, Counter, notebookBytes, notebookSlices, sizes,
 // rather than handed over by the page, so that a page carries them only if it uses them itself before any click
 // (E1 r2a, @sagebrush's eager-size ruling); the same source, so the export's bytes are Download's by construction)
 import { boardFileText, boardTextParts, cleanDocSteps, ipynbObject, notebookFileText } from "../file-bytes";
+import { embedAttachments, imageFolder } from "../image-store";
 const SER: BoardKit = { cleanDocSteps, boardTextParts };
 
 /** What the page gives this chunk, from its own bundle, so the chunk carries no second copy of the workspace: how a
@@ -74,6 +75,9 @@ type TestHooks = {
   /** (tests) after preflight's name check, before its measuring pass: an entry made here is one that appears mid-export */
   afterNameCheck?(): Promise<void> | void;
   onMember?(path: string): Promise<void> | void;
+  /** (tests) capture's read held this long once it has its record, inside the promise Cancel races (stoppable): a
+   * read still under way, which Cancel must not wait for */
+  readHeld?(path: string): Promise<void> | void;
   /** the tree check, after its first page of ops (a test trims the log there) */
   duringTreeScan?(): Promise<void> | void;
   /** "Last export prepared" can't be written (E1-A6's test) */
@@ -288,12 +292,22 @@ export class Missing extends ExportStopped {}
 const paceOf = (signal: AbortSignal): Pace => ({ signal, breathe: async () => { const p = breathe(); if (p) await p; }, stopped: () => { throw new ExportStopped("cancelled"); } });
 const stopIf = (signal: AbortSignal) => { if (signal.aborted) throw new ExportStopped("cancelled"); };
 
+/** A read, or stopped at a Cancel even while the read is still under way: a near-cap record's IndexedDB read can take
+ * half a second on a busy machine, longer than Cancel's 250 ms (CI, Dec 1 and 2 2026: 349 and 350 ms, the click
+ * landing inside the read). What the read gives after a Cancel is dropped; it ends, and lets the lock go, on its own. */
+const stoppable = <T,>(read: Promise<T>, signal: AbortSignal) => new Promise<T>((ok, no) => {
+  const stop = () => no(new ExportStopped("cancelled"));
+  // (the read's own end, success or failure, settles this unless a Cancel already has; either way the listener goes)
+  read.then(ok, no).finally(() => signal.removeEventListener("abort", stop));
+  if (signal.aborted) stop(); else signal.addEventListener("abort", stop);
+});
+
 /** The read that captures one entry (E1 r2c §2 rule 2): its identity, kind and path as enumerated, or stopped.  The
  * lock is waited for under the export's Cancel (astra's E1-A4). */
 async function capture(w: Workspace, e: Entry, signal: AbortSignal): Promise<{ entry: Entry; content: any; rev: number; at: number }> {
   let r;
   try {
-    r = await w.readLocked(e.path, signal);
+    r = await stoppable(w.readLocked(e.path, signal).then(async (x) => { await T().readHeld?.(e.path); return x; }), signal);
   } catch (err) {
     stopIf(signal);
     // (nothing at its path any more: it was moved, renamed or deleted since it was listed; there, but its contents
@@ -305,6 +319,18 @@ async function capture(w: Workspace, e: Entry, signal: AbortSignal): Promise<{ e
   stopIf(signal);
   const at = Date.now();
   if (r.entry.kind !== e.kind || r.entry.ident !== e.ident || r.entry.path !== e.path) throw new ExportStopped(`${e.path} changed while exporting (it is another ${r.entry.kind} now)`);
+  // (a notebook's Markdown images kept as files (#1872): embedded in its .ipynb, as Download's are, so the export opens
+  //  anywhere; one whose file is missing is left out. The files are exported as files too, in /Attachments)
+  if (r.entry.kind === "notebook" && r.content && typeof r.content === "object") {
+    // (only the files of this notebook's own folder, by the ref of the entry just checked, never the document's say)
+    const folder = typeof r.entry.ref === "string" ? imageFolder("nb", r.entry.ref) : null;
+    const doc = (await embedAttachments(r.content as any, folder, async (p) => {
+      const f = await w.read(p).catch(() => null);
+      return f?.content instanceof Uint8Array ? f.content : null;
+    })).doc;
+    stopIf(signal);
+    return { ...r, content: doc, at };
+  }
   return { ...r, at };
 }
 

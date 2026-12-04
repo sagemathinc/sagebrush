@@ -1,0 +1,42 @@
+{
+ "engine/arith/src/zseries/tests.rs :: bounds_never_wrap :: assert!(crt_new_work(P_MAX as u64).is_some() && crt_work(P_MAX as u64).is_some()); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zseries/tests.rs :: bounds_never_wrap :: assert!(crt_new_work(u64::MAX).is_none() && crt_work(u64::MAX).is_none()); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zseries/tests.rs :: bounds_never_wrap :: assert!(pow_admit(&c, u64::MAX / 2, None, 1 << 17, false, 0).is_err(), \"a huge k was admitted\"); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zseries/tests.rs :: bounds_never_wrap :: assert!(sigma_admit(SIGMA_K_MAX, SIGMA_N_MAX, 0).is_err(), \"sigma's output bits\"); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zseries/tests.rs :: caps_refuse_naming_the_limit :: assert!(e.contains(&SIGMA_K_MAX.to_string()), \"{}\", e); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zseries/tests.rs :: caps_refuse_naming_the_limit :: fn caps_refuse_naming_the_limit() { #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zseries/tests.rs :: caps_refuse_naming_the_limit :: let e = sigma_admit(SIGMA_K_MAX + 1, 10, 0).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zseries/tests.rs :: zero_and_edge_inputs :: assert_eq!((c.tokens, c.all_zero, c.valuation, c.max_digits), (4, false, 2, 1)); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ }
+}

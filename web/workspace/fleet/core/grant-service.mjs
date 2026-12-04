@@ -37,6 +37,7 @@ import { FleetError, enc, refuse } from "./bytes.mjs";
 import { canonText, parseCanonical, SIGNED_MAX } from "./canonical.mjs";
 import { AUDIENCES } from "./envelope.mjs";
 import { SKEW_MS, parseSig, verifyRequest } from "./request.mjs";
+import { SOURCE_FAIL_LIMIT, SOURCE_WINDOW_MS, sourceAdmit, sourceFail, sourceFailRate } from "./source-rate.mjs";
 
 export const GRANT_ROUTE = "/api/fleet/v1/host/grant";
 /** The pairs one applying request can store: the writer's TRANSFERS_MAX (web/cloud/fleet/writers.ts). */
@@ -52,7 +53,9 @@ export const GRANT_RESULT_MAX = 1_048_576;
 export const GRANT_READ_BYTES = 26 + 16 + (2 * SIGNED_MAX + 2) + GRANT_RESULT_MAX;
 export const GRANT_READ_MS = 10_000;
 export const GRANT_RATE_HOST = Object.freeze({ limit: 60, windowMs: 60_000 });
-export const GRANT_RATE_SOURCE = Object.freeze({ limit: 600, windowMs: 60_000 });
+// (failed authentications per source address, before any work: see source-rate.mjs; honest hosts behind one address
+//  are charged to their own host buckets, never to this one)
+export const GRANT_RATE_SOURCE = Object.freeze({ limit: SOURCE_FAIL_LIMIT, windowMs: SOURCE_WINDOW_MS });
 
 const COUNT = /^[1-9][0-9]{0,15}$/;
 const STATUS = Object.freeze({
@@ -143,10 +146,13 @@ export async function handleGrantRead({ method, target, scheme, source, header, 
   if (scheme !== "https") return bare(403);
   if (!(body instanceof Uint8Array)) return bare(400);
   let h, f, gen, now;
+  let authed = false, srcRate = null;
+  const srcKey = `grant-src:${source}`;
   try {
     if (body.length !== 0) refuse("bad_form", "a grant read has no body");
-    // (before authentication: a per-source bucket; nothing else is written for an unauthenticated request)
-    if (!(await ctx.bucket(`grant-src:${source}`, GRANT_RATE_SOURCE.limit, GRANT_RATE_SOURCE.windowMs))) return rateRefusal(GRANT_RATE_SOURCE);
+    // (before any work: the source's failed-authentication bound, charged below only if authentication fails)
+    srcRate = sourceFailRate(ctx);
+    if (!(await sourceAdmit(ctx, srcKey, srcRate))) return rateRefusal(srcRate);
     // 1. the form: the target, then the header (gen=0 is the header's bad_form), then a host read's fields
     gen = parseGrantTarget(target);
     if (typeof header !== "string") refuse("bad_form", "no Sagebrush-Sig header");
@@ -155,7 +161,7 @@ export async function handleGrantRead({ method, target, scheme, source, header, 
     // 2-3. aud and the window, on the one clock sample, before any read of the host's authority
     now = sample(ctx);
     if (!AUDIENCES.includes(ctx.aud)) refuse("bad_audience");
-    if (Math.abs(Number(p.ts) - now) > SKEW_MS) return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now });
+    if (Math.abs(Number(p.ts) - now) > SKEW_MS) { await sourceFail(ctx, srcKey, srcRate); return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now }); }
     // 4-5. the host and its generation, the signature: core verifyRequest, unchanged
     h = await ctx.host(p.host);
     const current = h && !h.revoked ? await ctx.currentGen(h.fleet, p.host) : null;
@@ -175,11 +181,13 @@ export async function handleGrantRead({ method, target, scheme, source, header, 
         },
       });
     } catch (e) {
-      if (e instanceof FleetError && e.code === "clock_skew") return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now });
+      if (e instanceof FleetError && e.code === "clock_skew") { await sourceFail(ctx, srcKey, srcRate); return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now }); }
       throw e;
     }
+    authed = true;
     if (!(await ctx.bucket(`grant-host:${f.host}`, GRANT_RATE_HOST.limit, GRANT_RATE_HOST.windowMs))) return rateRefusal(GRANT_RATE_HOST);
   } catch (e) {
+    if (!authed && srcRate) await sourceFail(ctx, srcKey, srcRate);
     const code = e instanceof FleetError ? e.code : null;
     if (code === null || !Object.hasOwn(STATUS, code)) return bare(500);
     return refusal(code);

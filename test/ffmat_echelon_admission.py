@@ -9,6 +9,10 @@ prints "ok CASE ..." lines and raises on a failure.
                  inverse), counted at the transport
     preflight    the transport predicate at need - 1, need and need + 1 for
                  each op's widest sent shape (the figure hook)
+    preflight-admitted
+                 preflight without the calls at need - 1, which decline to
+                 the Python elimination (slow in pyjs): the predicate at all
+                 three figures, the calls at need and need + 1
     integration  the real heap figure lowered under a built 1024 x 1024
                  matrix: rank() declines through _heap_budget itself
     correct      the engine path against the Python path, exactly
@@ -37,6 +41,10 @@ except NameError:
 
 import _sage_ffmat as FM
 import sagebrush._engine as EN
+
+# (these are the JSON route's cases, kept for an engine without the binary
+# entry point; the binary route's are test/ffmat_echelon_bin.py)
+FM._ECH_BIN_ENABLED = False
 
 PYJS = hasattr(sys, "_sagebrush_heap_used")
 CASE = sys.argv[1]
@@ -198,7 +206,7 @@ def preflight_shapes(F):
     ]
 
 
-def case_preflight():
+def case_preflight(declined_calls=True):
     F = GF(7)
     for label, (r, c), call, declined in preflight_shapes(F):
         n = need(r, c)
@@ -206,11 +214,17 @@ def case_preflight():
         for fig, admitted in ((4 * n - 4, False), (4 * n, True), (4 * n + 4, True)):
             assert ((fig // FM._HEAP_SHARE) >= n) == admitted
             assert with_figure(fig, lambda: FM._engine_echelon_transport_fits(r, c)) == admitted
+            if not (admitted or declined_calls):
+                continue
             v, s = with_figure(fig, lambda: sent(call))
             assert s == ([(r, c)] if admitted else declined), (label, fig, s[:2])
             want = v if want is None else want
             assert v == want, label
         ok(label, "need", n, "declined at need - 1, admitted at need and need + 1")
+
+
+def case_preflight_admitted():
+    case_preflight(declined_calls=False)
 
 
 def case_integration():
@@ -528,7 +542,7 @@ def case_interrupt():
 
 CASES = {
     "route": case_route, "route-ech": case_route_ech, "route-solve": case_route_solve, "route-solvek": case_route_solvek,
-    "route-inv": case_route_inv, "preflight": case_preflight, "integration": case_integration, "correct": case_correct,
+    "route-inv": case_route_inv, "preflight": case_preflight, "preflight-admitted": case_preflight_admitted, "integration": case_integration, "correct": case_correct,
     "bridge": case_bridge, "mem-T": case_mem_T, "mem-Tp": case_mem_Tp, "mem-W": case_mem_W, "negctl": case_negctl,
     "interrupt": case_interrupt,
 }
