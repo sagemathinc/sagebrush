@@ -9,3 +9,6 @@ loop lap | [(0)] | Rational Field
 loop stc | 1 | Rational Field
 loop2 lap | [(2, -2), (-2, 2)] | Rational Field
 stc none | ERR ValueError | cannot find the weight of (0, 1, None). Consider setting parameter 'default_weight'
+subclass lap | [(7, -7), (-7, 7)] | Integer Ring
+lap dw QQ(2) | [(2, -2), (-2, 2)] | Rational Field
+wadj dw QQ(2) | [(0, 2), (2, 0)] | Rational Field

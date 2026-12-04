@@ -21,3 +21,11 @@ show("loop stc", lambda: L.spanning_trees_count())
 L2 = Graph([(0, 0, QQ(1)/2), (0, 1, 2)], weighted=True, loops=True)
 show("loop2 lap", lambda: L2.laplacian_matrix())
 show("stc none", lambda: G.spanning_trees_count())
+# round three: default_weight is passed on only when given (a subclass keeps its own default), and an integral
+# rational default weight keeps QQ
+class MyGraph(Graph):
+    def weighted_adjacency_matrix(self, sparse=True, vertices=None, default_weight=7, **kwds):
+        return Graph.weighted_adjacency_matrix(self, sparse=sparse, vertices=vertices, default_weight=default_weight, **kwds)
+show("subclass lap", lambda: MyGraph([(0, 1)], weighted=True).laplacian_matrix(weighted=True))
+show("lap dw QQ(2)", lambda: G.laplacian_matrix(default_weight=QQ(2)))
+show("wadj dw QQ(2)", lambda: G.weighted_adjacency_matrix(default_weight=QQ(2)))
