@@ -45,6 +45,11 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   let threw = false;
   try { C.planShards(plan, 0); } catch { threw = true; }
   ok(threw, "a shard count below 1 is refused");
+  // (the master checkout is cleaned before each plan, so the measurements can't live in it)
+  const args = (out, bare = "/tmp/b.git") => ["--prs", "1", "--bare", bare, "--master-checkout", "/var/lib/pretest-ctl/master", "--out", out];
+  const refused = (argv) => { try { C.parseArgs(argv); return false; } catch { return true; } };
+  ok(refused(args("/var/lib/pretest-ctl/master/runs.jsonl")) && refused(args("/var/lib/pretest-ctl/master/x/../runs.jsonl")) && refused(args("/tmp/o.jsonl", "/var/lib/pretest-ctl/master/b.git")) && !refused(args("/var/lib/pretest-ctl/runs.jsonl")) && !refused(args("/var/lib/pretest-ctl/master2/runs.jsonl")),
+    "--out or --bare inside the master checkout is refused (it's cleaned before each plan); a sibling path is fine");
 }
 
 // ---- readResult: a worker's result is believed only about its own shard
@@ -60,6 +65,10 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   // (a worker can't fail another shard's job: measurePr merges the shards' jobs, so a foreign name would land there)
   const foreign = C.readResult(res({ jobs: [{ name: "a", ok: true, seconds: 1 }, { name: "b", ok: true }, { name: "c", ok: true }, { name: "other-shard-job", ok: false }, { name: "constructor", ok: false }] }), { tree, shard });
   ok(foreign.ok && Object.keys(foreign.jobs).sort().join() === "a,b,c" && Object.values(foreign.jobs).every((v) => v === "pass"), "a failing job named outside the shard is ignored: a worker can't make another shard red");
+  // (a job named like an Object member counts like any other)
+  const oddNames = { jobs: ["constructor", "toString"], runs: { constructor: 1, toString: 1 } };
+  const named = C.readResult(Buffer.from(JSON.stringify({ v: 1, tree, error: null, failed: false, jobs: [{ name: "constructor", ok: true, seconds: 3 }, { name: "toString", ok: true, seconds: 4 }] })), { tree, shard: oddNames });
+  ok(named.ok && named.jobs.constructor === "pass" && named.jobs.toString === "pass" && named.seconds.constructor === 3, "jobs named constructor or toString pass like any other, with their seconds");
   ok(C.readResult(res({ tree: "2".repeat(40) }), { tree, shard }).why === "tree_mismatch", "a result for another tree is refused");
   ok(C.readResult(Buffer.from("{\"v\":1,"), { tree, shard }).why === "not_json", "a result that doesn't parse is refused");
   ok(C.readResult(Buffer.alloc(C.MAX_RESULT + 1, 32), { tree, shard }).why === "too_large", "a result over 1 MB is refused unread");

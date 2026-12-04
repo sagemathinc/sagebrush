@@ -19,7 +19,7 @@
 // failure, never a red.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -129,7 +129,8 @@ export function readResult(buf, { tree, shard }) {
   if (r.error != null) return { ok: false, why: "worker_error" };
   if (r.tree !== tree) return { ok: false, why: "tree_mismatch" };
   if (!Array.isArray(r.jobs)) return { ok: false, why: "bad_jobs" };
-  const jobs = {}, seconds = {}, seen = {};
+  // (no prototype: a job may be named like an Object member, constructor or toString)
+  const jobs = Object.create(null), seconds = Object.create(null), seen = Object.create(null);
   for (const x of r.jobs) {
     if (!x || typeof x !== "object" || !Object.hasOwn(shard.runs, x.name)) continue;
     seen[x.name] = (seen[x.name] ?? 0) + 1;
@@ -253,6 +254,9 @@ export function parseArgs(argv) {
   if (!a.prs.every((n) => Number.isInteger(n) && n > 0)) throw new Error("--prs isn't a list of PR numbers");
   a.shards = Number(a.shards);
   if (!Number.isInteger(a.shards) || a.shards < 1 || a.shards > 16) throw new Error("--shards is 1 to 16");
+  // (the master checkout is cleaned with git clean -ffdx before each plan: nothing of the controller's may live in it)
+  const inside = (p, dir) => { const r = relative(resolve(dir), resolve(p)); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
+  for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
   return a;
 }
 
