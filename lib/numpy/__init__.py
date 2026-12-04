@@ -11,6 +11,7 @@ The one deliberate difference: int64 and uint64 arrays are exact only up to
 import math as _math
 import operator as _operator
 import builtins as _builtins
+import itertools as _itertools
 import _numpy as _np
 from _numpy import ndarray, dtype
 from _pyjs_types import stands_for_c as _stands_for_c
@@ -976,10 +977,10 @@ def _pack(v, dt):
         # (an integer scalar into an unsigned dtype: converted as a cast converts it, modulo 2**bits, and exact past
         # 2**53, which an array isn't)
         return dt.type(_builtins.int(v) % 2 ** (8 * dt.itemsize))
-    if isinstance(v, generic) and v.dtype.kind in "iu" and dt.name in ("float64", "complex128"):
-        # (into a double: the correctly rounded conversion, as a cast's, of the exact integer, which an array past
-        # 2**53 isn't)
-        return dt.type(_builtins.float(_builtins.int(v)))
+    if isinstance(v, generic) and v.dtype.kind in "iu" and k in "fc":
+        # (into a float or complex dtype: the correctly rounded conversion, as a cast's, of the exact integer, which
+        # an array past 2**53 isn't)
+        return _scalar_cast(v, dt)
     if isinstance(v, generic) and (k in "fc" or k == "u" or v.dtype.kind == "c"):
         return asarray(v).astype(dt)[()]
     if k in "iu":
@@ -1014,13 +1015,29 @@ def _scalar_cast(v, dt):
             bits = 8 * dt.itemsize
             x = _builtins.int(v) % 2 ** bits
             return dt.type(x - 2 ** bits if dt.kind == "i" and x >= 2 ** (bits - 1) else x)
-        if dt.name in ("float64", "complex128"):
-            return dt.type(_builtins.float(_builtins.int(v)))
+        if dt.kind == "b":
+            return bool_(_builtins.int(v) != 0)
+        if dt.kind in "fc":
+            # (correctly rounded from the exact integer at the target's precision, ties to even: one rounding, as
+            # the C cast; the rounded value is exact in a double, so converted without a second rounding)
+            p = {2: 11, 4: 24}.get(dt.itemsize // (2 if dt.kind == "c" else 1), 53)
+            return dt.type(_builtins.float(_round_int(_builtins.int(v), p)))
     if (isinstance(v, (_builtins.float, floating)) and dt.kind in "iu" and dt.itemsize == 8
             and -2.0 ** 63 < _builtins.float(v) < (2.0 ** 64 if dt.kind == "u" else 2.0 ** 63)):
         # (a float in range: truncated, then wrapped, as the C cast (a negative one into uint64 through int64))
         return _scalar_cast(_builtins.int(_builtins.float(v)), dt)
     return asarray(v).astype(dt)[()]
+
+
+def _round_int(x, p):
+    """the integer x rounded to p significant bits, ties to even"""
+    n = _builtins.abs(x).bit_length() - p
+    if n <= 0:
+        return x
+    q, r = divmod(_builtins.abs(x), 2 ** n)
+    if r > 2 ** (n - 1) or (r == 2 ** (n - 1) and q & 1):
+        q += 1
+    return (q << n) * (1 if x >= 0 else -1)
 
 
 def _wide_int(v):
@@ -1302,7 +1319,9 @@ class ufunc:
                             break
                         except NotImplementedError:
                             if i == len(reps) - 1:
-                                raise
+                                if not self._lanes_ok(a, L, initial):
+                                    raise
+                                return self._lanes_exact(a, axis, L, keepdims, initial, where, out)
                     if isinstance(r, integer) and _wide_int(r):
                         r = _scalar_cast(r, out.dtype)
                     _store(out, r, "reduce")
@@ -1321,7 +1340,12 @@ class ufunc:
             # (an extremum into an out laid out otherwise than NumPy's: not the model's walk)
             _FOLD.append(None if _out_like(a, axis, keepdims, out) else _FOLD[-1] if _FOLD else "binary")
             try:
-                r = self.reduce(a, axis, dtype, None, keepdims, initial, where)
+                try:
+                    r = self.reduce(a, axis, dtype, None, keepdims, initial, where)
+                except NotImplementedError:
+                    if none or not self._lanes_ok(a, _dtype_of(dtype), initial):
+                        raise
+                    return self._lanes_exact(a, axis, _dtype_of(dtype), keepdims, initial, where, out)
                 if isinstance(r, integer) and _wide_int(r):
                     r = _scalar_cast(r, out.dtype)  # (an int64 or uint64 result past 2**53 cast into out as a scalar)
                 _store(out, r, "reduce")
@@ -1498,6 +1522,44 @@ class ufunc:
         if keepdims:
             return acc.reshape(tuple(1 if i in axes else shp[i] for i in range(nd)))
         return acc[()] if acc.ndim == 0 else acc
+
+    def _lanes_ok(self, a, L, start):
+        """whether _lanes_exact can take this reduction: an integer loop of add, multiply, maximum or minimum (or a
+        bitwise one) over an integer or bool operand, from an integer initial"""
+        return (self._op in _WIDE_STEP and L.kind in "iu" and asarray(a).dtype.kind in "biu"
+                and isinstance(start, (_builtins.int, integer, bool_)))
+
+    def _lanes_exact(self, a, axis, L, keepdims, start, where, out):
+        """reduce into out lane by lane in Python ints, each element cast into the loop's dtype, the steps wrapped as
+        the loop wraps them, each result cast into out as a C cast: NumPy's exact result where a partial one is past
+        2**53, which the runtime's arrays can't hold, though out holds the result (B74). A lane where= leaves out
+        takes no part"""
+        A = asarray(a)
+        red = tuple(_builtins.sorted(set(_reduce_axes(A, axis))))
+        kept = [i for i in range(A.ndim) if i not in red]
+        m = None if where is True else broadcast_to(asarray(_where_mask(A, where, axis)), A.shape)
+        step = _WIDE_STEP[self._op]
+        for k in _itertools.product(*[range(A.shape[i]) for i in kept]):
+            v = _builtins.int(start)
+            for rr in _itertools.product(*[range(A.shape[i]) for i in red]):
+                idx = [0] * A.ndim
+                for i, x in zip(kept, k):
+                    idx[i] = x
+                for i, x in zip(red, rr):
+                    idx[i] = x
+                idx = tuple(idx)
+                if m is not None and not m[idx]:
+                    continue
+                v = step(v, _builtins.int(_scalar_cast(_builtins.int(A[idx]), L)))
+            val = _scalar_cast(_scalar_cast(v, L), out.dtype)
+            if keepdims:
+                oi = [0] * A.ndim
+                for i, x in zip(kept, k):
+                    oi[i] = x
+                out[tuple(oi)] = val
+            else:
+                out[tuple(k)] = val
+        return out
 
     def _two_steps(self, a, axis, out, keepdims, loop):
         """NumPy's two steps into an out of another dtype (B74): the first element cast into out, the rest folded

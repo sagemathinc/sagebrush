@@ -536,3 +536,16 @@ show("add.reduce uint64 scalar initial into int32 out", lambda: np.add.reduce(np
 show("add.reduce wide initial into int32 out", lambda: np.add.reduce(np.array([-2**63, -1]), initial=2**63 - 1, out=np.zeros((), np.int32)))
 show("prod dtype uint64 into int64 out", lambda: np.prod(np.array([-2**63, -1]), initial=7, out=np.zeros((), np.int64), dtype=np.uint64))
 show("add.reduce bool initial past 2**53", lambda: np.add.reduce(np.array([[2**53 - 1, 1], [1, 1]]), axis=None, initial=False))
+# Into an out= of any dtype (TESTS review of e5ae7879: bool and float32 outs): an integer cast into bool, or into a float
+# or complex of any width correctly rounded from the exact integer; partial results past 2**53 an array can't hold
+# reduced lane by lane in Python ints, each result cast into out
+g = np.array([[2**53, 1], [1, 2**53]])
+for o in (np.bool_, np.float32, np.complex64, np.int8, np.uint16, np.float64):
+    shp = (2,)
+    show("add.reduce partials past 2**53 from -1 into %s out" % np.dtype(o).name, lambda: np.add.reduce(g, axis=0, initial=-1, out=np.zeros(shp, o)))
+    show("multiply.reduce from 2**53+1 into %s out" % np.dtype(o).name, lambda: np.multiply.reduce(g, axis=0, initial=2**53 + 1, out=np.zeros(shp, o)))
+    show("maximum.reduce bool from uint64 2**63+5 into %s out, where" % np.dtype(o).name,
+         lambda: np.maximum.reduce(np.array([[True, False], [True, True]]), initial=np.uint64(2**63 + 5), out=np.zeros(shp, o), axis=0,
+                                   where=np.array([[True, False], [True, True]])))
+show("add.reduce from int8 -5 into bool out, uint64 loop", lambda: np.add.reduce(g, axis=0, initial=np.int8(-5), out=np.zeros(2, np.bool_), dtype=np.uint64))
+show("add.reduce from 2**63-1 into uint64 out, float64 loop", lambda: np.add.reduce(g, axis=0, initial=2**63 - 1, out=np.zeros(2, np.uint64)))
