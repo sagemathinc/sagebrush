@@ -1,6 +1,7 @@
 // The pretest service's one GitHub write (design: the pretest service, §4 "The GitHub App" and C4; the coordinator's
 // ruling for step 1): a completed check run named `pretest`, conclusion neutral, on the head the controller measured,
-// with the measurement as its text.  Step 1 posts nothing else: no status, no comment, and neutral never blocks.
+// with the measurement as its text.  Step 1 posts nothing else: no status, no comment.  Neutral is informational only
+// while `pretest` is not a required check (GitHub counts neutral as passing for a required one): never make it required.
 //
 // The credential path, all on the controller and never logged or stored:
 //   1. an App JWT (RS256), signed by Cloud KMS asymmetricSign with the App's key, which never leaves KMS; the call
@@ -20,27 +21,36 @@ const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
 const OUTCOMES = ["green", "red", "infra", "conflict", "rights", "error"];
 const STATUSES = ["pass", "fail", "missing"];
-const MAX_JOBS = 200;
+const MAX_NAMES = 60;
 
 const b64url = (b) => Buffer.from(b).toString("base64url");
+// (this module's own failures say only a fixed text and a status; anything else, a JSON parse error say, can quote
+//  the response, so only its class is ever logged: Codex on #3717)
+class PostError extends Error {}
+const failWhy = (e) => (e instanceof PostError ? e.message : `${e?.name ?? "error"}`).replace(/[^\x20-\x7e]/g, "?").slice(0, 80);
+const json = async (r, what) => { try { return await r.json(); } catch { throw new PostError(`${what}: unreadable response`); } };
 
 // ---- the check run's text, from the controller's line only (C4)
 export function checkText(line) {
   const outcome = OUTCOMES.includes(line?.outcome) ? line.outcome : "error";
   const short = (s) => (SHA.test(String(s)) ? String(s).slice(0, 8) : "?");
-  const jobs = Object.entries(line?.jobs ?? {}).filter(([n, s]) => JOB.test(n) && STATUSES.includes(s)).slice(0, MAX_JOBS);
+  // (every job counts; only the names listed are capped, failures and missing first, so none is ever dropped
+  //  silently: Codex on #3717)
+  const jobs = Object.entries(line?.jobs ?? {}).filter(([n, s]) => JOB.test(n) && STATUSES.includes(s));
   const by = (s) => jobs.filter(([, x]) => x === s).map(([n]) => n);
+  const names = (xs) => (xs.length > MAX_NAMES ? `${xs.slice(0, MAX_NAMES).join(", ")} and ${xs.length - MAX_NAMES} more` : xs.join(", "));
   const mins = Number.isFinite(line?.wall_seconds) ? `, ${Math.round(line.wall_seconds / 60)} min` : "";
   const title = outcome === "conflict" ? `measured: conflicts with master ${short(line.master)}`
     : `measured: ${outcome} vs master ${short(line.master)}, ${jobs.length} jobs${mins}`;
   const lines = [
-    "Pretest step 1: a measurement only. This check is informational (neutral) and changes nothing about merging.",
+    "Pretest step 1: a measurement only, posted as neutral. It is meant to be informational; it must not be made a required",
+    "check, since GitHub counts neutral as passing for a required check.",
     "",
     `- master: ${short(line?.master)}; head: ${short(line?.head)}; merged tree: ${short(line?.tree)}`,
     `- outcome: ${outcome}`,
   ];
   if (Number.isFinite(line?.vm_minutes)) lines.push(`- VM-minutes: ${line.vm_minutes}`);
-  for (const s of ["fail", "missing"]) if (by(s).length) lines.push(`- ${s}: ${by(s).join(", ")}`);
+  for (const s of ["fail", "missing"]) if (by(s).length) lines.push(`- ${s} (${by(s).length}): ${names(by(s))}`);
   if (by("pass").length) lines.push(`- pass: ${by("pass").length} jobs`);
   return { title: title.slice(0, 200), summary: lines.join("\n").slice(0, 4000) };
 }
@@ -63,9 +73,9 @@ export function kmsSigner({ token, fetch: f = fetch, key = KMS_KEY }) {
       body: JSON.stringify({ digest: { sha256: Buffer.from(digest).toString("base64") } }),
       signal: AbortSignal.timeout(30_000),
     });
-    if (r.status !== 200) throw new Error(`KMS asymmetricSign ${r.status}`);
-    const j = await r.json();
-    if (typeof j?.signature !== "string") throw new Error("KMS asymmetricSign: no signature");
+    if (r.status !== 200) throw new PostError(`KMS asymmetricSign ${r.status}`);
+    const j = await json(r, "KMS asymmetricSign");
+    if (typeof j?.signature !== "string") throw new PostError("KMS asymmetricSign: no signature");
     return Buffer.from(j.signature, "base64");
   };
 }
@@ -81,13 +91,13 @@ const gh = (f, method, path, auth, body) =>
 // An installation token for this repository only, with checks: write only
 export async function installationToken({ jwt, fetch: f = fetch }) {
   const i = await gh(f, "GET", `/repos/${OWNER}/${REPO}/installation`, `Bearer ${jwt}`);
-  if (i.status !== 200) throw new Error(`installation ${i.status}`);
-  const id = (await i.json())?.id;
-  if (!Number.isSafeInteger(id)) throw new Error("installation: no id");
+  if (i.status !== 200) throw new PostError(`installation ${i.status}`);
+  const id = (await json(i, "installation"))?.id;
+  if (!Number.isSafeInteger(id)) throw new PostError("installation: no id");
   const t = await gh(f, "POST", `/app/installations/${id}/access_tokens`, `Bearer ${jwt}`, { repositories: [REPO], permissions: { checks: "write" } });
-  if (t.status !== 201) throw new Error(`access token ${t.status}`);
-  const token = (await t.json())?.token;
-  if (typeof token !== "string" || !token) throw new Error("access token: none");
+  if (t.status !== 201) throw new PostError(`access token ${t.status}`);
+  const token = (await json(t, "access token"))?.token;
+  if (typeof token !== "string" || !/^[A-Za-z0-9_.-]{1,255}$/.test(token)) throw new PostError("access token: none or malformed");
   return token;
 }
 
@@ -102,12 +112,12 @@ export async function postNeutral(line, { appId, sign, fetch: f = fetch, now = D
       completed_at: new Date(now()).toISOString(), output: { title, summary },
     });
     if (r.status !== 201) {
-      log(`pretest check on PR ${line.pr}: not posted (HTTP ${r.status})`);
+      log(`pretest check on PR ${Number(line.pr) || "?"}: not posted (HTTP ${Number(r.status)})`);
       return false;
     }
     return true;
   } catch (e) {
-    log(`pretest check on PR ${line.pr}: not posted (${String(e?.message ?? e).slice(0, 80)})`);
+    log(`pretest check on PR ${Number(line.pr) || "?"}: not posted (${failWhy(e)})`);
     return false;
   }
 }

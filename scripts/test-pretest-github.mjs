@@ -31,7 +31,7 @@ function fakeFetch(over = {}) {
   const f = async (url, init = {}) => {
     const body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({ url, method: init.method, headers: init.headers, body });
-    const answer = (status, json) => ({ status, json: async () => json });
+    const answer = (status, json) => ({ status, json: typeof json === "function" ? json : async () => json });
     for (const [re, a] of Object.entries(over)) if (new RegExp(re).test(url)) return answer(...a);
     if (url.endsWith(":asymmetricSign")) return answer(200, { signature: rsaSignDigest(Buffer.from(body.digest.sha256, "base64")).toString("base64") });
     if (url.endsWith("/repos/sagemathinc/sagebrush/installation")) return answer(200, { id: 4242 });
@@ -95,6 +95,27 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
     ok(r === false && logs.length === 1 && /not posted/.test(text) && !text.includes(SA_TOKEN) && !text.includes(INST_TOKEN) && !text.includes("eyJ"),
       `${what}: not posted, one line logged with no token or JWT in it, and nothing thrown`);
   }
+  // (Codex on #3717: a 201 whose body isn't JSON, and a token holding a newline, log one line with nothing of the
+  //  response in it; JSON.parse's own message quotes the text it failed on)
+  const LEAK = "ghs_LEAKED-fragment";
+  for (const [what, over] of [
+    ["a 201 that isn't JSON", { access_tokens: [201, async () => JSON.parse(`{"token": "${LEAK}`)] }],
+    ["a token holding a newline", { access_tokens: [201, { token: `${LEAK}\nsecond line` }] }],
+  ]) {
+    const { f } = fakeFetch(over);
+    const logs = [];
+    const r = await G.postNeutral(line, { appId: "123456", sign: signer(f), fetch: f, now, log: (s) => logs.push(s) });
+    const text = logs.join("\n");
+    ok(r === false && logs.length === 1 && !text.includes("\n") && !text.includes(LEAK) && !text.includes("LEAKED") && /not posted/.test(text),
+      `${what}: not posted, one single-line log with no fragment of the response`);
+  }
+  {
+    // (any other exception, the network's or a signer's, is logged by its class only: its message may hold data)
+    const { f } = fakeFetch();
+    const logs = [];
+    const r = await G.postNeutral(line, { appId: "123456", sign: async () => { throw new TypeError(`fetch failed: ${LEAK}`); }, fetch: f, now, log: (s) => logs.push(s) });
+    ok(r === false && logs.length === 1 && !logs[0].includes(LEAK) && /\(TypeError\)/.test(logs[0]), "another exception: logged by its class only, never its message");
+  }
   const { f, calls } = fakeFetch();
   ok((await G.postNeutral({ ...line, head: "HEAD" }, { appId: "123456", sign: signer(f), fetch: f, now })) === false && calls.length === 0, "a line with no full head sha posts nothing");
 }
@@ -103,12 +124,12 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
 {
   const t = G.checkText(line);
   ok(t.title === "measured: red vs master aaaaaaaa, 4 jobs, 38 min", `the title: outcome, master, jobs and minutes (${t.title})`);
-  ok(/- fail: web-sync/.test(t.summary) && /- missing: engine-wasm/.test(t.summary) && /- pass: 2 jobs/.test(t.summary) && /neutral/.test(t.summary) && /VM-minutes: 131.5/.test(t.summary),
+  ok(/- fail \(1\): web-sync/.test(t.summary) && /- missing \(1\): engine-wasm/.test(t.summary) && /- pass: 2 jobs/.test(t.summary) && /neutral/.test(t.summary) && /VM-minutes: 131.5/.test(t.summary),
     "the summary: the failing and missing jobs by name, the passing ones counted, informational");
   const hostile = G.checkText({ ...line, outcome: "green <b>", master: "@everyone", tree: "x".repeat(40),
     jobs: { "@everyone": "fail", "a](https://evil.example)": "fail", "<img src=x>": "pass", ok: "pass\n<script>", fine: "fail" } });
   const all = hostile.title + "\n" + hostile.summary;
-  ok(!/[@<>]|\]\(|https?:/.test(all) && /- fail: fine$/m.test(hostile.summary) && /outcome: error/.test(hostile.summary) && /master: \?/.test(hostile.summary),
+  ok(!/[@<>]|\]\(|https?:/.test(all) && /- fail \(1\): fine$/m.test(hostile.summary) && /outcome: error/.test(hostile.summary) && /master: \?/.test(hostile.summary),
     "names, statuses, SHAs and an outcome outside the controller's forms are dropped: no mention, link, HTML or image can reach GitHub");
   const many = G.checkText({ ...line, jobs: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`job-${i}-${"x".repeat(60)}`, "fail"])) });
   ok(many.summary.length <= 4000 && many.title.length <= 200, "the text is capped");
@@ -150,19 +171,39 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
     writeFileSync(join(origin, "c.txt"), "ours\n");
     sh(origin, "commit", "-q", "-am", "ours");
     sh(origin, "update-ref", "refs/pull/9/head", head);
+    sh(origin, "checkout", "-q", "-b", "clean");
+    writeFileSync(join(origin, "d.txt"), "new\n");
+    sh(origin, "add", ".");
+    sh(origin, "commit", "-q", "-m", "clean");
+    const head11 = sh(origin, "rev-parse", "HEAD");
+    sh(origin, "checkout", "-q", "master");
+    sh(origin, "update-ref", "refs/pull/11/head", head11);
     const bare = join(dir, "bare.git");
     sh(dir, "init", "-q", "--bare", bare);
     const out = join(dir, "runs.jsonl");
     const posted = [];
-    // (PR 9 conflicts: no VM, but a measured head; PR 10 has no ref: an error line, no head, nothing posted)
-    await C.main({ prs: [9, 10], bare, masterCheckout: join(dir, "m"), out, shards: 1, repo: origin, long: false }, {}, () => {}, Date.now, undefined, () => true,
-      async (l) => { posted.push({ pr: l.pr, head: l.head, written: readFileSync(out, "utf8").includes(`"pr":${l.pr}`) }); return false; });
-    ok(posted.length === 1 && posted[0].pr === 9 && posted[0].head === head && posted[0].written, "a measured head is posted once, after its line is written; a line with no head isn't posted");
-    ok(readFileSync(out, "utf8").trim().split("\n").length === 2, "a post that fails changes nothing else: every PR still gets its line");
+    // (PR 9 conflicts: no VM, but a measured head; PR 10 has no ref: an error line, no head, nothing posted; PR 11
+    //  merges cleanly, then master's plan fails (no master checkout): an error line that keeps the resolved head and
+    //  master, and its check goes to that head: Codex on #3717)
+    await C.main({ prs: [9, 10, 11], bare, masterCheckout: join(dir, "m"), out, shards: 1, repo: origin, long: false }, {}, () => {}, Date.now, undefined, () => true,
+      async (l) => { posted.push({ pr: l.pr, head: l.head, master: l.master, outcome: l.outcome, written: readFileSync(out, "utf8").includes(`"pr":${l.pr}`) }); return false; });
+    ok(posted.length === 2 && posted[0].pr === 9 && posted[0].head === head && posted[0].written, "a measured head is posted once, after its line is written; a line with no head isn't posted");
+    ok(posted[1].pr === 11 && posted[1].outcome === "error" && posted[1].head === head11 && /^[0-9a-f]{40}$/.test(posted[1].master) && posted[1].written,
+      "a failure after the fetch: the error line keeps the resolved head and master, and its check is posted on that head");
+    ok(readFileSync(out, "utf8").trim().split("\n").length === 3, "a post that fails changes nothing else: every PR still gets its line");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
+// (Codex on #3717: every job counts, and a failure is named even after 200 passes)
+{
+  const jobs = Object.fromEntries([...Array.from({ length: 200 }, (_, i) => [`job-${i}`, "pass"]), ["zz", "fail"]]);
+  const t = G.checkText({ ...line, jobs });
+  ok(/, 201 jobs/.test(t.title) && /- fail \(1\): zz$/m.test(t.summary) && /- pass: 200 jobs/.test(t.summary), "201 jobs, the one failure after 200 passes: counted and named");
+  const many = Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`f-${i}`, "fail"]));
+  const u = G.checkText({ ...line, jobs: many });
+  ok(/- fail \(70\): f-0, .* and 10 more$/m.test(u.summary) && u.summary.length <= 4000, "70 failures: 60 named and the rest counted, within the text cap");
+}
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
