@@ -605,9 +605,9 @@ fn poll_host() {
 // takes no arguments and returns a flag; during it a host may write one u32
 // to `tick::CLOCK` (clock_slot), while nothing in the engine runs.
 #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
-#[allow(unsafe_code)]
 #[cold]
 #[inline(never)]
+#[allow(unsafe_code)]
 fn poll_tick() {
     use tick::*;
     CLOCK.store(NO_CLOCK, Relaxed);
