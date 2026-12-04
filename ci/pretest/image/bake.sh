@@ -31,7 +31,7 @@ PLAYWRIGHT_VERSION=1.57.0     # ci.yml PLAYWRIGHT_VERSION
 
 fetch() { # url, sha256 file url (its first field for this file), dest
   curl -fsSL --retry 3 -o "$3" "$1"
-  want=$(curl -fsSL --retry 3 "$2" | awk -v f="$(basename "$1")" '$2 == f || $2 == "*"f || NF == 1 {print $1; exit}')
+  want=$(curl -fsSL --retry 3 "$2" | awk -v f="$(basename "$1")" '{n = $2; sub(/^\*/, "", n); sub(/^\.\//, "", n)} n == f || NF == 1 {print $1; exit}')
   [[ "$want" =~ ^[0-9a-f]{64}$ ]]
   echo "$want  $3" | sha256sum -c -
 }
