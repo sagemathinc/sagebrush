@@ -80,45 +80,64 @@ class Colormap:
 
 
 def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
-    """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha): an integer is an
-    index, a float t the entry floor(N t); below the range the first, above it the last, NaN (0, 0, 0, 0); alpha
-    (clipped to [0, 1]) for all but NaN, else the table's; bytes: each value times 255, truncated, as uint8; the
-    result of the input's shape (a scalar's a tuple).  An empty table (N 0) has only matplotlib's extremes: its
-    "under" and "over" colors are the table's starting fill (under), copied before the "bad" color is set, so every
-    value but NaN takes it; NaN (0, 0, 0, 0); alpha for all but NaN"""
+    """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha), as its
+    _get_rgba_and_mask: an integer is an index, a float t the entry floor(N t), N t computed in t's own dtype (1
+    itself the last entry); below the range the first, at or above N the last, both found before any cast to an
+    integer, so a uint64 past int64's range is above it, not wrapped; NaN (0, 0, 0, 0).  alpha (a number, or an
+    array of the input's shape) clipped to [0, 1], NaN kept, replaces every entry's but NaN's, else the table's;
+    bytes: each value times 255, truncated, as uint8; the result of the input's shape (a scalar's a tuple).  An
+    empty table (N 0) has only matplotlib's extremes: its "under" and "over" colors are the table's starting fill
+    (under), copied before the "bad" color is set, so every value but NaN takes it"""
     import numpy as np
     n = len(tab)
+    lut = np.zeros((max(n, 1) + 1, 4))
     if n == 0:
-        lut = np.zeros((2, 4))
         lut[0] = under
-        if alpha is not None:
-            lut[0, 3] = min(1.0, max(0.0, float(alpha)))
-        arr = np.asarray(x)
-        if arr.dtype.kind in "iub":
-            idx = np.zeros(arr.shape, dtype=np.int64)
-        else:
-            idx = np.where(np.isnan(arr.astype(float)), 1, 0)
-        if bytes:
-            lut = (lut * 255).astype(np.uint8)
-        res = lut[np.asarray(idx, dtype=np.int64)]
-        return tuple(res) if arr.ndim == 0 else res
-    t = np.array(tab, dtype=float)
-    lut = np.zeros((n + 1, 4))
-    lut[:n, :3] = t[:, :3]
-    if alpha is not None:
-        lut[:n, 3] = min(1.0, max(0.0, float(alpha)))
     else:
+        t = np.array(tab, dtype=float)
+        lut[:n, :3] = t[:, :3]
         lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
     arr = np.asarray(x)
-    if arr.dtype.kind in "iub":
-        idx = np.clip(arr.astype(np.int64), 0, n - 1)
+    if arr.dtype.kind == "f":
+        xa = arr * arr.dtype.type(n)
+        bad = np.isnan(xa)
+        xa = np.where(xa == n, n - 1, np.where(bad, 0, xa))
+        top = xa >= n
+        low = xa < 0
+    elif arr.dtype.kind == "c":
+        # (complex values, as numpy orders them (the real part, then the imaginary one) against 0 and N, not
+        # scaled; NaN in either part bad; the index the real part truncated, as matplotlib's cast)
+        re_, im_ = np.real(arr).astype(float), np.imag(arr).astype(float)
+        bad = np.isnan(re_) | np.isnan(im_)
+        top = ~bad & ((re_ > n) | ((re_ == n) & (im_ >= 0)))
+        low = ~bad & ((re_ < 0) | ((re_ == 0) & (im_ < 0)))
+        xa = np.where(bad, 0, re_)
     else:
-        f = arr.astype(float)
-        nan = np.isnan(f)
-        idx = np.where(nan, n, np.floor(np.clip(np.where(nan, 0.0, f) * n, 0, n - 1))).astype(np.int64)
+        bad = np.zeros(arr.shape, dtype=bool)
+        top = arr >= n
+        xa = np.where(top, 0, arr)
+        low = xa < 0
+    idx = np.where(low | top, 0, xa).astype(np.int64)
+    # (an index at N that isn't above the table (a complex value at N with a negative imaginary part): matplotlib's
+    # "under" color, entry N of its table, the first color)
+    idx = np.where(idx >= n, 0, idx)
+    idx = np.where(top, max(n - 1, 0), idx)
+    idx = np.where(bad, len(lut) - 1, idx)
     if bytes:
         lut = (lut * 255).astype(np.uint8)
     res = lut[idx]
+    if alpha is not None:
+        alpha = np.clip(alpha, 0, 1)
+        if bytes:
+            alpha = alpha * 255
+        if alpha.shape not in [(), idx.shape]:
+            raise ValueError(f"alpha is array-like but its shape {alpha.shape} does not match that of X {idx.shape}")
+        res[..., -1] = alpha
+        if arr.ndim == 0:
+            if bad:
+                res[:] = 0
+        else:
+            res[bad] = (0, 0, 0, 0)
     return tuple(res) if arr.ndim == 0 else res
 
 
@@ -131,8 +150,9 @@ class ListedColormap(Colormap):
                 # (one color string: matplotlib's N is its length, every entry that color)
                 cs = [colors] * len(colors)
             else:
-                len(colors)  # (an iterator has none: matplotlib's TypeError)
-                cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
+                # (only the number of colors now: the colors are read at the first lookup; an iterator has no len,
+                # matplotlib's TypeError)
+                cs = [None] * len(colors)
         elif isinstance(colors, str):
             cs = [colors] * N
         elif _iterable(colors):
@@ -148,7 +168,56 @@ class ListedColormap(Colormap):
 
     def _table(self):
         if self._rgba is None:
-            self._rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in self._cs]
+            # (the colors as they are now, as matplotlib's _init reads self.colors: a list changed, or colors replaced,
+            # before the first lookup is used so; a string or colors N cycled are the list made from them)
+            cs = self.colors
+            if isinstance(cs, str):
+                # (one color string: matplotlib's to_rgba_array of it, one color ('none' none at all), or its
+                # ValueError)
+                if cs.lower() == "none":
+                    cs = []
+                else:
+                    try:
+                        to_rgba(cs)
+                    except ValueError:
+                        raise ValueError("%r is not a valid color value." % cs) from None
+                    cs = [cs]
+            else:
+                pair = isinstance(cs, tuple) and len(cs) == 2 and isinstance(cs[1], _Real)
+                # (a boolean array is no color: its values numpy booleans, matplotlib's error for each)
+                bool_array = getattr(cs, "dtype", None) is not None and cs.dtype.kind == "b"
+                cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
+                # (one RGB or RGBA tuple (booleans numbers too), or such a 1-D array, or one (color, alpha) pair: one
+                # color, as matplotlib's to_rgba_array)
+                if pair:
+                    cs = [tuple(cs)]
+                elif bool_array and cs:
+                    # (an empty one is no colors at all, as matplotlib's)
+                    v = cs[0]
+                    # (as matplotlib's to_rgba takes each entry: a row of one row is that row; one of another length
+                    # than 3 or 4 its length error, else the entry refused as it was)
+                    w = v[0] if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) else v
+                    if isinstance(w, list) and len(w) not in (3, 4):
+                        raise ValueError("RGBA sequence should have length 3 or 4")
+
+                    def body(x):
+                        # (numpy's repr of a boolean array's values: each 5 wide, nested rows bracketed)
+                        return "[%s]" % ", ".join(body(e) if isinstance(e, list) else "%5s" % e for e in x)
+                    raise ValueError("Invalid RGBA argument: %s" % (
+                        "array(%s)" % body(v) if isinstance(v, list) else "np.%s_" % v))
+                elif len(cs) in (3, 4) and all(isinstance(v, _Real) for v in cs):
+                    cs = [tuple(cs)]
+            # (each color as it is: a list of two is no (color, alpha) pair, matplotlib's length error; another
+            # sequence (a UserList) its values as a list)
+            rgba = [to_rgba(c if isinstance(c, (str, tuple, list)) or hasattr(c, "tolist") or not _iterable(c) else list(c))
+                    for c in cs]
+            # (into the table of the N colors the map was made with: one color fills it (none of an empty one),
+            # another number is numpy's broadcasting error, as matplotlib's _init)
+            if len(rgba) == 1:
+                rgba = rgba * self.N
+            elif len(rgba) != self.N:
+                raise ValueError("could not broadcast input array from shape (%d,4) into shape (%d,4)" % (len(rgba), self.N))
+            self._rgba = rgba
         return self._rgba
 
     def _color(self, t):
