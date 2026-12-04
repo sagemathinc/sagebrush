@@ -1,5 +1,5 @@
 # A constant polynomial evaluated at a matrix, a vector or None (round two of #2599's review): a square matrix gives
-# c times its identity, a rectangular one is refused (R(0) gives its zero matrix), None gives the polynomial itself,
+# c times its identity, a rectangular one is refused (R(0) is false), None gives the polynomial itself,
 # and R(0) at a vector is false.  Sage 10.10's answers.
 R.<x> = QQ[]
 Z.<z> = ZZ[]
@@ -16,7 +16,9 @@ B = matrix(QQ, [[1, 2], [3, 4]])
 V = vector(QQ, [1, 2])
 show("R(1/2)(A)", lambda: R(1/2)(A))
 show("Z(3)(A)", lambda: Z(3)(A))
-show("Z(0)(A)", lambda: Z(0)(A))
+show("bool Z(0)(A)", lambda: bool(Z(0)(A)))
+T = matrix(RDF, [[RDF('Infinity'), 1]])
+show("bool Z(0)(T)", lambda: bool(Z(0)(T)))
 show("R(1/2)(B)", lambda: R(1/2)(B))
 show("Z(0)(B)", lambda: Z(0)(B))
 show("R(0)(None)", lambda: R(0)(None))

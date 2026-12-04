@@ -1,7 +1,7 @@
 R(1/2)(A) | ERR TypeError
 Z(3)(A) | ERR TypeError
-Z(0)(A) | ([0 0 0]
-[0 0 0], Full MatrixSpace of 2 by 3 dense matrices over Rational Field)
+bool Z(0)(A) | False
+bool Z(0)(T) | False
 R(1/2)(B) | ([1/2   0]
 [  0 1/2], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
 Z(0)(B) | ([0 0]
