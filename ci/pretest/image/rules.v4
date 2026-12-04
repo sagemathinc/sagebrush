@@ -1,0 +1,10 @@
+# The PR uid (pr, 2000) never reaches the metadata server (pretest design §4, C2, SEC D2). Loaded at boot by
+# netfilter-persistent, before the network is up; check-rules.sh checks each line before every run.
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+-A OUTPUT -d 169.254.169.254/32 -p udp -m udp --dport 53 -m owner --uid-owner 2000 -j DROP
+-A OUTPUT -d 169.254.169.254/32 -p tcp -m tcp --dport 53 -m owner --uid-owner 2000 -j DROP
+-A OUTPUT -d 169.254.169.254/32 -m owner --uid-owner 2000 -j REJECT --reject-with icmp-port-unreachable
+COMMIT
