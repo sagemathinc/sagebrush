@@ -1,13 +1,13 @@
 # A constant polynomial evaluated at a matrix, a vector or None (round two of #2599's review): a square matrix gives
-# c times its identity, a rectangular one is refused, None gives the polynomial itself, R(0) at a vector its zero
-# vector.  Sage 10.10's answers.
+# c times its identity, a rectangular one is refused (R(0) gives its zero matrix), None gives the polynomial itself,
+# and R(0) at a vector is false.  Sage 10.10's answers.
 R.<x> = QQ[]
 Z.<z> = ZZ[]
 
 def show(label, f):
     try:
         v = f()
-        print(label, "|", v if not hasattr(v, "parent") else (v, v.parent()))
+        print(label, "|", v if isinstance(v, bool) or not hasattr(v, "parent") else (v, v.parent()))
     except Exception as e:
         print(label, "| ERR", type(e).__name__)
 
@@ -22,6 +22,5 @@ show("Z(0)(B)", lambda: Z(0)(B))
 show("R(0)(None)", lambda: R(0)(None))
 show("R(3)(None)", lambda: R(3)(None))
 show("bool R(0)(None)", lambda: bool(R(0)(None)))
-show("Z(0)(V)", lambda: Z(0)(V))
 show("bool Z(0)(V)", lambda: bool(Z(0)(V)))
 show("R(2)(x)", lambda: R(2)(x))

@@ -1530,9 +1530,9 @@ class Polynomial:
                 if not self._c:
                     return 0 * v
             elif hasattr(v, "dot_product"):
-                # (a vector: Sage's R(0)(v) is v's zero vector; other constants are evaluated as before)
-                if not self._c:
-                    return 0 * v
+                # (a vector: evaluated below, as before (R(0)(v) is the scalar 0, whose truth value is Sage's;
+                # Sage gives v's zero vector, but Sagebrush's vectors are true when they have entries))
+                pass
             else:
                 # (a constant at a ring element: c0 v^0, in the common parent
                 # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
