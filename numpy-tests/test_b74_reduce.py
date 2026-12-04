@@ -576,3 +576,16 @@ class _Idx:
         return self.v
 show("maximum.reduce axis=__index__ object", lambda: np.maximum.reduce(np.array([[np.nan, 1.], [2., 4.]]), axis=_Idx(1), initial=0))
 show("add.reduce axis=(__index__ object,)", lambda: np.add.reduce(a2, axis=(_Idx(0),), initial=1))
+# (the TESTS review of 494f5ef3: an extremum into an out= of another dtype, no dtype=: the first elements cast into
+# out straight from the operand's dtype, as NumPy's (a uint64 2**63 into a signed out wraps, silently); with dtype=,
+# through it, as before (maximum.reduce([1.75], dtype=int16, out=float) is 1.0))
+u = np.array([[1, 2**63], [7, 5]], dtype=np.uint64)
+for odt in (np.int32, np.int64, np.int8):
+    for uf in (np.minimum, np.maximum):
+        o = np.zeros(2, odt)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            r = uf.reduce(u, axis=0, out=o)
+        print("%s.reduce uint64 2**63 into %s out" % (uf.__name__, np.dtype(odt).name), r is o, o.tolist(), [str(m.message) for m in w])
+o = np.zeros((), float)
+print("maximum.reduce 1.75 dtype=int16 into float out", np.maximum.reduce(np.array([1.75]), dtype=np.int16, out=o).tolist())

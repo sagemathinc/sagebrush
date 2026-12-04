@@ -1268,6 +1268,7 @@ class ufunc:
 
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
         axis = _axis_ints(axis)
+        dtype_given = dtype is not None
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
         # ufunc's own identity serves)
         where = _where_once(where)
@@ -1348,12 +1349,12 @@ class ufunc:
                 none = initial is None or initial is _NoValue
                 if self._op in ("maximum", "minimum", "fmax", "fmin") and none and where is True:
                     r = _into_two_steps(a, axis, out, keepdims, self._op in ("maximum", "fmax"), self._op in ("fmax", "fmin"),
-                                        _dtype_of(dtype))
+                                        _dtype_of(dtype), dtype_given)
                     if r is not None:
                         return r
                 elif self.identity is None and none and where is True:
                     # (any other reduction without an identity: NumPy's two steps too, B74)
-                    r = self._two_steps(a, axis, out, keepdims, _dtype_of(dtype))
+                    r = self._two_steps(a, axis, out, keepdims, _dtype_of(dtype), dtype_given)
                     if r is not None:
                         return r
                 # (an extremum into an out laid out otherwise than NumPy's: not the model's walk)
@@ -1592,7 +1593,7 @@ class ufunc:
             out[idx] = val
         return out
 
-    def _two_steps(self, a, axis, out, keepdims, loop):
+    def _two_steps(self, a, axis, out, keepdims, loop, via_loop=True):
         """NumPy's two steps into an out of another dtype (B74): the first element cast into out, the rest folded
         from it in the loop's dtype; None where that doesn't apply"""
         a = asarray(a)
@@ -1605,7 +1606,10 @@ class ufunc:
             return None
         sl = [slice(None)] * a.ndim
         sl[ax] = slice(0, 1)
-        _store(out, a[tuple(sl)].astype(loop).reshape(out.shape), "cast")
+        # (the first element cast into out: through the loop's dtype where dtype= gave it, as NumPy casts the operand
+        # to it first; else straight from the operand's (a uint64 2**63 into an int32 out wraps to 0, silently, as
+        # NumPy's and master's: TESTS review of 494f5ef3))
+        _store(out, (a[tuple(sl)].astype(loop) if via_loop else a[tuple(sl)]).reshape(out.shape), "cast")
         acc = out.astype(loop).reshape(shape_k)
         for i in range(1, a.shape[ax]):
             sl[ax] = slice(i, i + 1)
@@ -2431,7 +2435,7 @@ def _cast_k(a, dt):
     return a.transpose(order).astype(dt).transpose(back)
 
 
-def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
+def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None, via_loop=True):
     """NumPy's reduction without an identity (maximum, minimum, and fmax/fmin when first) into an out= of another
     dtype than its loop's, in NumPy's two steps, or None where that doesn't apply (out not an array of the result's
     shape, or no element to reduce: the one-step path takes and refuses those):
@@ -2453,13 +2457,16 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
         loop = result_type(a.dtype, out.dtype)
     if out.dtype == loop:
         return None  # (out holds the loop's values: one step is the same)
-    _store(out, a[tuple(slice(0, 1) if i in red else slice(None) for i in range(a.ndim))].astype(loop).reshape(out.shape), "cast")
+    # (the first elements cast into out through the loop's dtype only where dtype= gave it, as NumPy casts the operand
+    # to it first; else straight from the operand's dtype, as NumPy's and master's (TESTS review of 494f5ef3))
+    head = a[tuple(slice(0, 1) if i in red else slice(None) for i in range(a.ndim))]
+    _store(out, (head.astype(loop) if via_loop else head).reshape(out.shape), "cast")
     n = 1
     for ax in red:
         n *= a.shape[ax]
     if n == 1:
         # (nothing more to reduce: NumPy reports an invalid first conversion again, as the reduction's)
-        _store(out, a.astype(loop).reshape(out.shape), "reduce")
+        _store(out, (a.astype(loop) if via_loop else a).reshape(out.shape), "reduce")
         return out
     op = (fmax if is_max else fmin) if first else (maximum if is_max else minimum)
     acc = out.astype(loop).reshape(shape_k)
