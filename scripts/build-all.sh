@@ -91,6 +91,9 @@ step "the Python wheel (engine/py/dist)" bash -c 'cd engine/py && ../.venv/bin/m
 step "the MCP package (engine/py-mcp/dist)" uv build engine/py-mcp --out-dir engine/py-mcp/dist
 if [ "$APP" = 1 ]; then
   step "the app's page (app/dist)" node app/build-frontend.mjs
+  # (the Node sidecar and the engine the app bundles, as app.yml does before tauri build: its configurations name
+  # binaries/sagebrush-node-<triple>, so the crate doesn't build without them)
+  step "the engine the app ships (app/src-tauri/binaries, engine)" bash -c 'addon=engine/target/release/libsagebrush_node.dylib; [ -f "$addon" ] || addon=engine/target/release/libsagebrush_node.so; node app/engine/bundle.mjs --native-addon "$addon"'
   step "the desktop app (app/src-tauri/target/release/bundle)" bash -c 'cd app/src-tauri && tauri build'
 fi
 
