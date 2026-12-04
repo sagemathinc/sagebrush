@@ -34,6 +34,7 @@ import { rillRefusal, rillSource } from "./rill";
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
+import { PressGate, PRESS_GRACE } from "./prompt-press";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -586,7 +587,8 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   // worker itself, so that its output and this thread's prompts come out in the order written)
   const entry = require.main?.filename ?? process.argv[1];
   const worker = new Worker(entry, { stdout: true, stderr: true, workerData: { sagebrushPrompt: { argv, limits } } });
-  let intr: Int32Array | null = null, last = 0, interrupted = false, busy = true;
+  const gate = new PressGate();
+  let interrupted = false, busy = true;
   let figures: { dir: string; kept: boolean } | null = null;
   const tty = process.stdin.isTTY === true;
   // (the terminal is in raw mode from the start to the end, as readline keeps it at the prompt: a Ctrl-C is the key's
@@ -611,20 +613,11 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
     process.kill(process.pid, sig);
   };
   const terminal = terminalHangup(() => die("SIGHUP"));
-  // (Ctrl-C while an input runs, the key or a SIGINT: the flag, as the launcher sets it. Another while the first is
-  // still unseen: within GRACE of it, the same press (a double tap lands both before any call could have polled);
-  // from GRACE to 2 s, or one before the worker has handed over its flag: SIGINT's default action)
-  const GRACE = 1000; // (ms: four times the 250 ms in which a polling call honours a press)
+  // (Ctrl-C while an input runs, the key or a SIGINT: the flag, as the launcher sets it. Another within PRESS_GRACE
+  // of it: the same press, seen or not (a double tap); after that, while the first is still unseen, or one before the
+  // worker has handed over its flag: SIGINT's default action. src/prompt-press.ts)
   const press = () => {
-    const now = Date.now();
-    if (intr === null) return die("SIGINT");
-    if ((Atomics.load(intr, 0) & 1) !== 0 && now - last < 2000) {
-      if (now - last < GRACE) return;
-      return die("SIGINT");
-    }
-    last = now;
-    Atomics.or(intr, 0, 1); // (bit 0, Ctrl-C: the word's other bits left, src/runtime/interrupt.ts)
-    Atomics.notify(intr, 0); // (a time.sleep waits on the flag)
+    if (gate.press(Date.now()) === "die") die("SIGINT");
   };
   // (a SIGINT while the prompt waits for an input comes from kill, not the key (readline has that): it ends the
   // process as before, its figures removed)
@@ -661,7 +654,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   const onData = (d: string) => {
     // (while an input runs, a Ctrl-C is the press; just after one stopped it, within the grace, the rest of a double
     // tap, not a Ctrl-C at the prompt)
-    if (tty && d.includes("\x03") && (busy || Date.now() - last < GRACE)) {
+    if (tty && d.includes("\x03") && (busy || Date.now() - gate.last < PRESS_GRACE)) {
       if (busy) press();
       d = d.replace(/\x03/g, "");
     }
@@ -685,7 +678,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   const started = new Promise<FrontMsg>((res) => (ready = res));
   worker.on("message", (m: FrontMsg) => {
     if (!m || typeof m !== "object") return;
-    if ("interrupt" in m) intr = m.interrupt ? new Int32Array(m.interrupt) : null;
+    if ("interrupt" in m) gate.intr = m.interrupt ? new Int32Array(m.interrupt) : null;
     else if (m.figures) figures = m.figures;
     else if (m.keyboardInterrupt) interrupted = true;
     else if (m.ready) ready(m);
@@ -765,9 +758,13 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
               // read-only home: no history
             }
           }
+          // (a Ctrl-C belongs to the input it was pressed in: none is left set for this one, and none it leaves set,
+          // unseen by a call that doesn't poll, reaches the next; at the prompt a Ctrl-C only redraws, as CPython's)
+          gate.inputStarts();
           busy = true;
           const m = await ask({ run: src });
           busy = false;
+          gate.inputEnded();
           const st = m.step!;
           ps1 = st.ps1;
           ps2 = st.ps2;
