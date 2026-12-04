@@ -1622,7 +1622,7 @@ def _round_to_bits(q, bits):
     return QQ(n) * QQ(2) ** e
 
 
-def _simplest_rational(x, what="divmod with a real number", literal=False):
+def _simplest_rational(x, what="divmod with a real number", literal=False, admit=None):
     """The simplest rational that rounds to x in x's field (RR,
     RealField(p) in any rounding mode, RDF, or a float's 53 bits), as Sage
     converts such a number to QQ (QQ(x), and in divmod and x % q): QQ(RR(0.1))
@@ -1645,6 +1645,8 @@ def _simplest_rational(x, what="divmod with a real number", literal=False):
     else:
         p, rnd = 53, "RNDN"
     if p > _SIMPLEST_MAX_PREC:
+        # (the continued fraction's work grows as the square of the bits: the
+        # precision is bounded on every path, the admitted p-adic one too)
         raise NotImplementedError("%s of more than %d bits of precision is not implemented" % (what, _SIMPLEST_MAX_PREC))
     lit = None
     if literal and rnd == "RNDN":
@@ -1659,7 +1661,18 @@ def _simplest_rational(x, what="divmod with a real number", literal=False):
             raise NotImplementedError("QQ of a decimal literal of %d significant digits held at %d bits is not implemented "
                                       "(Sage gives it %d): use QQ('%s') for its exact value, or QQ(float(x)) for its double"
                                       % (_literal_digits(lit), p, (10 ** _literal_digits(lit)).bit_length(), lit.lstrip("+")))
-    X = _real_qq(x)
+    mp = getattr(x, "_mp", x)
+    if admit is not None and hasattr(mp, "_m") and hasattr(mp, "_e"):
+        if mp._special:
+            raise ValueError("cannot convert NaN or infinity to rational number")
+        # Include the exact numerator/denominator and the continued
+        # fraction workspace before materializing the real's exponent.
+        m, e = mp._m, mp._e
+        bits = max(p, abs(m).bit_length() + abs(e))
+        admit(what, 48 * ((bits + 7) // 8))
+        X = QQ(m << e) if e >= 0 else QQ(m, 1 << -e)
+    else:
+        X = _real_qq(x)
     if X.denominator == 1:
         # an integral value is itself, as in Sage (1e300 is that integer)
         return X

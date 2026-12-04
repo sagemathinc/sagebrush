@@ -1714,7 +1714,11 @@ class Emitter {
   assign(s: Extract<Stmt, { k: "assign" }>, scope: Scope) {
     if (!s.multi) {
       const lv = s.lhs[0]!;
-      const rhs = this.valueExpr(s.rhs, scope);
+      const last = lv.path.at(-1);
+      // (x(i) = [] deletes only when the right side is the literal [] (also [ ], ([]), [[]]) or ''; any other
+      // empty value, E = [] then x(i) = E, is an ordinary assignment)
+      const value = this.valueExpr(s.rhs, scope);
+      const rhs = last?.k === "index" && !last.brace && isNullLiteral(s.rhs) ? `_m.null_assign(${value})` : value;
       this.store(lv, rhs, scope);
       if (s.print) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)})`);
       return;
@@ -2196,6 +2200,12 @@ class Emitter {
     const sig = ["_n", ...params, ...(captured.length ? ["*", ...captured] : [])].join(", ");
     return `_m.Anon(lambda ${sig}: ${body}, ${JSON.stringify(unparse(e))}, ${e.params.length})`;
   }
+}
+
+/** whether e is a null literal, the right side that makes x(i) = e a deletion: [] (or [[]]) or '' */
+function isNullLiteral(e: Expr): boolean {
+  if (e.k === "str") return !e.dq && e.v === "";
+  return e.k === "matrix" && !e.cell && (e.rows.length === 0 || (e.rows.length === 1 && e.rows[0].length === 1 && isNullLiteral(e.rows[0][0])));
 }
 
 function freeNames(e: Expr, out: Set<string>) {
