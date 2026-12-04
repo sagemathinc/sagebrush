@@ -1811,35 +1811,47 @@ class RealNumberMP:
 
     # ---- conversion
     def __float__(self):
+        # (the double nearest in the field's rounding mode, as Sage's
+        # mpfr_get_d(x, rnd): a RNDD field's 2^1024 is the largest double, not
+        # +infinity, B77 item 17; 53 bits, then the subnormal grid 2^-1074)
         if self._special:
             return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[self._special]
         m, e = self._m, self._e
         if not m:
             return -0.0 if self._neg else 0.0
         neg, a = m < 0, abs(m)
+        rnd = self._R._rnd
+        # the rounding of the magnitude: to nearest (N), toward zero (Z) or away (A)
+        mode = {"RNDN": "N", "RNDZ": "Z", "RNDA": "A", "RNDU": "Z" if neg else "A", "RNDD": "A" if neg else "Z"}[rnd]
+
+        def q_round(x, sh):
+            # x 2^-sh rounded to an integer in mode
+            if sh <= 0:
+                return x << -sh
+            q, r = divmod(x, 1 << sh)
+            if r == 0 or mode == "Z":
+                return q
+            if mode == "A":
+                return q + 1
+            c = 2 * r - (1 << sh)
+            return q + 1 if c > 0 or (c == 0 and q & 1) else q
         E = e + a.bit_length()
         if E > 1025:
-            return float("-inf") if neg else float("inf")
-        if E <= -1022:
-            # below 2^-1022: the nearest multiple of 2^-1074 (half to even),
-            # rounded once from the exact value (3 2^-1076 is 2^-1074)
-            if E < -1076:
-                return -0.0 if neg else 0.0
-            sh = e + 1074
-            if sh >= 0:
-                q = a << sh
-            else:
-                q, r = divmod(a, 1 << -sh)
-                c = 2 * r - (1 << -sh)
-                if c > 0 or (c == 0 and q & 1):
-                    q += 1
-            r = math.ldexp(q, -1074)
+            r = float("inf") if mode != "Z" else _sys.float_info.max
+        elif E < -1076:
+            # (below half the smallest subnormal: 0, or that subnormal away)
+            r = math.ldexp(1, -1074) if mode == "A" else 0.0
+        elif E <= -1022:
+            r = math.ldexp(q_round(a, -1074 - e), -1074)
         else:
-            # 53 bits, rounded once; overflow to inf
-            q, k = _round_q(a, 1, 53, "RNDN", e)
+            sh = a.bit_length() - 53
+            q, k = q_round(a, sh), e + sh
+            if q.bit_length() > 53:
+                q, k = q >> 1, k + 1
             if k + q.bit_length() > 1024:
-                return float("-inf") if neg else float("inf")
-            r = math.ldexp(q, k)
+                r = float("inf") if mode != "Z" else _sys.float_info.max
+            else:
+                r = math.ldexp(q, k)
         return -r if neg else r
 
     def __int__(self):
@@ -2601,8 +2613,13 @@ class RealNumberMP:
 
             sage: RealField(100)(1).sec()
             1.8508157176809256179117532414
+            sage: RealField(7)(1).sec().exact_rational()
+            59/32
         """
-        return 1 / self.cos()
+        if self._special or not self._m:
+            return 1 / self.cos()
+        # (1/cos x, rounded once: 1 / self.cos() rounded cos first, B77 item 19)
+        return _ziv_eval(self._R, lambda F: 1 / F(self).cos())
 
     def csc(self):
         """The cosecant.
@@ -2612,7 +2629,10 @@ class RealNumberMP:
             sage: RealField(100)(1).csc()
             1.1883951057781212162615994524
         """
-        return 1 / self.sin()
+        if self._special or not self._m:
+            return 1 / self.sin()
+        # (1/sin x, rounded once, as sec)
+        return _ziv_eval(self._R, lambda F: 1 / F(self).sin())
 
     def cot(self):
         """The cotangent.
@@ -2676,11 +2696,17 @@ class RealNumberMP:
         if c > 0:
             # (outside [-1, 1]: NaN, as Sage's real arcsin)
             return self._nan()
+        sgn = 1 if self._m > 0 else -1
         if c == 0:
-            return R.pi() / 2 * (1 if self._m > 0 else -1)
-        H = RealField(R._prec + 30)
-        x = H(self)
-        return R(_to_real(H, x / (1 - x * x).sqrt()).arctan())
+            # (+-pi/2 rounded in R's direction itself: pi/2 rounded and then
+            # negated rounds -1's the wrong way, B77 item 20)
+            return _ziv_eval(R, lambda F: sgn * F.pi() / 2)
+
+        def fn(F):
+            x = F(self)
+            # (1 - x^2 as (1 - x)(1 + x): no cancellation near +-1)
+            return _to_real(F, x / ((1 - x) * (1 + x)).sqrt()).arctan()
+        return _ziv_eval(R, fn)
 
     asin = arcsin
 
@@ -2834,10 +2860,21 @@ class RealNumberMP:
         if self._special or self._cmpq(1) < 0:
             # (below 1: NaN, as Sage)
             return self._nan()
-        H = RealField(self._R._prec + 30)
-        x = H(self)
-        # (x - 1)(x + 1): x^2 - 1 cancels near 1
-        return self._R((x + ((x - 1) * (x + 1)).sqrt()).log())
+        if self._cmpq(1) == 0:
+            return self._R(0)
+        # log(x + sqrt((x - 1)(x + 1))) is about sqrt(2 (x - 1)) near 1: log's
+        # absolute error there is relative error times 2^(-mag/2), so the
+        # working precision gains half of x - 1's leading zero bits (B77 item
+        # 21: RealField(80)(1 + 2^-78) was off in its last digits)
+        d = RealField(self._R._prec + 64)(self) - 1
+        boost = max(0, -d._mag()) // 2 + 8 if d._m else 0
+
+        def fn(F):
+            G = RealField(F._prec + boost)
+            x = G(self)
+            # (x - 1)(x + 1): x^2 - 1 cancels near 1
+            return F((x + ((x - 1) * (x + 1)).sqrt()).log())
+        return _ziv_eval(self._R, fn)
 
     def arctanh(self):
         """The inverse hyperbolic tangent.
@@ -2877,24 +2914,44 @@ class RealNumberMP:
 
             sage: RealField(100)(2).nth_root(3)
             1.2599210498948731647672106073
-
-        An even root of a negative number is refused, as Sage's (an odd one is negative)::
-
-            sage: RR(-8).nth_root(3)
-            -2.00000000000000
-            sage: try:
-            ....:     RR(-4).nth_root(2)
-            ....: except ValueError as e:
-            ....:     print(e)
-            taking an even root of a negative number
+            sage: RealField(7, rnd='RNDZ')(1/64).nth_root(3).exact_rational()
+            1/4
+            sage: RealField(60)('-0').nth_root(2), RealField(60)('-inf').nth_root(3)
+            (-0.00000000000000000, -infinity)
         """
         n = int(n)
-        if self._m < 0 and n % 2:
-            return -((-self).nth_root(n))
-        if self._m < 0:
+        R = self._R
+        if n <= 0:
+            raise ValueError("n must be positive")
+        if self._special == "nan":
+            return self
+        if (self._m < 0 or self._special == "-inf") and not n % 2:
             raise ValueError("taking an even root of a negative number")
-        H = RealField(self._R._prec + 30)
-        return self._R((H(self).log() / n).exp())
+        if self._special or not self._m:
+            # +-0 and +-infinity are their own roots (-0 too for an even n)
+            return self
+        # exp(log|x| / n) with its sign, rounded once in R's direction (not
+        # negated after rounding |x|'s root, which flips a directed mode), and
+        # an exact root found exact (B77 item 24: RNDZ (1/64)^(1/3) was 127/512)
+        neg = self._m < 0
+        a = -self if neg else self
+        mag = max(0, abs(self._e + abs(self._m).bit_length()).bit_length())
+
+        def fn(F):
+            H = RealField(F._prec + mag)
+            v = (H(a).log() / n).exp()
+            return F(-v if neg else v)
+
+        # an exact root (|x| = N 2^t, N odd: N a perfect n-th power and n | t)
+        # rounded directly; any other root is irrational, never a rounding
+        # boundary, so Ziv's loop settles
+        N, _, t = _odd2(abs(self._m), 1, self._e)
+        if t % n == 0:
+            r = _iroot(N, n)
+            if r ** n == N:
+                m, e = _round_int(-r if neg else r, t // n, R._prec, R._rnd)
+                return RealNumberMP(R, m, e)
+        return _ziv_eval(R, fn)
 
     def gamma(self):
         """The gamma function (by Stirling's series after shifting).
@@ -2987,6 +3044,9 @@ class RealNumberMP:
             if E < -(R._prec + 40):
                 # -log x - euler_gamma x + ...: the linear term is far below
                 return _ziv_eval(R, lambda F: -F(self).log(), overflow=True)
+            # (here x < 256: Gamma(x) is finite at every working precision;
+            # log Gamma rounded once, not log of a rounded Gamma, B77 item 22)
+            return _ziv_eval(R, lambda F: F(self).gamma().log())
         if not self._special and self._m < 0:
             return _log_gamma_neg(self)
         return self.gamma().log()
