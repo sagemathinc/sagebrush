@@ -106,7 +106,7 @@ have uv "$UV_VERSION" || todo+=(uv)
 have python "$PYTHON_VERSION+rpath" || todo+=(python)
 have rust "$RUST_TOOLCHAIN" || todo+=(rust)
 have pnpm "$PNPM_VERSION" || todo+=(pnpm)
-{ have pydeps "$(sha256 .github/requirements-ci.txt)" && have python "$PYTHON_VERSION+rpath"; } || todo+=(pydeps)
+{ have pydeps "$(sha256 .github/requirements-ci.txt)+maturin-$MATURIN_VERSION" && have python "$PYTHON_VERSION+rpath"; } || todo+=(pydeps)
 # (Linux x86-64: Google Chrome stable, as CI's runner image installs it; elsewhere Chrome for Testing at CHROME_VERSION)
 [ "$os/$arch" = Linux/x86_64 ] && CHROME_KIND=google-chrome-stable || CHROME_KIND="cft-$CHROME_VERSION"
 have chrome "$CHROME_KIND" || todo+=(chrome)
@@ -135,8 +135,13 @@ ci_python_lib() { [ "$os" = Darwin ] || export LD_LIBRARY_PATH="$T/python-ci/lib
 # (every cache under $T too: uv's, npm's, the pnpm store; so an existing ~/.cargo or ~/.cache is neither used nor changed)
 export UV_CACHE_DIR="$T/cache/uv" NPM_CONFIG_CACHE="$T/cache/npm"
 # (url, the publisher's sha256 file's url, dest): the sum is the line for this file's name, or the file's only line
+# fetch URL SUMS-URL FILE PIN-VARIABLE: the download must match its pin in ci/toolchain.env (a release replaced on its
+# origin can't pass), and the origin's own sums file as well
 fetch() {
+  local pin=${!4:-}
+  [[ "$pin" =~ ^[0-9a-f]{64}$ ]] || { echo "bootstrap: no sha256 pin $4 in ci/toolchain.env for $1" >&2; return 1; }
   curl -fsSL --retry 3 -o "$3" "$1"
+  [ "$(sha256 "$3")" = "$pin" ] || { echo "bootstrap: sha256 mismatch for $1 (its pin $4)" >&2; rm -f "$3"; return 1; }
   local want
   # (awk reads to the end: one that exits early can SIGPIPE curl, which pipefail would make a failure)
   want=$(curl -fsSL --retry 3 "$2" | awk -v f="$(basename "$1")" '{n = $2; sub(/^\*/, "", n); sub(/^\.\//, "", n)} !done && (n == f || NF == 1) {print $1; done = 1}')
@@ -149,22 +154,22 @@ for t in ${todo[@]+"${todo[@]}"}; do
   case $t in
     node)
       f=node-v$NODE_VERSION-$NODE_OS.tar.xz
-      fetch "https://nodejs.org/dist/v$NODE_VERSION/$f" "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" "$f"
+      fetch "https://nodejs.org/dist/v$NODE_VERSION/$f" "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" "$f" "NODE_SHA256_$(echo "$NODE_OS" | tr - _)"
       rm -rf "$T/node" && mkdir -p "$T/node" && tar -xJf "$f" -C "$T/node" --strip-components=1 && rm -f "$f"
       stamp node "$NODE_VERSION" ;;
     bun)
       f=bun-$BUN_OS.zip
-      fetch "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/$f" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/SHASUMS256.txt" "$f"
+      fetch "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/$f" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/SHASUMS256.txt" "$f" "BUN_SHA256_$(echo "$BUN_OS" | tr - _)"
       rm -rf "bun-$BUN_OS" && unzip -q -o "$f" && install -m 0755 "bun-$BUN_OS/bun" "$T/bin/bun" && rm -rf "$f" "bun-$BUN_OS"
       stamp bun "$BUN_VERSION" ;;
     deno)
       f=deno-$TRIPLE.zip
-      fetch "https://dl.deno.land/release/v$DENO_VERSION/$f" "https://dl.deno.land/release/v$DENO_VERSION/$f.sha256sum" "$f"
+      fetch "https://dl.deno.land/release/v$DENO_VERSION/$f" "https://dl.deno.land/release/v$DENO_VERSION/$f.sha256sum" "$f" "DENO_SHA256_$(echo "$TRIPLE" | tr - _)"
       unzip -q -o "$f" deno && install -m 0755 deno "$T/bin/deno" && rm -f "$f" deno
       stamp deno "$DENO_VERSION" ;;
     uv)
       f=uv-$TRIPLE.tar.gz
-      fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$f" "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$f.sha256" "$f"
+      fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$f" "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$f.sha256" "$f" "UV_SHA256_$(echo "$TRIPLE" | tr - _)"
       tar -xzf "$f" && install -m 0755 "uv-$TRIPLE/uv" "$T/bin/uv" && rm -rf "$f" "uv-$TRIPLE"
       stamp uv "$UV_VERSION" ;;
     python)
@@ -199,7 +204,8 @@ for t in ${todo[@]+"${todo[@]}"}; do
       fi
       stamp python "$PYTHON_VERSION+rpath"; rm -f "$T/.stamp-pydeps" ;;
     rust)
-      fetch "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init" "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init.sha256" rustup-init
+      # (rustup-init of a pinned rustup release: the archive, never dist/, which moves with each release)
+      fetch "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$TRIPLE/rustup-init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$TRIPLE/rustup-init.sha256" rustup-init "RUSTUP_SHA256_$(echo "$TRIPLE" | tr - _)"
       chmod 0755 rustup-init
       RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" ./rustup-init -y -q --no-modify-path --profile minimal \
         --default-toolchain "$RUST_TOOLCHAIN" -t wasm32-unknown-unknown -c clippy -c rustfmt
@@ -211,12 +217,14 @@ for t in ${todo[@]+"${todo[@]}"}; do
     pydeps)
       # (ci.yml's own pip pins, so its `pip install` steps find them there; each lane of make test makes its own venv from the same pins)
       "$T/bin/uv" pip install -q --python "$T/py/bin/python" -r "$ROOT/.github/requirements-ci.txt" \
-        pyyaml==6.0.3 maturin nbclient==0.11.0
-      stamp pydeps "$(sha256 "$ROOT/.github/requirements-ci.txt")" ;;
+        pyyaml==6.0.3 "maturin==$MATURIN_VERSION" nbclient==0.11.0
+      stamp pydeps "$(sha256 "$ROOT/.github/requirements-ci.txt")+maturin-$MATURIN_VERSION" ;;
     chrome)
       # (the browser tests drive google-chrome. On Linux x86-64, Google Chrome stable itself, as CI's runner image
       #  installs it from Google's apt repository: its current package, checked against that repository's own
-      #  SHA256 line, unpacked under $T (no install, no root). Chrome for Testing of the same version is a different
+      #  SHA256 line, unpacked under $T (no install, no root). That line comes over https from the same origin, and the
+      #  repository's signed InRelease isn't verified here: it catches corruption, not a replaced package; CI's runner
+      #  takes the same current package. Chrome for Testing of the same version is a different
       #  browser: IndexedDB-heavy tests hang there and pass under Google Chrome. Elsewhere (Linux arm64, macOS: no
       #  Google Chrome .deb) Chrome for Testing at CHROME_VERSION, sha256-pinned)
       rm -rf "$T/chrome" && mkdir -p "$T/chrome"

@@ -9,7 +9,9 @@
 // --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job.
 // --lanes: jobs at once, each in its own local clone (default: one per 3 CPUs, at most 12: the browser jobs use
 //         well under their share of CPU).
-// --work: where the lanes' clones, logs and the report go (default: $TMPDIR/sagebrush-test-<this checkout's hash>).
+// --work: where the lanes' clones, logs and the report go (default: ~/.cache/sagebrush/test-<this checkout's hash>,
+// never the shared temp: whoever owns the work directory owns every lane). It must be a real directory of this
+// account's, writable by no one else; it is made 0700.
 //         The report: test-report.json and test-report.txt there, with each failed job's failing step's last lines.
 // --tmp: where the jobs' TMPDIRs go (default: the system's temp, never under --work).
 // --keep: leave the lanes' clones, venvs and temporary files (tens of GB: cargo's targets); by default only the logs
@@ -22,8 +24,8 @@
 // It needs the toolchains first on PATH: `make test` does `make bootstrap` and sources its env.sh.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { availableParallelism, tmpdir } from "node:os";
-import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism, homedir, tmpdir } from "node:os";
+import { chmodSync, closeSync, copyFileSync, lstatSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planShards } from "../ci/pretest/controller.mjs";
@@ -32,6 +34,18 @@ import { NOT_ALONE, tailOf } from "../ci/pretest/oneshot.mjs";
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
 const TOOLS_PY = process.env.SAGEBRUSH_TOOLS && existsSync(join(process.env.SAGEBRUSH_TOOLS, "py", "bin", "python")) ? join(process.env.SAGEBRUSH_TOOLS, "py", "bin", "python") : "python3";
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
+
+// The work directory, made if it isn't there: a real directory (not a link) owned by this account and writable by no
+// one else, made 0700; anything else is refused, as its owner could swap a lane's checkout under a run
+export function ownWorkDir(dir) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const st = lstatSync(dir);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`--work ${dir} isn't a directory of its own (a link?)`);
+  if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new Error(`--work ${dir} belongs to another account`);
+  chmodSync(dir, 0o700);
+  if ((lstatSync(dir).mode & 0o077) !== 0) throw new Error(`--work ${dir} can't be made private (0700)`);
+  return dir;
+}
 
 export function parseArgs(argv, cpus = availableParallelism()) {
   const a = { tier: "fast", lanes: Math.max(1, Math.min(12, Math.floor(cpus / 3))), only: null, work: null, retry: true, keep: false, cpus };
@@ -239,8 +253,8 @@ export function summary(r) {
 
 export async function main(a, now = Date.now) {
   const t0 = now();
-  a.work ??= join(tmpdir(), `sagebrush-test-${createHash("sha256").update(ROOT).digest("hex").slice(0, 12)}`);
-  mkdirSync(a.work, { recursive: true });
+  a.work ??= join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "sagebrush", `test-${createHash("sha256").update(ROOT).digest("hex").slice(0, 12)}`);
+  ownWorkDir(a.work);
   // (CI's umask, whatever this shell's is: a test checks the modes of the files it writes)
   process.umask(0o022);
   // (--tmp: where the jobs' TMPDIRs go, default the system's temp; browser tests' profiles live there, and Chrome's

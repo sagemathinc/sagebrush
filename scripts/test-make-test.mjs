@@ -6,7 +6,7 @@
 //   node scripts/test-make-test.mjs
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "./test.mjs";
@@ -24,6 +24,26 @@ ok(T.KEEP.includes("node_modules") && T.KEEP.includes("/engine/target") && T.KEE
 const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry", "--keep"], 32);
 ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry && f.keep, "every argument read");
 ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names where the jobs' TMPDIRs go");
+{
+  // (the work directory owns every lane: never the shared temp by default; a link, or a directory others can write, is
+  //  refused or made private)
+  const w = mkdtempSync(join(tmpdir(), "make-test-work-"));
+  try {
+    const made = T.ownWorkDir(join(w, "a", "work"));
+    ok((statSync(made).mode & 0o777) === 0o700, "the work directory is made 0700");
+    mkdirSync(join(w, "open"), { mode: 0o777 });
+    chmodSync(join(w, "open"), 0o777);
+    T.ownWorkDir(join(w, "open"));
+    ok((statSync(join(w, "open")).mode & 0o777) === 0o700, "a work directory of this account's that others could write is made 0700 before use");
+    symlinkSync(join(w, "a"), join(w, "link"));
+    ok(throws(() => T.ownWorkDir(join(w, "link"))), "a work directory that is a link is refused");
+    const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+    ok(!/a\.work \?\?= join\(tmpdir\(\)/.test(src) && /a\.work \?\?= join\(process\.env\.XDG_CACHE_HOME \|\| join\(homedir\(\), "\.cache"\)/.test(src) && /ownWorkDir\(a\.work\)/.test(src),
+      "the default work directory is under the account's own cache, never the shared temp, and it's checked before use");
+  } finally {
+    rmSync(w, { recursive: true, force: true });
+  }
+}
 {
   const e = T.withoutCaseFilters({ ONLY: "web-export", ONLY_TABS: "1", SKIP: "a", REPEAT: "3", ONLY_X: "kept", PATH: "/bin" });
   ok(Object.keys(e).join() === "ONLY_X,PATH", "a shell's test case filters (ONLY, ONLY_TABS, SKIP, REPEAT) never reach a job; other variables do");
@@ -192,6 +212,17 @@ try {
   const unpack = bsText.indexOf('tar -xzf "$f" -C "$T/python-ci"'), set = bsText.indexOf("ci_python_lib\n", unpack);
   const firstRun = bsText.indexOf('--python "$T/python-ci/bin/python3"');
   ok(unpack > 0 && set > unpack && set < firstRun && /\[ ! -d "\$T\/python-ci\/lib" \] \|\| ci_python_lib/.test(bsText), "bootstrap sets LD_LIBRARY_PATH for CI's CPython before its first run, and at the start when it's already unpacked");
+  // (every download is checked against its own pin in ci/toolchain.env, for each of the four platforms, not only against
+  //  a sums file fetched live from the same origin; maturin is pinned)
+  const envText = readFileSync(join(ROOT, "ci/toolchain.env"), "utf8");
+  const fetches = [...bsText.matchAll(/^\s*fetch "[^\n]*$/gm)].map((m) => m[0]);
+  const pinVar = (l) => (/"([A-Z]+_SHA256_)\$\(echo "\$([A-Z_]+)" \| tr - _\)"\s*$/.exec(l) ?? []).slice(1);
+  const plat = { NODE_OS: ["linux_x64", "linux_arm64", "darwin_arm64", "darwin_x64"], BUN_OS: ["linux_x64", "linux_aarch64", "darwin_aarch64", "darwin_x64"],
+    TRIPLE: ["x86_64_unknown_linux_gnu", "aarch64_unknown_linux_gnu", "aarch64_apple_darwin", "x86_64_apple_darwin"] };
+  const missing = fetches.flatMap((l) => { const [pre, v] = pinVar(l); return !pre ? [l.trim().slice(0, 60)] : plat[v].filter((p) => !new RegExp(`^${pre}${p}=[0-9a-f]{64}$`, "m").test(envText)).map((p) => pre + p); });
+  ok(fetches.length >= 5 && missing.length === 0, `every download bootstrap fetches has a sha256 pin for each platform in ci/toolchain.env (${fetches.length} fetches; missing: ${missing.join(" ") || "none"})`);
+  ok(/local pin=\$\{!4:-\}/.test(bsText) && /\[ "\$\(sha256 "\$3"\)" = "\$pin" \]/.test(bsText), "fetch checks the download against its pin, before the origin's sums file");
+  ok(/"maturin==\$MATURIN_VERSION"/.test(bsText) && /^MATURIN_VERSION=[0-9.]+$/m.test(envText) && /rustup\/archive\/\$RUSTUP_VERSION\//.test(bsText), "maturin and rustup-init are pinned to a version");
   // (macOS: actions/python-versions' asset there is an installer (.pkg + setup.sh) with no bin/ to unpack: uv's CPython)
   const pyCase = bsText.slice(bsText.indexOf("    python)"), bsText.indexOf("    rust)"));
   ok(!/CI_PYTHON_SHA256_darwin/.test(readFileSync(join(ROOT, "ci/toolchain.env"), "utf8")) && /want=\n\s+if \[ "\$os" = Linux \]; then[\s\S]*?want=\$\{!var:-\}\n\s+fi/.test(pyCase),
@@ -202,7 +233,7 @@ try {
   mkdirSync(join(chrome, ".."), { recursive: true });
   writeFileSync(chrome, "#!/bin/sh\n", { mode: 0o755 });
   const sum = createHash("sha256").update(readFileSync(join(ROOT, ".github/requirements-ci.txt"))).digest("hex");
-  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION + "+rpath", rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chrome: process.arch === "x64" && process.platform === "linux" ? "google-chrome-stable" : "cft-" + pins.CHROME_VERSION };
+  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION + "+rpath", rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: `${sum}+maturin-${pins.MATURIN_VERSION}`, chrome: process.arch === "x64" && process.platform === "linux" ? "google-chrome-stable" : "cft-" + pins.CHROME_VERSION };
   for (const [k, v] of Object.entries(at)) writeFileSync(join(spaced, `.stamp-${k}`), v + "\n");
   const r = bs([], { SAGEBRUSH_TOOLS: spaced, SAGEBRUSH_NEED_GB: "0" });
   const env = spawnSync("bash", ["-c", 'set -u; . "$1" && printf "%s\\n%s\\n%s" "$SAGEBRUSH_TOOLS" "$CHROME" "${PATH%%:*}"', "-", join(spaced, "env.sh")], { encoding: "utf8" });
