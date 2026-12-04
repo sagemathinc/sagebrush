@@ -51,16 +51,27 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
 {
   const shard = { jobs: ["a", "b", "c"], runs: { a: 1, b: 2, c: 1 } };
   const tree = "1".repeat(40);
-  const res = (o) => Buffer.from(JSON.stringify({ v: 1, tree, error: null, jobs: [], ...o }));
+  const res = (o) => Buffer.from(JSON.stringify({ v: 1, tree, error: null, failed: false, jobs: [], ...o }));
   const good = C.readResult(res({ jobs: [{ name: "a", ok: true, seconds: 10 }, { name: "b", ok: true, seconds: 5 }, { name: "b", ok: true, seconds: 6 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
   ok(good.ok && good.jobs.a === "pass" && good.jobs.b === "pass" && good.jobs.c === "pass" && good.seconds.b === 11, "every run passed: each job passes, its runs' seconds summed");
   const mixed = C.readResult(res({ jobs: [{ name: "a", ok: false, seconds: 1 }, { name: "b", ok: true, seconds: 1 }, { name: "zz", ok: true, seconds: 1 }, { name: "__proto__", ok: true }] }), { tree, shard });
-  ok(mixed.ok && mixed.jobs.a === "fail" && mixed.jobs.b === "missing" && mixed.jobs.c === "missing" && !("zz" in mixed.jobs) && Object.keys(mixed.jobs).length === 3, "a failed run fails its job; fewer runs than planned, or none, is missing; names not in the shard are ignored");
+  ok(mixed.ok && mixed.jobs.a === "fail" && mixed.jobs.b === "pass" && mixed.jobs.c === "missing" && !("zz" in mixed.jobs) && Object.keys(mixed.jobs).length === 3,
+    "a failed run fails its job; a job with runs, none failed, passes (a PR may change its matrix); none is missing; names not in the shard are ignored");
+  // (a worker can't fail another shard's job: measurePr merges the shards' jobs, so a foreign name would land there)
+  const foreign = C.readResult(res({ jobs: [{ name: "a", ok: true, seconds: 1 }, { name: "b", ok: true }, { name: "c", ok: true }, { name: "other-shard-job", ok: false }, { name: "constructor", ok: false }] }), { tree, shard });
+  ok(foreign.ok && Object.keys(foreign.jobs).sort().join() === "a,b,c" && Object.values(foreign.jobs).every((v) => v === "pass"), "a failing job named outside the shard is ignored: a worker can't make another shard red");
   ok(C.readResult(res({ tree: "2".repeat(40) }), { tree, shard }).why === "tree_mismatch", "a result for another tree is refused");
   ok(C.readResult(Buffer.from("{\"v\":1,"), { tree, shard }).why === "not_json", "a result that doesn't parse is refused");
   ok(C.readResult(Buffer.alloc(C.MAX_RESULT + 1, 32), { tree, shard }).why === "too_large", "a result over 1 MB is refused unread");
   ok(C.readResult(null, { tree, shard }).why === "no_result" && C.readResult(res({ v: 2 }), { tree, shard }).why === "bad_version", "no result, or another version, is refused");
-  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error" && C.readResult(res({ error: "conflict" }), { tree, shard }).why === "conflict", "a worker that didn't reach its jobs says so");
+  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error", "a worker that didn't reach its jobs says so");
+  // (the controller decided the merge is clean; a worker's "conflict" is an error, not the PR's outcome)
+  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
+  // (a row with no boolean ok is a failure, never a pass)
+  const odd = C.readResult(res({ jobs: [{ name: "a", ok: "yes", seconds: 1 }, { name: "b", seconds: 1 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
+  ok(odd.jobs.a === "fail" && odd.jobs.b === "fail" && odd.jobs.c === "pass", "a report row whose ok isn't true is a failure");
+  ok(C.readResult(res({ failed: true, jobs: [{ name: "a", ok: true }, { name: "b", ok: true }, { name: "c", ok: true }] }), { tree, shard }).runFailed === true && good.runFailed === false && C.readResult(res({ failed: undefined }), { tree, shard }).runFailed === true,
+    "the run's own failure is read (failed must be exactly false for none)");
 }
 
 // ---- the fake vm.mjs: the real one's signatures, scripted per call
@@ -78,6 +89,10 @@ function fakeVm(script = {}) {
       n++;
       return { name, ready: Promise.resolve() };
     },
+    async check(name) {
+      calls.push(["check", name]);
+      return script.check ? script.check(name) : true;
+    },
     async exec(name, argv, opts) {
       calls.push(["exec", name, argv, opts]);
       return script.exec ? script.exec(name, argv, opts, n) : { code: 0 };
@@ -92,48 +107,97 @@ function fakeVm(script = {}) {
     },
   };
 }
+const vmError = (code) => Object.assign(new Error(`${code}: x`), { code });
 const M = "a".repeat(40), H = "b".repeat(40), T = "c".repeat(40);
 const shard = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 30, weight: 30 };
-const greenResult = Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, jobs: [{ name: "x", ok: true, seconds: 60 }, { name: "y", ok: true, seconds: 30 }] }));
+const greenResult = Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: false, jobs: [{ name: "x", ok: true, seconds: 60 }, { name: "y", ok: true, seconds: 30 }] }));
 const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tree: T, long: false };
 
 {
   const vm = fakeVm({ fetch: () => greenResult });
   const r = await C.runShard(vm, base);
   const execs = vm.calls.filter((c) => c[0] === "exec");
+  const order = vm.calls.map((c) => c[0]).join(",");
   ok(r.final.outcome === "green" && r.attempts.length === 1 && r.final.jobs.x === "pass", "a green shard: one attempt, its jobs pass");
-  ok(execs[0][2].join(" ") === `sudo -n ${C.CHECK_RULES}`, "the rules check runs first, before any PR code");
-  ok(JSON.stringify(execs[1][2]) === JSON.stringify(["sudo", "-n", "-u", "pr", "--", "/usr/bin/node", C.WORKER, "--repo", C.REPO, "--master", M, "--head", H, "--tree", T, "--jobs", "x,y", "--out", C.RESULT]),
-    "the worker runs as the PR uid, as an argv vector, with the controller's own shas, tree and jobs");
-  ok(execs[1][3].timeoutMs === (30 + 20) * 60_000, "the worker's time limit is the shard's job timeouts plus 20 minutes");
+  ok(order === "create,check,exec,fetch,destroy", `the rules check runs first, before any PR code (${order})`);
+  ok(JSON.stringify(execs[0][2]) === JSON.stringify(["--repo", C.REPO, "--master", M, "--head", H, "--tree", T, "--jobs", "x,y", "--out", C.RESULT]),
+    "the worker's arguments only (vm.mjs's forced command adds the sudo), with the controller's own shas, tree and jobs");
+  ok(execs[0][3].timeoutMs === (30 + 20) * 60_000, "the worker's time limit is the shard's job timeouts plus 20 minutes");
+  ok(vm.calls.find((c) => c[0] === "fetch")[2] === "result.json" && vm.calls.find((c) => c[0] === "fetch")[3] === C.MAX_RESULT, "the result is fetched by its bare name, capped at 1 MB");
+  // (vm.mjs's limit: each word at most 200 characters, at most 64 words)
+  const many = Array.from({ length: 40 }, (_, i) => `a-rather-long-job-name-${i}`);
+  const argv = C.workerArgv({ repo: C.REPO, master: M, head: H, tree: T, jobs: many, long: true });
+  const lists = argv.filter((w, i) => argv[i - 1] === "--jobs");
+  ok(argv.every((w) => /^[A-Za-z0-9._:\/=,@+-]{1,200}$/.test(w)) && argv.length <= 64 && lists.join(",") === many.join(",") && lists.length > 1 && argv.at(-1) === "--long",
+    `a long job list is split across repeated --jobs, each word within vm.mjs's form (${lists.length} lists)`);
   ok(vm.calls.some((c) => c[0] === "create" && c[1] === "7-r" && c[2] === "0") && vm.live.size === 0, "the VM is created for its run and shard, and destroyed after");
 }
 {
   // preempted once: retried on a fresh VM, and the retry's result counts
   let k = 0;
-  const vm = fakeVm({ exec: (name, argv) => (argv[2] === "-u" && k++ === 0 ? { code: null, preempted: true } : { code: 0 }), fetch: () => greenResult });
+  const vm = fakeVm({ exec: () => (k++ === 0 ? { code: null, preempted: true } : { code: 0 }), fetch: () => greenResult });
   const r = await C.runShard(vm, base);
   const creates = vm.calls.filter((c) => c[0] === "create").map((c) => c[2]);
   ok(r.attempts.length === 2 && r.attempts[0].outcome === "infra" && r.attempts[0].why === "preempted" && r.final.outcome === "green" && creates.join() === "0,0r" && vm.live.size === 0,
     "a preempted shard is retried once on a fresh VM, and both VMs are destroyed");
 }
 {
-  const vm = fakeVm({ exec: (name, argv) => (argv[2] === "-u" ? { code: null, timedOut: false, infra: true } : { code: 0 }) });
+  const vm = fakeVm({ exec: () => ({ code: null, timedOut: false, infra: true }) });
   const r = await C.runShard(vm, base);
   ok(r.attempts.length === 2 && r.final.outcome === "infra" && vm.live.size === 0, "an infrastructure failure twice is infra, never red, and not retried a third time");
 }
 {
-  const vm = fakeVm({ exec: (name, argv) => (argv[2] === "-u" ? { code: 0 } : { code: 1 }) });
-  const r = await C.runShard(vm, base);
-  ok(r.final.outcome === "refused" && !vm.calls.some((c) => c[0] === "exec" && c[2][2] === "-u") && vm.live.size === 0, "a VM whose rules check fails runs no PR code, and is destroyed");
+  for (const [what, v] of [["false (failed or timed out)", false], ["anything but true", "yes"]]) {
+    const vm = fakeVm({ check: () => v });
+    const r = await C.runShard(vm, base);
+    ok(r.final.outcome === "infra" && r.attempts.length === 2 && r.attempts.every((a) => a.why === "check_rules") && !vm.calls.some((c) => c[0] === "exec") && vm.live.size === 0,
+      `a VM whose rules check is ${what} runs no PR code, is destroyed, and is retried once on a fresh VM`);
+  }
+  {
+    // (ci-local's own failure, its cleanup or the engine's restore, with every job passed: never green)
+    const vm = fakeVm({ fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "x", ok: true, seconds: 1 }, { name: "y", ok: true, seconds: 1 }] })) });
+    const r = await C.runShard(vm, base);
+    ok(r.final.outcome === "infra" && r.final.why === "runner_failed" && r.attempts.length === 2, "a run that failed with every job passed is infra (retried once), never green");
+  }
 }
 {
-  const vm = fakeVm({ create: () => { throw new Error("capacity"); } });
-  const r = await C.runShard(vm, base);
-  ok(r.final.outcome === "capacity" && !vm.calls.some((c) => c[0] === "destroy"), "no capacity: no VM, nothing to destroy");
+  // no capacity, or a quota: waited out with backoff, not a failure, and the retry isn't used up
+  const slept = [];
+  const sleep = async (ms) => { slept.push(ms / 60_000); };
+  let k = 0;
+  const vm = fakeVm({ create: () => { if (k++ < 3) throw vmError("capacity"); }, fetch: () => greenResult });
+  const r = await C.runShard(vm, base, Date.now, sleep);
+  ok(r.final.outcome === "green" && slept.join() === "1,2,4" && r.attempts.filter((a) => a.outcome === "capacity").length === 3 && vm.calls.filter((c) => c[0] === "create").every((c) => c[2] === "0"),
+    "no capacity (workers, budget, quota or spot) is waited out with backoff (1, 2, 4 min), then the shard runs, its retry unused");
+  const slept2 = [];
+  const never = fakeVm({ create: () => { throw vmError("capacity"); } });
+  const r2 = await C.runShard(never, base, Date.now, async (ms) => { slept2.push(ms); });
+  ok(r2.final.outcome === "capacity" && slept2.length === C.BACKOFF_MIN.length && !never.calls.some((c) => c[0] === "destroy"), "capacity that never comes ends as capacity (infra for the PR) after the backoff, with no VM to destroy");
 }
 {
-  const vm = fakeVm({ fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, jobs: [{ name: "x", ok: true, seconds: 1 }, { name: "y", ok: false, seconds: 1 }] })) });
+  // a refusal of rights: not retried, not waited out
+  const slept = [];
+  const vm = fakeVm({ create: () => { throw vmError("rights"); } });
+  const r = await C.runShard(vm, base, Date.now, async (ms) => { slept.push(ms); });
+  ok(r.final.outcome === "rights" && r.attempts.length === 1 && slept.length === 0, "a refusal of rights is neither retried nor waited out");
+  const m = fakeVm({ create: () => { throw vmError("mismatch"); } });
+  const r2 = await C.runShard(m, base);
+  ok(r2.final.outcome === "infra" && r2.attempts.length === 2 && r2.attempts[0].why === "mismatch", "a VM that wasn't as asked (vm.mjs deleted it) is infra, retried once");
+}
+{
+  // (a planned job the worker didn't report is red, never green)
+  const vm = fakeVm({ fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: false, jobs: [{ name: "x", ok: true, seconds: 1 }] })) });
+  const r = await C.runShard(vm, base);
+  ok(r.final.outcome === "red" && r.final.jobs.x === "pass" && r.final.jobs.y === "missing", "a planned job missing from the report makes the shard red");
+}
+{
+  const vm = fakeVm({ fetch: () => greenResult });
+  vm.destroy = async () => { throw new Error("gone wrong"); };
+  const r = await C.runShard(vm, base);
+  ok(r.final.outcome === "green" && r.final.destroy_failed === "pretest-w-7-r-0", "a VM that couldn't be destroyed is recorded by name, never ignored");
+}
+{
+  const vm = fakeVm({ fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "x", ok: true, seconds: 1 }, { name: "y", ok: false, seconds: 1 }] })) });
   const r = await C.runShard(vm, base);
   ok(r.final.outcome === "red" && r.attempts.length === 1 && r.final.jobs.y === "fail", "a failing job is red, and red isn't retried");
 }
@@ -143,14 +207,14 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   ok(r.final.outcome === "infra" && r.attempts.length === 2, "an unreadable result is infra, never red (a worker can't make itself red or green by garbling it)");
 }
 {
-  const vm = fakeVm({ exec: (name, argv) => { if (argv[2] === "-u") throw new Error("boom"); return { code: 0 }; } });
+  const vm = fakeVm({ exec: () => { throw new Error("boom"); } });
   const r = await C.runShard(vm, base);
   ok(r.final.outcome === "infra" && vm.live.size === 0, "an exception mid-run still destroys the VM");
 }
 {
   let t = 0;
   const now = () => (t += 60_000);
-  const vm = fakeVm({ fetch: (name) => (name.endsWith("-1") ? Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, jobs: [{ name: "z", ok: false, seconds: 3 }] })) : greenResult) });
+  const vm = fakeVm({ fetch: (name) => (name.endsWith("-1") ? Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "z", ok: false, seconds: 3 }] })) : greenResult) });
   const line = await C.measurePr(vm, { pr: 7, master: M, head: H, tree: T, shards: [shard, { jobs: ["z"], runs: { z: 1 }, minutes: 10, weight: 10 }], repo: C.REPO, long: false, run: "7-r" }, now);
   ok(line.outcome === "red" && line.jobs.x === "pass" && line.jobs.z === "fail" && line.shards.length === 2 && line.vm_minutes > 0 && line.wall_seconds > 0 && line.master === M && line.head === H && line.tree === T,
     "a PR's line: the shards' jobs together, red if any is, with its wall time, VM-minutes and the controller's own shas");
@@ -163,8 +227,10 @@ try {
   mkdirSync(join(origin, "scripts"), { recursive: true });
   mkdirSync(join(origin, ".github", "workflows"), { recursive: true });
   copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
+  // (M's own wasm-fetch: here it records that it ran, with --force, in M's checkout)
+  writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "import { writeFileSync } from 'node:fs';\nif (process.env.PRETEST_WASM_FAIL) process.exit(3);\nwriteFileSync('fetched.txt', process.argv.slice(2).join(' '));\n");
   writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
-    "name: t\non: push\njobs:\n  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f a.txt && test -f b.txt\n  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n  wasm-pins:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: \"false\"\n");
+    "name: t\non: push\njobs:\n  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f a.txt && test -f b.txt && test \"$PRETEST_MARK\" = from-image\n  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n  mac:\n    runs-on: macos-15\n    steps:\n      - run: \"false\"\n  gone:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: \"true\"\n  wasm-pins:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: \"false\"\n");
   writeFileSync(join(origin, "a.txt"), "base\n");
   writeFileSync(join(origin, "c.txt"), "base\n");
   git(origin, "init", "-q", "-b", "master");
@@ -172,6 +238,9 @@ try {
   git(origin, "commit", "-q", "-m", "base");
   git(origin, "checkout", "-q", "-b", "pr");
   writeFileSync(join(origin, "b.txt"), "pr\n");
+  // (the PR removes a job master's plan has: it's missing in the result, not an error)
+  const wfPath = join(origin, ".github", "workflows", "ci.yml");
+  writeFileSync(wfPath, readFileSync(wfPath, "utf8").replace(/  gone:\n(    .*\n|      .*\n)*/, ""));
   git(origin, "add", ".");
   git(origin, "commit", "-q", "-m", "pr");
   const head = git(origin, "rev-parse", "HEAD");
@@ -206,29 +275,50 @@ try {
   git(image, "checkout", "-q", "--detach", `${master}~1`);
   writeFileSync(join(image, "stray.txt"), "left by the image\n");
   const disk = (name) => join(dir, "vms", name);
+  const envFile = join(dir, "env.json");
+  writeFileSync(envFile, JSON.stringify({ PRETEST_MARK: "from-image" }));
   const localVm = () => fakeVm({
     exec: (name, argv) => {
       if (!existsSync(disk(name))) {
         mkdirSync(disk(name), { recursive: true });
         spawnSync("cp", ["-a", image, join(disk(name), "repo")]);
       }
-      if (argv[2] !== "-u") return { code: 0 };
-      const args = argv.slice(argv.indexOf(C.WORKER) + 1).map((x) => (x === C.RESULT ? join(disk(name), "result.json") : x));
-      return { code: spawnSync("node", [workerPath, ...args, "--dir", join(disk(name), "repo")], { encoding: "utf8" }).status };
+      const args = argv.map((x) => (x === C.RESULT ? join(disk(name), "result.json") : x));
+      return { code: spawnSync("node", [workerPath, ...args, "--dir", join(disk(name), "repo"), "--env", envFile], { encoding: "utf8" }).status };
     },
-    fetch: (name) => (existsSync(join(disk(name), "result.json")) ? readFileSync(join(disk(name), "result.json")) : null),
+    fetch: (name, file) => (existsSync(join(disk(name), file)) ? readFileSync(join(disk(name), file)) : null),
   });
 
   const out = join(dir, "runs.jsonl");
+
   const checkout = join(dir, "master-checkout");
   git(dir, "clone", "-q", origin, checkout);
+  writeFileSync(join(checkout, "stray.py"), "# left from an earlier checkout\n");
   const vm = localVm();
-  await C.main({ prs: [7, 8], bare, masterCheckout: checkout, out, shards: 2, repo: origin, long: false }, vm, () => {});
+  const args = { prs: [7, 8], bare, masterCheckout: checkout, out, shards: 2, repo: origin, long: false };
+  for (const [what, pf] of [["a failed preflight", () => false], ["a preflight that answers anything but true", () => 1], ["a preflight that throws", () => { throw new Error("x"); }]]) {
+    let refused = false;
+    try { await C.main(args, vm, () => {}, Date.now, undefined, pf); } catch { refused = true; }
+    ok(refused && vm.calls.length === 0 && !existsSync(out), `${what}: the controller refuses to start, and no VM is made`);
+  }
+  let preflights = 0;
+  await C.main(args, vm, () => {}, Date.now, undefined, () => (preflights++, true));
+  ok(preflights === 1, "the preflight runs once, at the start");
+  {
+    const out2 = join(dir, "runs-rights.jsonl");
+    const rv = fakeVm({ create: () => { throw vmError("rights"); } });
+    let stopped = false;
+    try { await C.main({ ...args, prs: [7, 7], out: out2 }, rv, () => {}, Date.now, undefined, () => true); } catch { stopped = true; }
+    const ls = readFileSync(out2, "utf8").trim().split("\n");
+    ok(stopped && ls.length === 1 && JSON.parse(ls[0]).outcome === "rights", "a refusal of rights is recorded, and the controller stops before the next PR");
+  }
   const lines = readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const l7 = lines[0];
   ok(lines.length === 2 && l7.pr === 7 && l7.master === master && l7.head === head && l7.tree === m.tree, "a line per PR, with the master and head it chose and the tree it merged");
   ok(l7.outcome === "red" && l7.jobs.good === "pass" && l7.jobs.bad === "fail" && !("wasm-pins" in l7.jobs) && l7.shards.length === 2,
-    "end to end: the worker built M and ran each shard's jobs; M's file from the PR is there (good passes), bad fails, wasm-pins isn't run");
+    "end to end: the worker built M and ran each shard's jobs with the image's environment; M's file from the PR is there (good passes), bad fails, wasm-pins isn't run");
+  ok(l7.jobs.gone === "missing" && !("mac" in l7.jobs), "a job the PR removed is missing (red), and a job on another platform's runner (macOS) isn't planned");
+  ok(!existsSync(join(checkout, "stray.py")), "the controller's master checkout is cleaned: nothing left from before can shadow master's files");
   ok(lines[1].pr === 8 && lines[1].outcome === "conflict" && !vm.calls.some((c) => c[0] === "create" && String(c[1]).startsWith("8-")), "a conflicting PR is recorded as a conflict, and no VM is made for it");
   ok(vm.live.size === 0, "every VM made is destroyed");
   const vm0 = vm.calls.find((c) => c[0] === "create" && c[2] === "0");
@@ -237,6 +327,8 @@ try {
   const w = JSON.parse(readFileSync(result, "utf8"));
   const parents = git(warm, "log", "-1", "--format=%P", w.commit);
   ok(w.v === 1 && w.tree === m.tree && parents === `${master} ${head}` && git(warm, "rev-parse", "HEAD") === w.commit && !existsSync(join(warm, "stray.txt")), "the worker checked out M as a commit of master and head, over the warm clone, untracked files gone");
+  ok(readFileSync(join(warm, "fetched.txt"), "utf8") === "--force", "the worker fetched the modules M's own pins name (wasm-fetch --force, in M)");
+  ok(Array.isArray(w.absent), "the result names the jobs M's workflow no longer has");
   ok((statSync(result).mode & 0o777) === 0o644 && !existsSync(result + ".tmp"), "result.json is 0644 and written whole (no temporary file left)");
 
   // the worker's own checks
@@ -249,6 +341,18 @@ try {
   ok(cf.status === 1 && JSON.parse(readFileSync(result, "utf8")).error === "conflict", "a worker given a conflicting pair reports a conflict");
   const ba = runWorker(["--repo", origin, "--master", "main", "--head", head, "--tree", m.tree, "--jobs", "good", "--out", result, "--dir", warm]);
   ok(ba.status === 2 && JSON.parse(readFileSync(result, "utf8")).error === "bad_args", "a worker given a branch name rather than a sha refuses, and says so");
+  const two = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good", "--jobs", "bad", "--out", result, "--dir", warm, "--env", envFile]);
+  const wt = JSON.parse(readFileSync(result, "utf8"));
+  ok(two.status === 1 && wt.jobs.map((j) => `${j.name}:${j.ok}`).join() === "good:true,bad:false", "repeated --jobs are one list, in order");
+  for (const [what, text] of [["a number", '{"PATH": 1}'], ["a lowercase name", '{"path": "/bin"}'], ["an array", '["PATH"]'], ["not JSON", "{"]]) {
+    writeFileSync(join(dir, "bad-env.json"), text);
+    const be = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good", "--out", result, "--dir", warm, "--env", join(dir, "bad-env.json")]);
+    ok(be.status === 1 && JSON.parse(readFileSync(result, "utf8")).error === "env", `an image environment with ${what} is refused before anything runs, and said so`);
+  }
+  writeFileSync(join(dir, "fail-env.json"), JSON.stringify({ PRETEST_WASM_FAIL: "1" }));
+  const wfail = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good", "--out", result, "--dir", warm, "--env", join(dir, "fail-env.json")]);
+  const wfr = JSON.parse(readFileSync(result, "utf8"));
+  ok(wfail.status === 1 && wfr.error === "wasm_fetch" && wfr.jobs.length === 0, "a worker whose module fetch fails runs no job, and says so (infra for the controller)");
   const bj = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good;rm -rf /", "--out", result, "--dir", warm]);
   ok(bj.status === 2, "a worker given a job list that isn't names refuses");
 } finally {

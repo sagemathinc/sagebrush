@@ -6,12 +6,14 @@
 //   node ci/pretest/controller.mjs --prs 3701,3702 --bare DIR --master-checkout DIR --out runs.jsonl
 //       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long]
 //
+// Before anything else it runs the §4 preflight (ci/pretest/preflight.mjs), and starts no run unless it passes.
+//
 // It never runs PR content (C3):
 //   - M is `git merge-tree --write-tree master head` in a bare repo: no checkout, filters, hooks or LFS;
 //   - the plan (the jobs, their runs and timeouts) is master's own `ci-local.py --list-json`, run in a checkout of
 //     master that this controller owns, never the PR's copy.
-// Everything that touches GCP or SSH is vm.mjs's (create, exec, fetch, destroy, capacity); this file never sees a
-// credential.  What binds a result is the controller's own choice: the head and master it chose and merged, and the
+// Everything that touches GCP or SSH is vm.mjs's pretestVm() (create, check, exec, fetch, destroy); this file never
+// sees a credential.  What binds a result is the controller's own choice: the head and master it chose and merged, and the
 // job names from its own plan (C4).  A worker's result.json is believed only about its own shard's jobs, by name
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
@@ -20,9 +22,11 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
-export const WORKER = "/opt/pretest/worker-run.mjs";
+// (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
 export const RESULT = "/var/lib/pretest/result.json";
-export const CHECK_RULES = "/opt/pretest/check-rules.sh";
+export const RESULT_NAME = "result.json";
+// (vm.mjs's limit on each argv word: a long job list is split across repeated --jobs)
+const ARG_MAX = 200;
 export const MAX_RESULT = 1024 * 1024;
 // (the engine jobs run in this order in one shard: engine-wasm rebuilds the engine that the ones after it test)
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
@@ -36,7 +40,7 @@ const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
 const git = (dir, args) =>
   spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
-    cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1" }, maxBuffer: 64 << 20,
+    cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }, maxBuffer: 64 << 20,
   });
 
 // ---- M, in the bare repo
@@ -60,12 +64,26 @@ export function mergeTree(bare, master, head) {
 // ---- the plan: master's ci-local.py --list-json, in the controller's own checkout of master
 export function masterPlan(checkout, bare, master, long = false) {
   const f = git(checkout, ["fetch", "--quiet", "--no-tags", bare, master]);
-  const c = f.status === 0 ? git(checkout, ["checkout", "--quiet", "--force", "--detach", master]) : f;
+  const co = f.status === 0 ? git(checkout, ["checkout", "--quiet", "--force", "--detach", master]) : f;
+  // (nothing left from an earlier checkout can shadow master's own files)
+  const c = co.status === 0 ? git(checkout, ["clean", "-ffdxq"]) : co;
   if (c.status !== 0) throw new Error(`master's checkout failed: ${c.stderr.trim()}`);
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(long ? ["--long"] : [])], { cwd: checkout, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`master's ci-local.py --list-json failed: ${r.stderr.trim().split("\n").pop()}`);
-  return JSON.parse(r.stdout);
+  const plan = JSON.parse(r.stdout);
+  // (a job on another platform's runner, macOS or Windows, stays CI's: the workers are Linux)
+  const on = spawnSync("python3", ["-I", "-c", RUNS_ON, ".github/workflows/ci.yml"], { cwd: checkout, encoding: "utf8" });
+  if (on.status !== 0) throw new Error(`master's ci.yml runs-on couldn't be read: ${on.stderr.trim().split("\n").pop()}`);
+  const other = JSON.parse(on.stdout);
+  return {
+    jobs: plan.jobs.filter((j) => !Object.hasOwn(other, j.name)),
+    skipped: [...plan.skipped, ...plan.jobs.filter((j) => Object.hasOwn(other, j.name)).map((j) => ({ name: j.name, why: `runs on ${other[j.name]}` }))],
+  };
 }
+// (the jobs whose runs-on is a literal label that isn't Ubuntu's: {name: label})
+const RUNS_ON = `import json, sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
+print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("runs-on"), str) and "\${{" not in j["runs-on"] and not j["runs-on"].startswith("ubuntu-")}))`;
 
 // The plan's jobs in K shards: the engine jobs together and in order, the rest packed by weight (largest first,
 // each into the lightest shard).  Each shard's jobs keep the plan's order.
@@ -95,13 +113,14 @@ export function planShards(plan, k) {
 
 // ---- a worker's result, believed only about its own shard
 // -> {ok: true, jobs: {name: "pass"|"fail"|"missing"}, seconds: {name: n}} or {ok: false, why}
+// A job passes with at least one run and none failed, fails with a failed run, and is missing with none.
 export function readResult(buf, { tree, shard }) {
   if (buf == null) return { ok: false, why: "no_result" };
   if (buf.length > MAX_RESULT) return { ok: false, why: "too_large" };
   let r;
   try { r = JSON.parse(buf.toString("utf8")); } catch { return { ok: false, why: "not_json" }; }
   if (r === null || typeof r !== "object" || r.v !== 1) return { ok: false, why: "bad_version" };
-  if (r.error === "conflict") return { ok: false, why: "conflict" };
+  // (the controller decided the merge: a worker's own "conflict" is an error like any other)
   if (r.error != null) return { ok: false, why: "worker_error" };
   if (r.tree !== tree) return { ok: false, why: "tree_mismatch" };
   if (!Array.isArray(r.jobs)) return { ok: false, why: "bad_jobs" };
@@ -114,63 +133,96 @@ export function readResult(buf, { tree, shard }) {
     if (Number.isFinite(s) && s >= 0 && s < 86400) seconds[x.name] = (seconds[x.name] ?? 0) + s;
   }
   for (const n of shard.jobs) {
-    if (jobs[n] !== "fail") jobs[n] = seen[n] === shard.runs[n] ? "pass" : "missing";
+    // (a PR may change a job's matrix, so its run count is M's, not master's plan's: at least one run, none failed)
+    if (jobs[n] !== "fail") jobs[n] = seen[n] >= 1 ? "pass" : "missing";
     seconds[n] = Math.round(seconds[n] ?? 0);
   }
-  return { ok: true, jobs, seconds };
+  // (the run itself failed, its cleanup or the restore of the engine, with no job failed: not a pass)
+  return { ok: true, jobs, seconds, runFailed: r.failed !== false };
 }
 
-// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red)
-export async function runShard(vm, { run, index, shard, repo, master, head, tree, long }, now = Date.now) {
+// The worker's arguments (vm.exec's forced command adds the sudo to the PR uid and worker-run itself)
+export function workerArgv({ repo, master, head, tree, jobs, long }) {
+  const chunks = [];
+  for (const n of jobs) {
+    if (chunks.length && chunks[chunks.length - 1].length + 1 + n.length <= ARG_MAX) chunks[chunks.length - 1] += "," + n;
+    else chunks.push(n);
+  }
+  return ["--repo", repo, "--master", master, "--head", head, "--tree", tree, ...chunks.flatMap((c) => ["--jobs", c]), "--out", RESULT, ...(long ? ["--long"] : [])];
+}
+
+// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  No
+// capacity (vm.mjs's WORKERS or DAY_USD, a quota, or no spot capacity) is waited out with backoff, never a failure of
+// the PR under test, and doesn't use up the retry.  A refusal of rights isn't retried: the project isn't as set up, so
+// the controller stops.
+export const BACKOFF_MIN = [1, 2, 4, 8, 15, 15, 15, 15, 15, 15, 15, 15];
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function runShard(vm, { run, index, shard, repo, master, head, tree, long }, now = Date.now, sleep = sleepMs) {
   const attempts = [];
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let waits = 0;
+  for (let attempt = 0; attempt < 2; ) {
     const a = await attemptShard(vm, { run, shard: `${index}${attempt ? "r" : ""}`, jobs: shard, repo, master, head, tree, long }, now);
     attempts.push(a);
+    if (a.outcome === "capacity" && waits < BACKOFF_MIN.length) {
+      await sleep(BACKOFF_MIN[waits++] * 60_000);
+      continue;
+    }
     if (a.outcome !== "infra") break;
+    attempt++;
   }
   return { index, jobs: shard.jobs, attempts, final: attempts[attempts.length - 1] };
 }
 
 async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, long }, now) {
   const t0 = now();
-  let name = null;
+  let name = null, destroyFailed = false;
   const out = (outcome, extra = {}) => ({ outcome, vm_seconds: name ? Math.round((now() - t0) / 1000) : 0, ...extra });
+  const a = await attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long }, (n) => (name = n), out);
+  if (name) {
+    // (a VM that wasn't deleted is spend: it's recorded, never ignored)
+    try { await vm.destroy(name); } catch { destroyFailed = true; }
+  }
+  return destroyFailed ? { ...a, destroy_failed: name } : a;
+}
+
+async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long }, setName, out) {
+  let name = null;
   try {
     let created;
     try {
       created = await vm.create({ run, shard });
     } catch (e) {
-      return out(e?.message === "capacity" ? "capacity" : "infra", { why: "create" });
+      const code = String(e?.code ?? "create");
+      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20) });
     }
     name = created.name;
+    setName(name);
     await created.ready;
     // (SEC D2: the owner drops and the resolver are present, or nothing runs)
-    const rules = await vm.exec(name, ["sudo", "-n", CHECK_RULES], { timeoutMs: 60_000 });
-    if (rules.code !== 0) return out(rules.code == null ? "infra" : "refused", { why: "check_rules" });
+    // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
+    if ((await vm.check(name)) !== true) return out("infra", { why: "check_rules" });
     const timeoutMs = (jobs.minutes + 20) * 60_000;
-    const argv = ["sudo", "-n", "-u", "pr", "--", "/usr/bin/node", WORKER, "--repo", repo, "--master", master, "--head", head, "--tree", tree, "--jobs", jobs.jobs.join(","), "--out", RESULT, ...(long ? ["--long"] : [])];
-    const x = await vm.exec(name, argv, { timeoutMs });
+    const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
     if (x.timedOut) return out("infra", { why: "timeout" });
     if (x.code == null) return out("infra", { why: "exec" });
-    const res = readResult(await vm.fetch(name, RESULT, MAX_RESULT), { tree, shard: jobs });
-    if (!res.ok) return out(res.why === "conflict" ? "conflict" : "infra", { why: res.why });
+    const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
+    if (!res.ok) return out("infra", { why: res.why });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
+    if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code });
     return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code });
   } catch (e) {
     return out("infra", { why: "error", detail: String(e?.message ?? e).slice(0, 200) });
-  } finally {
-    if (name) await vm.destroy(name).catch(() => {});
   }
 }
 
 // ---- one PR: M, the shards in parallel, one measurement line
-export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run }, now = Date.now) {
+export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
-  const results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now)));
+  const results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)));
   const finals = results.map((r) => r.final.outcome);
-  const outcome = finals.includes("conflict") ? "conflict"
-    : finals.some((o) => o === "infra" || o === "capacity" || o === "refused") ? "infra"
+  const outcome = finals.includes("rights") ? "rights"
+    : finals.some((o) => o === "infra" || o === "capacity") ? "infra"
     : finals.includes("red") ? "red" : "green";
   const jobs = {}, seconds = {};
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
@@ -178,7 +230,7 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
-    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds })) })),
+    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
     jobs, seconds,
   };
 }
@@ -199,8 +251,16 @@ export function parseArgs(argv) {
   return a;
 }
 
+// ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
+export function runPreflight(log = console.log) {
+  const r = spawnSync(process.execPath, [new URL("./preflight.mjs", import.meta.url).pathname], { encoding: "utf8", timeout: 15 * 60_000 });
+  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 200)}`);
+  return r.status === 0;
+}
+
 // ---- step 1: the PRs one after another, each line appended as it's done
-export async function main(a, vm, log = console.log, now = Date.now) {
+export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight) {
+  if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   for (const pr of a.prs) {
     const run = `${pr}-${now().toString(36)}`;
     let line;
@@ -211,13 +271,15 @@ export async function main(a, vm, log = console.log, now = Date.now) {
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
       } else {
         const shards = planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards);
-        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run }, now);
+        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run }, now, sleep);
       }
     } catch (e) {
       line = { v: 1, run, pr, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
     appendFileSync(a.out, JSON.stringify(line) + "\n");
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
+    // (a refusal of rights means the project isn't as set up: stop, for a person to look)
+    if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
   }
 }
 
@@ -229,6 +291,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`controller: ${e.message}`);
     process.exit(2);
   }
-  const vm = await import(a.vm);
-  await main(a, vm);
+  const vm = (await import(a.vm)).pretestVm();
+  try {
+    await main(a, vm);
+  } catch (e) {
+    console.error(`controller: ${e.message}`);
+    process.exit(1);
+  }
 }
