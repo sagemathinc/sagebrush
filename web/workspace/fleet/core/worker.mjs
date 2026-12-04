@@ -176,8 +176,11 @@ async function admit(body, ctx) {
   // the app: the verifier takes the token first and checks its row (expiry, session, binding); only then, in
   // afterToken, are the fleet's chain and the token's host read, so a failed read finds the token already spent. The
   // core's record checks after that are synchronous, over what was read.
+  // (the open's suite, as its sagebrush-browser-suite header names it: absent, chachapoly, as appHeaders reads it)
   let chain = null, v = null, expires = null;
-  const o = await verifyAppOpen({ target: p.target, headers: { "sagebrush-relay-token": p.token, "sagebrush-browser-record": p.record, "sagebrush-request": p.request } }, {
+  const headers = { "sagebrush-relay-token": p.token, "sagebrush-browser-record": p.record, "sagebrush-request": p.request };
+  if (p.suite !== undefined) headers["sagebrush-browser-suite"] = p.suite;
+  const o = await verifyAppOpen({ target: p.target, headers }, {
     aud: ctx.aud, now: ctx.now,
     consumeAppToken: (key) => ctx.tokens.take(key),
     sessionLive: async (account, s) => { const r = await ctx.session(account, s); expires = r?.expires_ms ?? null; return r !== null; },
@@ -191,5 +194,5 @@ async function admit(body, ctx) {
   if ((await ctx.accountOf(o.fleet)) !== o.account) refuse("not_granted", "another account's fleet");
   return { result: "ok", role: "app", fleet: o.fleet, host: o.host, agent: o.agent, browser_gen: o.browser_gen, session: o.session, host_gen: o.host_gen,
     resume_n: o.resume_n, request: o.request, account: o.account, account_session: o.account_session, account_session_expires_ms: expires,
-    signer: o.signer, chain_seq: o.chain_seq, not_after_ms: o.not_after_ms, epochs: await ctx.epochs({ account: o.account, agent: o.agent, host: o.host }) };
+    signer: o.signer, chain_seq: o.chain_seq, not_after_ms: o.not_after_ms, suite: o.suite, epochs: await ctx.epochs({ account: o.account, agent: o.agent, host: o.host }) };
 }

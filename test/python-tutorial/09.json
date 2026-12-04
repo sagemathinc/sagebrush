@@ -1,0 +1,416 @@
+{
+  "chapter": 9,
+  "source": "https://docs.python.org/3.14/tutorial/classes.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "09.001",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#scopes-and-namespaces-example",
+      "language": "python3",
+      "mode": "script",
+      "input": "def scope_test():\n    def do_local():\n        spam = \"local spam\"\n\n    def do_nonlocal():\n        nonlocal spam\n        spam = \"nonlocal spam\"\n\n    def do_global():\n        global spam\n        spam = \"global spam\"\n\n    spam = \"test spam\"\n    do_local()\n    print(\"After local assignment:\", spam)\n    do_nonlocal()\n    print(\"After nonlocal assignment:\", spam)\n    do_global()\n    print(\"After global assignment:\", spam)\n\nscope_test()\nprint(\"In global scope:\", spam)",
+      "reference": {
+        "status": 0,
+        "stdout": "After local assignment: test spam\nAfter nonlocal assignment: nonlocal spam\nAfter global assignment: nonlocal spam\nIn global scope: global spam\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.002",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#scopes-and-namespaces-example",
+      "language": "none",
+      "mode": "display",
+      "input": null,
+      "reference": null,
+      "output_of": "09.001"
+    },
+    {
+      "id": "09.003",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-definition-syntax",
+      "language": "python3",
+      "mode": "script",
+      "input": "class ClassName:\n    <statement-1>\n    .\n    .\n    .\n    <statement-N>",
+      "reference": null,
+      "skip": "Class template with placeholder statements."
+    },
+    {
+      "id": "09.004",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-objects",
+      "language": "python3",
+      "mode": "script",
+      "input": "class MyClass:\n    \"\"\"A simple example class\"\"\"\n    i = 12345\n\n    def f(self):\n        return 'hello world'",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.005",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-objects",
+      "language": "python3",
+      "mode": "script",
+      "input": "x = MyClass()",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "setup": "class MyClass:\n    \"\"\"A simple example class\"\"\"\n    i = 12345\n\n    def f(self):\n        return 'hello world'"
+    },
+    {
+      "id": "09.006",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-objects",
+      "language": "python3",
+      "mode": "script",
+      "input": "def __init__(self):\n    self.data = []",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "setup": "class MyClass:\n    \"\"\"A simple example class\"\"\"\n    i = 12345\n\n    def f(self):\n        return 'hello world'"
+    },
+    {
+      "id": "09.007",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-objects",
+      "language": "python3",
+      "mode": "script",
+      "input": "x = MyClass()",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "setup": "class MyClass:\n    \"\"\"A simple example class\"\"\"\n    i = 12345\n\n    def f(self):\n        return 'hello world'\n\ndef __init__(self):\n    self.data = []\n\nMyClass.__init__ = __init__"
+    },
+    {
+      "id": "09.008",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-objects",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "class Complex:\n    def __init__(self, realpart, imagpart):\n        self.r = realpart\n        self.i = imagpart\n",
+        "x = Complex(3.0, -4.5)",
+        "x.r, x.i"
+      ],
+      "reference": {
+        "stdout": "(3.0, -4.5)\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.009",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#instance-objects",
+      "language": "python3",
+      "mode": "script",
+      "input": "x.counter = 1\nwhile x.counter < 10:\n    x.counter = x.counter * 2\nprint(x.counter)\ndel x.counter",
+      "reference": {
+        "status": 0,
+        "stdout": "16\n",
+        "stderr": ""
+      },
+      "setup": "class MyClass:\n    \"\"\"A simple example class\"\"\"\n    i = 12345\n\n    def f(self):\n        return 'hello world'\n\nx = MyClass()"
+    },
+    {
+      "id": "09.010",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#method-objects",
+      "language": "python3",
+      "mode": "script",
+      "input": "x.f()",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "setup": "class MyClass:\n    \"\"\"A simple example class\"\"\"\n    i = 12345\n\n    def f(self):\n        return 'hello world'\n\nx = MyClass()"
+    },
+    {
+      "id": "09.011",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#method-objects",
+      "language": "python3",
+      "mode": "script",
+      "input": "xf = x.f\nwhile True:\n    print(xf())",
+      "reference": null,
+      "skip": "Infinite loop intended to be interrupted manually."
+    },
+    {
+      "id": "09.012",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-and-instance-variables",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "d = Dog('Fido')",
+        "e = Dog('Buddy')",
+        "d.kind                  # shared by all dogs",
+        "e.kind                  # shared by all dogs",
+        "d.name                  # unique to d",
+        "e.name                  # unique to e"
+      ],
+      "reference": {
+        "stdout": "'canine'\n'canine'\n'Fido'\n'Buddy'\n",
+        "stderr": ""
+      },
+      "setup": "class Dog:\n\n    kind = 'canine'         # class variable shared by all instances\n\n    def __init__(self, name):\n        self.name = name    # instance variable unique to each instance"
+    },
+    {
+      "id": "09.013",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-and-instance-variables",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "d = Dog('Fido')",
+        "e = Dog('Buddy')",
+        "d.add_trick('roll over')",
+        "e.add_trick('play dead')",
+        "d.tricks                # unexpectedly shared by all dogs"
+      ],
+      "reference": {
+        "stdout": "['roll over', 'play dead']\n",
+        "stderr": ""
+      },
+      "setup": "class Dog:\n\n    tricks = []             # mistaken use of a class variable\n\n    def __init__(self, name):\n        self.name = name\n\n    def add_trick(self, trick):\n        self.tricks.append(trick)"
+    },
+    {
+      "id": "09.014",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#class-and-instance-variables",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "d = Dog('Fido')",
+        "e = Dog('Buddy')",
+        "d.add_trick('roll over')",
+        "e.add_trick('play dead')",
+        "d.tricks",
+        "e.tricks"
+      ],
+      "reference": {
+        "stdout": "['roll over']\n['play dead']\n",
+        "stderr": ""
+      },
+      "setup": "class Dog:\n\n    def __init__(self, name):\n        self.name = name\n        self.tricks = []    # creates a new empty list for each dog\n\n    def add_trick(self, trick):\n        self.tricks.append(trick)"
+    },
+    {
+      "id": "09.015",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#random-remarks",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "class Warehouse:\n   purpose = 'storage'\n   region = 'west'\n",
+        "w1 = Warehouse()",
+        "print(w1.purpose, w1.region)",
+        "w2 = Warehouse()",
+        "w2.region = 'east'",
+        "print(w2.purpose, w2.region)"
+      ],
+      "reference": {
+        "stdout": "storage west\nstorage east\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.016",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#random-remarks",
+      "language": "python3",
+      "mode": "script",
+      "input": "# Function defined outside the class\ndef f1(self, x, y):\n    return min(x, x+y)\n\nclass C:\n    f = f1\n\n    def g(self):\n        return 'hello world'\n\n    h = g",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.017",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#random-remarks",
+      "language": "python3",
+      "mode": "script",
+      "input": "class Bag:\n    def __init__(self):\n        self.data = []\n\n    def add(self, x):\n        self.data.append(x)\n\n    def addtwice(self, x):\n        self.add(x)\n        self.add(x)",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.018",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#inheritance",
+      "language": "python3",
+      "mode": "script",
+      "input": "class DerivedClassName(BaseClassName):\n    <statement-1>\n    .\n    .\n    .\n    <statement-N>",
+      "reference": null,
+      "skip": "Class template with placeholder statements."
+    },
+    {
+      "id": "09.019",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#inheritance",
+      "language": "python3",
+      "mode": "script",
+      "input": "class DerivedClassName(modname.BaseClassName):",
+      "reference": null,
+      "skip": "Class template without a body."
+    },
+    {
+      "id": "09.020",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#multiple-inheritance",
+      "language": "python3",
+      "mode": "script",
+      "input": "class DerivedClassName(Base1, Base2, Base3):\n    <statement-1>\n    .\n    .\n    .\n    <statement-N>",
+      "reference": null,
+      "skip": "Class template with placeholder statements."
+    },
+    {
+      "id": "09.021",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#private-variables",
+      "language": "python3",
+      "mode": "script",
+      "input": "class Mapping:\n    def __init__(self, iterable):\n        self.items_list = []\n        self.__update(iterable)\n\n    def update(self, iterable):\n        for item in iterable:\n            self.items_list.append(item)\n\n    __update = update   # private copy of original update() method\n\nclass MappingSubclass(Mapping):\n\n    def update(self, keys, values):\n        # provides new signature for update()\n        # but does not break __init__()\n        for item in zip(keys, values):\n            self.items_list.append(item)",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.022",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#odds-and-ends",
+      "language": "python3",
+      "mode": "script",
+      "input": "from dataclasses import dataclass\n\n@dataclass\nclass Employee:\n    name: str\n    dept: str\n    salary: int",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.023",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#odds-and-ends",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "john = Employee('john', 'computer lab', 1000)",
+        "john.dept",
+        "john.salary"
+      ],
+      "reference": {
+        "stdout": "'computer lab'\n1000\n",
+        "stderr": ""
+      },
+      "setup": "from dataclasses import dataclass\n\n@dataclass\nclass Employee:\n    name: str\n    dept: str\n    salary: int"
+    },
+    {
+      "id": "09.024",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#iterators",
+      "language": "python3",
+      "mode": "script",
+      "input": "for element in [1, 2, 3]:\n    print(element)\nfor element in (1, 2, 3):\n    print(element)\nfor key in {'one':1, 'two':2}:\n    print(key)\nfor char in \"123\":\n    print(char)\nfor line in open(\"myfile.txt\"):\n    print(line, end='')",
+      "reference": {
+        "status": 0,
+        "stdout": "1\n2\n3\n1\n2\n3\none\ntwo\n1\n2\n3\n42\nsecond line\n",
+        "stderr": ""
+      },
+      "files": {
+        "myfile.txt": "42\nsecond line\n"
+      }
+    },
+    {
+      "id": "09.025",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#iterators",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "s = 'abc'",
+        "it = iter(s)",
+        "it",
+        "next(it)",
+        "next(it)",
+        "next(it)",
+        "next(it)"
+      ],
+      "reference": {
+        "stdout": "<str_ascii_iterator object at 0x762989bc9de0>\n'a'\n'b'\n'c'\n",
+        "stderr": "StopIteration\n"
+      },
+      "compare": "address",
+      "variation": "Object addresses vary by process."
+    },
+    {
+      "id": "09.026",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#iterators",
+      "language": "python3",
+      "mode": "script",
+      "input": "class Reverse:\n    \"\"\"Iterator for looping over a sequence backwards.\"\"\"\n    def __init__(self, data):\n        self.data = data\n        self.index = len(data)\n\n    def __iter__(self):\n        return self\n\n    def __next__(self):\n        if self.index == 0:\n            raise StopIteration\n        self.index = self.index - 1\n        return self.data[self.index]",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.027",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#iterators",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "rev = Reverse('spam')",
+        "iter(rev)",
+        "for char in rev:\n    print(char)\n"
+      ],
+      "reference": {
+        "stdout": "<__main__.Reverse object at 0x706e53f5ae40>\nm\na\np\ns\n",
+        "stderr": ""
+      },
+      "setup": "class Reverse:\n    \"\"\"Iterator for looping over a sequence backwards.\"\"\"\n    def __init__(self, data):\n        self.data = data\n        self.index = len(data)\n\n    def __iter__(self):\n        return self\n\n    def __next__(self):\n        if self.index == 0:\n            raise StopIteration\n        self.index = self.index - 1\n        return self.data[self.index]",
+      "compare": "address",
+      "variation": "Object addresses vary by process."
+    },
+    {
+      "id": "09.028",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#generators",
+      "language": "python3",
+      "mode": "script",
+      "input": "def reverse(data):\n    for index in range(len(data)-1, -1, -1):\n        yield data[index]",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "09.029",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#generators",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for char in reverse('golf'):\n    print(char)\n"
+      ],
+      "reference": {
+        "stdout": "f\nl\no\ng\n",
+        "stderr": ""
+      },
+      "setup": "def reverse(data):\n    for index in range(len(data)-1, -1, -1):\n        yield data[index]"
+    },
+    {
+      "id": "09.030",
+      "source": "https://docs.python.org/3.14/tutorial/classes.html#generator-expressions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "sum(i*i for i in range(10))                 # sum of squares",
+        "xvec = [10, 20, 30]",
+        "yvec = [7, 5, 3]",
+        "sum(x*y for x,y in zip(xvec, yvec))         # dot product",
+        "unique_words = set(word for line in page  for word in line.split())",
+        "valedictorian = max((student.gpa, student.name) for student in graduates)",
+        "data = 'golf'",
+        "list(data[i] for i in range(len(data)-1, -1, -1))"
+      ],
+      "reference": {
+        "stdout": "285\n260\n['f', 'l', 'o', 'g']\n",
+        "stderr": ""
+      },
+      "setup": "page = ['a test', 'another test']\n\nfrom types import SimpleNamespace\n\ngraduates = [SimpleNamespace(gpa=4, name='A')]"
+    }
+  ]
+}

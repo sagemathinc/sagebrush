@@ -10,11 +10,11 @@ import { join } from "node:path";
 // harness reported it as identical; the control, a program that prints the same line on both, agrees.
 const RUN = join(__dirname, "..", "..", "numpy-tests", "run.py");
 
-function harness(programs: Record<string, string>) {
+function harness(programs: Record<string, string>, args: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), "numpy-run-"));
   try {
     for (const [name, text] of Object.entries(programs)) writeFileSync(join(dir, name), text);
-    return spawnSync("python3", [RUN, "--dir", dir, "-v"], { encoding: "utf8" });
+    return spawnSync("python3", [RUN, "--dir", dir, "-v", ...args], { encoding: "utf8" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -45,4 +45,18 @@ test("numpy-tests/run.py: --dir with no directory is a usage error", () => {
   const r = spawnSync("python3", [RUN, "--dir"], { encoding: "utf8" });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /--dir needs a directory/);
+});
+
+// (the NumPy ratchet's parts pass their programs by name: a program's file name is that file, not a substring; any other
+// NAME, one ending in .py too, is a substring as before)
+test("numpy-tests/run.py: a NAME that is a program's file name selects that program only", () => {
+  const programs = { "test_a.py": "print(1)\n", "test_xtest_a.py": "print(2)\n", "test_b.py": "print(3)\n" };
+  const exact = harness(programs, ["test_a.py"]);
+  assert.equal(exact.status, 0, exact.stdout + exact.stderr);
+  assert.match(exact.stdout, /^test_a\.py +ok/m);
+  assert.match(exact.stdout, /^1\/1 identical$/m);
+  const substring = harness(programs, ["test_a"]);
+  assert.match(substring.stdout, /^2\/2 identical$/m);
+  const suffix = harness(programs, ["a.py"]);
+  assert.match(suffix.stdout, /^2\/2 identical$/m);
 });
