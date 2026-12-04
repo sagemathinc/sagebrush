@@ -27,4 +27,10 @@ test("cat of two sequences already over one finite field is not counted against 
   const out = r.stdout.replace(/\s+/g, " ");
   assert.equal(r.signal, null, out.slice(-400) + r.stderr.slice(-400));
   assert.ok(out.includes("1200000 true") && out.includes("continued"), out);
+  // (in a small heap a cat of the field's own elements copies no more than before: doubled to 960000 at 96 MiB)
+  const dbl = "F := GF(4); a := F.1; S := [F | a : i in [1..30000]];\n" + "S := S cat S;\n".repeat(4) + "print #S; print #(S cat S);\n\"continued\";\n";
+  const d = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
+  const dout = d.stdout.replace(/\s+/g, " ");
+  assert.equal(d.signal, null, dout.slice(-400) + d.stderr.slice(-400));
+  assert.ok(dout.includes("480000 960000") && dout.includes("continued"), dout);
 });

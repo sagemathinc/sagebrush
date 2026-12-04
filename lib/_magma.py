@@ -4526,10 +4526,13 @@ def _cat(a, b, pos=None):
                    sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
                    for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
+            # (only the entries made here go through the coercion, put back
+            # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
-            at = [k for k, x in enumerate(items) if x is not _UNDEF]
-            for k, y in zip(at, _into_universe([items[k] for k in at], U, "seq")):
-                items[k] = y
+            at = [k for k, x in enumerate(items) if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K)]
+            if at:
+                for k, y in zip(at, _into_universe([items[k] for k in at], U, "seq")):
+                    items[k] = y
             return _carry(MSeq(items, U), a, b)
         ua, ub = _universe(a), _universe(b)
         if any(w and isinstance(w[1], _MVectorSpace) for w in (ua, ub)):
@@ -4559,11 +4562,12 @@ def _cat_field(a, b, pos):
     [GF(4) | ] cat [GF(8) | ] over GF(2^6)); two characteristics, or the
     rationals, Magma's error.  None when the sides hold other values, or
     are one field's elements made without it: as before."""
-    fields, rational, declared = [], False, False
+    # (each field once, by its identity: the sides are walked, never copied)
+    fields, rational, declared = {}, False, False
     for s in (a, b):
         u = getattr(s, "universe", None)
         if isinstance(u, _MFinField):
-            fields.append(u)
+            fields[id(u.K)] = u
             declared = True
         elif u is _QQ:
             rational = True
@@ -4576,17 +4580,20 @@ def _cat_field(a, b, pos):
         w = _universe(s, fixed=True)
         if w is not None and w[0] == "struct" and w[1] is _QQ:
             rational = True
-        for x in list(s) + ([w[1]] if w is not None and w[0] == "elt" else []):
+        for x in _itertools.chain(s, [w[1]] if w is not None and w[0] == "elt" else []):
             if x is _UNDEF:
                 continue
             if _is_ff(x):
-                fields.append(_ffwrap(x.parent()))
+                K = x.parent()
+                if id(K) not in fields:
+                    fields[id(K)] = _ffwrap(K)
             elif isinstance(x, (_Fraction, _sa.Rational)):
                 rational = True
             elif not _int(x):
                 return None
     if not fields:
         return None
+    fields = list(fields.values())
     if rational or len({F.p for F in fields}) > 1:
         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
     U = max(fields, key=lambda F: F.n)
