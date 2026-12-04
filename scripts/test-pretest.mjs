@@ -348,6 +348,13 @@ try {
     const ls = readFileSync(out2, "utf8").trim().split("\n");
     ok(stopped && ls.length === 1 && JSON.parse(ls[0]).outcome === "rights", "a refusal of rights is recorded, and the controller stops before the next PR");
   }
+  {
+    const out3 = join(dir, "runs-moved.jsonl");
+    const mv = localVm();
+    const posted = [];
+    await C.main({ ...args, prs: [7], out: out3, expect: new Map([[7, "0".repeat(40)]]) }, mv, () => {}, Date.now, undefined, () => true, async (l) => posted.push(l));
+    ok(!existsSync(out3) && mv.calls.length === 0 && posted.length === 0, "a head the service chose that the PR no longer points at: nothing run, written or posted");
+  }
   const lines = readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const l7 = lines[0];
   ok(lines.length === 2 && l7.pr === 7 && l7.master === master && l7.head === head && l7.tree === m.tree, "a line per PR, with the master and head it chose and the tree it merged");

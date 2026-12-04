@@ -307,6 +307,12 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     let got = {};
     try {
       const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
+      // (a head chosen by the service is measured only if the PR still points at it: else nothing is run or posted,
+      //  and the next pass picks up the new head)
+      if (a.expect?.has(pr) && a.expect.get(pr) !== head) {
+        log(`PR ${pr}: its head moved since it was chosen: not measured`);
+        continue;
+      }
       const m = mergeTree(a.bare, master, head);
       if (m.conflict) {
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
@@ -325,6 +331,19 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
   }
 }
 
+// The VMs and the poster, as the arguments ask: shared with the service (service.mjs)
+export async function wire(a) {
+  const vmModule = await import(a.vm);
+  const vm = makeVm(vmModule, a);
+  let post = null;
+  if (a.post) {
+    const { kmsSigner, postNeutral } = await import("./github.mjs");
+    const sign = kmsSigner({ token: vmModule.metadataToken });
+    post = (line) => postNeutral(line, { appId: a.appId, sign });
+  }
+  return { vm, post };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let a;
   try {
@@ -333,19 +352,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`controller: ${e.message}`);
     process.exit(2);
   }
-  const vmModule = await import(a.vm);
-  let vm;
+  let vm, post;
   try {
-    vm = makeVm(vmModule, a);
+    ({ vm, post } = await wire(a));
   } catch (e) {
     console.error(`controller: ${e.message}`);
     process.exit(1);
-  }
-  let post = null;
-  if (a.post) {
-    const { kmsSigner, postNeutral } = await import("./github.mjs");
-    const sign = kmsSigner({ token: vmModule.metadataToken });
-    post = (line) => postNeutral(line, { appId: a.appId, sign });
   }
   try {
     await main(a, vm, console.log, Date.now, sleepMs, runPreflight, post);
