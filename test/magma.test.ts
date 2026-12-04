@@ -178,7 +178,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "assigned x`real;",
     "x`f := 1;",
     "Newforms(1, 2);",
-    "Divisors([1]);",
     "CuspidalSubspace(ModularForms(11, 2));",
     "HeckePolynomial(CuspForms(11, 2), 2);",
     "Zx<z> := PolynomialRing(Integers()); F<w> := NumberField(z^2 - 5);",
@@ -213,7 +212,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in `: the attribute real of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute f of this object (not a record) is not supported yet",
     "Runtime error: Newforms with these arguments is not supported yet",
-    "Runtime error in 'Divisors': Divisors of a SeqEnum is not supported yet",
     "Runtime error in 'CuspidalSubspace': CuspidalSubspace of a",
     "Runtime error in 'HeckePolynomial': HeckePolynomial of a",
     "Runtime error in 'EllipticCurve': EllipticCurve with a coefficient in a FldNumElt is not supported yet",
@@ -2889,6 +2887,23 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
 
+test("Divisors of a factorization changed by := is admitted by its divisors' size: a refusal in words, never a heap abort, in a 96 MiB heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "F := Factorization(2); F[1] := <2^4096, 512>; print #Divisors(F);\nprint 42;\nG := Factorization(2); G[1] := <2^64, 8>; print #Divisors(G);\n";
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(out, /The divisors of this factorization needs about .* but Sagebrush allows/, out);
+  assert.ok(out.includes(" 42 ") && out.trim().endsWith("9"), out);
+  // (powers of 1 add no size: 30001 divisors; 2^26200's divisors past the heap's room: refused in words, never a
+  // heap abort)
+  const u = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "F := Factorization(2); F[1] := <1, 30000>; print #Divisors(F);\nprint 42;\nF[1] := <2, 26200>; print #Divisors(F);\nprint 43;\n", encoding: "utf8", timeout: WALL(120000) });
+  const uo = u.stdout.replace(/\s+/g, " ");
+  assert.equal(u.status, 0, u.stderr + u.stdout);
+  assert.ok(uo.startsWith("30001 42 ") && uo.trim().endsWith("43"), uo);
+});
+
 test("a map applied to a structure (its image, h(G)) is refused in words, not Bad argument types from 'in' (Magma Handbook worked examples)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
@@ -2935,4 +2950,46 @@ test("a set of sets is printed only when it has one element: Magma's order for m
     assert.match(r.stdout.replace(/\s+/g, " "), /printing a set of sets is not supported yet/, src + "\n" + r.stdout);
     assert.match(r.stdout, /AFTER\n$/, src);
   }
+});
+
+// The Magma rows kept in test/magma/<area>.ts, one file per area, so that two PRs adding rows don't edit the same
+// lines: each file is loaded here, in sorted order, into this run (a file starting with "_" is shared code, not
+// rows). New rows go there, not here.
+const MAGMA_ROW_DIR = require("node:path").join(__dirname, "magma");
+const MAGMA_ROW_FILES: string[] = require("node:fs").readdirSync(MAGMA_ROW_DIR)
+  .filter((f: string) => f.endsWith(".js") && !f.startsWith("_")).sort();
+for (const f of MAGMA_ROW_FILES) require(require("node:path").join(MAGMA_ROW_DIR, f));
+
+test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
+  const { readFileSync, readdirSync } = require("node:fs");
+  const { join } = require("node:path");
+  const src = join(__dirname, "..", "..", "test");
+  // (a row file that wasn't built, or a built one whose source is gone, fails here, not silently)
+  const sources = readdirSync(join(src, "magma")).filter((f: string) => f.endsWith(".ts") && !f.startsWith("_")).sort();
+  assert.deepEqual(MAGMA_ROW_FILES.map((f) => f.replace(/\.js$/, "")), sources.map((f: string) => f.replace(/\.ts$/, "")));
+  const names: string[] = [];
+  for (const file of [join(src, "magma.test.ts"), ...sources.map((f: string) => join(src, "magma", f))]) {
+    const text = readFileSync(file, "utf8");
+    const found = [...text.matchAll(/^test\("((?:\\.|[^"\\])*)"/gm)].map((m) => JSON.parse(`"${m[1]}"`));
+    assert.equal(found.length, [...text.matchAll(/^test\(/gm)].length, `${file}: every top-level test name must be a string literal`);
+    names.push(...found);
+  }
+  const seen = new Set<string>();
+  for (const n of names) {
+    assert.ok(!seen.has(n), `duplicate Magma test name: ${n}`);
+    seen.add(n);
+  }
+  // (whatever its spelling, in a loop, a describe/it group, test (...) or an alias, a test whose name isn't one of
+  // these would run unsharded but in no CI shard: this run skips every listed name, so nothing may still run)
+  const { spawnSync } = require("node:child_process");
+  const escape = (t: string) => t.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  // (its own run, reporting as text: not as a subprocess of this one, which NODE_TEST_CONTEXT would make it)
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", `--test-skip-pattern=^(?:${names.map(escape).join("|")})$`, join(__dirname, "magma.test.js")], { encoding: "utf8", env, timeout: WALL(300000) });
+  // (every listed test filtered out, the run reports only the file itself; any other result line is a test no
+  // shard would select)
+  const lines = r.stdout.split("\n").filter((l: string) => /^[\u2714\u2716\u25b6]/.test(l));
+  assert.ok(lines.some((l: string) => /magma\.test\.js \(/.test(l)), `the skip-everything run didn't load the file:\n${r.stdout}${r.stderr}`);
+  assert.deepEqual(lines.filter((l: string) => !/magma\.test\.js \(/.test(l)), [], "a test not selected by any shard runs here");
 });
