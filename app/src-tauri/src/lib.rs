@@ -35,6 +35,12 @@ mod signer;
 //  in part 3)
 #[allow(dead_code)]
 mod fleet_sig;
+// (the browser lane's frames, browser lane 3 (c): nothing routes them yet but their tests; the session's launcher
+//  and router come next)
+#[allow(dead_code)]
+mod browser_frames;
+#[allow(dead_code)]
+mod browser_launch;
 #[cfg(desktop)]
 #[allow(dead_code)]
 mod device_key;
@@ -50,6 +56,10 @@ mod agent_host;
 #[cfg(desktop)]
 #[allow(dead_code)]
 mod tools;
+// (connecting Claude Code, part A: the person's choice, checked, confirmed and kept; the agents page offers it)
+#[cfg(desktop)]
+#[cfg_attr(not(unix), allow(dead_code, unused_imports))]
+mod connect;
 // (Native (Python), the machine's own CPython as a kernel: choosing the interpreter and running the kernel, before the
 //  kernel menu offers it)
 #[cfg(all(desktop, unix))]
@@ -499,7 +509,7 @@ fn retarget(pending: &mut [(String, String)], gone: &str, left: Vec<(String, Str
 //  signer.rs note_caller, N1)
 #[cfg(desktop)]
 fn handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![startup_files, selftest_file, selftest_open, selftest_persist, selftest_report, app_log, disk::file_open_dialog, disk::file_save_dialog, disk::file_read_text, disk::file_write_text, disk::folder_list, disk::folder_read, disk::folder_write, engine::engine_start, engine::engine_send, engine::engine_ack, engine::engine_stop, windows::window_open, windows::window_claim, disk::disk_list, disk::disk_stat, disk::disk_read, disk::disk_write, disk::disk_mkdir, disk::disk_rename, disk::disk_remove, disk::disk_where, disk::disk_reveal, disk::settings_write, disk::settings_read, disk::grants_read, disk::grants_write, app_quit_hold, app_quit_now, signer::signer_probe_sign]);
+    let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![startup_files, selftest_file, selftest_open, selftest_persist, selftest_report, app_log, disk::file_open_dialog, disk::file_save_dialog, disk::file_read_text, disk::file_write_text, disk::folder_list, disk::folder_read, disk::folder_write, engine::engine_start, engine::engine_send, engine::engine_ack, engine::engine_stop, windows::window_open, windows::window_claim, disk::disk_list, disk::disk_stat, disk::disk_read, disk::disk_write, disk::disk_mkdir, disk::disk_rename, disk::disk_remove, disk::disk_where, disk::disk_reveal, disk::settings_write, disk::settings_read, disk::grants_read, disk::grants_write, app_quit_hold, app_quit_now, signer::signer_probe_sign, connect::connect_claude_status, connect::connect_claude_choose, connect::connect_claude_confirm, connect::connect_claude_forget]);
     move |invoke| {
         signer::note_caller(invoke.message.command(), invoke.acl.as_deref());
         commands(invoke)
@@ -571,6 +581,9 @@ pub fn run() {
     let builder = builder.manage(Pending(Mutex::new(args.into_iter().map(|p| ("main".to_string(), p)).collect()))).invoke_handler(handlers());
     #[cfg(desktop)]
     let builder = builder.manage(disk::Grants::default());
+    // (connecting Claude Code: the choice held for confirm, and the bundle's supported versions once found, connect.rs)
+    #[cfg(desktop)]
+    let builder = builder.manage(connect::HeldChoice::default()).manage(connect::Supported::default());
     // (the engine subprocess, on the desktop only: phones run the page's own worker, design/native-desktop.md §5)
     #[cfg(desktop)]
     let builder = builder.manage(engine::Engine::default());

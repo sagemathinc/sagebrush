@@ -1,0 +1,7 @@
+{
+ "engine/poly/src/nf.rs :: a03_f2_shift_search_has_no_limit :: fn a03_f2_shift_search_has_no_limit() { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)",
+  "reason": "a test (the shift search has no limit): refuses nothing"
+ }
+}

@@ -1,0 +1,339 @@
+{
+  "chapter": 10,
+  "source": "https://docs.python.org/3.14/tutorial/stdlib.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "10.001",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#operating-system-interface",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import os",
+        "os.getcwd()      # Return the current working directory",
+        "os.chdir('accesslogs')   # Change current working directory",
+        "os.system('mkdir today')   # Run the command mkdir in the system shell"
+      ],
+      "reference": {
+        "stdout": "'<work>'\n0\n",
+        "stderr": "",
+        "written": {
+          "accesslogs/today": {
+            "kind": "directory"
+          }
+        }
+      },
+      "compare": "cwd",
+      "variation": "The working directory varies by process.",
+      "adaptation": "Illustrative absolute path replaced with a relative name.",
+      "files": {
+        "accesslogs/": ""
+      }
+    },
+    {
+      "id": "10.002",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#operating-system-interface",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import os",
+        "dir(os)",
+        "help(os)"
+      ],
+      "reference": null,
+      "skip": "Help text and OS module members vary by interpreter and platform."
+    },
+    {
+      "id": "10.003",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#operating-system-interface",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import shutil",
+        "shutil.copyfile('data.db', 'archive.db')",
+        "shutil.move('executables', 'installdir')"
+      ],
+      "reference": {
+        "stdout": "'archive.db'\n'installdir'\n",
+        "stderr": "",
+        "written": {
+          "archive.db": {
+            "kind": "file",
+            "text": "example\n"
+          },
+          "executables": {
+            "kind": "removed"
+          },
+          "executables/tool": {
+            "kind": "removed"
+          },
+          "installdir/tool": {
+            "kind": "file",
+            "text": "example\n"
+          }
+        }
+      },
+      "adaptation": "Illustrative absolute path replaced with a relative name.",
+      "files": {
+        "data.db": "example\n",
+        "executables/tool": "example\n"
+      }
+    },
+    {
+      "id": "10.004",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#file-wildcards",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import glob",
+        "glob.glob('*.py')"
+      ],
+      "reference": {
+        "stdout": "['one.py', 'two.py']\n",
+        "stderr": ""
+      },
+      "compare": "glob",
+      "variation": "File traversal order varies with the filesystem.",
+      "files": {
+        "one.py": "",
+        "two.py": "",
+        "ignore.txt": ""
+      }
+    },
+    {
+      "id": "10.005",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#command-line-arguments",
+      "language": "python3",
+      "mode": "script",
+      "input": "# File demo.py\nimport sys\nprint(sys.argv)",
+      "reference": {
+        "status": 0,
+        "stdout": "['demo.py', 'one', 'two', 'three']\n",
+        "stderr": ""
+      },
+      "args": [
+        "one",
+        "two",
+        "three"
+      ],
+      "filename": "demo.py"
+    },
+    {
+      "id": "10.006",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#command-line-arguments",
+      "language": "python3",
+      "mode": "display",
+      "input": null,
+      "reference": null,
+      "output_of": "10.005"
+    },
+    {
+      "id": "10.007",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#command-line-arguments",
+      "language": "python3",
+      "mode": "script",
+      "input": "import argparse\n\nparser = argparse.ArgumentParser(\n    prog='top',\n    description='Show top lines from each file')\nparser.add_argument('filenames', nargs='+')\nparser.add_argument('-l', '--lines', type=int, default=10)\nargs = parser.parse_args()\nprint(args)",
+      "reference": {
+        "status": 0,
+        "stdout": "Namespace(filenames=['demo.py'], lines=2)\n",
+        "stderr": ""
+      },
+      "args": [
+        "-l",
+        "2",
+        "demo.py"
+      ]
+    },
+    {
+      "id": "10.008",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#error-output-redirection-and-program-termination",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "sys.stderr.write('Warning, log file not found starting a new one\\n')"
+      ],
+      "reference": {
+        "stdout": "47\n",
+        "stderr": "Warning, log file not found starting a new one\n"
+      },
+      "setup": "import sys"
+    },
+    {
+      "id": "10.009",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#string-pattern-matching",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import re",
+        "re.findall(r'\\bf[a-z]*', 'which foot or hand fell fastest')",
+        "re.sub(r'(\\b[a-z]+) \\1', r'\\1', 'cat in the the hat')"
+      ],
+      "reference": {
+        "stdout": "['foot', 'fell', 'fastest']\n'cat in the hat'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "10.010",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#string-pattern-matching",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "'tea for too'.replace('too', 'two')"
+      ],
+      "reference": {
+        "stdout": "'tea for two'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "10.011",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#mathematics",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import math",
+        "math.cos(math.pi / 4)",
+        "math.log(1024, 2)"
+      ],
+      "reference": {
+        "stdout": "0.7071067811865476\n10.0\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "10.012",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#mathematics",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import random",
+        "random.choice(['apple', 'pear', 'banana'])",
+        "random.sample(range(100), 10)   # sampling without replacement",
+        "random.random()    # random float from the interval [0.0, 1.0)",
+        "random.randrange(6)    # random integer chosen from range(6)"
+      ],
+      "reference": {
+        "stdout": "'apple'\n[49, 12, 30, 55, 39, 7, 65, 37, 35, 2]\n0.7565144358513617\n5\n",
+        "stderr": ""
+      },
+      "compare": "random",
+      "variation": "The generator starts with an unpredictable seed."
+    },
+    {
+      "id": "10.013",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#mathematics",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import statistics",
+        "data = [2.75, 1.75, 1.25, 0.25, 0.5, 1.25, 3.5]",
+        "statistics.mean(data)",
+        "statistics.median(data)",
+        "statistics.variance(data)"
+      ],
+      "reference": {
+        "stdout": "1.6071428571428572\n1.25\n1.3720238095238095\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "10.014",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#internet-access",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from urllib.request import urlopen",
+        "with urlopen('https://docs.python.org/3/') as response:\n    for line in response:\n        line = line.decode()             # Convert bytes to a str\n        if 'updated' in line:\n            print(line.rstrip())         # Remove trailing newline\n",
+        "import smtplib",
+        "server = smtplib.SMTP('localhost')",
+        "server.sendmail('soothsayer@example.org', 'jcaesar@example.org',\n\"\"\"To: jcaesar@example.org\nFrom: soothsayer@example.org\n\nBeware the Ides of March.\n\"\"\")",
+        "server.quit()"
+      ],
+      "reference": null,
+      "skip": "Requires live HTTPS and a configured SMTP server."
+    },
+    {
+      "id": "10.015",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#dates-and-times",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "# dates are easily constructed and formatted",
+        "import datetime as dt",
+        "now = dt.date.today()",
+        "now",
+        "now.strftime(\"%m-%d-%y. %d %b %Y is a %A on the %d day of %B.\")",
+        "# dates support calendar arithmetic",
+        "birthday = dt.date(1964, 7, 31)",
+        "age = now - birthday",
+        "age.days"
+      ],
+      "reference": null,
+      "skip": "Uses the current date in its display and date arithmetic."
+    },
+    {
+      "id": "10.016",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#data-compression",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import zlib",
+        "s = b'witch which has which witches wrist watch'",
+        "len(s)",
+        "t = zlib.compress(s)",
+        "len(t)",
+        "zlib.decompress(t)",
+        "zlib.crc32(s)"
+      ],
+      "reference": {
+        "stdout": "41\n37\nb'witch which has which witches wrist watch'\n226805979\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "10.017",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#performance-measurement",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from timeit import Timer",
+        "Timer('t=a; a=b; b=t', 'a=1; b=2').timeit()",
+        "Timer('a,b = b,a', 'a=1; b=2').timeit()"
+      ],
+      "reference": {
+        "stdout": "0.022514955000019654\n0.0164009759999999\n",
+        "stderr": ""
+      },
+      "compare": "timing",
+      "variation": "Elapsed time varies with machine load and hardware."
+    },
+    {
+      "id": "10.018",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#quality-control",
+      "language": "python3",
+      "mode": "script",
+      "input": "def average(values):\n    \"\"\"Computes the arithmetic mean of a list of numbers.\n\n    >>> print(average([20, 30, 70]))\n    40.0\n    \"\"\"\n    return sum(values) / len(values)\n\nimport doctest\ndoctest.testmod()   # automatically validate the embedded tests",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "10.019",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib.html#quality-control",
+      "language": "python3",
+      "mode": "script",
+      "input": "import unittest\n\nclass TestStatisticalFunctions(unittest.TestCase):\n\n    def test_average(self):\n        self.assertEqual(average([20, 30, 70]), 40.0)\n        self.assertEqual(round(average([1, 5, 7]), 1), 4.3)\n        with self.assertRaises(ZeroDivisionError):\n            average([])\n        with self.assertRaises(TypeError):\n            average(20, 30, 70)\n\nunittest.main()  # Calling from the command line invokes all tests",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n"
+      },
+      "setup": "def average(values):\n    \"\"\"Computes the arithmetic mean of a list of numbers.\n\n    >>> print(average([20, 30, 70]))\n    40.0\n    \"\"\"\n    return sum(values) / len(values)\n",
+      "compare": "timing",
+      "variation": "Elapsed time varies with machine load and hardware."
+    }
+  ]
+}
