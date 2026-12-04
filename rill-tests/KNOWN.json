@@ -366,6 +366,11 @@
    "reason": "R finds both -.Date and Ops.factor, warns of incompatible methods and does the internal arithmetic keeping both operands' attributes; refused until that is fitted (B)",
    "sha256": "4a2cedf0893adb814eea46b47704ea617a005f155b9d73ed62da81103f079947"
   },
+  "rill-tests/dates/test_1.R#pretty-date-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",
+   "sha256": "0ed81343f3c5eee83de15549f8f81255440264205bf62d135533386e6b19cfcd"
+  },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",

@@ -385,3 +385,7 @@ t + as.Date(0)
 as.Date(c(0, 1)) + t
 #-- date-factor-arith-refused
 as.Date(0) - factor("a")
+#-- pretty-date-refused
+pretty(as.Date(c("2021-01-01", "2024-01-01")), n = 3)
+#-- pretty-difftime-numeric
+x <- pretty(as.Date(0:1) - as.Date(0)); x; class(x)

@@ -1001,6 +1001,18 @@
    "status": 0,
    "stderr": "Warning message:\nIncompatible methods (\"-.Date\", \"Ops.factor\") for \"-\" \n",
    "stdout": "[1] \"1969-12-31\"\n"
+  },
+  {
+   "id": "pretty-date-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2021-01-01\" \"2022-01-01\" \"2023-01-01\" \"2024-01-01\"\n"
+  },
+  {
+   "id": "pretty-difftime-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0 0.2 0.4 0.6 0.8 1.0\n[1] \"numeric\"\n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",
