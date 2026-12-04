@@ -479,3 +479,10 @@ class _Bad:
         raise RuntimeError("mask conversion failed")
 show("cmp mask bool error", lambda: np.equal.reduce(np.array([2, 3]), initial=None, where=[_Bad(), False], out=o))
 print("out kept", o)
+# .reduce from an integer initial past 2**53, or partial results past it: NumPy's loop from initial, exact (NUMERIC
+# review of 1621be43)
+show("add.reduce partial past 2**53", lambda: np.add.reduce(np.array([2**53, 1, -3]), initial=1))
+show("minimum.reduce wide initial", lambda: np.minimum.reduce(np.array([-2**53]), initial=2**53 + 1))
+show("maximum.reduce wide initial", lambda: np.maximum.reduce(np.array([2**53]), initial=-(2**53 + 1)))
+show("multiply.reduce wide initial", lambda: np.multiply.reduce(np.array([-2**53]), initial=2**53 + 1))
+show("uint64 add.reduce wide initial", lambda: np.add.reduce(np.array([1], dtype=np.uint64), initial=2**63))

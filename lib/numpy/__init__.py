@@ -1192,6 +1192,32 @@ class ufunc:
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
         # ufunc's own identity serves)
+        if (self._op in ("add", "multiply", "maximum", "minimum") and out is None and where is True and dtype is None
+                and not keepdims and isinstance(initial, (_builtins.int, integer))
+                and not isinstance(initial, (_builtins.bool, bool_))):
+            # (an integer initial past 2**53, or partial results that may pass it, which array storage can't hold:
+            # NumPy's loop from initial, element by element, each step a wide scalar's exact arithmetic (as master
+            # reduces with initial). Only a non-empty reduction of a 1-d operand, or of all axes, to a scalar; the
+            # bound on the partial results from the operand's extremes, which arrays hold exactly)
+            a1 = asarray(a)
+            if (a1.size and a1.dtype.kind in "iu" and a1.dtype.itemsize == 8
+                    and (axis is None or (a1.ndim == 1 and axis in (0, -1, (0,), (-1,))))):
+                ini, big = _builtins.abs(_builtins.int(initial)), _builtins.max(_builtins.abs(_builtins.int(a1.max())), _builtins.abs(_builtins.int(a1.min())))
+                if self._op == "add":
+                    risk = ini + big * a1.size > 2 ** 53
+                elif self._op == "multiply":
+                    risk = big > 1 and _math.log2(_builtins.max(ini, 1)) + a1.size * _math.log2(big) > 53
+                else:
+                    risk = ini > 2 ** 53
+                risk = risk or ini > 2 ** 53
+            else:
+                risk = False
+            if risk:
+                flat = a1.ravel()
+                acc = self(initial, flat[0])
+                for i in range(1, flat.size):
+                    acc = self(acc, flat[i])
+                return acc
         where = _where_once(where)
         first = initial is None
         if first and out is None:
