@@ -1,0 +1,29 @@
+1 pow C7 9.6 - 4.7*I Complex Field with 7 bits of precision
+1 pow C30 9.8610293 - 4.8952413*I Complex Field with 30 bits of precision
+1 pow R7 -0.29 - 1.6*I Complex Field with 7 bits of precision
+1 pow C100 9.86102926648780 - 4.89524129531297*I Complex Field with 53 bits of precision
+2 log SR base 1.0 + 4.6*I Complex Field with 7 bits of precision
+2 log SR base fn 1.0 + 4.6*I Complex Field with 7 bits of precision
+2 log SR base 30 0.68260619 + 1.9519813*I Complex Field with 30 bits of precision
+3 log big base 0.00225772496747986 + 0.00341094088460460*I Complex Field with 53 bits of precision
+3 log tiny base -0.00225772496747986 - 0.00341094088460460*I Complex Field with 53 bits of precision
+4 mul 1.00000000000000e200 Complex Field with 53 bits of precision
+4 div 1.00000000000000e200 Complex Field with 53 bits of precision
+4 rmul 1.00000000000000e200 Complex Field with 53 bits of precision
+4 RR mul 1.00000000000000e100 Complex Field with 53 bits of precision
+5 str pow ERR TypeError
+5 str pow 2 ERR TypeError
+2 log pi base ERR TypeError
+2 log half base ERR TypeError
+2 log SR3 base 53 fn 0.630929753571457 + 2.85960086738013*I Complex Field with 53 bits of precision
+2 log SR3 base 100 fn 0.63092975357145743709952711434 + 2.8596008673801272696521404203*I Complex Field with 100 bits of precision
+3 log RF100 base 0.00225772496747986 + 0.00341094088460460*I Complex Field with 53 bits of precision
+3 log RF30 base 1.89278926071437 + 2.85960086738013*I Complex Field with 53 bits of precision
+2 log SR0 base -0.00 Complex Field with 7 bits of precision
+2 log SR0 base fn -0.00 Complex Field with 7 bits of precision
+2 log SR(RR(2)) base 1.0 + 4.6*I Complex Field with 7 bits of precision
+2 log SR(RR(2)) base fn 1.0 + 4.6*I Complex Field with 7 bits of precision
+2 log SR(RR(2.5)) base 100 0.75647079736603002943210536096 + 3.4285980904380302535524285694*I Complex Field with 100 bits of precision
+2 log SR(CC(2, 0)) base 1.0000000 + 4.5323601*I Complex Field with 30 bits of precision
+2 log SR(-2) base ERR TypeError
+2 log SR(1/2) base 53 fn (0.693147180559945 + 3.14159265358979*I)/log(1/2) Symbolic Ring
