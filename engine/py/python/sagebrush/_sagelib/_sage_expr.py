@@ -402,12 +402,10 @@ def _exact_values(e, depth=0):
                     return None
                 v = Fraction(float(r[1]))
                 return Expression(_rat_s(v.numerator, v.denominator))
-            v = _py_number(e._s)
-            if r[0] == "w":
-                if v.imag() != 0:
-                    return None
-                v = v.real()
-            v = v.exact_rational()
+            parts = [_mp_value(t).exact_rational() for t in r[1].split("|")]
+            if any(v != 0 for v in parts[1:]):
+                return None
+            v = parts[0]
             return Expression(_rat_s(int(v.numerator()), int(v.denominator())))
         except (ValueError, TypeError, ArithmeticError, OverflowError, AttributeError, NotImplementedError):
             return None
@@ -443,7 +441,7 @@ def _implied_offset(e, strict, offset=True):
     coefficient is irrational, as Sage decides them: x > y gives pi*x > pi*y and pi*(x - y) + 1 > 0, not
     x + 1 > y.  Floating-point numbers count as the exact rationals they are, so no rounding or underflow in the
     computation makes or loses an implication."""
-    e = _exact_values(e)
+    e0, e = e, _exact_values(e)
     if e is None:
         return False
     for r in _ASSUMPTIONS:
@@ -474,8 +472,8 @@ def _implied_offset(e, strict, offset=True):
             continue
         # (an offset counts in several variables only when the relation's own coefficient is irrational, as
         # Sage decides: pi*(x - y) + 1 > 0 from x > y or from pi*(x - y) > 0, not 2*(x - y) + 1 > 0 nor
-        # x - y + 1 > 0)
-        off = offset or _call("number", e.diff(vs[0])._s)[0] != "q"
+        # x - y + 1 > 0; a floating-point coefficient counts, as on master: the exact values keep it sound)
+        off = offset or _call("number", e0.diff(vs[0])._s)[0] != "q"
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
     return False
