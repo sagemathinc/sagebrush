@@ -75,6 +75,12 @@ test("a set is admitted only from the exact bytes its id names", () => {
   refused(() => P.admitIndex(s.S, flipped, BUILD, reserved), /not the one its id names/);
 });
 
+test("a package at this engine's own Core API level is admitted", () => {
+  // (admission compares against CORE_API_LEVEL itself, not a lower constant)
+  const s = makeSet([{ ...hello, level: P.CORE_API_LEVEL }]);
+  assert.ok(P.admitIndex(s.S, s.index, BUILD, reserved).modules.has("hello"));
+});
+
 test("strict JSON: duplicate keys, prototype keys, depth and trailing text are refused", () => {
   refused(() => P.strictJson('{"a":1,"a":2}'), /duplicate key/);
   refused(() => P.strictJson('{"__proto__":{}}'), /forbidden key/);
