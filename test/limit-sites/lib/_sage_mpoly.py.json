@@ -107,5 +107,15 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Selects another engine route after a packing refusal."
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: combine = max if op == \"lcmp\" else min #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
  }
 }

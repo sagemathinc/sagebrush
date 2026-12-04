@@ -508,6 +508,11 @@ class RealNumber(float):
             (0.693147180559945 + 3.14159265358979*I, 3.00000000000000 + 4.53236014182719*I)
         """
         if float.__float__(self) < 0:
+            if isinstance(base, _RealBig) or type(base).__name__ == "RealNumberMP":
+                # (a base past the doubles or of RealField(p): in the 53-bit
+                # field, never its float's infinity or 0)
+                from _sage_real import _negative_real_log
+                return _negative_real_log(_rr_mp()(self), base)
             import _sage_matrix
             return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
         if base is None and float.__float__(self) == 0:
@@ -738,14 +743,13 @@ class RealNumber(float):
 
             sage: RR(8).nth_root(3), RR(-8).nth_root(3)
             (2.00000000000000, -2.00000000000000)
+            sage: RR(125/2^30).nth_root(3).exact_rational(), RR(32).nth_root(3)
+            (5/1024, 3.17480210393640)
         """
-        x = float(self)
-        n = int(n)
-        r = abs(x) ** (1.0 / n)
-        rr = round(r)
-        if rr ** n == abs(x):
-            r = float(rr)
-        return RealNumber(-r if x < 0 and n % 2 else r)
+        # correctly rounded, as MPFR's root: the 53-bit MP field's nth_root
+        # (an exact root exact; its errors for n <= 0 and an even root of a
+        # negative number), not the double abs(x) ** (1 / n)
+        return _rr_from_mp(_rr_mp()(self).nth_root(n))
 
     def sign(self):
         """-1, 0 or 1.
