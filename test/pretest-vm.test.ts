@@ -2,7 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -170,7 +170,7 @@ test("pretest vm (SEC N3): a failure after the insert never leaks the VM: a disk
     };
     const dir = mkdtempSync(join(tmpdir(), "pretest-vm-"));
     dirs.push(dir);
-    const vm = pretestVm({ api, spawn: fakeSpawn(() => ({ code: 0 })).spawn, sleep: async () => {}, tmp: join(dir, "k"), log: () => {}, apiMs: 50 });
+    const vm = pretestVm({ api, spawn: fakeSpawn(() => ({ code: 0 })).spawn, sleep: async () => {}, tmp: join(dir, "k"), ledger: join(dir, "ledger.jsonl"), log: () => {}, apiMs: 50 });
     await assert.rejects(vm.create({ run: "r1" }), (e: Any) => e instanceof Error, why);
     assert.equal(gcp.inst.size, 0, `${why}: the VM is deleted`);
   }
@@ -197,7 +197,7 @@ test("pretest vm: a zone or type without capacity moves on to the next; none any
   const qapi = quota.gcp.api;
   const quotaApi = async (m: string, p: string, b?: Any) => { const r = await qapi(m, p, b); return r.status === 403 ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : r; };
   const { pretestVm } = await load();
-  const q = pretestVm({ api: quotaApi, spawn: quota.sp.spawn, sleep: async () => {}, tmp: join(quota.dir, "k"), log: () => {} });
+  const q = pretestVm({ api: quotaApi, spawn: quota.sp.spawn, sleep: async () => {}, tmp: join(quota.dir, "k"), ledger: join(quota.dir, "q.jsonl"), log: () => {} });
   await assert.rejects(q.create({ run: "r3" }), /capacity: no zone/);
   await assert.rejects(quota.vm.create({ run: "r4" }), /rights: insert pretest-w-r4-0: 403/);
   const none = await setup({ refuse: () => 503 });
@@ -276,6 +276,21 @@ test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day'
   s.advance(7 * 3_600_000); // (01:00 the next UTC day: only today's hour counts, 0.045)
   const next = (await s.vm.capacity()).dayUsdLeft;
   assert.ok(next > 0.95 && next < 0.96, String(next));
+});
+
+test("pretest vm (SEC C2): DAY_USD fails closed: no ledger refuses to start, and a ledger that can't be read or parsed is no budget", async () => {
+  const { pretestVm } = await load();
+  const dir = mkdtempSync(join(tmpdir(), "pretest-vm-"));
+  dirs.push(dir);
+  assert.throws(() => pretestVm({ api: fakeGcp().api, tmp: join(dir, "k") }), /bad_form: pretestVm needs a ledger/);
+  const s = await setup();
+  writeFileSync(join(s.dir, "ledger.jsonl"), "{not json\n");
+  await assert.rejects(s.vm.capacity(), /capacity: the ledger doesn't parse/);
+  await assert.rejects(s.vm.create({ run: "r1" }), /capacity/);
+  assert.equal(s.gcp.inst.size, 0, "nothing created");
+  const t = await setup();
+  mkdirSync(join(t.dir, "ledger.jsonl")); // (a directory: the read fails)
+  await assert.rejects(t.vm.capacity(), /capacity: the ledger can't be read/);
 });
 
 test("pretest vm: destroy is idempotent, removes the key directory, and refuses any name that isn't pretest-w-*", async () => {

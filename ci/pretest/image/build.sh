@@ -54,7 +54,12 @@ for f in bake.sh boot.sh ssh-entry.py check-rules.sh build-check.sh rules.v4 rul
   files+="pretest-src-${f//./-}=$HERE/$f,"
 done
 
-cleanup() { g compute instances delete "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet || true; }
+# (on a failure before the image: the builder is deleted and its disk KEPT for a look, said loudly; it must be deleted
+#  by hand after: gcloud compute disks delete imgbuild-<sha8>)
+cleanup() {
+  g compute instances delete "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet || echo "STOP: couldn't delete the builder $VM: delete it by hand" >&2
+  echo "NOTE: the builder's disk $VM is kept for a look; delete it after: gcloud compute disks delete $VM --zone=$ZONE --project=$PROJECT_ID" >&2
+}
 trap 'rm -f "$LOADER"; cleanup' EXIT
 
 g compute instances create "$VM" --project="$PROJECT_ID" --zone="$ZONE" --machine-type="$TYPE" \
@@ -79,5 +84,8 @@ done
 g compute instances stop "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet
 g compute images create "$IMAGE" --project="$PROJECT_ID" --family=pretest-img --source-disk="$VM" --source-disk-zone="$ZONE" \
   --labels=owner=sagebrush,worker-sha="$SHA" --description="pretest worker image, bake.sh at worker sha $SHA"
-g compute disks delete "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet || true
+# (the image made: the builder goes with its boot disk, and a failure here fails the build, never hidden: a disk left
+#  behind is a cost someone must see)
+trap 'rm -f "$LOADER"' EXIT
+g compute instances delete "$VM" --zone="$ZONE" --project="$PROJECT_ID" --delete-disks=boot --quiet
 echo "image: $IMAGE (family pretest-img)"

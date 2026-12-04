@@ -110,11 +110,17 @@ export function pretestVm(opts = {}) {
   fs.chmodSync(keyRoot, 0o700);
   const vms = new Map(); // name -> { zone, type, ip, dir, created }
 
+  // (DAY_USD is a hard cap only with a ledger: required, and one that can't be read is no budget, never "nothing spent")
+  if (typeof o.ledger !== "string" || !o.ledger) throw new VmError("bad_form", "pretestVm needs a ledger path (DAY_USD's record)");
   const ledgerLines = () => {
-    if (!o.ledger) return [];
-    try { return fs.readFileSync(o.ledger, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
+    let text;
+    try { text = fs.readFileSync(o.ledger, "utf8"); } catch (e) {
+      if (e?.code === "ENOENT") return [];
+      throw new VmError("capacity", "the ledger can't be read: no budget");
+    }
+    try { return text.split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
   };
-  const record = (line) => { if (o.ledger) fs.appendFileSync(o.ledger, JSON.stringify(line) + "\n", { mode: 0o600 }); };
+  const record = (line) => fs.appendFileSync(o.ledger, JSON.stringify(line) + "\n", { mode: 0o600 });
 
   /** Every live pretest-w-* instance, from the API (never from memory): [{ name, zone, status }]. */
   async function live() {
