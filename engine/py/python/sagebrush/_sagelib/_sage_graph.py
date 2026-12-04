@@ -540,8 +540,9 @@ class GenericGraph:
 
     am = adjacency_matrix
 
-    def weighted_adjacency_matrix(self, sparse=None, vertices=None):
-        """The adjacency matrix with the edge labels as entries.
+    def weighted_adjacency_matrix(self, sparse=None, vertices=None, default_weight=None):
+        """The adjacency matrix with the edge labels as entries; an edge with no label (None) has default_weight,
+        and without one it is a ValueError, as Sage's.
 
         EXAMPLES::
 
@@ -557,7 +558,11 @@ class GenericGraph:
         rows = [[0] * n for _ in range(n)]
         for u in vs:
             for v, l in self._adj[u].items():
-                rows[idx[u]][idx[v]] = l if l is not None else 1
+                if l is None:
+                    if default_weight is None:
+                        raise ValueError("cannot find the weight of (%r, %r, None). Consider setting parameter 'default_weight'" % (u, v))
+                    l = default_weight
+                rows[idx[u]][idx[v]] = l
         return _sa().matrix(rows)
 
     def laplacian_matrix(self, weighted=None, vertices=None, **kwds):
@@ -588,9 +593,10 @@ class GenericGraph:
         indegree = kwds.pop("indegree", True)
         normalized = kwds.pop("normalized", False)
         signless = kwds.pop("signless", False)
+        default_weight = kwds.pop("default_weight", None)
         if weighted is None:
             weighted = bool(self._weighted)
-        A = self.weighted_adjacency_matrix(vertices=vertices) if weighted else self.adjacency_matrix(vertices=vertices)
+        A = self.weighted_adjacency_matrix(vertices=vertices, default_weight=default_weight) if weighted else self.adjacency_matrix(vertices=vertices)
         n = A.nrows()
         if self.is_directed() and indegree:
             deg = [sum(A[k, i] for k in range(n)) for i in range(n)]
@@ -602,8 +608,8 @@ class GenericGraph:
             # (Sage's D^(-1/2) (D -+ A) D^(-1/2), a degree 0 scaled by 1)
             sq = [_sa().QQ(1) / _sa().sqrt(d) if d else 1 for d in deg]
             rows = [[sq[i] * rows[i][j] * sq[j] for j in range(n)] for i in range(n)]
-        # (over the weights' ring: a weight 1/2 makes it QQ's)
-        M = _sa().matrix(rows)
+        # (over the weights' ring: a weight 1/2 makes it QQ's, even where it cancels: a loop 1/2's [0] is over QQ)
+        M = _sa().matrix(rows) if normalized else _sa().matrix(A.base_ring(), rows)
         if normalized and any(deg) and M.base_ring() is _sa().ZZ:
             # (Sage's D^(-1/2) is over QQ once a degree is nonzero, though
             # every 1/sqrt(d) is rational)
