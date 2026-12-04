@@ -347,13 +347,5 @@ export function preparse(source: string): string {
   L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
   // f-strings: their fields are code (prefix letters stay before the placeholder)
   return L.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
-    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => {
-      const [stripped, own] = stripLiterals(c);
-      let e = expression(stripped);
-      if (e === stripped) return c;
-      // (the quotes the preparser adds are the other kind than the string's: a field reusing its string's quote is a
-      // SyntaxError before Python 3.12; the field's own strings are still placeholders here)
-      if (lits[+k][0] === "'") e = e.replace(/'/g, '"');
-      return restore(e, own);
-    }) : lits[+k]));
+    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0]) === c ? c : restore(expression(stripLiterals(c)[0]), stripLiterals(c)[1])) : lits[+k]));
 }

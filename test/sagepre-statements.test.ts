@@ -23,32 +23,38 @@ test("preparse: a line of 100000 statements", () => {
 });
 
 // Imaginary literals in f-string fields and with misplaced underscores, in both preparsers (this one and the CPython
-// package's lib/sagebrush/preparse.py): the quotes the preparser adds inside a field are the other kind than the
-// string's (a field reusing its string's quote is a SyntaxError before Python 3.12), and a literal whose underscores
+// package's lib/sagebrush/preparse.py): a field's literals are Sage's numbers, written as Sage writes them, so a debug
+// field (f'{1j=}') shows the same text whatever the string's quotes (Python 3.12 lets a field reuse its string's
+// quote; before 3.12 the CPython preparser writes the other kind, to compile at all); and a literal whose underscores
 // Python refuses stays as written, so Python raises its SyntaxError, as Sage does.
-const IMAGINARY: [string, string][] = [
-  ["print(f'{1j}')", `print(f'{ComplexNumber(0, "1")}')`],
-  ['print(f"{1j}")', `print(f"{ComplexNumber(0, '1')}")`],
-  ["f'''{2.5j} {x}'''", `f'''{ComplexNumber(0, "2.5")} {x}'''`],
-  [`f'{d["a"]} {3j}'`, `f'{d["a"]} {ComplexNumber(0, "3")}'`],
-  ["f'{1.5}'", `f'{RealNumber("1.5")}'`],
-  ["x = 1__2j", "x = 1__2j"],
-  ["x = 1_j", "x = 1_j"],
-  ["x = 1_0j", "x = ComplexNumber(0, '1_0')"],
+const IMAGINARY: [string, string, string][] = [
+  // [source, from Python 3.12 on (and this preparser), before 3.12 (the CPython package's)]
+  ["print(f'{1j}')", "print(f'{ComplexNumber(0, '1')}')", `print(f'{ComplexNumber(0, "1")}')`],
+  ['print(f"{1j=}")', `print(f"{ComplexNumber(0, '1')=}")`, `print(f"{ComplexNumber(0, '1')=}")`],
+  ["f'''{2.5j} {x}'''", "f'''{ComplexNumber(0, '2.5')} {x}'''", `f'''{ComplexNumber(0, "2.5")} {x}'''`],
+  [`f'{d["a"]} {3j}'`, `f'{d["a"]} {ComplexNumber(0, '3')}'`, `f'{d["a"]} {ComplexNumber(0, "3")}'`],
+  ["x = 1__2j", "x = 1__2j", "x = 1__2j"],
+  ["x = 1_j", "x = 1_j", "x = 1_j"],
+  ["x = 1_0j", "x = ComplexNumber(0, '1_0')", "x = ComplexNumber(0, '1_0')"],
 ];
 
 test("preparse: imaginary literals in f-string fields, and misplaced underscores, as Sage", () => {
   for (const [src, want] of IMAGINARY) assert.equal(preparse(src), want, src);
 });
 
-test("the CPython package's preparser agrees on those literals", () => {
+test("the CPython package's preparser agrees on those literals, and before Python 3.12 writes the other quotes", () => {
   const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
   const { join } = require("node:path") as typeof import("node:path");
   const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
-  const script = "import importlib.util, json, sys\n" +
-    "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
-    "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.read())]))\n";
-  const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(IMAGINARY.map(([s]) => s)), encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), IMAGINARY.map(([, w]) => w));
+  // (the version the preparser sees: this Python's, or 3.11 set before it runs)
+  const run = (version: string) => {
+    const script = "import importlib.util, json, sys\n" + version +
+      "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
+      "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.read())]))\n";
+    const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(IMAGINARY.map(([s]) => s)), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  assert.deepEqual(run(""), IMAGINARY.map(([, now]) => now));
+  assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
 });

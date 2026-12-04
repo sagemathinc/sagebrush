@@ -4874,6 +4874,10 @@ class ComplexNumber(complex):
         NotImplementedError: 2.00000000000000 + 1.23516411460312e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles)
     """
 
+    def __format__(self, spec):
+        # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
+        return str(self) if not spec else complex.__format__(self, spec)
+
     def prec(self):
         """The precision, in bits: 53, as for every element of CC.
 

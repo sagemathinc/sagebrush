@@ -23,6 +23,7 @@ changes (except the fields of f-strings, which are code).
 """
 
 import re
+import sys
 
 _OPEN, _CLOSE = "([{", ")]}"
 
@@ -276,9 +277,10 @@ def _fstring(lit):
             j += 1
         inner, ls = _strip(lit[i + 1:j])
         expr = _expression(inner)
-        if lit[:1] == "'":
-            # (the quotes the preparser adds, ComplexNumber(0, '1'), are the other kind: a field reusing its string's
-            # quote is a SyntaxError before Python 3.12; the field's own strings are still placeholders here)
+        if lit[:1] == "'" and sys.version_info < (3, 12):
+            # (before Python 3.12 a field can't reuse its string's quote: the quotes the preparser adds,
+            # ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay as Sage writes them, so a debug
+            # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here)
             expr = expr.replace("'", '"')
         out.append("{" + _restore(expr, ls))
         i = j
