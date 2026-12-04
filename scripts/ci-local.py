@@ -90,6 +90,7 @@ CI_ONLY = {
     "wasm-modules": "the modules for the other jobs, as this run's artifact",
     "wasm-publish": "publishing to the release bucket: its environment's credentials",
     "wasm-pins": "writing the new pins: master's own push, with the pins App's token",
+    "core-api-stamp": "stamping the Core API level: master's own commit and PR, with its App's token",
     "examples-census": "the census of the examples jobs' runs: their artifacts, which only CI passes between jobs",
 }
 NEEDS_SUDO = {"webkit": "installs Playwright's WebKit with sudo apt (run with --webkit)"}
