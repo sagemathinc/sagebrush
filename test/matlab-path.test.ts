@@ -242,6 +242,23 @@ test("rehash keeps what didn't change: a program's own rehash.m first, a loaded 
   const own = run(tree({ "rehash.m": fn("rehash", "r = 73;", "") }), "fprintf('%g\\n', rehash());\n");
   assert.equal(own.err, "");
   assert.equal(own.out, "73\n");
+  // (a rehash.m script named in a function is refused, as any script is there, and writes nothing)
+  const scr = run(tree({ "rehash.m": "x = 99;\n", "f.m": "function r = f()\n  x = 1;\n  rehash;\n  r = x;\nend\n" }),
+    "x = 5;\ntry, f(); catch e, fprintf('scr|%s\\n', e.message); end\nfprintf('base|%g\\n', x);\n");
+  assert.equal(scr.err, "");
+  assert.match(scr.out, /^scr\|Calling the script 'rehash' from a function is not supported in Sagebrush yet.*\nbase\|5\n$/s);
+  // (editing one file clears only its main function's persistent variables: another file's local helper of the same
+  // name keeps its counter, 1|20 then 2|30)
+  const two = run(tree({
+    "first.m": "function r = first()\n  r = helper();\nend\nfunction c = helper()\n  persistent n\n  if isempty(n), n = 0; end\n  n = n + 1;\n  c = n;\nend\n",
+    "second.m": "function r = second()\n  r = helper();\nend\nfunction c = helper()\n  c = 20;\nend\n",
+  }), [
+    "fprintf('%g|%g\\n', first(), second());",
+    "fid = fopen('second.m', 'w'); fprintf(fid, 'function r = second()\\n  r = helper();\\nend\\nfunction c = helper()\\n  c = 30;\\nend\\n'); fclose(fid);",
+    "rehash; fprintf('%g|%g\\n', first(), second());",
+  ].join("\n") + "\n");
+  assert.equal(two.err, "");
+  assert.equal(two.out, "1|20\n2|30\n");
   const dir = tree({
     "Revision.m": "classdef Revision\n  properties\n    p = 1\n  end\nend\n",
     "cnt.m": "function c = cnt()\n  persistent n\n  if isempty(n), n = 0; end\n  n = n + 1;\n  c = n;\nend\n",

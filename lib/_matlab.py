@@ -2274,9 +2274,14 @@ def _fn_tail(name, top=False, imports=None):
     """the built-in, path function or script, or namespace a name is, after the workspace's functions, its imports
     and the classes' methods"""
     if name in _PATH_FIRST:
-        # (a built-in a file on the path may define instead: the file first, as MATLAB's precedence puts it)
+        # (a built-in a file on the path may define instead: the file first, as MATLAB's precedence puts it; a script
+        # named in a function refused as any other is)
         f = _from_path(name)
         if f is not None:
+            if not top:
+                host = _sys.modules.get("_matlab_files")
+                if host is not None and f in host.scripts:
+                    return host.script_in_function(name)
             return f
     b = _B.get(name)
     if b is not None:
@@ -10891,7 +10896,7 @@ for _n in ("clc", "drawnow", "pause", "beep", "more", "commandwindow", "dbstop",
 def rehash_(nargout, *args):
     """rehash, rehash path (or pathreset): the search path looked at again. A name not found before is looked up again,
     and a function or script whose file is newer than the one read, or that another file now shadows, is read again
-    (its persistent variables cleared, as MATLAB clears a changed function's). An unchanged file is kept, and a class
+    (its main function's persistent variables cleared, as MATLAB clears a changed function's). An unchanged file is kept, and a class
     file is not read again while it is loaded (clear functions does that), so objects made before stay of the same
     class. The toolbox forms are refused: Sagebrush has no toolbox cache."""
     if nargout:
@@ -10931,8 +10936,10 @@ def rehash_(nargout, *args):
             newer = True
         if newer:
             del _path_cache[k]
-            for fn in fns:
-                _persistents.pop(fn, None)
+            # (the file's main function's persistent variables cleared: its name is the file's, so no other file's
+            # function shares it; a local or nested function's, which another file's may share, are kept)
+            if fns:
+                _persistents.pop(fns[0], None)
     return NOVAL
 
 

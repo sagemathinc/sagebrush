@@ -110,9 +110,9 @@
   "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
  },
  "lib/_matlab.py :: rehash_ :: \"the search path again.\" % opt, \"Sagebrush:rehash:UnsupportedOption\") #0": {
-  "class": "none",
+  "class": "coverage",
   "owner": "matlab",
-  "reason": "matched text that refuses nothing of a cap: rehash's toolbox options, refused by name as Sagebrush has no toolboxes"
+  "reason": "rehash's toolbox options, a feature Sagebrush doesn't have (no toolboxes), refused by name"
  },
  "lib/_matlab.py :: rehash_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
   "class": "none",
