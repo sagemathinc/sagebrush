@@ -61,6 +61,10 @@ def _unclassed(x):
     return RVector(x.type, x.data, {k: v for k, v in x.attrs.items() if k not in ("class", "units")} or None)
 
 
+def _named_array(v):
+    return isinstance(v, RVector) and v.attrs is not None and "dim" in v.attrs and "names" in v.attrs
+
+
 def restore(out, x):
     attrs = dict(out.attrs or {})
     attrs.update((k, v) for k, v in x.attrs.items() if k in ("class", "units"))
@@ -533,6 +537,9 @@ def arithmetic(sess, call, args):
     if op == "-" and _is_date(y):
         within = Lang(sym("difftime"), [(None, sym("e1")), (None, sym("e2")), ("units", chr_(["days"]))])
         return _in_unit(_seconds_between(sess, x, y, within, name, "difftime"), "days")
+    if any(_named_array(v) for v in (x, y)):
+        # (R 4.5.3 keeps a Date array's element names through + but not through -; not fitted yet)
+        raise NotSupported("Date arithmetic on an array with element names")
     # (R 4.5.3: the operation runs inside .Date(), under name -> .Date; an error the operation reports without a call
     # is .Date's)
     inner = _MINUS_NUMBER if op == "-" else _op_call(op)
@@ -643,6 +650,9 @@ def julian(sess, call, args):
         raise NotSupported("julian() with this value or origin")
     if len(origin.data) != 1:
         raise _method(call, "julian.Date", "'origin' must be of length 1", "julian", "julian.Date")
+    if _named_array(x):
+        # (R 4.5.3 keeps both the dim and the element names; not fitted yet)
+        raise NotSupported("julian() of a Date array with element names")
     # (with x's names, dim and dimnames: julian() of a Date matrix is a matrix, R 4.5.3)
     out = arith(sess, _op_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
     return RVector(out.type, out.data, {**(out.attrs or {}), "origin": origin})

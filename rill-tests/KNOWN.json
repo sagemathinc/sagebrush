@@ -381,6 +381,11 @@
    "reason": "plot() of Dates: R labels the axis with calendar dates; refused rather than drawn with day numbers (B)",
    "sha256": "ded77d4543de5c4862402af31a0de1eb67491e9ae646b5f59e3cefb5272dc37d"
   },
+  "rill-tests/dates/test_1.R#date-named-array-refused": {
+   "class": "not-implemented",
+   "reason": "a Date array with element names: R keeps the names through + and julian() but not through -; refused in arithmetic and julian() until fitted (B)",
+   "sha256": "54c2daaf9f83da49926ba1cce0631bc782c6323cb891da110ca465c81e89f01d"
+  },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",

@@ -420,3 +420,13 @@ x <- as.Date(0:1); names(x) <- c("a", "b")
 julian(x)
 m <- as.Date(0:3) + matrix(0, 2, 2, dimnames = list(c("r", "s"), c("u", "v")))
 julian(m)
+#-- matrix-labels-escaped
+m <- matrix(0, 2, 2, dimnames = list(c("line 1\nline 2", "single"), c("A\tB", "C")))
+m
+julian(as.Date(0:3) + m)
+m2 <- matrix(1:4, 2, dimnames = list(c("a\"b", "c\\d"), c("x", NA)))
+m2
+#-- date-named-array-refused
+d <- as.Date(0:3) + matrix(0, 2, 2)
+names(d) <- letters[1:4]
+names(julian(d))
