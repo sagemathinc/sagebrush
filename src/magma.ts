@@ -244,8 +244,8 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * nested call is told apart. */
 export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
-  "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization " +
-  "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Divisors").split(" "));
+  "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
+  "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -1996,7 +1996,7 @@ class Parser {
         const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
         const kind = JSON.stringify(t.v), at = `(${lt.line}, ${lt.col})`;
         const call = binds
-          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}), [${gens.join(", ")}], ${at})`
+          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at})`
           : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at})`;
         const e = `_m._first(${call})`;
         this.calls.set(e, call);

@@ -43,9 +43,8 @@ Copyright (c) 2001 Python Software Foundation. See
   marked "Copied unchanged from CPython 3.14" in its first line.
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
-- `lib/statistics.py`: CPython 3.14's `Lib/statistics.py`, changed (the PSF License's clause 3 on derivative
-  works): when the `decimal` module is missing, as it is in Sagebrush, `Decimal` is a placeholder class that no
-  value is an instance of.
+- `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
+  runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have
