@@ -24,8 +24,6 @@ export const LABELS = Object.freeze({
   // ---- the key chain's (keys and devices, §11.1 and §11.2): here so that one table covers every label
   keyring: "sagebrush.keyring.v1",
   kemPop: "sagebrush.kem-pop.v1",
-  recoverySign: "sagebrush.e2e.recovery.sign.v1",
-  recoveryKem: "sagebrush.e2e.recovery.kem.v1",
   epochCommit: "sagebrush.e2e.epoch-commit.v1",
   // the key chain's envelopes, wrappers and probes (e2e/core/, keys and devices): spelled there for now, registered
   // here so that the one collision check covers them
@@ -39,6 +37,9 @@ export const LABELS = Object.freeze({
   sealedOp: "sagebrush.e2e.sealed-op.v1",
   // ---- a device's fingerprint, as the devices list and the approval card show it (page-keys.ts)
   deviceFingerprint: "sagebrush.e2e.device-fp.v1",
+  // ---- the site's one recovery derivation (site-recovery.mjs, beside e2e/): registered here so that the one collision
+  // check covers it
+  siteRecovery: "sagebrush.site-recovery.v1",
   // ---- named by the design for later work (§6.2): listed so that nothing else takes them
   logSegment: "sagebrush.logseg.v1",
   remote: "sagebrush.remote.v1",

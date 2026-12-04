@@ -281,66 +281,78 @@ export class DeviceKeys implements OpKeys {
     const k = await newDeviceKeys();
     const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
     const signer = await asKey(rec.signRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m as BufferSource)));
+    // (the recovery seed lives only until its keys and code are made: zeroed in the finally below, on success and on
+    //  every failure; the epoch secret too, unless it was handed to the device)
     const seed = E.newRecoverySeed();
-    const rk = await E.recoveryKeys(seed, c.account);
-    const S = E.newEpochSecret();
-    const epoch = { n: 0, suite: 1, commit: await E.epochCommit(S, c.account, 0), keyring: null };
-    const device = { id: rec.id, name, kind: "browser", sign: b64(rec.signRaw), kem: b64(rec.kemRaw) };
-    const body = E.nextBody(null, ctx, "genesis", { device, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch });
-    const entry = await E.sealEntry(E.deviceSigner(rec.id, signer), body, signer, { recovery: rk.sign });
-    const { state } = await E.applyChainEntry(null, entry, ctx);
-    const sender = { id: rec.id, sign: signer };
-    const wrappers = [];
-    for (const recipient of [{ kind: "device", id: rec.id }, { kind: "recovery", id: c.account }]) wrappers.push(new TextDecoder().decode(await E.wrapEpoch({ hpke, state, ctx, sender, recipient, n: 0, S })));
-    // (the device is stored before the append, marked as not having shown its recovery code: if the append's answer is
-    // lost and this call ends, a reload finds the device, the chain, and that its code may never have been shown)
-    const tx = (await open()).transaction("devices", "readwrite");
-    const s = tx.objectStore("devices");
-    if ((await req(s.getKey(c.account))) !== undefined) { tx.abort(); throw new DeviceKeysError("exists", "this browser already has a device for the account"); }
-    s.add({ ...rec, recoveryShown: false } satisfies DeviceRecord, c.account);
-    await done(tx);
-    const text = new TextDecoder().decode(entry);
-    // (the append's status, or null when its answer was lost on the way)
-    let status: number | null = null, why: unknown = undefined;
+    let S: Uint8Array | null = null, kept = false;
     try {
-      const r = await t("POST", `${API}/chain`, { entry: text, keyring: null, wrappers });
-      status = r.status;
-      why = (r.json as { reason?: unknown } | null)?.reason;
-    } catch { /* (decided below, from the chain) */ }
-    if (status !== 201) {
-      // (a failed or lost append: the chain says which. This entry first: it applied, and genesis finishes. Another
-      // genesis first that verifies (its form and signatures), or none after a definite refusal (4xx): it didn't, and this
-      // device goes, so the person can try again. None after a lost answer or a 5xx, or a first entry that doesn't verify:
-      // the chain is read once more after a pause, and if it still says nothing certain the device stays, marked as not
-      // having shown its code; a reload then says so)
-      const refused = status !== null && status >= 400 && status < 500;
-      let applied: "yes" | "no" | "unknown" = "unknown";
-      for (let i = 0; i < 2 && applied === "unknown"; i++) {
-        if (i > 0) await new Promise((r) => setTimeout(r, GENESIS_RECHECK_MS));
-        try {
-          const now = await fetchChain(t, null);
-          if (now.account !== c.account) break;
-          if (now.entries[0] === text) applied = "yes";
-          else if (now.entries.length > 0) { if (await verifiedGenesis(E, now.entries[0], ctx)) applied = "no"; }
-          else if (refused) applied = "no";
-        } catch { /* (the chain couldn't be read: still unknown) */ }
+      const rk = await E.recoveryKeys(seed, c.account, c.aud);
+      const recoveryCode = E.showCode(E.codeOfSeed(seed));
+      seed.fill(0);
+      const Sn = E.newEpochSecret();
+      S = Sn;
+      const epoch = { n: 0, suite: 1, commit: await E.epochCommit(Sn, c.account, 0), keyring: null };
+      const device = { id: rec.id, name, kind: "browser", sign: b64(rec.signRaw), kem: b64(rec.kemRaw) };
+      const body = E.nextBody(null, ctx, "genesis", { device, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch });
+      const entry = await E.sealEntry(E.deviceSigner(rec.id, signer), body, signer, { recovery: rk.sign });
+      const { state } = await E.applyChainEntry(null, entry, ctx);
+      const sender = { id: rec.id, sign: signer };
+      const wrappers = [];
+      for (const recipient of [{ kind: "device", id: rec.id }, { kind: "recovery", id: c.account }]) wrappers.push(new TextDecoder().decode(await E.wrapEpoch({ hpke, state, ctx, sender, recipient, n: 0, S: Sn })));
+      // (the device is stored before the append, marked as not having shown its recovery code: if the append's answer is
+      // lost and this call ends, a reload finds the device, the chain, and that its code may never have been shown)
+      const tx = (await open()).transaction("devices", "readwrite");
+      const s = tx.objectStore("devices");
+      if ((await req(s.getKey(c.account))) !== undefined) { tx.abort(); throw new DeviceKeysError("exists", "this browser already has a device for the account"); }
+      s.add({ ...rec, recoveryShown: false } satisfies DeviceRecord, c.account);
+      await done(tx);
+      const text = new TextDecoder().decode(entry);
+      // (the append's status, or null when its answer was lost on the way)
+      let status: number | null = null, why: unknown = undefined;
+      try {
+        const r = await t("POST", `${API}/chain`, { entry: text, keyring: null, wrappers });
+        status = r.status;
+        why = (r.json as { reason?: unknown } | null)?.reason;
+      } catch { /* (decided below, from the chain) */ }
+      if (status !== 201) {
+        // (a failed or lost append: the chain says which. This entry first: it applied, and genesis finishes. Another
+        // genesis first that verifies (its form and signatures), or none after a definite refusal (4xx): it didn't, and this
+        // device goes, so the person can try again. None after a lost answer or a 5xx, or a first entry that doesn't verify:
+        // the chain is read once more after a pause, and if it still says nothing certain the device stays, marked as not
+        // having shown its code; a reload then says so)
+        const refused = status !== null && status >= 400 && status < 500;
+        let applied: "yes" | "no" | "unknown" = "unknown";
+        for (let i = 0; i < 2 && applied === "unknown"; i++) {
+          if (i > 0) await new Promise((r) => setTimeout(r, GENESIS_RECHECK_MS));
+          try {
+            const now = await fetchChain(t, null);
+            if (now.account !== c.account) break;
+            if (now.entries[0] === text) applied = "yes";
+            else if (now.entries.length > 0) { if (await verifiedGenesis(E, now.entries[0], ctx)) applied = "no"; }
+            else if (refused) applied = "no";
+          } catch { /* (the chain couldn't be read: still unknown) */ }
+        }
+        if (applied === "no") {
+          await forget(c.account, rec.id);
+          // (the server's own reason, when it refused genesis because the account already syncs in the clear)
+          if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account's sync already holds files in the clear: delete your synced data first");
+          throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
+        }
+        if (applied === "unknown") throw new DeviceKeysError("server", "the key chain couldn't be started; reload the page");
       }
-      if (applied === "no") {
-        await forget(c.account, rec.id);
-        // (the server's own reason, when it refused genesis because the account already syncs in the clear)
-        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account's sync already holds files in the clear: delete your synced data first");
-        throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
-      }
-      if (applied === "unknown") throw new DeviceKeysError("server", "the key chain couldn't be started; reload the page");
+      await advance(c.account, E.pinOf(state), state.hashes, state.base);
+      const keys = new DeviceKeys(c.account, ctx, { ...rec, recoveryShown: false }, signer, state as State, t);
+      keys.#current = { n: 0, S: Sn };
+      kept = true;
+      const confirm = async () => {
+        await shown(c.account, rec.id);
+        keys.#unconfirmed = false;
+      };
+      return { keys, recoveryCode, confirm };
+    } finally {
+      seed.fill(0);
+      if (!kept) S?.fill(0);
     }
-    await advance(c.account, E.pinOf(state), state.hashes, state.base);
-    const keys = new DeviceKeys(c.account, ctx, { ...rec, recoveryShown: false }, signer, state as State, t);
-    keys.#current = { n: 0, S };
-    const confirm = async () => {
-      await shown(c.account, rec.id);
-      keys.#unconfirmed = false;
-    };
-    return { keys, recoveryCode: E.showCode(E.codeOfSeed(seed)), confirm };
   }
 
   /** The verified chain as a ChainView; `refresh` reads the server's newer entries first, verified under this device's
