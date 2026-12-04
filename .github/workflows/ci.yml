@@ -261,11 +261,12 @@ jobs:
       fail-fast: false
       matrix:
         # (4 shards, Dec 4 2026: with 2, shard 1 ran 23.4 min of tests (merge group 47371651995), the merge queue's
-        #  longest job; setup is about a minute on the spot VMs. Shards are every Nth file, so add one here alone)
+        #  longest job; setup is about a minute on the spot VMs.  quarantine.mjs packs the files by the seconds in
+        #  test/node-test-weights.json (every Nth file left them 8 to 15 min apart), so the count is changed here alone)
         shard: [1, 2, 3, 4]
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (40, until the shards are packed by recorded timings: --test-shard splits by file position, so one added test file
-    #  moves about 53 files between shards, and shard 1 already took 28-29 min on some runners on Dec 3 2026)
+    # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the 4 packed shards
+    #  should take about 11, so this is only the ceiling for a stuck one)
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

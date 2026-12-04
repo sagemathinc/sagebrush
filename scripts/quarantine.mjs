@@ -8,7 +8,10 @@
 //                                         a failure: it keeps its skip until someone decides, which it comes to)
 //   node scripts/quarantine.mjs run [--shard K/N] -- CMD... --files FILE...
 //                                         runs CMD (node --test and its options) on the files, or on shard K of N of
-//                                         them (every Nth file from the Kth, so each file runs in exactly one shard):
+//                                         them (packed by the recorded seconds in test/node-test-weights.json, the
+//                                         heaviest first into the lightest shard; a file not recorded weighs the
+//                                         median; with no weights, every Nth file from the Kth; either way each file
+//                                         runs in exactly one shard):
 //                                         the files without a quarantined test in one run, and each file with one in a
 //                                         run of its own, with --test-skip-pattern=^name$ for its entries (the name
 //                                         exactly, as a test's own name or its full nested name).  node --test applies
@@ -31,6 +34,7 @@ import { normalize } from "node:path/posix";
 import { fileURLToPath } from "node:url";
 
 export const LIST = fileURLToPath(new URL("../test/quarantine.json", import.meta.url));
+export const WEIGHTS = fileURLToPath(new URL("../test/node-test-weights.json", import.meta.url));
 export const MAX_DAYS = 7;
 const SUITES = new Set(["node", "rust"]);
 const KEYS = new Set(["suite", "name", "file", "binary", "issue", "since", "expires", "evidence"]);
@@ -92,10 +96,27 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 const posix = (f) => normalize(f.replaceAll("\\", "/"));
 
+// Shard [k, n] of the files: with weights ({file: seconds}), packed greedily (heaviest first, ties by path, into the
+// least-loaded shard, ties to the lowest), a file without a weight counting the median weight; without, every nth file
+// from the kth.  Every file lands in exactly one shard, and the files keep their given order within it.
+export function shardFiles(files, [k, n], weights = null) {
+  if (!weights) return files.filter((_, i) => i % n === k - 1);
+  const known = Object.values(weights).filter((v) => Number.isFinite(v) && v >= 0).sort((a, b) => a - b);
+  const median = known.length ? known[known.length >> 1] : 1;
+  const w = (f) => (Number.isFinite(weights[posix(f)]) && weights[posix(f)] >= 0 ? weights[posix(f)] : median);
+  const load = Array(n).fill(0), at = new Map();
+  for (const f of [...files].sort((a, b) => w(b) - w(a) || (a < b ? -1 : a > b ? 1 : 0))) {
+    const i = load.indexOf(Math.min(...load));
+    load[i] += w(f);
+    at.set(f, i);
+  }
+  return files.filter((f) => at.get(f) === k - 1);
+}
+
 // The node --test runs for these files (paths as the run names them), or for shard [k, n] of them: [{files, skips}],
 // first the files with no entry together, then each file with entries alone with its skips.  No run is empty.
-export function plan(list, files, shard = null) {
-  const mine = shard ? files.filter((_, i) => i % shard[1] === shard[0] - 1) : files;
+export function plan(list, files, shard = null, weights = null) {
+  const mine = shard ? shardFiles(files, shard, weights) : files;
   const byFile = new Map();
   for (const e of list) if (e.suite === "node") byFile.set(posix(e.file), [...(byFile.get(posix(e.file)) ?? []), e]);
   const rest = mine.filter((f) => !byFile.has(posix(f)));
@@ -160,7 +181,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.error("::error::quarantine.mjs run: no test files given");
       process.exit(1);
     }
-    const runs = plan(off ? [] : list, files, shard);
+    // (the shards' weights: the seconds each test file took in CI, test/node-test-weights.json; missing or unreadable,
+    // the shards fall back to every Nth file, still each file once)
+    let weights = null;
+    if (shard) {
+      try {
+        weights = JSON.parse(readFileSync(process.env.SB_TEST_WEIGHTS || WEIGHTS, "utf8"));
+      } catch (err) {
+        console.error(`quarantine: no shard weights (${err.code ?? err.message}): every ${shard[1]}th file`);
+      }
+    }
+    const runs = plan(off ? [] : list, files, shard, weights);
     for (const r of runs) for (const sk of r.skips) console.error(`quarantine: skipped in ${r.files[0]} (it runs nightly): ${sk.slice("--test-skip-pattern=".length)}`);
     if (off) console.error("quarantine: the long tier, so every quarantined node test runs");
     let failed = 0;
