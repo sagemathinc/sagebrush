@@ -102,6 +102,13 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       const json = JSON.stringify(job);
       assert.ok(!json.includes("secrets.") && job.environment === undefined, `${wf} ${name}: holds a secret or an environment`);
       for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${wf} ${name}: ${scope}: ${level}`);
+      // (a pool job's Rust is the repo's pinned toolchain, which the pool image carries, and restores no cached
+      // binaries: "stable" can't install into the image's read-only toolchain directory, Codex on #3635)
+      for (const step of job.steps ?? []) {
+        if (String(step.uses ?? "").startsWith("dtolnay/rust-toolchain@")) assert.equal(step.with?.toolchain, "1.99.1", `${wf} ${name}: Rust pinned to 1.99.1 on the pool`);
+        if (String(step.uses ?? "").startsWith("Swatinem/rust-cache@")) assert.equal(step.with?.["cache-bin"], false, `${wf} ${name}: rust-cache restores no binaries on the pool`);
+      }
+      n += 1;
       for (const [label, [ev]] of Object.entries(EVENTS)) {
         const want = ev.event_name === "merge_group" ? "sagebrush-spot" : "ubuntu-latest";
         assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "y" } }), want, `${wf} ${name}, ${label}, switch on`);

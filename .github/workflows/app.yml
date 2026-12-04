@@ -75,13 +75,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # (pinned to the repo's toolchain, as ci.yml's pool jobs are: the pool's runner image carries only 1.99.1 and a
+      #  read-only toolchain directory, so "stable" would fail to install there, Codex on #3635)
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
           save-if: ${{ github.event_name != 'merge_group' }}
+          # (no cached cargo binaries, as the pool's other jobs: a pool job restores nothing executable)
+          cache-bin: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
