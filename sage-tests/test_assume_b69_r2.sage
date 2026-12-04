@@ -39,3 +39,6 @@ forget()
 q("pi(x-y)>0 r4", [pi*(x-y) > 0], [pi*(x-y)+1 > 0, 2*pi*(x-y)+1 > 0, (x-y)+1 > 0, x > y, 2*(x-y)+1 > 0, pi*(x-y) > -1])
 q("3x>y r4", [3*x > y], [1.0*x - (RR(1)/3)*y + 1 > 0, x - y/3 + 1 > 0, pi*(3*x-y)+1 > 0])
 forget()
+# round five: a floating-point offset with exact coefficients keeps the inference
+q("x>y r5", [x > y], [pi*(x-y) > -0.5, pi*(x-y) + 1.0 > 0])
+forget()
