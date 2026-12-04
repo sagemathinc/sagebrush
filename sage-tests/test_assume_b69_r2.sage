@@ -51,3 +51,6 @@ forget()
 # a floating-point factor common to every coefficient (a uniform multiple of the assumption) keeps the offset
 q("x>y uniform", [x > y], [(RR(1)/3)*pi*(x-y) + 1 > 0, CC(1,0)*pi*(x-y) + 1 > 0])
 forget()
+# a floating-point assumption: an exact multiple of it (the same rounded coefficients) keeps the offset
+q("x>RR(1)/3*y", [x > RR(1)/3*y], [pi*(x - RR(1)/3*y) + 1 > 0, sqrt(2)*(x - RR(1)/3*y) + 1 > 0, pi*(x - RR(1)/3*y) > 0, 3*x - y + 1 > 0, pi*(3*x - y) + 1 > 0, 2*(x - RR(1)/3*y) + 1 > 0])
+forget()

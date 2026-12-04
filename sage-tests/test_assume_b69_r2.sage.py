@@ -56,4 +56,7 @@ forget()
 # a floating-point factor common to every coefficient (a uniform multiple of the assumption) keeps the offset
 q("x>y uniform", [x > y], [(RR(_sage_const_1 )/_sage_const_3 )*pi*(x-y) + _sage_const_1  > _sage_const_0 , CC(_sage_const_1 ,_sage_const_0 )*pi*(x-y) + _sage_const_1  > _sage_const_0 ])
 forget()
+# a floating-point assumption: an exact multiple of it (the same rounded coefficients) keeps the offset
+q("x>RR(1)/3*y", [x > RR(_sage_const_1 )/_sage_const_3 *y], [pi*(x - RR(_sage_const_1 )/_sage_const_3 *y) + _sage_const_1  > _sage_const_0 , sqrt(_sage_const_2 )*(x - RR(_sage_const_1 )/_sage_const_3 *y) + _sage_const_1  > _sage_const_0 , pi*(x - RR(_sage_const_1 )/_sage_const_3 *y) > _sage_const_0 , _sage_const_3 *x - y + _sage_const_1  > _sage_const_0 , pi*(_sage_const_3 *x - y) + _sage_const_1  > _sage_const_0 , _sage_const_2 *(x - RR(_sage_const_1 )/_sage_const_3 *y) + _sage_const_1  > _sage_const_0 ])
+forget()
 
