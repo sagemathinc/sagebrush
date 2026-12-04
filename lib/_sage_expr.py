@@ -387,7 +387,10 @@ def _inexact_leaves(e, depth=0):
     # (a number leaf: f a double of RR, CC, RDF or CDF; m, w RealField(p) and ComplexField(p); q, z exact)
     k = _call("number", e._s)[0]
     if k:
-        return [e._s] if k in ("f", "m", "w") else []
+        if k not in ("f", "m", "w"):
+            return []
+        # (up to sign: -0.25*y's leaf is 0.25's, as x's coefficient 0.25 has it)
+        return [(-e)._s if _const_sign(e) == -1 else e._s]
     if depth > 64:
         return [e._s]
     return sorted(x for o in e.operands() for x in _inexact_leaves(o, depth + 1))
