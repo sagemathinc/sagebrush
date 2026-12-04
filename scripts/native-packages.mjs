@@ -15,7 +15,8 @@
 // workflow step is one plain command: no shell expansions for the release-toolchain guard to refuse.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -87,7 +88,9 @@ export function stage(o, sagebrushDir = join(root, "packages", "sagebrush")) {
 
 /**
  * Publish each staged platform package that npm doesn't have at its version yet (a rerun of a release publishes only
- * what's missing). npm: the command (tests pass a stub). Returns [name, "published" | "present"] for each.
+ * what's missing). One npm already has must hold this run's addon, by sha256 (SEC C1): a rerun that rebuilt the addons,
+ * or a name taken by someone else, would otherwise leave pins no installed package matches, and every user on WebAssembly
+ * with no error. npm: the command (tests pass a stub). Returns [name, "published" | "present"] for each.
  */
 export function publish(o, npm = "npm") {
   const out = [];
@@ -95,12 +98,36 @@ export function publish(o, npm = "npm") {
     const dir = join(o.out, `native-${plat}`);
     const name = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name;
     const seen = spawnSync(npm, ["view", `${name}@${o.version}`, "version"], { encoding: "utf8" });
-    if (seen.status === 0 && seen.stdout.trim() === o.version) { out.push([name, "present"]); continue; }
+    if (seen.status === 0 && seen.stdout.trim() === o.version) {
+      const want = createHash("sha256").update(readFileSync(join(dir, "sagebrush.node"))).digest("hex");
+      const got = publishedAddonSha(npm, `${name}@${o.version}`);
+      if (got !== want) throw new Error(`${name}@${o.version} is on npm with an addon of sha256 ${got}, not this run's ${want}: its pin would match nothing`);
+      out.push([name, "present"]);
+      continue;
+    }
     const r = spawnSync(npm, ["publish", "--provenance", "--access", "public"], { cwd: dir, stdio: "inherit" });
     if (r.status !== 0) throw new Error(`npm publish ${name}@${o.version} failed (${r.status})`);
     out.push([name, "published"]);
   }
   return out;
+}
+
+/** The sha256 of sagebrush.node in the published tarball of spec (npm pack, then tar), or null when it can't be read. */
+function publishedAddonSha(npm, spec) {
+  const t = mkdtempSync(join(tmpdir(), "sb-native-pack-"));
+  try {
+    const r = spawnSync(npm, ["pack", spec, "--pack-destination", t, "--json"], { encoding: "utf8" });
+    if (r.status !== 0) return null;
+    const file = JSON.parse(r.stdout)[0]?.filename;
+    if (typeof file !== "string" || file.includes("/")) return null;
+    const x = spawnSync("tar", ["-xzf", join(t, file), "-C", t, "package/sagebrush.node"]);
+    if (x.status !== 0) return null;
+    return createHash("sha256").update(readFileSync(join(t, "package", "sagebrush.node"))).digest("hex");
+  } catch {
+    return null;
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

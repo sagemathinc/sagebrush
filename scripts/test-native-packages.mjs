@@ -4,7 +4,7 @@
 // and pins (scripts/native-packages.mjs). UNREVIEWED (tech debt, tracked in #3404) until its SEC lane.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -79,7 +79,17 @@ assert.deepEqual(JSON.parse(readFileSync(join(sbDir, "package.json"), "utf8")).o
 assert.equal(parseArgs(["--addon", `linux-x64-gnu=${addon}`], sbDir).version, "0.11.0"); n++;
 // --publish: a stub npm that knows one name@version; only the missing package is published, from its own directory
 const npmLog = join(t, "npm.log"), npmStub = join(t, "npm");
-writeFileSync(npmStub, `#!/bin/sh\necho "$PWD $*" >> ${JSON.stringify(npmLog)}\n[ "$1" = view ] && [ "$2" = "@sagebrush/native-linux-arm64-gnu@0.11.0" ] && { echo 0.11.0; exit 0; }\n[ "$1" = view ] && exit 1\nexit 0\n`, { mode: 0o755 });
+// (its pack gives a tarball holding PUBLISHED's bytes as package/sagebrush.node, as npm pack --json names it)
+const published = join(t, "published.node");
+const stubText = (log) => `#!/bin/sh
+echo "$PWD $*" >> ${JSON.stringify(log)}
+[ "$1" = view ] && [ "$2" = "@sagebrush/native-linux-arm64-gnu@0.11.0" ] && { echo 0.11.0; exit 0; }
+[ "$1" = view ] && exit 1
+if [ "$1" = pack ]; then d=$4; mkdir -p "$d/package" && cp ${JSON.stringify(published)} "$d/package/sagebrush.node" && (cd "$d" && tar -czf p.tgz package) && rm -r "$d/package" && echo '[{"filename":"p.tgz"}]'; exit 0; fi
+exit 0
+`;
+copyFileSync(addon, published);
+writeFileSync(npmStub, stubText(npmLog), { mode: 0o755 });
 const two = parseArgs(["--version", "0.11.0", "--addon", `linux-x64-gnu=${addon}`, "--addon", `linux-arm64-gnu=${addon}`, "--out", join(t, "out2"), "--publish"], sbDir);
 assert.equal(two.publish, true); n++;
 stage(two, sbDir);
@@ -87,6 +97,11 @@ assert.deepEqual(publish(two, npmStub), [["@sagebrush/native-linux-x64-gnu", "pu
 const calls = readFileSync(npmLog, "utf8").trim().split("\n");
 assert.ok(calls.some((l) => l === `${join(t, "out2", "native-linux-x64-gnu")} publish --provenance --access public`), calls.join("\n")); n++;
 assert.ok(!calls.some((l) => l.includes("native-linux-arm64-gnu publish")), "the present one isn't published again"); n++;
+// SEC C1: a package npm already has must hold this run's addon; other bytes there are an error, never a silent "present"
+writeFileSync(published, "someone else's addon");
+assert.throws(() => publish(two, npmStub), /native-linux-arm64-gnu@0\.11\.0 is on npm with an addon of sha256 [0-9a-f]{64}, not this run's/); n++;
+copyFileSync(addon, published);
+assert.deepEqual(publish(two, npmStub)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
 // a failing publish is an error, never a silent skip
 const failStub = join(t, "npm-fail");
 writeFileSync(failStub, "#!/bin/sh\n[ \"$1\" = view ] && exit 1\nexit 3\n", { mode: 0o755 });
