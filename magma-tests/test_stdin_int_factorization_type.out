@@ -1,0 +1,91 @@
+RngIntEltFact
+[ <2, 2>, <3, 1> ]
+2 <2, 2> 3
+[ 2, 3 ]
+Tup
+true
+[ <2, 3>, <3, 2>, <5, 1> ]
+-1 RngIntEltFact
+RngIntEltFact
+[ 1 ]
+RngIntEltFact
+[]
+[ 1, 2, 3, 4, 6, 12 ]
+true
+[ 1, 2, 3, 4, 6, 8, 9, 12, 16, 18, 24, 32, 36, 48, 64, 72, 96, 128, 144, 192, 
+256, 288, 384, 512, 576, 768, 1024, 1152, 1536, 2304, 3072, 4608, 9216 ]
+720
+
+>> Divisors([]);
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: SeqEnum[Any]
+
+[ 1, 2, 3, 4, 6, 12 ]
+
+>> Divisors(0);
+           ^
+Runtime error in 'Divisors': Argument 1 (0) should be >= 1
+
+
+>> Divisors(-4);
+           ^
+Runtime error in 'Divisors': Argument 1 (-4) should be >= 1
+
+[ 1, 2, 4 ]
+true true true
+RngIntEltFact [ 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60 ]
+SeqEnum
+
+>> Divisors(G);
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: SeqEnum[Tup]
+
+SeqEnum
+RngIntEltFact [ 1, 3, 4, 12 ]
+RngIntEltFact
+SeqEnum SeqEnum
+
+>> Divisors([1..3]);
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> Factorization(1)[1];
+                   ^
+Runtime error in '[]': Index 1 (1) should be in the range [1 .. 0]
+
+
+>> Divisors(6, 3);
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+RngIntEltFact
+RngIntEltFact
+RngIntEltFact
+RngIntEltFact
+RngIntEltFact
+RngIntEltFact
+RngIntEltFact
+SeqEnum SeqEnum SeqEnum SeqEnum SeqEnum
+[ 1, 3, 5, 15 ]
+RngIntEltFact
+RngIntEltFact
+SeqEnum SeqEnum SeqEnum SeqEnum
+SeqEnum
+SeqEnum
+SeqEnum
+SeqEnum
+RngIntEltFact
+SeqEnum
+SeqEnum
+SeqEnum
+RngIntEltFact SeqEnum
+RngIntEltFact
+[ 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60 ]
+RngIntEltFact
+[ 1, 2, 2, 4, 4, 8 ]
+30001
