@@ -69,3 +69,22 @@ print(" ".join("%.2f+%.2f" % (float(c[0]), float(c[2])) for c in clips))
   // (each 0.775 of the 640-unit-wide figure, 496 wide: from 0.125 - 0.775 and from 1.675 - 0.775, as matplotlib's)
   assert.equal(out.trim(), "-416.00+496.00 576.00+496.00");
 });
+
+test("negative spacing keeps each axis's data direction: a line's endpoints where matplotlib draws them (wspace=-3, hspace=-3)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+for spec, shape in (({"left": 0.8, "right": 0.9, "wspace": -3}, (1, 2)), ({"bottom": 0.8, "top": 0.9, "hspace": -3}, (2, 1))):
+    fig, axs = plt.subplots(*shape, figsize=(6.4, 4.8))
+    for ax in axs:
+        ax.plot([0, 1], [0, 1], color="#123456")
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+    fig.subplots_adjust(**spec)
+    s = fig._svg(background=False)
+    print(" | ".join(" ".join(m) for m in re.findall(r'<path d="M([-0-9.]+) ([-0-9.]+)L([-0-9.]+) ([-0-9.]+)" fill="none" stroke="#123456"', s)))
+    plt.close(fig)
+`]);
+  // (matplotlib 3.11.2's SVG, scaled to the 640 x 480 figure: each line runs from its data (0, 0) to (1, 1) the other
+  // way along the axis whose box is negative)
+  assert.deepEqual(out.trim().split("\n"), ["512 427.2 448 57.6 | 640 427.2 576 57.6", "80 0 576 48 | 80 96 576 144"]);
+});

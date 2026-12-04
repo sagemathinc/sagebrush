@@ -2367,7 +2367,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     def box(panel, fx, fy, fw, fh):
         if panel.options.get("exact"):
             # (exactly where it was put, in the whole figure: a figure title takes no room from it, as matplotlib's;
-            # a box of negative width or height, as negative spacing gives, drawn over the same span, as matplotlib's)
+            # a box of negative width or height, as negative spacing gives, drawn over the same span, its data
+            # reversed below)
             if fw < 0:
                 fx, fw = fx + fw, -fw
             if fh < 0:
@@ -2396,7 +2397,16 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
             panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
     for panel, (fx, fy, fw, fh) in panels:
         panel._legend_box = None
-        s, d = panel.svg(*box(panel, fx, fy, fw, fh))
+        # (an exactly placed box of negative width or height, as negative spacing gives: drawn over its span with that
+        # axis's data running the other way, as matplotlib's transform maps it)
+        flips = [k for k, n in (("xinvert", fw), ("yinvert", fh)) if panel.options.get("exact") and n < 0]
+        for k in flips:
+            panel.options[k] = not panel.options.get(k)
+        try:
+            s, d = panel.svg(*box(panel, fx, fy, fw, fh))
+        finally:
+            for k in flips:
+                panel.options[k] = not panel.options.get(k)
         body.append(s)
         descs.append(d)
     if title:
