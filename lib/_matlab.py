@@ -10876,6 +10876,14 @@ for _n in ("clc", "drawnow", "pause", "beep", "more", "commandwindow", "dbstop",
     _B[_n] = Builtin(_noop, _n)
 
 
+@_bi("rehash")
+def rehash_(nargout, *args):
+    # (names are looked up on the search path again: a file written since a name was last looked up is found, and a
+    # changed one read again)
+    _path_cache.clear()
+    return NOVAL
+
+
 @_bi("diary")
 def diary_(nargout, *args):
     # (no log is kept, in any run; in a LaTeX run, refused as a writer)

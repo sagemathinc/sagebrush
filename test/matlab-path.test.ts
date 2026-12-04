@@ -220,3 +220,19 @@ test("notebook session: the path, imports and scripts last from cell to cell; a 
     process.chdir(cwd);
   }
 });
+
+test("rehash: a name looked up before its file was written is found after rehash, and a changed file is read again", () => {
+  const dir = tree({ "lib/keep.m": fn("keep", "r = 1;", "") });
+  const r = run(dir, [
+    "addpath('lib');",
+    "try, later(); catch e, fprintf('before|%s\\n', e.message); end",
+    "fid = fopen(fullfile('lib', 'later.m'), 'w'); fprintf(fid, 'function later()\\n  disp(''found'')\\nend\\n'); fclose(fid);",
+    "fprintf('kept|%g\\n', keep());",
+    "fid = fopen(fullfile('lib', 'keep.m'), 'w'); fprintf(fid, 'function r = keep()\\n  r = 2;\\nend\\n'); fclose(fid);",
+    "rehash",
+    "later();",
+    "fprintf('changed|%g\\n', keep());",
+  ].join("\n") + "\n");
+  assert.equal(r.err, "");
+  assert.equal(r.out, "before|Unrecognized function or variable 'later'.\nkept|1\nfound\nchanged|2\n");
+});
