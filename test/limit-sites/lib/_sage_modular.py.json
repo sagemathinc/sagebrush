@@ -1,4 +1,9 @@
 {
+ "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for a rational multiplier of a torsion element (its message)"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
   "class": "none",
   "owner": "sage kernel (@sagebrush-sage2)",
