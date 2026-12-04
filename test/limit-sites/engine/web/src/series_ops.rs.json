@@ -1,0 +1,310 @@
+{
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_compose\", max_request: zmul::REQUEST_MAX as usize, peak: u64::MAX, work: zmul::WORK_MAX, run: poly_compose }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "poly_compose",
+  "reason": "The shared series request and work budgets. The composition reserves its own peak on the memory ledger."
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_mul\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: poly_mul }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-2"
+   }
+  },
+  "owner": "poly_mul",
+  "reason": "poly_mul's fixed caps (request bytes <= 2^24, transform points <= 2^19, product bits <= 2^25, peak <= 64 MiB, work <= 2^28 word operations), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_add\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_add }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's, qpoly_derivative's and qpoly_integral's fixed caps (zmul's request, work and peak, and the reply's closed-form bound within qpoly's REPLY_MAX) with their work metered and their memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_clear\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_clear }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_clear",
+  "reason": "qpoly_clear's fixed caps (zmul's five, and the reply's bytes <= 64 MiB, those of qpoly_mul) and its metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_derivative\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_derivative }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's, qpoly_derivative's and qpoly_integral's fixed caps (zmul's request, work and peak, and the reply's closed-form bound within qpoly's REPLY_MAX) with their work metered and their memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_divrem\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: pdivrem::DIVREM_Q_WORK_MAX, run: qpoly_divrem }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_divrem",
+  "reason": "qpoly_divrem's fixed caps (zmul's request and peak; its own work cap DIVREM_Q_WORK_MAX = 2^29, calibrated in time) with its lcms and division metered and its memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_eval\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_eval }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_eval",
+  "reason": "qpoly_eval's fixed caps (zmul's request, work and peak, and the reply's bound from the actual lcm within qpoly's REPLY_MAX) with its work metered on one meter and its memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_integral\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_integral }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's, qpoly_derivative's and qpoly_integral's fixed caps (zmul's request, work and peak, and the reply's closed-form bound within qpoly's REPLY_MAX) with their work metered and their memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_mul\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_mul }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_scale\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_scale }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's, qpoly_derivative's and qpoly_integral's fixed caps (zmul's request, work and peak, and the reply's closed-form bound within qpoly's REPLY_MAX) with their work metered and their memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_sub\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_sub }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's, qpoly_derivative's and qpoly_integral's fixed caps (zmul's request, work and peak, and the reply's closed-form bound within qpoly's REPLY_MAX) with their work metered and their memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"series_euler\", max_request: SMALL_MAX_REQUEST, peak: 8 * MIB, work: zseries::WORK_MAX, run: series_euler }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"series_mul\", max_request: SERIES_MAX_REQUEST, peak: 64 * MIB, work: zseries::WORK_MAX, run: series_mul }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"series_pow\", max_request: SERIES_MAX_REQUEST, peak: 64 * MIB, work: zseries::WORK_MAX, run: series_pow }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"sigma_table\", max_request: SMALL_MAX_REQUEST, peak: 32 * MIB, work: zseries::WORK_MAX, run: sigma_table }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"zpoly_divrem\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_divrem }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "zpoly_divrem",
+  "reason": "zpoly_divrem's fixed caps (zmul's request, work and peak) with its work metered and its memory on a live word ledger within them; the fixed rows are refused before any work, the ledger's limit at each reservation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"zpoly_fdiv\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_fdiv }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "zpoly_fdiv",
+  "reason": "zpoly_fdiv's fixed caps (zmul's request, work and peak, and the reply's per-token bound within qpoly's REPLY_MAX) with its divisions prepaid on the meter and its memory on the live word ledger; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: pub const SERIES_MAX_REQUEST: usize = 1 << 24; #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: pub const SMALL_MAX_REQUEST: usize = 256; #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs ::  :: pub max_request: usize, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: get_size :: Some(Val::Int(x)) if x > max as i128 => Err(format!(\"{}: {} = {} is more than {} ({})\", op, key, x, max, how)), #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: get_size :: fn get_size(v: Option<Val>, key: &str, max: u64, how: &str, op: &str) -> Result<u64, String> { #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: series_euler :: let n = get_size(n, \"n\", zseries::EULER_N_MAX as u64, \"fewer coefficients per call\", name)? as usize; #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: series_mul :: let n = get_size(n, \"n\", zseries::SERIES_N_MAX as u64, SERIES_HOW, name)? as usize; #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: series_pow :: Some(Val::Int(x)) if x > u64::MAX as i128 => return Err(format!(\"{}: k = {} is too large\", name, x)), #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: series_pow :: let n = get_size(n, \"n\", zseries::SERIES_N_MAX as u64, SERIES_HOW, name)? as usize; #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: sigma_table :: let k = get_size(k, \"k\", zseries::SIGMA_K_MAX, \"a smaller k\", name)?; #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/series_ops.rs :: sigma_table :: let n = get_size(n, \"n\", zseries::SIGMA_N_MAX as u64, \"fewer values per call\", name)? as usize; #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ }
+}

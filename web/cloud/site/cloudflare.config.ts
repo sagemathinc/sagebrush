@@ -70,6 +70,10 @@ export default defineConfig({
         ENGINES: bindings.r2({ name: "sagebrush-releases" }),
         // (the fleet's, on both modes once its D1 exists: above)
         ...fleetBindings(dev),
+        // (the signer origin, the keys Worker's (web/cloud/keys): its SignerGate entrypoint (web/cloud/keys/signer-gate.ts,
+        // exported by src/index.ts) serves it, building every redirect, return location and Origin check from this, never
+        // from a request's host)
+        SIGNER_ORIGIN: bindings.text(dev ? "https://keys-dev.sagebrush.space" : "https://keys.sagebrush.space"),
         ...(dev
           ? {
               SHARE_DB: bindings.d1({ name: "sagebrush-share-dev", id: "94675861-6f72-4cbc-a419-b28647eb9e9e" }),
