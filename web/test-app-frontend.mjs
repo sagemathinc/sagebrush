@@ -59,6 +59,24 @@ const IPC = " ipc: http://ipc.localhost";
 ok(!!siteRoot && policies["index.html"] === siteRoot.replace(/(connect-src [^;]*)/, `$1${IPC}`), "the app's notebook page has the site's policy, its scripts' hashes the same, with Tauri's IPC");
 ok(!!siteRoot && !policies["*"].includes("sha256-") && policies["*"] === siteRoot.replace(/ 'sha256-[^']*'/g, "").replace(/(connect-src [^;]*)/, `$1${IPC}`), "a page with no entry: the same policy without a hash");
 ok(!Object.keys(policies).some((k) => k.startsWith("signer/")), "the approvals window's pages aren't the server's (signer/, its own policy)");
+// (the packaged output shell's script hash, which the site's policies list on every page that shows outputs, web/csp.ts:
+// on every app page as well, merged and sorted as the site's; "*" without; a file that isn't one hash refused)
+{
+  const shell = "'sha256-" + "A".repeat(43) + "='";
+  const bad = join(mkdtempSync(join(tmpdir(), "sb-app-shell-hash-")), "shell-script-hash");
+  writeFileSync(bad, "not a hash\n");
+  const probe = spawnSync("bun", ["-e", `import { pagePolicies, outputShellHashes } from ${JSON.stringify(join(here, "..", "app", "page-csp.ts"))};
+    const dir = ${JSON.stringify(join(here, "..", "app", "dist"))};
+    let refused = false; try { outputShellHashes(${JSON.stringify(bad)}); } catch { refused = true; }
+    console.log(JSON.stringify({ with: pagePolicies(dir, [${JSON.stringify(shell)}]), without: pagePolicies(dir, []), refused }));`], { encoding: "utf8", maxBuffer: 64 << 20 });
+  rmSync(join(bad, ".."), { recursive: true, force: true });
+  let r = null;
+  try { r = JSON.parse(probe.stdout); } catch {}
+  const pages = r ? Object.keys(r.with).filter((k) => k !== "*") : [];
+  const sortedIn = (p) => { const h = /script-src 'self' 'wasm-unsafe-eval' ([^;]*)/.exec(p)?.[1]?.split(" ") ?? []; return h.includes(shell) && h.join(" ") === [...h].sort().join(" "); };
+  ok(!!r && pages.length > 0 && pages.every((k) => sortedIn(r.with[k])) && !r.with["*"].includes(shell) && pages.every((k) => r.without[k] === r.with[k].replace(" " + shell, "").replace("'wasm-unsafe-eval' " + shell, "'wasm-unsafe-eval'")) && r.refused,
+    `the output shell's script hash on every app page, sorted in, not on "*"; without it each page's policy as before; a bad hash file refused: ${r ? pages.length + " pages" : probe.stderr.slice(0, 300)}`);
+}
 const sendsCsp = (rs) => rs.includes(`if asset.mime_type.starts_with("text/html") {\n                headers.push(("Content-Security-Policy", csp.of(&path).to_string()));`) &&
   rs.includes(`let csp = PageCsp::from_json(&assets.get("/page-csp.json".into())`);
 ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`starts_with("text/html")`, `starts_with("text/plain")`)), "the app's server sends each page its policy (lib.rs), and a change to it is seen");
