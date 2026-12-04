@@ -135,19 +135,45 @@ function dataDir(raw: string | undefined): string {
 }
 
 /**
- * An exclusive lock held as long as the returned handle is open: an exclusive SQLite transaction on its own file, which
- * the operating system drops if the process dies.  Null if another process holds it.
+ * An exclusive lock held as long as the returned handle is open: SQLite's reserved lock on its own file (BEGIN
+ * IMMEDIATE, nothing written), which the operating system drops if the process dies.  Null if another process holds it.
+ * (Not BEGIN EXCLUSIVE: that also waits out every shared lock, and each contender holds one for a moment on its way
+ * in, so two at once could both be refused, e.g. two inits, neither making the admin.  Only one can hold the reserved
+ * lock, and a shared one never blocks it.  Nothing is written, so a crash leaves no journal to roll back.)
+ * A held lock is tried again for up to `waitMs`: check's probe of the server lock holds it for a moment, and a serve
+ * starting then, or another check's probe, must wait that out rather than take it for a running server.  A server
+ * holds it for its life, so it is still refused `waitMs` later.
  */
-export function takeLock(file: string): Database | null {
+export function takeLock(file: string, waitMs = 250): Database | null {
   const db = new Database(file, { create: true });
   db.exec("PRAGMA busy_timeout = 0");
-  try {
-    db.exec("BEGIN EXCLUSIVE");
-    db.exec("CREATE TABLE IF NOT EXISTS held (at INTEGER)");
-    return db;
-  } catch {
-    db.close();
-    return null;
+  const until = Date.now() + waitMs;
+  for (;;) {
+    try {
+      db.exec("BEGIN IMMEDIATE");
+      return db;
+    } catch {
+      if (Date.now() >= until) { db.close(); return null; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+}
+
+/** check's disk-state sample: `read()` and whether a server runs, taken together, without holding the server lock
+ * across the read (a slow read under it would refuse a serve starting then, and a second check would take it for a
+ * running server).  `probe` takes the lock and lets it go at once: "free", "held" (a server holds it) or "absent" (no
+ * lock file).  A sample is the lock probed, the record read, the lock probed again; it stands when both probes say the
+ * same (no lock file before and a free lock after is a first server that started, and maybe crashed, during the read).
+ * Not running with an unclean record (`unclean`), it is taken again: a server that started and stopped cleanly during
+ * the read wrote "clean" since, while a crashed server's "armed" stays.  At most three samples; each its own pair.
+ */
+export function sampleRecord<R>(probe: () => "free" | "held" | "absent", read: () => R, unclean: (rec: R) => boolean): { rec: R; running: boolean } {
+  for (let tries = 0; ; tries++) {
+    const before = probe();
+    const rec = read();
+    const after = probe();
+    const running = after === "held";
+    if ((after === before && (running || !unclean(rec))) || tries >= 2) return { rec, running };
   }
 }
 
@@ -538,10 +564,15 @@ async function check(argv: string[]) {
   // below: what reached the disk is unknown until a reboot and serve's check)
   let diskGood = false;
   {
-    const rec = readRecord(paths(dir).state);
-    const probe = existsSync(paths(dir).serverLock) ? takeLock(paths(dir).serverLock) : null;
-    const running = existsSync(paths(dir).serverLock) && !probe;
-    probe?.close();
+    // (the record and whether a server runs, taken together: sampleRecord, the lock never held across the read)
+    const lockFile = paths(dir).serverLock;
+    const probe = () => {
+      if (!existsSync(lockFile)) return "absent";
+      const l = takeLock(lockFile);
+      l?.close();
+      return l ? "free" : "held";
+    };
+    const { rec, running } = sampleRecord(probe, () => readRecord(paths(dir).state), (r) => r?.state !== "clean");
     const good = rec?.state === "clean" || (running && rec?.state === "armed");
     diskGood = good;
     say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve checks every database after a reboot: RUNBOOK.md, "After a disk error")`);

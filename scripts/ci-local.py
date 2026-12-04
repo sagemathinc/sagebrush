@@ -46,8 +46,9 @@ backend, the share dialog's part 2). The long tier's steps inside other jobs
 are conditions on needs.*, so they are skipped here, as any such step is.
 
 The engine jobs come last: engine-wasm rebuilds wasm/sagebrush-engine.wasm, and
-the engine-* jobs that follow test that fresh engine, as CI's do (with
---only engine-node and no engine-wasm, they test the engine already there). The
+the jobs that follow (node-tests, language-node and the engine-* jobs) test that
+fresh engine, as CI's do (with --only node-tests and no engine-wasm, they test
+the engine already there). The
 pinned engine is restored at the end (node scripts/wasm-fetch.mjs --force), if
 it was the pinned one at the start; a run that would rebuild over an engine that
 isn't its pin (a local build) refuses to start.
@@ -101,7 +102,7 @@ GENERATED = ["build/cli", "web/dist", "engine/py/dist"]
 # (GitHub-only contexts: empty in an env value here, as on a run with no such event)
 CI_CONTEXT = re.compile(r"^(vars\.|github\.event\.|github\.token$|needs\.)")
 # (engine jobs last: engine-wasm rebuilds the engine, and the jobs after it test that fresh engine)
-ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "engine-node", "engine-language", "engine-modes", "engine-cpython"]
+ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"]
 
 
 def load():
@@ -413,6 +414,8 @@ def run_job(name, job, combo, args, state):
         for d in GENERATED:
             shutil.rmtree(os.path.join(ROOT, d), ignore_errors=True)
     temp = tempfile.mkdtemp(prefix=f"ci-local-{name}-")
+    if name == "engine-wasm":
+        state["engine_ran"] = True
     genv, gout = os.path.join(temp, "github_env"), os.path.join(temp, "github_output")
     open(genv, "w").close()
     open(gout, "w").close()
@@ -455,6 +458,11 @@ def run_job(name, job, combo, args, state):
                     env[k] = v
         for k, v in (step.get("env") or {}).items():
             senv[k] = substitute(str(v), ctx, lenient=True)
+        # (ENGINE_FULL is CI's engine-pass flag, needs.changes.outputs.engine_full, which is empty here: once this
+        # run has run engine-wasm, the jobs after it are that pass, as engine-node and engine-language were, so they
+        # get its time scale; with --keep-going after a failed smoke they still test the engine it built, at 3)
+        if "ENGINE_FULL" in (step.get("env") or {}) and state.get("engine_ran"):
+            senv["ENGINE_FULL"] = "true"
         cwd = os.path.join(ROOT, substitute(step["working-directory"], ctx)) if "working-directory" in step else ROOT
         left = deadline - time.monotonic()
         limit = min(left, 60 * float(step["timeout-minutes"])) if "timeout-minutes" in step else left
@@ -616,7 +624,7 @@ def main():
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None}
+    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
     report = []
     failed = False
     interrupted = None
