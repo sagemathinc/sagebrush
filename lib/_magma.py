@@ -4503,9 +4503,12 @@ def _cmpeq_in(x, s):
     return x in s or any(_cmpeq(x, y) for y in s.items)
 
 
-def _card(s):
+def _card(s, pos=None):
     if hasattr(s, "_magma_card"):
         return s._magma_card()
+    if isinstance(s, (bool, int, _Fraction)) or not hasattr(s, "__len__"):
+        # (# of a number: ##S counts #S, an integer; Magma's error at that #, never Python's)
+        raise _bad_types("#", (s,), pos)
     return len(s)
 
 
@@ -4731,6 +4734,9 @@ def _coerce(R, x, pos=None):
                 except MagmaError:
                     raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True, pos)
             return R(cs)
+        if isinstance(R, (bool, int, str, _Fraction)):
+            # (a number, a boolean or a string is no structure: Magma 2.18-5's #K!3 with #K = 7)
+            raise MagmaError("Illegal coercion", "'!'", True, pos)
         if not callable(R):
             raise MagmaError("coercion (!) into this structure is not supported yet", "'!'")
         return R(x)
@@ -4745,6 +4751,9 @@ def _apply(f, x, pos=None):
     """x @ f, its "@" at pos: the application being made there (_CALLPOS),
     so that a map's error is said at the "@", as Magma's, not at an
     enclosing call's "("."""
+    if not callable(f) or isinstance(f, (bool, int, _Fraction, str)):
+        # (x @ n of a number: 3 @ #S @ F applies #S first; Magma's error at the @, never Python's)
+        raise _bad_types("@", (x, f), pos)
     if pos is None:
         return f(x)
     _CALLPOS.append((pos, None))
@@ -6147,6 +6156,56 @@ def _type(x):
     return type(x).__name__
 
 
+_IN_MAP_TYPE = [0]
+
+
+def _map_name(x):
+    """The map x's type name, Map[domain, codomain], a map that is its domain
+    or codomain named in full too, as Magma's (Map[Map[SeqEnum[RngIntElt],
+    RngInt], RngInt]).  Without recursion, each map once, a map's name kept
+    only until the last map that holds it is named: a chain of 30000 maps,
+    or maps of maps on both sides (map< M -> M | ... > twenty times, whose
+    name would double at each level), stays linear in time, small in memory
+    and within the interpreter's stack; a name past a few kB is plain Map."""
+    holders, stack = {id(x): 0}, [x]
+    while stack:
+        m = stack.pop()
+        for y in (m.dom, m.cod):
+            if isinstance(y, MMap):
+                if id(y) not in holders:
+                    holders[id(y)] = 0
+                    stack.append(y)
+                holders[id(y)] += 1
+    named, stack, open_ = {}, [x], set()
+    while stack:
+        m = stack[-1]
+        if id(m) in named:
+            stack.pop()
+            continue
+        if id(m) not in open_:
+            open_.add(id(m))
+            stack.extend(y for y in (m.dom, m.cod) if isinstance(y, MMap) and id(y) not in named and id(y) not in open_)
+            continue
+        stack.pop()
+
+        def part(y):
+            if isinstance(y, MMap):
+                return named.get(id(y), "Map")
+            _IN_MAP_TYPE[0] += 1
+            try:
+                return _ext_type(y)
+            finally:
+                _IN_MAP_TYPE[0] -= 1
+        t = "Map[%s, %s]" % (part(m.dom), part(m.cod))
+        named[id(m)] = t if len(t) <= 4096 else "Map"
+        for y in (m.dom, m.cod):
+            if isinstance(y, MMap):
+                holders[id(y)] -= 1
+                if not holders[id(y)]:
+                    named.pop(id(y), None)
+    return named[id(x)]
+
+
 def _ext_type(x):
     """x's type as Magma's "Argument types given" shows it: a sequence or
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
@@ -6188,7 +6247,9 @@ def _ext_type(x):
     if isinstance(x, _sp.PolynomialRing_):
         return "RngUPol[%s]" % _ring_cat(x.base_ring())
     if isinstance(x, MMap):
-        return "Map[%s, %s]" % (_ext_type(x.dom), _ext_type(x.cod))
+        # (a map in a collection that is a map's domain or codomain is plain Map, as Magma names it,
+        # Map[SeqEnum[Map], RngInt]; a map that is the domain or codomain itself is named in full, _map_name)
+        return "Map" if _IN_MAP_TYPE[0] else _map_name(x)
     if isinstance(x, MRec):
         return "Rec"
     if getattr(type(x), "_lazy_magma_type", None) is not None:
