@@ -41,6 +41,39 @@ export const EXCLUDE = ["wasm-pins"];
 const WEIGHT_CAP = 45;
 const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
+// A unit of a plan: a job, one of its matrix combinations (job#i, from 0), or one and every one after it (job#i+), as
+// ci-local's --only takes them when its plan says units: true
+export const UNIT = /^([a-z0-9][a-z0-9-]*)(?:#([0-9]{1,4})(\+)?)?$/;
+export function unitOf(u) {
+  const m = UNIT.exec(String(u));
+  return m ? { name: m[1], i: m[2] === undefined ? null : Number(m[2]), tail: m[3] === "+" } : null;
+}
+// A unit's state from a run's job rows ({name, index, ok}) and the names its report skipped: pass, fail, missing, or
+// none (a combination the run's own workflow doesn't have: skipped by name, or nothing past a tail unit's start).
+// None only from a run that ran its list to its report (ran): a lane that died before, or was cut short, leaves its
+// units missing, never none.
+export function unitState(rows, u, { skipped = [], ran = false } = {}) {
+  const p = unitOf(u);
+  const mine = (Array.isArray(rows) ? rows : []).filter((x) => x && x.name === p.name &&
+    (p.i === null || (Number.isInteger(x.index) && (x.index === p.i || (p.tail && x.index > p.i)))));
+  if (mine.length) return mine.every((x) => x.ok === true) ? "pass" : "fail";
+  return ran && (p.tail || (p.i !== null && Array.isArray(skipped) && skipped.includes(`${p.name}#${p.i}`))) ? "none" : "missing";
+}
+// A worker's result that ran its whole list to ci-local's report: no error, not interrupted, nothing left unresolved
+export function ranToReport(r) {
+  return Boolean(r) && r.v === 1 && r.error == null && r.interrupted == null && r.unresolved == null && Array.isArray(r.jobs);
+}
+// Units' states as their jobs': fail over missing over flaky over pass; a job none of whose units ran is missing
+const RANK = { fail: 4, missing: 3, flaky: 2, pass: 1, none: 0 };
+export function jobStates(states) {
+  const out = {};
+  for (const [u, s] of Object.entries(states)) {
+    const n = unitOf(u).name;
+    if (!Object.hasOwn(out, n) || RANK[s] > RANK[out[n]]) out[n] = s;
+  }
+  for (const n of Object.keys(out)) if (out[n] === "none") out[n] = "missing";
+  return out;
+}
 
 const git = (dir, args) =>
   spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
@@ -84,6 +117,8 @@ export function masterPlan(checkout, bare, master, long = false, { ciLocal = nul
   return {
     jobs: plan.jobs.filter((j) => !Object.hasOwn(other, j.name)),
     skipped: [...plan.skipped, ...plan.jobs.filter((j) => Object.hasOwn(other, j.name)).map((j) => ({ name: j.name, why: `runs on ${other[j.name]}` }))],
+    // (master's ci-local takes job#i units: a job's combinations may be split over lanes)
+    units: plan.units === true,
   };
 }
 // (the jobs whose runs-on is a literal label that isn't Ubuntu's: {name: label})
@@ -94,7 +129,9 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // The plan's jobs in K shards: the engine jobs together and in order, the rest packed by weight (largest first,
 // each into the lightest shard).  Each shard's jobs keep the plan's order.  With engineTogether false (a run with no
 // engine-wasm, testing the pinned engine), the engine jobs are packed like any other.
-export function planShards(plan, k, { engineTogether = true } = {}) {
+// With split (a ci-local that takes units), a job with several matrix combinations is that many units, each its own
+// weight, the last one job#i+ (a PR may add combinations); the engine jobs that go together stay whole.
+export function planShards(plan, k, { engineTogether = true, split = false } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
   const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
@@ -104,9 +141,12 @@ export function planShards(plan, k, { engineTogether = true } = {}) {
   const w = (j) => j.runs * Math.min(j.timeout_minutes, WEIGHT_CAP);
   const together = (j) => engineTogether && ENGINE_ORDER.includes(j.name);
   const engine = jobs.filter(together);
-  const units = jobs.filter((j) => !together(j)).map((j) => ({ names: [j.name], weight: w(j) }));
+  const units = jobs.filter((j) => !together(j)).flatMap((j) => (split && j.runs > 1
+    ? Array.from({ length: j.runs }, (_, i) => ({ names: [`${j.name}#${i}${i === j.runs - 1 ? "+" : ""}`], weight: Math.min(j.timeout_minutes, WEIGHT_CAP) }))
+    : [{ names: [j.name], weight: w(j) }]));
   if (engine.length) units.push({ names: engine.map((j) => j.name), weight: engine.reduce((s, j) => s + w(j), 0) });
-  units.sort((a, b) => b.weight - a.weight || pos.get(a.names[0]) - pos.get(b.names[0]));
+  const at = (u) => pos.get(unitOf(u).name) * 10000 + (unitOf(u).i ?? 0);
+  units.sort((a, b) => b.weight - a.weight || at(a.names[0]) - at(b.names[0]));
   const shards = Array.from({ length: k }, () => ({ names: [], weight: 0 }));
   for (const u of units) {
     const s = shards.reduce((m, x) => (x.weight < m.weight ? x : m));
@@ -117,8 +157,9 @@ export function planShards(plan, k, { engineTogether = true } = {}) {
   return shards
     .filter((s) => s.names.length)
     .map((s) => {
-      const names = s.names.sort((a, b) => pos.get(a) - pos.get(b));
-      return { jobs: names, runs: Object.fromEntries(names.map((n) => [n, byName.get(n).runs])), minutes: names.reduce((t, n) => t + byName.get(n).runs * byName.get(n).timeout_minutes, 0), weight: s.weight };
+      const names = s.names.sort((a, b) => at(a) - at(b));
+      const runsOf = (n) => (unitOf(n).i === null ? byName.get(n).runs : 1);
+      return { jobs: names, runs: Object.fromEntries(names.map((n) => [n, runsOf(n)])), minutes: names.reduce((t, n) => t + runsOf(n) * byName.get(unitOf(n).name).timeout_minutes, 0), weight: s.weight };
     });
 }
 

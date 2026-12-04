@@ -48,6 +48,33 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   let oddThrew = null;
   try { C.planShards({ jobs: [...plan.jobs, { name: "unit_test", runs: 1, timeout_minutes: 5 }], skipped: [] }, 4); } catch (e) { oddThrew = e.message; }
   ok(oddThrew && /unit_test/.test(oddThrew), "a job id a worker can't be given (unit_test) is refused by name, never silently left out");
+  // (split: with a ci-local that takes units, a job's matrix combinations are units of their own, the last one #i+)
+  for (const k of [3, 8]) {
+    const sp = C.planShards(plan, k, { split: true });
+    const got = sp.flatMap((s) => s.jobs);
+    const want = units.flatMap((j) => (j.runs > 1 && !C.ENGINE_ORDER.includes(j.name) ? Array.from({ length: j.runs }, (_, i) => `${j.name}#${i}${i === j.runs - 1 ? "+" : ""}`) : [j.name]));
+    ok(got.length === want.length && new Set(got).size === got.length && want.every((u) => got.includes(u)), `K=${k}, split: every job's every combination is in exactly one shard, the last as #i+, the engine jobs whole`);
+    ok(sp.every((s) => s.jobs.every((u) => s.runs[u] === (C.unitOf(u).i === null ? units.find((j) => j.name === u).runs : 1))), `K=${k}, split: a unit is one run`);
+  }
+  const multi = units.find((j) => j.runs > 2 && !C.ENGINE_ORDER.includes(j.name));
+  ok(multi && new Set(C.planShards(plan, 8, { split: true }).filter((s) => s.jobs.some((u) => C.unitOf(u).name === multi.name)).map((s) => s.jobs.join())).size > 1, `split: ${multi?.name}'s ${multi?.runs} combinations are spread over lanes`);
+  ok(C.planShards(plan, 8).flatMap((s) => s.jobs).every((u) => C.unitOf(u).i === null), "without split, jobs stay whole (a ci-local that doesn't take units)");
+  // (a unit's state from its rows: its own combination's, or for #i+ its own and every later one's)
+  const rows = [{ name: "w", index: 0, ok: true }, { name: "w", index: 1, ok: false }, { name: "w", index: 2, ok: true }, { name: "w", index: 3, ok: true }, { name: "v", index: 0, ok: true }];
+  ok(C.unitState(rows, "w#0") === "pass" && C.unitState(rows, "w#1") === "fail" && C.unitState(rows, "w#2+") === "pass" && C.unitState(rows, "w#1+") === "fail" && C.unitState(rows, "w") === "fail" && C.unitState(rows, "v") === "pass",
+    "a unit is pass or fail from its own combinations' rows: job#i its own, job#i+ its own and every later one's, a whole job all of them");
+  ok(C.unitState(rows, "w#7") === "missing" && C.unitState(rows, "w#7", { skipped: ["w#7"], ran: true }) === "none" && C.unitState(rows, "w#7+", { ran: true }) === "none" && C.unitState([], "x") === "missing",
+    "no rows: missing, unless the run's own workflow doesn't have that combination (skipped by name) or it's a tail past the end (none)");
+  ok(C.unitState([{ name: "w", ok: true }], "w#0") === "missing", "a row without its combination's number never counts for a unit");
+  ok(C.unitState([], "w#2+") === "missing" && C.unitState([], "w#7", { skipped: ["w#7"] }) === "missing" && C.jobStates({ "w#0": "pass", "w#1": "pass", "w#2+": C.unitState([], "w#2+", { ran: C.ranToReport({ log: "x", jobs: [] }) }) }).w === "missing",
+    "a lane that died, or whose worker gave no result (jobs: []), leaves its units missing, a tail unit too: never none, so never a pass");
+  const okRes = { v: 1, error: null, interrupted: null, unresolved: null, jobs: [] };
+  ok(C.ranToReport(okRes) && !C.ranToReport({ ...okRes, error: "fetch" }) && !C.ranToReport({ ...okRes, interrupted: "SIGTERM" }) && !C.ranToReport({ ...okRes, unresolved: "1 left" }) && !C.ranToReport({ log: "x", jobs: [] }) && !C.ranToReport(null),
+    "a run counts as having run its list only with a result of its own, no error, not interrupted, nothing unresolved");
+  ok(C.unitState([{ name: "w", index: 2, ok: true }, { name: "w", index: 3, ok: false }], "w#2+") === "fail" && C.unitState([{ name: "w", index: 2, ok: true }, { name: "w", index: 3, ok: false }], "w#2") === "pass",
+    "a tail unit counts every later combination's row (a combination the PR added fails it), an exact one only its own");
+  const js = C.jobStates({ "w#0": "pass", "w#1": "flaky", "w#2+": "none", "x#0": "pass", "x#1+": "missing", "y#0": "fail", "y#1+": "missing", z: "pass", "q#0": "none", "q#1+": "none" });
+  ok(js.w === "flaky" && js.x === "missing" && js.y === "fail" && js.z === "pass" && js.q === "missing", `a job's state from its units': fail, then missing, then flaky, then pass; none of them ran: missing (${JSON.stringify(js)})`);
   // (the master checkout is cleaned before each plan, so the measurements can't live in it)
   const args = (out, bare = "/tmp/b.git") => ["--prs", "1", "--bare", bare, "--master-checkout", "/var/lib/pretest-ctl/master", "--out", out];
   const refused = (argv) => { try { C.parseArgs(argv); return false; } catch { return true; } };
