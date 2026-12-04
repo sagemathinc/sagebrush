@@ -4,53 +4,52 @@
 //! and rectangular shapes and several levels; and its admission: with no
 //! allowance, or one smaller than its extra words, the product runs
 //! classical (its result, units and peak); with enough, it runs fast
-//! within its peak and gives the words back.  One test (the counters are
-//! global).
+//! within its peak and gives the words back.  The counts are per thread,
+//! so the harness's other threads (a test runner's own, or another test's)
+//! never land in a measurement; a control checks that.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-/// Armed (1): the live bytes just after the next allocation are recorded
-/// in FIRST_LIVE, with its size in FIRST_SIZE.
-static FIRST_ARMED: AtomicUsize = AtomicUsize::new(0);
-static FIRST_LIVE: AtomicUsize = AtomicUsize::new(0);
-static FIRST_SIZE: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // (const-initialized with no destructor: safe to touch from the allocator, even while the thread exits)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        live.set(now + grow);
+    });
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments,
 // so System's GlobalAlloc contract carries over; the counting only updates
-// atomics.
+// this thread's cells, which never allocate.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = System.alloc(l);
         if !p.is_null() {
-            let live = LIVE.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(live, Relaxed);
-            if FIRST_ARMED.swap(0, Relaxed) == 1 {
-                FIRST_LIVE.store(live, Relaxed);
-                FIRST_SIZE.store(l.size(), Relaxed);
-            }
+            count(l.size() as isize, 0);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        LIVE.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = System.realloc(p, l, new);
         if !q.is_null() {
             // (the old and new blocks may coexist while copying)
-            PEAK.fetch_max(LIVE.load(Relaxed) + new, Relaxed);
-            if new >= l.size() {
-                LIVE.fetch_add(new - l.size(), Relaxed);
-            } else {
-                LIVE.fetch_sub(l.size() - new, Relaxed);
-            }
+            let (old, new) = (l.size() as isize, new as isize);
+            count(new - old, old.min(new));
         }
         q
     }
@@ -59,12 +58,12 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
-/// f's result and its peak live bytes above the live bytes before it.
+/// f's result and its peak live bytes above the live bytes before it, on this thread.
 fn measured<T>(f: impl FnOnce() -> T) -> (T, u64) {
-    let base = LIVE.load(Relaxed);
-    PEAK.store(base, Relaxed);
+    let base = LIVE.with(Cell::get);
+    PEAK.with(|p| p.set(base));
     let out = f();
-    (out, (PEAK.load(Relaxed) - base) as u64)
+    (out, (PEAK.with(Cell::get) - base) as u64)
 }
 
 use sagebrush_arith::cost::{metered, Meter, Units};
@@ -199,4 +198,40 @@ fn the_fast_product_allocates_its_planned_peak() {
     let mut mf = Meter::accounting(u64::MAX);
     with_fast_product(u64::MAX / 4, || metered(&mut mf, || drop(x.mul(&y))));
     assert!(mf.used() < mc.used());
+}
+
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let (a, b) = (mat(64, 64, 65537, 3), mat(64, 64, 65537, 5));
+    let (_, quiet) = measured(|| a.mul_planned(&b, 2));
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    // (twenty products, one at a time: long enough that the other thread allocates during them)
+    let (_, busy) = measured(|| {
+        for _ in 0..20 {
+            drop(a.mul_planned(&b, 2));
+        }
+    });
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
+    assert_eq!(busy, quiet, "another thread's allocations reached the measurement");
+    assert_eq!(quiet, Mat::planned_peak(64, 64, 64, &Modulus::new(65537), 2).unwrap() * 8);
 }
