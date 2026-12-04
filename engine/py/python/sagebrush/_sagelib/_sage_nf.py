@@ -19,6 +19,7 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
 import functools as _ft
+import sys as _sys
 
 
 def _sa():
@@ -151,6 +152,22 @@ def _monic_model(c):
 
 
 
+def _integer_literal(x):
+    """Text as Sage's Integer reads it (an integer literal: '21', '_3',
+    '0x3', b'3'); any other text ('3.0', '1/1') is refused.  Anything else
+    is returned.  (Text is read by _sage_nf_more, loaded for text only.)"""
+    if isinstance(x, (str, bytes)):
+        import _sage_nf_more
+        return _sage_nf_more.integer_literal(x)
+    return x
+
+
+def _rational_text(x):
+    """Text as Sage's primes_above reads it: _sage_nf_more.rational_text."""
+    import _sage_nf_more
+    return _sage_nf_more.rational_text(x)
+
+
 def _exact_int(x, what):
     """Convert exactly: refuse fractional coefficients and exponents."""
     q = _F(x)
@@ -268,13 +285,37 @@ class NumberField_absolute:
             if x._K is not self:
                 raise TypeError("no coercion between different number fields")
             return x
+        if isinstance(x, tuple) and getattr(self, "_cyclotomic_order", None) is not None:
+            # (a cyclotomic field reads a tuple as QQ does, (num, den): Sage's
+            # CyclotomicField(3)((1, 2)) is 1/2, B100-3)
+            # (two integers, the second nonzero: (1/2, 3) and (1, 0) are refused)
+            ok = len(x) == 2
+            if ok:
+                try:
+                    # (integer text as Sage reads it: '0x2' and b'2' are 2;
+                    # '1.0' and '2/1' are refused)
+                    num, den = (_F(_integer_literal(v)) for v in x)
+                except (TypeError, ValueError, OverflowError):
+                    ok = False
+            if not ok or num.denominator != 1 or den.denominator != 1 or den == 0:
+                raise TypeError("unable to convert %r to %s" % (x, self))
+            return self(_sa().QQ(num) / _sa().QQ(den))
         if isinstance(x, (list, tuple)):
             c = self._from_user([_F(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
             return self._element_class(self, _reduce(c, self._f))
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial):
-            return self(x.list())
+            # (any degree, reduced modulo the defining polynomial)
+            c = self._from_user([_F(a) for a in x.list()])
+            c += [_F(0)] * (self._n - len(c))
+            return self._element_class(self, _reduce(c, self._f))
+        if isinstance(x, float) or callable(getattr(x, "prec", None)):
+            # (a real as the simplest rational at its precision, as QQ(x):
+            # K(0.1) is 1/10, not the double's binary value, B100-2)
+            if x != x or x in (float("inf"), float("-inf")):
+                raise TypeError("unable to convert %s to %s" % (x, self))
+            x = _sa().QQ(x)
         return self._element_class(self, [_F(x)] + [_F(0)] * (self._n - 1))
 
     # ---- the user's coordinates (on 1, alpha, alpha^2, ...) and the model's (on 1, y, y^2, ..., y = d alpha)
@@ -306,7 +347,27 @@ class NumberField_absolute:
         return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
-        return isinstance(x, NumberFieldElement) and x._K is self
+        # (the field's elements, and the integers and rationals it contains,
+        # as in Sage: ZZ(1) in K, B100-7; not a real, a polynomial or text)
+        if isinstance(x, NumberFieldElement):
+            return x._K is self
+        if isinstance(x, (int, _F)):
+            return True
+        if isinstance(x, complex) or "Complex" in type(x).__name__:
+            # (no complex value is a member, as in Sage, a real-valued one
+            # too: ComplexField(100)(1, 1) and CC(0.5) are not in K)
+            return False
+        from _sage_poly import Polynomial
+        if isinstance(x, Polynomial):
+            # (a constant polynomial over QQ, as Sage's K(x) == x)
+            c = x.list()
+            return len(c) <= 1 and all(isinstance(v, (int, _F)) for v in c)
+        if isinstance(x, float) or callable(getattr(x, "prec", None)):
+            # (a finite real, in a field with an embedding, where K(x) == x;
+            # NumberField(f) without one compares no reals)
+            embedded = getattr(self, "_emb", None) is not None or getattr(self, "_cyclotomic_order", None) is not None
+            return embedded and x == x and x not in (float("inf"), float("-inf"))
+        return False
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -851,8 +912,45 @@ class NumberField_absolute:
             sage: K.<a> = NumberField(x^2 + 5)
             sage: K.primes_above(2), K.primes_above(3)
             ([Fractional ideal (2, a + 1)], [Fractional ideal (3, a + 1), Fractional ideal (3, a + 2)])
+
+        Text is read as Sage reads it, the value of an expression of
+        numbers, a decimal exponent and a power admitted before they are
+        expanded (digit underscores too, and an exponent's leading zeros are
+        no size)::
+
+            sage: len(K.primes_above('1e3')), len(K.primes_above('1_0e2'))
+            (2, 2)
+            sage: [len(K.primes_above(t)) for t in ['0x7/0x3', '7/-3', '7.0e+0000000000000000000', '2^3']]
+            [4, 4, 2, 1]
+            sage: def refusal(t):  # sagebrush only
+            ....:     try:
+            ....:         return K.primes_above(t)
+            ....:     except MemoryError as e:
+            ....:         return type(e).__name__, getattr(e, 'allowance_for', None)
+            sage: [refusal(t) for t in ['1e100000000000000', '1e100_000_000_000_000', '1_0e100_000_000_000_000']]  # sagebrush only
+            [('SagebrushMemoryError', 'one number'), ('SagebrushMemoryError', 'one number'), ('SagebrushMemoryError', 'one number')]
         """
-        p = _exact_int(p, "p")
+        # (the primes above each prime dividing p's numerator or denominator,
+        # in increasing order, as Sage's: primes_above(4) is the prime above
+        # 2, B100-26; the degree an integer, B100-27)
+        if degree is not None:
+            degree = _integer_literal(degree)
+            d = _F(degree)
+            if d.denominator != 1:
+                raise TypeError("no conversion of this rational to integer")
+            degree = int(d)
+        q0 = _F(_rational_text(p) if isinstance(p, str) else p)
+        if q0 == 0:
+            raise ArithmeticError("the zero ideal has no prime factors")
+        ells = sorted({l for m in (abs(q0.numerator), q0.denominator) if m > 1 for l, _ in _sa().factor(m)})
+        out = []
+        for l in ells:
+            out += self._primes_above_prime(int(l), degree)
+        # (by residue degree, then by p, as Sage lists them: above 21 in
+        # QQ(sqrt 2) the primes above 7 come before the inert 3)
+        return sorted(out, key=lambda P: (P._f, P._p))
+
+    def _primes_above_prime(self, p, degree):
         def pi(q):
             # in quadratic fields Sage reduces the second generator into
             # [0, p): (3, a + 2); in higher degree it keeps PARI's (5, a - 1)
@@ -877,7 +975,12 @@ class NumberField_absolute:
             sage: NumberField(x^2 + 5, 'a').prime_above(7)
             Fractional ideal (7, a + 3)
         """
-        return self.primes_above(p, degree)[0]
+        ps = self.primes_above(p, degree)
+        if not ps:
+            # (text by its value: '0x15' is (21))
+            q = _F(_rational_text(p) if isinstance(p, str) else p)
+            raise ValueError("No prime of degree %s above Fractional ideal (%s)" % (degree, _sa().QQ(q)))
+        return ps[0]
 
     def factor(self, n):
         """The factorization of the ideal (n).
@@ -1192,6 +1295,27 @@ class NumberFieldElement:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __pow__(self, e):
+        # (an integer exponent, as Sage's: text and reals are refused, and a
+        # non-integral rational is not supported, B100-13)
+        if isinstance(e, str):
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._K, _sa().parent(e)))
+        if isinstance(e, float) or callable(getattr(e, "prec", None)):
+            # (an integral real is "not supported", a non-integral one has no
+            # common parent, as Sage answers)
+            if e == e and e not in (float("inf"), float("-inf")) and e == int(e):
+                raise NotImplementedError("non-integral exponents not supported")
+            if getattr(self._K, "_emb", None) is not None or getattr(self._K, "_cyclotomic_order", None) is not None:
+                # (Sage gives a complex value through the embedding,
+                # CyclotomicField(4).gen()^RR(0.5); not available here yet)
+                raise NotImplementedError("a non-integral real power of an element of an embedded number field (a complex value) is not available in Sagebrush yet")
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._K, _sa().parent(e)))
+        q = _F(e) if not isinstance(e, int) else None
+        if q is not None and q.denominator != 1:
+            if getattr(self._K, "_emb", None) is not None or getattr(self._K, "_cyclotomic_order", None) is not None:
+                # (Sage gives the symbolic value through the embedding, e.g.
+                # sqrt(I); not available here yet)
+                raise NotImplementedError("a non-integral power of an element of an embedded number field (a symbolic value) is not available in Sagebrush yet")
+            raise TypeError("an embedding into RR or CC must be specified")
         e = _exact_int(e, "an exponent")
         if e < 0:
             return (~self) ** (-e)
@@ -1200,8 +1324,11 @@ class NumberFieldElement:
         while e:
             if e & 1:
                 r = r * b
-            b = b * b
             e >>= 1
+            # (no squaring past the last bit: it doubled the work's largest
+            # product, B100-30)
+            if e:
+                b = b * b
         return r
 
     def __bool__(self):
@@ -1297,7 +1424,8 @@ class NumberFieldElement:
             6
         """
         m = self._matrix_rows()
-        return _q(_det(m))
+        # (an element of QQ, as Sage's, B100-17)
+        return _sa().QQ(_F(_det(m)))
 
     def trace(self):
         """The trace to QQ.
@@ -1310,7 +1438,30 @@ class NumberFieldElement:
             2
         """
         m = self._matrix_rows()
-        return _q(sum(m[i][i] for i in range(len(m))))
+        return _sa().QQ(_F(sum(m[i][i] for i in range(len(m)))))
+
+    def absolute_norm(self):
+        """The norm to QQ (the field is absolute, so the norm itself).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); a.absolute_norm()
+            -2
+        """
+        return self.norm()
+
+    def polynomial(self, var="x"):
+        """The element as a polynomial over QQ in the generator.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); a.polynomial(), (3*a + 1/2).polynomial()
+            (x, 3*x + 1/2)
+        """
+        R = _sa().PolynomialRing(_sa().QQ, var)
+        return R([_sa().QQ(c) for c in self._K._to_user(self._c)])
 
     def is_integral(self):
         """Whether the element is an algebraic integer.
@@ -1531,11 +1682,42 @@ class NumberFieldIdeal:
         return IdealFactorization(out)
 
     def __eq__(self, other):
-        if isinstance(other, PrimeIdeal):
+        if isinstance(other, PrimeIdeal) or _is_prime_power(other):
             return other == self
         if not isinstance(other, NumberFieldIdeal):
             return NotImplemented
         return other._K is self._K and other._n == self._n
+
+    def __pow__(self, e):
+        """(n)^e for an integer e >= 0 (True is 1), the ideal (n^e), as in
+        Sage: (P^2)^2 for a ramified P.  A rational exponent is refused, as
+        in Sage; a negative one, a fractional ideal, is not available here.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); I = K.ideal(2)
+            sage: I^2, (I^2).norm(), I^True == I, I^0
+            (Fractional ideal (4), 16, True, Fractional ideal (1))
+        """
+        if not isinstance(e, int):
+            raise TypeError("unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'" % (self._K, self._K))
+        e = int(e)
+        if e < 0:
+            raise NotImplementedError("a fractional ideal (a negative power of %r) is not available in Sagebrush yet" % (self,))
+        _ideal_power_admit(self._n, e)
+        return NumberFieldIdeal(self._K, self._n ** e)
+
+    def absolute_norm(self):
+        """The absolute norm, as norm() (over QQ).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 - 2, 'a').ideal(2).absolute_norm().parent()
+            Rational Field
+        """
+        return _sa().QQ(self.norm())
 
     def __hash__(self):
         return hash(("ideal", self.norm()))
@@ -1680,8 +1862,61 @@ class PrimeIdeal:
     def __hash__(self):
         return hash(("ideal", self.norm()))
 
+    def _key(self):
+        return (self._p, self._e, self._f, tuple(self._pi._c))
+
+    def factor(self):
+        """The factorization: the prime itself.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 5, 'a').prime_above(3).factor()
+            Fractional ideal (3, a + 1)
+        """
+        return IdealFactorization([(self, 1)])
+
     def __pow__(self, e):
-        return IdealFactorization([(self, _exact_int(e, "an exponent"))])
+        """P^e, an ideal (it was a factorization list, B100-8): (1) for e = 0;
+        the rational ideal (p^k) when P is the only prime above p and e = k
+        times its ramification index; else P^e by its factorization.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); P = K.prime_above(2)
+            sage: P^2, P^2 == K.ideal(2), P^0, (P^3).norm()
+            (Fractional ideal (2), True, Fractional ideal (1), 8)
+        """
+        # (a Python or Sage integer, True too; a rational, even 2/1, is
+        # refused, as in Sage)
+        if not isinstance(e, int):
+            raise TypeError("unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'" % (self._K, self._K))
+        e = int(e)
+        if e == 1:
+            return self
+        if e == 0:
+            return NumberFieldIdeal(self._K, 1)
+        if e > 0 and e % self._e == 0 and len(self._K.primes_above(self._p)) == 1:
+            _ideal_power_admit(self._p, e // self._e)
+            return NumberFieldIdeal(self._K, self._p ** (e // self._e))
+        import _sage_nf_more
+        return _sage_nf_more.PrimeIdealPower(self, e)
+
+
+def _is_prime_power(I):
+    # (a PrimeIdealPower, by its class: there is none before
+    # _sage_nf_more is loaded)
+    m = _sys.modules.get("_sage_nf_more")
+    return m is not None and isinstance(I, m.PrimeIdealPower)
+
+
+def _ideal_power_admit(n, e):
+    # (_sage_nf_more.ideal_power_admit; (0)^e and (1)^e stay small, and
+    # need no admission)
+    if n > 1:
+        import _sage_nf_more
+        _sage_nf_more.ideal_power_admit(n, e)
 
 
 class IdealFactorization(list):
@@ -1870,6 +2105,9 @@ class UnitGroup:
         return self._K
 
 
+_NUMBER_FIELD_KEYWORDS = {"check", "embedding", "latex_name", "latex_names", "assume_disc_small", "maximize_at_primes", "structure"}
+
+
 def NumberField(polynomial, name=None, names=None, **kwds):
     """K.<a> = NumberField(x^3 - 2): the number field defined by an
     irreducible polynomial over Q, a its root (class groups and units by
@@ -1894,6 +2132,10 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         ...
         NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly()
     """
+    for k in kwds:
+        # (Sage's keywords only: an unknown one was ignored, B100-10)
+        if k not in _NUMBER_FIELD_KEYWORDS:
+            raise TypeError("NumberField() got an unexpected keyword argument '%s'" % k)
     if isinstance(polynomial, (list, tuple)):
         # (Sage builds a relative field, a tower; Sagebrush has absolute fields only)
         raise NotImplementedError("relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; "
@@ -2002,7 +2244,7 @@ def _interval_repr_sqrt(n):
     return d[:nint] + "." + d[nint:] + "?"
 
 
-def CyclotomicField(n, name="zeta", names=None):
+def CyclotomicField(n, name=None, names=None):
     """The cyclotomic field Q(zeta_n).
 
     EXAMPLES::
@@ -2014,8 +2256,22 @@ def CyclotomicField(n, name="zeta", names=None):
     """
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names
-    K = NumberField_absolute(_cyclotomic(int(n)), str(name) + ("%d" % n if name == "zeta" else ""))
-    K._cyclotomic_order = int(n)
+    # (an integer order: 5/2 is refused, not truncated, B100-11; 0 is Sage's
+    # universal cyclotomic field, which is not available, where it was a
+    # field of degree 1, B100-9)
+    n = _integer_literal(n)
+    q = _F(n) if not isinstance(n, int) else _F(int(n))
+    if q.denominator != 1:
+        raise TypeError("no conversion of this rational to integer")
+    n = int(q)
+    if n == 0:
+        raise NotImplementedError("the universal cyclotomic field (CyclotomicField(0)) is not available in Sagebrush yet")
+    if n < 0:
+        raise ValueError("n (=%d) must be a positive integer" % n)
+    # (the default name is zeta followed by the order; a name given, zeta
+    # too, is kept, as in Sage, B100-32)
+    K = NumberField_absolute(_cyclotomic(n), "zeta%d" % n if name is None else str(name))
+    K._cyclotomic_order = n
     return _unique(K)
 
 

@@ -1,8 +1,18 @@
 {
+ "lib/_sage_nf.py ::  :: _NUMBER_FIELD_KEYWORDS = {\"check\", \"embedding\", \"latex_name\", \"latex_names\", \"assume_disc_small\", \"maximize_at_primes\", \"structure\"} #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's own refusals (a non-integral exponent, an ideal to a rational power) and Sage's NumberField keyword names: they refuse a type or a domain, not a size"
+ },
  "lib/_sage_nf.py ::  :: _QUADRATIC_FORMS_CHECK_LIMIT = 10**5 #0": {
   "class": "3",
   "owner": "number fields",
   "row": "inv-28"
+ },
+ "lib/_sage_nf.py :: CyclotomicField :: raise NotImplementedError(\"the universal cyclotomic field (CyclotomicField(0)) is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage's universal cyclotomic field is not implemented; refused explicitly where it was a degree-1 field"
  },
  "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
   "class": "coverage",
@@ -13,6 +23,31 @@
   "class": "coverage",
   "owner": "number fields (@sagebrush-sage2)",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"a non-integral power of an element of an embedded number field (a symbolic value) is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage's symbolic value of a non-integral power through the field's embedding is not implemented; refused explicitly"
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"a non-integral real power of an element of an embedded number field (a complex value) is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a negative power of a rational ideal (a fractional ideal), and a non-integral real power in an embedded field (a complex value): not available yet (Sage has them)"
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's own refusals (a non-integral exponent, an ideal to a rational power) and Sage's NumberField keyword names: they refuse a type or a domain, not a size"
+ },
+ "lib/_sage_nf.py :: NumberFieldIdeal.__pow__ :: raise NotImplementedError(\"a fractional ideal (a negative power of %r) is not available in Sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a negative power of a rational ideal (a fractional ideal), and a non-integral real power in an embedded field (a complex value): not available yet (Sage has them)"
+ },
+ "lib/_sage_nf.py :: NumberFieldIdeal.__pow__ :: raise TypeError(\"unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'\" % (self._K, self._K)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's own TypeError for a non-integer ideal exponent (its message)"
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
@@ -26,5 +61,10 @@
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ },
+ "lib/_sage_nf.py :: PrimeIdeal.__pow__ :: raise TypeError(\"unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'\" % (self._K, self._K)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's own refusals (a non-integral exponent, an ideal to a rational power) and Sage's NumberField keyword names: they refuse a type or a domain, not a size"
  }
 }
