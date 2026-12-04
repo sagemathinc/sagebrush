@@ -22,13 +22,13 @@ from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_i
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
 from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
-                      sprintf, startsWith, substr, substring, tolower, toupper, trimws)
+                      pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
-                     unique, which, which_max, which_min)
-from .eval import NotSupported, RError
-from .values import NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
+from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
+                     sort, unique, which, which_max, which_min)
+from .eval import NotSupported, RError, condition_message, stop
+from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -887,29 +887,76 @@ def _c_names(tag, v):
 
 # ---------------------------------------------------------------- printing
 
+def _print_control_order(args):
+    for formal in ("x", "digits", "quote", "print.gap", "right", "max", "width"):
+        for name, value in args:
+            if name == formal:
+                yield name, value
+
+
 def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
-    v, digits = NULL, None
-    for name, a in args:
+    v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
+    method = Lang(sym("print.default"), call.args)
+    for name, a in _print_control_order(args):
         if name == "x":
             v = a
         elif name == "digits" and a is not NULL:
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
-            method = Lang(sym("print.default"), call.args)
-            d, warning = _integer_scalar(a)
-            if d is None or not 1 <= d <= 22:
-                if warning:
-                    raise NotSupported("print(digits =) with a value that warns and is invalid")
-                e = RError("invalid printing digits %d" % (-2147483648 if d is None else d), method)
-                e.frames = ("print", "print.default")
-                raise e
+            d, warning = _digits_integer(a)
             if warning:
                 sess.warn(warning, method)
+            if d is None or not 1 <= d <= 22:
+                raise _print_error("invalid printing digits %d" % (-2147483648 if d is None else d), method)
             digits = d
-    print_value(sess, v, digits)
+        elif name == "width" and a is not NULL:
+            width, warning = _digits_integer(a)
+            if warning:
+                sess.warn(warning, method)
+            if width is None or not 10 <= width <= 10000:
+                raise _print_error("invalid printing width", method)
+        elif name == "max" and a is not NULL:
+            max_print, warning = _digits_integer(a)
+            if warning:
+                sess.warn(warning, method)
+            if max_print is None or max_print < 0:
+                raise _print_error("invalid 'max' argument", method)
+        elif name == "quote":
+            from .strings import _trim_value
+            quote = _trim_value(a)
+            if quote is None:
+                raise _print_error("invalid 'quote' argument", method)
+        elif name == "right":
+            from .strings import _trim_value
+            if _trim_value(a) is None:
+                raise _print_error("invalid 'right' argument", method)
+        elif name == "print.gap" and a is not NULL and not (_is_table(v) and not v.data):
+            gap, warning = _digits_integer(a)
+            if warning:
+                sess.warn(warning, method)
+            if gap is None or gap < 0:
+                raise _print_error("'gap' must be non-negative integer", method)
+    table = _is_table(v)
+    for name, _ in args:
+        if name in ("print.gap", "na.print") and not table:
+            raise NotSupported("print(%s =) of this kind of value" % name)
+    if not quote and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
+            # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
+            # <0 x 0 matrix>, then attr(,"names") and character(0))
+            isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
+            and set(v.attrs) <= {"dim", "dimnames", "names"}
+            and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
+        raise NotSupported("print(quote = FALSE) of this kind of value")
+    print_value(sess, v, digits, width, max_print, gap)
     sess.visible = False
     return v
+
+
+def _print_error(message, method):
+    error = RError(message, method)
+    error.frames = ("print", "print.default")
+    return error
 
 
 def _integer_scalar(a):
@@ -943,6 +990,9 @@ def _integer_scalar(a):
     return int(e), warning
 
 
+_digits_integer = _integer_scalar
+
+
 def _digits_option(a, call, sess=None):
     """options(digits =)'s value (R 4.5.3, rill-tests/args/): as.integer reads its first element, which must be
     1 to 22; NULL is "option 'digits' cannot be deleted"."""
@@ -960,23 +1010,39 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None):
+def print_value(sess, v, digits=None, width=None, max_print=None, gap=1):
     from .eval import is_language
+    atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
+    if max_print is not None and not atomic and v is not NULL and not _is_table(v) and not (
+            # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
+            isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
+            and len(v.data) <= max_print):
+        raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        if v.frame is not None:
+            raise NotSupported("printing a local environment")
         from .values import GLOBAL_ENV
         if v is not GLOBAL_ENV:
             # (with()'s environment: R prints its address, which differs from run to run)
             raise NotSupported("printing an environment made by with()")
         sess.write_out("<environment: R_GlobalEnv>\n")
         return
+    if isinstance(v, RClosure):
+        if v.enclosing is not None:
+            raise NotSupported("printing a closure with a local enclosing environment")
+        fmt.print_value(v, sess.write_out)
+        return
+    if isinstance(v, RBuiltin):
+        raise NotSupported("printing an installed function")
     if is_language(v):
         sess.write_out(fmt.deparse(v) + "\n")
         return
-    opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"], sess.options["width"])
+    opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
+                       sess.options["width"] if width is None else width)
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
@@ -991,9 +1057,9 @@ def print_value(sess, v, digits=None):
         from .stats import print_table
         print_table(sess, v)
         return
-    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data:
+    if _is_table(v):
         from .tables import print_table
-        print_table(sess, v, opts)
+        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
         return
     if frames.is_df(v):
         strings, extra = frames.print_need(v)
@@ -1011,6 +1077,22 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
+            and set(v.attrs) <= {"dim", "dimnames", "names"}):
+        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3.  One
+        # reservation, the larger part's, is admitted before anything is written and held through both parts, which
+        # print one after the other: a refusal prints nothing, and memory that shrinks between the parts can't stop
+        # the print half way)
+        names = v.attrs["names"]
+        m = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"})
+        parts = [_print_reservation(m), _print_reservation(names)]
+        with max(parts, key=lambda r: r.nbytes):
+            if fmt.print_value(m, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
+            sess.write_out('attr(,"names")\n')
+            if fmt.print_value(names, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
+        return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
             and list(v.attrs["class"].data) == ["AsIs"]:
         # (an AsIs matrix prints as the matrix, R 4.5.3)
@@ -1022,9 +1104,32 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
         _print_with_attributes(sess, v, digits)
         return
+    limit = sess.options["max.print"] if max_print is None else max_print
+    if atomic and len(v.data) > limit + 1:
+        _print_prefix(sess, v, opts, limit)
+        return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _is_table(v):
+    return (isinstance(v, RVector) and v.attrs and "class" in v.attrs
+            and "table" in v.attrs["class"].data)
+
+
+def _print_prefix(sess, v, opts, limit):
+    names = fmt.names_of(v)
+    if limit:
+        slices = ((limit, v.type),) if names is None else ((limit, v.type), (limit, "character"))
+        with mem.reserve(0, v.type, *slices):
+            attrs = None if names is None else {"names": RVector("character", names.data[:limit])}
+            prefix = RVector(v.type, v.data[:limit], attrs)
+            with _print_reservation(prefix):
+                fmt.print_value(prefix, sess.write_out, opts)
+    else:
+        sess.write_out(" [1]\n" if names is None else "\n")
+    sess.write_out(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (len(v.data) - limit))
 
 
 # (classes Rill makes whose vectors R prints with print.default, showing the class as an attribute; "AsIs", whose
@@ -1123,7 +1228,9 @@ def _print_list(sess, v, opts):
             tag_chars = max(tag_chars, t)
             if isinstance(e, RList):
                 stack.append((e, t))
-            elif e is not NULL and not (isinstance(e, RVector) and (not e.attrs or set(e.attrs) == {"names"})):
+            elif isinstance(e, RClosure) and e.enclosing is None:
+                pass
+            elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
                 k, b = _print_need(e)
@@ -1134,6 +1241,15 @@ def _print_list(sess, v, opts):
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
         _write_list(v, write, opts)
+
+
+def _printable_list_leaf(v):
+    if not isinstance(v, RVector):
+        return False
+    if not v.attrs or set(v.attrs) == {"names"}:
+        return True
+    from .mat import dims
+    return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
 def _list_tag_width(nm, i):
@@ -1344,6 +1460,9 @@ def _preflight_print(call, plan):
     # rill-tests/access/#print-missing-x-first; Rill's print has no dispatch yet, so it refuses first, astra's R1)
     if "x" not in plan:
         raise NotSupported("print() without x")
+    for formal, (name, _) in zip(plan, call.args):
+        if formal is None and name not in ("right", "print.gap", "na.print"):
+            raise NotSupported("print(%s =)" % name if name else "extra print() arguments")
 
 
 def _preflight_raw(call, plan):
@@ -1408,6 +1527,12 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "apply":
+            from .apply import ENTRIES
+        elif module == "graphics":
+            from .graphics import ENTRIES
+        elif module == "pretty":
+            from .pretty import ENTRIES
         elif module == "models":
             from .models import ENTRIES
         elif module == "strs":
@@ -1440,10 +1565,28 @@ def _lazy(module, name):
     return run
 
 
+apply_ = _lazy("apply", "apply")
+lapply_ = _lazy("apply", "lapply")
+sapply_ = _lazy("apply", "sapply")
+vapply_ = _lazy("apply", "vapply")
+mapply_ = _lazy("apply", "mapply")
+map_ = _lazy("apply", "Map")
+reduce_ = _lazy("apply", "Reduce")
+filter_ = _lazy("apply", "Filter")
+do_call_ = _lazy("apply", "do.call")
+# (A5 base graphics: graphics.py, loaded at the first call; fh-000)
+plot_ = _lazy("graphics", "plot")
+points_ = _lazy("graphics", "points")
+lines_ = _lazy("graphics", "lines")
+abline_ = _lazy("graphics", "abline")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+# (pretty.py, loaded at the first call; the graphics' breakpoints, pretty.pretty_values)
+pretty_ = _lazy("pretty", "pretty")
+dot_pretty_ = _lazy("pretty", ".pretty")
+nclass_sturges_ = _lazy("pretty", "nclass.Sturges")
 matrix_ = _lazy("mat", "matrix")
 t_ = _lazy("mat", "t")
 matprod_ = _lazy("mat", "%*%")
@@ -1536,7 +1679,13 @@ exists_ = _lazy("workspace", "exists")
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
-    "print": Closure("x", "digits", DOTS, required=("x",)),
+    # (plot.default's, points.default's and lines.default's formals, ?plot.default: the generics dispatch to them)
+    "plot": Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
+                    "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",)),
+    "points": Closure("x", "y", "type", DOTS, required=("x",)),
+    "lines": Closure("x", "y", "type", DOTS, required=("x",)),
+    "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
+    "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
     "length": Primitive("x"),
@@ -1576,6 +1725,7 @@ FORMALS = {
     "match": Closure("x", "table", "nomatch", "incomparables", required=("x", "table")),
     "sort": Closure("x", "decreasing", "na.last", DOTS, required=("x",)),
     "order": Closure(DOTS, "na.last", "decreasing", "method"),
+    "rank": Closure("x", "na.last", "ties.method", required=("x",)),
     "options": Closure(DOTS),
     # A3 strings (strings.py), as R 4.5.3 declares them (format's are format.default's, which R dispatches to)
     "paste": Closure(DOTS, "sep", "collapse", "recycle0"),
@@ -1589,6 +1739,7 @@ FORMALS = {
     "startsWith": Closure("x", "prefix", required=("x", "prefix")),
     "endsWith": Closure("x", "suffix", required=("x", "suffix")),
     "sprintf": Closure("fmt", DOTS, required=("fmt",)),
+    "prettyNum": Closure("x", "big.mark", required=("x",)),
     "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
                       "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
                       DOTS, required=("x",)),
@@ -1638,6 +1789,11 @@ FORMALS = {
     "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
+    "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
+                      required=("x",)),
+    ".pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", "bounds",
+                       required=("x",)),
+    "nclass.Sturges": Closure("x", required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
     "sd": Closure("x", "na.rm", required=("x",)),
     "fivenum": Closure("x", "na.rm", required=("x",)),
@@ -1774,6 +1930,9 @@ BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
+BUILTINS["pretty"] = pretty_
+BUILTINS[".pretty"] = dot_pretty_
+BUILTINS["nclass.Sturges"] = nclass_sturges_
 BUILTINS["var"] = var_
 BUILTINS["sd"] = sd_
 BUILTINS["fivenum"] = fivenum_
@@ -1840,6 +1999,11 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
+# A5: base graphics (graphics.py, rill-more)
+BUILTINS["plot"] = plot_
+BUILTINS["points"] = points_
+BUILTINS["lines"] = lines_
+BUILTINS["abline"] = abline_
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -1859,6 +2023,7 @@ BUILTINS["trimws"] = trimws
 BUILTINS["startsWith"] = startsWith
 BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
+BUILTINS["prettyNum"] = pretty_num
 BUILTINS["format"] = format_
 BUILTINS["formatC"] = formatC
 BUILTINS["format.pval"] = format_pval_
@@ -1877,9 +2042,13 @@ BUILTINS["max"] = max_
 BUILTINS["mean"] = mean
 def typeof_(sess, call, args):
     x = args[0][1]
+    if isinstance(x, RBuiltin) and x.name == "ifelse":
+        return RVector("character", ["closure"])
     if x is NULL:
         return RVector("character", ["NULL"])
     if isinstance(x, RVector):
+        return RVector("character", [x.type])
+    if isinstance(x, (RClosure, RList)):
         return RVector("character", [x.type])
     if isinstance(x, Lang):
         return RVector("character", ["language"])
@@ -1891,6 +2060,37 @@ def typeof_(sess, call, args):
 
 
 BUILTINS["typeof"] = typeof_
+
+
+def is_function(sess, call, args):
+    return lgl([isinstance(args[0][1], (RClosure, RBuiltin))])
+
+
+FORMALS["is.function"] = Primitive("x")
+BUILTINS["is.function"] = is_function
+FORMALS["sqrt"] = Primitive("x")
+BUILTINS["sqrt"] = sqrt_
+FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
+FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
+FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=("X", "FUN"))
+FORMALS["vapply"] = Closure("X", "FUN", "FUN.VALUE", DOTS, "USE.NAMES", required=("X", "FUN", "FUN.VALUE"))
+FORMALS["mapply"] = Closure("FUN", DOTS, "MoreArgs", "SIMPLIFY", "USE.NAMES", required=("FUN",))
+FORMALS["Map"] = Closure("f", DOTS, required=("f",))
+FORMALS["Reduce"] = Closure("f", "x", "init", "right", "accumulate", required=("f", "x"))
+FORMALS["Filter"] = Closure("f", "x", required=("f", "x"))
+FORMALS["do.call"] = Closure("what", "args", "quote", "envir", required=("what", "args"))
+BUILTINS["apply"] = apply_
+BUILTINS["lapply"] = lapply_
+BUILTINS["sapply"] = sapply_
+BUILTINS["vapply"] = vapply_
+BUILTINS["mapply"] = mapply_
+BUILTINS["Map"] = map_
+BUILTINS["Reduce"] = reduce_
+BUILTINS["Filter"] = filter_
+BUILTINS["do.call"] = do_call_
+FORMALS["conditionMessage"] = Closure("c", required=("c",))
+BUILTINS["conditionMessage"] = condition_message
+BUILTINS["stop"] = stop
 # formulas (formula.py; `~` itself is the evaluator's)
 BUILTINS["class"] = class__
 BUILTINS["inherits"] = inherits_
@@ -1927,6 +2127,7 @@ BUILTINS["%in%"] = in_
 BUILTINS["match"] = match
 BUILTINS["sort"] = sort
 BUILTINS["order"] = order
+BUILTINS["rank"] = rank
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
@@ -1950,6 +2151,7 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "pretty": ("pretty", "pretty.default"),
            "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),
            "model.matrix": ("model.matrix", "model.matrix.default")}

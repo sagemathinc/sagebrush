@@ -38,6 +38,23 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
+# the attributes an elementwise result keeps from its argument (R 4.5.3: is.na, nchar and toupper of a matrix are
+# matrices, its dimnames kept)
+SHAPE_ATTRS = ("names", "dim", "dimnames")
+
+
+def _shape(v, names_with_dim=True):
+    """v's names, dim and dimnames, the ones it has, as an elementwise result's attributes (None if none).  Some
+    functions drop the names of a value with a dim (R 4.5.3: is.na, format and formatC of a matrix with names
+    have none, while nchar and toupper keep them)."""
+    if not isinstance(v, (RVector, RList)) or not v.attrs:
+        return None
+    kept = {k: v.attrs[k] for k in SHAPE_ATTRS if k in v.attrs}
+    if not names_with_dim and "dim" in kept:
+        kept.pop("names", None)
+    return kept or None
+
+
 def names_or_1d(v):
     """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
     nm = _names(v)
@@ -86,8 +103,12 @@ def index(sess, call, args):
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
     if len(args) > 2:
-        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or {}):
-            raise NotSupported("indexing a matrix by row and column")
+        from .mat import dims
+        x = args[0][1]
+        if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
+            return _matrix_element(x, args[1:], call)
+        if isinstance(x, RVector) and "dim" in (x.attrs or {}):
+            raise NotSupported("indexing an array")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list
@@ -119,6 +140,22 @@ def index(sess, call, args):
             nm = [names.data[p] if p is not None and p < n else None for p in picks]
             return _with_names(x.type, data, RVector("character", nm))
         return RVector(x.type, data)
+
+
+def _matrix_element(x, subscripts, call):
+    from .mat import dims
+    if len(subscripts) != 2 or any(name is not None for name, _ in subscripts):
+        raise NotSupported("matrix indexing with additional arguments")
+    row, col = (v for _, v in subscripts)
+    if not all(isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
+               and v.data[0] is not None and math.isfinite(v.data[0]) and v.data[0] >= 1 for v in (row, col)):
+        raise NotSupported("indexing a matrix by row and column")
+    i, j = int(row.data[0]), int(col.data[0])
+    nr, nc = dims(x)
+    if i > nr or j > nc:
+        raise RError("subscript out of bounds", call)
+    with mem.reserve(1, x.type):
+        return RVector(x.type, [x.data[(j - 1) * nr + i - 1]])
 
 
 def _positions(i, x, call):
@@ -481,7 +518,7 @@ def is_vector(sess, call, args):
 # ---------------------------------------------------------------- options
 
 SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
-SETTABLE_OPTIONS = ("digits", "scipen", "OutDec") + SIGNIF_OPTIONS
+SETTABLE_OPTIONS = ("digits", "scipen", "width", "max.print", "OutDec", "expressions", "warnPartialMatchArgs") + SIGNIF_OPTIONS
 
 
 def options(sess, call, args):
@@ -489,12 +526,22 @@ def options(sess, call, args):
     (printing that list is A1.6's)."""
     if not args:
         raise NotSupported("listing every option with options()")
-    from .base import _digits_option
+    from .base import _digits_integer, _digits_option
     for name, v in args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
             sess.options["digits"] = _digits_option(v, call, sess)
+        elif name == "expressions":
+            from .base import _integer_scalar
+            n, warning = _integer_scalar(v)
+            if warning or n is None or not 25 <= n <= 500000:
+                raise RError("invalid 'expressions' parameter, allowed 25...500000", call)
+            sess.options[name] = n
+        elif name == "warnPartialMatchArgs":
+            if not isinstance(v, RVector) or v.type != "logical" or len(v) != 1 or v.data[0] is None:
+                raise NotSupported("options(warnPartialMatchArgs =) other than one logical value")
+            sess.options[name] = v.data[0]
         elif name == "scipen":
             if v is NULL:
                 raise RError("option 'scipen' cannot be deleted", call)
@@ -502,19 +549,28 @@ def options(sess, call, args):
             if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")
                     and not is_factor(v)):
                 raise RError("invalid 'scipen'", call)
-            x = v.data[0]
-            if x is None or x != x:
-                n = None
-            elif abs(x) >= 2147483648:
-                raise RError("setting scipen=%g is out of range" % x, call)
+            e = v.data[0]
+            if e is None or e != e:
+                k = None
+            elif abs(e) >= 2147483648:
+                raise RError("setting scipen=%g is out of range" % e, call)
             else:
-                n = int(x)
-            # (R 4.5.3 keeps scipen within -9..9999, warning when it truncates to an integer outside them, and
-            # an NA is 0: options(scipen = NA) is "invalid 'scipen' -2147483648, used 0")
-            used = 0 if n is None else min(max(n, -9), 9999)
-            if used != n:
-                sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if n is None else n, used), call)
+                k = int(e)
+            used = 0 if k is None else max(-9, min(9999, k))
+            if used != k:
+                sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)
             sess.options["scipen"] = used
+        elif name in ("width", "max.print"):
+            if v is NULL:
+                raise RError("option '%s' cannot be deleted" % name, call)
+            k, warning = _digits_integer(v)
+            if warning:
+                sess.warn(warning, call)
+            if name == "width" and (k is None or not 10 <= k <= 10000):
+                raise RError("invalid 'width' parameter, allowed 10...10000", call)
+            if name == "max.print" and (k is None or k < 1):
+                raise RError("invalid value for 'max.print'", call)
+            sess.options[name] = k
         elif name in SIGNIF_OPTIONS:
             if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
                 sess.options[name] = v.data[0]

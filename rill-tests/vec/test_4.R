@@ -139,6 +139,10 @@ order(3:1, method = c("auto", "shell"))
 order(3:1, method = c(x = "auto", y = "shell", z = "radix"))
 #-- order-error-method-empty-names
 m <- c("auto", "shell", "radix"); names(m) <- c("", "", ""); order(3:1, method = m)
+#-- order-error-method-matrix
+order(3:1, method = matrix(c("auto", "shell", "radix"), 1))
+#-- order-method-matrix-one
+order(3:1, method = matrix("shell", 1))
 #-- order-method-named-scalar
 order(3:1, method = c(x = "a"))
 #-- kernel-plan-pins
