@@ -18,12 +18,7 @@ test("threading as CPython's on one thread: locks, local, Event, Condition, Sema
   assert.equal(cli([TEST + "threading_cases.py"]), want);
 });
 
-test("Sagebrush's own: a builtin's signature is a ValueError; a thread can't start; a wait only another thread could end is a RuntimeError", () => {
-  assert.equal(py(`import inspect
-try:
-    inspect.signature(len)
-except ValueError as e:
-    print(e)`), "no signature found for builtin <built-in function len>\n");
+test("Sagebrush's own: a thread can't start and a wait only another thread could end is a RuntimeError", () => {
   assert.equal(py(`import threading
 for f in (lambda: threading.Thread(target=print).start(), lambda: threading.Event().wait(), lambda: threading.Semaphore(0).acquire()):
     try:

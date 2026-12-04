@@ -1,0 +1,32 @@
+{
+ "lib/annotationlib.py :: ForwardRef.evaluate :: raise NotImplementedError(format) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's ForwardRef.evaluate: NotImplementedError for a format it does not evaluate, as CPython's; no size bound"
+ },
+ "lib/annotationlib.py :: call_annotate_function :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's call_annotate_function: an __annotate__ that refuses a format (NotImplementedError) is tried in the next form, as CPython's; no size bound"
+ },
+ "lib/annotationlib.py :: call_annotate_function :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's call_annotate_function: an __annotate__ that refuses a format (NotImplementedError) is tried in the next form, as CPython's; no size bound"
+ },
+ "lib/annotationlib.py :: call_annotate_function :: except NotImplementedError: #2": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's call_annotate_function: an __annotate__ that refuses a format (NotImplementedError) is tried in the next form, as CPython's; no size bound"
+ },
+ "lib/annotationlib.py :: call_annotate_function :: except NotImplementedError: #3": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's call_annotate_function: an __annotate__ that refuses a format (NotImplementedError) is tried in the next form, as CPython's; no size bound"
+ },
+ "lib/annotationlib.py :: get_annotations :: raise ValueError(f\"Unsupported format {format!r}\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's get_annotations: ValueError for an unknown annotation format, CPython's message; no size bound"
+ }
+}

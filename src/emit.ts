@@ -301,24 +301,27 @@ export class Emitter {
     // (a class's: its __classdict__, the class body's one cell's dict)
     const cd = implicitClassDict(as) ? (as.parent!.classDictName ??= `$cd${this.cells++}`) : null;
     const { lines, decls } = this.nested(as, "__annotate__$", null, [], () => {
-      this.w(`R.annotateFormat(${fmt});`);
+      this.w(`const $format = R.annotateFormat(${fmt}, $token);`);
       if (cd !== null) this.w(`const ${js("__classdict__")} = R.classDict(${cd});`);
       this.w("const $d = newDict();");
       for (const e of entries) {
         this.line = e.expr.line;
-        const set = `dictSet($d, ${q(e.key)}, ${this.ex(e.expr)});`;
+        const text = (e.expr as A.Expr & { annotationText?: string }).annotationText;
+        const value = this.ex(e.expr);
+        const stringValue = literalAnnotation(e.expr) ? `R.annotationLiteral(${value})` : text === undefined ? "undefined" : q(text);
+        const set = `dictSet($d, ${q(e.key)}, $format === 4 ? R.annotationText(${stringValue}) : ${value});`;
         this.w(e.gate === null ? set : `if (${e.gate}) ${set}`);
       }
       this.w("return $d;");
     });
     this.line = line;
     const t = this.temp();
-    this.w(`${t} = defn(function __annotate__$(${fmt}) {`);
+    this.w(`${t} = defn(function __annotate__$(${fmt}, $token) {`);
     this.indent++;
     if (decls.length) this.w(`let ${decls.join(", ")};`);
     this.indent--;
     this.splice(lines);
-    this.w(`}, "__annotate__", ${q(qual)}, $G.__name__, null, null, R.annotateSig, null, $g);`);
+    this.w(`}, "__annotate__", ${q(qual)}, $G.__name__, null, null, R.annotateSig, null, $g); R.markAnnotationProvider(${t});`);
     return t;
   }
 
@@ -351,8 +354,10 @@ export class Emitter {
 
   ex(e: A.Expr): string {
     switch (e.k) {
-      case "Name":
-        return this.load(e.id);
+      case "Name": {
+        const value = this.load(e.id);
+        return this.fn.scope.annotation ? `($format === 3 ? R.annotationName(() => ${value}, ${q(e.id)}) : ${value})` : value;
+      }
       case "Const":
         return this.constant(e.value);
       case "FString":
@@ -624,18 +629,50 @@ export class Emitter {
       return `(${pre.join(", ")}, typeof ${t} === "function" ? ${t}(${args.join(", ")}) : callObj(${t}, [${args.join(", ")}]))`;
     }
     const fn = callee ?? this.ex(f);
-    const pos = this.items(e.args);
-    const names: string[] = [], values: string[] = [], maps: string[] = [];
+    const seen = new Set<string>();
     for (const k of e.keywords) {
-      if (k.arg === null) maps.push(this.ex(k.value));
-      else {
-        if (names.includes(q(k.arg))) this.fail(`keyword argument repeated: ${k.arg}`, e.line);
-        names.push(q(k.arg));
-        values.push(this.ex(k.value));
+      if (k.arg === null) continue;
+      if (seen.has(k.arg)) this.fail(`keyword argument repeated: ${k.arg}`, e.line);
+      seen.add(k.arg);
+    }
+    const hasStar = e.args.some((a) => a.k === "Starred");
+    if (!hasStar && e.keywords.every((k) => k.arg !== null)) {
+      const names = e.keywords.map((k) => q(k.arg!));
+      const values = e.keywords.map((k) => this.ex(k.value));
+      return `callKw(${fn}, ${this.items(e.args)}, [${names.join(", ")}], [${values.join(", ")}])`;
+    }
+
+    const target = this.temp(), args = this.temp();
+    const sole = e.args.length === 1 && e.args[0].k === "Starred" ? e.args[0].value : null;
+    const steps = [`${target} = ${fn}`];
+    if (sole !== null) steps.push(`${args} = ${this.ex(sole)}`);
+    else if (!hasStar) steps.push(`${args} = ${this.items(e.args)}`);
+    else {
+      steps.push(`${args} = []`);
+      for (const a of e.args) {
+        steps.push(a.k === "Starred" ? `starArgs(${target}, ${this.ex(a.value)}, ${args})` : `${args}.push(${this.ex(a)})`);
       }
     }
-    if (maps.length === 0) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}])`;
-    return `callEx(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}])`;
+
+    const names = this.temp(), values = this.temp();
+    steps.push(`${names} = []`, `${values} = []`);
+    let chunk: string[] = [];
+    const flush = () => {
+      if (chunk.length === 0) return;
+      steps.push(`kwMerge(${names}, ${values}, dictOf(${chunk.join(", ")}), ${target})`);
+      chunk = [];
+    };
+    for (const k of e.keywords) {
+      if (k.arg !== null) chunk.push(q(k.arg), this.ex(k.value));
+      else {
+        flush();
+        steps.push(`kwMerge(${names}, ${values}, ${this.ex(k.value)}, ${target})`);
+      }
+    }
+    flush();
+    if (sole !== null) steps.push(`${args} = starArgs(${target}, ${args})`);
+    steps.push(`kwCheck(${names})`, `callKw(${target}, ${args}, ${names}, ${values})`);
+    return `(${steps.join(", ")})`;
   }
 
   // globals(), locals(), vars(), dir(), eval() and exec() need the caller's
@@ -776,7 +813,25 @@ export class Emitter {
     this.fn = saved;
     // (compiler-only names: a leading $ no Python identifier can give, so
     // frames tell these apart from a def of the same name: sys._getframe)
-    if (e.kind === "gen") return `(function* $genexpr$$($it0) { ${inner} })(${first})`;
+    if (e.kind === "gen") {
+      // (co_varnames: its locals, not those a nested scope closes over, which CPython keeps as cell variables)
+      // (a list, set or dict comprehension in it is inlined, as CPython 3.12's PEP 709: its names are the
+      // generator's own, and its uses close over nothing)
+      const inlined = (c: Scope): boolean => c.kind === "comp" && c.name !== "<genexpr>";
+      const captured = (sc: Scope, n: string, owner: Scope): boolean => [...sc.children.values()].some((c) => {
+        const r = !inlined(c) && c.before.has(n) ? resolve(c, n) : null;
+        return (r !== null && r.kind === "free" && r.scope === owner) || captured(c, n, owner);
+      });
+      const varnames: string[] = [];
+      const collect = (sc: Scope): void => {
+        for (const n of sc.bound) {
+          if (n !== ".0" && !varnames.includes(n) && resolve(sc, n).kind === "local" && !captured(sc, n, sc)) varnames.push(n);
+        }
+        for (const c of sc.children.values()) if (inlined(c)) collect(c);
+      };
+      collect(scope);
+      return `R.genExpr(function* $genexpr$$($it0) { ${inner} }, ${first}, $g, ${e.line}, ${JSON.stringify(varnames)})`;
+    }
     return `(function $${e.kind}comp$$($it0) { ${inner} })(${first})`;
   }
 
@@ -861,7 +916,8 @@ export class Emitter {
     const decls = [...locals, ...this.fn.temps];
     const star = scope.isGenerator ? "*" : "";
     this.fn = saved;
-    return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}return ${body}; }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
+    // (its code's co_firstlineno its line, as a def's: inspect.getsource finds it by it)
+    return `R.lineAt(defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}return ${body}; }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g), ${e.line})`;
   }
 
   isParam(p: A.Params, n: string): boolean {
@@ -1431,6 +1487,19 @@ export class Emitter {
 // A module's or class body's annotated names (`x: int`, a name not in
 // parentheses), its own statements' and those of its compound statements,
 // not of functions or classes in it: each with its index, in source order
+// These expressions need no symbolic name lookups in STRING format.
+function literalAnnotation(e: A.Expr): boolean {
+  switch (e.k) {
+    case "Const": return true;
+    case "UnaryOp": return literalAnnotation(e.operand);
+    case "BinOp": return literalAnnotation(e.left) && literalAnnotation(e.right);
+    case "BoolOp": return e.values.every(literalAnnotation);
+    case "Compare": return literalAnnotation(e.left) && e.comparators.every(literalAnnotation);
+    case "IfExp": return literalAnnotation(e.test) && literalAnnotation(e.body) && literalAnnotation(e.orelse);
+    default: return false;
+  }
+}
+
 function annotatedIn(body: A.Stmt[]): Map<A.Stmt, number> {
   const out = new Map<A.Stmt, number>();
   const walk = (ss: A.Stmt[]): void => {
@@ -1481,7 +1550,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "starArgs", "kwMerge", "kwCheck", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",

@@ -1,0 +1,168 @@
+[01]
+1 True
+RuntimeError 3
+False True
+[02]
+namespace(x=1, y=3) namespace(x=1, y=2)
+namespace(x=2, y=3)
+[03]
+TypeError: keywords must be strings
+{'old': 0}
+[04]
+['1', '0', 'z', 'x'] namespace(1=1, 0=2, z=3, x=4)
+[05]
+AttributeError: readonly attribute
+AttributeError: readonly attribute
+True 1
+[07]
+annotation_factory() list[int] ['called']
+(x: int) -> list[int] ['called', 'called']
+{'x': '3', 'y': 'ab'}
+[08]
+True True
+(a, /, b=2)
+[09]
+(bytes, byteorder='big', *, signed=False)
+(self, /, *args, **kwargs)
+(*args, **kwargs)
+[10]
+defaultdict True [('a', 2), ('x', 4), ('b', 3)]
+defaultdict True [('a', 2), ('x', 4), ('b', 3)]
+[11]
+False False True
+[12]
+['x', 'b', 'args', 'kw', 'y'] ['x', 'b', 'args', 'kw', 'y']
+[13]
+'def source_fixture(): return 1\n'
+True
+True
+audit_b1032_cases.py
+True
+'# Comment on the source fixture.\n'
+TypeError
+[14]
+(obj, /) ValueError
+[15]
+(x, /)
+(x, /, y=(1, 2), *, z=False)
+ValueError
+ValueError
+[16]
+True Missing
+Missing
+NameError
+[17]
+ValueError: Unsupported format 5
+ValueError: The VALUE_WITH_FAKE_GLOBALS format is for internal use only
+[18]
+TypeError ()
+[19]
+℘
+ValueError
+[20]
+namespace(x=1) namespace(x=1)
+TypeError
+[21]
+namespace(x=1, y=2) True 1
+[22]
+{'__dict__': 1} {'x': 1}
+2 RuntimeError
+[23]
+C(x=1, after=3) 1 2 {'x': 1, 'after': 3}
+[24]
+{1: 2, 'x': 3} namespace(x=3)
+[25]
+TypeError True
+TypeError 1
+True 1
+[26]
+namespace(x=namespace(...))
+[27]
+TypeError TypeError
+True True
+[28]
+namespace(x=1, keep=7) namespace(x=2, keep=7, y=3) False
+[29]
+True () True
+[30]
+namespace()
+[31]
+0 3
+TypeError TypeError
+[32]
+mappingproxy({}) mappingproxy({})
+mappingproxy({'x': 1})
+[33]
+mappingproxy[str, int] True True
+[34]
+() 2
+[35]
+True ('.0', 'i') True
+[36]
+tuple_iterator x list_iterator
+[r01]
+(*args, **kwargs)
+ValueError: <built-in function reduce> builtin has invalid signature
+ValueError: <built-in function reduce> builtin has invalid signature
+builtin_function_or_method _functools <built-in function reduce>
+3 13
+[r02]
+'lambda_fixture = lambda x: x + 1\n'
+True
+'@decorate\ndef decorated_fixture(x):\n    return x\n    # a comment indented as the body\n'
+'    def inner(a,\n              b):\n        return a + b\n'
+'class ClassFixture:\n    """doc"""\n    def method(self):\n        pass\n'
+'    def method(self):\n        pass\n'
+audit_b1032_cases.py True
+[r03]
+ForwardRef Missing.member True
+True ForwardRef Missing.attr
+{'x': 'Missing.member', 'z': 'list[Missing.attr]'}
+[r04]
+TypeError: 123 does not have annotations
+True
+True
+[r05]
+<class 'int'> list[int]
+NameError: name 'Nope' is not defined
+ForwardRef('Nope') Nope
+3 True
+True
+[r06]
+SlotB 5 1 {'x': 1}
+TypeError: __class__ assignment: 'SlotC' object layout differs from 'SlotA'
+[r07]
+TypeError: __weakref__ slot disallowed: we already got one
+True None True False
+True
+[r08]
+('.0',)
+('.0', 'x') ('.0', 'x', 'y')
+[r09]
+($module, obj, /) (obj, /)
+[s01]
+True
+True
+[s03]
+'    lambda: 1,\n'
+'backslash_fixture = lambda: 1  # a comment ending in a backslash \\\n'
+[s05]
+('.0', 'x', '_')
+('.0', 'y', 'z')
+[t01]
+TypeError: mappingproxy() argument must be a mapping, not collections.deque
+TypeError: mappingproxy() argument must be a mapping, not D
+own 1 b 98 1 97
+1
+[t02]
+(a)
+ValueError: duplicate parameter name: 'a'
+ValueError: Annotations are not currently supported
+(module, x, /)
+(self, /, x)
+[t03]
+TypeError: mappingproxy() missing required argument 'mapping' (pos 1)
+TypeError: mappingproxy() takes at most 1 argument (2 given)
+TypeError: __replace__() takes no positional arguments
+TypeError: unsupported operand type(s) for |: 'list' and 'collections.defaultdict'
+TypeError: unsupported operand type(s) for |: 'collections.defaultdict' and 'list'

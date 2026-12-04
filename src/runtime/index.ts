@@ -28,6 +28,10 @@ import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { admitHeap } from "./heap";
+import { parse, PySyntaxError } from "../frontend";
+import type { Expr } from "../ast";
+import { parse as parsePython, PegenError } from "../../pyparse/src/index";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -35,6 +39,9 @@ O.arrayHooks.get = Arr.arrayGetitem;
 O.arrayHooks.set = Arr.arraySetitem;
 
 const { T, raise, tuple, bindArgs, typeName } = Obj;
+const annotationToken = Symbol("annotation format");
+const annotationProviders = new WeakSet();
+const GENEXPR_SIG = Obj.sig([".0"], { posonly: 1 });
 
 Error.stackTraceLimit = 200;
 
@@ -148,29 +155,63 @@ function funcStr(f: any): string {
   return typeof mod === "string" && mod !== "builtins" ? `${mod}.${qual}()` : `${qual}()`;
 }
 
+// A sole *arg is converted at the call, after ** mappings have been merged.
+// Mixed positional pieces extend a list and ask the iterable for its length hint.
+export function starArgs(f: any, x: any, out?: any[]): any[] {
+  if (out === undefined && Array.isArray(x) && Obj.typeOf(x) === T.tuple) return x;
+  const it = O.iterOrNull(x);
+  if (it === null) {
+    const prefix = out === undefined ? `${funcStr(f)} argument` : "Value";
+    raise(T.TypeError, `${prefix} after * must be an iterable, not ${typeName(x)}`);
+  }
+  if (out === undefined) out = [];
+  else O.lengthHint(x);
+  for (let n = 0; ; n++) {
+    if ((n & 1023) === 0) O.pollInterrupt();
+    const v = it.$next();
+    if (v === Obj.DONE) return out;
+    const size = out.length;
+    if ((size & (size - 1)) === 0) admitHeap(size * 16, "starred arguments");
+    out.push(v);
+  }
+}
+
 // Merge a call's keyword pieces: names/values for k=v, and mappings for **m,
 // as CPython's DICT_MERGE: a name given twice, also by a mapping that is not
 // a dict, is a TypeError, keys must be strings, and a KeyError from the
 // mapping's __getitem__ reads as a name given twice (format_kwargs_error).
 export function kwMerge(names: string[], values: any[], mapping: any, f?: any): void {
   const who = () => (f === undefined ? "" : funcStr(f) + " ");
+  const keyString = (key: any): string | undefined => typeof key === "string" ? key : key instanceof Obj.StrLayout ? key.$v : undefined;
   const twice = (key: string) => raise(T.TypeError, `${who()}got multiple values for keyword argument '${key}'`);
-  if (mapping instanceof Obj.PyDict) {
+  // (a key that is not a string is refused at the call, after a sole *iterable is
+  // consumed, as CPython's DICT_MERGE leaves it to the call: kwCheck)
+  const nonString = () => void ((names as any).$nonString = true);
+  // (a str subclass key stays the kwargs dict's key, as CPython's)
+  const add = (key: string, k: any, v: any) => {
+    if (typeof k !== "string") ((names as any).$keys ??= [])[names.length] = k;
+    names.push(key);
+    values.push(v);
+  };
+  if (mapping instanceof Obj.PyDict && O.inheritsNative(Obj.typeOf(mapping), T.dict, "__iter__")) {
     for (const [k, v] of mapping.$m) {
-      const key = Obj.dictKeyOf(mapping, k);
-      if (typeof key !== "string") raise(T.TypeError, "keywords must be strings");
+      const kk = Obj.dictKeyOf(mapping, k), key = keyString(kk);
+      if (key === undefined) {
+        nonString();
+        continue;
+      }
       if (names.includes(key)) twice(key);
-      names.push(key);
-      values.push(v);
+      add(key, kk, v);
     }
     return;
   }
-  const keys = Ty.lookupDunder(mapping, "keys");
-  if (keys === undefined) raise(T.TypeError, `${who()}argument after ** must be a mapping, not ${typeName(mapping)}`);
-  O.forEach(keys(mapping), (k) => {
+  const keys = Obj.getattr(mapping, "keys", Obj.DONE);
+  if (keys === Obj.DONE) raise(T.TypeError, `${who()}argument after ** must be a mapping, not ${typeName(mapping)}`);
+  O.forEach(Ty.listOf(Obj.callObj(keys, [])), (k) => {
     // (a name given twice is refused before its value is fetched, as
     // CPython's dict_merge; a key that is not a string, after)
-    if (typeof k === "string" && names.includes(k)) twice(k);
+    const key = keyString(k);
+    if (key !== undefined && names.includes(key)) twice(key);
     let v: any;
     try {
       v = O.getitem(mapping, k);
@@ -180,18 +221,22 @@ export function kwMerge(names: string[], values: any[], mapping: any, f?: any): 
       const args = Obj.getattr(x, "args", null);
       const a = Array.isArray(args) && args.length === 1 ? args[0] : undefined;
       if (a === undefined) throw e;
-      if (typeof a !== "string") raise(T.TypeError, "keywords must be strings");
-      twice(a);
+      const errKey = keyString(a);
+      if (errKey === undefined) return raise(T.TypeError, "keywords must be strings");
+      twice(errKey);
     }
-    if (typeof k !== "string") raise(T.TypeError, "keywords must be strings");
-    if (names.includes(k)) twice(k);
-    names.push(k);
-    values.push(v);
+    if (key === undefined) return nonString();
+    add(key, k, v);
   });
+}
+// The call's check of the merged keywords' names (see kwMerge).
+export function kwCheck(names: string[]): void {
+  if ((names as any).$nonString === true) raise(T.TypeError, "keywords must be strings");
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {
   for (const m of maps) kwMerge(names, values, m, f);
+  kwCheck(names);
   return Obj.callKw(f, pos, names, values);
 }
 
@@ -607,9 +652,7 @@ export function delName(ns: any, k: string): void {
 export class CodeObject {
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
-const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
-Ty.getset(codeType, "co_filename", (c) => c.filename);
-Ty.getset(codeType, "co_name", (c) => c.name);
+Ty.bindClass(CodeObject, Ty.fnCodeType);
 
 function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
@@ -1378,6 +1421,7 @@ function frameOf(c: Capture, i: number): PyFrame {
   return (c.made[i] ??= new PyFrame(c, i));
 }
 const frameType = Ty.builtinTypeFor("frame", PyFrame, "builtins", () => raise(T.TypeError, "cannot create 'frame' instances"));
+(T as any).frame = frameType; // (types.FrameType, modules.ts)
 // (co_name, as CPython's: <module>, <lambda> and <genexpr> for those)
 function coName(f: Frame): string {
   if (f.kind === "genexpr") return "<genexpr>";
@@ -1669,10 +1713,30 @@ export const R: any = {
   $i: B.intrinsics,
   // a compiled __annotate__'s format check, as CPython's (`format > 2`:
   // only VALUE and VALUE_WITH_FAKE_GLOBALS; a non-number a TypeError)
-  annotateFormat: (f: any) => {
+  annotateFormat: (f: any, token: any) => {
+    if (token === annotationToken) return Number(O.index(f));
     if (O.truth(O.gt(f, 2))) raise(T.NotImplementedError);
+    return 1;
   },
+  markAnnotationProvider: (f: any) => annotationProviders.add(f),
+  lineAt: (f: any, line: number) => ((f.$line = line), f),
+  annotationName: (load: () => any, name: string) => {
+    try {
+      return load();
+    } catch (e) {
+      if (!Obj.isinstance(e, T.NameError)) throw e;
+      return Obj.callObj(Obj.getattr(M.importModule("annotationlib"), "_Stringifier"), [name]);
+    }
+  },
+  annotationText: (text: string | undefined) => text ?? raise(T.NotImplementedError, "this annotation cannot be converted to source text"),
+  annotationLiteral: (value: any) => typeof value === "string" ? value : F.repr(value),
   annotateSig: Obj.sig(["format"], { posonly: 1 }),
+  genExpr: (impl: any, iter: any, g: any, line: number, varnames: string[]) => {
+    const fn = defn(impl, "<genexpr>", "<genexpr>", g.__name__, null, null, GENEXPR_SIG, null, g);
+    fn.$line = line;
+    fn.$varnames = varnames;
+    return impl(iter);
+  },
   // whether a module's annotated statement i has run
   annotIn: (s: any, i: number) => O.truth(O.contains(s, i)),
   /** Set by an embedding (the browser worker): display(bundle) -> shown?, and other hooks. */
@@ -1769,6 +1833,8 @@ export const R: any = {
   dflt,
   kwdflt,
   kwMerge,
+  kwCheck,
+  starArgs,
   classDef,
   builtins: B.builtins,
   gname: B.gname,
@@ -1796,6 +1862,157 @@ export const R: any = {
 };
 
 // A small traceback module over the runtime's own traceback formatting.
+// The statement node types of pyparse's (CPython's) AST.
+const STATEMENTS = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Return", "Delete", "Assign", "TypeAlias",
+  "AugAssign", "AnnAssign", "For", "AsyncFor", "While", "If", "With", "AsyncWith", "Match", "Raise", "Try", "TryStar",
+  "Assert", "Import", "ImportFrom", "Global", "Nonlocal", "Expr", "Pass", "Break", "Continue"]);
+// Parse Argument Clinic signatures with the same grammar as Python code.
+function signatureDefault(e: Expr): any {
+  switch (e.k) {
+    case "Const": {
+      const c = e.value;
+      switch (c.t) {
+        case "int": return O.normBig(c.v);
+        case "float": return O.mkfloat(c.v);
+        case "complex": return new Cx.PyComplex(0, c.v);
+        case "bytes": return Obj.callObj(T.bytes, [c.v]);
+        case "None": return null;
+        case "Ellipsis": return Obj.Ellipsis;
+        default: return c.v;
+      }
+    }
+    case "Tuple": return tuple(e.elts.map(signatureDefault));
+    case "List": return e.elts.map(signatureDefault);
+    case "Set": return O.newSet(e.elts.map(signatureDefault));
+    case "Dict": {
+      const d = Obj.newDict();
+      for (let i = 0; i < e.keys.length; i++) {
+        const key = e.keys[i];
+        if (key === null) return raise(T.ValueError);
+        Obj.dictSet(d, signatureDefault(key), signatureDefault(e.values[i]));
+      }
+      return d;
+    }
+    case "UnaryOp":
+      if (e.op === "-") return O.neg(signatureDefault(e.operand));
+      if (e.op === "+") return O.pos(signatureDefault(e.operand));
+  }
+  return raise(T.ValueError);
+}
+
+M.newBuiltinModule("_inspect", (m) => {
+  m.parse_signature = Obj.builtin((text: string) => {
+    let tree;
+    try {
+      tree = parse(`def _${text}: pass`, "<signature>");
+    } catch (e) {
+      if (e instanceof PySyntaxError) return raise(T.ValueError);
+      throw e;
+    }
+    const fn = tree.body[0];
+    if (tree.body.length !== 1 || fn?.k !== "FunctionDef" || fn.name !== "_" ||
+        fn.body.length !== 1 || fn.body[0].k !== "Pass") return raise(T.ValueError);
+    // (a parameter's annotation is refused, as CPython's _signature_fromstr; the return's is ignored)
+    if (fn.annotations?.some(([name]) => name !== "return")) return raise(T.ValueError, "Annotations are not currently supported");
+    const p = fn.args, rows: any[] = [];
+    const add = (name: string, kind: number, expr: Expr | null) =>
+      rows.push(tuple([name, kind, expr !== null, expr === null ? null : signatureDefault(expr)]));
+    p.args.forEach((a, i) => add(a.name, i < p.posonly ? 0 : 1, a.default));
+    if (p.vararg !== null) add(p.vararg, 2, null);
+    p.kwonly.forEach((a) => add(a.name, 3, a.default));
+    if (p.kwarg !== null) add(p.kwarg, 4, null);
+    return rows;
+  }, "parse_signature");
+  m.source_span = Obj.builtin((source: string, line: number, kind: string) => {
+    let root;
+    try {
+      root = parsePython(source);
+    } catch (e) {
+      if (!(e instanceof PegenError)) throw e;
+      return raise(T.OSError, "could not parse source code");
+    }
+    // (the block's lines as CPython's inspect.getblock finds them with its BlockFinder: a def or class
+    // through its last statement and the comments after it indented as far as its body; a lambda from
+    // its line to the end of the logical line it is on)
+    const text = source.split("\n");
+    const indentOf = (t: string) => t.length - t.trimStart().length;
+    const blockEnd = (node: any): number => {
+      let end = node.end_lineno;
+      const body0 = node.body?.[0];
+      if (body0 === undefined || text[body0.lineno - 1].slice(0, body0.col_offset).trim() !== "") return end;
+      for (let i = end; i < text.length; i++) {
+        const t = text[i], st = t.trim();
+        if (st === "") continue;
+        if (!st.startsWith("#")) break;
+        if (indentOf(t) >= body0.col_offset) end = i + 1;
+      }
+      return end;
+    };
+    // (a lambda's block: from its line to the first line end where the brackets opened since that line's
+    // start are closed and no backslash continues it, as CPython's tokenizer, which starts at that line, sees it)
+    const logicalEnd = (first: number): number => {
+      let depth = 0, quote = "";
+      for (let i = first - 1; i < text.length; i++) {
+        const t = text[i];
+        let j = 0;
+        for (; j < t.length; j++) {
+          const c = t[j];
+          if (quote !== "") {
+            if (c === "\\") j++;
+            else if (t.startsWith(quote, j)) {
+              j += quote.length - 1;
+              quote = "";
+            }
+          } else if (c === "#") break;
+          else if (c === '"' || c === "'") quote = t.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+          else if (c === "(" || c === "[" || c === "{") depth++;
+          else if (c === ")" || c === "]" || c === "}") depth--;
+        }
+        if (quote.length === 1) quote = "";
+        // (a backslash continues the line only in its code, never at the end of a comment)
+        if (quote === "" && depth <= 0 && !t.slice(0, j).trimEnd().endsWith("\\")) return i + 1;
+      }
+      return text.length;
+    };
+    const found = (node: any, stmt: any, top: any): [number, number] | null => {
+      const type = node._type;
+      if (kind === "class" ? type === "ClassDef" : type === "FunctionDef" || type === "AsyncFunctionDef") {
+        const first = node.decorator_list?.[0]?.lineno ?? node.lineno;
+        if (line === node.lineno || line === first) return [first, blockEnd(node)];
+      }
+      if (kind !== "class" && type === "Lambda" && line === node.lineno) return [line, logicalEnd(line)];
+      return null;
+    };
+    const walk = (node: any, stmt: any, top: any): [number, number] | null => {
+      if (node === null || typeof node !== "object") return null;
+      if (Array.isArray(node)) {
+        for (const c of node) {
+          const r = walk(c, stmt, top);
+          if (r !== null) return r;
+        }
+        return null;
+      }
+      const r = found(node, stmt, top);
+      if (r !== null) return r;
+      const isStmt = typeof node.lineno === "number" && node._type !== undefined && STATEMENTS.has(node._type);
+      for (const [key, child] of Object.entries(node)) {
+        if (child === null || typeof child !== "object") continue;
+        // (inside a compound statement's header, the header expression the lambda is in: its logical line)
+        const inBody = key === "body" || key === "orelse" || key === "finalbody" || key === "handlers" || key === "cases";
+        const r = isStmt ? walk(child, inBody ? null : node, inBody ? null : child) : walk(child, stmt, top);
+        if (r !== null) return r;
+      }
+      return null;
+    };
+    const r = walk(root, null, null);
+    return r === null ? raise(T.OSError, "could not find code object") : tuple(r);
+  }, "source_span");
+  m.compiled_annotations = Obj.builtin((provider: any, format: any) => {
+    if (!annotationProviders.has(provider)) return raise(T.NotImplementedError);
+    return provider(format, annotationToken);
+  }, "compiled_annotations");
+});
+
 M.newBuiltinModule("traceback", (m) => {
   const exc = (a: any, b: any) => (b !== undefined && b !== null ? b : a);
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));

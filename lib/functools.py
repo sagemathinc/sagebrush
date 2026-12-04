@@ -235,7 +235,7 @@ except ImportError:
 
 _initial_missing = object()
 
-def reduce(function, sequence, initial=_initial_missing):
+def reduce(*args, **kwargs):
     """
     reduce(function, iterable, /[, initial]) -> value
 
@@ -249,6 +249,17 @@ def reduce(function, sequence, initial=_initial_missing):
     calculates ((((1 + 2) + 3) + 4) + 5).
     """
 
+    n = len(args)
+    if n < 2:
+        raise TypeError(f"reduce() takes at least 2 positional arguments ({n} given)")
+    total = n + len(kwargs)
+    if total > 3:
+        raise TypeError(f"reduce() takes at most 3 arguments ({total} given)")
+    for name in kwargs:
+        if name != "initial":
+            raise TypeError(f"reduce() got an unexpected keyword argument {name!r}")
+    function, sequence = args[:2]
+    initial = args[2] if n == 3 else kwargs.get("initial", _initial_missing)
     it = iter(sequence)
 
     if initial is _initial_missing:
@@ -1163,4 +1174,10 @@ del _warn_python_reduce_kwargs
 try:
     from _functools import reduce
 except ImportError:
-    pass
+    # (Sagebrush's: the Python reduce above made a builtin, as CPython's C one: _functools's,
+    # binding to nothing as a class attribute, with its text signature, which has no
+    # Python form, so inspect.signature of it is a ValueError as CPython's)
+    import _pyjs_types
+    reduce = _pyjs_types.as_builtin(reduce, "_functools", False,
+                                    "($module, function, iterable, /, initial=<unrepresentable>)")
+    del _pyjs_types
