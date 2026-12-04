@@ -89,6 +89,8 @@ CI_ONLY = {
     # (here every job reads wasm/ as it is, and engine-wasm builds the modules, as before)
     "wasm-modules": "the modules for the other jobs, as this run's artifact",
     "wasm-publish": "publishing to the release bucket: its environment's credentials",
+    "wasm-pins": "writing the new pins: master's own push, with the pins App's token",
+    "examples-census": "the census of the examples jobs' runs: their artifacts, which only CI passes between jobs",
 }
 NEEDS_SUDO = {"webkit": "installs Playwright's WebKit with sudo apt (run with --webkit)"}
 LONG_ONLY = {
@@ -120,8 +122,8 @@ def matrix_of(job):
     #  the combinations, so the full tier's list is the matrix. Any other include, or an exclude, isn't modelled)
     if set(m) == {"include"} and isinstance(m["include"], str):
         combos = values_of(m["include"])
-        if not all(isinstance(c, dict) for c in combos):
-            raise Unsupported("a matrix include that isn't a list of objects")
+        if not isinstance(combos, list) or not combos or not all(isinstance(c, dict) for c in combos):
+            raise Unsupported("a matrix include that isn't a non-empty list of objects")
         return combos
     if "include" in m or "exclude" in m:
         raise Unsupported("a matrix include/exclude")
@@ -132,16 +134,28 @@ def matrix_of(job):
 
 
 def job_timeout(job):
-    """A job's timeout-minutes (GitHub's default 360): a number, or the one expression form CI uses,
-    `${{ needs.changes.outputs.long == 'true' && A || B }}`, which is A with --long and B without. Anything else isn't
-    modelled, so it's refused before anything runs."""
+    """A job's timeout-minutes (GitHub's default 360): a positive number, or an expression that evaluates to one with
+    the long tier's choice known (needs.changes.outputs.long is 'true' with --long, else 'false'), as
+    `${{ needs.changes.outputs.long == 'true' && A || B }}`, with GitHub's own && / || (a falsy A falls to B). Any
+    other context, or a result that isn't a positive number, isn't modelled, so it's refused before anything runs."""
     v = job.get("timeout-minutes", 360)
-    if isinstance(v, (int, float)):
-        return float(v)
-    t = re.fullmatch(r"\$\{\{\s*needs\.changes\.outputs\.long\s*==\s*'true'\s*&&\s*(\d+)\s*\|\|\s*(\d+)\s*\}\}", str(v).strip())
-    if not t:
-        raise Unsupported(f"a timeout-minutes that isn't a number or the long tier's choice: {v}")
-    return float(t.group(1) if LONG else t.group(2))
+    if isinstance(v, bool):
+        raise Unsupported(f"a timeout-minutes that isn't a number: {v}")
+    if not isinstance(v, (int, float)):
+        t = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", str(v).strip())
+        try:
+            val, touched = evaluate(t.group(1), context_lookup({}, {"needs.changes.outputs.long": "true" if LONG else "false"})) if t else (None, ["?"])
+        except ExprError:
+            val, touched = None, ["?"]
+        if touched or isinstance(val, bool):
+            raise Unsupported(f"a timeout-minutes that isn't a number or the long tier's choice: {v}")
+        try:
+            v = float(val)
+        except (TypeError, ValueError):
+            raise Unsupported(f"a timeout-minutes that isn't a number or the long tier's choice: {v}")
+    if not (v == v and 0 < float(v) < float("inf")):
+        raise Unsupported(f"a timeout-minutes that isn't a positive number: {v}")
+    return float(v)
 
 
 def values_of(v):
@@ -161,21 +175,206 @@ def values_of(v):
     raise Unsupported(f"scripts/ci-paths.mjs has no output {t.group(1)}")
 
 
+# ---- GitHub's expression language, as far as ci.yml uses it: literals ('s', numbers, true, false, null), contexts,
+# == != (strings compared ignoring case), ! && || (which return an operand, as GitHub's do) and parentheses. A context
+# only CI has (CI_CONTEXT, steps.* without an emulated output) is null here and is NAMED in `touched`, so a script that
+# would really read one is refused rather than run wrongly; one a short-circuit never reaches doesn't count.
+EXPR_TOKEN = re.compile(r"\s*(?:(?P<str>'(?:[^']|'')*')|(?P<num>-?\d+(?:\.\d+)?)|(?P<op>==|!=|&&|\|\||!|\(|\))"
+                        r"|(?P<op2>,)|(?P<id>[A-Za-z_][A-Za-z0-9_.*-]*))")
+
+
+class ExprError(Exception):
+    pass
+
+
+def evaluate(expr, lookup):
+    """(value, touched): the expression's value (str, float, bool or None) and the CI-only contexts it read."""
+    toks, i = [], 0
+    while i < len(expr):
+        m = EXPR_TOKEN.match(expr, i)
+        if not m or m.end() == i:
+            if expr[i:].strip() == "":
+                break
+            raise ExprError(f"can't read the expression: {expr}")
+        i = m.end()
+        kind = m.lastgroup
+        toks.append(("op", ",") if kind == "op2" else (kind, m.group(kind)))
+    touched = []
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else (None, None)
+
+    def take():
+        t = peek()
+        pos[0] += 1
+        return t
+
+    def truthy(v):
+        return not (v is None or v is False or v == "" or v == 0)
+
+    def primary():
+        kind, text = take()
+        if kind == "str":
+            return text[1:-1].replace("''", "'")
+        if kind == "num":
+            return float(text)
+        if kind == "op" and text == "(":
+            v = disj()
+            if take() != ("op", ")"):
+                raise ExprError(f"a ( without its ): {expr}")
+            return v
+        if kind == "op" and text == "!":
+            return not truthy(primary())
+        if kind == "id":
+            if text in ("true", "false"):
+                return text == "true"
+            if text == "null":
+                return None
+            if peek() == ("op", "("):
+                take()
+                args = []
+                if peek() != ("op", ")"):
+                    args.append(disj())
+                    while peek() == ("op", ","):
+                        take()
+                        args.append(disj())
+                if take() != ("op", ")"):
+                    raise ExprError(f"a call without its ): {expr}")
+                return call(text, args)
+            found, v = lookup(text)
+            if not found:
+                touched.append(text)
+                return None
+            return v
+        raise ExprError(f"can't read the expression: {expr}")
+
+    def call(fn, args):
+        f = fn.lower()
+        s = lambda v: as_text(v)
+        if f == "join" and len(args) in (1, 2):
+            sep = s(args[1]) if len(args) == 2 else ","
+            return sep.join(s(x) for x in args[0]) if isinstance(args[0], list) else s(args[0])
+        if f == "contains" and len(args) == 2:
+            if isinstance(args[0], list):
+                return any(eq(x, args[1]) for x in args[0])
+            return s(args[1]).lower() in s(args[0]).lower()
+        if f in ("startswith", "endswith") and len(args) == 2:
+            a, b = s(args[0]).lower(), s(args[1]).lower()
+            return a.startswith(b) if f == "startswith" else a.endswith(b)
+        if f == "format" and args:
+            out = s(args[0])
+            for k, v in enumerate(args[1:]):
+                out = out.replace("{" + str(k) + "}", s(v))
+            return out
+        if f == "fromjson" and len(args) == 1:
+            try:
+                return json.loads(s(args[0])) if s(args[0]) else None
+            except ValueError:
+                raise ExprError(f"fromJSON of what isn't JSON: {expr}")
+        if f == "tojson" and len(args) == 1:
+            return json.dumps(args[0])
+        raise ExprError(f"a function this doesn't model: {fn}()")
+
+    def eq(a, b):
+        if isinstance(a, str) and isinstance(b, str):
+            return a.lower() == b.lower()
+        if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
+            return a == b
+        try:
+            return float(a) == float(b)
+        except (TypeError, ValueError):
+            return str(a) == str(b)
+
+    def comparison():
+        v = primary()
+        while peek() in (("op", "=="), ("op", "!=")):
+            op = take()[1]
+            w = primary()
+            v = eq(v, w) if op == "==" else not eq(v, w)
+        return v
+
+    def conj():
+        v = comparison()
+        while peek() == ("op", "&&"):
+            take()
+            if truthy(v):
+                v = comparison()
+            else:
+                # (the right side isn't evaluated: what it would read doesn't count)
+                saved = list(touched)
+                comparison()
+                touched[:] = saved
+        return v
+
+    def disj():
+        v = conj()
+        while peek() == ("op", "||"):
+            take()
+            if truthy(v):
+                saved = list(touched)
+                conj()
+                touched[:] = saved
+            else:
+                v = conj()
+        return v
+
+    v = disj()
+    if pos[0] != len(toks):
+        raise ExprError(f"can't read the expression: {expr}")
+    return v, touched
+
+
+def as_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else str(v)
+    return str(v)
+
+
+def context_lookup(ctx, extra=None):
+    """The contexts this run has: (found, value); not found is CI's own (null here)."""
+    def lookup(name):
+        if extra and name in extra:
+            return True, extra[name]
+        if name.startswith("matrix."):
+            k = name[len("matrix."):]
+            return (True, ctx["matrix"][k]) if k in ctx.get("matrix", {}) else (False, None)
+        if name == "runner.temp":
+            return True, ctx["temp"]
+        if name == "github.sha":
+            return True, ctx["sha"]
+        if name == "github.event_name":
+            return True, "local"
+        if name == "strategy.job-total":
+            return True, float(ctx.get("job_total", 1))
+        if name == "strategy.job-index":
+            return True, float(ctx.get("job_index", 0))
+        t = re.fullmatch(r"steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)", name)
+        if t and t.group(1) in ctx.get("steps", {}) and t.group(2) in ctx["steps"][t.group(1)]:
+            return True, ctx["steps"][t.group(1)][t.group(2)]
+        return False, None
+    return lookup
+
+
 def substitute(text, ctx, lenient=False):
-    """${{ ... }}: matrix.*, runner.temp and github.sha. Anything else is GitHub's own context: in an env value
-    (lenient) it's empty, as on a run with no such event; in a script it's an error, so a step that needs CI's
-    context is never run wrongly."""
+    """${{ ... }}, by evaluate(): matrix.*, runner.temp, github.sha, github.event_name (local), strategy.job-total
+    and job-index, and earlier steps' outputs (steps.ID.outputs.K, from the emulated $GITHUB_OUTPUT). A context only
+    CI has is empty in an env value (lenient), as on a run with no such event; in a script it's an error, so a step
+    that needs CI's context is never run wrongly. A short-circuit that never reads one doesn't count."""
     def one(m):
         expr = m.group(1).strip()
-        if expr.startswith("matrix."):
-            return str(ctx["matrix"][expr[len("matrix."):]])
-        if expr == "runner.temp":
-            return ctx["temp"]
-        if expr == "github.sha":
-            return ctx["sha"]
-        if lenient and CI_CONTEXT.match(expr):
-            return ""
-        raise KeyError(expr)
+        try:
+            v, touched = evaluate(expr, context_lookup(ctx))
+        except ExprError:
+            raise KeyError(expr)
+        # (a context only CI has: empty in an env value, as on a run with no such event; in a script, an error)
+        if touched and not lenient:
+            raise KeyError(touched[0])
+        return as_text(v)
     return re.sub(r"\$\{\{\s*([^}]+?)\s*\}\}", one, text)
 
 
@@ -428,7 +627,28 @@ def run_step(script, cwd, env, limit, inject=False):
         raise
 
 
-def run_job(name, job, combo, args, state):
+def read_outputs(path, start):
+    """What a step appended to $GITHUB_OUTPUT from byte `start`: key=value lines and GitHub's key<<DELIMITER blocks."""
+    with open(path, "rb") as f:
+        f.seek(start)
+        lines = f.read().decode("utf-8", "replace").split("\n")
+    out, i = {}, 0
+    while i < len(lines):
+        line = lines[i]
+        t = re.fullmatch(r"([A-Za-z0-9_-]+)<<(.+)", line)
+        if t:
+            end = next((j for j in range(i + 1, len(lines)) if lines[j] == t.group(2)), len(lines))
+            out[t.group(1)] = "\n".join(lines[i + 1:end])
+            i = end + 1
+            continue
+        if "=" in line:
+            k, v = line.split("=", 1)
+            out[k] = v
+        i += 1
+    return out
+
+
+def run_job(name, job, combo, args, state, index=0, total=1):
     """Run one job (one matrix combination) from a fresh checkout's generated state. Returns (ok, seconds, notes)."""
     if not args.dry_run:
         for d in GENERATED:
@@ -439,7 +659,7 @@ def run_job(name, job, combo, args, state):
     genv, gout = os.path.join(temp, "github_env"), os.path.join(temp, "github_output")
     open(genv, "w").close()
     open(gout, "w").close()
-    ctx = {"matrix": combo, "temp": temp, "sha": state["sha"]}
+    ctx = {"matrix": combo, "temp": temp, "sha": state["sha"], "steps": {}, "job_index": index, "job_total": total}
     env = dict(os.environ)
     env.update({"RUNNER_TEMP": temp, "GITHUB_ENV": genv, "GITHUB_OUTPUT": gout, "GITHUB_SHA": state["sha"], "GITHUB_EVENT_NAME": "local", "CI": "true"})
     for scope in (state["workflow_env"], job.get("env") or {}):
@@ -494,7 +714,11 @@ def run_job(name, job, combo, args, state):
             failed = failed or f"FAILED (the job's time is up): {label}"
             continue
         try:
+            before = os.path.getsize(gout)
             code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step")
+            # (a step with an id: what it wrote to $GITHUB_OUTPUT is steps.ID.outputs.* for the later ones)
+            if step.get("id"):
+                ctx["steps"][str(step["id"])] = read_outputs(gout, before)
         except Unresolved:
             # (the run stops here: this job's temp dir is kept, and said, as at a job's end)
             print(f"ci-local: the job's temp dir is kept: {temp}", flush=True)
@@ -658,8 +882,9 @@ def main():
     unresolved = None
     try:
         for n in plan:
-            for combo in matrix_of(jobs[n]):
-                ok, secs, notes = run_job(n, jobs[n], combo, args, state)
+            combos = matrix_of(jobs[n])
+            for index, combo in enumerate(combos):
+                ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
                 report.append((n, combo, ok, secs, notes))
                 if not ok:
                     failed = True
@@ -705,9 +930,11 @@ def main():
         doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
                "jobs": [{"name": n, "combo": combo or None, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _ in report],
                "skipped": [{"name": n, "why": why} for n, why in skipped]}
-        tmp = args.report_json + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(doc, f)
+        # (a temporary name of its own beside the report: never another file's, such as another report's)
+        fd, tmp = tempfile.mkstemp(prefix=".ci-local-report-", dir=os.path.dirname(os.path.abspath(args.report_json)))
+        with os.fdopen(fd, "w") as f:
+            json.dump(doc, f, allow_nan=False)
+        os.chmod(tmp, 0o644)
         os.replace(tmp, args.report_json)
     sys.exit(1 if failed else 0)
 
