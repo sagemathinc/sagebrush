@@ -342,10 +342,14 @@ report(work <= 2 * nodes + 64, "its work linear: %d node visits for %d nodes (at
 # any machine (on the test VMs the ratio is 10 to 11, and 10 to 12 with 4 or
 # 8 copies sharing 2 CPUs, whose CPU times stay 5 to 6 s; the coercion into Q
 # made 3 times as costly gives 29, 10 times 92).
-# On a shared CI runner the ratio is scaled by SAGEBRUSH_TIME_SCALE too (1 on a
-# developer's machine, so the bound there stays 25): GitHub's runners measured
-# 20.0 passing and 25.7 failing (merge group 47319457709), where the ratio's
-# two decodes share the CPUs with the other shards' tests.
+# The bound stays 25 everywhere, never scaled (a scaled bound let a nearly 2x
+# slower coercion pass at SAGEBRUSH_TIME_SCALE=2: Codex on #3762).  A shared CI
+# runner's noise is met by measuring again instead: GitHub's runners measured
+# 20.0 passing and 25.7 failing (merge group 47319457709), where the ratio's two
+# decodes share the CPUs with the other shards' tests; so a ratio above the bound
+# is measured twice more, flat decodes around the nested one each time, and the
+# lowest ratio is the one bounded.  A slower step is slower every time; noise
+# isn't.
 # Absolute: a ceiling for a hang, 60 s scaled by SAGEBRUSH_TIME_SCALE as the
 # other limits are.  (It was 60 s of wall-clock time: on GitHub's 4-CPU
 # runners, where the test runner runs this beside catalog gate 3 and other
@@ -354,7 +358,18 @@ report(work <= 2 * nodes + 64, "its work linear: %d node visits for %d nodes (at
 import os
 scale = float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1)
 limit = 60 * scale
-ratio_bound = 25 * scale
+ratio_bound = 25
+for again in (1, 2):
+    if took <= ratio_bound * base:
+        break
+    b1 = flat_decode_time()
+    t0 = time.process_time()
+    _sbx.decode(data, "magma")
+    t = time.process_time() - t0
+    b = (b1 + flat_decode_time()) / 2
+    print("SBXAGAIN " + json.dumps({"again": again, "took_s": t, "base_s": b, "ratio": t / b}))
+    if t / b < took / base:
+        took, base = t, b
 report(took <= ratio_bound * base, "and at most %g times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (ratio_bound, took, took / base, base))
 report(took < limit, "and within %d s of CPU time (here %.1f s)" % (limit, took))
 # (a list refused early: its first two elements already have no universe, the rest never visited)
