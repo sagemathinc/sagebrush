@@ -6,7 +6,7 @@
 // tested without GCP or SSH.
 //   node scripts/test-pretest.mjs
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,11 +45,28 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   let threw = false;
   try { C.planShards(plan, 0); } catch { threw = true; }
   ok(threw, "a shard count below 1 is refused");
+  let oddThrew = null;
+  try { C.planShards({ jobs: [...plan.jobs, { name: "unit_test", runs: 1, timeout_minutes: 5 }], skipped: [] }, 4); } catch (e) { oddThrew = e.message; }
+  ok(oddThrew && /unit_test/.test(oddThrew), "a job id a worker can't be given (unit_test) is refused by name, never silently left out");
   // (the master checkout is cleaned before each plan, so the measurements can't live in it)
   const args = (out, bare = "/tmp/b.git") => ["--prs", "1", "--bare", bare, "--master-checkout", "/var/lib/pretest-ctl/master", "--out", out];
   const refused = (argv) => { try { C.parseArgs(argv); return false; } catch { return true; } };
   ok(refused(args("/var/lib/pretest-ctl/master/runs.jsonl")) && refused(args("/var/lib/pretest-ctl/master/x/../runs.jsonl")) && refused(args("/tmp/o.jsonl", "/var/lib/pretest-ctl/master/b.git")) && !refused(args("/var/lib/pretest-ctl/runs.jsonl")) && !refused(args("/var/lib/pretest-ctl/master2/runs.jsonl")),
     "--out or --bare inside the master checkout is refused (it's cleaned before each plan); a sibling path is fine");
+  {
+    // (a "..name" entry inside is inside, the checkout itself is refused, and a link into it is seen through)
+    const t = mkdtempSync(join(tmpdir(), "pretest-inside-"));
+    try {
+      const co = join(t, "master");
+      mkdirSync(join(co, "..runs"), { recursive: true });
+      symlinkSync(co, join(t, "link"));
+      const a2 = (out) => ["--prs", "1", "--bare", join(t, "b.git"), "--master-checkout", co, "--out", out];
+      ok(refused(a2(join(co, "..runs", "o.jsonl"))) && refused(a2(co)) && refused(a2(join(t, "link", "o.jsonl"))) && !refused(a2(join(t, "o.jsonl"))),
+        "a '..name' entry inside the checkout, the checkout itself and a path through a link into it are all refused");
+    } finally {
+      rmSync(t, { recursive: true, force: true });
+    }
+  }
 }
 
 // ---- readResult: a worker's result is believed only about its own shard

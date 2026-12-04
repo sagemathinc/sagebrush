@@ -18,8 +18,8 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { appendFileSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -90,7 +90,10 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // each into the lightest shard).  Each shard's jobs keep the plan's order.
 export function planShards(plan, k) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
-  const jobs = plan.jobs.filter((j) => JOB.test(j.name) && !EXCLUDE.includes(j.name));
+  // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
+  const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
+  if (odd) throw new Error(`a job id this can't pass to a worker: ${JSON.stringify(String(odd.name)).slice(0, 80)}`);
+  const jobs = plan.jobs.filter((j) => !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
   const w = (j) => j.runs * Math.min(j.timeout_minutes, WEIGHT_CAP);
   const engine = jobs.filter((j) => ENGINE_ORDER.includes(j.name));
@@ -251,7 +254,9 @@ export function parseArgs(argv) {
   a.shards = Number(a.shards);
   if (!Number.isInteger(a.shards) || a.shards < 1 || a.shards > 16) throw new Error("--shards is 1 to 16");
   // (the master checkout is cleaned with git clean -ffdx before each plan: nothing of the controller's may live in it)
-  const inside = (p, dir) => { const r = relative(resolve(dir), resolve(p)); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
+  // (by real paths, so a link can't hide it, and only ".." or "../..." is outside: a "..name" entry is inside)
+  const real = (p) => { const r = resolve(p); try { return realpathSync(r); } catch { try { return join(realpathSync(dirname(r)), basename(r)); } catch { return r; } } };
+  const inside = (p, dir) => { const r = relative(real(dir), real(p)); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
   return a;
 }
