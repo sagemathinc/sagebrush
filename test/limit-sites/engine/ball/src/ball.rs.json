@@ -1,0 +1,7 @@
+{
+ "engine/ball/src/ball.rs ::  :: pub const EXP_MAX: i64 = 1 << 40; #0": {
+  "class": "2+3",
+  "owner": "ball arithmetic",
+  "row": "inv-45"
+ }
+}
