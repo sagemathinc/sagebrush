@@ -60,3 +60,32 @@ test("nothing in Rill reads __doc__ (so recording it without docstrings changes 
   const dir = join(libDir(), "_rill");
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".py"))) assert.ok(!readFileSync(join(dir, f), "utf8").includes("__doc__"), f);
 });
+
+test("Rill defers callbacks until first use and matrix support until a matrix result needs it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-lazy-callbacks-"));
+  try {
+    const out = join(dir, "recording.json");
+    const run = (src: string) => {
+      const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], {
+        encoding: "utf8", timeout: 120000,
+        env: { ...process.env, SAGEBRUSH_PRECOMPILE_OUT: out, SAGEBRUSH_NO_COMPILE_CACHE: "1", SAGEBRUSH_PRECOMPILE_NODOC: "_rill/" },
+      });
+      assert.equal(r.status, 0, r.stderr);
+      const modules = Object.values(JSON.parse(readFileSync(out, "utf8")).modules) as { path: string }[];
+      return { stdout: r.stdout, paths: new Set(modules.map(m => m.path)) };
+    };
+    const start = run("1");
+    assert.ok(!start.paths.has("_rill/apply.py"), "callbacks are not in the first-cell start");
+    assert.ok(!start.paths.has("_rill/mat.py"), "matrices are not in the first-cell start");
+    const callbacks = run("f <- lapply; f(1:2, function(x) x + 1L); f(3L, function(x) x + 1L)");
+    assert.ok(callbacks.paths.has("_rill/apply.py"), "first callback call loads its module");
+    assert.ok(!callbacks.paths.has("_rill/mat.py"), "scalar callbacks do not load matrices");
+    assert.equal(callbacks.stdout, "[[1]]\n[1] 2\n\n[[2]]\n[1] 3\n\n[[1]]\n[1] 4\n\n");
+    const matrix = run("apply(matrix(1:4, 2), 2L, function(x) sum(x))");
+    assert.ok(matrix.paths.has("_rill/apply.py"));
+    assert.ok(matrix.paths.has("_rill/mat.py"));
+    assert.equal(matrix.stdout, "[1] 3 7\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
