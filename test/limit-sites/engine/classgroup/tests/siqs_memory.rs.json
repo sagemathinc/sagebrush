@@ -9,6 +9,11 @@
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
  },
+ "engine/classgroup/tests/siqs_memory.rs :: the_sieve_runs_only_when_its_memory_is_admitted :: for par in [Params { fb_size: usize::MAX, ..base.clone() }, Params { m: usize::MAX, ..base.clone() }, Params { fb_size: usize::MAX / 3, m: usize::MAX - 3, ..base.clone() }] { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
+ },
  "engine/classgroup/tests/siqs_memory.rs :: the_sieve_runs_only_when_its_memory_is_admitted :: match certify(&f, &Limits::default()) { #0": {
   "class": "none",
   "owner": "class group/number fields",
