@@ -9,6 +9,8 @@
 //     from the platform package: the pin travels with the code that trusts it;
 //   - Linux needs glibc at or above the pin's floor (2.17 for the zigbuild addons): read from process.report, so a
 //     musl or too-old system gets the WebAssembly engine and the reason, never a dlopen error;
+//   - an addon npm installed group-writable (a umask of 0002 gives 0664), which the loader refuses, is made
+//     0644 first when it is this user's file: permissions are only ever removed, and the loader checks it again;
 //   - set: SAGEBRUSH_ADDON (the absolute path) and SAGEBRUSH_ADDON_SHA256; or SAGEBRUSH_NATIVE_WHY (shown by
 //     sagebrush.engine_info(), with the backend "wasm");
 //   - nothing is decided when SAGEBRUSH_ENGINE=wasm, or when the host already set SAGEBRUSH_ADDON (an app or an
@@ -32,7 +34,8 @@ const atLeast = (a, b) => a[0] > b[0] || (a[0] === b[0] && a[1] >= b[1]);
 /**
  * What the launcher should set: {env: {...}} with either SAGEBRUSH_ADDON + SAGEBRUSH_ADDON_SHA256 or
  * SAGEBRUSH_NATIVE_WHY, or {env: {}} when nothing is to be decided. `io` is for tests: { platform, arch, env,
- * glibc() -> string|null (null: not glibc), pins() -> object|null, resolve(name) -> absolute dir|null }.
+ * glibc() -> string|null (null: not glibc), pins() -> object|null, resolve(name) -> absolute dir|null,
+ * tighten(file) -> null, or why the loader would refuse its mode }.
  */
 function nativeChoice(io) {
   const env = io.env;
@@ -52,7 +55,10 @@ function nativeChoice(io) {
   }
   const dir = io.resolve(`@sagebrush/native-${plat}`);
   if (!dir) return why(`@sagebrush/native-${plat} is not installed`);
-  return { env: { SAGEBRUSH_ADDON: require("node:path").join(dir, "sagebrush.node"), SAGEBRUSH_ADDON_SHA256: pin.sha256 } };
+  const file = require("node:path").join(dir, "sagebrush.node");
+  const bad = io.tighten(file);
+  if (bad) return why(bad);
+  return { env: { SAGEBRUSH_ADDON: file, SAGEBRUSH_ADDON_SHA256: pin.sha256 } };
 }
 
 /** The real io: this process, process.report's glibc, native-pins.json beside the launcher's package, and the
@@ -68,6 +74,19 @@ function realIo() {
     },
     pins() {
       try { return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "native-pins.json"), "utf8")); } catch { return null; }
+    },
+    tighten(file) {
+      // (no-follow; group- or other-writable, as the loader refuses it: this user's file loses those bits, anyone
+      //  else's is left alone and said)
+      try {
+        const st = fs.lstatSync(file);
+        if (!st.isFile() || (st.mode & 0o022) === 0) return null;
+        if (typeof process.getuid !== "function" || st.uid !== process.getuid()) return "the native engine is writable by others (not this user's file)";
+        fs.chmodSync(file, st.mode & 0o755);
+        return null;
+      } catch (e) {
+        return `the native engine's mode could not be checked (${e?.code ?? e})`;
+      }
     },
     resolve(name) {
       try { return path.dirname(require.resolve(`${name}/package.json`, { paths: [path.join(__dirname, "..")] })); } catch { return null; }

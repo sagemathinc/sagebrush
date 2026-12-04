@@ -90,7 +90,7 @@ export function stage(o, sagebrushDir = join(root, "packages", "sagebrush")) {
  * Publish each staged platform package that npm doesn't have at its version yet (a rerun of a release publishes only
  * what's missing). One npm already has must hold this run's addon, by sha256 (SEC C1): a rerun that rebuilt the addons,
  * or a name taken by someone else, would otherwise leave pins no installed package matches, and every user on WebAssembly
- * with no error. npm: the command (tests pass a stub). Returns [name, "published" | "present" | "held"] for each.
+ * with no error. npm: the command (tests pass a stub). Returns [name, "published" | "present"] for each.
  */
 export function publish(o, npm = "npm") {
   const out = [];
@@ -108,12 +108,11 @@ export function publish(o, npm = "npm") {
     const r = spawnSync(npm, ["publish", "--provenance", "--access", "public"], { cwd: dir, encoding: "utf8" });
     process.stdout.write(r.stdout ?? "");
     process.stderr.write(r.stderr ?? "");
-    // (as the release step's pub() does: npm's E409 for a version it holds staged, under review and not yet visible,
-    //  is no failure; a rerun then sees it once npm shows it, and checks its bytes)
+    // (npm's E409 for a version it holds staged, under review and not yet visible, is NOT the release step's "held"
+    //  here: the staged bytes may be another run's, and this run's pin goes out with the sagebrush package next, so
+    //  the release stops until npm shows the version, or it is discarded, and a rerun checks its bytes)
     if (r.status !== 0 && /Cannot publish over previously staged version/.test(`${r.stdout}${r.stderr}`)) {
-      console.log(`::warning title=npm held::${name}@${o.version} is held by npm (review or staging), not yet visible`);
-      out.push([name, "held"]);
-      continue;
+      throw new Error(`${name}@${o.version} is staged on npm, its bytes not yet readable: approve or discard it there, then rerun`);
     }
     if (r.status !== 0) throw new Error(`npm publish ${name}@${o.version} failed (${r.status})`);
     out.push([name, "published"]);
@@ -123,11 +122,16 @@ export function publish(o, npm = "npm") {
 
 /** The sha256 of sagebrush.node in the published tarball of spec (npm pack, then tar), or null when it can't be read. */
 function publishedAddonSha(npm, spec) {
-  const t = mkdtempSync(join(tmpdir(), "sb-native-pack-"));
+  // (the destination is a directory inside this run's own, so nothing npm or tar writes beside it leaves that)
+  const own = mkdtempSync(join(tmpdir(), "sb-native-pack-"));
+  const t = join(own, "pack");
   try {
+    mkdirSync(t);
     const r = spawnSync(npm, ["pack", spec, "--pack-destination", t, "--json"], { encoding: "utf8" });
     if (r.status !== 0) return null;
-    const file = JSON.parse(r.stdout)[0]?.filename;
+    // (npm 12 answers one object for one spec; older npm an array of them)
+    const j = JSON.parse(r.stdout);
+    const file = (Array.isArray(j) ? j[0] : j)?.filename;
     if (typeof file !== "string" || file.includes("/")) return null;
     const x = spawnSync("tar", ["-xzf", join(t, file), "-C", t, "package/sagebrush.node"]);
     if (x.status !== 0) return null;
@@ -135,7 +139,7 @@ function publishedAddonSha(npm, spec) {
   } catch {
     return null;
   } finally {
-    rmSync(t, { recursive: true, force: true });
+    rmSync(own, { recursive: true, force: true });
   }
 }
 

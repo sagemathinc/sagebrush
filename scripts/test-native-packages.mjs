@@ -4,7 +4,7 @@
 // and pins (scripts/native-packages.mjs). Reviewed with it: SEC A on #3437 and #3764.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { NOTICES, parseArgs, publish, stage, TARGETS } from "./native-packages.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { nativeChoice, PLATFORMS } = createRequire(import.meta.url)(join(root, "packages", "sagebrush", "bin", "native-choice.cjs"));
+const { nativeChoice, realIo, PLATFORMS } = createRequire(import.meta.url)(join(root, "packages", "sagebrush", "bin", "native-choice.cjs"));
 const SHA = "a".repeat(64);
 let n = 0;
 
@@ -23,6 +23,7 @@ function io(over = {}) {
     glibc: () => "2.39",
     pins: () => ({ "linux-x64-gnu": { sha256: SHA, glibc: "2.17", version: "0.11.0" } }),
     resolve: (name) => (name === "@sagebrush/native-linux-x64-gnu" ? "/opt/nm/@sagebrush/native-linux-x64-gnu" : null),
+    tighten: () => null,
     ...over,
   };
 }
@@ -51,6 +52,30 @@ assert.ok(nativeChoice(io({ platform: "darwin", arch: "arm64", glibc: () => null
   resolve: (name) => (name === "@sagebrush/native-darwin-arm64" ? "/x" : null) })).env.SAGEBRUSH_ADDON); n++;
 // a reason is one short line
 assert.ok(why(nativeChoice(io({ platform: "x".repeat(300) }))).length <= 120); n++;
+// an addon whose mode the loader would refuse, and that can't be tightened, is a reason, never a load attempt
+assert.match(why(nativeChoice(io({ tighten: () => "the native engine is writable by others (not this user's file)" }))), /writable by others/); n++;
+// the real tighten: npm under umask 0002 installs 0664; this user's file becomes 0644 (only bits removed), a
+// 0644 one and a symlink are left as they are
+{
+  const d = mkdtempSync(join(tmpdir(), "sb-native-mode-"));
+  const f = join(d, "sagebrush.node");
+  writeFileSync(f, "x");
+  chmodSync(f, 0o664);
+  assert.equal(realIo().tighten(f), null); n++;
+  assert.equal(statSync(f).mode & 0o777, 0o644); n++;
+  chmodSync(f, 0o640);
+  assert.equal(realIo().tighten(f), null); n++;
+  assert.equal(statSync(f).mode & 0o777, 0o640); n++;
+  chmodSync(f, 0o666);
+  symlinkSync(f, join(d, "link.node"));
+  assert.equal(realIo().tighten(join(d, "link.node")), null); n++;
+  assert.equal(statSync(f).mode & 0o777, 0o666, "a symlink's target is not touched"); n++;
+  assert.match(realIo().tighten(join(d, "missing.node")), /could not be checked \(ENOENT\)/); n++;
+  rmSync(d, { recursive: true });
+}
+// the sagebrush package ships native-pins.json (empty in the repo: no pin, so the reason, until a release writes it)
+assert.deepEqual(JSON.parse(readFileSync(join(root, "packages", "sagebrush", "native-pins.json"), "utf8")), {}); n++;
+assert.ok(JSON.parse(readFileSync(join(root, "packages", "sagebrush", "package.json"), "utf8")).files.includes("native-pins.json")); n++;
 // every launcher platform has a staging target
 for (const plat of Object.values(PLATFORMS)) assert.ok(TARGETS[plat], plat), n++;
 
@@ -102,19 +127,32 @@ writeFileSync(published, "someone else's addon");
 assert.throws(() => publish(two, npmStub), /native-linux-arm64-gnu@0\.11\.0 is on npm with an addon of sha256 [0-9a-f]{64}, not this run's/); n++;
 copyFileSync(addon, published);
 assert.deepEqual(publish(two, npmStub)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
+// npm 12 answers npm pack --json for one spec with one object, not an array: the same "present"
+const npm12 = join(t, "npm12");
+writeFileSync(npm12, stubText(join(t, "npm12.log")).replace(`echo '[{"filename":"p.tgz"}]'`, `echo '{"filename":"p.tgz"}'`), { mode: 0o755 });
+assert.deepEqual(publish(two, npm12)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
 // a published package whose tarball can't be read is never "present": a failing npm pack, and a pack naming a file
 // outside its destination (a "/" in the filename, pointing at a real tarball of this run's own bytes, so only the
-// refusal of the slash can make it fail), both leave no hash, and the release throws
+// refusal of the slash can make it fail), both leave no hash, and the release throws. (The pack's destination is
+// inside a directory of publish's own, so what the stub writes beside it stays there: TMPDIR is a fresh directory
+// here, and nothing is left in it.)
+const packTmp = join(t, "tmp");
+mkdirSync(packTmp);
+const savedTmp = process.env.TMPDIR;
+process.env.TMPDIR = packTmp;
 const outside = `d=$4; mkdir -p "$d/../x/package" && cp ${JSON.stringify(published)} "$d/../x/package/sagebrush.node" && (cd "$d/../x" && tar -czf ../p.tgz package); echo '[{"filename":"../p.tgz"}]'; exit 0`;
 for (const [label, packLine] of [["npm pack fails", "exit 1"], ["a filename with a slash", outside]]) {
   const stub = join(t, `npm-${label.replace(/\W+/g, "-")}`);
   writeFileSync(stub, `#!/bin/sh\n[ "$1" = view ] && { echo 0.11.0; exit 0; }\n[ "$1" = pack ] && { ${packLine}; }\nexit 0\n`, { mode: 0o755 });
   assert.throws(() => publish(two, stub), /is on npm with an addon of sha256 null, not this run's/, label); n++;
 }
-// npm's E409 for a version it holds staged is "held", as the release step's pub() treats it (SEC N2)
+assert.deepEqual(readdirSync(packTmp), []); n++;
+if (savedTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = savedTmp;
+// npm's E409 for a version it holds staged stops the release: the staged bytes can't be checked against this run's
+// pin yet (Codex on #3764: a rerun with other bytes must not go on to publish their pin)
 const heldStub = join(t, "npm-held");
 writeFileSync(heldStub, "#!/bin/sh\n[ \"$1\" = view ] && exit 1\necho 'npm error code E409' >&2\necho 'npm error Cannot publish over previously staged version 0.11.0' >&2\nexit 1\n", { mode: 0o755 });
-assert.deepEqual(publish(two, heldStub).map(([, w]) => w), ["held", "held"]); n++;
+assert.throws(() => publish(two, heldStub), /native-linux-x64-gnu@0\.11\.0 is staged on npm, its bytes not yet readable/); n++;
 // a failing publish is an error, never a silent skip
 const failStub = join(t, "npm-fail");
 writeFileSync(failStub, "#!/bin/sh\n[ \"$1\" = view ] && exit 1\nexit 3\n", { mode: 0o755 });
