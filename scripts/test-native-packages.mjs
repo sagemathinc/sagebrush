@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ci: inline (ci.yml)
 // The launcher's native choice (packages/sagebrush/bin/native-choice.cjs) and the staging of the per-platform packages
-// and pins (scripts/native-packages.mjs). UNREVIEWED (tech debt, tracked in #3404) until its SEC lane.
+// and pins (scripts/native-packages.mjs). Reviewed with it: SEC A on #3437 and #3764.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
@@ -102,6 +102,10 @@ writeFileSync(published, "someone else's addon");
 assert.throws(() => publish(two, npmStub), /native-linux-arm64-gnu@0\.11\.0 is on npm with an addon of sha256 [0-9a-f]{64}, not this run's/); n++;
 copyFileSync(addon, published);
 assert.deepEqual(publish(two, npmStub)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
+// npm's E409 for a version it holds staged is "held", as the release step's pub() treats it (SEC N2)
+const heldStub = join(t, "npm-held");
+writeFileSync(heldStub, "#!/bin/sh\n[ \"$1\" = view ] && exit 1\necho 'npm error code E409' >&2\necho 'npm error Cannot publish over previously staged version 0.11.0' >&2\nexit 1\n", { mode: 0o755 });
+assert.deepEqual(publish(two, heldStub).map(([, w]) => w), ["held", "held"]); n++;
 // a failing publish is an error, never a silent skip
 const failStub = join(t, "npm-fail");
 writeFileSync(failStub, "#!/bin/sh\n[ \"$1\" = view ] && exit 1\nexit 3\n", { mode: 0o755 });

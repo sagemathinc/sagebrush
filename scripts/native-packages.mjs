@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// UNREVIEWED (tech debt, tracked in #3404) until its SEC lane. Stages the native engine's per-platform npm packages and
+// Reviewed: SEC A on #3437 (dac5c940) and #3764. Stages the native engine's per-platform npm packages and
 // the sagebrush package's pins (#7, design N1; the launcher's side is packages/sagebrush/bin/native-choice.cjs):
 //
 //   node scripts/native-packages.mjs [--version V] --addon linux-x64-gnu=PATH [--addon linux-arm64-gnu=PATH ...]
@@ -90,7 +90,7 @@ export function stage(o, sagebrushDir = join(root, "packages", "sagebrush")) {
  * Publish each staged platform package that npm doesn't have at its version yet (a rerun of a release publishes only
  * what's missing). One npm already has must hold this run's addon, by sha256 (SEC C1): a rerun that rebuilt the addons,
  * or a name taken by someone else, would otherwise leave pins no installed package matches, and every user on WebAssembly
- * with no error. npm: the command (tests pass a stub). Returns [name, "published" | "present"] for each.
+ * with no error. npm: the command (tests pass a stub). Returns [name, "published" | "present" | "held"] for each.
  */
 export function publish(o, npm = "npm") {
   const out = [];
@@ -105,7 +105,16 @@ export function publish(o, npm = "npm") {
       out.push([name, "present"]);
       continue;
     }
-    const r = spawnSync(npm, ["publish", "--provenance", "--access", "public"], { cwd: dir, stdio: "inherit" });
+    const r = spawnSync(npm, ["publish", "--provenance", "--access", "public"], { cwd: dir, encoding: "utf8" });
+    process.stdout.write(r.stdout ?? "");
+    process.stderr.write(r.stderr ?? "");
+    // (as the release step's pub() does: npm's E409 for a version it holds staged, under review and not yet visible,
+    //  is no failure; a rerun then sees it once npm shows it, and checks its bytes)
+    if (r.status !== 0 && /Cannot publish over previously staged version/.test(`${r.stdout}${r.stderr}`)) {
+      console.log(`::warning title=npm held::${name}@${o.version} is held by npm (review or staging), not yet visible`);
+      out.push([name, "held"]);
+      continue;
+    }
     if (r.status !== 0) throw new Error(`npm publish ${name}@${o.version} failed (${r.status})`);
     out.push([name, "published"]);
   }
