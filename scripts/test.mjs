@@ -270,7 +270,7 @@ export async function main(a, now = Date.now) {
   const r = {
     v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,
     minutes: Math.round((now() - t0) / 60_000), jobs: st, left, logs,
-    tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], n, 30)])),
+    tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], n, 30, 4000)])),
   };
   writeFileSync(join(a.work, "test-report.json"), JSON.stringify(r, null, 1));
   // (the clones, venvs and temporary files go; the logs and the report stay)

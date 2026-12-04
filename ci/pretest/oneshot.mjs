@@ -169,7 +169,7 @@ export async function run(a, now = Date.now, extraEnv = {}) {
 // and names the step that failed in its closing report (`FAIL ... <job>`, then `FAILED (<code>): <label>`). Without a
 // named step, the job's last step; without any, the whole log. ci-local's closing report is never the tail (it's the
 // skip list). Plain printable text, each line cut, so the console shows why.
-export function tailOf(path, job, n = 12) {
+export function tailOf(path, job, n = 12, width = 200) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch { return ["(no log)"]; }
   const all = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split(/\r?\n/).filter((l) => l.trim());
@@ -195,7 +195,7 @@ export function tailOf(path, job, n = 12) {
     section = lines.slice(start, next < 0 ? undefined : next);
   }
   const tail = failed ? [failed, ...section.slice(-(n - 1))] : section.slice(-n);
-  return tail.map((l) => l.replace(/[^\x20-\x7e]/g, "?").slice(0, 200));
+  return tail.map((l) => l.replace(/[^\x20-\x7e]/g, "?").slice(0, width));
 }
 
 // The line, at most 4 KB: the per-job map goes first if it must
