@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { assertGolden } from "./x86-golden";
 
 // Modules and types that the coverage corpora found missing or wrong, each
 // compared with what CPython 3.14 prints for the same program.
 const TEST = __dirname + "/../../test/";
-const same = (name: string, norm = (s: string) => s) => {
+const same = (name: string, norm = (s: string) => s, floats1ulp = false) => {
   const want = execFileSync("python3", [TEST + name], { encoding: "utf8" });
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8" });
-  assert.equal(norm(got), norm(want));
+  // (floats1ulp: a golden of x86-64 CPython's float bits, within 1 ulp on other architectures: x86-golden.ts)
+  if (floats1ulp) assertGolden(norm(got), norm(want));
+  else assert.equal(norm(got), norm(want));
 };
 
 test("__future__, pprint and textwrap as CPython's (CPython 3.14's modules)", () => {
@@ -17,8 +20,8 @@ test("__future__, pprint and textwrap as CPython's (CPython 3.14's modules)", ()
 });
 
 test("math.sumprod as CPython 3.14's (its int, float and generic paths, in its order), and the statistics module as CPython's (#709)", () => {
-  same("sumprod_cases.py");
-  same("statistics_cases.py");
+  same("sumprod_cases.py", undefined, true);
+  same("statistics_cases.py", undefined, true);
 });
 
 test("collections.abc is CPython's _collections_abc; UserDict, UserList, UserString and ChainMap are CPython's", () => {
