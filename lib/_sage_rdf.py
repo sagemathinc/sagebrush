@@ -231,6 +231,18 @@ class RealDoubleElement(float):
         (2.0, 0.6666666666666666, 1.4142135623730951, 1.414213562373095)
     """
 
+    def xgcd(self, other):
+        """(g, s, t) with g = s*self + t*other in RDF, as Sage's: integral
+        operands get the integers' xgcd, others the unit 1.
+
+        EXAMPLES::
+
+            sage: RDF(-2).xgcd(RDF(4)), RDF(0.5).xgcd(RDF(1))
+            ((2.0, -1.0, 0.0), (1.0, 2.0, 0.0))
+        """
+        import sage_all
+        return sage_all._xgcd_real(self, other, "rdf", sage_all._real_kind(other))
+
     __slots__ = ()
 
     def __repr__(self):
