@@ -530,6 +530,71 @@
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
+  "rill-tests/dates/test_1.R#date-clock-day": {
+   "class": "not-implemented",
+   "reason": "A3 explicitly refuses the nondeterministic current date.",
+   "sha256": "b650a60ef745627e5ad27e1278dc3173114a6a6009bc47620bd801ac87b4550b"
+  },
+  "rill-tests/dates/test_1.R#date-clock-time": {
+   "class": "not-implemented",
+   "reason": "A3 explicitly refuses the nondeterministic current clock.",
+   "sha256": "1718632543ce0437c7e737847aa4aa43e5b0cee995c37163f0d0779858644d76"
+  },
+  "rill-tests/dates/test_1.R#date-custom-incomplete": {
+   "class": "not-implemented",
+   "reason": "A3 Date parsing of incomplete formats can consult the current date, so it is refused.",
+   "sha256": "3fbe325908f6927d823d614545fa8c2d34a9812fb71b649e1f3a365238c7f190"
+  },
+  "rill-tests/dates/test_1.R#date-parse-unknown-format": {
+   "class": "not-implemented",
+   "reason": "A3 ISO week-year, week and weekday input directives are not fitted.",
+   "sha256": "2f7218b63efbe8abaeaf78f17f06039e02c7049b0bdb7cc3cccba3fc68a0d9cf"
+  },
+  "rill-tests/dates/test_1.R#date-range-empty": {
+   "class": "not-implemented",
+   "reason": "A1.4 multiple warnings are not fitted. An empty Date range needs both min and max warnings.",
+   "sha256": "61e7574f2b1867b7f926a99b2c550e199695192e2c92612e408979a807c98347"
+  },
+  "rill-tests/dates/test_1.R#date-strftime-zone": {
+   "class": "not-implemented",
+   "reason": "A3 formatting Date values with named time zones outside UTC and GMT is not fitted.",
+   "sha256": "6d04183c376164edc5c8b6d3fe5ad0b0b366aa3415d0d8df644c8f158d8731bf"
+  },
+  "rill-tests/dates/test_1.R#date-c-use-names-refused": {
+   "class": "not-implemented",
+   "reason": "c.Date takes use.names as one more date; refused until c()'s dispatch passes it as data (B)",
+   "sha256": "42bb34e7e38008e20d65c6de1ceb0aea484c39ba2ce53640a8a66d323adc5d3d"
+  },
+  "rill-tests/dates/test_1.R#format-asis-date-refused": {
+   "class": "not-implemented",
+   "reason": "format() of I(d) is R's format.AsIs, which formats element by element with toString (R 4.5.3 gives the full dates and ignores format =); refused until that method is fitted (B)",
+   "sha256": "080521ffe50102f16e9a1462642bdc50bb6f1a2c9cdf4667016c66e2b46ab15c"
+  },
+  "rill-tests/dates/test_1.R#date-factor-arith-refused": {
+   "class": "not-implemented",
+   "reason": "R finds both -.Date and Ops.factor, warns of incompatible methods and does the internal arithmetic keeping both operands' attributes; refused until that is fitted (B)",
+   "sha256": "4a2cedf0893adb814eea46b47704ea617a005f155b9d73ed62da81103f079947"
+  },
+  "rill-tests/dates/test_1.R#pretty-date-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",
+   "sha256": "0ed81343f3c5eee83de15549f8f81255440264205bf62d135533386e6b19cfcd"
+  },
+  "rill-tests/dates/test_1.R#date-print-max-refused": {
+   "class": "not-implemented",
+   "reason": "printing Dates beyond max.print: R prints the first max.print dates and counts the rest; refused rather than printed in full (B)",
+   "sha256": "2996540c8d6872687409ea797a598f632f83752147d0657c120ee55508e5fda3"
+  },
+  "rill-tests/dates/test_1.R#plot-date-refused": {
+   "class": "not-implemented",
+   "reason": "plot() of Dates: R labels the axis with calendar dates; refused rather than drawn with day numbers (B)",
+   "sha256": "ded77d4543de5c4862402af31a0de1eb67491e9ae646b5f59e3cefb5272dc37d"
+  },
+  "rill-tests/dates/test_1.R#date-named-array-refused": {
+   "class": "not-implemented",
+   "reason": "a Date array with element names: R keeps the names through + and julian() but not through -; refused in arithmetic and julian() until fitted (B)",
+   "sha256": "54c2daaf9f83da49926ba1cce0631bc782c6323cb891da110ca465c81e89f01d"
+  },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",

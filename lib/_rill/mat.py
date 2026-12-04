@@ -1091,7 +1091,11 @@ def print_matrix(x, write, opts, quote=True):
         write("<0 x 0 matrix>\n")
         return True
     rn, cn = dimnames(x)
-    heads = [("<NA>" if s is None else s) for s in cn.data] if cn is not None else ["[,%d]" % (j + 1) for j in range(nc)]
+    # (labels print escaped, as names do: a newline in one is \n, R 4.5.3)
+    heads = [("<NA>" if s is None else fmt.escape_string(s, "")) for s in cn.data] if cn is not None else \
+        ["[,%d]" % (j + 1) for j in range(nc)]
+    if rn is not None:
+        rn = RVector("character", [None if s is None else fmt.escape_string(s, "") for s in rn.data])
     cols = _column_strings(x, nr, nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
