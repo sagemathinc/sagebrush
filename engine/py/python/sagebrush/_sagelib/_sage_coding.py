@@ -73,7 +73,11 @@ def _has_order(element, n):
 def _in_vector_space(v, field, length):
     from _sage_ffmat import _vec_base
     base = _vec_base(v)
-    return base is not None and (base == field or base is _sa().ZZ) and len(v) == length
+    if base is None or len(v) != length:
+        return False
+    # (a vector over a ring that coerces into the field, GF(2) for a code over GF(4), is accepted, as
+    # Sage's; only the field itself and ZZ were)
+    return base == field or base is _sa().ZZ or bool(field.has_coerce_map_from(base))
 
 
 def _messages(F, k):
@@ -1404,7 +1408,25 @@ class GolayCode(AbstractLinearCode):
 # --------------------------------------------------------------- BCH codes
 
 class BCHCode(AbstractLinearCode):
-    """The cyclic BCH code with the prescribed consecutive powers as zeros."""
+    """The cyclic BCH code with the prescribed consecutive powers as zeros.
+
+    A given primitive root must lie in the splitting field itself, as Sage's; and the cached generator
+    matrix is immutable, so changing it in place is refused and the encodings stay::
+
+        sage: try:
+        ....:     codes.BCHCode(GF(2), 3, 2, primitive_root=GF(16, 'b').gen()^5)
+        ....: except ValueError as e:
+        ....:     print(e)
+        primitive_root must be a primitive n-th root of unity
+        sage: C = codes.BCHCode(GF(2), 3, 2)
+        sage: try:
+        ....:     C.generator_matrix().rescale_col(0, 0)
+        ....: except ValueError:
+        ....:     print("immutable")
+        immutable
+        sage: C.encode(vector(GF(2), [1]))
+        (1, 1, 1)
+    """
 
     _registered_encoders = {"Vector": LinearCodeGeneratorMatrixEncoder, "Systematic": LinearCodeSystematicEncoder}
     _registered_decoders = dict(LinearCode._registered_decoders)
@@ -1431,7 +1453,9 @@ class BCHCode(AbstractLinearCode):
             if not hasattr(root, "parent") or not _has_order(root, n):
                 raise ValueError("primitive_root must be a primitive n-th root of unity")
             K = root.parent()
-            if not (K.is_field() and K.characteristic() == F.characteristic()):
+            # (in the splitting field GF(q^m) itself, as Sage's: a root of the right order in a larger
+            # field, GF(16) for GF(4), was accepted)
+            if not (K.is_field() and K.characteristic() == F.characteristic() and int(K.order()) == order + 1):
                 raise ValueError("primitive_root must be a primitive n-th root of unity")
 
         # The Frobenius closure gives all conjugate roots over F. The product
@@ -1913,14 +1937,23 @@ class GRSErrorErasureDecoder(Decoder):
         return "Error-Erasure decoder for %s" % (self._code,)
 
     def decoding_radius(self, number_erasures):
-        """The number of errors correctable in addition to the given erasures."""
+        """The number of errors correctable in addition to the given erasures (floor division, a
+        float's too, as Sage's).
+
+        EXAMPLES::
+
+            sage: C = codes.GeneralizedReedSolomonCode(GF(5).list()[1:], 2, [GF(5)(x) for x in [1, 2, 3, 4]])
+            sage: D = C.decoder("ErrorErasure"); D.decoding_radius(1), D.decoding_radius(float(0.5))
+            (0, 0.0)
+        """
         C = self._code
         remaining = C._length - C._dimension - number_erasures
         if remaining < 0:
             raise ValueError("The number of erasures exceed decoding capability")
+        # (floor division for every type, as Sage's: a float's 1.5 gave 0.75, not 0.0)
         if isinstance(remaining, int):
             return _sa().Integer(remaining // 2)
-        return remaining / 2
+        return remaining // 2
 
     def decode_to_message(self, word_and_erasure_vector):
         """The message from a (received word, erasure vector) pair.
@@ -1942,6 +1975,15 @@ class GRSErrorErasureDecoder(Decoder):
             Traceback (most recent call last):
             ...
             DecodingError: Decoding failed because the number of errors exceeded the decoding radius
+
+        An erasure is any nonzero entry of the mask, an integer one's 2 too, as Sage's; and a word over
+        a subfield is accepted::
+
+            sage: F.<a> = GF(4); G = codes.GeneralizedReedSolomonCode([F(1), a, a + 1], 1)
+            sage: G.decode_to_code((vector(F, [0, 0, 1]), vector(ZZ, [2, 2, 0])), "ErrorErasure")
+            (1, 1, 1)
+            sage: G.encode(vector(GF(2), [1])), G.decode_to_code(vector(GF(2), [1, 1, 1]), "Gao")
+            ((1, 1, 1), (1, 1, 1))
         """
         r, e = word_and_erasure_vector
         C = self._code
@@ -1950,7 +1992,8 @@ class GRSErrorErasureDecoder(Decoder):
             raise ValueError("The word to decode has to be in the ambient space of the code")
         if not _in_vector_space(e, _sa().GF(2), C._length):
             raise ValueError("The erasure vector has to be a vector over GF(2) of the same length as the code")
-        keep = [i for i, value in enumerate(e) if _sa().GF(2)(value) == 0]
+        # (an erasure is any nonzero entry, as Sage's: an integer mask's 2 was reduced mod 2 to "kept")
+        keep = [i for i, value in enumerate(e) if value == 0]
         # the punctured code has minimum distance len(keep) - k + 1, so at
         # least k evaluations must survive for the message to be determined
         if len(keep) < C._dimension:
