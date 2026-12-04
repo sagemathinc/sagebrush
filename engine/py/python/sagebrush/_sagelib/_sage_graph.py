@@ -50,6 +50,10 @@ def _sq_shape(n):
     _shape(n, n)
 
 
+# (laplacian_matrix's default_weight when the caller gave none, distinct from an explicit None)
+_NO_DEFAULT_WEIGHT = object()
+
+
 class GenericGraph:
     """Common code of Graph and DiGraph.
 
@@ -601,11 +605,12 @@ class GenericGraph:
         indegree = kwds.pop("indegree", True)
         normalized = kwds.pop("normalized", False)
         signless = kwds.pop("signless", False)
-        default_weight = kwds.pop("default_weight", None)
+        default_weight = kwds.pop("default_weight", _NO_DEFAULT_WEIGHT)
         if weighted is None:
             weighted = bool(self._weighted)
-        # (default_weight passed on only when given: a subclass's weighted_adjacency_matrix keeps its own default)
-        wkw = {} if default_weight is None else {"default_weight": default_weight}
+        # (default_weight passed on only when given, None too: a subclass's weighted_adjacency_matrix keeps its
+        # own default, and sees an explicit None as Sage's does)
+        wkw = {} if default_weight is _NO_DEFAULT_WEIGHT else {"default_weight": default_weight}
         A = self.weighted_adjacency_matrix(vertices=vertices, **wkw) if weighted else self.adjacency_matrix(vertices=vertices)
         n = A.nrows()
         if self.is_directed() and indegree:
