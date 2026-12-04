@@ -232,7 +232,7 @@ export function delTypeAttr(cls: PyType, name: string) {
 // ------------------------------------------------------------------ values
 
 export class FloatBox {
-  constructor(public v: number) {}
+  constructor(public v: number, readonly nanBits?: bigint) {}
 }
 // Iterators implement $next(), returning DONE when exhausted.
 export const DONE: any = Object.freeze({ done: true });
@@ -530,7 +530,9 @@ export function constructPlain(cls: PyType, args: any[]): any {
   let init = c.init;
   let sub: any = null;
   if (nw !== undefined && nw !== objectNew) {
-    o = nw(cls, ...args);
+    // A staticmethod assigned after class creation (e.g. @warnings.deprecated)
+    // is still a descriptor object here, with its own callable protocol.
+    o = typeof nw === "function" ? nw(cls, ...args) : callObj(nw, [cls, ...args]);
     if (!isinstance(o, cls)) return o;
     // (an instance of a subclass is initialized by its own type's __init__,
     // as CPython's type.__call__ does: type(obj).__init__)
@@ -910,8 +912,9 @@ export function selfChecked(f: any): any {
   // (int's, float's and str's own methods take a subclass instance, a box,
   // as self by its value, as CPython's: str.__eq__(K('ab'), 'ab'), or a
   // class body's __hash__ = str.__hash__; of the other arguments only the
-  // str values STR_VALUE_ARGS names, any other passed as it is)
-  const prim = cls === T.int || cls === T.float || cls === T.str;
+  // str values STR_VALUE_ARGS names, any other passed as it is; __format__
+  // takes the instance itself, an empty spec being str(self), as CPython's)
+  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__";
   const valueArgs = cls === T.str ? STR_VALUE_ARGS[f.__name__] : undefined;
   const valueKeywords = cls === T.str ? STR_VALUE_KEYWORDS[f.__name__] : undefined;
   // (argument i, self being 0, as passed on)

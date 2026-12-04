@@ -1,60 +1,90 @@
 //! The nmod ops' peak live memory, measured by a counting allocator, at
 //! each op's worst admitted request: within the op's closed-form bound
 //! (nmod_ops::OPS, the request itself included); and refusals at a cap
-//! allocate nothing size-dependent.  One test (the counters are global).
+//! allocate nothing size-dependent.
+//! The counters are per thread, so a measurement sees only its own thread's allocations.
 
 use sagebrush_web::nmod_ops::*;
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-/// Armed (1): the live bytes just after the next allocation are recorded
-/// in FIRST_LIVE, with its size in FIRST_SIZE.
-static FIRST_ARMED: AtomicUsize = AtomicUsize::new(0);
-static FIRST_LIVE: AtomicUsize = AtomicUsize::new(0);
-static FIRST_SIZE: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // (per thread, so another thread's allocations never reach a measurement; const-initialized with no
+    // destructor: safe to touch from the allocator, even while the thread exits; signed, since a thread may
+    // free a block another thread allocated)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+    /// Armed: the live bytes just after the next allocation are recorded in FIRST_LIVE, with its size in
+    /// FIRST_SIZE.
+    static FIRST_ARMED: Cell<bool> = const { Cell::new(false) };
+    static FIRST_LIVE: Cell<isize> = const { Cell::new(0) };
+    static FIRST_SIZE: Cell<isize> = const { Cell::new(0) };
+}
+
+/// After an allocation of `size` bytes: record it if the first-allocation probe is armed.
+fn first(size: isize) {
+    if FIRST_ARMED.try_with(|a| a.replace(false)).unwrap_or(false) {
+        let _ = FIRST_LIVE.try_with(|f| f.set(live()));
+        let _ = FIRST_SIZE.try_with(|f| f.set(size));
+    }
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        // (a free never raises the peak: only what is live after an allocation, or both blocks during a realloc)
+        if grow > 0 || transient > 0 {
+            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        }
+        live.set(now + grow);
+    });
+}
+
+fn live() -> isize {
+    LIVE.with(Cell::get)
+}
+
+fn peak() -> isize {
+    PEAK.with(Cell::get)
+}
+
+fn set_peak(v: isize) {
+    PEAK.with(|p| p.set(v));
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments,
 // so System's GlobalAlloc contract carries over; the counting only updates
-// atomics.
+// this thread's cells, which never allocate.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = System.alloc(l);
         if !p.is_null() {
-            let live = LIVE.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(live, Relaxed);
-            if FIRST_ARMED.swap(0, Relaxed) == 1 {
-                FIRST_LIVE.store(live, Relaxed);
-                FIRST_SIZE.store(l.size(), Relaxed);
-            }
+            count(l.size() as isize, 0);
+            first(l.size() as isize);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        LIVE.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = System.realloc(p, l, new);
         if !q.is_null() {
             // (the old and new blocks may coexist while copying)
-            PEAK.fetch_max(LIVE.load(Relaxed) + new, Relaxed);
-            if new >= l.size() {
-                LIVE.fetch_add(new - l.size(), Relaxed);
-            } else {
-                LIVE.fetch_sub(l.size() - new, Relaxed);
-            }
+            let (old, new) = (l.size() as isize, new as isize);
+            count(new - old, old.min(new));
         }
         q
     }
 }
 
 #[global_allocator]
-static A: Counting = Counting;
+static ALLOC: Counting = Counting;
 
 fn rng(s: &mut u64) -> u64 {
     *s ^= *s << 13;
@@ -65,10 +95,10 @@ fn rng(s: &mut u64) -> u64 {
 
 /// The growth of live memory during call(req), the reply included.
 fn growth(req: &str) -> (usize, String) {
-    let base = LIVE.load(Relaxed);
-    PEAK.store(base, Relaxed);
+    let base = live();
+    set_peak(base);
     let r = sagebrush_web::call(req);
-    (PEAK.load(Relaxed) - base, r)
+    ((peak() - base) as usize, r)
 }
 
 fn csv(v: &[u64]) -> String {
@@ -140,16 +170,78 @@ fn peaks_within_bounds() {
         eprintln!("nmod_poly_divrem p={} {}/{}: request {} + growth {} <= {}", p, la, lb, req.len(), g, peak_of("nmod_poly_divrem"));
         assert!(req.len() + g <= peak_of("nmod_poly_divrem"));
     }
-    // nmod_poly_gcd: random inputs at the cap (every Euclid step drops the
-    // degree by one: the most steps), and one long step (lb = 2)
-    for lb in [GCD_MAX_LEN, 2] {
-        let (a, b) = (rand_poly(&mut s, GCD_MAX_LEN, P), rand_poly(&mut s, lb, P));
-        let req = format!(r#"{{"fn":"nmod_poly_gcd","p":"{}","a":"{}","b":"{}"}}"#, P, csv(&a), csv(&b));
+    // nmod_poly_gcd: the half-gcd at the cap, with three primes' tables
+    // and with an NTT prime's own (random inputs: gcd 1); just past
+    // Euclid's cutoff (lb = 1001: the most remainders between half-gcds);
+    // a common factor of half the cap; a = b at the cap (the longest
+    // reply); and Euclid's most steps (lb = 1000, every step drops the
+    // degree by one) and one long step (lb = 2)
+    let mut gcd_cases = vec![];
+    for (p, lb) in [(P, GCD_MAX_LEN), (NTT_P, GCD_MAX_LEN), (P, 1001), (P, 1000), (P, 2)] {
+        let (a, b) = (rand_poly(&mut s, GCD_MAX_LEN, p), rand_poly(&mut s, lb, p));
+        gcd_cases.push((p, a, b, "1".to_string()));
+    }
+    for p in [P, NTT_P] {
+        let h = GCD_MAX_LEN / 2;
+        let mut c = rand_poly(&mut s, h + 1, p);
+        c[h] = 1;
+        let (u, v) = (rand_poly(&mut s, h, p), rand_poly(&mut s, h, p));
+        let m = sagebrush_arith::nmod::Modulus::new(p);
+        let (a, b) = (sagebrush_arith::nmod_poly::mul(&c, &u, &m), sagebrush_arith::nmod_poly::mul(&c, &v, &m));
+        assert_eq!((a.len(), b.len()), (GCD_MAX_LEN, GCD_MAX_LEN));
+        // (u and v random: coprime but for a small chance the assert sees)
+        gcd_cases.push((p, a, b, csv(&c)));
+    }
+    for p in [P, NTT_P] {
+        let mut a = rand_poly(&mut s, GCD_MAX_LEN, p);
+        a[GCD_MAX_LEN - 1] = 1;
+        gcd_cases.push((p, a.clone(), a.clone(), csv(&a)));
+    }
+    for (p, a, b, want) in gcd_cases {
+        let req = format!(r#"{{"fn":"nmod_poly_gcd","p":"{}","a":"{}","b":"{}"}}"#, p, csv(&a), csv(&b));
+        let lb = b.len();
         drop((a, b));
         let (g, r) = growth(&req);
-        assert_eq!(r, "{\"ok\":\"1\"}");
-        eprintln!("nmod_poly_gcd {}/{}: request {} + growth {} <= {}", GCD_MAX_LEN, lb, req.len(), g, peak_of("nmod_poly_gcd"));
-        assert!(req.len() + g <= peak_of("nmod_poly_gcd"));
+        assert_eq!(r, format!("{{\"ok\":\"{}\"}}", want), "p={} lb={}", p, lb);
+        eprintln!("nmod_poly_gcd p={} {}/{}: request {} + growth {} <= {}", p, GCD_MAX_LEN, lb, req.len(), g, peak_of("nmod_poly_gcd"));
+        assert!(req.len() + g <= peak_of("nmod_poly_gcd"), "p={} lb={}", p, lb);
+    }
+    // a Stop inside the half-gcd at the cap (in a product's transform, in
+    // a division, in the gcd's own loop) frees everything the call
+    // allocated: its tables and every frame's polynomials
+    {
+        use sagebrush_interrupt::hooks;
+        let (a, b) = (rand_poly(&mut s, GCD_MAX_LEN, P), rand_poly(&mut s, GCD_MAX_LEN, P));
+        let req = format!(r#"{{"fn":"nmod_poly_gcd","p":"{}","a":"{}","b":"{}"}}"#, P, csv(&a), csv(&b));
+        drop((a, b));
+        hooks::reset();
+        hooks::trace();
+        let full = sagebrush_web::call(&req);
+        let (ntt, hg) = (hooks::traced("ntt"), hooks::traced("half-gcd"));
+        hooks::reset();
+        assert!(ntt.len() > 100 && hg.len() > 100, "{} {}", ntt.len(), hg.len());
+        // (one Stop first, unmeasured, on a short request: the panic
+        // machinery's one-time lazy state, so every Stop below must free
+        // exactly what its call allocated)
+        let (c, d) = (rand_poly(&mut s, 1500, P), rand_poly(&mut s, 1200, P));
+        let warm = format!(r#"{{"fn":"nmod_poly_gcd","p":"{}","a":"{}","b":"{}"}}"#, P, csv(&c), csv(&d));
+        hooks::arm_at(1);
+        assert!(sagebrush_interrupt::catch(|| sagebrush_web::call(&warm)).is_err());
+        hooks::reset();
+        sagebrush_interrupt::clear();
+        let stops = [ntt[0], ntt[ntt.len() / 4], ntt[ntt.len() / 2], hg[hg.len() / 2], *ntt.last().unwrap(), *hg.last().unwrap()];
+        for &at in &stops {
+            let base = live();
+            hooks::arm_at(at);
+            let stopped = sagebrush_interrupt::catch(|| sagebrush_web::call(&req)).is_err();
+            hooks::reset();
+            sagebrush_interrupt::clear();
+            assert!(stopped, "no Stop at check {}", at);
+            let after = live();
+            eprintln!("nmod_poly_gcd Stop at check {}: live {} -> {}", at, base, after);
+            assert_eq!(after, base, "nmod_poly_gcd: a Stop at check {} left {} bytes live", at, after - base);
+        }
+        assert_eq!(sagebrush_web::call(&req), full);
     }
     // refusals: an oversized request allocates only its error message; one
     // count over a cap allocates no more than serde's copy of the request
@@ -185,8 +277,10 @@ fn stats() -> (u64, u64, u64) {
 /// (coefficients of about 2000 bits).
 fn fill_count(s: &mut u64) {
     let c: Vec<String> = (0..16).map(|_| (0..32).map(|_| format!("{:019}", rng(s) % 10_000_000_000_000_000_000)).collect::<String>()).collect();
-    let r = sagebrush_web::call(&format!(r#"{{"fn":"poly_mul","a":"{}","b":"{}"}}"#, c.join(","), c.join(",")));
-    assert!(r.starts_with("{\"ok\""), "{}", &r[..r.len().min(200)]);
+    // (zpoly::mul's multimodular product, through the shared cache: poly_mul
+    // itself builds its own tables)
+    let v: Vec<sagebrush_bigint::BigInt> = c.iter().map(|t| t.parse().unwrap()).collect();
+    assert!(!sagebrush_arith::zpoly::mul(&v, &v).is_empty());
     let st = stats();
     eprintln!("shared cache, count policy: {:?}", st);
     assert_eq!(st.1, 64, "the shared cache at its 64-table policy");
@@ -198,10 +292,9 @@ fn fill_count(s: &mut u64) {
 fn fill_bytes(s: &mut u64) {
     let n = 1 << 19;
     let c: Vec<String> = (0..n).map(|_| (0..4).map(|_| format!("{:019}", rng(s) % 10_000_000_000_000_000_000)).collect::<String>() + "7").collect();
-    let req = format!(r#"{{"fn":"poly_mul","a":"{}","b":"{}"}}"#, c.join(","), c.join(","));
+    let v: Vec<sagebrush_bigint::BigInt> = c.iter().map(|t| t.parse().unwrap()).collect();
     drop(c);
-    let r = sagebrush_web::call(&req);
-    assert!(r.starts_with("{\"ok\""), "{}", &r[..r.len().min(200)]);
+    assert!(!sagebrush_arith::zpoly::mul(&v, &v).is_empty());
     let st = stats();
     eprintln!("shared cache, byte policy: {:?}", st);
     assert_eq!((st.1, st.2), (8, 1 << 28), "the shared cache at its 2^28-byte policy");
@@ -250,24 +343,26 @@ fn ops_beside_full_cache() {
 #[allow(unsafe_code)]
 fn abi_frees_the_old_reply_first() {
     let mut s = 0x51u64;
-    let abi = |req: &str| -> (usize, usize, usize, usize) {
+    let abi = |req: &str| -> (usize, isize, isize, isize) {
         unsafe {
             let p = sagebrush_web::sb_alloc(req.len());
             std::ptr::copy_nonoverlapping(req.as_ptr(), p, req.len());
             let old = sagebrush_web::sb_reply_len();
-            let base = LIVE.load(Relaxed);
-            PEAK.store(0, Relaxed);
-            FIRST_LIVE.store(0, Relaxed);
-            FIRST_ARMED.store(1, Relaxed);
+            let base = live();
+            // (the call's own maximum: it may free the old reply first and so stay below base)
+            set_peak(isize::MIN);
+            FIRST_LIVE.with(|f| f.set(0));
+            FIRST_ARMED.with(|a| a.set(true));
             sagebrush_web::sb_call(p, req.len());
-            FIRST_ARMED.store(0, Relaxed);
-            let peak = PEAK.load(Relaxed);
+            FIRST_ARMED.with(|a| a.set(false));
+            let peak = peak();
             sagebrush_web::sb_free(p, req.len());
-            (old, base, FIRST_LIVE.load(Relaxed) - FIRST_SIZE.load(Relaxed), peak)
+            (old, base, FIRST_LIVE.with(Cell::get) - FIRST_SIZE.with(Cell::get), peak)
         }
     };
-    let big: Vec<String> = (0..8192).map(|_| (0..5).map(|_| format!("{:019}", rng(&mut s) % 10_000_000_000_000_000_000)).collect::<String>() + "12345").collect();
-    let seed = format!(r#"{{"fn":"poly_mul","a":"{}","b":"{}","wire":"csv"}}"#, big.join(","), big.join(","));
+    // (a large prior reply: a product of hex coefficients, no leading zeros)
+    let big: Vec<String> = (0..8192).map(|_| "1".to_string() + &(0..5).map(|_| format!("{:019}", rng(&mut s) % 10_000_000_000_000_000_000)).collect::<String>() + "12345").collect();
+    let seed = format!(r#"{{"fn":"poly_mul","a":"{}","b":"{}"}}"#, big.join(","), big.join(","));
     drop(big);
     let m: Vec<Vec<u64>> = (0..400).map(|_| (0..401).map(|_| P - 1 - rng(&mut s) % (1 << 40)).collect()).collect();
     let ech = format!(
@@ -289,10 +384,10 @@ fn abi_frees_the_old_reply_first() {
         let (old2, base, first, peak) = abi(req);
         assert_eq!(old2, old);
         // (without the early free, the first allocation would see it live)
-        assert!(first + old <= base, "{}: the old reply ({} bytes) still live at the first allocation", name, old);
+        assert!(first + old as isize <= base, "{}: the old reply ({} bytes) still live at the first allocation", name, old);
         // the call's peak above the heap at its first allocation (the old
         // reply freed, whatever its capacity)
-        let g = peak - first;
+        let g = (peak - first) as usize;
         eprintln!("{} via the ABI: old reply {} bytes, freed before the first allocation; then peak {} + request {} <= {}", name, old, g, req.len(), peak_of(name));
         assert!(req.len() + g <= peak_of(name), "{}", name);
     }
@@ -307,3 +402,40 @@ fn seeded_states() {
 }
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    for _ in 0..200 {
+        let base = live();
+        set_peak(base);
+        let block = vec![1u8; 4096];
+        std::thread::yield_now();
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+    }
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
+}

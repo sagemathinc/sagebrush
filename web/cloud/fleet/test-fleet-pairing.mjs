@@ -3,6 +3,8 @@
 // the Worker in Miniflare on a real D1 with every migration, the person's session given as the mounting Worker would
 // (test-entry.ts takes it from x-test-account), the host's requests signed with a real Sagebrush-Sig, the approval and
 // the certificate signed by the fleet's own native device, and the fleet built through the person's real chain route.
+// The approve and the append are the signer origin's alone (signer-session-gate-d1.md §3): they are sent with the
+// signer's deps (x-test-signer, as the site's SignerGate gives them), and G-0 holds the public path's refusal.
 //   node web/cloud/fleet/test-fleet-pairing.mjs
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, hkdfSync } from "node:crypto";
@@ -38,16 +40,18 @@ const enc = (s) => new TextEncoder().encode(s);
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) } }] }));
 const db = await mf.getD1Database("FLEET_DB");
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"];
 for (const m of MIGRATIONS) for (const stmt of readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const one = async (sql, ...v) => (await all(sql, ...v))[0] ?? null;
 
-/** A request; `headers` adds test seams and the session. */
-async function call(path, { body, headers = {}, method = "POST" } = {}) {
+/** A request; `headers` adds test seams and the session. The signed writes (an approve, an append) go with the signer's
+ * deps unless `publicPath`. */
+async function call(path, { body, headers = {}, method = "POST", publicPath = false } = {}) {
   // (the Worker's clock is the test's NOW unless a row moves it; each call comes from its own source address unless a
   // row names one, so the per-source limits only bind where a row tests them)
-  headers = { "x-test-now": String(NOW), "cf-connecting-ip": `198.51.100.${++sourceN % 250}.${sourceN}`, ...headers };
+  const signed = path === "/api/fleet/v1/pairings/approve" || path === "/api/fleet/v1/chain";
+  headers = { "x-test-now": String(NOW), "cf-connecting-ip": `198.51.100.${++sourceN % 250}.${sourceN}`, ...(signed && !publicPath ? { "x-test-signer": "1" } : {}), ...headers };
   const r = await dispatch(mf, SITE + path, { method, headers, ...(body !== undefined ? { body } : {}) });
   const bytes = new Uint8Array(await r.arrayBuffer());
   let json = null;
@@ -89,7 +93,7 @@ async function fleetOf(account = "acct-" + core.newId().slice(0, 10)) {
   f.sN = { kind: "device", id: f.nId, alg: "ed25519", key: f.N.key };
   f.body = (op, extra) => ({ fleet: f.fleet, aud: AUD, seq: f.seq, prev: f.head, op, at_ms: NOW, auth_time_ms: NOW, ...extra });
   const g = await core.seal("sb.device-chain.v1", f.sN, f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } }), f.N);
-  const r = await call("/api/fleet/v1/chain", { body: g, headers: { "x-test-account": account } });
+  const r = await call("/api/fleet/v1/chain", { body: g, headers: { "x-test-account": account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": account, "x-fleet-expect-reauth-ms": String(NOW) } });
   if (r.status !== 200) throw new Error(`genesis: ${JSON.stringify(r.json)}`);
   f.seq = 1;
   return f;
@@ -100,8 +104,12 @@ const approvalOf = async (f, h, pairing, { approval = core.newId(), at = NOW, au
     subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: at, not_after_ms: at + 600_000, auth_time_ms: auth }, f.N));
 const certOf = async (f, h, extra = {}) => text(await core.seal("sb.host-cert.v1", f.sN, { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: h.host, sign_key: core.b64(h.K.raw),
   enc_key: core.b64(h.encRaw), fingerprint: h.fingerprint, name: h.name, at_ms: NOW, ...extra }, f.N));
-async function approveAs(f, body, { now, seam, advance } = {}) {
+/** `reauth`: the session's reauth_ms; by default the approval's own signed auth_time_ms, as the app signs it ("none": none). */
+async function approveAs(f, body, { now, seam, advance, reauth } = {}) {
   const headers = { "x-test-account": f.account };
+  let signed = NOW;
+  try { signed = JSON.parse(body.approval).body.auth_time_ms; } catch { /* (not an approval: the row tests something else) */ }
+  if (reauth !== "none") headers["x-test-reauth-ms"] = String(reauth ?? signed);
   if (now !== undefined) headers["x-test-now"] = String(now);
   if (advance !== undefined) headers["x-test-advance-before-claim"] = String(advance);
   if (seam) headers["x-test-pairing"] = seam;
@@ -292,12 +300,42 @@ let happy;
   ok(errorOf(await pollOf(g.h, core.newId())) === "not_found", "Q-3: an unknown pairing: not_found");
 }
 
+// ---- G-0: the write gate on the public path (d1 §3): an approve is 403 signer_required before its body, the session or
+// any rate is read, so nothing is written; a lookup stays on the public path
+{
+  const f = await fleetOf();
+  const g = await asked("gate-box");
+  const cert = await certOf(f, g.h);
+  const approval = await approvalOf(f, g.h, g.pairing);
+  const state = async () => JSON.stringify([await all("SELECT * FROM fleet_pairings ORDER BY 1"), await all("SELECT * FROM fleet_pairing_approvals ORDER BY 1"), await all("SELECT * FROM fleet_host_certs ORDER BY 1"), await all("SELECT key FROM fleet_bucket_hits WHERE key LIKE 'pair-approve:%' ORDER BY 1")]);
+  const before = await state();
+  for (const [what, headers] of [["a fresh session", { "x-test-account": f.account, "x-test-reauth-ms": String(NOW) }], ["no session", {}], ["a session store that would fail", { "x-test-account": f.account, "x-test-session": "throw" }]]) {
+    const r = await call("/api/fleet/v1/pairings/approve", { body: JSON.stringify({ pairing: g.pairing, approval, cert }), headers, publicPath: true });
+    ok(r.status === 403 && errorOf(r) === "signer_required" && r.cache === "no-store", `G-0: a public approve with ${what}: 403 signer_required`, r);
+  }
+  ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: "x".repeat(P.APPROVE_BODY_MAX + 10), headers: { "x-test-account": f.account }, publicPath: true })) === "signer_required", "G-0: a public approve's body over APPROVE_BODY_MAX is never read (signer_required, not limit)");
+  ok(errorOf(await call("/api/fleet/v1/chain", { body: "{}", headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW) }, publicPath: true })) === "signer_required", "G-0: a public append: signer_required");
+  ok((await state()) === before && (await pollOf(g.h, g.pairing)).json?.state === "pending", "G-0: nothing written: the pairing still pending, no approval spent, no certificate, no rate hit");
+  const looked = await call("/api/fleet/v1/pairings/lookup", { body: JSON.stringify({ code: g.code }), headers: { "x-test-account": f.account }, publicPath: true });
+  ok(looked.status === 200 && looked.json?.pairing === g.pairing, "G-0: a lookup on the public path stands", looked);
+  const done = await approveAs(f, { pairing: g.pairing, approval, cert });
+  ok(done.status === 200 && (await pollOf(g.h, g.pairing)).json?.state === "approved", "G-0 (control): the same approve with the signer's deps: approved", done);
+}
+
 // ---- A: approve
 {
   const f = await fleetOf(), f2 = await fleetOf();
   const g = await asked();
   const cert = await certOf(f, g.h);
   ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: "{}" })) === "unauthenticated", "A-1: no session: unauthenticated");
+  // (the approval's body cap at its edge: the body is read before the session, so a body of exactly APPROVE_BODY_MAX
+  // reaches the session check, and one byte more is refused unread)
+  const padTo = (n) => { const s = JSON.stringify({ pairing: g.pairing, approval: "{}", cert: "{}" }); return s + " ".repeat(n - s.length); };
+  ok(P.APPROVE_BODY_MAX === 2 * 65536 + 1024, "A-1b: the approval's body cap is 132,096 bytes", P.APPROVE_BODY_MAX);
+  ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX) })) === "unauthenticated", "A-1b: a body of exactly APPROVE_BODY_MAX is read");
+  ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX + 1) })) === "limit", "A-1b: APPROVE_BODY_MAX + 1: limit");
+  const full = await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX), headers: { "x-test-account": "acct-nofleet" } });
+  ok(errorOf(full) === "no_fleet", "A-1b: with a session, the full-size body is parsed (no_fleet)", full);
   ok(errorOf(await approveAs({ account: "acct-nofleet" }, { pairing: g.pairing, approval: "{}", cert: "{}" })) === "no_fleet", "A-2: an account with no fleet: no_fleet");
   ok(errorOf(await approveAs(f2, { pairing: g.pairing, approval: await approvalOf(f2, g.h, g.pairing), cert })) === "not_granted", "A-3: a cert for another account's fleet: not_granted");
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, core.newId()), cert })) === "approval_mismatch", "A-4: an approval for another pairing: approval_mismatch");
@@ -503,7 +541,7 @@ for (const order of ["B-first", "A-first"]) {
     const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f.fleet, f.seq - 1)).hash;
     const body = { ...f.body(op, extra), seq: f.seq, prev };
     const bytes = add ? await core.sealAdd(f.sN, body, f.N, add) : await core.seal("sb.device-chain.v1", f.sN, body, f.N);
-    const r = await call("/api/fleet/v1/chain", { body: text(bytes), headers: { "x-test-account": f.account } });
+    const r = await call("/api/fleet/v1/chain", { body: text(bytes), headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": f.account, "x-fleet-expect-reauth-ms": String(NOW) } });
     if (r.status !== 200) throw new Error(`${op}: ${JSON.stringify(r.json)}`);
     f.seq++;
   };
@@ -537,6 +575,37 @@ for (const order of ["B-first", "A-first"]) {
   await appendAs(p.f, "policy", { policy: { require_native_for_widening: true } });
   const rp = await pp, sp = await settle(p);
   ok(rp.status >= 400 && errorOf(rp) === "device_tier" && sp.host === null && sp.claim === null, `A-C3: the policy turned native-only in flight: device_tier (${errorOf(rp)}), no host row, the claim released`, { rp: rp.json, sp });
+}
+
+// ---- RA: the approval's signed sign-in is the request session's own re-authentication (person.ts reauthCovers, at the
+// claim's sample): a session never re-authenticated, a stale one, or one whose re-authentication is earlier than the
+// signed time is stale_auth, with no certificate and the approval not spent; the boundary is certified
+{
+  const spentOf = async (g) => (await all("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1", g.pairing)).length;
+  const certsOf = async (g) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", g.h.host)).length;
+  const tryWith = async (auth, reauth) => {
+    const f = await fleetOf(), g = await asked();
+    const r = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth }), cert: await certOf(f, g.h) }, { reauth });
+    const claimed = (await all("SELECT claim FROM fleet_pairings WHERE pairing = ?1", g.pairing))[0]?.claim ?? null;
+    const hosts = (await all("SELECT host FROM fleet_hosts WHERE host = ?1", g.h.host)).length;
+    return { r, certs: await certsOf(g), spent: await spentOf(g), none: (await certsOf(g)) === 0 && (await spentOf(g)) === 0 && claimed === null && hosts === 0 };
+  };
+  let t = await tryWith(NOW, "none");
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-1: a session never re-authenticated (another session of the account, say): stale_auth, and no approval, claim, certificate or host written", t.r.json);
+  t = await tryWith(NOW, NOW - 400_000);
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 5 minutes under an approval signed now: stale_auth", t.r.json);
+  t = await tryWith(NOW - 1000, NOW - 1001);
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-3: auth_time_ms = reauth_ms + 1: stale_auth", t.r.json);
+  // (another session of the same account: the approving request carries its OWN session's value, here never
+  // re-authenticated, while the account's other session re-authenticated at the signed time; it is the request's that counts)
+  {
+    const f = await fleetOf(), g = await asked();
+    await approveAs(f, { pairing: core.newId(), approval: "{}", cert: "{}" }, { reauth: NOW });
+    const r = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW }), cert: await certOf(f, g.h) }, { reauth: "none" });
+    ok(r.status === 401 && r.json?.error === "stale_auth" && (await certsOf(g)) === 0 && (await spentOf(g)) === 0, "RA-1b: the account's other session re-authenticated, this request's session didn't: stale_auth", r.json);
+  }
+  t = await tryWith(NOW - 1000, NOW - 1000);
+  ok(t.r.status === 200 && t.certs === 1 && t.spent === 1, "RA-4: auth_time_ms exactly the session's reauth_ms: certified", t.r.json);
 }
 
 console.log(`${count - failures}/${count} passed`);
