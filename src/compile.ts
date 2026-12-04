@@ -10,8 +10,9 @@ import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
+import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
-import { cwdPath, isBuiltinModule, isConfined, oserr as fsOSError } from "./runtime/modules";
+import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete } from "./runtime/object";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
@@ -133,6 +134,14 @@ function libPath(filename: string): string | null {
   const dir = libDir();
   return filename.startsWith(dir + "/") ? filename.slice(dir.length + 1) : null;
 }
+// (a library file's path in lib/, with a Windows source build's backslashes too: for the module loader's own checks)
+export function libRelPath(filename: string, dir: string = libDir()): string | null {
+  // (backslashes are separators only in a Windows path, a drive letter's or a UNC share's; on POSIX one is a
+  // character of a name, and an application directory holding one must not pass for lib/)
+  const win = /^([A-Za-z]:\\|\\\\)/.test(dir);
+  const f = win ? filename.replace(/\\/g, "/") : filename, d = win ? dir.replace(/\\/g, "/") : dir;
+  return f.startsWith(d + "/") ? f.slice(d.length + 1) : null;
+}
 // (a module's path for precompiled code: a library file's path in lib/, or
 // a mounted package file's "pkg:<dir>/<path>" (its checked bytes); else null)
 function precompiledPath(filename: string): string | null {
@@ -149,7 +158,9 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   if (optKeys.has(filename)) {
     if (mounted.get(filename) !== source) return null;
     const e = optPre.get(filename + (sage ? "\0sage" : "\0py"));
-    return e === undefined || e.module !== name ? null : { code: e.code, lineMap: e.lineMap as any };
+    if (e === undefined || e.module !== name) return null;
+    const lineMap = expandLineMap(e.lineMap, e.code);
+    return lineMap === null ? null : { code: e.code, lineMap };
   }
   const g = globalThis as any;
   const p: Precompiled | undefined = g.__SAGEBRUSH_PRECOMPILED__;
@@ -162,8 +173,10 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   } else if (lib === undefined || !Object.hasOwn(lib, rel) || lib[rel] !== source) return null;
   const key = precompiledKey(name, sage);
   const m = Object.hasOwn(p.modules, key) ? p.modules[key] : undefined;
-  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string" || !Array.isArray(m.lineMap)) return null;
-  return { code: m.code, lineMap: m.lineMap };
+  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string") return null;
+  // (stored run-length encoded, src/linemap.ts: malformed runs refuse the entry)
+  const lineMap = expandLineMap(m.lineMap, m.code);
+  return lineMap === null ? null : { code: m.code, lineMap };
 }
 // (making them: every library module compiled in this process, written at exit)
 const recording: Record<string, Compiled & { path: string }> | null = process.versions?.node && process.env.SAGEBRUSH_PRECOMPILE_OUT ? {} : null;
@@ -186,7 +199,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
     const compiled = compile(source, filename, name, false, false, { sage });
-    recording[precompiledKey(name, sage)] = { ...compiled, path: precompiledPath(filename)! };
+    recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
   // (a package's module too, by its checked bytes, which the key covers)
@@ -202,13 +215,12 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     let compiled: Compiled | null = null;
     try {
       const c = JSON.parse(readFileSync(jsonPath, "utf8"));
-      if (typeof c?.code === "string" && Array.isArray(c.lineMap) && c.sum === sum(c.code)) {
-        compiled = { code: c.code, lineMap: c.lineMap };
-      }
+      const lineMap = typeof c?.code === "string" && c.sum === sum(c.code) ? expandLineMap(c.lineMap, c.code) : null;
+      if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
       compiled = compile(source, filename, name, false, false, { sage });
-      writeAtomic(jsonPath, JSON.stringify({ ...compiled, sum: sum(compiled.code) }));
+      writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     let cachedData: Buffer | undefined;
     try {
@@ -272,7 +284,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m) });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -281,6 +293,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
   }
+  libraryModuleRan(m, libRelPath(filename));
   return m;
 }
 

@@ -1,0 +1,62 @@
+{
+ "engine/arith/src/zmat.rs :: a_multiply_adds_weight_saturates_at_the_targets_usize :: assert_eq!(mul_weight(1 << 22, 1 << 22, u64::MAX), (1 << 32) + 1); #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: a_multiply_adds_weight_saturates_at_the_targets_usize :: assert_eq!(mul_weight(u64::MAX, u64::MAX, u64::MAX), u64::MAX); #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: a_multiply_adds_weight_saturates_at_the_targets_usize :: let cap32 = u32::MAX as u64; #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: det_with_solve :: if n <= 6 || (n <= 12 && a.max_bits() > 200) { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the determinant's route choice (Bareiss for small or very wide-entry matrices, else multimodular): a crossover on the size and the entries' bits, not a cap; refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: mul :: let (abits, obits) = (self.max_bits(), o.max_bits()); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the operands' largest entry sizes, for the product's i128 route and its unit count: sizes, not a cap; refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: mul :: let w = mul_weight(abits, obits, usize::MAX as u64) as usize; #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: mul_weight :: (a / 64).saturating_mul(b / 64).saturating_add(1).min(cap) #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: mul_weight :: fn mul_weight(a: u64, b: u64, cap: u64) -> u64 { #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: rref_multimodular :: let amax = a.max_bits() as f64; #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "the multimodular elimination's prime count (the largest entry's size, in a Hadamard-type bound); refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: rref_multimodular :: target = bound + ((k + 1) as f64).log2() + amax + 2.0; #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "the multimodular elimination's prime count (the largest entry's size, in a Hadamard-type bound); refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: solve :: let a_bits = a.max_bits(); #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the residual's poll weight from a's entries' sizes (max_bits, usize::MAX cap): how often Stop is polled, not a limit"
+ },
+ "engine/arith/src/zmat.rs :: solve :: let aw = if a64.is_some() { 1 } else { mul_weight(a_bits, 64, usize::MAX as u64) as usize }; #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the residual's poll weight from a's entries' sizes (max_bits, usize::MAX cap): how often Stop is polled, not a limit"
+ }
+}
