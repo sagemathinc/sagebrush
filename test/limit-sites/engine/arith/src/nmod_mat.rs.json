@@ -1,0 +1,162 @@
+{
+ "engine/arith/src/nmod_mat.rs :: add_scaled :: (self.seg, self.limit) = (0, self.bf); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: add_scaled :: debug_assert!(*a <= u64::MAX - q); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: add_scaled :: if self.seg == self.limit { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: axpy :: let pinv = u64::MAX / m.n; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: batch64 :: ((u64::MAX / sq) as usize).min(1 << 30) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (dense matrices mod p)",
+  "reason": "u64 sums of 32-bit residues: how many products fit a u64 (batch64) and Barrett's reciprocal floor((2^64 - 1) / n) for reducing them; values, not caps; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: charpoly_sums_change_neither_the_result_nor_the_units :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: dot :: (seg, limit) = (0, bf); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: dot :: debug_assert!(s <= u64::MAX - (m.n - 1) * (m.n - 1)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: dot :: if seg == limit { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: dot :: let (mut limit, bf) = (batch64(m), fold64(m)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: dot :: let pinv = u64::MAX / m.n; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: dot :: limit: usize, #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: echelon_impl :: (seg, limit) = (0, bf); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: echelon_impl :: debug_assert!(s <= u64::MAX - (m.n - 1) * (m.n - 1)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: echelon_impl :: if seg == limit { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: echelon_impl :: let (mut seg, mut limit) = (0, b64); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: echelon_impl :: let pinv = u64::MAX / m.n; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (dense matrices mod p)",
+  "reason": "u64 sums of 32-bit residues: how many products fit a u64 (batch64) and Barrett's reciprocal floor((2^64 - 1) / n) for reducing them; values, not caps; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: fold64 :: ((u64::MAX - q) / (q * q)) as usize #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: folding_counts_the_same_units :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: mul_classical :: let batch = if sq == 0 { usize::MAX } else { (u128::MAX / sq).min(1 << 30) as usize }; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (dense matrices mod p)",
+  "reason": "the classical product's u128 sums: how many products of residues fit a u128 before a reduction (at most 2^30); a value, not a cap; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: mul_classical :: let pinv = u64::MAX / m.n; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (dense matrices mod p)",
+  "reason": "u64 sums of 32-bit residues: how many products fit a u64 (batch64) and Barrett's reciprocal floor((2^64 - 1) / n) for reducing them; values, not caps; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: new :: (folding(m) && !test_hooks::plain_sums()).then(|| Sums { acc: vec![0; len], n: m.n, pinv: u64::MAX / m.n, seg: 0, limit: batch64(m), bf: fold64(m) }) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: solve_vec_polled :: let (b64, pinv) = (batch64(&m), u64::MAX / m.n); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (dense matrices mod p)",
+  "reason": "u64 sums of 32-bit residues: how many products fit a u64 (batch64) and Barrett's reciprocal floor((2^64 - 1) / n) for reducing them; values, not caps; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: the_accumulation_block_fits_a_u128 :: for p in [2u64, 3, 65537, (1 << 32) - 5, (1 << 40) + 15, (1 << 62) - 57, (1 << 63) + 29, u64::MAX - 58] { #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_mat.rs :: the_fold_fits_a_u64 :: assert!(b == 1 << 30 || (b + 1) * q * q + q > u64::MAX as u128, \"p {}\", p); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: the_fold_fits_a_u64 :: assert!(b >= 1 && b * q * q + q <= u64::MAX as u128, \"p {}\", p); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: update_row :: (seg, limit) = (0, bf); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: update_row :: debug_assert!(acc.iter().all(|&a| a <= u64::MAX - (m.n - 1) * (m.n - 1))); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "u64::MAX as a value: a Barrett reciprocal (u64::MAX / p), the fold bound's formula, or an overflow bound in a debug assertion or a test; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: update_row :: debug_assert!(seg < limit); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: update_row :: if seg == limit { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: update_row :: let (mut limit, bf) = (batch64(m), fold64(m)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "the u64 fold's segment counter (limit: the products a u64 sum may still take before it folds, batch64 then fold64): a bound on an accumulator's size, set by the prime, not on a user's input; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat.rs :: update_row :: let pinv = u64::MAX / m.n; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (dense matrices mod p)",
+  "reason": "u64 sums of 32-bit residues: how many products fit a u64 (batch64) and Barrett's reciprocal floor((2^64 - 1) / n) for reducing them; values, not caps; refuses nothing"
+ }
+}

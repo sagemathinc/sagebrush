@@ -1,0 +1,42 @@
+{
+ "lib/_matlab_lu.py ::  :: - Work: matlab.lu_work (unlimited by default) is charged before each chunk #0": {
+  "class": "none",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py ::  :: import _limits #0": {
+  "class": "none",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py ::  :: limit matlab.lu_work, and bounded uninterrupted host calls. #0": {
+  "class": "none",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py :: Work :: first when it would pass the limit\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py :: Work.__init__ :: self.limit = _limits.finalize()[\"matlab.lu_work\"] #0": {
+  "class": "3",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py :: Work.charge :: if self.used + units > self.limit: #0": {
+  "class": "3",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py :: Work.charge :: raise _err(\"%s is beyond the limit matlab.lu_work (work %d > %d).\" % (self.what, self.used + units, self.limit), #0": {
+  "class": "3",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py :: _kpeak :: column's kernels at E entries (r6 section 2.2's K_max; the reach and the #0": {
+  "class": "none",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py :: _warn_slow :: \"faster.)\" % (n, n, _sp.MAX_DENSE_SOLVE), SLOW_LU_ID, n) #0": {
+  "class": "none",
+  "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_lu.py :: solve :: \"\"\"S \\\\ Bm for a square sparse S, n > MAX_DENSE_SOLVE, by substitution, its #0": {
+  "class": "none",
+  "owner": "MATLAB sparse linear algebra"
+ }
+}
