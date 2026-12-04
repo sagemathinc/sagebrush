@@ -65,10 +65,19 @@ export function glibcLog(x: number, fma = true): number {
     r = p - 1.0 + e;
   } else r = (z - TAB2[2 * i] - TAB2[2 * i + 1]) * invc;
   const kd = k;
-  const w = kd * LN2HI + logc;
+  const w = kd * LN2HI + logc; // (kd LN2HI is exact: fused or not, the same)
   const hi = w + r;
-  const lo = w - hi + r + kd * LN2LO;
   const r2 = r * r;
+  if (fma) {
+    // with FMA, GCC fuses lo's kd LN2LO, the polynomial's products and the
+    // r2 A0 and r r2 P terms into fused multiply-adds (glibc's x86-64
+    // __log_fma, from its disassembly); one ULP apart from the unfused sum
+    // near halfway cases, log(0x1.56b3b63a0ef03p-1) one of them
+    const lo = fmaE(kd, LN2LO, w - hi + r);
+    const P = fmaE(r2, fmaE(r, A[4], A[3]), fmaE(r, A[2], A[1]));
+    return fmaE(r * r2, P, fmaE(r2, A[0], lo)) + hi;
+  }
+  const lo = w - hi + r + kd * LN2LO;
   return lo + r2 * A[0] + r * r2 * (A[1] + r * A[2] + r2 * (A[3] + r * A[4])) + hi;
 }
 

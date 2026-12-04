@@ -80,7 +80,8 @@ test("scipy.stats.bootstrap: SciPy's resamples exactly, its intervals and standa
   assert.deepEqual(bad, []);
 });
 
-test("numpy.random binomial: an array draw past 2**53 refused, never rounded (Sagebrush's int64 arrays are doubles)", () => {
+test("numpy.random binomial: an array draw past 2**53 refused, never rounded (Sagebrush's int64 arrays are doubles), the stream left as it was", () => {
+  // (NumPy returns these draws exactly; the next draws are NumPy's after the call that came before the refused one)
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import numpy as np
 rs = np.random.RandomState(48)
@@ -89,6 +90,31 @@ try:
     rs.binomial(2**53 + 3, 1.0, size=2)
 except NotImplementedError as e:
     print("refused:", e)
+print(repr(rs.random()))
+g = np.random.default_rng(0)
+for f in [lambda: g.binomial(2**53 + 1, [0.0, 1.0]), lambda: g.binomial(2**53 + 1, 1.0, size=2)]:
+    try:
+        f()
+    except NotImplementedError as e:
+        print("refused:", e, repr(g.random()))
+    g = np.random.default_rng(0)
 `], { encoding: "utf8" });
-  assert.equal(out, "[1092, 1158]\nrefused: int64 values beyond 2**53 are not supported yet\n");
+  const no = "refused: int64 values beyond 2**53 are not supported yet";
+  assert.equal(out, `[1092, 1158]\n${no}\n0.7920342606554294\n${no} 0.6369616873214543\n${no} 0.6369616873214543\n`);
+});
+
+test("numpy.random choice(replace=False) past 2**53: one draw exact, an array with an index past 2**53 refused, the stream left as it was", () => {
+  // (NumPy returns [4860045374305909, 738113388524410, 11474481670680735] and then 0.8132702392002724; Sagebrush's
+  // int64 arrays are doubles, so the array is refused rather than rounded, and the next draw is the first one)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np
+g = np.random.default_rng(0)
+print(g.choice(2**54, replace=False), repr(g.random()))
+g = np.random.default_rng(0)
+try:
+    g.choice(2**54, size=3, replace=False)
+except NotImplementedError as e:
+    print("refused:", e, repr(g.random()))
+`], { encoding: "utf8" });
+  assert.equal(out, "11474481670680736 0.2697867137638703\nrefused: int64 values beyond 2**53 are not supported yet 0.6369616873214543\n");
 });
