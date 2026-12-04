@@ -118,6 +118,8 @@ jobs:
           bun-version: "1.4.4"
       - name: core imports no server code (plan-cloud-split-r1)
         run: bun scripts/test-check-no-server-imports.mjs && bun scripts/check-no-server-imports.mjs
+      - name: the post-install check of npm ci on its made-up installs (scripts/check-npm-installed.mjs)
+        run: node scripts/test-check-npm-installed.mjs
       # (here, in the one job every ci run has, so a change to ANY workflow is
       # checked: ci.yml has no paths filter and this job no tier condition)
       - name: every action pinned to a commit (scripts/check-action-pins.mjs, on its fixtures first)
@@ -185,6 +187,60 @@ jobs:
         run: |
           node scripts/web-tests.mjs run census
           node scripts/unsafe-inventory.mjs --check
+
+  # (the generated records, scripts/records.mjs: built for this tree and for its base, compared; a change of a class
+  # that needs a reviewer fails until the allowed account accepts it for this head, "records-accepted <sha>".  Source
+  # scans only, no build: every run has it, a light pull request's too.  William, Dec 1 2026)
+  records:
+    needs: changes
+    # (not on a master push the merge queue already tested: its group ran this job on the same tree)
+    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.queue_tested != 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: the records' comparison and acceptance, on planted cases first
+        run: node scripts/web-tests.mjs run records
+      # (the base: a pull request's merge commit's first parent; a queue group's base_sha; a push's before)
+      - name: the records of this tree against its base's; a sign-off class needs its acceptance (scripts/records.mjs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              base=$(git rev-parse HEAD^1)
+              node scripts/accepted.mjs records --repo "$REPO" --pr "$PR" --head "$PR_HEAD" > accepted.json
+              node scripts/records.mjs diff --base "$base" --accepted accepted.json ;;
+            merge_group)
+              # (an acceptance is read for the one pull request the group's branch names: a group of more than one
+              # would carry the others' changes unaccepted, so it fails closed until acceptances are read per PR)
+              [ "$(git rev-parse HEAD^1)" = "$QUEUE_BASE" ] || { echo "records: this merge-queue group holds more than one pull request"; exit 1; }
+              git fetch --no-tags --depth=1 origin "$QUEUE_BASE"
+              node scripts/accepted.mjs records --repo "$REPO" --queue-ref "$QUEUE_REF" > accepted.json
+              node scripts/records.mjs diff --base "$QUEUE_BASE" --accepted accepted.json ;;
+            *)
+              base=HEAD^1
+              if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git fetch --no-tags --depth=1 origin "$BEFORE"; then base=$BEFORE; fi
+              node scripts/records.mjs diff --base "$base" --report-only ;;
+          esac
 
   node-tests:
     # (also the engine's full pass, the former engine-node: where engine_full is set it waits for engine-wasm's smoke of
@@ -2585,6 +2641,7 @@ jobs:
     needs:
       - changes
       - census
+      - records
       - node-tests
       - language-node
       - sprig
@@ -2625,7 +2682,7 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           RESULTS: >-
-            ${{ needs.changes.result }} ${{ needs.census.result }}
+            ${{ needs.changes.result }} ${{ needs.census.result }} ${{ needs.records.result }}
             ${{ needs.node-tests.result }}
             ${{ needs.language-node.result }}
             ${{ needs.sprig.result }}
