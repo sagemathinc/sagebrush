@@ -382,15 +382,15 @@ def _positive_form(kind, a, b):
     return (a - b, kind == ">") if kind in (">", ">=") else (b - a, kind == "<")
 
 
-def _has_inexact(e, depth=0):
-    """Whether the expression has a floating-point number anywhere in it (a leaf of its tree)."""
+def _inexact_leaves(e, depth=0):
+    """The floating-point numbers among the expression's leaves, as a sorted list of their engine forms."""
     # (a number leaf: f a double of RR, CC, RDF or CDF; m, w RealField(p) and ComplexField(p); q, z exact)
     k = _call("number", e._s)[0]
     if k:
-        return k in ("f", "m", "w")
+        return [e._s] if k in ("f", "m", "w") else []
     if depth > 64:
-        return True
-    return any(_has_inexact(o, depth + 1) for o in e.operands())
+        return [e._s]
+    return sorted(x for o in e.operands() for x in _inexact_leaves(o, depth + 1))
 
 
 def _implied_offset(e, strict, offset=True):
@@ -429,9 +429,11 @@ def _implied_offset(e, strict, offset=True):
         # x - y + 1 > 0; there never with a floating-point coefficient, whose rounding could make it unsound)
         # (exact coefficients only: a float multiplier's rounding could make it unsound; a float offset is fine)
         ce = e.diff(vs[0])
-        # (a double, an RR element or a complex one anywhere in a variable's coefficient of e or f, alone or
-        # in a product: (RR(1)/3)*pi too)
-        exact = not any(_has_inexact(g.diff(w)) for g in (e, f) for w in g.variables())
+        # (a floating-point number in the coefficients is sound only as a factor common to all of e's (a uniform
+        # multiple: (RR(1)/3)*pi*(x - y) + 1 > 0 from x > y), with f's coefficients exact; rounded coefficients
+        # that differ (1.0*x - RR(1)/3*y, from 3*x > y) could make the offset unsound)
+        le = [_inexact_leaves(e.diff(w)) for w in e.variables()]
+        exact = all(l == le[0] for l in le) and not any(_inexact_leaves(f.diff(w)) for w in f.variables())
         off = offset or (exact and _call("number", ce._s)[0] != "q")
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
