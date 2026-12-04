@@ -574,13 +574,25 @@
    "id": "range-finite-first-date-as-before",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 0 3\n[1] 0 3\n[1] 0 3\n[1] NA NA\n[1] 0 3\n[1]   0 Inf\n[1] Inf Inf\n[1] 99\n"
+   "stdout": "[1] 0 3\n[1] 0 3\n[1] 0 3\n[1] NA NA\n[1] 0 3\n[1]   0 Inf\n[1] Inf Inf\n[1] 99\n[1] 0 3\n[1] 0 3\n[1]   0 Inf\n[1]   0 Inf\n"
   },
   {
    "id": "range-finite-first-date-na-rm-string-refused",
    "status": 0,
    "stderr": "",
    "stdout": "[1]   0 Inf\n"
+  },
+  {
+   "id": "range-finite-first-date-matrix-na-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0 Inf\n[1] 0 3\n[1]   0 Inf\n[1] 0 3\n[1]   0 Inf\n[1] 0 3\n[1]   0 Inf\n[1] 0 3\n[1] NA NA\n[1] NA NA\n[1]   0 Inf\n[1] 0 3\n[1] 0 3\n[1] 0 3\n"
+  },
+  {
+   "id": "range-difftime-date-refused",
+   "status": 1,
+   "stderr": "Error in units == units[1L] : \n  comparison of these types is not implemented\nCalls: Summary.difftime\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/vec/test_7.R",

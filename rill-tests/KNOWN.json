@@ -375,6 +375,11 @@
    "reason": "range() with finite = written before a Date and an na.rm = other than one TRUE or FALSE: refused, as track/r refuses it (B)",
    "sha256": "9900c17f8a9122ac1e95d5863f4616eb8e16514c746bd6fdcf02a6b80ecdffe5"
   },
+  "rill-tests/vec/test_7.R#range-difftime-date-refused": {
+   "class": "not-implemented",
+   "reason": "range() of time differences and Dates together: R 4.5.3's Summary.difftime rejects the mix (its error not fitted); refused rather than ranged as days (B)",
+   "sha256": "a2fdb86c025a257b9c0bed80a10776d4a3cb4879b4ddbeed290258b51bfe969b"
+  },
   "rill-tests/fac/test_1.R#fac-9": {
    "class": "not-implemented",
    "reason": "tapply() (A3: merge and aggregate)",

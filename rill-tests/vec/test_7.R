@@ -227,5 +227,15 @@ as.numeric(range(finite = c(yes = TRUE), as.Date(c(0, NA, 3))))
 as.numeric(range(finite = c(yes = TRUE), as.Date(c(0, NA, 3, Inf))))
 as.numeric(range(finite = TRUE, as.Date(c(NA, Inf))))
 tryCatch(range(finite = TRUE, as.Date(0), "invalid date", na.rm = "TRUE"), error = function(e) 99L)
+as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), na.rm = c(remove = TRUE)))
+as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), na.rm = matrix(TRUE)))
+as.numeric(range(finite = matrix(TRUE), as.Date(c(0, NA, 3, Inf))))
+as.numeric(range(finite = FALSE, as.Date(c(0, NA, 3, Inf)), na.rm = matrix(TRUE)))
 #-- range-finite-first-date-na-rm-string-refused
 as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3, Inf)), na.rm = "TRUE"))
+#-- range-finite-first-date-matrix-na-rm
+for (fin in c(TRUE, FALSE)) for (nr in list(matrix(TRUE), matrix(FALSE), c(remove = TRUE))) for (x in list(as.Date(c(0, NA, 3, Inf)), as.Date(c(0, NA, 3)))) print(as.numeric(range(finite = fin, x, na.rm = nr)))
+as.numeric(range(finite = TRUE, 2, as.Date(c(0, 3, Inf)), na.rm = matrix(TRUE)))
+as.numeric(range(finite = FALSE, NULL, as.Date(c(0, NA, 3)), na.rm = 1L))
+#-- range-difftime-date-refused
+range(as.Date(3) - as.Date(1), as.Date(4), na.rm = "TRUE")

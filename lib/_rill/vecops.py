@@ -161,27 +161,32 @@ def range_(sess, call, args):
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
+        if any(has_class(v, "difftime") for name, v in args if name not in ("na.rm", "finite")):
+            # (R 4.5.3's Summary.difftime rejects Dates among the differences; refused rather than ranged as days)
+            raise NotSupported("range() of time differences and Dates together")
         from . import dates
         if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
             # (finite = written before the Dates: their NAs are dropped when finite or na.rm is TRUE, infinite days
             # kept, R 4.5.3: range(finite = TRUE, as.Date(c(0, NA, Inf))) is 0 and Inf, and so is range(finite =
             # FALSE, as.Date(c(0, NA, Inf)), na.rm = TRUE))
             def flag(v):
-                return isinstance(v, RVector) and v.type == "logical" and set(v.attrs or ()) <= {"names"} \
-                    and len(v.data) == 1 and v.data[0] is not None
+                return isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None
             fin, nr = _arg(args, "finite"), _arg(args, "na.rm")
             data = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
-            if any(_is_factor_value(v) for _, v in args) or (nr is not None and not flag(nr)):
-                # (a factor, or an na.rm = other than one TRUE or FALSE: refused, as track/r refuses it)
+            infinite = any(e is not None and e == e and math.isinf(e)
+                           for _, v in data if has_class(v, "Date") for e in v.data)
+            if any(_is_factor_value(v) for _, v in args) or (nr is not None and not flag(nr) and infinite):
+                # (a factor, or an infinite day with an na.rm = other than one TRUE or FALSE, where the general path
+                # would drop the infinite day: refused)
                 if has_class(data[0][1], "Date"):
                     # (range.Date converts its other values first, so a string that isn't a date is still its
                     # catchable error, R 4.5.3)
                     list(dates._date_operands(sess, call, data, lambda _: True))
                 raise NotSupported("range() of a Date after this finite =")
-            if not (has_class(data[0][1], "Date") and flag(fin) and any(
+            if not (has_class(data[0][1], "Date") and flag(fin) and (nr is None or flag(nr)) and any(
                     e is not None and e == e for _, v in data if isinstance(v, RVector) for e in v.data)):
-                # (otherwise as before: a number first, a finite = that isn't one TRUE or FALSE, or no day that
-                # isn't missing)
+                # (otherwise the general path: a number first, a finite = or na.rm = that isn't one TRUE or FALSE,
+                # or no day that isn't missing)
                 return dates.range_(sess, call, args)
             drop = fin.data[0] or (nr is not None and nr.data[0])
             return dates.range_(sess, call, data + [("na.rm", RVector("logical", [bool(drop)]))])
