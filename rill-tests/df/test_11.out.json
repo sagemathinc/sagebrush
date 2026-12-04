@@ -347,6 +347,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "  g > 1 g > 1.1 g > 1.2 y\n1 FALSE       0   FALSE 2\n2 FALSE       0    TRUE 1\n  g > 1 y\n1 FALSE 3\n  log(g + 2) y\n1  0.6931472 2\n2  1.0986123 1\n  g y\n1 0 2\n2 1 1\n  log(g + 2, base = 2) log(g + 2, 2) y\n1             1.000000      1.000000 2\n2             1.584963      1.584963 1\n"
+  },
+  {
+   "id": "agg-formula-term-constants",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"log(g + 1L)\" \"y\"          \n[1] \"log(g + 1)\" \"y\"         \n[1] \"log(g + 1)\" \"y\"         \n[1] \"log(g + 0)\" \"log(g - 0)\" \"y\"         \n[1] \"log(g + 0)\"  \"log(g + -0)\" \"y\"          \n[1] \"log(g + 2L)\" \"y\"          \n[1] \"is.na(g + NaN)\"      \"is.na(g + NA_real_)\" \"y\"                  \n[1] \"is.na(g + NaN)\"   \"is.na(g + NaN).1\" \"y\"               \n[1] \"is.na(g + NA)\"       \"is.na(g + NA_real_)\" \"y\"                  \n[1] \"is.na(g + NA)\"   \"is.na(g + NA).1\" \"y\"              \n[1] \"is.na(g + NA)\"          \"is.na(g + NA_integer_)\" \"y\"                     \n[1] \"is.na(g + NA_integer_)\" \"is.na(g + NA_real_)\"    \"y\"                     \n[1] \"is.na(paste(g, NA_character_))\" \"is.na(paste(g, NA))\"           \n[3] \"y\"                             \n[1] \"log(g + TRUE)\" \"y\"            \n[1] \"log(g + TRUE)\" \"y\"            \n[1] \"paste(g, \\\"a\\\")\" \"y\"              \n[1] \"paste(g, \\\"NA\\\")\" \"paste(g, NA)\"     \"y\"               \n[1] \"paste(g, \\\"1\\\")\" \"paste(g, 1)\"     \"y\"              \n[1] \"log(g + Inf)\" \"log(g + 1/0)\" \"y\"           \n[1] \"log(g + Inf)\" \"y\"           \n[1] \"g > 1L\" \"y\"     \n  log(g + 2L) y\n1    1.098612 1\n2    1.386294 2\n  is.na(g + NaN) is.na(g + NA_real_) y\n1           TRUE                TRUE 3\n[1] \"is.na(g + NA_real_)\"   \"is.na(g + NA_real_).1\" \"y\"                    \n[1] \"is.na(g + NA_integer_)\"   \"is.na(g + NA_integer_).1\"\n[3] \"y\"                       \n[1] \"is.na(paste(g, NA_character_))\" \"y\"                             \n[1] \"log(g + TRUE)\" \"y\"            \n[1] \"g > FALSE\" \"y\"        \n[1] \"g == 1\" \"y\"     \n[1] \"is.na(paste(g, NA_character_))\" \"is.na(paste(g, \\\"NA\\\"))\"       \n[3] \"y\"                             \n"
   }
  ],
  "file": "rill-tests/df/test_11.R",

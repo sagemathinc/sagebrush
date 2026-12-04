@@ -486,13 +486,25 @@ def _leaves(e, out):
 
 
 def _term_key(e):
-    """A formula term's identity, as terms() compares terms: a call by its function and arguments (names and values,
-    a number by its exact value), a symbol by itself (one object per name), so nothing is copied or printed."""
+    """A formula term's identity, as terms() compares terms: a call by its function and arguments (names and
+    constants), a symbol by itself (one object per name), so nothing is copied or printed."""
     if isinstance(e, Lang):
         return ("call", _term_key(e.fn), tuple((n, _term_key(a)) for n, a in e.args))
     if isinstance(e, RVector) and not e.attrs:
-        return ("value", e.type, tuple(e.data))
+        return ("value", tuple(_constant_key(x, e.type) for x in e.data))
     return e
+
+
+def _constant_key(x, t):
+    """A constant as terms() compares it (R 4.5.3): a number by its value whether logical, integer or double (TRUE,
+    1L and 1 are one); a logical, integer or double NA, or NaN, equal to nothing, itself included; a string's NA
+    equal only to itself."""
+    if t in ("logical", "integer", "double"):
+        # (a numeric NA or NaN is unequal even to itself: is.na(g + NaN) twice is two terms, the second .1)
+        if x is None or x != x:
+            return object()
+        return ("number", float(x))
+    return (t, x)
 
 
 def _is_dot(e):
