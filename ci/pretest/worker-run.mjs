@@ -22,7 +22,7 @@
 //    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const ERRORS = ["bad_args", "env", "fetch", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
@@ -114,7 +114,8 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const jobs = a.jobs.filter((j) => have.has(j));
   result.absent = a.jobs.filter((j) => !have.has(j));
   if (!jobs.length) return (result.failed = false), done(null);
-  const report = join(a.dir, "..", "ci-local-report.json");
+  // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
+  const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
   rmSync(report, { force: true });
   const args = ["scripts/ci-local.py", "--only", jobs.join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
   const r = spawnSync("python3", args, { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });

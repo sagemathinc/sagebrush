@@ -116,7 +116,23 @@ try {
 
   // a head that isn't there: infra, never pass or fail
   const i = await O.run(at("missing", 10, "f".repeat(40)));
-  ok(i.outcome === "infra" && i.why === "fetch", "a head that can't be fetched is infra");
+  ok(i.outcome === "infra" && /^fetch: /.test(i.why) && !/[<>@"'`]/.test(i.why), `a head that can't be fetched is infra, saying so in plain words (${i.why})`);
+
+  // the image's environment reaches this run's own steps (master's plan), not only the lanes'
+  const shim = join(dir, "shim");
+  mkdirSync(shim);
+  const real = spawnSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(shim, "python3"), `#!/bin/sh\necho "$@" >> ${join(dir, "py.log")}\nexec ${real} "$@"\n`, { mode: 0o755 });
+  const envFile = join(dir, "image-env.json");
+  writeFileSync(envFile, JSON.stringify({ PATH: `${shim}:${process.env.PATH}` }));
+  const savedPath = process.env.PATH;
+  const p = await O.run(at("env", 7, plain, { env: envFile, budgetMin: -1 }), Date.now, { SHAKY_MARK: join(marks, "shaky-env") });
+  process.env.PATH = savedPath;
+  ok(p.outcome === "fail" && /--list-json/.test(readFileSync(join(dir, "py.log"), "utf8")), "the image's environment (--env) is this run's own too: master's plan ran with its python3");
+  writeFileSync(join(dir, "bad-env.json"), '{"PATH": 1}');
+  const be = await O.run(at("badenv", 7, plain, { env: join(dir, "bad-env.json") }));
+  process.env.PATH = savedPath;
+  ok(be.outcome === "infra" && /^env: /.test(be.why) && !existsSync(join(dir, "work-badenv")), "an image environment that isn't NAME: string is infra (env), before anything else");
   void master;
 
   // ---- the table: each PR's row only from its own VM's console file

@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { masterPlan, mergeTree, planShards } from "./controller.mjs";
+import { imageEnv } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 const WORKER = new URL("./worker-run.mjs", import.meta.url).pathname;
@@ -101,6 +102,12 @@ export async function run(a, now = Date.now, extraEnv = {}) {
   const r = { v: 1, pr: a.pr, head: a.head, master: a.master, tree: null, outcome: "infra", why: null, engine: null, lanes: a.lanes, fail: [], flaky: [], missing: [], jobs: {}, minutes: 0 };
   const done = () => ((r.minutes = Math.round((now() - t0) / 60_000)), r);
   try {
+    // (the toolchains' environment for this run's own steps too, master's plan included: sudo reset it)
+    try {
+      Object.assign(process.env, imageEnv(a.env));
+    } catch (e) {
+      throw Object.assign(e, { why: "env" });
+    }
     mkdirSync(a.work, { recursive: true });
     const base = join(a.work, "base");
     if (!existsSync(join(base, ".git"))) must(git(a.work, ["clone", "-q", "--no-checkout", a.repo, base]), "clone");
@@ -133,7 +140,8 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     if (r.missing.length === all.length) (r.outcome = "infra"), (r.why ??= "no job ran");
   } catch (e) {
     r.outcome = "infra";
-    r.why = String(e?.why ?? "error").slice(0, 40);
+    // (what failed, in a few plain words: the step, then the error's own first words)
+    r.why = `${e?.why ?? "error"}: ${String(e?.message ?? e)}`.replace(/[^A-Za-z0-9 ._:\/=,+-]/g, " ").slice(0, 160);
   }
   return done();
 }
