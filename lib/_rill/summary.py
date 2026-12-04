@@ -35,7 +35,9 @@ What R prints, observed:
 - Factors: sum, prod, min, max and range dispatch on their first argument,
   so a factor there is Summary.factor's error (an ordered factor's sum or
   prod Summary.ordered's), its call the arguments' values with the factor as
-  its codes; a factor's mean is NA with mean.default's warning.
+  its codes; an ordered factor's min, max and range are its extreme levels,
+  as Summary.ordered gives them; a factor's mean is NA with mean.default's
+  warning.
 - na.rm: sum, prod, min and max coerce it to one logical (na.rm = 1 and
   na.rm = "TRUE" drop NAs; a longer one, or one that coerces to NA, is an
   error); mean drops NAs only for one TRUE.
@@ -346,11 +348,19 @@ def factor_dispatch(call, args, fn, others=("na.rm",)):
     Summary.factor's error (an ordered factor's sum or prod Summary.ordered's), its call the arguments' values
     with the factor as its codes, then na.rm (R 4.5.3: Summary.factor(c(1L, 3L), na.rm = FALSE))."""
     from .factors import is_factor
-    from .values import Lang, sym
     dots = [(name, v) for name, v in args if name not in others]
     if not dots or not is_factor(dots[0][1]):
         return
     f = dots[0][1]
+    # (the error's call, each argument's shown start of its values, reserved before it is built, as
+    # factor_summary's: R 4.5.3 writes the whole vector, of which the one line shows the start)
+    with mem.reserve(0, "list", extra_bytes=len(args) * _shown(max(len(v.data) if isinstance(v, RVector) else 1
+                                                                   for _, v in args)) * CALL_CODE_BYTES):
+        _factor_error(args, fn, others, dots, f)
+
+
+def _factor_error(args, fn, others, dots, f):
+    from .values import Lang, sym
     first = [name for name, _ in args if name != "na.rm"]
     if fn == "range" and first and first[0] == "finite":
         # (range dispatches on the first argument of its `...`, finite = included: written first, range.default's
@@ -388,13 +398,137 @@ def factor_dispatch(call, args, fn, others=("na.rm",)):
     raise err
 
 
+def factor_summaries(sess, call, args, fn, others=("na.rm",)):
+    """A factor in a summary: Summary.factor's error with its call as factor_dispatch writes it, or, where that
+    can't (an ordered factor's min, max or range, a factor after the first argument), the Summary group's method
+    as factor_summary fits it; None when no factor is involved."""
+    try:
+        factor_dispatch(call, args, fn, others)
+    except NotSupported:
+        pass
+    if fn == "range" and _arg_named(args, "finite"):
+        raise NotSupported("range() of a factor with finite =")
+    return factor_summary(sess, call, args, fn)
+
+
+def _arg_named(args, name):
+    return any(n == name for n, _ in args)
+
+
 # ---------------------------------------------------------------- sum and prod
+
+# ---------------------------------------------------------------- the Summary group on a factor
+
+def _is_factor(v):
+    return isinstance(v, RVector) and bool(v.attrs) and "class" in v.attrs and "factor" in v.attrs["class"].data
+
+
+# a factor's codes in an error's call: R writes the whole vector, of which the error's one line shows the start, so
+# a long one is built only this far (at least a character a code, more than the line holds)
+_CALL_CODES = 100
+# (each code in the call: its vector of one, an object, a list and an integer, and its slot in the call's arguments;
+# measured under CPython's tracemalloc at about 130 bytes, pinned in test/rill.test.ts)
+CALL_CODE_BYTES = 256
+
+
+def _well_formed(v):
+    """A factor whose codes are integers among its levels' positions (or NA)."""
+    levels = v.attrs.get("levels")
+    k = len(levels.data) if isinstance(levels, RVector) else -1
+    return v.type == "integer" and all(c is None or 1 <= c <= k for c in v.data)
+
+
+def _codes_dput(codes):
+    """A factor's codes as dput writes them in R's error call: 5L, 1:3, c(2L, NA) or integer(0) (only the start
+    of a long one: see _CALL_CODES)."""
+    from .values import Lang, sym
+    n = len(codes)
+    if not n:
+        return Lang(sym("integer"), [(None, RVector("double", [0.0]))])
+    if n == 1:
+        return RVector("integer", [codes[0]])
+    step = codes[1] - codes[0] if codes[0] is not None and codes[1] is not None else 0
+    if step in (1, -1) and all(codes[i] is not None and codes[i + 1] is not None and codes[i + 1] - codes[i] == step
+                               for i in range(n - 1)):
+        return Lang(sym(":"), [(None, RVector("double", [float(codes[0])])),
+                               (None, RVector("double", [float(codes[-1])]))])
+    return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
+                           for e in codes[:_CALL_CODES]])
+
+
+def _summary_call(method, vals, na_rm):
+    """Summary.factor(...)'s call as R writes it: each argument as its tag and value, a factor as its codes, then
+    na.rm (a few hundred bytes: a long factor's codes only as far as the error's line shows)."""
+    from .values import Lang, sym
+    args = []
+    with mem.reserve(0, "list", extra_bytes=len(vals) * _CALL_CODES * CALL_CODE_BYTES):
+        for n, v in vals:
+            if v is NULL:
+                args.append((n, NULL))
+            elif _is_factor(v):
+                args.append((n, _codes_dput(v.data)))
+            elif isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"}) and len(v.data) <= _CALL_CODES:
+                args.append((n, RVector(v.type, v.data)))
+            else:
+                raise NotSupported("Summary.factor's error with an argument of this kind")
+        return Lang(sym(method), args + [("na.rm", RVector("logical", [na_rm]))])
+
+
+def factor_summary(sess, call, args, name, skip=("na.rm",)):
+    """R's Summary.factor and Summary.ordered, when the first of the arguments (NULL among them) is a factor, as R
+    dispatches: an error for a factor ("'sum' not meaningful for factors"), and for an ordered one but from max,
+    min and range, which give the level at the extreme code as an ordered factor, NA where a code is NA and na.rm
+    isn't TRUE, every argument an ordered factor of the same levels.  None when the first argument isn't a
+    factor."""
+    vals = [(n, v) for n, v in args if n not in skip]
+    if not vals or not _is_factor(vals[0][1]):
+        return None
+    for _, v in vals:
+        if _is_factor(v) and not _well_formed(v):
+            # (codes that aren't the levels' positions, as arithmetic on a factor leaves them: R's methods compute
+            # on whatever they hold; refused, never a level picked from them)
+            raise NotSupported("%s() of a factor whose codes aren't its levels' positions" % name)
+    na_rm = _na_rm(args, call)
+    x = vals[0][1]
+    ordered = "ordered" in x.attrs["class"].data
+    method = "Summary.ordered" if ordered else "Summary.factor"
+    if not ordered:
+        raise RError("\u2018%s\u2019 not meaningful for factors" % name, _summary_call(method, vals, na_rm))
+    if name not in ("max", "min", "range"):
+        raise RError("'%s' not defined for ordered factors" % name, _summary_call(method, vals, na_rm))
+    levels = x.attrs["levels"].data
+    for _, v in vals[1:]:
+        if not (_is_factor(v) and "ordered" in v.attrs["class"].data and v.attrs["levels"].data == levels):
+            raise RError("'%s' is only meaningful for ordered factors if all arguments have the same level sets"
+                         % name, _summary_call(method, vals, na_rm))
+    # (the extremes, streamed over the codes)
+    lo = hi = None
+    missing = False
+    for _, v in vals:
+        for c in v.data:
+            if c is None:
+                missing = True
+            elif lo is None:
+                lo = hi = c
+            elif c < lo:
+                lo = c
+            elif c > hi:
+                hi = c
+    if missing and not na_rm:
+        lo = hi = None
+    elif lo is None:
+        raise NotSupported("%s() of an ordered factor with no values" % name)
+    # (the result shares x's levels and class)
+    with mem.reserve(2, "integer"):
+        out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
+        return RVector("integer", out, {"levels": x.attrs["levels"], "class": x.attrs["class"]})
+
 
 def sum_(sess, call, args):
     """Each argument summed on its own (exactly for integers, in extended precision for doubles), then the
     arguments' sums added in a double, or as integers while every running total fits (R 4.5.3:
     sum(0.1, 0.2, 0.3) is not 0.6, sum(1L, 2147483647L, -5L) is a double)."""
-    factor_dispatch(call, args, "sum")
+    factor_summaries(sess, call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
     t = _top(vs)
@@ -524,7 +658,7 @@ def _fold(part, total, own_first):
 def prod(sess, call, args):
     """Each argument's product on its own, in extended precision, then the arguments' products multiplied in a
     double (R 4.5.3: prod(1e200, 1e200, 1e-200) is Inf)."""
-    factor_dispatch(call, args, "prod")
+    factor_summaries(sess, call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
     t = _top(vs)
@@ -555,7 +689,9 @@ def _num_str(x, vtype):
 
 
 def _extreme(sess, call, args, which):
-    factor_dispatch(call, args, which)
+    f = factor_summaries(sess, call, args, which)
+    if f is not None:
+        return f
     na_rm = _na_rm(args, call)
     vs = _values(args, which)
     t = _top(vs)

@@ -532,7 +532,7 @@
    "id": "diff-factor-nothing-left",
    "status": 1,
    "stderr": "Error in diff.default(factor(\"a\"), lag = 0) : \n  'lag' and 'differences' must be integers >= 1\nCalls: diff -> diff.default\nExecution halted\n",
-   "stdout": "[1] 0\nfactor()\nLevels: a b c\nfactor()\nLevels: a b\n[1] \"a\" \"b\"\n"
+   "stdout": "[1] 0\n[1] 7 7\n[1] 7\n[1] 7\n<0 x 0 matrix>\n[1] 2 0\nlogical(0)\n"
   },
   {
    "id": "diff-double-factor-refused",

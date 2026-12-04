@@ -179,8 +179,14 @@ mean(1:3, trim = NULL)
 #-- mean-trim-list
 mean(1:3, trim = list(0.1))
 #-- diff-factor-nothing-left
-x <- diff(factor(c("a", "b", "c")), lag = 1.5, differences = 2); length(x); x
-y <- diff(factor(c("a", "b")), lag = 2); y; levels(y)
+x <- diff(factor(c("a", "b", "c")), lag = 1.5, differences = 2); length(x)
+d <- diff(factor("a"))
+range(7L, d)
+c(7L, d)
+unlist(list(7L, d))
+matrix(d, nrow = 0L)
+dim(rbind(d, integer(0)))
+d == "a"
 diff(factor("a"), lag = 0)
 #-- diff-double-factor-refused
 o <- ordered(c("b", "a")) / factor(c("a", "b"))

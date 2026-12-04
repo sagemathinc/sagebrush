@@ -145,13 +145,21 @@ def which_min(sess, call, args):
     return _which_extreme(args, "which.min", call)
 
 
+def _is_factor_value(v):
+    from .factors import is_factor
+    return is_factor(v)
+
+
 def range_(sess, call, args):
     """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
     then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
     strings (R 4.5.3)."""
     from .base import combine
-    from .summary import factor_dispatch, max_, min_
-    factor_dispatch(call, args, "range", ("finite", "na.rm"))
+    from .summary import factor_summaries, max_, min_
+    if any(_is_factor_value(v) for _, v in args):
+        f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
+        if f is not None:
+            return f
     finite = _flag(_arg(args, "finite"), "finite", call)
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
     x = combine(sess, call, vals) if vals else NULL
@@ -323,7 +331,7 @@ def diff(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
-    from .factors import is_factor
+    factor = bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
     lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
     lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
@@ -335,23 +343,21 @@ def diff(sess, call, args):
     # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
     reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
-        if is_factor(x) and x.type != "integer":
-            # (a factor not stored as integers, as factor arithmetic leaves one, is R's "adding class "factor" to an
-            # invalid object" when x[0] rebuilds it, R 4.5.3; refused)
-            raise NotSupported("diff() of a factor not stored as integers")
-        if is_factor(x):
-            # (a factor's x[0] keeps its levels and class: factor() with Levels: a b c, R 4.5.3)
-            attrs = {"levels": x.attrs["levels"], "class": x.attrs["class"]}
-            if nm is not None:
-                attrs["names"] = RVector("character", [])
-            return RVector(x.type, [], attrs)
+        if factor and x.type != "integer" and n:
+            # (R's x[0] of a factor stored as doubles, as arithmetic like / leaves it: an error, R 4.5.3; an empty
+            # one is R's plain empty vector, its diff of length 0)
+            from .values import Lang, sym
+            err = RError('adding class "factor" to an invalid object', Lang(sym("<-"), [
+                (None, Lang(sym("class"), [(None, sym("y"))])),
+                (None, Lang(sym("oldClass"), [(None, sym("x"))]))]))
+            err.frames = ["diff", "diff.default", "[", "[.factor"]
+            raise err
         return _with(x.type, [], [] if nm is not None else None)
-    if is_factor(x):
-        # (R 4.5.3 subtracts the codes and keeps the factor's attributes, which then prints as a malformed factor;
-        # refused rather than answered)
-        raise NotSupported("diff() of a factor")
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
+    if factor:
+        # (R 4.5.3 gives an object it can't print: "malformed factor")
+        raise NotSupported("diff() of a factor")
     if dim is not None:
         return _diff_matrix(sess, x, dim, lag, times)
     span = lag * times
@@ -627,6 +633,8 @@ def unique(sess, call, args):
 # ---------------------------------------------------------------- any and all
 
 def _any_all(sess, call, args, which_):
+    from .summary import factor_summary
+    factor_summary(sess, call, args, which_)
     with mem.reserve(1, "logical"):
         return _any_all_(sess, call, args, which_)
 

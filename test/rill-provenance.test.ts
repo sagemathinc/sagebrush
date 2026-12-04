@@ -21,12 +21,12 @@ const MIN_CASES = 450;
 
 const sha256 = (p: string) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
-function caseFiles(dir: string): string[] {
+function caseFiles(dir: string, intro = join(dir, "intro")): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...caseFiles(p));
-    else if (/^test_.*\.R$/.test(name)) out.push(p);
+    if (statSync(p).isDirectory()) out.push(...caseFiles(p, intro));
+    else if (/^test_.*\.R$/.test(name) || (dir === intro && /^ch[0-9]+\.R$/.test(name))) out.push(p);
   }
   return out.sort();
 }
