@@ -971,6 +971,14 @@ def _pack(v, dt):
                 raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
             raise ValueError("setting an array element with a sequence.")
         return v.astype(dt)[()]
+    if isinstance(v, generic) and k == "u" and v.dtype.kind in "iu":
+        # (an integer scalar into an unsigned dtype: converted as a cast converts it, modulo 2**bits, and exact past
+        # 2**53, which an array isn't)
+        return dt.type(_builtins.int(v) % 2 ** (8 * dt.itemsize))
+    if isinstance(v, generic) and v.dtype.kind in "iu" and dt.name in ("float64", "complex128"):
+        # (into a double: the correctly rounded conversion, as a cast's, of the exact integer, which an array past
+        # 2**53 isn't)
+        return dt.type(_builtins.float(_builtins.int(v)))
     if isinstance(v, generic) and (k in "fc" or k == "u" or v.dtype.kind == "c"):
         return asarray(v).astype(dt)[()]
     if k in "iu":
@@ -989,6 +997,25 @@ def _pack(v, dt):
             raise TypeError("must be real number, not %s" % type(v).__name__)
         raise ValueError("setting an array element with a sequence.")
     return asarray(_builtins.complex(v) if k == "c" else _builtins.float(v)).astype(dt)[()]
+
+
+# (ufunc.reduce's integer steps in Python ints, for an int64 or uint64 result past 2**53, B74)
+_WIDE_STEP = {"add": lambda x, y: x + y, "multiply": lambda x, y: x * y, "maximum": _builtins.max, "minimum": _builtins.min,
+              "bitwise_and": lambda x, y: x & y, "bitwise_or": lambda x, y: x | y, "bitwise_xor": lambda x, y: x ^ y}
+
+
+def _wide_int(v):
+    # (an int64 or uint64 scalar past 2**53, which no array of the runtime's holds)
+    return isinstance(v, integer) and not -2 ** 53 <= _builtins.int(v) <= 2 ** 53
+
+
+def _int_reduce_initial(initial, dt):
+    """An integer initial= on an integer reduction: reduced by ufunc.reduce's loop from initial, step by step in scalar
+    arithmetic, which is exact for int64 and uint64 past 2**53 (master's way), not by the quick array paths, which
+    can't hold such values; a float or other initial on an integer reduction keeps the quick path, which converts it
+    into the loop's dtype as NumPy does (B74)"""
+    return (_dtype_of(dt).kind in "iu" and isinstance(initial, (_builtins.int, integer))
+            and not isinstance(initial, (_builtins.bool, bool_)))
 
 
 def _dtype_class(dt):
@@ -1192,32 +1219,6 @@ class ufunc:
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
         # ufunc's own identity serves)
-        if (self._op in ("add", "multiply", "maximum", "minimum") and out is None and where is True and dtype is None
-                and not keepdims and isinstance(initial, (_builtins.int, integer))
-                and not isinstance(initial, (_builtins.bool, bool_))):
-            # (an integer initial past 2**53, or partial results that may pass it, which array storage can't hold:
-            # NumPy's loop from initial, element by element, each step a wide scalar's exact arithmetic (as master
-            # reduces with initial). Only a non-empty reduction of a 1-d operand, or of all axes, to a scalar; the
-            # bound on the partial results from the operand's extremes, which arrays hold exactly)
-            a1 = asarray(a)
-            if (a1.size and a1.dtype.kind in "iu" and a1.dtype.itemsize == 8
-                    and (axis is None or (a1.ndim == 1 and axis in (0, -1, (0,), (-1,))))):
-                ini, big = _builtins.abs(_builtins.int(initial)), _builtins.max(_builtins.abs(_builtins.int(a1.max())), _builtins.abs(_builtins.int(a1.min())))
-                if self._op == "add":
-                    risk = ini + big * a1.size > 2 ** 53
-                elif self._op == "multiply":
-                    risk = big > 1 and _math.log2(_builtins.max(ini, 1)) + a1.size * _math.log2(big) > 53
-                else:
-                    risk = ini > 2 ** 53
-                risk = risk or ini > 2 ** 53
-            else:
-                risk = False
-            if risk:
-                flat = a1.ravel()
-                acc = self(initial, flat[0])
-                for i in range(1, flat.size):
-                    acc = self(acc, flat[i])
-                return acc
         where = _where_once(where)
         first = initial is None
         if first and out is None:
@@ -1233,6 +1234,10 @@ class ufunc:
                 # order: an int mask's 'Cannot cast ... according to the rule 'safe'' or a truth value's own error)
                 if where is not True:
                     _where_mask(asarray(a), where, axis)
+                if out.dtype.kind != "b":
+                    # (into an out of another dtype: no loop for it either, NumPy's TypeError in a fresh process; once
+                    # a bool out has filled NumPy's dispatch cache, the bool loop's error below instead)
+                    raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
                 raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
                                       % (self.__name__, _dtype_class(bool_), _dtype_class(asarray(a).dtype)))
             elif isinstance(out, ndarray) and self._op in ("logical_and", "logical_or", "logical_xor"):
@@ -1326,7 +1331,9 @@ class ufunc:
             return (_np.amax if self._op == "fmax" else _np.amin)(a, axis, keepdims, ini, True, not _FOLD or not _FOLD[-1])
         if (self._op in quick and not (dtype is not None and _wraps_in(self._op, dt))
                 and (masked or lmasked or (initial is None and where is True)
-                     or (initial is not None and where is True and self._op in ("add", "multiply", "maximum", "minimum")))):
+                     or (initial is not None and where is True and self._op in ("add", "multiply", "maximum", "minimum")
+                         and not _int_reduce_initial(initial, dt if dtype is not None else int64 if a.dtype.kind == "b"
+                                                     and self._op in ("add", "multiply") else a.dtype)))):
             # (a sum without an identity starts from its first element: a product's 1 changes nothing; a where= mask
             # goes to the functions that take it, #2088; initial too, converted to the result's dtype (B74))
             kw = {"initial": None} if first and self._op == "add" else {}
@@ -1392,15 +1399,32 @@ class ufunc:
             raise ValueError("zero-size array to reduction operation %s which has no identity" % self.__name__)
         if start is None:
             acc, i0 = asarray(a[0]).astype(L), 1  # (a new array, the first element's, CORR-904-1)
+        elif (rest and m is None and n and isinstance(start, integer) and a.dtype == L
+                and not -2 ** 53 <= _builtins.int(start) <= 2 ** 53):
+            # (a start past 2**53, which no array holds, folded with the first lane as a Python int (master's way))
+            acc, i0 = self(_builtins.int(start), a[0]), 1
         else:
-            acc, i0 = full(rest, start, L), 0
+            # (to a scalar, unmasked: from the start scalar itself, each step a scalar's arithmetic, exact for int64 and
+            # uint64 past 2**53, which an array can't hold (master's loop))
+            acc, i0 = (start if not rest and m is None and isinstance(start, generic) else full(rest, start, L)), 0
         one = None if m is None else array(1, dtype=a.dtype)
+        if (isinstance(acc, generic) and L.kind in "iu" and L.itemsize == 8 and self._op in _WIDE_STEP
+                and a.dtype.kind in "biu"):
+            # (an int64 or uint64 scalar result from initial: each step in Python ints, wrapped as NumPy's loop wraps
+            # them, silently; exact past 2**53, where the runtime's scalars refuse)
+            v, step = _builtins.int(acc), _WIDE_STEP[self._op]
+            for i in range(i0, n):
+                v = step(v, _builtins.int(a[i]))
+            v = L.type(v % 2 ** 64 if L.kind == "u" else (v + 2 ** 63) % 2 ** 64 - 2 ** 63)
+            return asarray(v).reshape((1,) * nd) if keepdims else v
         for i in range(i0, n):
             if m is None:
                 acc = self(acc, a[i])
             else:
                 # (a lane the mask leaves out: given 1, which raises and warns nothing, then dropped)
                 acc = _np.where3(m[i], self(acc, _np.where3(m[i], a[i], one)), acc)
+        if isinstance(acc, generic) and not keepdims:
+            return acc  # (a scalar result as it is: an int64 or uint64 past 2**53 is no array's)
         acc = asarray(acc)
         if keepdims:
             return acc.reshape(tuple(1 if i in axes else shp[i] for i in range(nd)))
@@ -1993,6 +2017,8 @@ def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, w
         rt = _dtype_of(dtype) if dtype is not None else int64 if a.dtype.kind in "bi" and a.dtype.itemsize < 8 \
             else uint64 if a.dtype.kind == "u" and a.dtype.itemsize < 8 else a.dtype
         initial = _pack(initial, rt)
+        if m is None and _wide_int(initial):
+            return multiply.reduce(a, axis, dtype, None, keepdims, initial)  # (past 2**53: its exact loop, B74)
     return _np.prod(a, axis, keepdims, dtype, initial, m)
 
 
@@ -2301,6 +2327,9 @@ def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
         return (maximum if is_max else minimum).reduce(a, axis, None, out, keepdims, initial, where)
+    if out is None and where is True and a.dtype.kind in "iu" and initial is not None and _wide_int(_pack(initial, a.dtype)):
+        # (an initial past 2**53: maximum's or minimum's exact loop, B74)
+        return (maximum if is_max else minimum).reduce(a, axis, None, None, keepdims, initial)
     out = _reduction_out("maximum" if is_max else "minimum", a, axis, keepdims, out, where)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, is_max, False)
