@@ -71,12 +71,36 @@ def make_name(s):
     letter or a dot not followed by a digit, and a "." after a reserved word (?make.names)."""
     if not s.isascii():
         raise NotSupported("column names with characters other than ASCII")
-    t = _INVALID.sub(".", s)
+    # (the X is judged on the name as given, before its characters are replaced: -a is X.a, not .a, R 4.5.3)
+    t = s
     if not t or not (t[0].isalpha() or (t[0] == "." and not (len(t) > 1 and t[1].isdigit()))):
         t = "X" + t
+    t = _INVALID.sub(".", t)
     if t in _RESERVED:
         t += "."
     return t
+
+
+def _repair_names(names):
+    """make.names(names, unique = TRUE) as R 4.5.3 gives it: each made syntactic, then made unique with the names
+    that were already syntactic first, so a repaired name gets the suffix and an existing valid name keeps its own
+    (`a-b`, a.b gives a.b.1, a.b)."""
+    made = [make_name(s) for s in names]
+    order = [k for k, s in enumerate(names) if made[k] == s] + [k for k, s in enumerate(names) if made[k] != s]
+    unique = make_unique([made[k] for k in order])
+    out = [None] * len(names)
+    for k, u in zip(order, unique):
+        out[k] = u
+    return out
+
+
+def unique_bytes(count, longest):
+    """A bound on make_unique's bytes beyond its input for `count` names none longer than `longest`, counted before
+    any is made: its tables of the names seen and taken and its result, an element each, and each name's new text
+    if it is repeated (its characters, a dot and the most digits its suffix can have, 4 bytes a character)."""
+    if count < 2:
+        return 0
+    return count * (3 * mem.ELEMENT_BYTES["character"] + 4 * (longest + 1 + len(str(count))))
 
 
 def make_unique(names):
@@ -128,12 +152,14 @@ def data_frame(sess, call, args):
             raise NotSupported("data.frame(%s =)" % name)
         else:
             items.append((name, v, call.args[k][1]))
-    cols, names = [], []
+    cols, names, framed, lengths = [], [], [], []
     # (the first argument with row names of its own, all distinct: a named vector or factor, or a data frame whose
     # row names aren't 1..n; a vector whose names repeat is passed over, R 4.5.3)
     first_names = None
     for name, v, expr in items:
         if v is NULL:
+            # (NULL is an argument of no rows: data.frame(NULL, a = 1:2) is R's "differing number of rows: 0, 2")
+            lengths.append(0)
             continue
         if is_df(v):
             # (a data frame's columns, under their own names, each after the argument's tag and a dot when it has
@@ -141,7 +167,10 @@ def data_frame(sess, call, args):
             sub = v.attrs["names"].data
             for c, nm in zip(v.data, sub):
                 cols.append(c)
+                framed.append(True)
                 names.append("%s.%s" % (name, nm) if name and len(sub) > 1 else nm)
+            # (its rows, with or without columns: a 2-row frame of no columns makes a 2-row frame)
+            lengths.append(nrow_of(v))
             rn = v.attrs["row.names"]
             if first_names is None and not _is_auto_rows(rn):
                 # (kept as they are: made strings inside the reservation, below)
@@ -153,12 +182,13 @@ def data_frame(sess, call, args):
         if first_names is None and own is not None and None not in own.data and len(set(own.data)) == len(own.data):
             first_names = own
         cols.append(v)
+        framed.append(False)
+        lengths.append(len(v.data))
         if name is None:
             name = fmt.deparse_call_line(expr) if not isinstance(expr, RVector) else fmt.deparse(expr)
         names.append(name)
     if check_names:
-        names = make_unique([make_name(s) for s in names])
-    lengths = [len(c.data) for c in cols]
+        names = _repair_names(names)
     n = max(lengths) if lengths else 0
     if any(L != n and (L == 0 or n % L) for L in lengths):
         seen = []
@@ -174,16 +204,19 @@ def data_frame(sess, call, args):
     # (and the row names made strings, when they come from another frame's integer row names)
     converted = n if row_names is None and first_names is not None and len(first_names.data) == n \
         and first_names.type != "character" else 0
-    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list"), (converted, "character")):
+    # (and the result's column list and names, whatever its rows: 128 columns of no rows are 128 columns)
+    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list"), (converted, "character"),
+                     (len(cols), "list"), (len(cols), "character")):
         out = []
-        for c in cols:
+        for c, from_frame in zip(cols, framed):
             if f.is_factor(c):
                 reps = c.data if len(c.data) == n else [c.data[i % len(c.data)] for i in range(n)]
                 out.append(f.make(reps, list(f.levels_of(c)), "ordered" in c.attrs["class"].data))
                 continue
             data = c.data if len(c.data) == n else [c.data[i % len(c.data)] for i in range(n)]
             v = RVector(c.type, list(data))
-            if as_factors and c.type == "character":
+            # (stringsAsFactors makes factors of the character vectors given here, not of a frame's columns)
+            if as_factors and c.type == "character" and not from_frame:
                 v = f.factor(sess, call, [("x", v)])
             out.append(v)
         if row_names is NULL:
@@ -515,15 +548,23 @@ def index_df(df, args, call):
         # (one index: columns, as a list's; their positions, the result's column list and names, reserved first)
         if drop is not None:
             raise NotSupported("df[j, drop =]")
-        with mem.reserve(cbound, "list", (cbound, "integer"), (cbound, "character")):
+        with mem.reserve(cbound, "list", (cbound, "integer"), (cbound, "character"),
+                         extra_bytes=unique_bytes(cbound, _longest(names))):
             cs = _cols_index(df, j, call)
             return make_df([df.data[c] for c in cs], make_unique([names[c] for c in cs]), df.attrs["row.names"])
     i = pos[0]
-    with _pick_reservation(df, len(i.data) if isinstance(i, RVector) else 0, cbound):
+    # (the selected columns' names made unique, unless only rows are selected)
+    repair = unique_bytes(cbound, _longest(names)) if i is MISSING or j is not MISSING else 0
+    with _pick_reservation(df, len(i.data) if isinstance(i, RVector) else 0, cbound, extra_bytes=repair):
         return _pick(df, i, j, drop, call)
 
 
-def _pick_reservation(df, ilen, cbound, *extra):
+def _longest(names):
+    """The most characters of any name."""
+    return max((len(s) for s in names if s is not None), default=0)
+
+
+def _pick_reservation(df, ilen, cbound, *extra, extra_bytes=0):
     """df[i, j]'s whole peak: the rows picked are at most the frame's rows or the index's length; their positions,
     a cell for each picked row of each column, the copied factor levels and the row names, the columns'
     positions, and any `extra` the caller holds through it, reserved before any is built (§8.5)."""
@@ -535,7 +576,7 @@ def _pick_reservation(df, ilen, cbound, *extra):
         if f.is_factor(c):
             most = max(most, len(f.levels_of(c)))
     return mem.reserve(bound * max(1, cbound), "character", (bound, "integer"), (bound, "character"),
-                       (cbound, "integer"), (most * cbound, "list"), *extra)
+                       (cbound, "integer"), (most * cbound, "list"), *extra, extra_bytes=extra_bytes)
 
 
 def _pick(df, i, j, drop, call):
@@ -549,11 +590,22 @@ def _pick(df, i, j, drop, call):
         return _take(df.data[cs[0]], rows)
     picked = [_take(df.data[c], rows) for c in cs]
     if drop and len(rows) == 1 and cs:
-        # (a list of the row's values under the columns' own names, repeated ones too, R 4.5.3)
-        return RList(picked, {"names": RVector("character", [names[c] for c in cs])})
+        # (a list of the row's values under the columns' own names: repeated ones kept when a row subscript is
+        # given, d[1, ] and d[1, j], made unique when it is omitted, d[, ] and d[, j], R 4.5.3)
+        row_names = [names[c] for c in cs]
+        return RList(picked, {"names": RVector("character", row_names if i is not MISSING else make_unique(row_names))})
     rn = df.attrs["row.names"]
-    new_rn = RVector(rn.type, [rn.data[r] for r in rows])
-    return make_df(picked, make_unique([names[c] for c in cs]), new_rn)
+    # (no row subscript keeps the row names as they are, automatic ones automatic, so a later data.frame() can
+    # take its row names from another argument; any row subscript makes them explicit, R 4.5.3)
+    if i is MISSING:
+        new_rn = RVector(rn.type, list(rn.data), dict(rn.attrs) if rn.attrs else None)
+    else:
+        new_rn = RVector(rn.type, [rn.data[r] for r in rows])
+    # (names are made unique unless only rows are selected: d[1:2, ] keeps repeated names, d[, ] and d[, j] don't,
+    # R 4.5.3)
+    picked_names = [names[c] for c in cs]
+    keep = j is MISSING and i is not MISSING
+    return make_df(picked, picked_names if keep else make_unique(picked_names), new_rn)
 
 
 # ---------------------------------------------------------------- nrow, ncol, dim
