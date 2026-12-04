@@ -2140,6 +2140,25 @@ def _store_may_refuse(src, dst):
     return True
 
 
+def _store_refused(r, dst):
+    # (whether the runtime refuses storing r into the 8-byte integer dtype dst: a value whose wrap into dst no double
+    # holds; read element by element, so nothing output-sized is allocated)
+    k, u = r.dtype.kind, dst.kind == "u"
+    for idx in _itertools.product(*[range(d) for d in r.shape]):
+        v = r[idx]
+        if k in "fc":
+            x = complex(v).real if k == "c" else _builtins.float(v)
+            if x != x or x in (float("inf"), float("-inf")):
+                continue
+            t = _builtins.int(x)
+        else:
+            t = _builtins.int(v)
+        w = t % 2**64 if u else ((t + 2**63) % 2**64) - 2**63
+        if _builtins.int(_builtins.float(w)) != w:
+            return True
+    return False
+
+
 def _store(out, r, op):
     # (a result written into out: cast as an array, as NumPy's loop writes it, not packed as one value; an invalid
     # conversion's warning names op as NumPy's does: a ufunc's name, "reduce", "accumulate" or "cast", #2149)
@@ -2155,6 +2174,10 @@ def _store(out, r, op):
         try:
             dst = out.copy()
         except MemoryError:
+            # (no room for the copy: the store is checked value by value, with no array allocated, and refused before
+            # out is written, as master's refusal leaves it; else stored directly (Codex review of ca024845))
+            if _store_refused(r, out.dtype):
+                raise NotImplementedError("%s values beyond 2**53 are not supported yet" % out.dtype.name)
             whole = False
     old = _np._cast_label(op)
     try:

@@ -578,6 +578,30 @@ for lab, f, whole in [
             pass
         print("out after a refused wide %s into uint64%s: untouched or whole" % (lab, " (reversed)" if rev else ""),
               o.tobytes() == before.tobytes() or t.tolist() == whole)
+# (the Codex review of ca024845: where out's private copy can't be allocated, a refused store still leaves out, and a
+# broadcast out's backing, untouched; ndarray.copy made to fail where it can be replaced, NumPy's C type can't)
+_copy = np.ndarray.copy
+def _no_room(self, *a, **k):
+    raise MemoryError("no room for the copy")
+for n in (2, 8):
+    backing = np.array(91, dtype=np.uint64)
+    o = np.broadcast_to(backing, (n,))
+    o.flags.writeable = True
+    try:
+        np.ndarray.copy = _no_room
+    except TypeError:
+        pass
+    try:
+        np.fmin.reduce(np.array([[4, -4, 1, 2, 3, 5, 6, -7][:n]], dtype=np.float32), axis=0, dtype=np.float32, initial=-1, out=o)
+    except NotImplementedError:
+        pass
+    finally:
+        try:
+            np.ndarray.copy = _copy
+        except TypeError:
+            pass
+    print("broadcast uint64 out of %d after a refused fmin with no room for a copy: untouched or whole" % n,
+          backing.tolist() in (91, 2**64 + min(-1, [4, -4, 1, 2, 3, 5, 6, -7][n - 1])))
 a2 = np.array([[2, 3], [4, 8]])
 show("add.reduce axis=np.array(0)", lambda: np.add.reduce(a2, axis=np.array(0), initial=1))
 show("add.reduce axis=np.int64(1)", lambda: np.add.reduce(a2, axis=np.int64(1), initial=1))
