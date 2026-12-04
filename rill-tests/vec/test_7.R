@@ -246,3 +246,6 @@ as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), 9, na.rm = 1L))
 as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), Inf, na.rm = 1L))
 #-- range-use-names-na-rm-refused
 range(2, (as.Date(3) - as.Date(1)), as.Date(4), use.names = FALSE, na.rm = 1L)
+#-- range-use-names-date-error-caught
+tryCatch(range(as.Date(0), "invalid date", use.names = FALSE, na.rm = 1L), error = function(e) 99L)
+tryCatch(range(finite = TRUE, as.Date(0), "invalid date", use.names = FALSE, na.rm = NA), error = function(e) 99L)

@@ -156,7 +156,9 @@ def range_(sess, call, args):
     strings (R 4.5.3)."""
     from .base import combine
     from .summary import factor_summaries, max_, min_
-    if any(name == "use.names" for name, _ in args):
+    if any(name == "use.names" for name, _ in args) and not any(has_class(v, "Date") for _, v in args):
+        # (with a Date among the values this runs again on range.Date's converted ones, after a string that isn't
+        # a date has raised its catchable error)
         nr = _arg(args, "na.rm")
         if nr is not None and not (isinstance(nr, RVector) and nr.type == "logical" and len(nr.data) == 1
                                    and nr.data[0] is not None):

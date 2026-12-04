@@ -605,6 +605,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "range-use-names-date-error-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n[1] 99\n"
   }
  ],
  "file": "rill-tests/vec/test_7.R",
