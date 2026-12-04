@@ -455,21 +455,35 @@ def _names(R):
 
 
 def _foreign_nf(o, B):
-    """Whether o is an element of another number field than the base B (QQ,
-    ZZ or a number field): K(x) and QQ(x) convert a rational one, but mixed
-    arithmetic is coercion, which refuses it (Sage: u + L(3) over K[[u]] is a
-    TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
-    TypeError here as on master)."""
-    if type(o).__name__ != "NumberFieldElement":
+    """Whether o is an element of a number field that doesn't coerce into the
+    base B (_foreign_field)."""
+    return type(o).__name__ == "NumberFieldElement" and _foreign_field(o.parent(), B)
+
+
+def _foreign_nf_ring(o, B):
+    """Whether o is an element of a ring over a number field (K['x'] and the
+    like) that doesn't coerce into the base B (_foreign_field): its
+    coefficients convert when rational, but q + K['x'].gen() over QQ[[u]] is a
+    TypeError, as Sage and master."""
+    try:
+        P = o.parent()
+        k = P.base_ring()
+    except Exception:
         return False
-    K = o.parent()
+    return k is not P and _number_field(k) and _foreign_field(k, B)
+
+
+def _foreign_field(K, B):
+    """Whether the number field K has no coercion into the base B, where B is
+    QQ, ZZ, a p-adic ring or another number field: their conversion takes a
+    rational element of K (K2(x), QQ(x), Qp(x)), but mixed arithmetic is
+    coercion, which refuses it, as Sage (u + L(3) over K[[u]] or Qp(5)[[u]] is
+    a TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
+    TypeError here as on master).  Other bases convert as they did."""
     if K is B:
         return False
-    # (only where this conversion is new: a base of QQ, ZZ or a number field,
-    # whose K(x) or QQ(x) takes a rational element of another field; other
-    # bases convert as they did)
     sa = _sa()
-    return B is sa.QQ or B is sa.ZZ or _number_field(B)
+    return B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B)
 
 
 def _number_field(K):
@@ -989,8 +1003,12 @@ class Series:
                 return Series(self._R, o._v, o._c, o._prec)
             if o._R._laurent and not self._R._laurent and o._R._base == self._R._base:
                 return o
+            # (a series over another number field: its coefficients convert
+            # when rational, but don't coerce: u + S(3), S over L, as Sage)
+            if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base):
+                return None
             return self._R(o)
-        if _foreign_nf(o, self._R._base):
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
             return None
         try:
             return self._R(o)
