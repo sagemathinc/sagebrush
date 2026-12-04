@@ -1,68 +1,98 @@
-//! Limits of sums whose terms have no limit apart but do together, through a trigonometric identity. Expected
-//! values are Sage 10.10's.
+//! Limits of sums whose terms have no limit apart but do together, through sin(u)^2 + cos(u)^2 = 1. Expected values
+//! are Sage 10.10's; where Sage has no value (ind, und, an error), or where the identity is not tried, the limit is
+//! refused, and quickly.
+use std::time::{Duration, Instant};
+
 use sagebrush_sym::{limit::{limit, Dir}, parse::parse, to_string};
+
+const S: &str = "sin(x)^2 + cos(x)^2";
+
+fn run(f: &str, a: &str) -> (Result<String, String>, Duration) {
+    let (pf, pa) = (parse(f), parse(a));
+    let t = Instant::now();
+    let r = sagebrush_sym::err::catch(|| limit(&pf, "x", &pa, Dir::Both));
+    (r.map(|e| to_string(&e)).map_err(|e| format!("{e:?}")), t.elapsed())
+}
 
 #[test]
 fn trig_identity_limits() {
     sagebrush_sym::err::install_quiet_hook();
-    for (f, a, want) in [
-        ("sin(x)^2 + cos(x)^2", "+Infinity", "1"),
-        ("sin(x)^2 + cos(x)^2", "-Infinity", "1"),
-        ("sin(x)^2 + cos(x)^2 + 1/x", "+Infinity", "1"),
-        ("3*sin(2*x)^2 + 3*cos(2*x)^2 - 1", "+Infinity", "2"),
-    ] {
-        let r = sagebrush_sym::err::catch(|| limit(&parse(f), "x", &parse(a), Dir::Both)).map(|e| to_string(&e));
-        assert_eq!(r.as_deref().ok(), Some(want), "limit({f}, x={a})");
-    }
-    // (a sum that still oscillates is still refused: Sage's ind)
-    let r = sagebrush_sym::err::catch(|| limit(&parse("sin(x) + cos(x)"), "x", &parse("+Infinity"), Dir::Both));
-    assert!(r.is_err(), "limit(sin(x) + cos(x), x=oo) = {:?}", r.map(|e| to_string(&e)));
-}
-
-#[test]
-fn identically_zero_denominator_is_refused() {
-    // (the denominator is identically zero, so the sum is nowhere defined: no limit, as Sage raises)
-    sagebrush_sym::err::install_quiet_hook();
-    for f in ["sin(x)^2 + cos(x)^2 + 1/(sin(x)^2 + cos(x)^2 - 1)", "sin(x)^2 + cos(x)^2 + 1/(sin(x)^2 + cos(x)^2 - 1)^2"] {
-        let r = sagebrush_sym::err::catch(|| limit(&parse(f), "x", &parse("+Infinity"), Dir::Both));
-        assert!(r.is_err(), "limit({f}, x=oo) = {:?}", r.map(|e| to_string(&e)));
-    }
-}
-
-#[test]
-fn large_trig_power_is_refused_quickly() {
-    // (Sage's ind: refused, and without expanding the large power through the identities)
-    sagebrush_sym::err::install_quiet_hook();
-    let t = std::time::Instant::now();
-    let r = sagebrush_sym::err::catch(|| limit(&parse("sin(x)^8192 + cos(x)^2"), "x", &parse("+Infinity"), Dir::Both));
-    let dt = t.elapsed();
-    assert!(r.is_err(), "limit(sin(x)^8192 + cos(x)^2, x=oo) = {:?}", r.map(|e| to_string(&e)));
-    assert!(dt < std::time::Duration::from_secs(1), "limit(sin(x)^8192 + cos(x)^2, x=oo) took {dt:?}");
-}
-
-#[test]
-fn zero_base_with_a_symbolic_exponent_is_refused() {
-    // (with S = sin(x)^2 + cos(x)^2, (S - 1)^(-x) and (S - 1)^(-pi) divide by zero: no limit)
-    sagebrush_sym::err::install_quiet_hook();
-    for f in ["sin(x)^2 + cos(x)^2 + (sin(x)^2 + cos(x)^2 - 1)^(-x)", "sin(x)^2 + cos(x)^2 + (sin(x)^2 + cos(x)^2 - 1)^(-pi)"] {
-        let r = sagebrush_sym::err::catch(|| limit(&parse(f), "x", &parse("+Infinity"), Dir::Both));
-        assert!(r.is_err(), "limit({f}, x=oo) = {:?}", r.map(|e| to_string(&e)));
+    let rows: Vec<(String, &str, &str)> = vec![
+        (S.to_string(), "+Infinity", "1"),
+        (S.to_string(), "-Infinity", "1"),
+        (format!("{S} + 1/x"), "+Infinity", "1"),
+        ("3*sin(2*x)^2 + 3*cos(2*x)^2 - 1".to_string(), "+Infinity", "2"),
+        (format!("{S} + y^3"), "+Infinity", "y^3 + 1"),
+        (format!("{S} + y^5"), "+Infinity", "y^5 + 1"),
+        (format!("{S} + y^16"), "+Infinity", "y^16 + 1"),
+        (format!("{S} + y^2"), "+Infinity", "y^2 + 1"),
+        (format!("{S} + 1/x^3"), "+Infinity", "1"),
+        (format!("{S} + 1/x^3"), "-Infinity", "1"),
+        (format!("{S} + exp(-x)"), "+Infinity", "1"),
+        (format!("{S} + sqrt(x)/x"), "+Infinity", "1"),
+        (format!("{S} + x"), "+Infinity", "+Infinity"),
+        (format!("x*({S})"), "+Infinity", "+Infinity"),
+        (format!("{S} + sin(y)^4"), "+Infinity", "sin(y)^4 + 1"),
+        (format!("{S} + 1/(x*sin(x)^2 + x*cos(x)^2)"), "+Infinity", "1"),
+        (format!("{S} + sin(x)^2*cos(x)^2 - sin(x)^2*cos(x)^2"), "+Infinity", "1"),
+        ("2*sin(x)^2 + 2*cos(x)^2".to_string(), "+Infinity", "2"),
+        ("cos(x)^2 - 1 + sin(x)^2".to_string(), "+Infinity", "0"),
+        ("sin(2*x)^2 + cos(2*x)^2".to_string(), "+Infinity", "1"),
+        ("sin(x+1)^2 + cos(x+1)^2".to_string(), "+Infinity", "1"),
+        ("sin(x)^2 + 5*cos(x)^2 - 4*cos(x)^2".to_string(), "+Infinity", "1"),
+        ("sin(x)^2/2 + cos(x)^2/2".to_string(), "+Infinity", "1/2"),
+    ];
+    for (f, a, want) in &rows {
+        let (r, dt) = run(f, a);
+        assert_eq!(r.as_deref().ok(), Some(*want), "limit({f}, x={a})");
+        assert!(dt < Duration::from_secs(1), "limit({f}, x={a}) took {dt:?}");
     }
 }
 
+/// Sage's ind, und or error, or a shape the identity is not tried on: refused, as without it, in under a second.
 #[test]
-fn large_expansions_are_refused_quickly() {
-    // (an oscillating sum whose identity rewrite would expand a large power: refused at once, as before the rewrite;
-    // the exponent i64::MIN is no overflow)
+fn refusals_are_quick() {
     sagebrush_sym::err::install_quiet_hook();
-    for (f, a) in [
-        ("sin(x) + (1+u1+u2+u3+u4+u5+u6+u7+u8)^16", "-Infinity"),
-        ("sin(x) + (1+y)^(-9223372036854775808)", "+Infinity"),
-    ] {
-        let t = std::time::Instant::now();
-        let r = sagebrush_sym::err::catch(|| limit(&parse(f), "x", &parse(a), Dir::Both));
-        let dt = t.elapsed();
-        assert!(r.is_err(), "limit({f}, x={a}) = {:?}", r.map(|e| to_string(&e)));
-        assert!(dt < std::time::Duration::from_secs(1), "limit({f}, x={a}) took {dt:?}");
+    let mut rows: Vec<(String, &str)> = vec![
+        ("sin(x) + cos(x)".into(), "+Infinity"),
+        // (a denominator that is, or the identity makes, zero: Sage's RuntimeError)
+        (format!("{S} + 1/({S} - 1)"), "+Infinity"),
+        (format!("{S} + 1/({S} - 1)^2"), "+Infinity"),
+        (format!("{S} + ({S} - 1)^(-x)"), "+Infinity"),
+        (format!("{S} + ({S} - 1)^(-pi)"), "+Infinity"),
+        // (large powers, of trigonometric functions, sums and symbols)
+        ("sin(x)^8192 + cos(x)^2".into(), "+Infinity"),
+        ("sin(x) + (1+y)^(-9223372036854775808)".into(), "+Infinity"),
+        ("sin(x) + (1+u1+u2+u3+u4+u5+u6+u7+u8)^16".into(), "-Infinity"),
+        ("sin(x) + (1+y)^990".into(), "-Infinity"),
+        ("sin(x) + (1+sin(y))^900".into(), "-Infinity"),
+        // (Sage's ind or und: no identity that makes the sum converge)
+        ("sin(x)^4 + 2*sin(x)^2*cos(x)^2 + cos(x)^4".into(), "+Infinity"),
+        ("sin(x)^4 + 2*sin(x)^2*cos(x)^2 + cos(x)^4".into(), "-Infinity"),
+        ("sin(x)^2 + cos(x)^4 + sin(x)^2*cos(x)^2".into(), "+Infinity"),
+        ("tan(x)^2 - sec(x)^2".into(), "+Infinity"),
+        ("1 + tan(x)^2 - sec(x)^2".into(), "+Infinity"),
+        (format!("{S} + tan(x)^2 - sec(x)^2"), "+Infinity"),
+        ("sin(x)^3 + cos(x)^2".into(), "+Infinity"),
+        (format!("{S} + sin(x)"), "+Infinity"),
+        ("cos(x)^16 + sin(x)^2".into(), "+Infinity"),
+        ("cos(x)^16 + sin(x)^16".into(), "+Infinity"),
+    ];
+    // (neighbours: Sage's ind, or a value through a power the identity is not tried past; sin(x) + (1+y)^1000 is
+    // left out, as slow without the identity as with it)
+    for k in ["3", "5", "17", "100"] {
+        rows.push((format!("sin(x) + (1+y)^{k}"), "+Infinity"));
+    }
+    for k in ["3", "5", "17", "100", "1000"] {
+        rows.push((format!("sin(x)^{k} + cos(x)^2"), "-Infinity"));
+        rows.push((format!("{S} + (1+y)^{k}"), "-Infinity"));
+    }
+    for k in ["17", "100", "1000"] {
+        rows.push((format!("{S} + y^{k}"), "+Infinity"));
+    }
+    for (f, a) in &rows {
+        let (r, dt) = run(f, a);
+        assert!(r.is_err(), "limit({f}, x={a}) = {r:?}");
+        assert!(dt < Duration::from_secs(1), "limit({f}, x={a}) took {dt:?}");
     }
 }

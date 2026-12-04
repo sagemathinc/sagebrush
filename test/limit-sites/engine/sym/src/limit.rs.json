@@ -1,27 +1,17 @@
 {
- "engine/sym/src/limit.rs :: identity_rewrite_small :: const MAX_SIZE: usize = 200; #0": {
+ "engine/sym/src/limit.rs :: identity_rewrite_shape :: const MAX_SIZE: usize = 200; #0": {
   "class": "coverage",
   "owner": "symbolic calculus",
-  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried when its expansion is estimated small (it expands powers of sums and f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
+  "reason": "the limit of a sum whose terms have no limit apart: sin(u)^2 + cos(u)^2 = 1 is only tried in Sage's shape (a pair, bounded size, small powers); outside it the terms' own refusal stands, as before, never a wrong value; not a resource cap"
  },
- "engine/sym/src/limit.rs :: identity_rewrite_small :: const MAX_TERMS: f64 = 1000.0; #0": {
+ "engine/sym/src/limit.rs :: powers_ok :: crate::simplify::size(e) <= MAX_SIZE && pythagorean_pair(v, Some(x)).is_some() && powers_ok(e, x) #0": {
   "class": "coverage",
   "owner": "symbolic calculus",
-  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried when its expansion is estimated small (it expands powers of sums and f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
+  "reason": "the limit of a sum whose terms have no limit apart: sin(u)^2 + cos(u)^2 = 1 is only tried in Sage's shape (a pair, bounded size, small powers); outside it the terms' own refusal stands, as before, never a wrong value; not a resource cap"
  },
- "engine/sym/src/limit.rs :: multiset :: crate::simplify::size(e) <= MAX_SIZE && terms(e).is_some() #0": {
+ "engine/sym/src/limit.rs :: powers_ok :: if let Some(k) = p.as_int().map(|n| num_traits::ToPrimitive::to_u64(&n.magnitude()).unwrap_or(u64::MAX)) { #0": {
   "class": "coverage",
   "owner": "symbolic calculus",
-  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried when its expansion is estimated small (it expands powers of sums and f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
- },
- "engine/sym/src/limit.rs :: multiset :: if c > MAX_TERMS { #0": {
-  "class": "coverage",
-  "owner": "symbolic calculus",
-  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried when its expansion is estimated small (it expands powers of sums and f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
- },
- "engine/sym/src/limit.rs :: terms :: (r.0 + r.1 <= MAX_TERMS).then_some(r) #0": {
-  "class": "coverage",
-  "owner": "symbolic calculus",
-  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried when its expansion is estimated small (it expands powers of sums and f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
+  "reason": "the limit of a sum whose terms have no limit apart: sin(u)^2 + cos(u)^2 = 1 is only tried in Sage's shape (a pair, bounded size, small powers); outside it the terms' own refusal stands, as before, never a wrong value; not a resource cap"
  }
 }

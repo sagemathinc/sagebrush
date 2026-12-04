@@ -267,76 +267,90 @@ fn has_infinity(e: &Expr) -> bool {
     e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(has_infinity)
 }
 
-/// Small enough for the trigonometric identities to be tried: a bounded size, and a bounded estimate of the terms
-/// that putting it over one denominator and expanding makes (sin(u)^n becomes (1 - cos(u)^2)^(n/2), a sum's n-th
-/// power its multinomial terms).
-fn identity_rewrite_small(e: &Expr) -> bool {
-    const MAX_SIZE: usize = 200;
-    const MAX_TERMS: f64 = 1000.0;
-    // (terms of the expanded numerator and denominator, or None past MAX_TERMS)
-    fn terms(e: &Expr) -> Option<(f64, f64)> {
-        let r = match &e.kind {
-            Kind::Add(v) => {
-                let ts = v.iter().map(terms).collect::<Option<Vec<_>>>()?;
-                let den: f64 = ts.iter().map(|t| t.1).product();
-                let num: f64 = ts.iter().map(|t| t.0 * den / t.1).sum();
-                (num, den)
-            }
-            Kind::Mul(v) => {
-                v.iter().map(terms).collect::<Option<Vec<_>>>()?.iter().fold((1.0, 1.0), |a, t| (a.0 * t.0, a.1 * t.1))
-            }
-            Kind::Pow(b, p) => {
-                let bt = terms(b)?;
-                terms(p)?;
-                match p.as_int() {
-                    Some(n) => {
-                        let k = num_traits::ToPrimitive::to_f64(&n.magnitude()).unwrap_or(f64::INFINITY);
-                        let t = if matches!(&b.kind, Kind::Fun(Fun::Sin | Fun::Cos, _)) {
-                            (k / 2.0 + 1.0, 1.0)
-                        } else if matches!(&b.kind, Kind::Fun(Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc, _)) {
-                            (k / 2.0 + 1.0, k / 2.0 + 1.0)
-                        } else {
-                            (multiset(bt.0, k), multiset(bt.1, k))
-                        };
-                        if num_traits::Signed::is_negative(&n) { (t.1, t.0) } else { t }
-                    }
-                    None => (1.0, 1.0),
+/// A term c*f(u)^2, f sin or cos, as each (c, f, u) it can be read as.
+fn trig_squares(t: &Expr) -> Vec<(Expr, Fun, Expr)> {
+    let factors = match &t.kind {
+        Kind::Mul(m) => m.clone(),
+        _ => vec![t.clone()],
+    };
+    let mut out = vec![];
+    for (i, p) in factors.iter().enumerate() {
+        if let Kind::Pow(b, k) = &p.kind {
+            if let (Kind::Fun(f @ (Fun::Sin | Fun::Cos), a), Some(2)) = (&b.kind, k.as_i64()) {
+                if a.len() == 1 {
+                    let rest: Vec<Expr> = factors.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, q)| q.clone()).collect();
+                    out.push((mul(rest), f.clone(), a[0].clone()));
                 }
             }
-            _ => {
-                for c in e.children() {
-                    terms(&c)?;
-                }
-                (1.0, 1.0)
-            }
-        };
-        (r.0 + r.1 <= MAX_TERMS).then_some(r)
-    }
-    // (the number of monomials of degree k in t variables, C(t + k - 1, k), or infinity past MAX_TERMS)
-    fn multiset(t: f64, k: f64) -> f64 {
-        if t <= 1.0 || k == 0.0 {
-            return 1.0;
         }
-        let (a, m) = if k < t - 1.0 { (t - 1.0, k) } else { (k, t - 1.0) };
-        let mut c = 1.0;
-        let mut i = 1.0;
-        while i <= m {
-            c = c * (a + i) / i;
-            if c > MAX_TERMS {
-                return f64::INFINITY;
-            }
-            i += 1.0;
-        }
-        c
     }
-    crate::simplify::size(e) <= MAX_SIZE && terms(e).is_some()
+    out
 }
 
-/// A power of something zero, or that the trigonometric identities reduce to zero, whose exponent is not known to
-/// be a positive number (so possibly negative: a division by zero).
+/// The terms i, j of a sum that are c*sin(u)^2 and c*cos(u)^2 (the same c and u), and their c, the first such pair
+/// (with u depending on x, if x is given).
+fn pythagorean_pair(v: &[Expr], x: Option<&str>) -> Option<(usize, usize, Expr)> {
+    let sq: Vec<Vec<(Expr, Fun, Expr)>> = v.iter().map(trig_squares).collect();
+    for (i, si) in sq.iter().enumerate() {
+        for (c, f, u) in si {
+            if *f != Fun::Sin || x.is_some_and(|x| !depends(u, x)) {
+                continue;
+            }
+            for (j, sj) in sq.iter().enumerate() {
+                if j != i && sj.iter().any(|(d, g, w)| *g == Fun::Cos && d == c && w == u) {
+                    return Some((i, j, c.clone()));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// e with c*sin(u)^2 + c*cos(u)^2 replaced by c in every sum, nothing else rewritten or expanded.
+fn pythagoras_pairs(e: &Expr) -> Expr {
+    let e = map(e, &mut |c| pythagoras_pairs(c));
+    let Kind::Add(v) = &e.kind else { return e };
+    let mut v = v.clone();
+    while let Some((i, j, c)) = pythagorean_pair(&v, None) {
+        let (hi, lo) = if i > j { (i, j) } else { (j, i) };
+        v.remove(hi);
+        v.remove(lo);
+        v.push(c);
+    }
+    add(v)
+}
+
+/// The shape the identity sin(u)^2 + cos(u)^2 = 1 is tried on, kept to Sage's: a sum with terms c*sin(u)^2 and
+/// c*cos(u)^2 (u depending on x), of bounded size, no tan, cot, sec or csc depending on x, and an integer power past
+/// a square only of a trigonometric function or a bare symbol, of at most the 16th degree.
+fn identity_rewrite_shape(e: &Expr, v: &[Expr], x: &str) -> bool {
+    const MAX_SIZE: usize = 200;
+    fn trig(b: &Expr) -> bool {
+        matches!(&b.kind, Kind::Fun(Fun::Sin | Fun::Cos | Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc, _))
+    }
+    fn powers_ok(e: &Expr, x: &str) -> bool {
+        match &e.kind {
+            Kind::Pow(b, p) => {
+                // (the degree as an unsigned magnitude: no overflow at i64::MIN)
+                if let Some(k) = p.as_int().map(|n| num_traits::ToPrimitive::to_u64(&n.magnitude()).unwrap_or(u64::MAX)) {
+                    if k > 2 && !(k <= 16 && (trig(b) || b.as_sym().is_some())) {
+                        return false;
+                    }
+                }
+            }
+            Kind::Fun(Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc, _) if depends(e, x) => return false,
+            _ => {}
+        }
+        e.children().iter().all(|c| powers_ok(c, x))
+    }
+    crate::simplify::size(e) <= MAX_SIZE && pythagorean_pair(v, Some(x)).is_some() && powers_ok(e, x)
+}
+
+/// A power of something zero, or that the identity makes zero, whose exponent is not known to be a positive number
+/// (so possibly negative: a division by zero).
 fn divides_by_zero(e: &Expr) -> bool {
     if let Kind::Pow(b, p) = &e.kind {
-        if !p.as_num().is_some_and(|n| n.is_positive()) && (b.is_zero() || crate::simplify::simplify_trig(b).is_zero()) {
+        if !p.as_num().is_some_and(|n| n.is_positive()) && (b.is_zero() || pythagoras_pairs(b).is_zero()) {
             return true;
         }
     }
@@ -424,14 +438,13 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
                     Ok(l) => ls.push(l),
                     Err(err) => {
                         // (terms that have no limit apart can have one together: sin(x)^2 + cos(x)^2 is 1, as Sage
-                        // finds; tried once, the identities simplified, before the term's refusal stands)
-                        // (only for a small sum of small powers: the identities expand f(u)^n, far too slow for a
-                        // large n; and never when a denominator is, or the identities make it, identically zero:
-                        // the sum is then undefined, not the rewritten form's limit)
-                        if !identity_rewrite_small(e) || divides_by_zero(e) {
+                        // finds; tried once, the pairs c*sin(u)^2 + c*cos(u)^2 replaced by c and nothing expanded,
+                        // before the term's refusal stands; only in Sage's shape, and never when a denominator is, or
+                        // the identity makes it, identically zero: the sum is then undefined)
+                        if !identity_rewrite_shape(e, v, x) || divides_by_zero(e) {
                             return Err(err);
                         }
-                        let s = crate::simplify::simplify_trig(e);
+                        let s = pythagoras_pairs(e);
                         if s != *e && (has_infinity(e) || !has_infinity(&s)) {
                             return lim(&s, x, a, dir, depth + 1).map_err(|_| err);
                         }
