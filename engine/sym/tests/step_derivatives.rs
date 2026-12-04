@@ -56,20 +56,26 @@ fn dirac_delta_values_and_integrals() {
         // a weight jumping at the root, u increasing: the full jump of heaviside(u)^(n + 1), not the weight's value
         ("D heaviside(2*x - 2)^3", "0", "2", "1"),
         ("D heaviside(x - 1)^2", "2", "0", "-1"),
+        // u decreasing, n = 1 (Sage's value is the jump), and two such steps cancelling
+        ("D heaviside(1 - x)^2", "0", "2", "-1"),
+        ("D x + heaviside(1 - x)^2 - heaviside(2 - x)^2", "0", "3", "3"),
+        // float coefficients (the root 5.6/1.3 inexact): the jump, not the step evaluated at a rounded root
+        ("D heaviside(5.6 - 1.3*x)^2", "0", "6", "-1.00000000000000"),
+        // an odd power of sgn(u) on dirac_delta(u), alone: 0, the jump of sgn(u)^(n + 1), as Sage gives it
+        ("sign(x)*dirac_delta(x)", "-1", "1", "0"),
     ] {
         let e = match f.strip_prefix("D ") { Some(g) => diff(&parse(g), "x"), None => parse(f) };
         let got = sagebrush_sym::err::catch(|| definite(&e, "x", &parse(a), &parse(b))).ok().flatten().map(|e| to_string(&e));
         assert_eq!(got.as_deref(), Some(r), "integrate({f}, x, {a}, {b})");
     }
-    // a weight with a jump at the root has no value to sift there (nor the jump rule with u decreasing: Sage gives
-    // -3/4 for the heaviside(-x)^3 one), nor one with no value at the root (x log|x|; Sage's 0 is a limit):
-    // unevaluated, never a different value or NaN
+    // a weight with a jump at the root has no value to sift there (nor the jump rule with u decreasing, n >= 2:
+    // Sage gives -3/4 for the heaviside(-x)^3 one, and -0.75 for the float one), nor one with no value at the
+    // root (x log|x|; Sage's 0 is a limit): unevaluated, never a different value or NaN
     for (f, a, b) in [
-        ("sign(x)*dirac_delta(x)", "-1", "1"),
         ("floor(x)*dirac_delta(x)", "-1", "1"),
         ("heaviside(x)*dirac_delta(2*x)", "-1", "1"),
         ("D heaviside(-x)^3", "-1", "1"),
-        ("D heaviside(1 - x)^2", "0", "2"),
+        ("D heaviside(5.6 - 1.3*x)^3", "0", "6"),
         ("x*log(abs(x))*dirac_delta(x)", "-1", "1"),
     ] {
         let e = match f.strip_prefix("D ") { Some(g) => diff(&parse(g), "x"), None => parse(f) };

@@ -325,14 +325,48 @@ fn no_value(e: &Expr) -> bool {
     bad_num || e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(no_value)
 }
 
-/// Whether g may jump at x = r: a heaviside, sgn or delta of an argument not a nonzero number there, a floor or
+/// Certainly not 0: an exact nonzero number, a real float away from 0 by more than rounding, or a constant of
+/// known sign.
+fn clearly_nonzero(v: &Expr) -> bool {
+    match v.as_num() {
+        Some(crate::num::Num::Float(re, im, _)) => *im == 0.0 && re.abs() > 1e-9,
+        Some(n @ crate::num::Num::Exact(..)) => !n.is_zero(),
+        Some(_) => false,
+        None => matches!(crate::domain::const_sign(v), Some(1 | -1)),
+    }
+}
+
+/// n with w = heaviside(u)^n, n a positive integer (n = 1 for heaviside(u)).
+fn heaviside_power(w: &Expr, u: &Expr) -> Option<Expr> {
+    fun_power(w, u, Fun::Heaviside)
+}
+
+/// n with w = sgn(u)^n, n a positive integer.
+fn sign_power(w: &Expr, u: &Expr) -> Option<Expr> {
+    fun_power(w, u, Fun::Sign)
+}
+
+fn fun_power(w: &Expr, u: &Expr, f: Fun) -> Option<Expr> {
+    let is_f = |e: &Expr| matches!(&e.kind, Kind::Fun(g, v) if *g == f && v[0] == *u);
+    match &w.kind {
+        _ if is_f(w) => Some(one()),
+        Kind::Pow(b0, e0) if is_f(b0) && e0.as_num().is_some_and(|n| n.is_integer() && n.is_positive()) => Some(e0.clone()),
+        _ => None,
+    }
+}
+
+fn has_fun(e: &Expr, f: Fun) -> bool {
+    matches!(&e.kind, Kind::Fun(g, _) if *g == f) || e.children().iter().any(|c| has_fun(c, f.clone()))
+}
+
+/// Whether g may jump at x = r: a heaviside, sgn or delta of an argument not clearly a nonzero number there, a floor or
 /// ceil of one not a non-integer rational there, or a formal derivative of one depending on x.
 fn jumps_at(g: &Expr, x: &str, r: &Expr) -> bool {
     if let Kind::Fun(f, v) = &g.kind {
         if v.iter().any(|a| depends(a, x)) {
             let at = |a: &Expr| subs(a, &[(sym(x), r.clone())]);
             let bad = match f {
-                Fun::Heaviside | Fun::Sign | Fun::DiracDelta => !at(&v[0]).as_num().is_some_and(|n| !n.is_zero()),
+                Fun::Heaviside | Fun::Sign | Fun::DiracDelta => !clearly_nonzero(&at(&v[0])),
                 Fun::Floor | Fun::Ceil => !at(&v[0]).as_num().and_then(|n| n.as_rat()).is_some_and(|q| !q.is_integer()),
                 Fun::Deriv(..) => true,
                 _ => false,
@@ -1990,11 +2024,20 @@ fn gcd_q(a: &Q, b: &Q) -> Q {
 /// was found; an error if the integral diverges.
 pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     // terms g(x) dirac_delta(p x + q), by sifting: g(c)/p (heaviside(p b + q) - heaviside(p a + q)), c = -q/p (the
-    // antiderivative jumps there, which the general rule below refuses); unknown when an end is at the jump
+    // antiderivative jumps there, which the general rule below refuses). Sage's (Maxima's) answers here are not
+    // one rule (they are not additive over a sum, and differ between roots 0 and 1 at an end): only the cases
+    // where they follow one are evaluated, every other one is unknown (None), never a different value.
     if has_dirac(f) {
         let terms = match &f.kind {
             Kind::Add(v) => v.clone(),
             _ => vec![f.clone()],
+        };
+        let deltas = terms.iter().filter(|t| has_dirac(t)).count();
+        // the direction of [a, b]: ascending, or descending (reversed only for an increasing argument, below)
+        let ascending = match crate::domain::const_sign(&sub(b, a)) {
+            Some(1) => true,
+            Some(-1) => false,
+            _ => return None,
         };
         let (mut out, mut rest) = (vec![], vec![]);
         for t in terms {
@@ -2003,8 +2046,34 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 continue;
             }
             let (g, p, q, u) = dirac_factor(&t, x)?;
-            let h = |e: &Expr| fun1(Fun::Heaviside, &subs(&u, &[(sym(x), e.clone())]));
-            let (hb, ha) = (h(b), h(a));
+            let increasing = match p.as_num() {
+                Some(n) if n.is_positive() => true,
+                Some(n) if n.is_negative() => false,
+                _ => return None,
+            };
+            if !ascending && !increasing {
+                return None;
+            }
+            let at = |e: &Expr| subs(&u, &[(sym(x), e.clone())]);
+            let (ub, ua) = (at(b), at(a));
+            // (an end within rounding of the root, with float coefficients: which side it is on is not known)
+            if [&ub, &ua].iter().any(|v| !v.is_zero() && !clearly_nonzero(v)) {
+                return None;
+            }
+            let (hb, ha) = (fun1(Fun::Heaviside, &ub), fun1(Fun::Heaviside, &ua));
+            let (k, w) = split_const(&g, x);
+            let power = heaviside_power(&w, &u);
+            if ub.is_zero() || ua.is_zero() {
+                // the root at an end: k heaviside(u)^n dirac_delta(u), n >= 1, is 0 as Sage gives it over [a, b] on
+                // the side u <= 0 (heaviside(0) = 0 in F(b) - F(a)), and on either side at the root x = 0 (at x = 1 on
+                // the side u >= 0 Sage gives half the jump); any other case at an end is unknown
+                let other = if ub.is_zero() { &ha } else { &hb };
+                let root_zero = q.is_zero();
+                if ascending && power.is_some() && (other.is_zero() || root_zero) && !(ub.is_zero() && ua.is_zero()) {
+                    continue;
+                }
+                return None;
+            }
             if !hb.is_num() || !ha.is_num() {
                 return None;
             }
@@ -2012,33 +2081,26 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
             if sub(&hb, &ha).is_zero() {
                 continue;
             }
-            let root = neg(&div(&q, &p));
             // k heaviside(u)^n dirac_delta(u) is the derivative of k/(p (n + 1)) heaviside(u)^(n + 1): its full jump,
-            // for u increasing (p > 0) only, where Sage agrees (with p < 0 it does not: unknown, below)
-            let (k, w) = split_const(&g, x);
-            let increasing = p.as_num().is_some_and(|n| n.is_positive());
-            let n = match &w.kind {
-                _ if !increasing => None,
-                Kind::Fun(Fun::Heaviside, v) if v[0] == u => Some(one()),
-                Kind::Pow(b0, e0)
-                    if matches!(&b0.kind, Kind::Fun(Fun::Heaviside, v) if v[0] == u)
-                        && e0.as_num().is_some_and(|n| n.is_integer() && n.is_positive()) =>
-                {
-                    Some(e0.clone())
-                }
-                _ => None,
-            };
-            if let Some(n) = n {
+            // as Sage gives it for u increasing, and for u decreasing when n = 1 (for n >= 2 Sage gives k/2^n/|p|)
+            if let Some(n) = power.filter(|n| increasing || n.is_one()) {
                 let n1 = add(vec![n, one()]);
                 out.push(mul(vec![k, recip(&p), recip(&n1), sub(&pow(&hb, &n1), &pow(&ha, &n1))]));
                 continue;
             }
-            // a weight with a jump (or a delta) at the root has no value there to sift: unknown
-            if jumps_at(&g, x, &root) {
+            // k sgn(u)^n dirac_delta(u), n odd, alone: 0, the jump of sgn(u)^(n + 1) (Sage: 0; with other deltas in
+            // the sum Sage's answers are not the sum of these, and for n even not the jump: unknown)
+            if deltas == 1 && sign_power(&w, &u).is_some_and(|n| n.as_num().and_then(|n| n.as_i64()).is_some_and(|n| n % 2 == 1)) {
+                continue;
+            }
+            // a weight with a jump (or a delta) at the root has no value there to sift, and Sage's answer with a sgn
+            // in a sum of deltas, or with an abs, is not the sifted one: unknown
+            let root = neg(&div(&q, &p));
+            if jumps_at(&g, x, &root) || (deltas > 1 && has_fun(&g, Fun::Sign)) || has_fun(&g, Fun::Abs) {
                 return None;
             }
-            let c = subs(&g, &[(sym(x), root)]);
-            // (no value there, x log|x| at 0: a NaN or an infinity is not sifted, unknown)
+            // (no value there, x log|x| or sin(x)/x at 0: a NaN, an infinity or a division by zero is unknown)
+            let c = crate::err::catch(|| subs(&g, &[(sym(x), root)])).ok()?;
             if depends(&c, x) || no_value(&c) {
                 return None;
             }
