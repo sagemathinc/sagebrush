@@ -485,6 +485,16 @@ def _leaves(e, out):
         raise NotSupported("aggregate() of a formula with this right side")
 
 
+def _term_key(e):
+    """A formula term's identity, as terms() compares terms: a call by its function and arguments (names and values,
+    a number by its exact value), a symbol by itself (one object per name), so nothing is copied or printed."""
+    if isinstance(e, Lang):
+        return ("call", _term_key(e.fn), tuple((n, _term_key(a)) for n, a in e.args))
+    if isinstance(e, RVector) and not e.attrs:
+        return ("value", e.type, tuple(e.data))
+    return e
+
+
 def _is_dot(e):
     return isinstance(e, Sym) and e.name == "."
 
@@ -517,9 +527,9 @@ def _formula_method(sess, call, x, rest):
     lhs, rhs = x.args[0][1], x.args[1][1]
     # (a variable's name: a symbol's own, `value total` without backticks; any other expression as deparsed)
     label = lambda e: e.name if isinstance(e, Sym) else fmt.deparse(e)
-    # (a term as terms() tells terms apart, so `log(g)` the column and log(g) the call are two terms: a symbol by its
-    # own name, no copy made; a call deparsed, as its label already is)
-    term = lambda e: (e.name,) if isinstance(e, Sym) else fmt.deparse(e)
+    # (a term as terms() tells terms apart, so `log(g)` the column and log(g) the call are two terms, and g > 1 and
+    # g > 0.9999999999999999, printed alike, are two: by structure, nothing deparsed)
+    term = _term_key
     if _is_dot(rhs):
         right = None
     else:
