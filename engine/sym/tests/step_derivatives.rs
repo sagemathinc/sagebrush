@@ -50,9 +50,21 @@ fn dirac_delta_values_and_integrals() {
         ("D heaviside(x)", "-1", "1", "1"),
         ("D sign(x)", "1", "3", "0"),
         ("D heaviside(x - 1)", "0", "2", "1"),
+        // the root outside the interval: 0, the weight (singular at the root) never evaluated
+        ("log(x)*dirac_delta(x)", "3/2", "5/2", "0"),
+        ("dirac_delta(x)/x", "3/2", "5/2", "0"),
+        // a weight jumping at the root: the full jump of heaviside(u)^(n + 1), not the weight's value there
+        ("D heaviside(2*x - 2)^3", "0", "2", "1"),
+        ("D heaviside(1 - x)^2", "0", "2", "-1"),
+        ("D heaviside(x - 1)^2", "2", "0", "-1"),
     ] {
         let e = match f.strip_prefix("D ") { Some(g) => diff(&parse(g), "x"), None => parse(f) };
         let got = sagebrush_sym::err::catch(|| definite(&e, "x", &parse(a), &parse(b))).ok().flatten().map(|e| to_string(&e));
         assert_eq!(got.as_deref(), Some(r), "integrate({f}, x, {a}, {b})");
+    }
+    // a weight with a jump at the root has no value to sift there: unevaluated, never that value
+    for (f, a, b) in [("sign(x)*dirac_delta(x)", "-1", "1"), ("floor(x)*dirac_delta(x)", "-1", "1"), ("heaviside(x)*dirac_delta(2*x)", "-1", "1")] {
+        let got = sagebrush_sym::err::catch(|| definite(&parse(f), "x", &parse(a), &parse(b))).ok().flatten().map(|e| to_string(&e));
+        assert_eq!(got, None, "integrate({f}, x, {a}, {b})");
     }
 }

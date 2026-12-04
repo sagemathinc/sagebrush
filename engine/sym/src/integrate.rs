@@ -315,6 +315,26 @@ fn dirac_factor(t: &Expr, x: &str) -> Option<(Expr, Expr, Expr, Expr)> {
     Some((g, p, q, a[0].clone()))
 }
 
+/// Whether g may jump at x = r: a heaviside, sgn or delta of an argument not a nonzero number there, a floor or
+/// ceil of one not a non-integer rational there, or a formal derivative of one depending on x.
+fn jumps_at(g: &Expr, x: &str, r: &Expr) -> bool {
+    if let Kind::Fun(f, v) = &g.kind {
+        if v.iter().any(|a| depends(a, x)) {
+            let at = |a: &Expr| subs(a, &[(sym(x), r.clone())]);
+            let bad = match f {
+                Fun::Heaviside | Fun::Sign | Fun::DiracDelta => !at(&v[0]).as_num().is_some_and(|n| !n.is_zero()),
+                Fun::Floor | Fun::Ceil => !at(&v[0]).as_num().and_then(|n| n.as_rat()).is_some_and(|q| !q.is_integer()),
+                Fun::Deriv(..) => true,
+                _ => false,
+            };
+            if bad {
+                return true;
+            }
+        }
+    }
+    g.children().iter().any(|c| jumps_at(c, x, r))
+}
+
 /// Each term g(x) dirac_delta(a x + b) of a sum as g(-b/a) dirac_delta(a x + b).
 fn sift(e: &Expr, x: &str) -> Expr {
     let one_term = |t: &Expr| match dirac_factor(t, x) {
@@ -1973,10 +1993,39 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 continue;
             }
             let (g, p, q, u) = dirac_factor(&t, x)?;
-            let c = subs(&g, &[(sym(x), neg(&div(&q, &p)))]);
             let h = |e: &Expr| fun1(Fun::Heaviside, &subs(&u, &[(sym(x), e.clone())]));
             let (hb, ha) = (h(b), h(a));
-            if depends(&c, x) || !hb.is_num() || !ha.is_num() {
+            if !hb.is_num() || !ha.is_num() {
+                return None;
+            }
+            // the root outside [a, b]: 0, the weight never evaluated there (it may be singular, log(x) or 1/x at 0)
+            if sub(&hb, &ha).is_zero() {
+                continue;
+            }
+            let root = neg(&div(&q, &p));
+            // k heaviside(u)^n dirac_delta(u) is the derivative of k/(p (n + 1)) heaviside(u)^(n + 1): its full jump
+            let (k, w) = split_const(&g, x);
+            let n = match &w.kind {
+                Kind::Fun(Fun::Heaviside, v) if v[0] == u => Some(one()),
+                Kind::Pow(b0, e0)
+                    if matches!(&b0.kind, Kind::Fun(Fun::Heaviside, v) if v[0] == u)
+                        && e0.as_num().is_some_and(|n| n.is_integer() && n.is_positive()) =>
+                {
+                    Some(e0.clone())
+                }
+                _ => None,
+            };
+            if let Some(n) = n {
+                let n1 = add(vec![n, one()]);
+                out.push(mul(vec![k, recip(&p), recip(&n1), sub(&pow(&hb, &n1), &pow(&ha, &n1))]));
+                continue;
+            }
+            // a weight with a jump (or a delta) at the root has no value there to sift: unknown
+            if jumps_at(&g, x, &root) {
+                return None;
+            }
+            let c = subs(&g, &[(sym(x), root)]);
+            if depends(&c, x) {
                 return None;
             }
             out.push(mul(vec![c, recip(&p), sub(&hb, &ha)]));
