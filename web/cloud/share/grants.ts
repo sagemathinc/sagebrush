@@ -224,12 +224,15 @@ async function revokeGrant(db: D1, actor: Actor, id: string, b: Record<string, u
   const limited = await rateHit(db, actor, t);
   if (limited) return limited;
   if (deps.beforeWrite) await deps.beforeWrite();
-  await db.batch([
+  const res = await db.batch([
     db.prepare(`UPDATE grants SET revoked_at = ?2, revoked_by = ?3, revoke_reason = ?4 WHERE id = ?1 AND revoked_at IS NULL AND ${ACTOR_LIVE("?5", "?3")}`).bind(id, t, admin, b.reason, actor.session),
     // (the audit row only for the revocation that took effect: the grant's revoked_at is this one's)
     db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'revoke', NULL WHERE EXISTS (SELECT 1 FROM grants WHERE id = ?1 AND revoked_at = ?2 AND revoked_by = ?3) AND NOT EXISTS (SELECT 1 FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke')").bind(id, t, admin),
   ]);
-  if (!(await actorLive(db, actor))) return signedOut();
+  // (the answer follows what the fenced UPDATE did: a revocation that took effect is 200, whatever the session does after
+  //  it; only when it changed nothing does the session's state decide between 401 and the grant as it stands)
+  const revoked = Number((res[0] as { meta?: { changes?: number } })?.meta?.changes ?? 0) === 1;
+  if (!revoked && !(await actorLive(db, actor))) return signedOut();
   const row = await db.prepare(`SELECT ${GRANT_COLS} FROM grants WHERE id = ?1`).bind(id).first();
   return row ? json(200, { grant: row }) : json(404, { error: "no such grant" });
 }

@@ -405,6 +405,18 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const r1c = await callD(`/api/admin/grants/${victim.grant.id}/revoke`, { reason: "late" }, inFlightR);
   const v = await db.prepare("SELECT revoked_at, (SELECT COUNT(*) FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke') a FROM grants WHERE id = ?1").bind(victim.grant.id).first();
   ok(r1c.status === 401 && v.revoked_at === null && v.a === 0, `R1b the same for a revocation: 401, unrevoked, no audit row (${r1c.status})`, v);
+  // (R1c: a revocation that commits while the session is live answers 200, even if the session ends before the readback)
+  const victim2 = await body(await post(mf, "/api/admin/grants", t4, { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(3) }));
+  const live4 = await sessionFor(mf, db, ADMINR, 1000);
+  const h4 = sha(live4.slice(live4.indexOf("=") + 1));
+  // (the session ends right after the revocation's own batch, the second one: the first is the rate's)
+  let batches = 0, batched = false;
+  const endsAfter = { prepare: (q) => db.prepare(q), batch: async (st) => { const r = await db.batch(st); if (++batches === 2) { batched = true; await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h4, nowS() - 1).run(); } return r; } };
+  const depsAfter = { ...deps, beforeWrite: undefined, session: async () => ({ kind: "ok", id: ADMINR, session: h4, reauthMs: Date.now() }) };
+  const p2 = `/api/admin/grants/${victim2.grant.id}/revoke`;
+  const r1d = await G.handleGrantsAdmin(new Request(SITE + p2, { method: "POST", headers: { "content-type": "application/json", "content-length": "16" }, body: JSON.stringify({ reason: "late" }) }), new URL(SITE + p2), endsAfter, ` ${ADMINR} `, depsAfter);
+  const v2 = await db.prepare("SELECT revoked_at, (SELECT COUNT(*) FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke') a FROM grants WHERE id = ?1").bind(victim2.grant.id).first();
+  ok(batched && r1d.status === 200 && v2.revoked_at !== null && v2.a === 1, `R1c a revocation that took effect, its session ending before the readback: 200, revoked, one audit row (${r1d.status})`, v2);
   // (R2: a refusal and an exact retry spend no rate; a made grant spends one)
   const s4 = await sessionFor(mf, db, ADMIN4, 1000);
   const before = await hits(ADMIN4);
