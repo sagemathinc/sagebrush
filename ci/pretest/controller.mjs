@@ -49,13 +49,19 @@ export function unitOf(u) {
   return m ? { name: m[1], i: m[2] === undefined ? null : Number(m[2]), tail: m[3] === "+" } : null;
 }
 // A unit's state from a run's job rows ({name, index, ok}) and the names its report skipped: pass, fail, missing, or
-// none (a combination the run's own workflow doesn't have: skipped by name, or nothing past a tail unit's start)
-export function unitState(rows, u, skipped = []) {
+// none (a combination the run's own workflow doesn't have: skipped by name, or nothing past a tail unit's start).
+// None only from a run that ran its list to its report (ran): a lane that died before, or was cut short, leaves its
+// units missing, never none.
+export function unitState(rows, u, { skipped = [], ran = false } = {}) {
   const p = unitOf(u);
   const mine = (Array.isArray(rows) ? rows : []).filter((x) => x && x.name === p.name &&
     (p.i === null || (Number.isInteger(x.index) && (x.index === p.i || (p.tail && x.index > p.i)))));
   if (mine.length) return mine.every((x) => x.ok === true) ? "pass" : "fail";
-  return p.tail || (p.i !== null && Array.isArray(skipped) && skipped.includes(`${p.name}#${p.i}`)) ? "none" : "missing";
+  return ran && (p.tail || (p.i !== null && Array.isArray(skipped) && skipped.includes(`${p.name}#${p.i}`))) ? "none" : "missing";
+}
+// A worker's result that ran its whole list to ci-local's report: no error, not interrupted, nothing left unresolved
+export function ranToReport(r) {
+  return Boolean(r) && r.v === 1 && r.error == null && r.interrupted == null && r.unresolved == null && Array.isArray(r.jobs);
 }
 // Units' states as their jobs': fail over missing over flaky over pass; a job none of whose units ran is missing
 const RANK = { fail: 4, missing: 3, flaky: 2, pass: 1, none: 0 };

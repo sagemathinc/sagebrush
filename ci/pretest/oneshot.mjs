@@ -31,7 +31,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { jobStates, masterPlan, mergeTree, planShards, unitOf, unitState } from "./controller.mjs";
+import { jobStates, masterPlan, mergeTree, planShards, ranToReport, unitOf, unitState } from "./controller.mjs";
 import { imageEnv } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -108,7 +108,7 @@ function lane(a, base, i, jobs, tree, extraEnv) {
 function statuses(results, units) {
   const st = {}, secs = {};
   results.forEach((r, i) => {
-    for (const u of units[i] ?? []) st[u] = unitState(r?.jobs ?? [], u, r?.skipped ?? []);
+    for (const u of units[i] ?? []) st[u] = unitState(r?.jobs ?? [], u, { skipped: r?.skipped ?? [], ran: ranToReport(r) });
     for (const j of r?.jobs ?? []) if ((units[i] ?? []).some((u) => unitOf(u).name === j.name)) secs[j.name] = (secs[j.name] ?? 0) + (Number(j.seconds) || 0);
   });
   return { st, secs };
@@ -126,6 +126,8 @@ export async function run(a, now = Date.now, extraEnv = {}) {
       throw Object.assign(e, { why: "env" });
     }
     mkdirSync(a.work, { recursive: true });
+    // (the run's build cache starts empty: only this run's own lanes ever fill it, whatever ran in this directory before)
+    rmSync(join(a.work, "build-cache"), { recursive: true, force: true });
     const base = join(a.work, "base");
     if (!existsSync(join(base, ".git"))) must(git(a.work, ["clone", "-q", "--no-checkout", a.repo, base]), "clone");
     must(git(base, ["fetch", "-q", "--no-tags", "origin", a.master, a.head]), "fetch");

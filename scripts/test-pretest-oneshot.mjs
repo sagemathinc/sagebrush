@@ -112,7 +112,9 @@ try {
   const laneLogs = [0, 1].map((i) => readFileSync(join(dir, "work-plain", `lane-${i}.log`), "utf8")).join("\n");
   ok(/ci-local\.py --only [^\n]*\bmx#0\b/.test(laneLogs) && /ci-local\.py --only [^\n]*\bmx#2\+/.test(laneLogs) && !/ci-local\.py --only [^\n]*\bmx(,|$)/m.test(laneLogs),
     "with master's ci-local taking units, the lanes are given mx#0, mx#1 and mx#2+, never mx whole");
+  mkdirSync(join(dir, "work-units", "build-cache", "stale-entry"), { recursive: true });
   const u = await O.run(at("units", 7, plain, { budgetMin: -1 }), Date.now, { SHAKY_MARK: join(marks, "shaky-u"), MX_FAIL: "b" });
+  ok(!existsSync(join(dir, "work-units", "build-cache", "stale-entry")), "the run's build cache starts empty: an entry left in its directory from before is gone");
   ok(u.jobs.mx?.[0] === "fail" && u.fail.includes("mx") && !u.fail.some((n) => n.includes("#")), "one failing combination fails the job, named by the job alone");
   ok(u.diag.some((l) => l.startsWith("mx ")), "the failing combination's lane log gives the job's diagnosis");
 
