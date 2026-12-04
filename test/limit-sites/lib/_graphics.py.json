@@ -37,10 +37,20 @@
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
  },
- "lib/_graphics.py :: _mpl_autoscale :: its view_limits'\"\"\" #0": {
+ "lib/_graphics.py :: _mpl_autoscale :: its view_limits'.  No data is 0 to 1, the view never autoscaled; nonfinite: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+  "reason": "axis view limits in a docstring, not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_labels :: def _mpl_labels(vals, vmin=None, vmax=None): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_labels :: return _mpl_scalar_format(vals, vmin, vmax)[0] #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
  },
  "lib/_graphics.py :: _mpl_labels :: def _mpl_labels(vals, vmin=None, vmax=None): #0": {
   "class": "none",
