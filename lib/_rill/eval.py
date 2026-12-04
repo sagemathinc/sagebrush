@@ -1258,6 +1258,12 @@ class Session:
 
     def _apply(self, f, e, args):
         self.visible = True
+        if len(args) > 1 and any(_is_plain_array(v) for _, v in args) and \
+                any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args):
+            # (a classed value, such as a Date, combined with an array of one extent or of three and more: R gives a
+            # classed array, which the classes' own functions don't handle by extent yet; refused, never a wrong value)
+            name = e.fn.name if isinstance(e.fn, Sym) else None
+            raise NotSupported("%s of a classed value and an array" % ("%s()" % name if name else "this call"))
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
@@ -1446,6 +1452,12 @@ def _table_checked(sess, f, e, v):
         return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+def _is_plain_array(v):
+    """An array of one dimension or of three and more without a class."""
+    return (type(v) is RVector and bool(v.attrs) and "dim" in v.attrs and len(v.attrs["dim"].data) != 2
+            and "class" not in v.attrs)
 
 
 def _array_checked(sess, f, e):

@@ -304,6 +304,20 @@ test("an array of three and more extents past max.print is refused, not printed 
   }
 });
 
+// (the automatic Codex review of #3580 at 0e75aac8) a Date made from an array reached Date code that doesn't handle
+// extents: label lookup and paste gave wrong values, complex data a host error; the combination is refused
+test("a classed value combined with an array of one or three and more extents is refused", () => {
+  for (const src of ['d <- as.Date(0) + array(c(1L, 2L), 2L, list(c("a", "b"))); d["b"]',
+                     "d <- as.Date(0) + array(c(1L, 2L), 2L); rep(d, 2L)",
+                     'paste(as.Date(0) + array(c(1L, 2L), c(1L, 1L, 2L), list("a", "b", c("c", "d"))))',
+                     "d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support \+\(\) of a classed value and an array yet/, src);
+  }
+});
+
 // (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
 // group's values alone; one that needs another operand is refused, never a host error or a value, R 4.5.3 errors)
 test("aggregate() refuses an operator FUN that needs another operand", () => {
