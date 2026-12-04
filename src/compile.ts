@@ -12,7 +12,7 @@ import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
-import { cwdPath, isBuiltinModule, isConfined, oserr as fsOSError } from "./runtime/modules";
+import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete } from "./runtime/object";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
@@ -133,6 +133,14 @@ const precompiledKey = (name: string, sage: boolean) => (sage ? "sage|" : "py|")
 function libPath(filename: string): string | null {
   const dir = libDir();
   return filename.startsWith(dir + "/") ? filename.slice(dir.length + 1) : null;
+}
+// (a library file's path in lib/, with a Windows source build's backslashes too: for the module loader's own checks)
+export function libRelPath(filename: string, dir: string = libDir()): string | null {
+  // (backslashes are separators only in a Windows path, a drive letter's or a UNC share's; on POSIX one is a
+  // character of a name, and an application directory holding one must not pass for lib/)
+  const win = /^([A-Za-z]:\\|\\\\)/.test(dir);
+  const f = win ? filename.replace(/\\/g, "/") : filename, d = win ? dir.replace(/\\/g, "/") : dir;
+  return f.startsWith(d + "/") ? f.slice(d.length + 1) : null;
 }
 // (a module's path for precompiled code: a library file's path in lib/, or
 // a mounted package file's "pkg:<dir>/<path>" (its checked bytes); else null)
@@ -276,7 +284,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m) });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -285,6 +293,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
   }
+  libraryModuleRan(m, libRelPath(filename));
   return m;
 }
 
