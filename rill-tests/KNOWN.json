@@ -216,6 +216,16 @@
    "reason": "merge(by = 0), by the row names (A3: merge and aggregate)",
    "sha256": "edb546fa956d06b296cebf6a827065bfc6854f075ae0a153f2b2c437e512e95a"
   },
+  "rill-tests/df/test_12.R#merge-composite-int-double": {
+   "class": "r-inexact",
+   "reason": "R matches several keys by their printed text, so 1000000L meets 1000000 + 2^-32: Rill matches values and refuses where the text would differ",
+   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+  },
+  "rill-tests/df/test_12.R#merge-cross-empty": {
+   "class": "not-implemented",
+   "reason": "merge() of no keys with no rows: R gives a matrix with a row.names attribute, refused (A3: merge and aggregate)",
+   "sha256": "de41bf7fec9aa0d729ddc836c15ba2f16e68c1aeaf784fc90ccbd0ae787f2391"
+  },
   "rill-tests/df/test_12.R#merge-composite-cr": {
    "class": "r-inexact",
    "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",

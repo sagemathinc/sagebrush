@@ -13,8 +13,8 @@ sort = TRUE, suffixes = c(".x", ".y")), as merge.data.frame:
   With no key columns, every row of x is paired with every row of y, x's varying fastest.
 - the result has a row per matching pair, each row of x with its matches in y's order; with all.x, then each row of x
   without a match (y's columns NA); with all.y, then each row of y without one (x's columns NA, the keys y's).
-  sort = TRUE orders the rows by the keys, the first key first (numbers by value, strings by R's collation, NaN and
-  then NA last), keeping that order among equal keys.  (R leaves the order of sort = FALSE unspecified; Rill's is
+  sort = TRUE orders the rows by the keys, the first key first (numbers by value, strings by R's collation, NA
+  and NaN last, as equals), keeping that order among equal keys.  (R leaves the order of sort = FALSE unspecified; Rill's is
   the one above.)
 - its columns: the keys (named by.x), x's other columns, then y's; a name in both x's and y's other columns gets
   suffixes[1] in x and suffixes[2] in y, and a column of y named as one of the keys gets suffixes[2].  A key column
@@ -41,13 +41,15 @@ NAME_CHAR_BYTES = 4
 # (a row's key while the rows are matched: its tuple and its entry in y's table of keys, beyond the key values
 # themselves, at most a double each; measured on the CLI's engine and CPython's tracemalloc, and pinned in
 # test/rill.test.ts)
-KEY_ROW_BYTES = 96
+KEY_ROW_BYTES = 160
 # (a column while merge() is planned: its name in copies and sets, its position in lists and sets, its suffixed name;
 # then its column object in the result.  Measured under CPython's tracemalloc at about 250 bytes, with 5,000 key
 # columns a side, and pinned in test/rill.test.ts)
 PLAN_COL_BYTES = 320
 # (a result row while it is ordered: its pair of row indices and its sort key's tuple, beyond the key values)
 PAIR_BYTES = 128
+# (a distinct string's entry in the table of its collation key, beyond the key itself)
+MADE_KEY_BYTES = 64
 
 
 def _factors():
@@ -274,7 +276,6 @@ def _composite_check(x, y, bx, by_, kinds):
     """R matches two or more keys by their values joined as text (as.character, joined by a carriage return), not
     by the values: numbers that print alike match, a string with a carriage return can match across keys, and a
     missing string matches "NA".  Rill matches by the values, and refuses where R's text would match otherwise."""
-    from .base import coerce_elt
     for i, j, kd in zip(bx, by_, kinds):
         cx, cy = x.data[i], y.data[j]
         if kd == "string":
@@ -294,24 +295,27 @@ def _composite_check(x, y, bx, by_, kinds):
             for e in c.data:
                 if e is None or (c.type == "double" and e != e):
                     continue
-                t = coerce_elt(e, c.type, "character") if c.type != "logical" else coerce_elt(int(e), "integer",
-                                                                                                "character")
+                # (at 15 significant digits whatever the type: 1000000L meets 1000000 + 2^-32, R 4.5.3)
+                t = "%.15g" % float(e)
                 if text.setdefault(t, e) != e:
                     raise NotSupported("merge() by several keys, one of them numbers that print alike but differ")
 
 
-def _sort_key(values, kinds, skey):
-    """A row's keys as sort = TRUE orders them: numbers by value, strings by R's collation, NaN then NA last."""
+def _sort_key(values, kinds, skey, made):
+    """A row's keys as sort = TRUE orders them: numbers by value, strings by R's collation, NA and NaN last and
+    equal, so in the rows' own order (R 4.5.3: x's keys 2, NaN, NA sort 2, NaN, NA; NA, NaN, 1 sort 1, NA, NaN).
+    A string's collation key is made once (made: by string), however many rows share it."""
     out = []
     for e, kd in zip(values, kinds):
-        if e is None:
-            out.append((3,))
-        elif kd == "number" and e != e:
+        if e is None or (kd == "number" and e != e):
             out.append((2,))
         elif kd == "number":
             out.append((0, e))
         else:
-            out.append((0, skey(e)))
+            k = made.get(e)
+            if k is None:
+                k = made[e] = skey(e)
+            out.append((0, k))
     return tuple(out)
 
 
@@ -332,12 +336,18 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
                for col in (x.data[i], y.data[j]) for s in col.data if s is not None)
     k = len(bx)
     held += (nx + ny) * KEY_ROW_BYTES if pairs is not None else 0
+    # (a string key's collation keys are made once per distinct string, their table an entry each)
+    if order and pairs is not None:
+        held += (nx + ny) * MADE_KEY_BYTES * sum(1 for kd in kinds if kd == "string")
     # (the result's columns, a cell each; each row's pair of indices, its automatic row name and, to sort them, its
     # keys; the plan, x's rows' matches and y's matched rows, still held)
     with Sorting(lambda extra: mem.reserve(count, "integer", *[(count, c.type) for c in cols], (count * k, "double"),
                                            extra_bytes=count * PAIR_BYTES + len(cols) * PLAN_COL_BYTES + held
                                            + extra), strings) as skey:
         if pairs is None:
+            if not count:
+                # (R 4.5.3 gives a matrix with a row.names attribute, not a data frame: refused)
+                raise NotSupported("merge() of no keys with no rows")
             rows = [(i, j) for j in range(ny) for i in range(nx)]
         else:
             rows = [(i, j) for i in range(nx) if hit[i] for j in hit[i]]
@@ -354,7 +364,9 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             keycols.append(RVector(t, [coerce_elt(cx.data[a], cx.type, t) if a is not None
                                        else coerce_elt(cy.data[b], cy.type, t) for a, b in rows]))
         if order and k:
-            sk = [_sort_key([c.data[r] for c in keycols], kinds, skey) for r in range(len(rows))]
+            made = {}
+            sk = [_sort_key([c.data[r] for c in keycols], kinds, skey, made) for r in range(len(rows))]
+            made = None
             perm = sorted(range(len(rows)), key=sk.__getitem__)
             sk = None
             rows = [rows[r] for r in perm]

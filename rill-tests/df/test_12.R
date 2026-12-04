@@ -135,3 +135,15 @@ merge(a, b, by = 0)
 sf <- paste(rep("s", 100000), collapse = "")
 z <- merge(data.frame(k = 1, v = 10), data.frame(k = 1, v = 20), by = "k", suffixes = c(sf, ".y"))
 c(dim(z), nchar(names(z)))
+#-- merge-na-nan-order
+merge(data.frame(k = c(NA, NaN, 1), v = 1:3), data.frame(k = c(1, NaN, NA), w = 4:6))
+#-- merge-repeated-string-keys
+k <- paste(rep("q", 1000), collapse = "")
+x <- data.frame(k = rep(k, 100), v = 1:100)
+dim(merge(x, x))
+#-- merge-empty-right-keys
+dim(merge(data.frame(k = numeric(0)), data.frame(k = (1:20000) + 0.5)))
+#-- merge-composite-int-double
+merge(data.frame(k = 1000000L, j = 1L, v = 1), data.frame(k = 1000000 + 2^(-32), j = 1L, w = 2))
+#-- merge-cross-empty
+class(merge(data.frame(a = integer(0)), data.frame(b = 1:2)))
