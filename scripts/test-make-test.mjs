@@ -153,7 +153,7 @@ const empty = mkdtempSync(join(tmpdir(), "make-test-tools-"));
 try {
   ok(bs(["--env"], { SAGEBRUSH_TOOLS: empty }).stdout.trim() === join(empty, "env.sh"), "--env names $SAGEBRUSH_TOOLS/env.sh");
   const c = bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
-  ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chromium/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
+  ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chrome/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
   ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
   ok(bs(["--frob"]).status === 2, "a bad argument is refused");
   // (CI's CPython has a shared libpython: its library path is set as soon as it's unpacked, before anything runs it or
@@ -164,11 +164,11 @@ try {
   ok(unpack > 0 && set > unpack && set < firstRun && /\[ ! -d "\$T\/python-ci\/lib" \] \|\| ci_python_lib/.test(bsText), "bootstrap sets LD_LIBRARY_PATH for CI's CPython before its first run, and at the start when it's already unpacked");
   // (env.sh with spaces in every path, as macOS's browser path has: every tool already at its pin, so nothing installs)
   const spaced = join(empty, "my tools");
-  const chrome = join(spaced, "ms-playwright", "chromium-1", "chrome-linux64", "chrome");
+  const chrome = join(spaced, "chrome", "chrome-linux64", "chrome");
   mkdirSync(join(chrome, ".."), { recursive: true });
   writeFileSync(chrome, "#!/bin/sh\n", { mode: 0o755 });
   const sum = createHash("sha256").update(readFileSync(join(ROOT, ".github/requirements-ci.txt"))).digest("hex");
-  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION, rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chromium: pins.PLAYWRIGHT_VERSION };
+  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION, rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chrome: pins.CHROME_VERSION };
   for (const [k, v] of Object.entries(at)) writeFileSync(join(spaced, `.stamp-${k}`), v + "\n");
   const r = bs([], { SAGEBRUSH_TOOLS: spaced, SAGEBRUSH_NEED_GB: "0" });
   const env = spawnSync("bash", ["-c", 'set -u; . "$1" && printf "%s\\n%s\\n%s" "$SAGEBRUSH_TOOLS" "$CHROME" "${PATH%%:*}"', "-", join(spaced, "env.sh")], { encoding: "utf8" });

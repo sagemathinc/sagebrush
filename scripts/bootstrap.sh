@@ -97,7 +97,7 @@ have python "$PYTHON_VERSION" || todo+=(python)
 have rust "$RUST_TOOLCHAIN" || todo+=(rust)
 have pnpm "$PNPM_VERSION" || todo+=(pnpm)
 { have pydeps "$(sha256 .github/requirements-ci.txt)" && have python "$PYTHON_VERSION"; } || todo+=(pydeps)
-have chromium "$PLAYWRIGHT_VERSION" || todo+=(chromium)
+have chrome "$CHROME_VERSION" || todo+=(chrome)
 # (a whole build is tens of GB: cargo's target, the browsers, the pnpm store; said now, not halfway)
 free_gb() { df -Pk "$1" | awk 'NR == 2 {print int($4 / 1048576)}'; }
 mkdir -p "$T"
@@ -188,19 +188,25 @@ for t in ${todo[@]+"${todo[@]}"}; do
       "$T/bin/uv" pip install -q --python "$T/py/bin/python" -r "$ROOT/.github/requirements-ci.txt" \
         pyyaml==6.0.3 maturin nbclient==0.11.0
       stamp pydeps "$(sha256 "$ROOT/.github/requirements-ci.txt")" ;;
-    chromium)
-      # (the browser tests drive $CHROME; Playwright's Chromium at ci.yml's PLAYWRIGHT_VERSION, under $T)
-      # (a Linux newer than this Playwright knows, as Ubuntu 26.04 is to 1.57, gets the newest build it knows)
-      pw() { PATH="$T/node/bin:$PATH" PLAYWRIGHT_BROWSERS_PATH="$T/ms-playwright" NPM_CONFIG_PREFIX="$T/npm" \
-        "$T/node/bin/npx" --yes "playwright@$PLAYWRIGHT_VERSION" install chromium; }
-      pw || { [ "$os" = Linux ] && PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-${NODE_OS#linux-} pw; }
-      stamp chromium "$PLAYWRIGHT_VERSION" ;;
+    chrome)
+      # (the browser tests drive google-chrome, on CI the runner image's Chrome stable: Chrome for Testing at that
+      #  version, under $T. Playwright's own Chromium build lags stable by many versions, and the touch, HTTP-cache
+      #  and resource-timing checks differ there)
+      case "$os/$arch" in
+        Linux/x86_64) cp=linux64 ;; Linux/aarch64) cp=linux-arm64 ;; Darwin/arm64) cp=mac-arm64 ;; *) cp=mac-x64 ;;
+      esac
+      var="CHROME_SHA256_$(echo "$cp" | tr - _)"; want=${!var}
+      f=chrome-$cp.zip
+      curl -fsSL --retry 3 -o "$f" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/$cp/$f"
+      [ "$(sha256 "$f")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $f" >&2; rm -f "$f"; exit 1; }
+      rm -rf "$T/chrome" && mkdir -p "$T/chrome" && unzip -q "$f" -d "$T/chrome" && rm -f "$f"
+      stamp chrome "$CHROME_VERSION" ;;
   esac
 done
 cd "$ROOT"
 
 # ---- env.sh: what `make test` and your shell source ----------------------------------------------------------------
-chrome=$(find "$T/ms-playwright" -maxdepth 6 \( -path '*/chrome-linux*/chrome' -o -path '*/Chromium.app/Contents/MacOS/Chromium' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null | sort | tail -1)
+chrome=$(find "$T/chrome" -maxdepth 5 \( -path '*/chrome-linux*/chrome' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null | sort | tail -1)
 # (every value shell-quoted with %q: a tools directory or a browser path may hold spaces, as macOS's does)
 {
   echo "# written by scripts/bootstrap.sh: the pinned toolchains first on PATH"
@@ -232,10 +238,10 @@ if [ "$os" = Linux ] && [ -n "$chrome" ]; then
   lack=$( (ldd "$chrome" 2> /dev/null || true) | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')
   if [ -n "$lack" ]; then
     # (the check above should have named these: a library it doesn't list yet)
-    echo "bootstrap: Chromium still lacks system libraries: $lack (please report: scripts/bootstrap.sh's list misses them)" >&2
+    echo "bootstrap: Chrome still lacks system libraries: $lack (please report: scripts/bootstrap.sh's list misses them)" >&2
     echo "  install: sudo env PATH=\"$T/node/bin:\$PATH\" npx --yes playwright@$PLAYWRIGHT_VERSION install-deps chromium" >&2
     exit 1
   fi
 fi
-[ -n "$chrome" ] || { echo "bootstrap: Chromium isn't where Playwright puts it under $T/ms-playwright" >&2; exit 1; }
+[ -n "$chrome" ] || { echo "bootstrap: Chrome for Testing isn't under $T/chrome" >&2; exit 1; }
 echo "bootstrap: ready ($T). In your shell: . \"$T/env.sh\""
