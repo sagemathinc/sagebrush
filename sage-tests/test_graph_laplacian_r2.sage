@@ -29,3 +29,11 @@ class MyGraph(Graph):
 show("subclass lap", lambda: MyGraph([(0, 1)], weighted=True).laplacian_matrix(weighted=True))
 show("lap dw QQ(2)", lambda: G.laplacian_matrix(default_weight=QQ(2)))
 show("wadj dw QQ(2)", lambda: G.weighted_adjacency_matrix(default_weight=QQ(2)))
+# round four: an explicit default_weight=None reaches a subclass (which reads it as its own choice), as Sage's
+class MyGraph2(Graph):
+    def weighted_adjacency_matrix(self, sparse=True, vertices=None, default_weight=7, **kwds):
+        if default_weight is None:
+            default_weight = 9
+        return Graph.weighted_adjacency_matrix(self, sparse=sparse, vertices=vertices, default_weight=default_weight, **kwds)
+show("subclass lap", lambda: MyGraph2([(0, 1)], weighted=True).laplacian_matrix(weighted=True))
+show("subclass lap None", lambda: MyGraph2([(0, 1)], weighted=True).laplacian_matrix(weighted=True, default_weight=None))
