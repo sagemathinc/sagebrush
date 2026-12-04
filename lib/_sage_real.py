@@ -4499,10 +4499,22 @@ class ComplexNumberMP:
         if t == "ComplexNumber" or t == "RealDoubleElement" or isinstance(o, float) or (
                 isinstance(o, RealNumberMP) and o._R._prec == 53):
             import _sage_matrix
-            return _sage_matrix.ComplexNumber(_cc_complex(self))
+            try:
+                return _sage_matrix.ComplexNumber(_cc_complex(self))
+            except NotImplementedError:
+                # (self past the doubles: in CC's 53-bit field, _cc_wide)
+                return _CC_WIDE
         if isinstance(o, complex):
             return complex(self)
         return None
+
+    def _cc_wide(self, o, op):
+        """op(self, o) in CC for self past the doubles and o a 53-bit number:
+        both in CC's 53-bit field (MPFR's exponents, as Sage's CC), the
+        result an element of CC, refused only if it is past the doubles too."""
+        C = _cc_mp()
+        x = ComplexNumberMP(C, C._R(self._re), C._R(self._im))
+        return _cc_from_mp(op(x, x._c(o)))
 
     def _pair(self, o):
         """(self, o) in their common field, the coarser one, as Sage's
@@ -4524,6 +4536,8 @@ class ComplexNumberMP:
 
     def __add__(self, o):
         d = self._double(o)
+        if d is _CC_WIDE:
+            return self._cc_wide(o, lambda x, y: x + y)
         if d is not None:
             return d + o
         t = self._pair(o)
@@ -4539,6 +4553,8 @@ class ComplexNumberMP:
 
     def __sub__(self, o):
         d = self._double(o)
+        if d is _CC_WIDE:
+            return self._cc_wide(o, lambda x, y: x - y)
         if d is not None:
             return d - o
         t = self._pair(o)
@@ -4549,6 +4565,8 @@ class ComplexNumberMP:
 
     def __rsub__(self, o):
         d = self._double(o)
+        if d is _CC_WIDE:
+            return self._cc_wide(o, lambda x, y: y - x)
         if d is not None:
             return o - d
         return (-self) + o
@@ -4574,6 +4592,8 @@ class ComplexNumberMP:
             11.000000000000000000000000000 + 2.0000000000000000000000000000*I
         """
         d = self._double(o)
+        if d is _CC_WIDE:
+            return self._cc_wide(o, lambda x, y: x * y)
         if d is not None:
             return d * o
         t = self._pair(o)
@@ -4595,6 +4615,8 @@ class ComplexNumberMP:
             -0.20000000000000000000000000000 + 0.40000000000000000000000000000*I
         """
         dd = self._double(o)
+        if dd is _CC_WIDE:
+            return self._cc_wide(o, lambda x, y: x / y)
         if dd is not None:
             return dd / o
         t = self._pair(o)
@@ -4608,6 +4630,8 @@ class ComplexNumberMP:
 
     def __rtruediv__(self, o):
         d = self._double(o)
+        if d is _CC_WIDE:
+            return self._cc_wide(o, lambda x, y: y / x)
         if d is not None:
             return o / d
         t = self._pair(o)
@@ -5089,6 +5113,23 @@ class ComplexNumberMP:
         return self._re.is_NaN() or self._im.is_NaN()
 
 
+# (ComplexNumberMP._double's answer for self past the doubles against a
+# 53-bit number: the operation is done in CC's 53-bit field, _cc_wide)
+_CC_WIDE = object()
+
+
+def _symbolic_log_base(base):
+    """The number a symbolic log base stands for, as Sage's x.log(b) of a
+    real x takes it: a numeric expression other than a non-integral
+    rational (SR(2), SR(0), SR(RR(2.5)), SR(CC(2, 0))), its value; any
+    other (pi, sqrt(2), SR(1/2)) refused with TypeError, as Sage."""
+    v = base.pyobject() if base.is_numeric() else None
+    d = getattr(v, "denominator", None)
+    if v is None or (d is not None and (d() if callable(d) else d) != 1):
+        raise TypeError("unable to convert %r to a real number" % (str(base),))
+    return v
+
+
 def _negative_real_log(x, base=None):
     """The principal log of a negative real, optionally divided by a real log."""
     from _sage_matrix import ComplexNumber
@@ -5097,7 +5138,7 @@ def _negative_real_log(x, base=None):
     re, im = (-R(x)).log(), R.pi()
     if base is not None:
         if getattr(base, "_s", None) is not None:
-            raise TypeError("unable to convert %r to a real number" % (str(base),))
+            base = _symbolic_log_base(base)
         # A real-valued complex base can be converted to the real field.
         if isinstance(base, complex):
             if base.imag != 0:
@@ -5403,6 +5444,16 @@ class RealIntervalField_:
 
     def __repr__(self):
         return "Real Interval Field with %d bits of precision" % self._prec
+
+    def is_field(self, proof=True):
+        """True.
+
+        EXAMPLES::
+
+            sage: RIF.is_field()
+            True
+        """
+        return True
 
     def __eq__(self, o):
         return isinstance(o, RealIntervalField_) and o._prec == self._prec
