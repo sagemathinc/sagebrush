@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RVector
+from .values import NULL, RList, RVector
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -123,7 +123,8 @@ def _which_extreme(args, which_, call):
     x = _vec(_arg(args, "x"), which_)
     if x.type not in ("logical", "integer", "double"):
         raise NotSupported("%s() of a %s vector" % (which_, x.type))
-    nm = _names(x)
+    from .access import names_or_1d
+    nm = names_or_1d(x)
     with mem.reserve(1, "integer", *([(1, "character")] if nm is not None else [])):
         best = None
         for k, e in enumerate(x.data):
@@ -257,7 +258,7 @@ def _int_arg(v, what, call):
             return math.inf if math.isinf(e) else int(e)
     from .values import Lang, sym
     e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
-    e.frames = ("diff", "diff.default")
+    e.frames = ["diff", "diff.default"]
     raise e
 
 
@@ -277,13 +278,22 @@ def diff(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
-    if x.type in ("character", "complex"):
-        raise NotSupported("diff() of a %s vector" % x.type)
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
-    lag = 1 if _arg(args, "lag") is None else _int_arg(_arg(args, "lag"), "lag", call)
-    times = 1 if _arg(args, "differences") is None else _int_arg(_arg(args, "differences"), "differences", call)
+    lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
+    lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
+    times = 1 if times_v is None else _int_arg(times_v, "differences", call)
+    dim = x.attrs.get("dim") if x.attrs else None
     nm = _names(x)
     n = len(x.data)
+    # (nothing left when lag * differences, untruncated, reaches the length or the rows: x[0], of x's own type, its
+    # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
+    reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
+    if reach >= (dim.data[0] if dim is not None else n):
+        return _with(x.type, [], [] if nm is not None else None)
+    if x.type in ("character", "complex"):
+        raise NotSupported("diff() of a %s vector" % x.type)
+    if dim is not None:
+        return _diff_matrix(sess, x, dim, lag, times)
     span = lag * times
     left = 0 if math.isinf(span) else max(0, n - span)
     if left == 0:
@@ -308,10 +318,49 @@ def diff(sess, call, args):
         return _with(rtype, data, list(nm.data[lag * times:]) if nm is not None else None)
 
 
-def _DIFF_CALL():
-    """The call R's overflow warning names, as R 4.5.3 prints it for diff."""
+def _DIFF_CALL(matrix=False):
+    """The call R's overflow warning names, as R 4.5.3 prints it for diff (a matrix's rows by the second)."""
     from .parse import parse
+    if matrix:
+        return parse("r[i1, , drop = FALSE] - r[-nrow(r):-(nrow(r) - lag + 1L), , drop = FALSE]")[0]
     return parse("r[i1] - r[-length(r):-(length(r) - lag + 1L)]")[0]
+
+
+def _diff_matrix(sess, x, dim, lag, times):
+    """diff() of a matrix: each column's differences down its rows, a matrix of the rows left, the later rows'
+    names and the columns' kept (R 4.5.3: diff(matrix(1:6, 3)) is a 2x2 matrix of 1s); no rows left is x[0]."""
+    if len(dim.data) != 2 or "names" in x.attrs:
+        raise NotSupported("diff() of an array or of a matrix with names")
+    nr, nc = dim.data
+    span = lag * times
+    left = 0 if math.isinf(span) else max(0, nr - span)
+    if left == 0:
+        return _with(x.type, [], None)
+    rtype = "double" if x.type == "double" else "integer"
+    dn = x.attrs.get("dimnames")
+    # (the whole peak: the working copy and the next difference, alive together, and the result's row names)
+    with mem.reserve(nr * nc, rtype, (nr * nc, rtype), *([(left, "character")] if dn is not None else [])):
+        out = []
+        # (R differences every column at once, so it warns once for each step where any overflowed)
+        overflowed = set()
+        for j in range(nc):
+            col = [None if e is None else (float(e) if rtype == "double" else int(e)) for e in x.data[j * nr:(j + 1) * nr]]
+            for k in range(times):
+                col = [_minus(b, a, rtype) for a, b in zip(col, itertools.islice(col, lag, None))]
+                if rtype == "integer" and any(e is not None and not -INT_MAX <= e <= INT_MAX for e in col):
+                    overflowed.add(k)
+                    col = [None if e is not None and not -INT_MAX <= e <= INT_MAX else e for e in col]
+            out.extend(col)
+        if len(overflowed) > 1:
+            raise NotSupported("an integer diff() that overflows more than once")
+        if overflowed:
+            sess.warn("NAs produced by integer overflow", _DIFF_CALL(matrix=True))
+        attrs = {"dim": RVector("integer", [left, nc])}
+        if dn is not None:
+            rows, cols = dn.data
+            attrs["dimnames"] = RList([rows if rows is NULL else RVector("character", list(rows.data[nr - left:])),
+                                       cols])
+        return RVector(rtype, out, attrs)
 
 
 # ---------------------------------------------------------------- matching
@@ -559,14 +608,25 @@ def all_(sess, call, args):
 
 # ---------------------------------------------------------------- sort and order
 
-def _sort_key(t):
+def _sort_key(t, skey):
+    """A key function for sorting elements of type t, strings by skey (Sorting's)."""
     if t == "character":
-        # (R's collation, as factor levels use it: text it can't order exactly yet is refused, not guessed)
-        from .collate import key
-        return key
+        return skey
     if t == "complex":
         return lambda z: (z.real, z.imag)
     return lambda e: e
+
+
+def _sorting(make, strings):
+    """collate.Sorting (imported when a sort runs)."""
+    from .collate import Sorting
+    return Sorting(make, strings)
+
+
+def _strings(*vs):
+    """The strings among vs's elements, whose collation keys a sort may hold (none for other types), one at a time:
+    nothing is built before the sort's reservation."""
+    return (e for v in vs if v.type == "character" for e in v.data)
 
 
 def _shell_gaps(n):
@@ -596,9 +656,31 @@ def _shell_order(x, decreasing):
     return good, bad
 
 
-def _order_of(x, decreasing):
+def _keyed(x):
+    """How many of x's elements a sort keys: all but NA (the keys are built for those alone), counted in a scalar."""
+    return sum(1 for e in x.data if not _is_na(e))
+
+
+def _keys_peak(n, keyed, t, margin, per_keyed=False):
+    """The sort keys' temporaries for n elements of type t, keyed of them: a key each, and for each NA an integer's
+    worth, which covers its positions' integers where they take more than the integers charged for them (measured
+    with tracemalloc, CPython 3.14: order() of 883,000 strings, all NA but one, holds 72 bytes an element in its
+    positions and result, a 28-byte integer and its slot twice, against the 64 charged for them); but never more
+    than a key of t, as every element was charged before.  A type whose key is smaller than an integer (a logical)
+    leaves that difference uncovered: margin logicals more an element (per_keyed: a keyed element), the caller's
+    measured need, at the worst of 40 sizes from 1,024 to 349,525 (CPython 3.14): sort 1, sort(rep(c(TRUE, FALSE),
+    131072)) at 52.8 bytes an element against 48 before; order 2, at 81.6 against 72; rank 5 for each keyed element,
+    whose keys a dict holds, rank(c(rep(FALSE, 174763), NA), na.last = NA, ties.method = "last") at 164.4 against
+    136 (an NA has no key: rank(rep(NA, n)) holds 80 at most)."""
+    na = "integer" if mem.ELEMENT_BYTES["integer"] <= mem.ELEMENT_BYTES[t] else t
+    if mem.ELEMENT_BYTES[t] < mem.ELEMENT_BYTES["integer"]:
+        return [(keyed, t), (n - keyed, na), (margin * (keyed if per_keyed else n), t)]
+    return [(keyed, t), (n - keyed, na)]
+
+
+def _order_of(x, decreasing, skey):
     """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
-    key = _sort_key(x.type)
+    key = _sort_key(x.type, skey)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
@@ -625,11 +707,18 @@ def sort(sess, call, args):
     from .seqrep import _factor_extra, _keep_factor
     nm = _names(x)
     n = len(x.data)
-    # (the whole peak: the result and its names, the positions, the sort keys, and a factor's levels and class)
-    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else []),
-                     *_factor_extra(x)):
+    # (the whole peak: the result and its names, the positions, the sort keys (one per element but NA, counted
+    # without building anything), and a factor's levels and class.  The result's names are x's own strings in a new
+    # order, a slot each: sort(rep(c(v = NA), 1400000)) holds 40 bytes an element, measured with tracemalloc)
+    keyed = _keyed(x)
+    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type, 1),
+                                            *([(n, "list")] if nm is not None else []), *_factor_extra(x),
+                                            extra_bytes=extra), _strings(x)) as skey:
         # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
-        good, bad = _shell_order(x, decreasing) if x.type == "complex" and nm is None else _order_of(x, decreasing)
+        if x.type == "complex" and nm is None:
+            good, bad = _shell_order(x, decreasing)
+        else:
+            good, bad = _order_of(x, decreasing, skey)
         if not keep_na:
             bad = []
         # (na.last = FALSE puts the NAs first: sort(factor(c(NA, "a")), na.last = FALSE) is <NA> a, R 4.5.3)
@@ -640,29 +729,37 @@ def sort(sess, call, args):
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 
 
-def _order_method(v, call):
-    """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
+def _match_arg(sess, v, choices, formal, fn):
+    """An argument checked as R's match.arg checks it against its default's choices (errors under Calls:
+    fn -> match.arg): none, NULL or the whole choices vector is the first; else one string, a prefix of one."""
     from .values import Lang, sym
-    choices = ("auto", "shell", "radix")
-    # (none, NULL or the whole choices vector: the first, as match.arg takes it)
-    # (a named vector, even with empty names, is not the choices vector: R 4.5.3 rejects it as length 3)
+    # (only the bare choices vector: with names, even empty ones, or a dim it isn't, and R 4.5.3 rejects it for its
+    # length)
     if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices
-                                  and not (v.attrs and "names" in v.attrs)):
-        return "auto"
-    where = Lang(sym("match.arg"), [(None, sym("method"))])
+                                  and not v.attrs):
+        return choices[0]
+    where = Lang(sym("match.arg"), [(None, sym(formal))])
 
     def fail(message):
         e = RError(message, where)
-        e.frames = ("order", "match.arg")
+        e.frames = [fn, "match.arg"]
         return e
     if not (isinstance(v, RVector) and v.type == "character"):
         raise fail("'arg' must be NULL or a character vector")
     if len(v.data) != 1:
         raise fail("'arg' must be of length 1")
-    hits = [c for c in choices if v.data[0] is not None and c.startswith(v.data[0])] if v.data[0] else []
+    s = v.data[0]
+    hits = [c for c in choices if c == s] or ([c for c in choices if c.startswith(s)] if s else [])
     if len(hits) != 1:
-        raise fail("'arg' should be one of \u201cauto\u201d, \u201cshell\u201d, \u201cradix\u201d")
+        # (with options(useFancyQuotes = FALSE), straight quotes: R 4.5.3)
+        left, right = ("\u201c", "\u201d") if sess.options["useFancyQuotes"] else ('"', '"')
+        raise fail("'arg' should be one of " + ", ".join(left + c + right for c in choices))
     return hits[0]
+
+
+def _order_method(sess, v, call):
+    """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
+    return _match_arg(sess, v, ("auto", "shell", "radix"), "method", "order")
 
 
 def order(sess, call, args):
@@ -675,7 +772,7 @@ def order(sess, call, args):
         na_where = {True: "last", False: "first", None: "drop"}[na_last.data[0]]
     else:
         raise NotSupported("order(na.last =) of this kind")
-    method = _order_method(_arg(args, "method"), call)
+    method = _order_method(sess, _arg(args, "method"), call)
     if method == "radix" and any(isinstance(v, RVector) and v.type == "character" for v in keys):
         # (R's radix method sorts strings in the C locale's order)
         raise NotSupported("order(method = \"radix\") of strings")
@@ -693,15 +790,158 @@ def order(sess, call, args):
     if any(len(v.data) != n for v in vs):
         raise RError("argument lengths differ", call)
     if len(vs) == 1:
-        # (the result, the positions and the sort keys; NA last, first or dropped)
-        with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type)):
-            good, bad = _order_of(vs[0], decreasing)
+        # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
+        keyed = _keyed(vs[0])
+        # (the result is the positions kept: the keyed ones alone when NA is dropped, measured: order(rep(NA, n),
+        # na.last = NA) holds 40 bytes an element)
+        kept = keyed if na_where == "drop" else n
+        with _sorting(lambda extra: mem.reserve(kept, "integer", (n, "integer"), *_keys_peak(n, keyed, vs[0].type, 2),
+                                                       extra_bytes=extra), _strings(vs[0])) as skey:
+            good, bad = _order_of(vs[0], decreasing, skey)
             parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
             return RVector("integer", [k + 1 for k in itertools.chain(*parts)])
     if any(_is_na(e) for v in vs for e in v.data):
         raise NotSupported("order() of several keys with NA")
-    fs = [_sort_key(v.type) for v in vs]
     # (the result, the sorted positions and one key per key vector for each element)
-    with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs]):
+    with _sorting(lambda extra: mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs],
+                                                   extra_bytes=extra), _strings(*vs)) as skey:
+        fs = [_sort_key(v.type, skey) for v in vs]
         idx = sorted(range(n), key=lambda k: tuple(f(v.data[k]) for f, v in zip(fs, vs)), reverse=decreasing)
         return RVector("integer", [k + 1 for k in idx])
+
+
+# ---------------------------------------------------------------- rank
+
+_TIES = ("average", "first", "last", "random", "max", "min")
+
+
+def _rank_na_last_length(v, call):
+    """rank's first check (R 4.5.3, before ties.method's): na.last is one value, else stopifnot's error."""
+    if v is not None and v is not NULL and not isinstance(v, (RVector, RList)):
+        # (a symbol or call: R's is.na() warns about it, then rank goes on)
+        raise NotSupported("rank(na.last =) of a language object")
+    if v is not None and (not isinstance(v, (RVector, RList)) or len(v.data) != 1):
+        e = RError("length(na.last) == 1L is not TRUE", call)
+        e.frames = ["rank", "stopifnot"]
+        raise e
+
+
+def _rank_na_last(v, has_na):
+    """Where rank puts NAs (R 4.5.3), once there are some: is.na(na.last) drops them, na.last == "keep" keeps them
+    as NA (a factor by its label, a list by its element), a number or logical is TRUE (last) unless 0 (first),
+    and anything else is ||'s error."""
+    from .factors import is_factor, labels_of
+    from .parse import parse
+    if v is None or not has_na:
+        return "last"
+
+    def na(e):
+        if not (isinstance(e, RVector) and len(e.data) == 1):
+            return False
+        x = e.data[0]
+        if x is None:
+            return True
+        if e.type == "double":
+            return x != x
+        return e.type == "complex" and (x.real != x.real or x.imag != x.imag)
+    inner = v.data[0] if isinstance(v, RList) else v
+    if na(inner):
+        return "drop"
+    # (na.last == "keep": a factor by its label, a list by a string element; a factor in a list isn't "keep")
+    if isinstance(inner, RVector) and len(inner.data) == 1 and (
+            (labels_of(inner)[0] if is_factor(inner) and inner is v else None) == "keep"
+            or (inner.type == "character" and not is_factor(inner) and inner.data[0] == "keep")):
+        return "keep"
+    if isinstance(v, RList) or is_factor(v) or v.type == "character":
+        e = RError("invalid 'y' type in 'x || y'", parse("NAkeep || na.last")[0])
+        e.frames = ["rank"]
+        raise e
+    return "last" if v.data[0] != 0 else "first"
+
+
+def rank(sess, call, args):
+    """rank(x, na.last, ties.method) as R 4.5.3 gives it: ties shared as ties.method says ("average" a double
+    result, the others integer), NA and NaN ranked after (or before) the rest in their order, or dropped, or
+    kept as NA; strings in R's collation; names kept."""
+    from .factors import is_factor
+    from .values import Lang, sym
+    x = _arg(args, "x")
+    na_last = _arg(args, "na.last")
+    _rank_na_last_length(na_last, call)
+    method = _match_arg(sess, _arg(args, "ties.method"), _TIES, "ties.method", "rank")
+    rtype = "double" if method == "average" else "integer"
+    if x is NULL:
+        if method == "random":
+            # (R breaks ties with order(x, runif(...)), which meets NULL first: no random numbers drawn, R 4.5.3)
+            from .parse import parse
+            e = RError("argument 1 is not a vector", parse("order(x, stats::runif(sum(!nas)))")[0])
+            e.frames = ["rank", "sort.list", "order"]
+            raise e
+        if method in ("first", "last"):
+            # (R sorts NULL with sort.list for these two: its error, decreasing for "last", R 4.5.3)
+            where = [(None, sym("x"))] + ([("decreasing", RVector("logical", [True]))] if method == "last" else [])
+            e = RError("'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\n"
+                       "Have you called 'sort' on a list?", Lang(sym("sort.list"), where))
+            e.frames = ["rank", "sort.list"] + (["rev.default"] if method == "last" else []) + ["sort.list"]
+            raise e
+        return RVector(rtype, [])
+    if not isinstance(x, RVector):
+        raise NotSupported("rank() of this kind of value")
+    extra = set(x.attrs or ()) - {"names", "dim", "dimnames"}
+    if extra and not is_factor(x):
+        raise NotSupported("rank() of a value with a class")
+    if method == "random":
+        raise NotSupported("rank(ties.method = \"random\") (it needs R's random numbers)")
+    nm = _names(x)
+    n = len(x.data)
+    data = x.data
+    if x.type == "complex":
+        def missing(k):
+            e = data[k]
+            return e is None or e.real != e.real or e.imag != e.imag
+    else:
+        def missing(k):
+            return _is_na(data[k])
+    # (the whole peak, before any element is read: the ranks as built and as returned, the positions (good and
+    # bad, then those kept), the sort keys (one per element but NA), and the names as read and as returned; the
+    # strings' collation keys as Sorting admits them)
+    names_peak = [(n, "character"), (n, "character")] if nm is not None else []
+    keyed = n - sum(1 for k in range(n) if missing(k))
+    with _sorting(lambda extra: mem.reserve(n, rtype, (n, rtype), (n, "integer"), (n, "integer"),
+                                            *_keys_peak(n, keyed, x.type, 5, per_keyed=True), *names_peak, extra_bytes=extra),
+                  _strings(x)) as skey:
+        key = _sort_key(x.type, skey)
+        where = _rank_na_last(na_last, any(missing(k) for k in range(n)))
+        good = [k for k in range(n) if not missing(k)]
+        bad = [k for k in range(n) if missing(k)]
+        keys = {k: key(data[k]) for k in good}
+        good.sort(key=lambda k: keys[k])
+        offset = len(bad) if where == "first" else 0
+        out = [None] * n
+        i = 0
+        while i < len(good):
+            j = i
+            while j + 1 < len(good) and keys[good[j + 1]] == keys[good[i]]:
+                j += 1
+            lo, hi = offset + i + 1, offset + j + 1
+            group = good[i:j + 1]
+            for t, k in enumerate(group):
+                if method == "average":
+                    out[k] = (lo + hi) / 2.0
+                elif method == "first":
+                    out[k] = lo + t
+                elif method == "last":
+                    out[k] = hi - t
+                elif method == "max":
+                    out[k] = hi
+                else:
+                    out[k] = lo
+            i = j + 1
+        if where in ("first", "last"):
+            start = 0 if where == "first" else len(good)
+            for t, k in enumerate(bad):
+                out[k] = float(start + t + 1) if rtype == "double" else start + t + 1
+        if where == "drop":
+            keep = sorted(keys)
+            return _with(rtype, [out[k] for k in keep], [nm.data[k] for k in keep] if nm is not None else None)
+        return _with(rtype, out, list(nm.data) if nm is not None else None)
