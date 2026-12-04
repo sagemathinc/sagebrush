@@ -328,6 +328,71 @@ def dollar_df(df, name):
     return df.data[hits[0]] if len(hits) == 1 else NULL
 
 
+def _value_expr(v):
+    """The value as R's message deparses it (R 4.5.3): integer(0) and kin, a run of integers as a:b, else
+    c(...) of its elements; None for what Rill doesn't deparse yet (a factor, names, NA, a long value)."""
+    from .values import Lang, sym
+    if _factors().is_factor(v) or v.attrs or any(e is None for e in v.data) or len(v.data) > 8:
+        return None
+    if not v.data:
+        return Lang(sym({"double": "numeric"}.get(v.type, v.type)), [(None, RVector("double", [0.0]))])
+    step = v.data[1] - v.data[0] if v.type == "integer" and len(v.data) > 1 else 0
+    if step in (1, -1) and all(b - a == step for a, b in zip(v.data, v.data[1:])):
+        # (the ends as R writes a range, without the L)
+        ends = [(None, RVector("double", [float(v.data[0])])), (None, RVector("double", [float(v.data[-1])]))]
+        return Lang(sym(":"), ends)
+    if v.type == "double" and any(e != e or math.isinf(e) for e in v.data):
+        return None
+    if len(v.data) == 1:
+        return v
+    return Lang(sym("c"), [(None, RVector(v.type, [e])) for e in v.data])
+
+
+def dollar_assign(sess, call, args):
+    """`$<-`(x, name, value) on a data frame (R 4.5.3, rill-tests/df/): the column of that exact name replaced,
+    else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
+    data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
+    are dropped; a factor stays a factor."""
+    x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    if not is_df(x):
+        raise NotSupported("$<- on this kind of value")
+    old = x.attrs["names"].data
+    if value is NULL:
+        # (the column list and names, at most as many as x's, reserved before the name is looked for or anything
+        # is copied)
+        with mem.reserve(0, "list", (len(x.data), "list"), (len(old), "character")):
+            if name not in old:
+                return x
+            at = old.index(name)
+            kept = old[:at] + old[at + 1:]
+            return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
+    if not _column_ok(value):
+        raise NotSupported("$<- with this kind of value")
+    n, k = nrow_of(x), len(value.data)
+    # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
+    if k != n and (k == 0 or n == 0 or n % k):
+        from .values import Lang, sym
+        shown = _value_expr(value)
+        if shown is None:
+            raise NotSupported("$<- with a value of another length that R's message would show")
+        err = RError("replacement has %d row%s, data has %d" % (k, "" if k == 1 else "s", n),
+                     Lang(sym("$<-.data.frame"), [(None, sym("*tmp*")), (None, sym(name)), ("value", shown)]))
+        err.frames = ("$<-", "$<-.data.frame")
+        raise err
+    # (the column, recycled when it is shorter, and the column list and names, one more than x's, reserved before
+    # anything is copied)
+    with mem.reserve(n if k != n else 0, value.type, (len(x.data) + 1, "list"), (len(old) + 1, "character")):
+        attrs = {a: v for a, v in value.attrs.items() if a != "names"} if value.attrs else None
+        col = RVector(value.type, value.data if k == n else value.data * (n // k), attrs or None)
+        cols, names = list(x.data), list(old)
+        if name in old:
+            cols[old.index(name)] = col
+        else:
+            cols.append(col)
+            names.append(name)
+        return RList(cols, dict(x.attrs, names=RVector("character", names)))
+
+
 def double_bracket_df(df, i, call, exact=True):
     """df[[name]] (partially matched with exact = FALSE) and df[[k]]: a column, NULL for a name it lacks, an empty
     name, NaN or Inf (R 4.5.3)."""

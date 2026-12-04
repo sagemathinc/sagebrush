@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -36,7 +36,7 @@ def list_(sess, call, args):
     with mem.reserve(n, "list", *([(n, "character")] if named else [])):
         data = [v for _, v in args]
         for v in data:
-            if not (v is NULL or isinstance(v, (RVector, RList))):
+            if not (v is NULL or isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym))):
                 raise NotSupported("a list of this kind of value")
         if not named:
             return RList(data)
@@ -90,6 +90,8 @@ def double_bracket(sess, call, args):
     x, i = rest
     if x is NULL:
         return NULL
+    if isinstance(x, Lang):
+        return _call_part(x, i, call)
     if not isinstance(x, (RVector, RList)):
         raise NotSupported("[[ on this kind of value")
     if isinstance(i, RList):
@@ -107,7 +109,11 @@ def double_bracket(sess, call, args):
     if is_list:
         _only_names(x, "[[")
     elif x.attrs and set(x.attrs) != {"names"}:
-        raise NotSupported("[[ on a vector with attributes other than names")
+        # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
+        # plain, R 4.5.3)
+        cls = x.attrs.get("class")
+        if not (set(x.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["summaryDefault", "table"]):
+            raise NotSupported("[[ on a vector with attributes other than names")
     n = len(x.data)
     e = i.data[0]
     if i.type == "logical" and e is None:
@@ -144,6 +150,37 @@ def double_bracket(sess, call, args):
     raise NotSupported("[[ with a %s subscript" % i.type)
 
 
+def _call_part(x, i, call):
+    """A call's part by position: its function first, then its arguments (R 4.5.3: f[[1]] of y ~ x is `~`); an NA
+    or a name it doesn't have is NULL."""
+    if not isinstance(i, RVector) or len(i.data) != 1 or i.attrs:
+        raise NotSupported("[[ on a call with this subscript")
+    e = i.data[0]
+    if i.type == "logical" and e is None:
+        return NULL
+    if i.type == "logical":
+        # (TRUE is the first part, FALSE position 0, as an integer, R 4.5.3)
+        i, e = RVector("integer", [int(e)]), int(e)
+    if i.type == "character" and all(name is None for name, _ in x.args):
+        return NULL
+    if i.type not in ("integer", "double") or e is None or e != e or abs(e) == float("inf"):
+        raise NotSupported("[[ on a call with this subscript")
+    k = int(e)
+    if k < 0:
+        if i.type == "integer":
+            raise NotSupported("[[ on a call with a negative integer subscript")
+        raise RError("invalid negative subscript in get1index <real>", call)
+    if k == 0:
+        raise RError("attempt to select less than one element in %s"
+                     % ("integerOneIndex" if i.type == "integer" else "get1index <real>"), call)
+    if k > 1 + len(x.args):
+        raise RError("subscript out of bounds", call)
+    part = x.fn if k == 1 else x.args[k - 2][1]
+    if part is MISSING:
+        raise NotSupported("[[ of a call's empty argument")
+    return part
+
+
 def _element(x, k):
     """x's element k: a list's value itself, or an atomic vector's element as a length-one vector (no names)."""
     if isinstance(x, RList):
@@ -169,8 +206,11 @@ def _match_name(names, s, exact):
 
 def dollar_list(x, call):
     """x$name for a list: the element of that name, else the one name it uniquely begins, else NULL (R's $ on a
-    list matches partially, silently)."""
-    _only_names(x, "$")
+    list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
+    qr) is read as a list."""
+    cls = x.attrs.get("class") if x.attrs else None
+    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr"}):
+        _only_names(x, "$")
     f = call.args[1][1]
     if isinstance(f, Sym):
         name = f.name

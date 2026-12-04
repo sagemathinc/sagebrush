@@ -335,6 +335,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "det-finite-past-lu-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.337001e+307\n[1] \"-2.337001075320916e+307\"\n"
+  },
+  {
+   "id": "det-lu-cancellation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "det-lu-cancellation-blas",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "det-dots-unevaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 5\n"
+  },
+  {
+   "id": "det-logarithm-twice",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-logarithm-twice-before-x",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-logarithm-twice-x-undefined",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-x-invisible-or-jump",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 2\ndone\n"
   }
  ],
  "file": "rill-tests/mat/test_3.R",

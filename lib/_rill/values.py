@@ -104,12 +104,13 @@ def sym(name):
 
 class Lang:
     """A call: its function (usually a symbol) and its arguments, each a
-    (name or None, value) pair."""
-    __slots__ = ("fn", "args")
+    (name or None, value) pair; attrs, a formula's or a terms object's attributes (formula.py), or None."""
+    __slots__ = ("fn", "args", "attrs")
 
-    def __init__(self, fn, args):
+    def __init__(self, fn, args, attrs=None):
         self.fn = fn
         self.args = args
+        self.attrs = attrs
 
     def __repr__(self):
         return "Lang(%r, %r)" % (self.fn, self.args)
@@ -117,6 +118,39 @@ class Lang:
 
 def call(name, *args):
     return Lang(sym(name), [(None, a) for a in args])
+
+
+class REnv:
+    """An R environment value. The global environment has no closure frame."""
+    __slots__ = ("frame",)
+
+    def __init__(self, frame=None):
+        self.frame = frame
+
+    def __repr__(self):
+        return "R_GlobalEnv" if self.frame is None else "REnv"
+
+
+GLOBAL_ENV = REnv()
+
+
+class RClosure:
+    """A user function and the lexical frame in which it was defined."""
+    __slots__ = ("definition", "signature", "enclosing")
+    type = "closure"
+
+    def __init__(self, definition, signature, enclosing):
+        self.definition = definition
+        self.signature = signature
+        self.enclosing = enclosing
+
+
+class RBuiltin:
+    """A reference to an implemented builtin, for use as a callback."""
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
 
 
 class Missing:
