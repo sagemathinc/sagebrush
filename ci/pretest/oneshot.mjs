@@ -86,6 +86,8 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   const args = [WORKER, "--repo", base, "--master", a.master, "--head", a.head, "--tree", tree, "--out", out, "--dir", dir, ...jobs.flatMap((j) => ["--jobs", j])];
   if (a.env) args.push("--env", a.env);
   if (a.ciLocal) args.push("--ci-local", a.ciLocal);
+  // (TMPDIR as an argument too: glibc drops it from the environment of a node with file capabilities)
+  args.push("--tmp", tmp);
   const env = { ...process.env, TMPDIR: tmp, SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), ...extraEnv };
   const fd = openSync(logPath, "w");
   return new Promise((resolve) => {
@@ -198,12 +200,22 @@ export function tailOf(path, job, n = 12) {
   return tail.map((l) => l.replace(/[^\x20-\x7e]/g, "?").slice(0, 200));
 }
 
-// The line, at most 4 KB: the per-job map goes first if it must
+// The line, at most 4 KB and always whole JSON: the per-job map goes first if it must, then the name lists are cut,
+// then only the outcome and the SHAs are left
 export function resultLine(r) {
   const { diag: _diag, ...rest } = r;
-  let text = JSON.stringify(rest);
-  if (text.length > MAX_LINE) text = JSON.stringify({ ...rest, jobs: {}, truncated: true });
-  return text.slice(0, MAX_LINE);
+  const cut = (l) => (Array.isArray(l) ? l.slice(0, 20) : l);
+  const tries = [
+    rest,
+    { ...rest, jobs: {}, truncated: true },
+    { ...rest, jobs: {}, fail: cut(rest.fail), flaky: cut(rest.flaky), missing: cut(rest.missing), truncated: true },
+    { v: rest.v, pr: rest.pr, head: rest.head, master: rest.master, outcome: rest.outcome, fail: [], flaky: [], missing: [], truncated: true },
+  ];
+  for (const t of tries) {
+    const text = JSON.stringify(t);
+    if (text.length <= MAX_LINE) return text;
+  }
+  return JSON.stringify({ v: 1, outcome: "infra", why: "result line too long", truncated: true });
 }
 
 export function writeOut(out, r) {

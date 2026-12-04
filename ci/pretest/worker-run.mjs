@@ -4,9 +4,11 @@
 //
 //   sudo -n -u pr -- /usr/bin/node /opt/pretest/worker-run.mjs --repo URL --master SHA --head SHA --tree TREE
 //       --jobs a,b,c [--jobs d,e] --out /var/lib/pretest/result.json [--dir /var/lib/pretest/repo] [--long]
-//       [--ci-local FILE]
+//       [--ci-local FILE] [--tmp DIR]
 //
 // (--ci-local lays a trusted ci-local.py over M's, for merges whose own one predates --list-json and --report-json.
+// --tmp is the TMPDIR of every step: an argument, since glibc drops TMPDIR from the environment of a node with file
+// capabilities.
 // --jobs may repeat: each argv word is at most 200 characters.  sudo resets the environment, so the toolchains'
 // variables come from the image's /opt/pretest/env.json, and are given to git and to ci-local.py's steps.)
 //
@@ -51,6 +53,7 @@ export function parseArgs(argv) {
     if (k === "--long") a.long = true;
     else if (k === "--jobs" && i + 1 < argv.length) a.jobs = a.jobs ? `${a.jobs},${argv[++i]}` : argv[++i];
     else if (k === "--ci-local" && i + 1 < argv.length) a.ciLocal = argv[++i];
+    else if (k === "--tmp" && i + 1 < argv.length) a.tmp = argv[++i];
     else if (["--repo", "--master", "--head", "--tree", "--out", "--dir", "--env"].includes(k) && i + 1 < argv.length) a[k.slice(2)] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
   }
@@ -82,7 +85,7 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, jobs: [], started_ms: Date.now(), finished_ms: null };
   const done = (error) => ((result.error = error), (result.finished_ms = Date.now()), result);
   try {
-    ENV = { ...process.env, ...imageEnv(a.env) };
+    ENV = { ...process.env, ...imageEnv(a.env), ...(a.tmp ? { TMPDIR: a.tmp } : {}) };
   } catch (e) {
     return log(e.message), done("env");
   }
