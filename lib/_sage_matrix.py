@@ -4518,8 +4518,12 @@ def _cc_of_nonreal_number(o):
     decides the same way)."""
     if o._s[:1] not in "zgh" or o.variables():
         return None
-    c = _cc_or_none(o)
-    return c if c is not None and c.imag != 0 else None
+    # (its value directly: _cc_or_none refuses every symbolic expression, which arithmetic takes into SR)
+    try:
+        c = _cc(o)
+    except (TypeError, ValueError):
+        return None
+    return c if c.imag != 0 else None
 
 
 def _cc_or_none(o):

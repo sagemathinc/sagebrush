@@ -489,6 +489,10 @@ class RealNumber(float):
         return _sage_real.RealField_(53)(self).sqrt()
 
     def _as_mp(self):
+        # (a number past the doubles is its MP value, not the float's infinity or zero)
+        mp = getattr(self, "_mp", None)
+        if mp is not None:
+            return mp
         import _sage_real
         return _sage_real.RealField_(53)(self)
 
@@ -902,8 +906,14 @@ class RealNumber(float):
 
             sage: RR(1).is_infinity(), RR('-inf').is_infinity(), RR('nan').is_infinity()
             (False, True, False)
+
+        A finite number past the doubles is not infinite (its float is), as Sage's::
+
+            sage: RealField(53)('+infinity').nextbelow().is_infinity(), RR('-infinity').nextabove().is_negative_infinity()
+            (False, False)
         """
-        return _m.isinf(self)
+        mp = getattr(self, "_mp", None)
+        return mp.is_infinity() if mp is not None else _m.isinf(self)
 
     def is_positive_infinity(self):
         """Whether +infinity.
@@ -913,7 +923,8 @@ class RealNumber(float):
             sage: RR('inf').is_positive_infinity(), RR('-inf').is_positive_infinity(), RR(1).is_positive_infinity()
             (True, False, False)
         """
-        return float(self) == _m.inf
+        mp = getattr(self, "_mp", None)
+        return mp._special == "+inf" if mp is not None else float(self) == _m.inf
 
     def is_negative_infinity(self):
         """Whether -infinity.
@@ -923,7 +934,8 @@ class RealNumber(float):
             sage: RR('-inf').is_negative_infinity(), RR('inf').is_negative_infinity()
             (True, False)
         """
-        return float(self) == -_m.inf
+        mp = getattr(self, "_mp", None)
+        return mp._special == "-inf" if mp is not None else float(self) == -_m.inf
 
     def is_NaN(self):
         """Whether NaN.
