@@ -83,6 +83,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"a\"   \"a.1\"\n[1] \"b\"   \"b.1\"\n[1] \"a\"   \"a.1\"\n"
+  },
+  {
+   "id": "dup-names-both-subscripts-omitted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n"
+  },
+  {
+   "id": "repair-leading-punctuation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X.a.1\" \"X.a\"  \n[1] \"X.a\"  \"X_a\"  \"X.1a\" \"X.1\"  \"a.\"  \n"
   }
  ],
  "file": "rill-tests/df/test_13.R",

@@ -71,9 +71,11 @@ def make_name(s):
     letter or a dot not followed by a digit, and a "." after a reserved word (?make.names)."""
     if not s.isascii():
         raise NotSupported("column names with characters other than ASCII")
-    t = _INVALID.sub(".", s)
+    # (the X is judged on the name as given, before its characters are replaced: -a is X.a, not .a, R 4.5.3)
+    t = s
     if not t or not (t[0].isalpha() or (t[0] == "." and not (len(t) > 1 and t[1].isdigit()))):
         t = "X" + t
+    t = _INVALID.sub(".", t)
     if t in _RESERVED:
         t += "."
     return t
@@ -580,9 +582,11 @@ def _pick(df, i, j, drop, call):
         new_rn = RVector(rn.type, list(rn.data), dict(rn.attrs) if rn.attrs else None)
     else:
         new_rn = RVector(rn.type, [rn.data[r] for r in rows])
-    # (names are made unique only when columns are selected: rows alone keep repeated names, R 4.5.3)
+    # (names are made unique unless only rows are selected: d[1:2, ] keeps repeated names, d[, ] and d[, j] don't,
+    # R 4.5.3)
     picked_names = [names[c] for c in cs]
-    return make_df(picked, picked_names if j is MISSING else make_unique(picked_names), new_rn)
+    keep = j is MISSING and i is not MISSING
+    return make_df(picked, picked_names if keep else make_unique(picked_names), new_rn)
 
 
 # ---------------------------------------------------------------- nrow, ncol, dim

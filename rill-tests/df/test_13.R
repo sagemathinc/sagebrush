@@ -28,3 +28,13 @@ d <- data.frame(a = 1:2, a = 3:4, check.names = FALSE); names(head(d, 1)); names
 d <- data.frame(a = 1:2, a = 3:4, check.names = FALSE); names(d[, 1:2]); names(d[1:2]); names(d[c(1, 1)]); names(d[, c(1, 1)]); names(d[1, c(2, 2)])
 #-- column-selection-unique-distinct
 d <- data.frame(a = 1:2, b = 3:4); names(d[c(1, 1)]); names(d[, c(2, 2)]); names(d[1, c(1, 1)])
+#-- dup-names-both-subscripts-omitted
+d <- data.frame(a = 1:2, a = 3:4, check.names = FALSE)
+names(d[, ])
+names(d[, , drop = FALSE])
+names(d[, , drop = TRUE])
+names(d[1:2, ])
+names(d[TRUE, ])
+#-- repair-leading-punctuation
+names(data.frame(`-a` = 1, X.a = 2))
+names(data.frame(` a` = 1, `_a` = 2, `.1a` = 3, `-1` = 4, `a-` = 5, check.names = TRUE))
