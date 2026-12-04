@@ -1864,16 +1864,8 @@ class MPolynomial:
                 raise ValueError("must specify which variable to differentiate with respect to")
             else:
                 return self
-        dom = R._dom
         for v in seq:
-            i = R._var_index(v)
-            d = {}
-            for e, c in f._d.items():
-                if e[i]:
-                    t = list(e)
-                    t[i] -= 1
-                    d[tuple(t)] = dom._mul(dom._conv(e[i]), c)
-            f = MPolynomial(R, d)
+            f = _partial_derivative(f, R._var_index(v))
         return f
 
     diff = differentiate = derivative
@@ -2009,14 +2001,84 @@ class MPolynomial:
         return len(F) == 1 and F[0][1] == 1
 
     def is_squarefree(self):
-        """Whether no factor occurs twice.
+        """Whether no factor occurs twice, including the content over ZZ.
 
         EXAMPLES::
 
             sage: R.<x,y> = QQ[]; ((x + y)^2).is_squarefree()
             False
+            sage: PolynomialRing(Zmod(4), 'x,y')(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
+            True
+            sage: PolynomialRing(GF(3), [])(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
+            True
         """
-        return all(e == 1 for _, e in self.factor())
+        R = self._ring
+        sa = _sa()
+        if R._base is sa.ZZ:
+            content = _int_content(self)
+            if not content:
+                raise ArithmeticError("factorization of 0 is not defined")
+            if content != 1 and not sa.is_squarefree(content):
+                return False
+        elif R._dom.generic and not R._base.is_field():
+            # (no gcd route over other rings: the factorization decides)
+            return all(e == 1 for _, e in self.factor())
+        S, active = _squarefree_ring(self)
+        if S is not None:
+            return _squarefree_project(self, S, active).is_squarefree()
+        result = _squarefree_engine(self, "is_squarefree")
+        if result is not None:
+            flag = bytes(result[0])
+            if flag == b"z":
+                raise ArithmeticError("factorization of 0 is not defined")
+            if flag != b"c":
+                return flag == b"1"
+        terms = len(self)
+        if not terms:
+            raise ArithmeticError("factorization of 0 is not defined")
+        if terms == 1:
+            e, c = self._leading()
+            if R._base is sa.QQ and not any(e):
+                return c.denominator == 1 and sa.is_squarefree(c.numerator)
+            return max(e, default=0) <= 1
+        f = _squarefree_field_poly(self)
+        return _squarefree_gcd(f).is_constant()
+
+    def squarefree_decomposition(self):
+        """Return the squarefree factors grouped by increasing multiplicity.
+
+        Over QQ and ZZ the factors are primitive and their last-variable-first
+        lexicographic leading coefficients are positive. Over GF(p) they are
+        monic in that order. The unit carries the remaining scalar.
+
+        Sagebrush only: Sage 10.10's multivariate polynomials have no
+        ``squarefree_decomposition``; this method extends the univariate one.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = GF(3)[]
+            sage: ((x + y)^3 * (x + 1)^2).squarefree_decomposition()  # sagebrush only
+            (x + 1)^2 * (x + y)^3
+            sage: PolynomialRing(GF(3), [])(1).squarefree_decomposition()  # sagebrush only
+            1
+        """
+        R = self._ring
+        dom = R._dom
+        if dom.generic:
+            raise NotImplementedError("squarefree decomposition requires ZZ, QQ or GF(p)")
+        S, active = _squarefree_ring(self)
+        if S is not None:
+            F = _squarefree_project(self, S, active).squarefree_decomposition()
+            return MPolyFactorization([(_squarefree_lift(h, R, active), m) for h, m in F],
+                                      _squarefree_lift(F.unit(), R, active), R)
+        result = _squarefree_engine(self, "squarefree")
+        if result is not None:
+            unit = _from_bytes(R, result[0])
+            items = [(_from_bytes(R, h), int(bytes(m))) for h, m in zip(result[1::2], result[2::2])]
+            return MPolyFactorization(items, unit, R)
+        if self.is_constant():
+            return MPolyFactorization([], self, R)
+        return _squarefree_decomposition(self)
 
     def content(self):
         """The gcd of the coefficients (over ZZ and QQ).
@@ -2436,6 +2498,16 @@ def _exact_div(f, g):
 
 # ------------------------------------------------------------------ gcd
 
+def _partial_derivative(f, i):
+    dom = f._ring._dom
+    d = {}
+    for e, c in f._d.items():
+        if e[i]:
+            t = e[:i] + (e[i] - 1,) + e[i + 1:]
+            d[t] = dom._mul(dom._conv(e[i]), c)
+    return f._new(d)
+
+
 def _content_split(f, i):
     """f as a polynomial in variable i: {degree: coefficient polynomial}."""
     R = f._ring
@@ -2780,6 +2852,143 @@ def _bareiss_det(M, R):
 
 # ------------------------------------------------------------------ factoring
 
+def _squarefree_ring(f):
+    """(S, active): a ring of f's active variables in a global order, where
+    the squarefree computation runs, or (None, None) when f's own ring is
+    one. The answers do not depend on the term order (the layers are
+    normalized in last-variable-first lexicographic order), and variables
+    that do not occur only enlarge the gcds' work."""
+    R = f._ring
+    if not R._n:
+        return None, None
+    active = [i for i in range(R._n) if any(e[i] for e in f._d)] or [0]
+    if len(active) == R._n and R._order.is_global():
+        return None, None
+    return MPolynomialRing(R._base, None, tuple(R._names[i] for i in active), "degrevlex"), active
+
+
+def _squarefree_project(f, S, active):
+    return MPolynomial(S, {tuple(e[i] for i in active): c for e, c in f._d.items()})
+
+
+def _squarefree_lift(h, R, active):
+    d = {}
+    for e, c in h._d.items():
+        x = [0] * R._n
+        for i, k in zip(active, e):
+            x[i] = k
+        d[tuple(x)] = c
+    return MPolynomial(R, d)
+
+
+def _squarefree_engine(f, op):
+    if f._ring._engine in ("q", "p"):
+        try:
+            return _mp(op, f._bytes())
+        except ValueError as e:
+            m = str(e)
+            if m != "bad exponent" and "unknown polynomial operation" not in m and "too large to pack" not in m and "no lucky" not in m:
+                raise
+    return None
+
+
+def _squarefree_field_poly(f):
+    R = f._ring
+    sa = _sa()
+    if R._base is sa.ZZ:
+        return MPolynomial(R.change_ring(sa.QQ), f._d)
+    return f
+
+
+def _squarefree_gcd(f):
+    """The gcd of f and its partial derivatives over a field."""
+    g = f
+    for i in range(f._ring._n):
+        d = _partial_derivative(f, i)
+        if not d:
+            continue
+        if d.is_constant():
+            return f._ring.one()
+        g = _gcd(g, d)
+        if g.is_constant():
+            break
+    return g
+
+
+def _squarefree_layers(f, p):
+    """The squarefree layers by multiplicity, using Yun's gcd recurrence.
+
+    In characteristic p, factors of multiplicity divisible by p are left in
+    the residual after the loop. All its partial derivatives vanish.
+    """
+    scale = 1
+    while not f.is_constant():
+        c = _squarefree_gcd(f)
+        if c.is_constant():
+            yield f, scale
+            return
+        if c is not f:
+            w = _exact_div(f, c)
+            i = 1
+            while not w.is_constant():
+                y = _gcd(w, c) if not c.is_constant() else c
+                if y.is_constant():
+                    yield w, i * scale
+                    break
+                if y._d != w._d:
+                    z = _exact_div(w, y)
+                    if not z.is_constant():
+                        yield z, i * scale
+                w, c = y, _exact_div(c, y)
+                i += 1
+        if c.is_constant():
+            return
+        # The Frobenius map fixes the coefficients over GF(p).
+        if not p or any(k % p for e in c._d for k in e):
+            raise ArithmeticError("squarefree decomposition: residual is not a Frobenius power")
+        f = f._new({tuple(k // p for k in e): a for e, a in c._d.items()})
+        scale *= p
+
+
+def _squarefree_decomposition(f):
+    R = f._ring
+    dom = R._dom
+    p = dom.p
+    g = _squarefree_field_poly(f)
+    S = g._ring
+    parts = {}
+    # Strip monomial factors first. Their multiplicities are available
+    # directly, even when the exponents are too large for repeated gcds.
+    mins = tuple(min(e[i] for e in g._d) for i in range(S._n))
+    for i, m in enumerate(mins):
+        if m:
+            parts[m] = parts[m] * S.gen(i) if m in parts else S.gen(i)
+    if parts:
+        g = g._new({tuple(k - m for k, m in zip(e, mins)): a for e, a in g._d.items()})
+    for h, m in _squarefree_layers(g, p):
+        parts[m] = parts[m] * h if m in parts else h
+
+    unit = f._d[max(f._d, key=lambda e: e[::-1])]
+    if p is None:
+        # The product of primitive factors is primitive (Gauss's lemma).
+        unit = f.content() if unit > 0 else -f.content()
+    items = []
+    for m, h in sorted(parts.items()):
+        if p is None:
+            h = _primitive_int(h)
+        revlead = max(h._d, key=lambda e: e[::-1])
+        c = h._d[revlead]
+        if p is not None:
+            if c != 1:
+                inv = dom._inv(c)
+                h = h._new({e: dom._mul(a, inv) for e, a in h._d.items()})
+        else:
+            if c < 0:
+                h = -h
+        items.append((h if S is R else MPolynomial(R, h._d), m))
+    return MPolyFactorization(items, R(unit), R)
+
+
 class MPolyFactorization(list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a multivariate polynomial.
@@ -2826,7 +3035,14 @@ class MPolyFactorization(list):
             2*x*y - 2*x
         """
         v = self._ring(self._unit)
+        p = self._ring._dom.p
         for f, e in self:
+            if p and e and e % p == 0:
+                scale = 1
+                while e % p == 0:
+                    scale *= p
+                    e //= p
+                f = f._new({tuple(k * scale for k in a): c for a, c in f._d.items()})
             v = v * f ** e
         return v
 
