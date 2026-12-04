@@ -416,8 +416,10 @@ def _implied_offset(e, strict, offset=True):
         # (an offset counts in several variables only when the relation's own coefficient is irrational, as
         # Sage decides: pi*(x - y) + 1 > 0 from x > y or from pi*(x - y) > 0, not 2*(x - y) + 1 > 0 nor
         # x - y + 1 > 0; there never with a floating-point coefficient, whose rounding could make it unsound)
-        exact = not (_FLOAT_RE.search(e._s) or _FLOAT_RE.search(f._s))
-        off = offset or (exact and _call("number", e.diff(vs[0])._s)[0] != "q")
+        # (exact coefficients only: a float multiplier's rounding could make it unsound; a float offset is fine)
+        ce = e.diff(vs[0])
+        exact = not (_FLOAT_RE.search(ce._s) or _FLOAT_RE.search(df._s))
+        off = offset or (exact and _call("number", ce._s)[0] != "q")
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
     return False
