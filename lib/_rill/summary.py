@@ -407,7 +407,13 @@ def factor_summaries(sess, call, args, fn, others=("na.rm",)):
     except NotSupported:
         pass
     if fn == "range" and _arg_named(args, "finite"):
-        raise NotSupported("range() of a factor with finite =")
+        # (with finite =, a factor first that factor_dispatch didn't answer is refused; otherwise range() doesn't
+        # dispatch on a factor at all, and a Date first is range.Date's: R 4.5.3, a factor as na.rm included)
+        from .factors import is_factor
+        dots = [v for name, v in args if name not in others]
+        if dots and is_factor(dots[0]):
+            raise NotSupported("range() of a factor with finite =")
+        return None
     return factor_summary(sess, call, args, fn)
 
 

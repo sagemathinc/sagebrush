@@ -191,3 +191,8 @@ diff(factor("a"), lag = 0)
 #-- diff-double-factor-refused
 o <- ordered(c("b", "a")) / factor(c("a", "b"))
 diff(o, lag = 2)
+#-- range-date-first-factor-na-rm
+tryCatch(range(as.Date(0), "invalid date", finite = TRUE, na.rm = factor("remove")), error = function(e) 0L)
+tryCatch(range(factor("a"), finite = TRUE), error = function(e) conditionMessage(e))
+range(as.Date(c(0, NA, 3)), finite = TRUE)
+range(c(1, NA, 3), finite = TRUE, na.rm = factor("x"))
