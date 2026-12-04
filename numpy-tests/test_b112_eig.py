@@ -318,7 +318,7 @@ for e in (-1060, -1000, -600, -486, -405, 300, 486, 900):
         if m[0, 0] * 49 == m[1, 1]:
             # (exactly rank one: its 0 eigenvalue, which LAPACK's dlaev2 gives as rounding noise (-2.3e74 beside 1e92 at
             # 2^300) and Sagebrush exactly, is asserted below (KNOWN); both within LAPACK's rounding of 0)
-            print("scaled", e, "rank one", w[1], v.tolist(), [x[1] for x in ws],
+            print("scaled", e, "rank one", w[1], (np.round(np.abs(v), 12) + 0.0).tolist(), [x[1] for x in ws],
                   all(abs(x[0]) <= 8 * 2.0 ** -52 * abs(x[1]) for x in [w] + ws))
             if sagebrush and any(x[0] != 0 for x in [w] + ws):
                 sys.exit("the rank-one KNOWN row of test_b112_eig.py changed (2^%d): it needs re-review" % e)
@@ -332,7 +332,21 @@ for e in (-1060, -1000, -600, -486, -405, 300, 486, 900):
 for b, want in ((-540, 0.0), (-539, -3 * 2.0 ** -750)):
     g = np.array([[2.0 ** -750, 2.0 ** b], [2.0 ** b, 2.0 ** -330]])
     w, v = L.eigh(g)
-    print("graded", b, w[1], v.tolist(), L.eigvalsh(g)[1])
+    print("graded", b, w[1], (np.round(np.abs(v), 12) + 0.0).tolist(), L.eigvalsh(g)[1])
     got = (w[0], L.eigvalsh(g)[0], int(L.matrix_rank(g, hermitian=True, tol=0)))
-    if sagebrush and got != (want, want, 1 if want == 0 else 2):
-        sys.exit("the graded KNOWN row of test_b112_eig.py changed (%r): it needs re-review" % (got,))
+    # (and the large eigenvalue's vector, accurate: (2^(b+330), 1) to rounding, which NumPy's identity isn't)
+    if sagebrush and (got != (want, want, 1 if want == 0 else 2) or abs(abs(v[0, 1]) / 2.0 ** (b + 330) - 1) > 1e-15):
+        sys.exit("the graded KNOWN row of test_b112_eig.py changed (%r, %r): it needs re-review" % (got, v.tolist()))
+
+# (the Codex review of 7fc05060: a subnormal-scaled matrix keeps its representable eigenvalue h, as NumPy, master and
+# Sage 10.10; and where the small eigenvalue is corrected, the vectors are corrected with it, so pinv is the inverse:
+# KNOWN for [[0, 2^-512], [2^-512, 2^-400]], where NumPy's eigh drops the off-diagonal (dsteqr's second split test))
+hh = 2.0 ** -1074
+s = hh * np.array([[-4., 4.], [4., -3.]])
+print("subnormal", L.eigvalsh(s).tolist(), L.eigh(s)[0].tolist(), int(L.matrix_rank(s, hermitian=True, tol=0)))
+q = np.array([[0., 2.0 ** -512], [2.0 ** -512, 2.0 ** -400]])
+P = L.pinv(q, hermitian=True, rcond=0)
+print("split off-diagonal", L.eigvalsh(q).tolist(), L.eigh(q)[0][1])
+if sagebrush and ((q @ P).tolist() != [[1.0, 0.0], [0.0, 1.0]] or P[1, 0] != 2.0 ** 512 or P[1, 1] != 0
+                  or L.eigh(q)[0][0] != -(2.0 ** -624)):
+    sys.exit("the split off-diagonal KNOWN row of test_b112_eig.py changed (%r): it needs re-review" % (P.tolist(),))

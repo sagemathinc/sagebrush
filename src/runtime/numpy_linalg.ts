@@ -1423,29 +1423,46 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 // rmax / anrm above rmax = 2^485, the triangle times sigma by dlascl, then symEig2, the eigenvalues times 1 / sigma
 function symEig2Scaled(a: number, b: number, c: number, values = false): [Float64Array, Float64Array] {
   const [w, v] = symEig2Lapack(a, b, c, values);
-  // (the eigenvalue of smaller magnitude as the determinant over the other, the determinant exact: where LAPACK's
-  // dlaev2 cancels it away (a graded rank-one [[2^-750, 2^-540], [2^-540, 2^-330]], whose 0 it gives as 1.7e-226,
-  // so a wrong rank and pinv), the accurate value; LAPACK's, bit for bit, wherever it is right to rounding)
-  const big = Math.abs(w[1]) >= Math.abs(w[0]) ? 1 : 0, small = 1 - big;
-  const acc = smallEig2(a, b, c, w[big]);
-  if (acc === acc && !(Math.abs(acc - w[small]) <= 2 ** -40 * Math.abs(acc))) w[small] = acc;
-  return [w, v];
+  // (where LAPACK's eigenvalue of smaller magnitude has no correct digits (dlaev2 cancels it away: a graded rank-one
+  // [[2^-750, 2^-540], [2^-540, 2^-330]], whose 0 it gives as 1.7e-226, so a wrong rank and pinv; or the second split
+  // test drops an off-diagonal that decides it), the accurate eigensystem instead, values and vectors together, so
+  // pinv's V diag(1/w) V^T stays consistent; LAPACK's, bit for bit, wherever its small eigenvalue is right to
+  // rounding)
+  const acc = symEig2Accurate(a, b, c);
+  if (acc === null) return [w, v];
+  const small = Math.abs(w[1]) >= Math.abs(w[0]) ? 0 : 1, accSmall = Math.abs(acc[0][1]) >= Math.abs(acc[0][0]) ? 0 : 1;
+  const x = acc[0][accSmall];
+  return Math.abs(x - w[small]) <= 2 ** -40 * Math.abs(x) ? [w, v] : acc;
 }
 
-// a symmetric 2 x 2's eigenvalue of smaller magnitude, det / big, big the other: det = a c - b^2 exact to about a unit
-// in the last place (each entry split into a mantissa near 1 and a power of two, the mantissas' products split exactly
-// by Dekker's two-product, the two products aligned to the larger's exponent), so a determinant LAPACK's formula
-// cancels away comes out right, however graded the entries; NaN where it can't be formed (big 0 or not finite)
-function smallEig2(a: number, b: number, c: number, big: number): number {
-  if (!(Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && big !== 0 && Number.isFinite(big))) return NaN;
+// a finite symmetric 2 x 2's eigensystem, accurate however graded or tiny its entries: the matrix scaled by a power of
+// two to a largest entry near 1, LAPACK's dlaev2 there (no split tests): the large eigenvalue and its unit vector
+// (cs, sn), accurate to a few ulps; the small eigenvalue as det over the large one, the determinant exact to about an
+// ulp (each entry split into a mantissa and a power of two, Dekker's two-product, the products aligned), the quotient
+// formed before any scaling back, so a subnormal result is rounded once; ascending, the vectors alike. null where it
+// can't be formed (a zero matrix, a NaN or an Inf)
+function symEig2Accurate(a: number, b: number, c: number): [Float64Array, Float64Array] | null {
+  const m = Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
+  if (!(m > 0 && Number.isFinite(m))) return null;
   const ex = (t: number) => (t === 0 ? 0 : Math.floor(Math.log2(Math.abs(t))));
-  const [ea, eb, ec, eg] = [ex(a), ex(b), ex(c), ex(big)];
+  const k = -ex(m);
+  const [rt1, , cs, sn] = dlaev2(ldexp(a, k), ldexp(b, k), ldexp(c, k));
+  if (rt1 === 0 || !Number.isFinite(rt1)) return null;
+  const [ea, eb, ec] = [ex(a), ex(b), ex(c)];
   const [p1, e1] = twoProduct(ldexp(a, -ea), ldexp(c, -ec)), [p2, e2] = twoProduct(ldexp(b, -eb), ldexp(b, -eb));
   const k1 = a === 0 || c === 0 ? -Infinity : ea + ec, k2 = b === 0 ? -Infinity : 2 * eb, E = Math.max(k1, k2);
-  if (E === -Infinity) return 0;
-  const down = (t: number, k: number) => (k === -Infinity ? 0 : ldexp(t, k - E));
-  const det = (down(p1, k1) - down(p2, k2)) + (down(e1, k1) - down(e2, k2));
-  return ldexp(det / ldexp(big, -eg), E - eg);
+  let rt2 = 0;
+  if (E !== -Infinity) {
+    const down = (t: number, kk: number) => (kk === -Infinity ? 0 : ldexp(t, kk - E));
+    const det = (down(p1, k1) - down(p2, k2)) + (down(e1, k1) - down(e2, k2));
+    // (det * 2^E / (rt1 * 2^-k): the quotient of the scaled values, then one scaling)
+    rt2 = ldexp(det / rt1, E + k);
+  }
+  const big = ldexp(rt1, -k);
+  // (dlaev2's columns: (cs, sn) for rt1, (-sn, cs) for rt2, as symEig2 lays them out)
+  const w0 = big, w1 = rt2, v = [cs, -sn, sn, cs];
+  if (w1 < w0) return [new Float64Array([w1, w0]), new Float64Array([v[1], v[0], v[3], v[2]])];
+  return [new Float64Array([w0, w1]), new Float64Array(v)];
 }
 
 function twoProduct(x: number, y: number): [number, number] {
