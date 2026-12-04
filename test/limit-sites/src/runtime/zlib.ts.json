@@ -242,5 +242,9 @@
   },
   "owner": "file formats/raster",
   "row": "src-13"
+ },
+ "src/runtime/zlib.ts :: zlibCompress :: if (w !== 15) raise(T.NotImplementedError, \"zlib.compress: only wbits=15 is supported\"); #0": {
+  "class": "coverage",
+  "owner": "python"
  }
 }

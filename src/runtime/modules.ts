@@ -1764,11 +1764,16 @@ newBuiltinModule("_pyjs_types", (m) => {
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
-  m.as_builtin = builtin((f: any, module: any) => {
+  m.as_builtin = builtin((f: any, module: any, positionalOnly = false) => {
     standsForC(f);
+    const name = String(getattr(f, "__name__"));
     const w: any = (...a: any[]) => callObj(f, a);
-    w.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, pos, names, values);
-    builtin(w, String(getattr(f, "__name__")));
+    w.$kw = (pos: any[], names: string[], values: any[]) => {
+      if (positionalOnly && names.length) raise(T.TypeError, `${module}.${name}() takes no keyword arguments`);
+      return callKw(f, pos, names, values);
+    };
+    w.$kwPos = true;
+    builtin(w, name);
     w.__module__ = module;
     w.__doc__ = getattr(f, "__doc__");
     return w;

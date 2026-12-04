@@ -1,0 +1,125 @@
+1 unhashable-field TypeError: cannot use 'slice' as a set element (unhashable type: 'list')
+1 equal-fields 1
+1 exact-hash -2340833382717974474
+2 nonbyte-format ValueError: memoryview: hashing is restricted to formats 'B', 'b' or 'c'
+2 byte-format True
+2 readonly-mutable-exporter TypeError: unhashable type: 'bytearray'
+3 disabled-hash TypeError: unhashable type: 'Frozen'
+3 disabled-key TypeError: cannot use 'Frozen' as a set element (unhashable type: 'Frozen')
+4 wide-hash True
+5 excess-positional TypeError: fromkeys expected at most 2 arguments, got 3
+5 missing-positional TypeError: fromkeys expected at least 1 argument, got 0
+5 valid {'x': 2}
+5 subclass 'DictSubclass'
+6 signed-positional TypeError: from_bytes() takes at most 2 positional arguments (3 given)
+6 signed-keyword -1
+6 missing-bytes TypeError: from_bytes() missing required argument 'bytes' (pos 1)
+7 direct-object-init TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+7 keyword-object-init TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+7 custom-new None
+8 none-base TypeError: 'NoneType' object cannot be interpreted as an integer
+8 index-base 2
+8 huge-base ValueError: int() base must be >= 2 and <= 36, or 0
+9 invalid-spec TypeError: format() argument 2 must be str, not int
+9 str-subclass-spec '001'
+10 unused-bytes TypeError: not all arguments converted during bytes formatting
+10 unused-tuple TypeError: not all arguments converted during bytes formatting
+10 empty-tuple b'x'
+10 mapping b'y'
+11 left-override 8
+11 right-override 9
+11 native-concat b'xy'
+12 bool TypeError: NotImplemented should not be used in a boolean context
+12 unary-not TypeError: NotImplemented should not be used in a boolean context
+13 inplace-subclass TypeError: unsupported operand type(s) for *=: 'IntSubclass' and 'list'
+13 inplace-int [1, 1]
+13 ordinary-repeat [1, 1]
+14 mixed-length-hint ValueError: hint
+14 sole-no-hint 0
+15 deferred-iterator ['kw', 'iter']
+15 mixed-iterator ['iter', 'kw']
+16 dict-subclass-protocol {'x': 2}
+16 inherited-iterator {'x': 2}
+17 invalid-callable TypeError: iter(v, w): v must be callable
+17 callable []
+18 plain-object TypeError: vars() argument must have __dict__ attribute
+18 user-instance {}
+19 add-keywords TypeError: _operator.add() takes no keyword arguments
+19 shim-add-keywords TypeError: _operator.add() takes no keyword arguments
+19 add-positional 3
+19 call-forwards-keywords 2
+20 reduce-keywords TypeError: reduce() takes at least 2 positional arguments (0 given)
+20 initial-keyword 6
+21 invalid-wbits TypeError: 'bytes' object cannot be interpreted as an integer
+21 invalid-level error: Bad compression level
+21 index-arguments b'x'
+22 ellipsis TypeError: memoryview: invalid slice key
+22 ordinary-slice b'bc'
+23 set-lookup True
+23 set-miss False
+23 set-discard 0
+24 stops-after-match {0}
+24 unhashable-before-match TypeError: unhashable type: 'list'
+24 update-stops-after-match {0}
+25 cached-after-release True
+25 uncached-after-release ValueError: operation forbidden on released memoryview object
+26 str-subclass-key 1
+26 invalid-key TypeError: keywords must be strings
+27 keys-property {'x': 2}
+28 lookup-precedes-later-keyword ValueError: lookup
+28 earlier-keyword-precedes-lookup TypeError: dict() got multiple values for keyword argument 'x'
+29 bytes 1.0
+29 bytearray 1.25
+29 buffer -0.5
+29 non-ascii-bytes ValueError: could not convert string to float: b'\xa01'
+30 custom-index array('b', [1, 1])
+30 reversed-index array('b', [1, 1])
+30 inplace-index array('b', [1, 1])
+30 no-index TypeError: can't multiply sequence by non-int of type 'NoneType'
+31 keyword-start 1
+31 positional-only-iterable TypeError: sum() takes at least 1 positional argument (0 given)
+34 keyword-shape (1,)
+34 keyword-format (1,)
+34 mismatched-shape TypeError: memoryview: product(shape) * itemsize != buffer size
+38 missing-iterable TypeError: sorted expected 1 argument, got 0
+38 valid-keyword [2, 1]
+40 large-classmethod-call TypeError: fromkeys expected at most 2 arguments, got 262144
+r1 frozenset-of-unhashable-subclass ('frozenset', True)
+r2 star-iteration-before-key-check ValueError: star iteration
+r2 key-check-after-star TypeError: keywords must be strings
+r2 duplicate-before-star TypeError: __main__.anything() got multiple values for keyword argument 'a'
+r3 native-iter-dict-subclass {'x': 5}
+r3 native-iter-dict-update {'x': 5}
+r4 str-subclass-key-kept ['Key']
+r4 mixed-keys ['str', 'Key']
+r6 two-non-byte-formats TypeError: memoryview: cannot cast between two non-byte formats
+r6 two-non-byte-formats-no-shape TypeError: memoryview: cannot cast between two non-byte formats
+r6 through-bytes [1.401298464324817e-45]
+r7 zero-in-shape TypeError: memoryview: cannot cast view with zeros in shape or strides
+r7 zero-dim (0, (), (), 1, 120, 120, b'x')
+r7 zero-dim-len TypeError: 0-dim memory has no length
+r7 zero-dim-index TypeError: invalid indexing of 0-dim memory
+r7 zero-dim-iter TypeError: invalid indexing of 0-dim memory
+r7 zero-dim-ellipsis True
+r7 zero-dim-equal (True, False)
+r7 zero-dim-hash True
+r7 zero-dim-size TypeError: memoryview: product(shape) * itemsize != buffer size
+r7 negative-dim ValueError: memoryview.cast(): elements of shape must be integers > 0
+r7 float-dim TypeError: memoryview.cast(): elements of shape must be integers
+r7 zero-dim-from-int TypeError: memoryview: product(shape) * itemsize != buffer size
+r8 strided-input BufferError: memoryview: underlying buffer is not C-contiguous
+r9 bytes-format-dict-subclass b'byte-key'
+r9 str-format-dict-subclass 'str-key'
+r10 buffer-exporter 2.5
+r10 buffer-exporter-bad-text True
+r11 four-arguments TypeError: from_bytes() takes at most 3 arguments (4 given)
+r11 three-positional TypeError: from_bytes() takes at most 2 positional arguments (3 given)
+r11 four-with-keywords TypeError: from_bytes() takes at most 3 arguments (4 given)
+r12 intersection-update-error ({1, 2}, "unhashable type: 'list'")
+t1 object-init-overridden TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+t1 object-init-plain-class TypeError: NoInit.__init__() takes exactly one argument (the instance to initialize)
+t1 object-new-plain-class TypeError: NoInit() takes no arguments
+t2 unhashable-array-exporter TypeError: unhashable type: 'array.array'
+s1 frozenset-copies-items-not-iter (True, False)
+s1 set-subclass-copy [3, 4]
+s4 failing-buffer-export TypeError: float() argument must be a string or a real number, not 'BrokenExport'
