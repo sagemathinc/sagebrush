@@ -116,12 +116,32 @@ class Unsupported(Exception):
 
 def matrix_of(job):
     m = (job.get("strategy") or {}).get("matrix") or {}
+    # (an include-only matrix that is the changes job's output, as web-browser's: GitHub's rule is that its entries ARE
+    #  the combinations, so the full tier's list is the matrix. Any other include, or an exclude, isn't modelled)
+    if set(m) == {"include"} and isinstance(m["include"], str):
+        combos = values_of(m["include"])
+        if not all(isinstance(c, dict) for c in combos):
+            raise Unsupported("a matrix include that isn't a list of objects")
+        return combos
     if "include" in m or "exclude" in m:
         raise Unsupported("a matrix include/exclude")
     keys = list(m)
     if not keys:
         return [{}]
     return [dict(zip(keys, combo)) for combo in itertools.product(*(values_of(m[k]) for k in keys))]
+
+
+def job_timeout(job):
+    """A job's timeout-minutes (GitHub's default 360): a number, or the one expression form CI uses,
+    `${{ needs.changes.outputs.long == 'true' && A || B }}`, which is A with --long and B without. Anything else isn't
+    modelled, so it's refused before anything runs."""
+    v = job.get("timeout-minutes", 360)
+    if isinstance(v, (int, float)):
+        return float(v)
+    t = re.fullmatch(r"\$\{\{\s*needs\.changes\.outputs\.long\s*==\s*'true'\s*&&\s*(\d+)\s*\|\|\s*(\d+)\s*\}\}", str(v).strip())
+    if not t:
+        raise Unsupported(f"a timeout-minutes that isn't a number or the long tier's choice: {v}")
+    return float(t.group(1) if LONG else t.group(2))
 
 
 def values_of(v):
@@ -427,7 +447,7 @@ def run_job(name, job, combo, args, state):
             env[k] = substitute(str(v), ctx, lenient=True)
     t0 = time.time()
     # (the job's timeout-minutes is one budget for all its steps, as on CI; GitHub's default is 360)
-    deadline = time.monotonic() + 60 * float(job.get("timeout-minutes", 360))
+    deadline = time.monotonic() + 60 * job_timeout(job)
     notes, failed = [], None
     for step in job.get("steps", []):
         ok, why = step_runnable(step, combo)
@@ -571,6 +591,8 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--keep-going", action="store_true")
+    ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}]}")
+    ap.add_argument("--report-json", metavar="PATH", help="also write the report as JSON to PATH (ci/pretest reads it)")
     args = ap.parse_args()
     global LONG
     LONG = args.long
@@ -594,6 +616,10 @@ def main():
             continue
         else:
             plan.append(n)
+    if args.list_json:
+        print(json.dumps({"jobs": [{"name": n, "runs": len(matrix_of(jobs[n])), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
+                          "skipped": [{"name": n, "why": why} for n, why in skipped]}))
+        return
     if args.list:
         for n in plan:
             ms = matrix_of(jobs[n])
@@ -604,6 +630,7 @@ def main():
     # (refused before anything runs: a construct this doesn't model, in any planned job)
     try:
         for n in plan:
+            job_timeout(jobs[n])
             for combo in matrix_of(jobs[n]):
                 for s in jobs[n].get("steps", []):
                     step_runnable(s, combo)
@@ -672,6 +699,16 @@ def main():
     for n, why in skipped:
         print(f"skip            {n}: {why}")
     print(f"total {total / 60:.1f} min")
+    if args.report_json:
+        # (the same report, structured: each job run with its matrix combination, result and seconds; written whole, then
+        #  renamed, so a reader never sees half of it)
+        doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
+               "jobs": [{"name": n, "combo": combo or None, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _ in report],
+               "skipped": [{"name": n, "why": why} for n, why in skipped]}
+        tmp = args.report_json + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(doc, f)
+        os.replace(tmp, args.report_json)
     sys.exit(1 if failed else 0)
 
 
