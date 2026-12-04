@@ -1023,7 +1023,7 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--keep-going", action="store_true")
-    ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}]}")
+    ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}], units: true}")
     ap.add_argument("--report-json", metavar="PATH", help="also write the report as JSON to PATH (ci/pretest reads it)")
     args = ap.parse_args()
     global LONG
@@ -1066,8 +1066,9 @@ def main():
             if i >= k and not tail:
                 skipped.append((f"{n}#{i}", f"{n} has {k} matrix combination(s) in this workflow"))
     if args.list_json:
+        # (units: this ci-local takes --only job#i and job#i+, so a scheduler may split a job's combinations)
         print(json.dumps({"jobs": [{"name": n, "runs": len(matrix_of(jobs[n])), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
-                          "skipped": [{"name": n, "why": why} for n, why in skipped]}))
+                          "skipped": [{"name": n, "why": why} for n, why in skipped], "units": True}))
         return
     if args.list:
         for n in plan:

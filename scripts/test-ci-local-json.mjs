@@ -26,6 +26,7 @@ const run = (cwd, script, args, env = {}) =>
   ok(r.status === 0 && plan && Array.isArray(plan.jobs) && Array.isArray(plan.skipped), `--list-json prints the plan as JSON (exit ${r.status}${r.stderr ? ", " + r.stderr.split("\n").slice(-2).join(" ") : ""})`);
   const jobs = plan?.jobs ?? [];
   ok(jobs.length > 0 && jobs.every((j) => typeof j.name === "string" && Number.isInteger(j.runs) && j.runs >= 1 && Number.isFinite(j.timeout_minutes)), "every planned job has a name, its runs and its timeout");
+  ok(plan?.units === true, "the plan says this ci-local takes job#i units (a scheduler splits a job's combinations only then)");
   // (web-browser's matrix is `include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}`: its runs are the full tier's buckets)
   const cp = spawnSync("node", [join(root, "scripts", "ci-paths.mjs")], { cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "workflow_dispatch", CI_LONG: "" } });
   const line = cp.stdout.split("\n").find((l) => l.startsWith("web_matrix="));
