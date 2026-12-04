@@ -17,7 +17,7 @@
    "ld80.ts": 2,
    "modules.ts": 8,
    "mpcore.ts": 7,
-   "numpy.ts": 5,
+   "numpy.ts": 8,
    "numpy_linalg.ts": 8,
    "ops.ts": 3,
    "raster.ts": 2,
