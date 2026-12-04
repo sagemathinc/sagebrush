@@ -115,6 +115,20 @@ test("each call starts the tick over: a slow call after many fast ones asks at e
   assert.equal(args.length - before, model(300, (n) => n * 10000));
 });
 
+test("without a clock the count runs on across calls: a run of short calls (one check each) still asks the host", () => {
+  // (each call's only check is the request scan's; a Stop requested before the second call is seen)
+  const { e, args } = host(null, 1);
+  let calls = 0;
+  for (; calls < 2049; calls++) {
+    try {
+      call(e, { fn: "progress_selftest", depth: 1, steps: 0, fine: true });
+    } catch {
+      break;
+    }
+  }
+  assert.ok(args.length >= 1 && calls < 2049, `${args.length} polls, ${calls} calls before the Stop`);
+});
+
 test("a coarse check asks the host every time; a Stop at a tick traps with no panic record", () => {
   const { e, args } = host((n) => n * 10000);
   assert.deepEqual(call(e, { fn: "progress_selftest", depth: 1, steps: 300 }), { ok: { steps: 300, calls: 1 } });
