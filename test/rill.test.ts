@@ -291,6 +291,20 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
+// group's values alone; one that needs another operand is refused, never a host error or a value, R 4.5.3 errors)
+test("aggregate() refuses an operator FUN that needs another operand", () => {
+  for (const op of ["!=", "$<-", "%*%", "%in%", "&", "<", "<=", "==", ">", ">=", "names<-", "|"]) {
+    for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "OP")', 'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "OP")']) {
+      const src = "`" + op + "` <- sum; tryCatch(" + call.replace("OP", op) + ", error = function(e) 0)";
+      const r = rill(src, ROOT);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = ${op}) yet\n`, src);
+    }
+  }
+});
+
 test("§9: through the CLI too, each variant prints nothing to stdout and makes no file", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
   try {

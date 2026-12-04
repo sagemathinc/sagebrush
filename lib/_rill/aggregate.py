@@ -38,6 +38,9 @@ from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 # builtins that read their arguments as language, which R's FUN(X[[i]], ...) hands them as X[[i]]: refused
 _LANGUAGE = {"rm", "with", "outer", "%o%", "aggregate"}
+# operators R calls with the group's values alone, where each needs another operand (R: an argument error): refused
+_OPERANDS = {"!=", "$", "$<-", "%%", "%*%", "%/%", "%in%", "&", "*", "/", ":", "<", "<=", "==", ">", ">=", "[<-",
+             "[[", "[[<-", "^", "names<-", "|"}
 _NA_ACTIONS = ("na.omit", "na.exclude", "na.pass")
 # FUNs that give a factor R's result: any other is refused on a factor column for now
 _FACTOR_FUNS = {"length", "paste", "paste0"}
@@ -193,7 +196,7 @@ def _fun(sess, path, v):
             get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
                                     ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
             raise _error("object '%s' of mode 'function' was not found" % name, get, path.frames("match.fun", "get"))
-    if name in _LANGUAGE:
+    if name in _LANGUAGE or name in _OPERANDS:
         raise NotSupported("aggregate(FUN = %s)" % name)
     return name
 
