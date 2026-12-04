@@ -1193,7 +1193,7 @@ class ufunc:
         # ufunc's own identity serves)
         where = _where_once(where)
         first = initial is None
-        if first:
+        if first and out is None:
             _no_identity(asarray(a), axis, where, self.__name__)
         if out is not None:
             out = _one_out(out)
@@ -1217,6 +1217,9 @@ class ufunc:
             if self._op not in _REORDERABLE and len(_reduce_axes(asarray(a), axis)) > 1:
                 raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % self.__name__)
             _reduce_out_check(self.__name__, asarray(a), axis, keepdims, out, where)
+            if first:
+                # (out's shape is checked before the missing identity, as NumPy's)
+                _no_identity(asarray(a), axis, where, self.__name__)
             if _np.same_data(a, out):
                 a = a.copy()  # (an operand out overlaps read before out is written, as NumPy's, B74)
             if dtype is None:
@@ -1913,6 +1916,8 @@ def _no_identity(a, axis, where, name):
 
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     _high_out(out)
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
     if out is not None:
         # (NumPy's sum into out is add.reduce's (B74): a float32 sum into a float64 out adds in float64)
         return add.reduce(a, axis, dtype, out, keepdims, initial, where)
@@ -1938,6 +1943,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     # (initial starts the product, as NumPy's reduction: not a last factor)
     _high_out(out)
+    a = asarray(a)  # (converted once, as sum's)
     if out is not None:
         # (NumPy's prod into out is multiply.reduce's (B74): out's shape checked, the loop resolved from out's dtype)
         return multiply.reduce(a, axis, dtype, out, keepdims, initial, where)
@@ -2258,6 +2264,7 @@ def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
     # (amax's and amin's)
     where = _where_once(where)
     _high_out(out)
+    a = asarray(a)  # (converted once, as sum's)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
         return (maximum if is_max else minimum).reduce(a, axis, None, out, keepdims, initial, where)
@@ -2329,6 +2336,7 @@ def _logical_where(a, axis, out, keepdims, where, fill):
     # (all's (fill True) or any's, B74: a lane where= leaves out given the identity)
     _high_out(out)
     where = _where_once(where)
+    a = asarray(a)  # (converted once, as sum's)
     out = _reduction_out("logical_and" if fill else "logical_or", a, axis, keepdims, out, where)
     a = asarray(a)
     if where is not True:
@@ -2424,6 +2432,7 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
         out = None if out is None else _one_out(out)  # (fmax's reduce takes out= by keyword: a tuple of one too)
     else:
         _high_out(out)  # (anything else goes to amax's, which refuses a tuple, B74)
+    a = asarray(a)  # (converted once, after the branch on what was given, as sum's)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: fmax's or fmin's reduce, its loop resolved from out's dtype, B74)
         _FOLD.append("fold")
