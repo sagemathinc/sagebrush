@@ -52,6 +52,16 @@
   "owner": "matplotlib",
   "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
  },
+ "lib/_graphics.py :: _mpl_labels :: def _mpl_labels(vals, vmin=None, vmax=None): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_labels :: return _mpl_scalar_format(vals, vmin, vmax)[0] #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
  "lib/_graphics.py :: _mpl_log_autoscale :: \"\"\"matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive #0": {
   "class": "none",
   "owner": "matplotlib",

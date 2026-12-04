@@ -1032,6 +1032,31 @@ test("REMOTE_TIERS: the DEV config's tiers, dev-output.expected.json's and the f
   assert.deepEqual(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), { type: "text", value: "admin" });
 });
 
+test("text bindings: every one the config gives DEV is in dev-output.expected.json and the fixture, with its DEV value, and no other", () => {
+  // (run 47136286685: the signer origin's SIGNER_ORIGIN was bound in the config but not added here, and the deploy
+  // stopped at check-artifact; this test sees such a change in CI, where the fixture alone never did)
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const cfg = readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8");
+  const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
+  assert.ok(envDev > 0 && envEnd > envDev);
+  // (each text binding before the production branch: a literal, or dev ? "<DEV's>" : "<PROD's>"; any other argument,
+  // filesOrigin("dev") say, is checked by name and type only)
+  const dev = new Map();
+  for (const m of cfg.matchAll(/\b([A-Z][A-Z0-9_]*): bindings\.text\(([^)]*\)?)\)/g)) {
+    if (m.index > envEnd) continue;
+    const v = /^"([^"]*)"$/.exec(m[2]) ?? /^dev \? "([^"]*)" : "[^"]*"$/.exec(m[2]);
+    assert.ok(!dev.has(m[1]), `${m[1]} is bound twice for DEV`);
+    dev.set(m[1], v ? v[1] : undefined);
+  }
+  assert.ok(dev.has("SIGNER_ORIGIN") && dev.has("FLEET_AUD") && dev.has("FILES_ORIGIN"), [...dev.keys()].join(", "));
+  const texts = (env) => new Map(Object.entries(env).filter(([, b]) => b.type === "text").map(([k, b]) => [k, b.value]));
+  const fixture = JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"));
+  for (const [what, got] of [["dev-output.expected.json", texts(expected.worker.env)], ["the fixture", texts(fixture.env)]]) {
+    assert.deepEqual([...got.keys()].sort(), [...dev.keys()].sort(), `${what}'s text bindings aren't the config's DEV ones`);
+    for (const [k, v] of dev) if (v !== undefined) assert.equal(got.get(k), v, `${what}'s ${k}`);
+  }
+});
+
 test("gitOps(core).migrations: core's two migration directories at a commit, merged by name; a name in both refused", async () => {
   const { gitOps } = await import("../auto-dev/git.mjs");
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
