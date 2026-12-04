@@ -784,14 +784,15 @@ function warnInvalidCast(): void {
   if (invalidMode === "ignore") return;
   const msg = `invalid value encountered in ${castLabel}`;
   if (invalidMode === "raise") raise(T.FloatingPointError, msg);
-  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 2]);
+  // (stacklevel 1, as NumPy's C code warns: the frames of lib/numpy's functions standing for C are not counted)
+  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
 }
 // (NumPy's ComplexWarning, once per cast of complex values to a real dtype other than bool: the imaginary parts
 // dropped; issued through warnings.warn, which a runtime test without the interpreter replaces)
 export const castWarnings = {
   complex(): void {
     const ComplexWarning = Obj.getattr(Obj.hooks.importModule("numpy.exceptions"), "ComplexWarning");
-    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), ["Casting complex values to real discards the imaginary part", ComplexWarning, 2]);
+    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), ["Casting complex values to real discards the imaginary part", ComplexWarning, 1]);
   },
 };
 function warnComplexCast(): void {
@@ -1214,7 +1215,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
       // TypeError naming that keyword, with its DeprecationWarning; any
       // other error, the method's own, propagates)
       if (!Obj.isinstance(e, T.TypeError) || !String(Obj.callObj(T.str, [e])).includes(COPY_KW_ERROR)) throw e;
-      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 2]);
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 1]);
       // (a method that can't promise no copy: copy=False is refused before
       // the method runs again, as NumPy's)
       if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);

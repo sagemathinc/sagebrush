@@ -109,6 +109,16 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py :: Divisors :: if count > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Divisors of a factorization: the collection bound, as Insert's, before the divisors are made"
+ },
  "lib/_magma.py :: Insert :: if len(s) + pad + 1 > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
