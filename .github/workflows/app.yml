@@ -8,6 +8,12 @@ name: app
 
 permissions:
   contents: read
+# (batch 2b: wasm-changes, wasm-modules, page and app-ci, the merge queue's light app jobs, run on the pool in a merge
+#  group when the repository variable SB_CI_RUNNER_APP holds its label, per scripts/ci-runner-jobs.json's workflows
+#  entry; every other event, and every other job, stays on GitHub's runners. A variable of its own, set only once the
+#  runner image whose hook admits app.yml (policy v2) is live: the image before it refuses app.yml's jobs. And this
+#  repository's own pull requests run the same four jobs on the PR pool under SB_CI_RUNNER_PR, as ci.yml's do; a
+#  fork's head repository isn't this one, so a fork's stay on GitHub's runners (the coordinator, Dec 4 2026))
 
 on:
   push:
@@ -30,7 +36,8 @@ on:
         default: false
 
 concurrency:
-  group: app-${{ github.event.pull_request.number || github.ref }}
+  # (a push to a track/* branch gets a group of its own, as in ci.yml: one pending run per group would cancel the rest)
+  group: app-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 jobs:
@@ -42,7 +49,7 @@ jobs:
   # publishing credential.
   wasm-changes:
     if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       wasm_build: ${{ steps.paths.outputs.wasm_build }}
@@ -67,17 +74,22 @@ jobs:
   wasm-modules:
     needs: wasm-changes
     if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/')) && needs.wasm-changes.outputs.wasm_build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # (pinned to the repo's toolchain, as ci.yml's pool jobs are: the pool's runner image carries only 1.99.1 and a
+      #  read-only toolchain directory, so "stable" would fail to install there, Codex on #3635)
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
           save-if: ${{ github.event_name != 'merge_group' }}
+          # (no cached cargo binaries, as the pool's other jobs: a pool job restores nothing executable)
+          cache-bin: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -99,7 +111,7 @@ jobs:
     # (after them when they run, without them when they're skipped; never when either failed.  And not on a light pull
     # request that doesn't change the app, app_build: then app-ci passes the skipped build, its merge group builds it)
     if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && contains(fromJSON('["success", "skipped"]'), needs.wasm-changes.result) && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.wasm-changes.outputs.app_build != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -358,7 +370,7 @@ jobs:
   app-ci:
     if: always() && github.repository == 'sagemathinc/sagebrush'
     needs: [wasm-changes, wasm-modules, page, app]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     steps:
       - name: require the page, and every desktop platform outside the merge queue, to pass
         env:
