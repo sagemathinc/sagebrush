@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+// `make test` and `make test-full`: ci.yml's Linux jobs (scripts/ci-local.py runs each as CI does), in parallel lanes
+// on this machine, over your working tree as it is: committed or not, untracked files included (ignored ones not).
+// Every job runs to its end, so one run names ALL the failures; each failed job is then run once more, alone, to tell
+// a flaky one from a real one. The same command is what CI runs, so dev = CI.
+//
+//   node scripts/test.mjs [--tier fast|full] [--lanes N] [--only a,b] [--work DIR] [--no-retry]
+//
+// --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job.
+// --lanes: jobs at once, each in its own local clone (default: one per 4 CPUs, at most 8).
+// --work: where the lanes' clones, logs and the report go (default: $TMPDIR/sagebrush-test-<this checkout's hash>).
+//         The report: test-report.json and test-report.txt there, with each failed job's failing step's last lines.
+// The engine: when the tree changes engine/ (from its merge base with origin/master), engine-wasm builds it first
+// and the engine's jobs test that build, in one lane; otherwise every job tests the pinned engine.
+// It needs the toolchains first on PATH: `make test` does `make bootstrap` and sources its env.sh.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { availableParallelism, tmpdir } from "node:os";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { planShards } from "../ci/pretest/controller.mjs";
+import { NOT_ALONE, tailOf } from "../ci/pretest/oneshot.mjs";
+
+const ROOT = resolve(new URL("..", import.meta.url).pathname);
+const JOB = /^[a-z0-9][a-z0-9-]*$/;
+
+export function parseArgs(argv, cpus = availableParallelism()) {
+  const a = { tier: "fast", lanes: Math.max(1, Math.min(8, Math.floor(cpus / 4))), only: null, work: null, retry: true, cpus };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i], v = argv[i + 1];
+    if (k === "--no-retry") a.retry = false;
+    else if (k === "--tier" && (v === "fast" || v === "full")) (a.tier = v), i++;
+    else if (k === "--lanes" && /^[1-9][0-9]?$/.test(v ?? "")) (a.lanes = Number(v)), i++;
+    else if (k === "--only" && v && v.split(",").every((n) => JOB.test(n))) (a.only = v.split(",")), i++;
+    else if (k === "--work" && v) (a.work = resolve(v)), i++;
+    else throw new Error(`unknown or bad argument ${JSON.stringify(k)} (see the header of scripts/test.mjs)`);
+  }
+  if (a.lanes > 16) throw new Error("--lanes is 1 to 16");
+  return a;
+}
+
+const git = (cwd, args, env = {}) =>
+  spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", maxBuffer: 64 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env } });
+const must = (r, what) => {
+  if (r.status !== 0) throw new Error(`${what}: ${String(r.stderr).trim().split("\n").pop()}`);
+  return r.stdout.trim();
+};
+
+// The working tree as a commit (a temporary index, so yours is untouched): HEAD's parent, every tracked and
+// untracked-not-ignored file as it is now
+export function snapshot(dir) {
+  // (in the repository's own git directory: never a file of the tree it's snapshotting)
+  const index = resolve(dir, must(git(dir, ["rev-parse", "--git-path", "make-test.index"]), "rev-parse"));
+  rmSync(index, { force: true });
+  const env = { GIT_INDEX_FILE: index };
+  must(git(dir, ["read-tree", "HEAD"], env), "read-tree");
+  must(git(dir, ["add", "-A", "."], env), "add");
+  const tree = must(git(dir, ["write-tree"], env), "write-tree");
+  rmSync(index, { force: true });
+  const head = must(git(dir, ["rev-parse", "HEAD"]), "rev-parse");
+  if (must(git(dir, ["rev-parse", "HEAD^{tree}"]), "rev-parse") === tree) return { commit: head, dirty: false };
+  const id = { GIT_AUTHOR_NAME: "make test", GIT_AUTHOR_EMAIL: "test@invalid", GIT_COMMITTER_NAME: "make test", GIT_COMMITTER_EMAIL: "test@invalid" };
+  return { commit: must(git(dir, ["commit-tree", tree, "-p", head, "-m", "make test: the working tree"], id), "commit-tree"), dirty: true };
+}
+
+// Does the tree change the engine, from its merge base with origin/master? (no origin/master: assume it does)
+export function touchesEngine(dir, commit) {
+  const base = git(dir, ["merge-base", "origin/master", commit]);
+  if (base.status !== 0) return true;
+  return must(git(dir, ["diff", "--name-only", base.stdout.trim(), commit]), "diff").split("\n").some((p) => p.startsWith("engine/"));
+}
+
+// The tier's jobs from ci-local's plan, weighed by their measured minutes
+export function tierPlan(plan, tiers, { tier, only, engine }) {
+  const fullOnly = new Set(tier === "full" ? [] : tiers.full_only ?? []);
+  const jobs = plan.jobs
+    .filter((j) => JOB.test(j.name) && !NOT_ALONE.includes(j.name) && !(engine === "pinned" && j.name === "engine-wasm"))
+    .filter((j) => (only ? only.includes(j.name) : !fullOnly.has(j.name)))
+    .map((j) => ({ ...j, timeout_minutes: Number(tiers.minutes?.[j.name]) > 0 ? Number(tiers.minutes[j.name]) : j.timeout_minutes }));
+  return { jobs, left: plan.jobs.filter((j) => !jobs.some((x) => x.name === j.name)).map((j) => j.name) };
+}
+
+// One lane: its own clone at the snapshot, its own venv and TMPDIR, ci-local over its jobs; resolves
+// {jobs: [{name, ok, seconds}], log, error}
+function lane(a, key, jobs, commit) {
+  const dir = join(a.work, `lane-${key}`), tmp = join(a.work, `tmp-${key}`), venv = join(a.work, `venv-${key}`);
+  const report = join(a.work, `lane-${key}.report.json`), log = join(a.work, `lane-${key}.log`);
+  rmSync(report, { force: true });
+  mkdirSync(tmp, { recursive: true });
+  const fd = openSync(log, "w");
+  const say = (s) => writeFileSync(fd, s + "\n");
+  const step = (what, cmd, args, opts = {}) => {
+    say(`--- make test: ${what}`);
+    const r = spawnSync(cmd, args, { stdio: ["ignore", fd, fd], ...opts });
+    if (r.status !== 0) throw new Error(`${what} exited ${r.status ?? r.signal}`);
+  };
+  const env = {
+    ...process.env, TMPDIR: tmp, VIRTUAL_ENV: venv, PATH: `${join(venv, "bin")}:${process.env.PATH}`,
+    SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))),
+  };
+  try {
+    if (!existsSync(join(dir, ".git"))) step("clone", "git", ["clone", "-q", "--shared", "--no-checkout", ROOT, dir]);
+    step("checkout", "git", ["-c", "core.hooksPath=/dev/null", "checkout", "-q", "--force", "--detach", commit], { cwd: dir });
+    step("clean", "git", ["clean", "-ffdq"], { cwd: dir });
+    // (a venv per lane: jobs' own `pip install` steps would race in a shared one)
+    if (!existsSync(join(venv, "bin", "python"))) step("venv", "uv", ["venv", "-q", "--seed", "--python", process.env.SAGEBRUSH_PYTHON ?? "3.14", venv], { env });
+    step("python packages", "uv", ["pip", "install", "-q", "--python", join(venv, "bin", "python"), "-r", join(dir, ".github", "requirements-ci.txt"), "pyyaml==6.0.3", "maturin", "nbclient==0.11.0"], { env });
+    step("the pinned engine", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
+  } catch (e) {
+    closeSync(fd);
+    return Promise.resolve({ jobs: [], log, error: e.message });
+  }
+  return new Promise((done) => {
+    const child = spawn("python3", ["scripts/ci-local.py", "--only", jobs.join(","), "--keep-going", "--report-json", report], { cwd: dir, env, stdio: ["ignore", fd, fd] });
+    const finish = (error) => {
+      try { closeSync(fd); } catch { /* (closed) */ }
+      let rep = null;
+      try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { /* (none: every job missing) */ }
+      const js = Array.isArray(rep?.jobs) ? rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 })) : [];
+      done({ jobs: js, log, error: js.length ? null : error ?? "no report" });
+    };
+    child.on("close", () => finish(null));
+    child.on("error", (e) => finish(e.message));
+  });
+}
+
+// Per job: pass (every run passed), fail, or missing (never ran)
+export function statuses(results, names) {
+  const st = {}, secs = {};
+  for (const r of results) for (const j of r?.jobs ?? []) {
+    if (!names.includes(j.name)) continue;
+    st[j.name] = st[j.name] === "fail" || !j.ok ? "fail" : "pass";
+    secs[j.name] = (secs[j.name] ?? 0) + j.seconds;
+  }
+  return Object.fromEntries(names.map((n) => [n, { status: st[n] ?? "missing", seconds: Math.round(secs[n] ?? 0) }]));
+}
+
+export function summary(r) {
+  const lines = [`make test (${r.tier}): ${r.outcome.toUpperCase()} in ${r.minutes} min, ${r.lanes} lanes, engine ${r.engine}, commit ${r.commit.slice(0, 12)}${r.dirty ? " (the working tree)" : ""}`];
+  for (const [n, j] of Object.entries(r.jobs)) lines.push(`  ${j.status.padEnd(7)} ${(j.seconds / 60).toFixed(1).padStart(6)} min  ${n}`);
+  if (r.left.length) lines.push(`  not in this tier: ${r.left.join(", ")}`);
+  for (const [n, tail] of Object.entries(r.tails)) lines.push("", `==== ${n}: the failing step's last lines (log: ${r.logs[n]})`, ...tail);
+  return lines.join("\n") + "\n";
+}
+
+export async function main(a, now = Date.now) {
+  const t0 = now();
+  a.work ??= join(tmpdir(), `sagebrush-test-${createHash("sha256").update(ROOT).digest("hex").slice(0, 12)}`);
+  mkdirSync(a.work, { recursive: true });
+  const snap = snapshot(ROOT);
+  const engine = touchesEngine(ROOT, snap.commit) ? "rebuilt" : "pinned";
+  const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: ROOT, encoding: "utf8" });
+  if (pl.status !== 0) throw new Error(`ci-local.py --list-json: ${String(pl.stderr).trim().split("\n").pop()}`);
+  const tiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
+  const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine });
+  const shards = planShards({ jobs }, a.lanes, { engineTogether: engine === "rebuilt" });
+  console.log(`make test: ${jobs.length} jobs in ${shards.length} lanes (${a.work})`);
+  const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit)));
+  const names = shards.flatMap((s) => s.jobs);
+  const logs = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i].log])));
+  const st = statuses(results, names);
+  for (const [i, x] of results.entries()) if (x.error) console.log(`make test: lane ${i}: ${x.error} (log: ${x.log})`);
+  // (each failed job once more, alone, a few at a time: failed twice is a failure, then passed is flaky)
+  const failed = names.filter((n) => st[n].status === "fail");
+  if (a.retry && failed.length) {
+    console.log(`make test: ${failed.length} failed; each once more, alone: ${failed.join(", ")}`);
+    for (let k = 0; k < failed.length; k += a.lanes) {
+      const batch = failed.slice(k, k + a.lanes);
+      const again = await Promise.all(batch.map((n) => lane(a, `again-${n}`, [n], snap.commit)));
+      batch.forEach((n, i) => { if (statuses([again[i]], [n])[n].status === "pass") st[n].status = "flaky"; });
+    }
+  }
+  const bad = names.filter((n) => st[n].status === "fail" || st[n].status === "missing");
+  const r = {
+    v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,
+    minutes: Math.round((now() - t0) / 60_000), jobs: st, left, logs,
+    tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], n, 30)])),
+  };
+  writeFileSync(join(a.work, "test-report.json"), JSON.stringify(r, null, 1));
+  const text = summary(r);
+  writeFileSync(join(a.work, "test-report.txt"), text);
+  process.stdout.write("\n" + text + `\nmake test: the report is ${join(a.work, "test-report.txt")}\n`);
+  return r;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  let a;
+  try { a = parseArgs(process.argv.slice(2)); } catch (e) { console.error(`make test: ${e.message}`); process.exit(2); }
+  main(a).then((r) => process.exit(r.outcome === "pass" ? 0 : 1), (e) => { console.error(`make test: ${e.message}`); process.exit(2); });
+}

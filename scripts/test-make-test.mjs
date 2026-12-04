@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// ci: checks.6 order=38
+// `make test`'s own checks (scripts/test.mjs, scripts/bootstrap.sh, ci/toolchain.env, ci/test-tiers.json): the
+// arguments, the tier's plan, the per-job statuses, the working-tree snapshot (a scratch repository), and that the
+// toolchain pins agree with ci.yml's. No toolchain is installed and no job is run.
+//   node scripts/test-make-test.mjs
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as T from "./test.mjs";
+
+const ROOT = new URL("..", import.meta.url).pathname;
+let failed = 0;
+const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
+const throws = (f) => { try { f(); return false; } catch { return true; } };
+
+// ---- the arguments
+const d = T.parseArgs([], 32);
+ok(d.tier === "fast" && d.lanes === 8 && d.retry && d.only === null, "defaults: the fast tier, one lane per 4 CPUs (8 on 32), retries on");
+ok(T.parseArgs([], 2).lanes === 1 && T.parseArgs([], 64).lanes === 8, "lanes: at least 1, at most 8 by default");
+const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry"], 32);
+ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry, "every argument read");
+for (const bad of [["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
+  ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
+
+// ---- the tier's plan
+const plan = { jobs: [
+  { name: "checks", runs: 1, timeout_minutes: 30 }, { name: "web-browser", runs: 1, timeout_minutes: 60 },
+  { name: "engine-wasm", runs: 1, timeout_minutes: 20 }, { name: "examples-census", runs: 1, timeout_minutes: 10 },
+  { name: "node-tests", runs: 2, timeout_minutes: 40 },
+] };
+const tiers = { full_only: ["web-browser"], minutes: { checks: 3.6, "node-tests": 13.8 } };
+const fast = T.tierPlan(plan, tiers, { tier: "fast", only: null, engine: "pinned" });
+ok(fast.jobs.map((j) => j.name).join() === "checks,node-tests", `fast, pinned engine: no full_only job, no engine-wasm, no job that can't run alone (${fast.jobs.map((j) => j.name)})`);
+ok(fast.left.join() === "web-browser,engine-wasm,examples-census", "the jobs left out are named");
+ok(fast.jobs[0].timeout_minutes === 3.6 && fast.jobs[1].timeout_minutes === 13.8, "measured minutes weigh the lanes");
+const full = T.tierPlan(plan, tiers, { tier: "full", only: null, engine: "rebuilt" });
+ok(full.jobs.map((j) => j.name).join() === "checks,web-browser,engine-wasm,node-tests", "full, engine rebuilt: every job, engine-wasm included");
+ok(T.tierPlan(plan, tiers, { tier: "fast", only: ["web-browser"], engine: "pinned" }).jobs.map((j) => j.name).join() === "web-browser", "--only picks a job of any tier");
+
+// ---- per-job statuses: a failed run fails its job, a job with no run is missing
+const st = T.statuses([{ jobs: [{ name: "a", ok: true, seconds: 5 }, { name: "b", ok: true, seconds: 1 }, { name: "b", ok: false, seconds: 2 }] }, { jobs: [] }], ["a", "b", "c"]);
+ok(st.a.status === "pass" && st.b.status === "fail" && st.b.seconds === 3 && st.c.status === "missing", "pass, fail (one matrix run failed), missing");
+ok(T.statuses([null], ["a"]).a.status === "missing", "a lane with no result: its jobs are missing");
+
+// ---- the snapshot: the working tree as a commit, your index untouched
+const dir = mkdtempSync(join(tmpdir(), "make-test-"));
+try {
+  const g = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@invalid" } });
+  g("init", "-q"); writeFileSync(join(dir, "a.txt"), "1\n"); writeFileSync(join(dir, ".gitignore"), "ignored.txt\n");
+  g("add", "."); g("commit", "-q", "-m", "one");
+  const head = g("rev-parse", "HEAD").stdout.trim();
+  const clean = T.snapshot(dir);
+  ok(clean.commit === head && !clean.dirty, "a clean tree: HEAD itself");
+  writeFileSync(join(dir, "a.txt"), "2\n"); writeFileSync(join(dir, "new.txt"), "n\n"); writeFileSync(join(dir, "ignored.txt"), "i\n");
+  g("add", "a.txt");
+  const indexBefore = g("diff", "--cached", "--name-only").stdout;
+  const s = T.snapshot(dir);
+  ok(s.dirty && s.commit !== head && g("rev-parse", `${s.commit}^`).stdout.trim() === head, "a changed tree: a new commit whose parent is HEAD");
+  ok(g("show", `${s.commit}:a.txt`).stdout === "2\n" && g("show", `${s.commit}:new.txt`).stdout === "n\n", "changed and untracked files are in it");
+  ok(g("cat-file", "-e", `${s.commit}:ignored.txt`).status !== 0, "ignored files are not");
+  ok(g("diff", "--cached", "--name-only").stdout === indexBefore && g("status", "--porcelain").stdout.includes("?? new.txt"), "your index and working tree are untouched");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- the pins agree with ci.yml, engine/rust-toolchain.toml and the bake
+const pins = Object.fromEntries(readFileSync(join(ROOT, "ci/toolchain.env"), "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split("=")));
+const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+ok(ci.includes(`node-version: "${pins.NODE_VERSION}"`), `node ${pins.NODE_VERSION} is ci.yml's`);
+ok(ci.includes(`bun-version: "${pins.BUN_VERSION}"`), `bun ${pins.BUN_VERSION} is ci.yml's`);
+ok(ci.includes(`python-version: "${pins.PYTHON_VERSION}"`), `python ${pins.PYTHON_VERSION} is ci.yml's`);
+ok(ci.includes(`PLAYWRIGHT_VERSION: "${pins.PLAYWRIGHT_VERSION}"`), `playwright ${pins.PLAYWRIGHT_VERSION} is ci.yml's`);
+ok(ci.includes(`toolchain: "${pins.RUST_TOOLCHAIN}"`) && readFileSync(join(ROOT, "engine/rust-toolchain.toml"), "utf8").includes(`channel = "${pins.RUST_TOOLCHAIN}"`), `rust ${pins.RUST_TOOLCHAIN} is ci.yml's and engine/rust-toolchain.toml's`);
+ok(/^version: 11$/m.test(ci.replace(/^ +/gm, "")) && pins.PNPM_VERSION.startsWith("11."), `pnpm ${pins.PNPM_VERSION} is in ci.yml's major (11)`);
+const tierFile = JSON.parse(readFileSync(join(ROOT, "ci/test-tiers.json"), "utf8"));
+const ledger = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
+ok(tierFile.full_only.every((n) => ledger.includes(`job \`${n}\``)), "every full_only job has its line in ci/test-ledger.md");
+
+// ---- bootstrap.sh: --env and --check run without installing anything, and a bad argument is refused
+const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+const empty = mkdtempSync(join(tmpdir(), "make-test-tools-"));
+try {
+  ok(bs(["--env"], { SAGEBRUSH_TOOLS: empty }).stdout.trim() === join(empty, "env.sh"), "--env names $SAGEBRUSH_TOOLS/env.sh");
+  const c = bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
+  ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chromium/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
+  ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
+  ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+} finally {
+  rmSync(empty, { recursive: true, force: true });
+}
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

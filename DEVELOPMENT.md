@@ -1,6 +1,11 @@
 # Developing Sagebrush: build everything, run every test
 
-From a clean checkout, two commands:
+On a fresh machine, one command: `make test` (README's "Build and test"). It installs the pinned toolchains below
+as you (`scripts/bootstrap.sh`, at `ci/toolchain.env`'s versions), then runs CI's Linux jobs in parallel lanes
+(`scripts/test.mjs`), and CI runs the same command. `make test-full` runs every job, and `ci/test-ledger.md`
+records each test that was deleted or moved out of the fast tier.
+
+With the prerequisites below already installed, from a clean checkout, two commands:
 
 ```sh
 scripts/build-all.sh    # everything: the engine, the CLI, the notebook, the Node addon, the Python wheel, the desktop app

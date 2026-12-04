@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# `make bootstrap`: every toolchain the tests need, at ci/toolchain.env's pins, installed as YOU into one directory
+# (default ~/.cache/sagebrush/tools, or $SAGEBRUSH_TOOLS), never system-wide and never with sudo. Each download is
+# checked against its publisher's sha256. Run again, it installs only what's missing or at another version.
+#
+#   scripts/bootstrap.sh            # install what's missing, then check the system's own prerequisites
+#   scripts/bootstrap.sh --check    # only say what's missing
+#
+# What it can't install without root (a C compiler, git, the browser's system libraries) it names, with the exact
+# command to install it, and exits 1. Linux (x86-64, arm64) and macOS (Apple silicon, Intel).
+# It writes $SAGEBRUSH_TOOLS/env.sh: `. "$(scripts/bootstrap.sh --env)"` puts the tools first on PATH in your shell.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+# shellcheck source=../ci/toolchain.env
+. ci/toolchain.env
+T=${SAGEBRUSH_TOOLS:-$HOME/.cache/sagebrush/tools}
+CHECK=0
+case "${1:-}" in
+  --check) CHECK=1 ;;
+  --env) echo "$T/env.sh"; exit 0 ;;
+  "") ;;
+  *) echo "usage: scripts/bootstrap.sh [--check | --env]" >&2; exit 2 ;;
+esac
+
+os=$(uname -s) arch=$(uname -m)
+case "$os/$arch" in
+  Linux/x86_64)  NODE_OS=linux-x64;    BUN_OS=linux-x64;      TRIPLE=x86_64-unknown-linux-gnu ;;
+  Linux/aarch64) NODE_OS=linux-arm64;  BUN_OS=linux-aarch64;  TRIPLE=aarch64-unknown-linux-gnu ;;
+  Darwin/arm64)  NODE_OS=darwin-arm64; BUN_OS=darwin-aarch64; TRIPLE=aarch64-apple-darwin ;;
+  Darwin/x86_64) NODE_OS=darwin-x64;   BUN_OS=darwin-x64;     TRIPLE=x86_64-apple-darwin ;;
+  *) echo "bootstrap: $os/$arch isn't supported (Linux x86-64/arm64, macOS)" >&2; exit 1 ;;
+esac
+
+# ---- the system's own prerequisites: named, never installed ----------------------------------------------------------
+missing=()
+for c in git curl tar unzip xz make cc; do command -v "$c" > /dev/null || missing+=("$c"); done
+if ((${#missing[@]})); then
+  echo "bootstrap: missing from this system: ${missing[*]}" >&2
+  if [ "$os" = Darwin ]; then
+    echo "  install: xcode-select --install   (the command line tools: git, make, cc; then: brew install xz)" >&2
+  else
+    echo "  install: sudo apt-get install -y build-essential git curl ca-certificates unzip xz-utils pkg-config libssl-dev" >&2
+  fi
+  exit 1
+fi
+sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
+
+# ---- each tool: a stamp per tool holds the version it's at ----------------------------------------------------------
+have() { [ "$(cat "$T/.stamp-$1" 2> /dev/null)" = "$2" ]; }
+stamp() { echo "$2" > "$T/.stamp-$1"; }
+todo=()
+have node "$NODE_VERSION" || todo+=(node)
+have bun "$BUN_VERSION" || todo+=(bun)
+have deno "$DENO_VERSION" || todo+=(deno)
+have uv "$UV_VERSION" || todo+=(uv)
+have python "$PYTHON_VERSION" || todo+=(python)
+have rust "$RUST_TOOLCHAIN" || todo+=(rust)
+have pnpm "$PNPM_VERSION" || todo+=(pnpm)
+have pydeps "$(sha256 .github/requirements-ci.txt)" || todo+=(pydeps)
+have chromium "$PLAYWRIGHT_VERSION" || todo+=(chromium)
+# (a whole build is tens of GB: cargo's target, the browsers, the pnpm store; said now, not halfway)
+free_gb() { df -Pk "$1" | awk 'NR == 2 {print int($4 / 1048576)}'; }
+mkdir -p "$T"
+NEED_GB=${SAGEBRUSH_NEED_GB:-40}
+for d in "$T" "$ROOT"; do
+  g=$(free_gb "$d")
+  if [ "$g" -lt "$NEED_GB" ]; then
+    echo "bootstrap: $d has $g GB free; a build and test run needs about $NEED_GB GB (SAGEBRUSH_NEED_GB overrides)" >&2
+    ((CHECK)) || exit 1
+  fi
+done
+if ((CHECK)); then
+  if ((${#todo[@]})); then echo "bootstrap: to install into $T: ${todo[*]}"; exit 1; fi
+  echo "bootstrap: every tool is at its pin in $T"; exit 0
+fi
+
+mkdir -p "$T/bin" "$T/dl"
+# (every cache under $T too: uv's, npm's, the pnpm store; so an existing ~/.cargo or ~/.cache is neither used nor changed)
+export UV_CACHE_DIR="$T/cache/uv" NPM_CONFIG_CACHE="$T/cache/npm"
+# (url, the publisher's sha256 file's url, dest): the sum is the line for this file's name, or the file's only line
+fetch() {
+  curl -fsSL --retry 3 -o "$3" "$1"
+  local want
+  want=$(curl -fsSL --retry 3 "$2" | awk -v f="$(basename "$1")" '{n = $2; sub(/^\*/, "", n); sub(/^\.\//, "", n)} n == f || NF == 1 {print $1; exit}')
+  [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "bootstrap: no sha256 for $1" >&2; return 1; }
+  [ "$(sha256 "$3")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $1" >&2; rm -f "$3"; return 1; }
+}
+cd "$T/dl"
+for t in "${todo[@]}"; do
+  echo "bootstrap: $t"
+  case $t in
+    node)
+      f=node-v$NODE_VERSION-$NODE_OS.tar.xz
+      fetch "https://nodejs.org/dist/v$NODE_VERSION/$f" "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" "$f"
+      rm -rf "$T/node" && mkdir -p "$T/node" && tar -xJf "$f" -C "$T/node" --strip-components=1 && rm -f "$f"
+      stamp node "$NODE_VERSION" ;;
+    bun)
+      f=bun-$BUN_OS.zip
+      fetch "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/$f" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/SHASUMS256.txt" "$f"
+      rm -rf "bun-$BUN_OS" && unzip -q -o "$f" && install -m 0755 "bun-$BUN_OS/bun" "$T/bin/bun" && rm -rf "$f" "bun-$BUN_OS"
+      stamp bun "$BUN_VERSION" ;;
+    deno)
+      f=deno-$TRIPLE.zip
+      fetch "https://dl.deno.land/release/v$DENO_VERSION/$f" "https://dl.deno.land/release/v$DENO_VERSION/$f.sha256sum" "$f"
+      unzip -q -o "$f" deno && install -m 0755 deno "$T/bin/deno" && rm -f "$f" deno
+      stamp deno "$DENO_VERSION" ;;
+    uv)
+      f=uv-$TRIPLE.tar.gz
+      fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$f" "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$f.sha256" "$f"
+      tar -xzf "$f" && install -m 0755 "uv-$TRIPLE/uv" "$T/bin/uv" && rm -rf "$f" "uv-$TRIPLE"
+      stamp uv "$UV_VERSION" ;;
+    python)
+      # (uv checks each CPython download against its own built-in sha256)
+      UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" python install "$PYTHON_VERSION"
+      rm -rf "$T/py" && UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" venv -q --seed --python "$PYTHON_VERSION" "$T/py"
+      stamp python "$PYTHON_VERSION"; rm -f "$T/.stamp-pydeps" ;;
+    rust)
+      fetch "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init" "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init.sha256" rustup-init
+      chmod 0755 rustup-init
+      RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" ./rustup-init -y -q --no-modify-path --profile minimal \
+        --default-toolchain "$RUST_TOOLCHAIN" -t wasm32-unknown-unknown -c clippy -c rustfmt
+      rm -f rustup-init
+      stamp rust "$RUST_TOOLCHAIN" ;;
+    pnpm)
+      PATH="$T/node/bin:$PATH" NPM_CONFIG_PREFIX="$T/npm" "$T/node/bin/npm" i -g -s --no-audit --no-fund "pnpm@$PNPM_VERSION"
+      stamp pnpm "$PNPM_VERSION" ;;
+    pydeps)
+      # (ci.yml's own pip pins, so its `pip install` steps find them there; each lane of make test makes its own venv from the same pins)
+      "$T/bin/uv" pip install -q --python "$T/py/bin/python" -r "$ROOT/.github/requirements-ci.txt" \
+        pyyaml==6.0.3 maturin nbclient==0.11.0
+      stamp pydeps "$(sha256 "$ROOT/.github/requirements-ci.txt")" ;;
+    chromium)
+      # (the browser tests drive $CHROME; Playwright's Chromium at ci.yml's PLAYWRIGHT_VERSION, under $T)
+      # (a Linux newer than this Playwright knows, as Ubuntu 26.04 is to 1.57, gets the newest build it knows)
+      pw() { PATH="$T/node/bin:$PATH" PLAYWRIGHT_BROWSERS_PATH="$T/ms-playwright" NPM_CONFIG_PREFIX="$T/npm" \
+        "$T/node/bin/npx" --yes "playwright@$PLAYWRIGHT_VERSION" install chromium; }
+      pw || { [ "$os" = Linux ] && PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-${NODE_OS#linux-} pw; }
+      stamp chromium "$PLAYWRIGHT_VERSION" ;;
+  esac
+done
+cd "$ROOT"
+
+# ---- env.sh: what `make test` and your shell source ----------------------------------------------------------------
+chrome=$(find "$T/ms-playwright" -maxdepth 6 \( -path '*/chrome-linux*/chrome' -o -path '*/Chromium.app/Contents/MacOS/Chromium' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null | sort | tail -1)
+cat > "$T/env.sh.tmp" << EOF
+# written by scripts/bootstrap.sh: the pinned toolchains first on PATH
+export SAGEBRUSH_TOOLS="$T"
+export RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" PNPM_HOME="$T/pnpm" NPM_CONFIG_PREFIX="$T/npm"
+export PLAYWRIGHT_BROWSERS_PATH="$T/ms-playwright" SAGEBRUSH_WASM_CACHE="$T/wasm-cache" UV_PYTHON_INSTALL_DIR="$T/python"
+export VIRTUAL_ENV="$T/py" SAGEBRUSH_PYTHON="$PYTHON_VERSION"
+export UV_CACHE_DIR="$T/cache/uv" NPM_CONFIG_CACHE="$T/cache/npm" npm_config_store_dir="$T/cache/pnpm-store"
+export PATH="$T/py/bin:$T/cargo/bin:$T/npm/bin:$T/node/bin:$T/bin:\$PATH"
+${chrome:+export CHROME=\"$chrome\"}
+EOF
+mv "$T/env.sh.tmp" "$T/env.sh"
+mkdir -p "$T/wasm-cache"
+
+# ---- the browser's system libraries (Linux): Chromium's own check -----------------------------------------------------
+if [ "$os" = Linux ] && [ -n "$chrome" ]; then
+  lack=$(ldd "$chrome" 2> /dev/null | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')
+  if [ -n "$lack" ]; then
+    echo "bootstrap: Chromium lacks system libraries: $lack" >&2
+    echo "  install: sudo $T/node/bin/npx --yes playwright@$PLAYWRIGHT_VERSION install-deps chromium" >&2
+    exit 1
+  fi
+fi
+[ -n "$chrome" ] || { echo "bootstrap: Chromium isn't where Playwright puts it under $T/ms-playwright" >&2; exit 1; }
+echo "bootstrap: ready ($T). In your shell: . \"$T/env.sh\""
