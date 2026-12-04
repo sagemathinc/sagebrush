@@ -1,0 +1,6 @@
+X = polygen(QQ, "X"); E.<c> = NumberField(X^2 - 2, embedding=RR(1.4))
+R = RealField(100)
+a = c + R(0); b = R(2).sqrt()
+print("E(c) + RealField(100)(0) =", a.str(truncate=False), "| parent", a.parent())
+print("RealField(100)(2).sqrt()  =", b.str(truncate=False))
+print("difference =", a - b, "= ulps", (a - b) / b.ulp())
