@@ -1,0 +1,93 @@
+False True False True [(0 : 0 : 1), (1 : 0 : 1)]
+Abelian group of points on Elliptic Curve defined by y^2 + y = x^3 - x over Rational Field
+False True True True
+(0 : 1 : 0) (0 : 0 : 1) (1 : 0 : 1) (0 : 1 : 0)
+(0 : 0 : 1) (0 : 0 : 1) (0 : 0 : 1) (0 : -1 : 1) (1 : 0 : 1) (0 : 0 : 1) (0 : 0 : 1) (0 : 0 : 1) (0 : 1 : 0)
+TypeError
+TypeError
+TypeError
+(0 : 1 : 0) False True True True
+(16 : -61 : 1) True True True False False
+True (5 : 5 : 1) True 5
+14a1 (0 : 1 : 0) 6 [True]
+15a1 (0 : 1 : 0) 8 [True, True]
+37a1 (0 : 1 : 0) 1 []
+11a3 (0 : 1 : 0) 5 [True]
+TypeError
+TypeError
+(0 : 1 : 0) (0 : 1 : 0)
+Rational Field Rational Field Rational Field
+5 [1, 1] x^2 + 3*x + 5 9 9 [9, 27, 108, 675, 3069] -3
+7 [0, 1] x^2 + 4*x + 7 12 12 [12, 48, 324, 2496, 16572] -4
+11 [1, 0] x^2 + 11 12 12 [12, 144, 1332, 14400, 161052] 0
+13 [2, 3] x^2 + 4*x + 13 18 18 [18, 180, 2106, 28800, 371538] -4
+101 [1, 7] x^2 + 13*x + 101 115 115 [115, 10235, 1028560, 104079715, 10510025375] -13
+2 [1, 1, 0, 0, 1] x^2 - x + 2 2 2 [2, 8, 14, 16, 22] 1
+3 [0, 1, 0, 1, 1] x^2 + 2*x + 3 6 6 [6, 12, 18, 96, 246] -2
+ValueError
+(0 : 1 : 1) (0 : 4 : 1) (0 : 1 : 1) (0 : 1 : 1) (4 : 2 : 1) False
+11a1 [(1,)] [(0,), (1,), (2,), (3,), (4,)] True
+15a1 [(0, 3), (1, 2)] [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2), (1, 3)] True
+14a1 [(1,)] [(0,), (1,), (2,), (3,), (4,), (5,)] True
+37a1 [] [()] True
+(-2 : 3 : 1) (-1 : 0 : 1) (8 : 18 : 1) (-2 : 3 : 1) (8 : 18 : 1) True
+TypeError
+(0 : 1 : 0) (0 : 1 : 0) () True
+AttributeError
+1 [1] True (5, 5)
+TypeError
+True False False Rational Field Finite Field of size 5
+9
+[9, 27]
+[9, 27]
+[9, 27]
+TypeError
+(-1 : 0 : 1) (-1 : 0 : 1) (0 : 0 : 1) True
+(False, True, True, True, True, True, True, False)
+True True True
+[(0,), (1,), (2,), (3,), (4,)] [(0,), (1,), (2,), (3,), (4,)] True True
+TypeError
+TypeError
+TypeError
+(16 : -61 : 1) (16 : -61 : 1) (16 : -61 : 1) (16 : -61 : 1)
+(0 : 0 : 1) (0 : 4 : 1) (0 : 0 : 1) (0 : 1 : 1)
+TypeError
+TypeError
+AttributeError
+AttributeError
+[9, 27] [9, 27]
+OverflowError
+ValueError
+TypeError
+True True True True
+(True, False, True, False, True, False, True) (False, True, True)
+(False, True, True, True, True, False, False, False, False)
+(True, True, False, False, True, True, False, True, False, False, True)
+[9, 27] [9, 27] [9, 27] (16 : -61 : 1) (16 : -61 : 1) (16 : -61 : 1)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+OverflowError
+ValueError
+[False, False, False, False, True, True, True, True] [True, True, True, True]
+TypeError
+[9, 27]
+TypeError
+(True, (2 : 4 : 1), (2 : 4 : 1)) (True, True)
+True (0 : 1 : 0)
+[9, 27] (16 : -61 : 1)
+TypeError
+TypeError
+OverflowError
+ValueError
+OverflowError
+False
+False
+TypeError
+False
+TypeError
+OverflowError
+ValueError

@@ -1219,10 +1219,28 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x*y^2 + 3*x^2).lm()
             x*y^2
+            sage: R(0).lm()
+            0
         """
+        if not self._d:
+            return self._new({})
         return self._mono(self._leading()[0])
 
-    leading_monomial = lm
+    def leading_monomial(self):
+        """The leading monomial (lm); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (x*y^2 + 3*x^2).leading_monomial()
+            x*y^2
+            sage: R(0).leading_monomial()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lm()
 
     def lc(self):
         """The leading coefficient.
@@ -1231,10 +1249,28 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).lc()
             2
+            sage: R(0).lc()
+            0
         """
+        if not self._d:
+            return self._ring._dom._out(self._ring._dom.zero)
         return self._ring._dom._out(self._leading()[1])
 
-    leading_coefficient = lc
+    def leading_coefficient(self):
+        """The leading coefficient (lc); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).leading_coefficient()
+            2
+            sage: R(0).leading_coefficient()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lc()
 
     def lt(self):
         """The leading term.
@@ -1243,11 +1279,29 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).lt()
             2*x*y^2
+            sage: R(0).lt()
+            0
         """
+        if not self._d:
+            return self._new({})
         e, c = self._leading()
         return self._new({e: c})
 
-    leading_term = lt
+    def leading_term(self):
+        """The leading term (lt); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).leading_term()
+            2*x*y^2
+            sage: R(0).leading_term()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lt()
 
     def constant_coefficient(self):
         """The constant term.
@@ -1882,8 +1936,14 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x*y).lcm(x^2)
             x^2*y
+            sage: S.<u,v> = GF(7)[]; a = S({(2^64, 0): 1}); a.lcm(S(0)), S(0).lcm(a)  # sagebrush only (Sage cannot build a)
+            (0, 0)
         """
         other = self._coerce(other)
+        if self._ring._dom.p is not None and self._ring._n:
+            r = _prime_gcd_lcm("lcmp", self, other)
+            if r is not None:
+                return r
         if not self._d or not other._d:
             return self._ring.zero()
         g = _gcd(self, other)
@@ -2405,8 +2465,77 @@ def _engine_try(R, op, *args):
     return [MPolynomial(R, _dict_of_text(R, bytes(b[3:]).decode())) if bytes(b[:3]) == b"TXT" else _from_bytes(R, b) for b in r]
 
 
+def _prime_gcd_lcm(op, f, g):
+    """The gcd or lcm over a prime field in the engine, or None where the
+    engine declines (its modulus or its exponent packing): the caller then
+    takes the general route."""
+    R = f._ring
+    if R._engine != "p":
+        return None
+    # Zero and single terms are answered from the exponents, without the
+    # engine's dense arithmetic: gcd(c x^a, g) is x^b with b the least
+    # exponents of x^a and g's terms, and the lcm is g x^(a - b), monic.
+    if not f._d or not g._d:
+        return R.zero() if op == "lcmp" else _normalize_unit(f if f._d else g)
+    if len(f._d) == 1 or len(g._d) == 1:
+        if len(f._d) != 1:
+            f, g = g, f
+        (a,) = f._d
+        b = tuple(min([a[i]] + [e[i] for e in g._d]) for i in range(R._n))
+        if op == "gcd":
+            return f._mono(b)
+        shift = [x - y for x, y in zip(a, b)]
+        return _normalize_unit(MPolynomial(R, {tuple(k + s for k, s in zip(e, shift)): c for e, c in g._d.items()}))
+    order = R._order._name
+    try:
+        h = _from_bytes(R, _mp(op, f._bytes(), g._bytes(), order)[0])
+    except ValueError as e:
+        if "too large to pack" not in str(e):
+            if str(e).startswith("polynomial gcd:") and "do not fit" in str(e):
+                raise MemoryError(str(e)) from None
+            raise
+        return _prime_gcd_lcm_compact(op, f, g)
+    return _normalize_unit(h) if order.startswith("neg") else h
+
+
+def _prime_gcd_lcm_compact(op, f, g):
+    """Remove monomial contents and unused coordinates before retrying."""
+    R = f._ring
+    if not f._d or not g._d:
+        return R.zero() if op == "lcmp" else _normalize_unit(f if f._d else g)
+    a = tuple(map(min, zip(*f._d)))
+    b = tuple(map(min, zip(*g._d)))
+    active = [i for i, (u, v) in enumerate(zip(a, b))
+              if any(e[i] != u for e in f._d) or any(e[i] != v for e in g._d)]
+    combine = max if op == "lcmp" else min
+    shift = tuple(map(combine, a, b))
+    if not active:
+        return f._mono(shift)
+    if len(active) == R._n and not (any(a) or any(b)):
+        return None
+    S = MPolynomialRing(R._base, None, tuple(R._names[i] for i in active), R._order)
+
+    def project(h, content):
+        return MPolynomial(S, {tuple(e[i] - content[i] for i in active): c for e, c in h._d.items()})
+
+    h = _prime_gcd_lcm(op, project(f, a), project(g, b))
+    if h is None:
+        return None
+    terms = {}
+    for e, c in h._d.items():
+        lifted = list(shift)
+        for i, d in zip(active, e):
+            lifted[i] += d
+        terms[tuple(lifted)] = c
+    return MPolynomial(R, terms)
+
+
 def _gcd(f, g):
     R = f._ring
+    if R._dom.p is not None and R._n:
+        r = _prime_gcd_lcm("gcd", f, g)
+        if r is not None:
+            return r
     r = _engine_try(R, "gcd", f, g)
     if r is not None:
         return _normalize_unit(r[0])

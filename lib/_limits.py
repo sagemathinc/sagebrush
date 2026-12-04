@@ -92,6 +92,17 @@ TABLE = {
     # parse stays under the grader child's memory (r7 1b), and 1 MiB is the
     # least the parser's own buffers need
     "pandas.decoded_bytes": (UNLIMITED, 2 ** 20, 2 ** 40),
+    # optional/sklearn's allocations sized by a count beyond the input's own
+    # (its _sk_limits module), refused with MemoryError before allocating,
+    # read through sagebrush.limit: matrix_cells, the elements of a
+    # confusion matrix (n_labels ** 2), StratifiedKFold's n_splits x n_classes
+    # allocation, the Dummy estimators' predictions (n_samples x n_classes
+    # or n_outputs) and the dense preprocessing expansions (OneHotEncoder's
+    # and PolynomialFeatures' n_samples x output columns, powers_);
+    # resample_samples, the samples resample draws past the
+    # input's own
+    "sklearn.matrix_cells": (UNLIMITED, 1, 2 ** 62),
+    "sklearn.resample_samples": (UNLIMITED, 1, 2 ** 62),
 }
 # the defaults before plan-c0 (a policy's finite values, and the tests')
 FINITE = {"ff.conway_work": 653528895, "ff.embed_max": 2 ** 20, "ff.root_bits": 1024, "ff.work": 10 ** 7,
