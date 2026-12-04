@@ -115,6 +115,11 @@ if ((CHECK)); then
 fi
 
 mkdir -p "$T/bin" "$T/dl"
+# (CI's CPython links a shared libpython: every run of it, the venv's python included, finds it by the library path, as
+#  actions/setup-python sets LD_LIBRARY_PATH for a job's later steps; set here as soon as it's unpacked, and from the
+#  start when it already is)
+ci_python_lib() { [ "$os" = Darwin ] || export LD_LIBRARY_PATH="$T/python-ci/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; }
+[ ! -d "$T/python-ci/lib" ] || ci_python_lib
 # (every cache under $T too: uv's, npm's, the pnpm store; so an existing ~/.cargo or ~/.cache is neither used nor changed)
 export UV_CACHE_DIR="$T/cache/uv" NPM_CONFIG_CACHE="$T/cache/npm"
 # (url, the publisher's sha256 file's url, dest): the sum is the line for this file's name, or the file's only line
@@ -161,7 +166,8 @@ for t in ${todo[@]+"${todo[@]}"}; do
         curl -fsSL --retry 3 -o "$f" "https://github.com/actions/python-versions/releases/download/$CI_PYTHON_RELEASE/$f"
         [ "$(sha256 "$f")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $f" >&2; rm -f "$f"; exit 1; }
         mkdir -p "$T/python-ci" && tar -xzf "$f" -C "$T/python-ci" && rm -f "$f"
-        LD_LIBRARY_PATH="$T/python-ci/lib" "$T/bin/uv" venv -q --seed --python "$T/python-ci/bin/python3" "$T/py"
+        ci_python_lib
+        "$T/bin/uv" venv -q --seed --python "$T/python-ci/bin/python3" "$T/py"
       else
         UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" python install "$PYTHON_VERSION"
         UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" venv -q --seed --python "$PYTHON_VERSION" "$T/py"

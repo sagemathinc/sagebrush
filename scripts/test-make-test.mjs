@@ -153,6 +153,12 @@ try {
   ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chromium/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
   ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
   ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+  // (CI's CPython has a shared libpython: its library path is set as soon as it's unpacked, before anything runs it or
+  //  the venv made from it, and from the start when it already is)
+  const bsText = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");
+  const unpack = bsText.indexOf('tar -xzf "$f" -C "$T/python-ci"'), set = bsText.indexOf("ci_python_lib\n", unpack);
+  const firstRun = bsText.indexOf('--python "$T/python-ci/bin/python3"');
+  ok(unpack > 0 && set > unpack && set < firstRun && /\[ ! -d "\$T\/python-ci\/lib" \] \|\| ci_python_lib/.test(bsText), "bootstrap sets LD_LIBRARY_PATH for CI's CPython before its first run, and at the start when it's already unpacked");
   // (env.sh with spaces in every path, as macOS's browser path has: every tool already at its pin, so nothing installs)
   const spaced = join(empty, "my tools");
   const chrome = join(spaced, "ms-playwright", "chromium-1", "chrome-linux64", "chrome");
