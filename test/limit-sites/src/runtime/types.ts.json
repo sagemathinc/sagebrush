@@ -32,6 +32,11 @@
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
  },
+ "src/runtime/types.ts :: reduceBytearray :: if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts bytearray.__reduce_ex__'s protocol to a C int before interpreting it."
+ },
  "src/runtime/types.ts :: toBytes :: if (!array && n > 9223372036854775807n - 33n) raise(T.OverflowError, \"byte string is too large\"); #0": {
   "class": "2",
   "disposition": {
