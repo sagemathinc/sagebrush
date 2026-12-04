@@ -4,19 +4,23 @@
 // Every job runs to its end, so one run names ALL the failures; each failed job is then run once more, alone, to tell
 // a flaky one from a real one. The same command is what CI runs, so dev = CI.
 //
-//   node scripts/test.mjs [--tier fast|full] [--lanes N] [--only a,b] [--work DIR] [--no-retry]
+//   node scripts/test.mjs [--tier fast|full] [--lanes N] [--only a,b] [--work DIR] [--no-retry] [--keep]
 //
 // --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job.
 // --lanes: jobs at once, each in its own local clone (default: one per 4 CPUs, at most 8).
 // --work: where the lanes' clones, logs and the report go (default: $TMPDIR/sagebrush-test-<this checkout's hash>).
 //         The report: test-report.json and test-report.txt there, with each failed job's failing step's last lines.
+// --keep: leave the lanes' clones, venvs and temporary files (tens of GB: cargo's targets); by default only the logs
+//         and the report stay.
+// Exit: 0 every job passed (flaky counts as passed), 1 a job failed or never ran, 2 the run itself couldn't start.
+// (Under make, any of these but 0 is make's own 2: the report says which.)
 // The engine: when the tree changes engine/ (from its merge base with origin/master), engine-wasm builds it first
 // and the engine's jobs test that build, in one lane; otherwise every job tests the pinned engine.
 // It needs the toolchains first on PATH: `make test` does `make bootstrap` and sources its env.sh.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { availableParallelism, tmpdir } from "node:os";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planShards } from "../ci/pretest/controller.mjs";
@@ -26,10 +30,11 @@ const ROOT = resolve(new URL("..", import.meta.url).pathname);
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
 export function parseArgs(argv, cpus = availableParallelism()) {
-  const a = { tier: "fast", lanes: Math.max(1, Math.min(8, Math.floor(cpus / 4))), only: null, work: null, retry: true, cpus };
+  const a = { tier: "fast", lanes: Math.max(1, Math.min(8, Math.floor(cpus / 4))), only: null, work: null, retry: true, keep: false, cpus };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i], v = argv[i + 1];
     if (k === "--no-retry") a.retry = false;
+    else if (k === "--keep") a.keep = true;
     else if (k === "--tier" && (v === "fast" || v === "full")) (a.tier = v), i++;
     else if (k === "--lanes" && /^[1-9][0-9]?$/.test(v ?? "")) (a.lanes = Number(v)), i++;
     else if (k === "--only" && v && v.split(",").every((n) => JOB.test(n))) (a.only = v.split(",")), i++;
@@ -178,6 +183,8 @@ export async function main(a, now = Date.now) {
     tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], n, 30)])),
   };
   writeFileSync(join(a.work, "test-report.json"), JSON.stringify(r, null, 1));
+  // (the clones, venvs and temporary files go; the logs and the report stay)
+  if (!a.keep) for (const n of readdirSync(a.work)) if (/^(lane|venv|tmp)-[a-z0-9-]+$/.test(n)) rmSync(join(a.work, n), { recursive: true, force: true });
   const text = summary(r);
   writeFileSync(join(a.work, "test-report.txt"), text);
   process.stdout.write("\n" + text + `\nmake test: the report is ${join(a.work, "test-report.txt")}\n`);

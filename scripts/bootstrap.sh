@@ -33,16 +33,52 @@ case "$os/$arch" in
 esac
 
 # ---- the system's own prerequisites: named, never installed ----------------------------------------------------------
-missing=()
-for c in git curl tar unzip xz make cc; do command -v "$c" > /dev/null || missing+=("$c"); done
-if ((${#missing[@]})); then
-  echo "bootstrap: missing from this system: ${missing[*]}" >&2
-  if [ "$os" = Darwin ]; then
-    echo "  install: xcode-select --install   (the command line tools: git, make, cc; then: brew install xz)" >&2
-  else
-    echo "  install: sudo apt-get install -y build-essential git curl ca-certificates unzip xz-utils pkg-config libssl-dev" >&2
+# (every missing one at once, with ONE line that installs them all when pasted)
+missing=() pkgs=()
+if [ "$os" = Darwin ]; then
+  # (macOS's own tar unpacks .tar.xz itself; the command line tools give git, make and cc; Chromium needs nothing more)
+  for c in git curl tar unzip make cc; do command -v "$c" > /dev/null || missing+=("$c"); done
+  if ((${#missing[@]})); then
+    echo "bootstrap: missing from this system: ${missing[*]}" >&2
+    echo "  install: xcode-select --install" >&2
+    exit 1
   fi
-  exit 1
+else
+  # (the commands, then the shared libraries Playwright's Chromium links, by soname, so any distribution's names work,
+  #  then the fonts and X server the browser tests use)
+  need_cmd() { command -v "$1" > /dev/null || { missing+=("$1"); pkgs+=("$2"); }; }
+  need_cmd git git; need_cmd curl "curl ca-certificates"; need_cmd unzip unzip; need_cmd xz xz-utils
+  need_cmd make build-essential; need_cmd cc build-essential; need_cmd pkg-config pkg-config; need_cmd Xvfb xvfb
+  libs=$( (ldconfig -p 2> /dev/null || /sbin/ldconfig -p 2> /dev/null) | awk '{print $1}')
+  for x in libglib-2.0.so.0:libglib2.0-0 libnspr4.so:libnspr4 libnss3.so:libnss3 libdbus-1.so.3:libdbus-1-3 \
+    libatk-1.0.so.0:libatk1.0-0 libatk-bridge-2.0.so.0:libatk-bridge2.0-0 libcups.so.2:libcups2 libexpat.so.1:libexpat1 \
+    libxcb.so.1:libxcb1 libxkbcommon.so.0:libxkbcommon0 libatspi.so.0:libatspi2.0-0 libX11.so.6:libx11-6 \
+    libXcomposite.so.1:libxcomposite1 libXdamage.so.1:libxdamage1 libXext.so.6:libxext6 libXfixes.so.3:libxfixes3 \
+    libXrandr.so.2:libxrandr2 libgbm.so.1:libgbm1 libcairo.so.2:libcairo2 libpango-1.0.so.0:libpango-1.0-0 \
+    libudev.so.1:libudev1 libasound.so.2:libasound2 libssl.so.3:libssl3; do
+    grep -qxF "${x%%:*}" <<< "$libs" || { missing+=("${x%%:*}"); pkgs+=("${x#*:}"); }
+  done
+  if command -v fc-list > /dev/null; then
+    fc-list | grep -qi 'liberation' || { missing+=("Liberation fonts"); pkgs+=(fonts-liberation); }
+    fc-list | grep -qi 'dejavu' || { missing+=("DejaVu fonts"); pkgs+=(fonts-dejavu); }
+  else
+    missing+=("fonts"); pkgs+=(fontconfig fonts-liberation fonts-dejavu)
+  fi
+  if ((${#missing[@]})); then
+    echo "bootstrap: missing from this system: ${missing[*]}" >&2
+    if command -v apt-get > /dev/null; then
+      # (Ubuntu 24.04 and later renamed some libraries with a t64 suffix: the name this system's apt knows)
+      names=()
+      for p in $(printf '%s\n' "${pkgs[@]}" | tr ' ' '\n' | awk '!seen[$0]++'); do
+        if apt-cache show "${p}t64" > /dev/null 2>&1; then names+=("${p}t64"); else names+=("$p"); fi
+      done
+      echo "  install: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${names[*]}" >&2
+    else
+      echo "  install with your distribution's package manager (Debian/Ubuntu names): $(printf '%s\n' "${pkgs[@]}" | tr ' ' '\n' | awk '!seen[$0]++' | tr '\n' ' ')" >&2
+    fi
+    # (SAGEBRUSH_SYSTEM_CHECK=warn goes on without them: the jobs that need them will fail, and say so)
+    [ "${SAGEBRUSH_SYSTEM_CHECK:-}" = warn ] || exit 1
+  fi
 fi
 sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
 
@@ -160,8 +196,9 @@ mkdir -p "$T/wasm-cache"
 if [ "$os" = Linux ] && [ -n "$chrome" ]; then
   lack=$(ldd "$chrome" 2> /dev/null | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')
   if [ -n "$lack" ]; then
-    echo "bootstrap: Chromium lacks system libraries: $lack" >&2
-    echo "  install: sudo $T/node/bin/npx --yes playwright@$PLAYWRIGHT_VERSION install-deps chromium" >&2
+    # (the check above should have named these: a library it doesn't list yet)
+    echo "bootstrap: Chromium still lacks system libraries: $lack (please report: scripts/bootstrap.sh's list misses them)" >&2
+    echo "  install: sudo env PATH=\"$T/node/bin:\$PATH\" npx --yes playwright@$PLAYWRIGHT_VERSION install-deps chromium" >&2
     exit 1
   fi
 fi

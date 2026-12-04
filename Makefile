@@ -6,6 +6,7 @@
 #   make test         the fast tier: every Linux CI job but ci/test-tiers.json's full_only, in parallel lanes
 #   make test-full    every Linux CI job
 #   make test ARGS="--only checks,engine-rust"    any of scripts/test.mjs's arguments
+# make exits 0 when every job passed, else 2 (make's own status); the last lines and the report say why.
 SHELL := /bin/bash
 ENV = . "$$(scripts/bootstrap.sh --env)"
 

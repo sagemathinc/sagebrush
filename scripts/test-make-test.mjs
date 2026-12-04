@@ -17,10 +17,10 @@ const throws = (f) => { try { f(); return false; } catch { return true; } };
 
 // ---- the arguments
 const d = T.parseArgs([], 32);
-ok(d.tier === "fast" && d.lanes === 8 && d.retry && d.only === null, "defaults: the fast tier, one lane per 4 CPUs (8 on 32), retries on");
+ok(d.tier === "fast" && d.lanes === 8 && d.retry && !d.keep && d.only === null, "defaults: the fast tier, one lane per 4 CPUs (8 on 32), retries on");
 ok(T.parseArgs([], 2).lanes === 1 && T.parseArgs([], 64).lanes === 8, "lanes: at least 1, at most 8 by default");
-const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry"], 32);
-ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry, "every argument read");
+const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry", "--keep"], 32);
+ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry && f.keep, "every argument read");
 for (const bad of [["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
 
@@ -79,7 +79,7 @@ const ledger = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
 ok(tierFile.full_only.every((n) => ledger.includes(`job \`${n}\``)), "every full_only job has its line in ci/test-ledger.md");
 
 // ---- bootstrap.sh: --env and --check run without installing anything, and a bad argument is refused
-const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SYSTEM_CHECK: "warn", ...env } });
 const empty = mkdtempSync(join(tmpdir(), "make-test-tools-"));
 try {
   ok(bs(["--env"], { SAGEBRUSH_TOOLS: empty }).stdout.trim() === join(empty, "env.sh"), "--env names $SAGEBRUSH_TOOLS/env.sh");
