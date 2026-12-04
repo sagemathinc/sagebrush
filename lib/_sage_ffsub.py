@@ -823,9 +823,18 @@ def coordinates(x, F, budget, refuse):
     if not descendable(K, F):
         raise refuse()
     charge(budget, coordinates_cost(K, F), refuse)
-    r = n // mm
-    f, g = image(F, K), K.gen()
-    pad = lambda y: [int(c) for c in y.list()] + [0] * (n - len(y.list()))
+    return _coordinates_in_image(x, F, image(F, K))
+
+
+def _coordinates_in_image(x, F, f):
+    K = x.parent()
+    p, n, _ = pnq(K)
+    mm = pnq(F)[1]
+    r, g = n // mm, K.gen()
+
+    def pad(y):
+        coeffs = [int(c) for c in y.list()]
+        return coeffs + [0] * (n - len(coeffs))
     cols, gi = [], K.one()
     for i in range(r):
         fj = gi

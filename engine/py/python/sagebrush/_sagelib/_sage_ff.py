@@ -3701,6 +3701,26 @@ def _ff_var_name(name):
     return s
 
 
+def _explicit_subfield_data(K, degrees, S, refuse):
+    """Subfield polynomials and images induced by a primitive defining root."""
+    p, n, q = S.pnq(K)
+    proper = [d for d in degrees if 1 < d < n]
+    if not proper:
+        return {}
+    g = K.gen()
+    exponents = {d: (q - 1) // (p ** d - 1) for d in proper}
+    cost = sum(S.pow_cost(e, S.m(K)) + S.minpoly_cost(K) for e in exponents.values())
+    budget = [S.WORK]
+    S.charge(budget, cost, refuse)
+    if g.multiplicative_order() != q - 1:
+        raise NotImplementedError("subfields for this nonprimitive defining modulus are not supported")
+    out = {}
+    for d, e in exponents.items():
+        z = g ** e
+        out[d] = (z, S.minpoly(z, [S.minpoly_cost(K)], refuse))
+    return out
+
+
 def _ff_subfields(self, degree=0, name=None):
     """The subfields of this field with their embeddings, by degree (Sage's
     list): the prime field, each proper subfield by its Conway embedding,
@@ -3748,7 +3768,13 @@ def _ff_subfields(self, degree=0, name=None):
     if not degrees:
         return []
     refuse = lambda: NotImplementedError("subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)" % (self, S.embed_max_text(), S.work_clause()))
-    budget = S.subfields_admit(self, degrees, [S.WORK], refuse)
+    if S.conway_ok(self):
+        budget = S.subfields_admit(self, degrees, [S.WORK], refuse)
+        explicit = {}
+    else:
+        if self._q > S.EMBED_MAX:
+            raise refuse()
+        explicit = _explicit_subfield_data(self, degrees, S, refuse)
     out = []
     for m in degrees:
         if m == 1:
@@ -3756,6 +3782,10 @@ def _ff_subfields(self, degree=0, name=None):
             out.append((P, FiniteFieldHomomorphism(P, self, self(1))))
         elif m == n:
             out.append((self, FiniteFieldHomomorphism(self, self, self.gen(), identity=True)))
+        elif m in explicit:
+            z, coeffs = explicit[m]
+            sub = GF(self._p ** m, names[m], modulus=coeffs)
+            out.append((sub, FiniteFieldHomomorphism(sub, self, z)))
         else:
             sub = GF(self._p ** m, prefix=self._prefix) if names[m] is None else GF(self._p ** m, names[m])
             out.append((sub, FiniteFieldHomomorphism(sub, self, S.up(sub.gen(), self, budget, refuse))))

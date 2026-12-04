@@ -608,12 +608,13 @@ def _sr_operand(o):
 
 
 def _qq_scalar(x, *operands):
-    """x, in QQ when it is rational and either vector is over QQ; in SR
-    when either is over SR."""
+    """The dot product scalar in the vectors' common base ring."""
     if any(_sr_operand(o) for o in operands):
         return _sa().SR(x)
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
+    if isinstance(x, int) and any(isinstance(o, Vector) and o.base_ring() is _sa().ZZ for o in operands):
+        return _sa().Integer(x)
     return x
 
 

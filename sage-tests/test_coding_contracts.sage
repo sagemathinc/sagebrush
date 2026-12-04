@@ -1,8 +1,13 @@
 # Coding theory as Sage 10.10: Reed-Solomon evaluation points, information-set decoding intervals, systematic
 # positions, the GRS field and equality, immutable matrices, the distance hint, Guruswami-Sudan list decoding
 # and its parameters, codeword order over GF(p^k) (default field), zero-dimensional random codes.
+import sys
+sys.tracebacklimit = 0
+
 F7 = GF(7); F5 = GF(5); F2 = GF(2)
 F9 = GF(9, 'a'); a = F9.gen()
+t = polygen(GF(3))
+K9 = GF(9, 'b', modulus=t^2 + 1)
 def full(F, n): return LinearCode(identity_matrix(F, n))
 def set00(M):
     M[0, 0] = int(0)
@@ -14,6 +19,7 @@ C61 = codes.GeneralizedReedSolomonCode([F7(i) for i in range(6)], 1)
 C62 = codes.GeneralizedReedSolomonCode([F7(i) for i in range(6)], 2)
 rows = [
     ("RS(7,3,2) encode (0,1)", lambda: codes.ReedSolomonCode(F7, 3, 2).encode(vector(F7, (0, 1)))),
+    ("RS(7,3,2,4) encode (0,1)", lambda: codes.ReedSolomonCode(F7, 3, 2, F7(4)).encode(vector(F7, (0, 1)))),
     ("RS(7,3,2) points", lambda: codes.ReedSolomonCode(F7, 3, 2).evaluation_points()),
     ("RS(7,3,2,4) points", lambda: codes.ReedSolomonCode(F7, 3, 2, F7(4)).evaluation_points()),
     ("RS(7,3,2,2) points", lambda: codes.ReedSolomonCode(F7, 3, 2, F7(2)).evaluation_points()),
@@ -80,6 +86,8 @@ rows = [
     ("GRS == order", lambda: codes.GeneralizedReedSolomonCode([F5(0), 1], 1) == codes.GeneralizedReedSolomonCode([F5(1), 0], 1)),
     ("GRS == LinearCode", lambda: codes.GeneralizedReedSolomonCode([F5(0), 1], 1, [2, 2]) == LinearCode(codes.GeneralizedReedSolomonCode([F5(0), 1], 1, [2, 2]).generator_matrix())),
     ("GF(9) full[3]", lambda: full(F9, 1)[3]),
+    ("GF(9) nonprimitive full[3]", lambda: full(K9, 1)[3]),
+    ("GF(9) nonprimitive full list", lambda: list(full(K9, 1))),
     ("GF(9) full list", lambda: list(full(F9, 1))),
     ("GF(9) [1,a][5]", lambda: LinearCode(matrix(F9, [[1, a]]))[5]),
     ("GF(4) full list", lambda: list(full(GF(4, 'b'), 1))),

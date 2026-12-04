@@ -26,6 +26,14 @@ def _field_name(F):
     return "GF(%d)" % int(F.order())
 
 
+def _in_vector_space(v, F, n):
+    """Vectors of length n with a canonical conversion to F."""
+    from _sage_ff import _ff_embeds
+    from _sage_ffmat import _vec_base
+    R = _vec_base(v)
+    return R is not None and len(v) == n and (R is F or R is _sa().ZZ or _ff_embeds(R, F))
+
+
 def _frozen(M):
     """An immutable copy of a matrix, as the codes return them in Sage (setting an entry of one
     changed the code: a generator matrix entry set to 0 changed its encodings)."""
@@ -35,34 +43,45 @@ def _frozen(M):
     return M
 
 
-def _elements(F):
-    """The elements of F in the order of their integer representation
-    (0, 1, ..., and over GF(p^k) the polynomials in the multiplicative
-    generator, as Sage orders codewords: GF(9) with modulus x^2 + 1 counts in
-    its generator, not in a, which is no primitive element there)."""
-    q = int(F.order())
+def _index_generator(F):
+    """The power basis Sage uses to index codewords over an extension field."""
+    z = F.gen()
+    if z.multiplicative_order() == F.order() - 1:
+        return z
     p = int(F.characteristic())
-    if q == p:
-        return [F(i) for i in range(p)]
-    z = F.multiplicative_generator() if hasattr(F, "multiplicative_generator") else F.gen()
-    k = 0
-    while p ** k < q:
-        k += 1
-    out = []
-    for i in range(q):
-        e = F(0)
-        t, pw = i, F(1)
-        for _ in range(k):
-            e = e + F(t % p) * pw
-            t //= p
-            pw = pw * z
-        out.append(e)
-    return out
+    if p == 3 and F.degree() == 2:
+        # The only irreducible quadratic over GF(3) with a nonprimitive root
+        # is x^2 + 1. Sage 10.10 chooses -z - 1 as its primitive element.
+        return -z - 1
+    raise NotImplementedError("Sage codeword order for this nonprimitive field modulus is not supported")
+
+
+def _digit_element(F, digits, p, z):
+    if z is None:
+        return F(digits)
+    e, power = F(0), F(1)
+    while digits:
+        digits, c = divmod(digits, p)
+        e += c * power
+        if digits:
+            power *= z
+    return e
+
+
+def _elements(F, ordered=False):
+    """All elements, in codeword indexing order when requested."""
+    from _sage_ffmat import _admit_vector
+    q, p = int(F.order()), int(F.characteristic())
+    _admit_vector(F, q)
+    z = None
+    if q != p:
+        z = _index_generator(F) if ordered else F.multiplicative_generator()
+    return [_digit_element(F, i, p, z) for i in range(q)]
 
 
 def _messages(F, k):
     """All vectors of F^k, the first coordinate varying fastest."""
-    els = _elements(F)
+    els = _elements(F, ordered=True) if k else ()
     for t in itertools.product(els, repeat=k):
         yield list(reversed(t))
 
@@ -325,7 +344,11 @@ class Encoder:
             sage: codes.HammingCode(GF(2), 3).encoder().encode(vector(GF(2), [0, 1, 1, 0]))
             (0, 1, 1, 0, 0, 1, 1)
         """
-        return _vector(self._code.base_field(), _vector(self._code.base_field(), list(word)) * self.generator_matrix())
+        C = self._code
+        F = C.base_field()
+        if not _in_vector_space(word, F, C.dimension()):
+            raise ValueError("The value to encode must be in %s" % self.message_space())
+        return _vector(F, _vector(F, word) * self.generator_matrix())
 
     def unencode_nocheck(self, c):
         """The message of a codeword (no membership check).
@@ -522,6 +545,14 @@ class _Cartesian:
         return isinstance(x, tuple) and len(x) == len(self._spaces) and all(a in s for a, s in zip(x, self._spaces))
 
 
+def _error_interval(value, parameter):
+    if isinstance(value, int):
+        return (value, value)
+    if isinstance(value, (list, tuple)):
+        return value
+    raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % parameter)
+
+
 class StaticErrorRateChannel(Channel):
     """A channel adding a fixed number of errors (or a number in a range).
 
@@ -532,12 +563,11 @@ class StaticErrorRateChannel(Channel):
     """
 
     def __init__(self, space, number_errors):
-        if isinstance(number_errors, (list, tuple)):
-            number_errors = (int(number_errors[0]), int(number_errors[1]))
-        else:
-            number_errors = (int(number_errors), int(number_errors))
+        interval = _error_interval(number_errors, "number_errors")
+        if interval[1] > space.dimension():
+            raise ValueError("There might be more errors than the dimension of the input space")
         Channel.__init__(self, space, space)
-        self._number_errors = number_errors
+        self._number_errors = interval
 
     def _repr_(self):
         return "Static error rate channel creating %s errors, of input and output space %s" % (format_interval(self._number_errors), self._input_space)
@@ -565,7 +595,7 @@ class StaticErrorRateChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        k = _random.randint(*self._number_errors)
+        k = _random.randint(*self._number_errors[:2])
         nonzero = [x for x in _elements(F) if x != 0]
         for i in _random.sample(range(n), k):
             w[i] = w[i] + _random.choice(nonzero)
@@ -583,13 +613,15 @@ class ErrorErasureChannel(Channel):
     """
 
     def __init__(self, space, number_errors, number_erasures):
-        self._ne = int(number_errors)
-        self._nr = int(number_erasures)
+        self._ne = _error_interval(number_errors, "number_errors")
+        self._nr = _error_interval(number_erasures, "number_erasures")
         n = int(space.dimension())
+        if self._ne[1] + self._nr[1] > n:
+            raise ValueError("The total number of errors and erasures cannot exceed the dimension of the input space")
         Channel.__init__(self, space, _Cartesian([space, _sa().VectorSpace(_sa().GF(2), n)]))
 
     def _repr_(self):
-        return "Error-and-erasure channel creating %d errors and %d erasures of input space %s and output space %s" % (self._ne, self._nr, self._input_space, self._output_space)
+        return "Error-and-erasure channel creating %s errors and %s erasures of input space %s and output space %s" % (format_interval(self._ne), format_interval(self._nr), self._input_space, self._output_space)
 
     def number_errors(self):
         """The number of errors.
@@ -599,7 +631,7 @@ class ErrorErasureChannel(Channel):
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_errors()
             (1, 1)
         """
-        return (self._ne, self._ne)
+        return self._ne
 
     def number_erasures(self):
         """The number of erasures.
@@ -609,7 +641,7 @@ class ErrorErasureChannel(Channel):
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_erasures()
             (2, 2)
         """
-        return (self._nr, self._nr)
+        return self._nr
 
     def transmit_unsafe(self, message):
         """Transmit (the received word, the erasure vector).
@@ -623,12 +655,14 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        pos = _random.sample(range(n), self._ne + self._nr)
-        nonzero = [x for x in _elements(F) if x != 0]
-        for i in pos[:self._ne]:
+        errors = _random.randint(*self._ne[:2])
+        erasures = _random.randint(*self._nr[:2])
+        pos = _random.sample(range(n), errors + erasures)
+        nonzero = [x for x in _elements(F) if x != 0] if errors else []
+        for i in pos[:errors]:
             w[i] = w[i] + _random.choice(nonzero)
         er = [0] * n
-        for i in pos[self._ne:]:
+        for i in pos[errors:]:
             w[i] = F(0)
             er[i] = 1
         return (_vector(F, w), _vector(_sa().GF(2), er))
@@ -818,11 +852,14 @@ class AbstractLinearCode(AbstractCode):
         top = q ** k - 1
         if not 0 <= i <= top:
             raise IndexError("The value of the index 'i' (=%d) must be between 0 and 'q^k -1' (=%d), inclusive, where 'q' is the size of the base field and 'k' is the dimension of the code." % (i, top))
-        els = _elements(F)
+        p = int(F.characteristic())
+        z = None
         m = []
         for _ in range(k):
             i, d = divmod(i, q)
-            m.append(els[d])
+            if d >= p and z is None:
+                z = _index_generator(F)
+            m.append(_digit_element(F, d, p, z))
         return _vector(F, _vector(F, m) * G)
 
     def cardinality(self):
@@ -914,12 +951,20 @@ class LinearCode(AbstractLinearCode):
         if not hasattr(G, "nrows"):
             G = generator.generator_matrix()
         F = G.base_ring()
+        if not F.is_field():
+            raise ValueError("'generator' must be defined on a field (not a ring)")
         E = G.echelon_form()
         r = E.rank()
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "Syndrome")
         self._generator_matrix = _matrix(F, [list(E.row(i)) for i in range(r)]) if r else _sa().matrix(F, 0, G.ncols())
+        self._generator_matrix.set_immutable()
         self._dimension = r
         # (d, a hint, is not taken as the minimum distance: Sage computes it, LinearCode([[1, 0]], d=2) has 1)
+
+    def minimum_distance(self, algorithm=None):
+        if algorithm not in (None, "gap", "guava"):
+            raise ValueError("The algorithm argument must be one of None, 'gap' or 'guava'; got %r" % (algorithm,))
+        return super().minimum_distance(algorithm)
 
 
 class LinearCodeGeneratorMatrixEncoder(Encoder):
@@ -1004,7 +1049,13 @@ class LinearCodeSyndromeDecoder(Decoder):
     def __init__(self, code, maximum_error_weight=None):
         Decoder.__init__(self, code, code.ambient_space(), code._default_encoder_name)
         n, k = code._length, int(code.dimension())
-        self._max = int(maximum_error_weight) if maximum_error_weight is not None else n - k
+        if maximum_error_weight is None:
+            maximum_error_weight = n - k
+        elif not isinstance(maximum_error_weight, int):
+            raise ValueError("maximum_error_weight has to be a Sage integer or a Python int")
+        elif maximum_error_weight > n - k:
+            raise ValueError("maximum_error_weight has to be less than code's length minus its dimension")
+        self._max = maximum_error_weight
         self._table = None
 
     def _build(self):
@@ -1227,6 +1278,10 @@ class HammingCode(AbstractLinearCode):
 
     def __init__(self, base_field, order):
         F = base_field
+        if not hasattr(F, "is_finite") or not F.is_finite():
+            raise ValueError("base_field has to be a finite field")
+        if not F.is_field():
+            raise ValueError("'base_field' must be a field (and %r is not one)" % F)
         r = int(order)
         q = int(F.order())
         n = (q ** r - 1) // (q - 1)
@@ -1311,6 +1366,8 @@ class GolayCode(AbstractLinearCode):
         q = int(F.order())
         if q not in (2, 3):
             raise ValueError("finite_field must be either GF(2) or GF(3)")
+        if extended not in (True, False):
+            raise ValueError("extension must be either True or False")
         G = _golay(F, extended)
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "Syndrome")
         self._generator_matrix = G
@@ -1357,7 +1414,8 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
         if len(set(self._pts)) != n:
             raise ValueError("there must be n distinct evaluation points")
         AbstractLinearCode.__init__(self, F, n, "EvaluationVector", "Gao")
-        self._mult = [F(v) for v in column_multipliers] if column_multipliers is not None else [F(1)] * n
+        multipliers = [] if column_multipliers is None else list(column_multipliers)
+        self._mult = [F(v) for v in multipliers] if multipliers else [F(1)] * n
         # the GRS distance n - k + 1 needs nonzero multipliers and 0 < k <= n
         if len(self._mult) != n:
             raise ValueError("there must be exactly %d column multipliers" % n)
@@ -1489,7 +1547,15 @@ class GRSEvaluationPolynomialEncoder(Encoder):
 
     def __init__(self, code, polynomial_ring=None):
         Encoder.__init__(self, code)
-        self._R = polynomial_ring or code._poly_ring()
+        from _sage_ff import PolynomialRing_ff_
+        from _sage_poly import PolynomialRing_
+        if polynomial_ring is None:
+            polynomial_ring = code._poly_ring()
+        elif not isinstance(polynomial_ring, (PolynomialRing_ff_, PolynomialRing_)):
+            raise ValueError("polynomial_ring has to be a univariate polynomial ring")
+        elif polynomial_ring.base_ring() is not code.base_field():
+            raise ValueError("polynomial_ring's base field has to be the same as code's")
+        self._R = polynomial_ring
 
     def _repr_(self):
         return "Evaluation polynomial-style encoder for %s" % (self._code,)
@@ -1608,6 +1674,11 @@ def _gao(F, pts, ys, k):
     return _ptrim(f)
 
 
+def _require_received_word(code, r):
+    if not _in_vector_space(r, code.base_field(), code.length()):
+        raise ValueError("The word to decode has to be in the ambient space of the code")
+
+
 class GRSGaoDecoder(Decoder):
     """Gao's decoder (extended Euclid)."""
 
@@ -1628,13 +1699,17 @@ class GRSGaoDecoder(Decoder):
         C = self._code
         return _sa().Integer((C._length - C._dimension) // 2)
 
+    def _decoding_failure(self):
+        return ValueError("decoding failed")
+
     def _decode_poly(self, r):
         C = self._code
+        _require_received_word(C, r)
         F = C._base_field
-        ys = [F(x) / v for x, v in zip(list(r), C._mult)]
+        ys = [F(x) / v for x, v in zip(r, C._mult)]
         f = _gao(F, C._pts, ys, C._dimension)
         if f is None:
-            raise ValueError("decoding failed")
+            raise self._decoding_failure()
         return f
 
     def decode_to_message(self, r):
@@ -1682,6 +1757,9 @@ class GRSKeyEquationSyndromeDecoder(GRSGaoDecoder):
     def _repr_(self):
         return "Key equation decoder for %s" % (self._code,)
 
+    def _decoding_failure(self):
+        return DecodingError("Decoding failed because the number of errors exceeded the decoding radius")
+
     def decode_to_message(self, r):
         f = self._decode_poly(r)
         F = self._code._base_field
@@ -1692,10 +1770,19 @@ class GRSErrorErasureDecoder(Decoder):
     """Decodes (word, erasure vector) pairs."""
 
     def __init__(self, code):
-        Decoder.__init__(self, code, None, "EvaluationVector")
+        V = code.ambient_space()
+        self._erasure_space = _sa().VectorSpace(_sa().GF(2), code.length())
+        Decoder.__init__(self, code, _Cartesian([V, self._erasure_space]), "EvaluationVector")
 
     def _repr_(self):
         return "Error-Erasure decoder for %s" % (self._code,)
+
+    def decoding_radius(self, number_erasures):
+        C = self._code
+        remaining = C.length() - C.dimension() - number_erasures
+        if remaining < 0:
+            raise ValueError("The number of erasures exceed decoding capability")
+        return remaining // 2
 
     def decode_to_message(self, word_and_erasure_vector):
         """The message from a (received word, erasure vector) pair.
@@ -1720,8 +1807,18 @@ class GRSErrorErasureDecoder(Decoder):
         """
         r, e = word_and_erasure_vector
         C = self._code
+        _require_received_word(C, r)
+        from _sage_ffmat import _vec_base
+        R = _vec_base(e)
+        mask_error = "The erasure vector has to be a vector over GF(2) of the same length as the code"
+        if R is None or len(e) != C._length or not (R is _sa().ZZ or R.characteristic() == 2):
+            raise ValueError(mask_error)
+        if any(x != 0 and x != 1 for x in e):
+            if R is _sa().ZZ:
+                raise ValueError("The word to decode has to be in the ambient space of the code")
+            raise ValueError(mask_error)
         F = C._base_field
-        keep = [i for i in range(C._length) if e[i] == 0]
+        keep = [i for i, x in enumerate(e) if x == 0]
         # the punctured code has minimum distance len(keep) - k + 1, so at
         # least k evaluations must survive for the message to be determined
         if len(keep) < C._dimension:
@@ -1920,6 +2017,12 @@ class LinearRankMetricCode(AbstractLinearCode):
     def __init__(self, generator, sub_field=None, basis=None):
         G = generator
         F = G.base_ring()
+        from _sage_ff import _is_finite_field
+        self._sub = _sa().GF(F.characteristic()) if sub_field is None else sub_field
+        if not _is_finite_field(self._sub) or self._sub.characteristic() != F.characteristic() or F.degree() % self._sub.degree():
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
+        self._m = int(F.degree() // self._sub.degree())
+
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "NearestNeighbor", metric="rank")
         r = G.rank()
         if r < G.nrows():
@@ -1930,18 +2033,6 @@ class LinearRankMetricCode(AbstractLinearCode):
             G = _matrix(F, [list(E.row(i)) for i in range(r)]) if r else _sa().matrix(F, 0, G.ncols())
         self._generator_matrix = G
         self._dimension = r
-        p = int(F.characteristic())
-        self._sub = sub_field or _sa().GF(p)
-        q = int(self._sub.order())
-        Q = int(F.order())
-        m = 0
-        while q ** m < Q:
-            m += 1
-        self._m = m
-        z = F.gen() if Q != q else F(1)
-        # (the matrix form uses the power basis 1, z, ..., as Sage 10.10's does whatever basis is given: with
-        # basis=[a, 1] the vector (1) is the column (1, 0))
-        self._basis = [z ** i for i in range(m)]
 
     def _repr_(self):
         return "[%d, %d] linear rank metric code over GF(%d)/GF(%d)" % (self._length, self._dimension, int(self._base_field.order()), int(self._sub.order()))
@@ -1966,16 +2057,16 @@ class LinearRankMetricCode(AbstractLinearCode):
         """
         return self._sub
 
-    def _coords(self, x):
-        """The coordinates of x in the basis over the subfield."""
-        F = self._base_field
-        for t in itertools.product(_elements(self._sub), repeat=self._m):
-            s = F(0)
-            for c, b in zip(t, self._basis):
-                s = s + F(c) * b
-            if s == x:
-                return list(t)
-        raise ValueError("not expressible")
+    def _subfield_image(self):
+        F, S = self._base_field, self._sub
+        inclusion = F.coerce_map_from(S)
+        if inclusion is None and self._m > 1:
+            subfield, candidate = F.subfields(S.degree())[0]
+            if S is subfield:
+                inclusion = candidate
+        if inclusion is None:
+            raise ValueError("%r is not a subfield" % S)
+        return inclusion.im_gens()[0]
 
     def matrix_form_of_vector(self, word):
         """The m x n matrix of the coordinates of the entries.
@@ -1987,8 +2078,20 @@ class LinearRankMetricCode(AbstractLinearCode):
             [0 0 0]
             [1 1 0]
         """
-        cols = [self._coords(x) for x in word]
-        return _matrix(self._sub, [[c[i] for c in cols] for i in range(self._m)])
+        import _sage_ffsub as ff
+        from _sage_ffmat import _admit_size
+        F, S = self._base_field, self._sub
+        image = self._subfield_image()
+        _admit_size(S, self._m, len(word), 2)
+        if S.degree() == 1 or S is F:
+            cols = [ff.coordinates(F(x), S, [ff.WORK], ValueError) for x in word]
+        else:
+            refuse = lambda: NotImplementedError("rank-metric coordinates exceed the finite-field work budget")
+            ff.charge([ff.WORK], len(word) * ff.coordinates_cost(F, S), refuse)
+            # Sage uses the relative power basis for both matrix conversions,
+            # even when a basis argument is supplied to the code constructor.
+            cols = [ff._coordinates_in_image(F(x), S, image) for x in word]
+        return _matrix(S, [[c[i] for c in cols] for i in range(self._m)])
 
     def vector_form_of_matrix(self, M):
         """The vector of a matrix form.
@@ -1998,8 +2101,16 @@ class LinearRankMetricCode(AbstractLinearCode):
             sage: C = codes.LinearRankMetricCode(Matrix(GF(4), [[1, 1, 0], [0, 0, 1]])); C.vector_form_of_matrix(C.matrix_form_of_vector(C[2])) == C[2]
             True
         """
-        F = self._base_field
-        return _vector(F, [sum((F(M[i, j]) * self._basis[i] for i in range(self._m)), F(0)) for j in range(M.ncols())])
+        import _sage_ffsub as ff
+        F, S = self._base_field, self._sub
+        image = self._subfield_image()
+        if S is F:
+            return _vector(F, M.row(0))
+        budget = [ff.WORK]
+        refuse = lambda: NotImplementedError("rank-metric coordinates exceed the finite-field work budget")
+        z = F.gen()
+        return _vector(F, [sum((ff.apply(S(M[i, j]), F, image, budget, refuse) * z ** i
+                               for i in range(self._m)), F(0)) for j in range(M.ncols())])
 
     def rank_weight_of_vector(self, word):
         """The rank of the matrix form.
@@ -2034,11 +2145,192 @@ class LinearRankMetricCode(AbstractLinearCode):
 
 # ------------------------------------------------------------- the catalog
 
+class CyclicCode(LinearCode):
+    """A single-root cyclic code, specified by its generator polynomial."""
+
+    def __init__(self, generator_pol=None, length=None, code=None, check=True,
+                 defining_set=None, field=None, primitive_root=None):
+        from math import gcd
+        from _sage_ff import _is_finite_field
+        from _sage_ffmat import _admit_size
+
+        if code is not None:
+            length = code.length()
+            F = code.base_field()
+            _admit_size(F, 1, length)
+            x = _sa().polygen(F)
+            generator_pol = x ** int(length) - 1
+            for row in code.generator_matrix().rows():
+                generator_pol = generator_pol.gcd(x.parent()(list(row)))
+        elif defining_set is not None:
+            generator_pol, self._defining_set = _cyclic_root_polynomial(field, length, defining_set, primitive_root)
+        elif generator_pol is None or length is None:
+            raise ValueError("a generator polynomial and length, a linear code, or a defining set are required")
+        n = int(_sa().ZZ(length))
+        F = generator_pol.base_ring()
+        if not _is_finite_field(F):
+            raise ValueError("the generator polynomial must be over a finite field")
+        if n < 1 or gcd(n, int(F.order())) != 1:
+            raise ValueError("Only cyclic codes whose length and field order are coprimes are implemented.")
+        _admit_size(F, 1, n)
+        g = generator_pol.monic()
+        x = g.parent().gen()
+        if (x ** n - 1) % g:
+            raise ValueError("Provided polynomial must divide x^n - 1, where n is the provided length.")
+        k = n - int(g.degree())
+        if code is not None and check and k != code.dimension():
+            raise ValueError("the provided linear code is not cyclic")
+        _admit_size(F, k, n)
+        coeffs = g.list()
+        rows = [[F(0)] * i + coeffs + [F(0)] * (k - i - 1) for i in range(k)]
+        G = _sa().matrix(F, k, n, rows)
+        G.set_immutable()
+        AbstractLinearCode.__init__(self, F, n, "GeneratorMatrix", "Syndrome")
+        self._generator_matrix, self._dimension, self._generator_polynomial = G, k, g
+
+    def generator_polynomial(self):
+        return self._generator_polynomial
+
+    def defining_set(self):
+        import _sage_ffsub as ff
+
+        if not hasattr(self, "_defining_set"):
+            F = self.base_field()
+            root = _cyclic_primitive_root(F, self.length(), None)
+            K = root.parent()
+            g = self._generator_polynomial
+            if K is not F:
+                refuse = lambda: NotImplementedError("cyclic defining-set evaluation is unavailable over these fields or exceeds the finite-field work budget")
+                budget = [ff.WORK]
+                g = g.map_coefficients(lambda c: ff.up(c, K, budget, refuse), new_base_ring=K)
+            self._defining_set = [i for i in range(self._length) if not g(root ** i)]
+        return list(self._defining_set)
+
+    def _repr_(self):
+        return "[%d, %d] Cyclic Code over %s" % (self.length(), self.dimension(), _field_name(self.base_field()))
+
+
+def _cyclic_primitive_root(F, n, primitive_root):
+    if n == 1:
+        return F.one()
+    q = int(F.order())
+    e = _sa().Zmod(n)(q).multiplicative_order()
+    K = F if e == 1 else F.extension(e)
+    w = K.multiplicative_generator() ** ((K.order() - 1) // n) if primitive_root is None else K(primitive_root)
+    if not w or w.multiplicative_order() != n:
+        raise ValueError("primitive_root must have multiplicative order equal to the code length")
+    return w
+
+
+def _cyclic_root_polynomial(F, length, exponents, primitive_root):
+    import _sage_ffsub as ff
+    from _sage_ff import _is_finite_field
+    from _sage_ffmat import _admit_vector
+
+    n = int(_sa().ZZ(length))
+    if not _is_finite_field(F) or n < 1:
+        raise ValueError("a finite base field and a positive length are required")
+    q = int(F.order())
+    _admit_vector(F, n)
+    w = _cyclic_primitive_root(F, n, primitive_root)
+    K = w.parent()
+    if K is not F and not ff.descendable(K, F):
+        raise NotImplementedError("cyclic defining sets over this base field are not supported")
+    roots = set()
+    for i in exponents:
+        j = int(_sa().ZZ(i)) % n
+        while j not in roots:
+            roots.add(j)
+            j = j * q % n
+    D = sorted(roots)
+    refuse = lambda: NotImplementedError("the cyclic generator polynomial exceeds the finite-field work budget")
+    budget = [ff.WORK]
+    ff.charge(budget, len(D) * (ff.pow_bound(int(K.order()), ff.m(K)) + len(D) * ff.m(K)), refuse)
+    coeffs = ff._from_roots([w ** i for i in D], K.one())
+    if K is not F:
+        coeffs = [ff.down(c, F, budget, refuse) for c in coeffs]
+    return _sa().PolynomialRing(F, "x")(coeffs), D
+
+
+class BCHCode(CyclicCode):
+    """The cyclic code with a progression of prescribed roots."""
+
+    def __init__(self, base_field, length, designed_distance, primitive_root=None, offset=1, jump_size=1, b=0):
+        from math import gcd
+
+        n, d = int(_sa().ZZ(length)), int(_sa().ZZ(designed_distance))
+        if not 1 <= d <= n:
+            raise ValueError("designed_distance must belong to [1, n]")
+        step = int(_sa().ZZ(jump_size))
+        if gcd(step, n) != 1:
+            raise ValueError("jump_size must be coprime with the code length")
+        offset = int(_sa().ZZ(b or offset))
+        g, self._defining_set = _cyclic_root_polynomial(base_field, n, (offset + i * step for i in range(d - 1)), primitive_root)
+        CyclicCode.__init__(self, generator_pol=g, length=n)
+        self._designed_distance = d
+
+    def designed_distance(self):
+        return self._designed_distance
+
+    def _repr_(self):
+        return "[%d, %d] BCH Code over %s with designed distance %d" % (
+            self.length(), self.dimension(), _field_name(self.base_field()), self._designed_distance)
+
+
+class PuncturedCode(LinearCode):
+    """A linear code obtained by deleting coordinates."""
+
+    def __init__(self, C, positions):
+        from _sage_ffmat import _admit_vector
+
+        if isinstance(positions, int):
+            positions = (positions,)
+        elif not isinstance(positions, (list, set)):
+            raise TypeError("positions must be either a Sage Integer, a Python int, a set or a list")
+        n = int(C.length())
+        if any(not isinstance(j, int) or not 0 <= j < n for j in positions):
+            raise ValueError("Positions to puncture must be positive integers smaller than the length of the provided code")
+        self._original, self._positions = C, sorted(set(positions))
+        deleted = set(self._positions)
+        _admit_vector(C.base_field(), n)
+        cols = [j for j in range(n) if j not in deleted]
+        G = C.generator_matrix()
+        LinearCode.__init__(self, _sa().matrix(C.base_field(), G.nrows(), len(cols),
+                                             [G[i, j] for i in range(G.nrows()) for j in cols]))
+
+    def _repr_(self):
+        return "Puncturing of %s on position(s) %s" % (self._original, self._positions)
+
+
+class ExtendedCode(LinearCode):
+    """The extension with a final coordinate that makes each word sum to zero."""
+
+    def __init__(self, C):
+        from _sage_ffmat import _admit_size
+
+        G = C.generator_matrix()
+        F = C.base_field()
+        _admit_size(F, G.nrows(), G.ncols() + 1)
+        rows = [list(row) + [-sum(row, F(0))] for row in G.rows()]
+        M = _sa().matrix(F, G.nrows(), G.ncols() + 1, rows)
+        M.set_immutable()
+        AbstractLinearCode.__init__(self, F, G.ncols() + 1, "GeneratorMatrix", "Syndrome")
+        self._generator_matrix, self._dimension = M, int(C.dimension())
+        self._original = C
+
+    def _repr_(self):
+        return "Extension of %s" % self._original
+
+
 class _Codes:
     """The catalog of codes (codes.HammingCode, ...)."""
 
     def __init__(self):
         self.HammingCode = HammingCode
+        self.BCHCode = BCHCode
+        self.CyclicCode = CyclicCode
+        self.PuncturedCode = PuncturedCode
+        self.ExtendedCode = ExtendedCode
         self.GolayCode = GolayCode
         self.GeneralizedReedSolomonCode = GeneralizedReedSolomonCode
         self.LinearRankMetricCode = LinearRankMetricCode
@@ -2123,14 +2415,17 @@ def lfsr_sequence(key, fill, n):
         sage: lfsr_sequence(key, fill, 20)
         [1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0]
     """
+    n = int(n)
+    if n <= 0:
+        return []
     k = len(fill)
     s = list(fill)
-    while len(s) < int(n):
+    while len(s) < n:
         t = key[0] * s[-k]
         for j in range(1, k):
             t = t + key[j] * s[-k + j]
         s.append(t)
-    return s[:int(n)]
+    return s[:n]
 
 
 def lfsr_autocorrelation(L, p, k):
@@ -2143,6 +2438,8 @@ def lfsr_autocorrelation(L, p, k):
         (4/15, 8/15)
     """
     p, k = int(p), int(k)
+    if p <= 0:
+        return 0
     from fractions import Fraction
     tot = sum(int(L[i]) * int(L[(i + k) % p]) for i in range(p))
     return _sa()._q(Fraction(tot, p))

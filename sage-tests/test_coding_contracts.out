@@ -1,4 +1,5 @@
 RS(7,3,2) encode (0,1) -> (1, 2, 4)
+RS(7,3,2,4) encode (0,1) -> (1, 4, 2)
 RS(7,3,2) points -> (1, 2, 4)
 RS(7,3,2,4) points -> (1, 4, 2)
 RS(7,3,2,2) points -> (1, 2, 4)
@@ -68,6 +69,8 @@ GRS == default -> True
 GRS == order -> False
 GRS == LinearCode -> False
 GF(9) full[3] -> (a)
+GF(9) nonprimitive full[3] -> (2*b + 2)
+GF(9) nonprimitive full list -> [(0), (1), (2), (2*b + 2), (2*b), (2*b + 1), (b + 1), (b + 2), (b)]
 GF(9) full list -> [(0), (1), (2), (a), (a + 1), (a + 2), (2*a), (2*a + 1), (2*a + 2)]
 GF(9) [1,a][5] -> (a + 2, 1)
 GF(4) full list -> [(0), (1), (b), (b + 1)]

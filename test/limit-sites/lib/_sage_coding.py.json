@@ -1,4 +1,142 @@
 {
+ "lib/_sage_coding.py :: CyclicCode.defining_set :: budget = [ff.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: CyclicCode.defining_set :: g = g.map_coefficients(lambda c: ff.up(c, K, budget, refuse), new_base_ring=K) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: CyclicCode.defining_set :: refuse = lambda: NotImplementedError(\"cyclic defining-set evaluation is unavailable over these fields or exceeds the finite-field work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: elif maximum_error_weight > n - k: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The allowed syndrome weight is part of the decoder input contract."
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: elif not isinstance(maximum_error_weight, int): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The allowed syndrome weight is part of the decoder input contract."
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if maximum_error_weight is None: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The allowed syndrome weight is part of the decoder input contract."
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: maximum_error_weight = n - k #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The allowed syndrome weight is part of the decoder input contract."
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: raise ValueError(\"maximum_error_weight has to be a Sage integer or a Python int\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The allowed syndrome weight is part of the decoder input contract."
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: raise ValueError(\"maximum_error_weight has to be less than code's length minus its dimension\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The allowed syndrome weight is part of the decoder input contract."
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: self._max = maximum_error_weight #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The allowed syndrome weight is part of the decoder input contract."
+ },
+ "lib/_sage_coding.py :: LinearRankMetricCode.matrix_form_of_vector :: refuse = lambda: NotImplementedError(\"rank-metric coordinates exceed the finite-field work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearRankMetricCode.vector_form_of_matrix :: budget = [ff.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearRankMetricCode.vector_form_of_matrix :: refuse = lambda: NotImplementedError(\"rank-metric coordinates exceed the finite-field work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearRankMetricCode.vector_form_of_matrix :: return _vector(F, [sum((ff.apply(S(M[i, j]), F, image, budget, refuse) * z ** i #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: _cyclic_root_polynomial :: budget = [ff.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: _cyclic_root_polynomial :: coeffs = [ff.down(c, F, budget, refuse) for c in coeffs] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: _cyclic_root_polynomial :: ff.charge(budget, len(D) * (ff.pow_bound(int(K.order()), ff.m(K)) + len(D) * ff.m(K)), refuse) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: _cyclic_root_polynomial :: raise NotImplementedError(\"cyclic defining sets over this base field are not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: _cyclic_root_polynomial :: refuse = lambda: NotImplementedError(\"the cyclic generator polynomial exceeds the finite-field work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
  "lib/_sage_coding.py :: _gs_decoding_radius :: tau = _gs_max_radius(C._length, C._dimension) #0": {
   "class": "none",
   "owner": "coding theory",
@@ -8,5 +146,9 @@
   "class": "none",
   "owner": "coding theory",
   "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
+ },
+ "lib/_sage_coding.py :: _index_generator :: raise NotImplementedError(\"Sage codeword order for this nonprimitive field modulus is not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  }
 }

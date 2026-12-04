@@ -1,0 +1,56 @@
+12 catalog Steiner count -> 7
+12 imported Steiner blocks -> [[0, 1, 3], [0, 2, 4], [0, 5, 6], [1, 2, 6], [1, 4, 5], [2, 3, 5], [3, 4, 6]]
+12 Bose Steiner count -> 12
+12 nonexistent Steiner order -> EmptySetError Steiner triple systems only exist for n = 1 mod 6 or n = 3 mod 6
+13 uniform rank -> 2
+13 matrix matroid ranks -> (2, 1, 2, ['x', 'y', 'z'])
+13 positional matroid -> 2
+14 BCH dimension -> 3
+14 BCH splitting field -> (5, x^3 + 3*x^2 + 3*x + 4, [1, 2, 5])
+14 cyclic generator -> [2 1 0 0]
+[0 2 1 0]
+[0 0 2 1]
+14 punctured generator -> [1 1]
+14 extended generator -> [1 1 1 4]
+15 proper subfield rank -> 2
+15 proper subfield coordinates -> ([a2  0]
+[ 0  1], (a^2 + a, a))
+16 explicit modulus subfield -> [(4, x^2 + x + 1, b^7 + b^6 + b^5 + b^3 + b^2 + 1)]
+17 invalid divisor -> ValueError 'sub_field' has to be a subfield of 'base_field'
+17 invalid characteristic -> ValueError 'sub_field' has to be a subfield of 'base_field'
+18 Gao short -> ValueError The word to decode has to be in the ambient space of the code
+18 Gao long -> ValueError The word to decode has to be in the ambient space of the code
+18 Gao integer vector -> (1, 1, 1)
+19 key-equation failure -> DecodingError Decoding failed because the number of errors exceeded the decoding radius
+19 key-equation correction -> (1, 1, 1)
+20 erasure mask field -> ValueError The erasure vector has to be a vector over GF(2) of the same length as the code
+20 erasure mask length -> ValueError The erasure vector has to be a vector over GF(2) of the same length as the code
+20 valid erasure mask -> (1, 1, 1)
+21 erasure radius -> [1, 0, 0]
+21 too many erasures -> ValueError The number of erasures exceed decoding capability
+22 immutable generator -> ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+22 immutable encoder generator -> ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+23 integer generator -> ValueError 'generator' must be defined on a field (not a ring)
+23 rational generator -> 1
+24 Hamming nonfield -> ValueError 'base_field' must be a field (and Ring of integers modulo 4 is not one)
+24 Hamming nonfinite field -> ValueError base_field has to be a finite field
+25 Golay invalid flag -> ValueError extension must be either True or False
+25 Golay explicit flags -> [24, 23]
+26 static channel bound -> ValueError There might be more errors than the dimension of the input space
+26 static channel interval -> (1, 3)
+27 error-erasure interval -> (0, 1)
+27 error-erasure bound -> ValueError The total number of errors and erasures cannot exceed the dimension of the input space
+27 error-erasure transmission -> (1, 1)
+28 polynomial encoder wrong field -> ValueError polynomial_ring's base field has to be the same as code's
+28 polynomial encoder right field -> (1, 1, 1)
+29 empty multipliers -> (1)
+30 unknown distance algorithm -> ValueError The algorithm argument must be one of None, 'gap' or 'guava'; got 'bogus'
+30 gap distance -> 2
+31 syndrome bound -> ValueError maximum_error_weight has to be less than code's length minus its dimension
+31 syndrome boundary -> 1
+32 negative sequence length -> []
+33 zero period -> 0
+34 list message -> ValueError The value to encode must be in Vector space of dimension 1 over Finite Field of size 7
+34 integer vector message -> (2, 2)
+35 integer dot product parent -> Integer Ring
+35 integer dot method parent -> Integer Ring
