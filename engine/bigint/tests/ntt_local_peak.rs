@@ -4,8 +4,8 @@
 //! transform boundary m = N + 1 (where 72N would be 8 bytes short), inside
 //! it, unbalanced, zero-length factors, and at poly_mul's largest corner (N =
 //! 2^19); nothing left live after a product or a Stop.  Natively
-//! this is the 64-bit path, under wasm32-wasip1 the 32-bit one.  Its own
-//! test binary: the counters are global.
+//! this is the 64-bit path, under wasm32-wasip1 the 32-bit one.
+//! The counters are per thread, so a measurement sees only its own thread's allocations.
 
 use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak};
 use std::alloc::{GlobalAlloc, Layout, System};

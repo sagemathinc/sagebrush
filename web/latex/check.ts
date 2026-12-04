@@ -39,6 +39,7 @@ const MESSAGES: Record<string, (name: string) => string> = {
   // (Codex W01: results whose run imported a file of the .tex's folder since changed or gone: not used)
   stale: (n) => `the SageTeX results beside the .tex aren't used: ${staleWhy(n)}; \`sagebrush latex run\` runs the code again`,
   math: (n) => `KaTeX can't typeset this math: ${n}`,
+  lengthexpr: (n) => `\\${n}=\\dimexpr or \\glueexpr: the preview doesn't see the \\relax that ends the expression, so text right after it may be read as part of it`,
   runaway: (n) => `\\${n}: the paragraph ended before its argument was complete (a missing "}"?)`,
   redefined: (n) => `\\newcommand: \\${n} is already defined (LaTeX would stop here; use \\renewcommand)`,
   toolarge: (n) => `${n}: the preview and Present show a placeholder instead (make it smaller, or split it)`,
