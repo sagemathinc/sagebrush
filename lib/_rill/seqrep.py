@@ -44,7 +44,7 @@ import math
 from . import mem
 from .eval import NotSupported, RError
 from .factors import is_factor
-from .values import NULL, Lang, RVector, sym
+from .values import NULL, Lang, RVector, has_class, sym
 
 BY_FUZZ = 1e-10
 INT_MAX = 2147483647
@@ -115,6 +115,11 @@ def _length_out(sess, v, call):
 
 def seq(sess, call, args):
     from_, to, by = _arg(args, "from"), _arg(args, "to"), _arg(args, "by")
+    if has_class(from_ if from_ is not None else to, "Date"):
+        from . import dates
+        return dates.seq(sess, call, args)
+    if has_class(to, "Date") or has_class(from_, "difftime") or has_class(to, "difftime"):
+        raise NotSupported("seq() with these classed endpoints")
     lo, along = _arg(args, "length.out"), _arg(args, "along.with")
     for name, _ in args:
         if name not in ("from", "to", "by", "length.out", "along.with"):
@@ -514,4 +519,9 @@ def rev(sess, call, args):
     extra = ([(len(x.data), "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(len(x.data), x.type, *extra):
         out = RVector(x.type, x.data[::-1])
-        return _keep_factor(out, x, RVector("character", nm.data[::-1]) if nm is not None else None, ("levels", "class"))
+        names = RVector("character", nm.data[::-1]) if nm is not None else None
+        out = _keep_factor(out, x, names, ("levels", "class"))
+        if has_class(x, "Date") or has_class(x, "difftime"):
+            from .dates import restore
+            return restore(out, x)
+        return out

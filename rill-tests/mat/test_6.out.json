@@ -167,6 +167,114 @@
    "status": 1,
    "stderr": "Error in chol.default(matrix(numeric(0), 0, 0), pivot = 0 + (0+1i)) : \n  'a' must have dims > 0\nCalls: chol -> chol.default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "solve-near-largest-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(2.3e-308, 2)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-near-largest-singular-boundary",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(4.4e-308, 2)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-near-largest-solves",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              [,1]          [,2]\n[1,] 2.222222e+307  0.000000e+00\n[2,]  0.000000e+00 2.222222e+307\n       [,1]   [,2]\n[1,] 1e+307  0e+00\n[2,]  0e+00 1e+307\n[1] 1 2\n[1] 1 2\n       [,1]   [,2]\n[1,] 1e+300  0e+00\n[2,]  0e+00 1e+300\n        [,1]    [,2]\n[1,]  6e+289 -2e+289\n[2,] -2e+289  4e+289\n"
+  },
+  {
+   "id": "solve-dense-near-largest-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(-3, -4, 1, 1), 2) * 2.24e-307) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-inverse-nan-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-entries-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1e+308, 0, 0, 1e+308, 1e+308, 0, 1, 1,  : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-overflowing-inverse-tiny-tol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 0\n     [,1] [,2]\n[1,]    1   -1\n[2,]    0    1\n[3,]    0    0\n[1]  NaN -Inf  Inf\n       [,1]    [,2]   [,3]\n[1,] 1e-200 -1e-200    NaN\n[2,]  0e+00  1e-200   -Inf\n[3,]  0e+00   0e+00 1e+110\n[1] 1 0 0 0 0 0 0 0 0\n       [,1]   [,2]\n[1,] 1e-200  0e+00\n[2,]  0e+00 1e+110\n     [,1]\n[1,]  Inf\n"
+  },
+  {
+   "id": "solve-overflowing-inverse-default-tol",
+   "status": 1,
+   "stderr": "Error in solve.default(a, c(1e+200, 0, 0)) : \n  system is computationally singular: reciprocal condition number = 2.5e-311\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-subnormal-diagonal-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1e-298, 1e-309)), c(1e-298, 1e-309)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-subnormal-diagonal-tiny-tol",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 1e-309)), c(1, 1e-309), tol = 9.99999999999997e-311) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-small-rcond-diagnostic",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 1e-307))) : \n  system is computationally singular: reciprocal condition number = 1e-307\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-rcond-estimate-printed",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 2, 2, 4.0000001), 2), tol = 1e-06) : \n  system is computationally singular: reciprocal condition number = 2.77778e-09\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-tiny-tol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0\n"
+  },
+  {
+   "id": "solve-large-subnormal-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1e-309, rep(1, 64))), c(1e-309, rep(1, 64))) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-overflowing-column-norms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 0\n"
+  },
+  {
+   "id": "solve-overflowing-column-norms-tol",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s,  : \n  system is computationally singular: reciprocal condition number = 0.0666667\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-rcond-estimate-not-exact",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(2, 4, -3, 0), 2), c(-1, 4), tol = 0.5) : \n  system is computationally singular: reciprocal condition number = 0.461538\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-reference-lu-overflows-singular",
+   "status": 0,
+   "stderr": "",
+   "stdout": "system is computationally singular \nsystem is computationally singular \n"
   }
  ],
  "file": "rill-tests/mat/test_6.R",

@@ -25,7 +25,7 @@ import _graphics
 from . import fmt
 from .args import match
 from .eval import NotSupported, RError, MISSING
-from .values import NULL, RList, RVector, Sym
+from .values import NULL, RList, RVector, Sym, has_class
 
 # the page size, in pixels: R's default device is 7 inches square
 _SIZE = 504
@@ -412,6 +412,10 @@ def plot(sess, call, args):
     for n in ("log", "sub", "asp"):
         if _arg(args, n) is not MISSING:
             raise NotSupported("plot(%s =)" % n)
+    for n in ("x", "y"):
+        if has_class(_arg(args, n), "Date") or has_class(_arg(args, n), "difftime"):
+            # (R 4.5.3 labels a Date axis with calendar dates, and its plot method for difftime isn't fitted)
+            raise NotSupported("plot() of dates or time differences")
     xs, ys, has_y = _xy(sess, call, args, "plot", "plot.xy(xy, type, ...)", frames)
     t = _type(args, "p", "plot", "plot.xy(xy, type, ...)", frames)
     style = _style(args, "plot", "plot.xy(xy, type, ...)", frames)
