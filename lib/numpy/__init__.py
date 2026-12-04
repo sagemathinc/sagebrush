@@ -1040,6 +1040,17 @@ def _round_int(x, p):
     return (q << n) * (1 if x >= 0 else -1)
 
 
+def _axis_ints(axis):
+    """an axis given as a 0-d integer array or a NumPy integer scalar (alone or in a tuple) as the int it indexes, as
+    NumPy reads it through __index__; anything else as given, for the checks that refuse it (Codex review of 4665afa9)"""
+    def one(x):
+        if isinstance(x, (ndarray, generic)) and not isinstance(x, (bool_,)) and asarray(x).ndim == 0 \
+                and asarray(x).dtype.kind in "iu":
+            return _builtins.int(x)
+        return x
+    return tuple(one(x) for x in axis) if isinstance(axis, tuple) else one(axis)
+
+
 def _wide_int(v):
     # (an integer past 2**53, which no array of the runtime's holds)
     return isinstance(v, (_builtins.int, integer)) and not isinstance(v, (_builtins.bool, bool_)) \
@@ -1253,6 +1264,7 @@ class ufunc:
         return res
 
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
+        axis = _axis_ints(axis)
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
         # ufunc's own identity serves)
         where = _where_once(where)
@@ -1293,65 +1305,72 @@ class ufunc:
                 _no_identity(asarray(a), axis, where, self.__name__)
             if _np.same_data(a, out):
                 a = a.copy()  # (an operand out overlaps read before out is written, as NumPy's, B74)
-            if dtype is None:
-                dtype = self._acc_loop(out.dtype, asarray(a).dtype)
-            if initial is not None and initial is not _NoValue:
-                _reduce_axes(asarray(a), axis)  # (then initial into the loop's dtype and out's, B74)
-                # (packed into the loop's dtype with its errors, then as NumPy's iterator moves it: cast into out, read
-                # back into the loop's dtype, each a C cast that wraps, as scalars: exact past 2**53, which an array
-                # isn't)
-                L = _dtype_of(dtype)
-                packed = _pack(initial, L)
-                initial = _scalar_cast(_scalar_cast(packed, out.dtype), L)
-                if (self._op in ("add", "multiply") and isinstance(initial, integer) and L.kind in "iu"
-                        and out.dtype.kind in "iu" and out.dtype.itemsize <= L.itemsize):
-                    # (into an integer out no wider than the loop, a sum's or product's result is only needed modulo
-                    # out's width, to which the round trip is congruent: initial as packed (master's partial results),
-                    # else its representative nearest 0 or its non-negative one in out's width, the first whose
-                    # partial results the runtime holds)
-                    bits = 8 * out.dtype.itemsize
-                    v = _builtins.int(initial) % 2 ** bits
-                    lo, hi = (-2 ** (8 * L.itemsize - 1), 2 ** (8 * L.itemsize - 1)) if L.kind == "i" else (0, 2 ** (8 * L.itemsize))
-                    reps = [packed] + [L.type(x) for x in (v - 2 ** bits if v >= 2 ** (bits - 1) else v, v) if lo <= x < hi]
-                    for i, rep in enumerate(reps):
-                        try:
-                            r = self.reduce(a, axis, dtype, None, keepdims, rep, where)
-                            break
-                        except NotImplementedError:
-                            if i == len(reps) - 1:
-                                if not self._lanes_ok(a, L, initial):
-                                    raise
-                                return self._lanes_exact(a, axis, L, keepdims, initial, where, out)
-                    if isinstance(r, integer) and _wide_int(r):
-                        r = _scalar_cast(r, out.dtype)
-                    _store(out, r, "reduce")
-                    return out
-            none = initial is None or initial is _NoValue
-            if self._op in ("maximum", "minimum", "fmax", "fmin") and none and where is True:
-                r = _into_two_steps(a, axis, out, keepdims, self._op in ("maximum", "fmax"), self._op in ("fmax", "fmin"),
-                                    _dtype_of(dtype))
-                if r is not None:
-                    return r
-            elif self.identity is None and none and where is True:
-                # (any other reduction without an identity: NumPy's two steps too, B74)
-                r = self._two_steps(a, axis, out, keepdims, _dtype_of(dtype))
-                if r is not None:
-                    return r
-            # (an extremum into an out laid out otherwise than NumPy's: not the model's walk)
-            _FOLD.append(None if _out_like(a, axis, keepdims, out) else _FOLD[-1] if _FOLD else "binary")
+            # (out restored exactly if the reduction raises after writing part of it: untouched or fully written,
+            # as NumPy's out after an error it raises before writing (Codex review of 4665afa9))
+            saved = out.copy()
             try:
+                if dtype is None:
+                    dtype = self._acc_loop(out.dtype, asarray(a).dtype)
+                if initial is not None and initial is not _NoValue:
+                    _reduce_axes(asarray(a), axis)  # (then initial into the loop's dtype and out's, B74)
+                    # (packed into the loop's dtype with its errors, then as NumPy's iterator moves it: cast into out, read
+                    # back into the loop's dtype, each a C cast that wraps, as scalars: exact past 2**53, which an array
+                    # isn't)
+                    L = _dtype_of(dtype)
+                    packed = _pack(initial, L)
+                    initial = _scalar_cast(_scalar_cast(packed, out.dtype), L)
+                    if (self._op in ("add", "multiply") and isinstance(initial, integer) and L.kind in "iu"
+                            and out.dtype.kind in "iu" and out.dtype.itemsize <= L.itemsize):
+                        # (into an integer out no wider than the loop, a sum's or product's result is only needed modulo
+                        # out's width, to which the round trip is congruent: initial as packed (master's partial results),
+                        # else its representative nearest 0 or its non-negative one in out's width, the first whose
+                        # partial results the runtime holds)
+                        bits = 8 * out.dtype.itemsize
+                        v = _builtins.int(initial) % 2 ** bits
+                        lo, hi = (-2 ** (8 * L.itemsize - 1), 2 ** (8 * L.itemsize - 1)) if L.kind == "i" else (0, 2 ** (8 * L.itemsize))
+                        reps = [packed] + [L.type(x) for x in (v - 2 ** bits if v >= 2 ** (bits - 1) else v, v) if lo <= x < hi]
+                        for i, rep in enumerate(reps):
+                            try:
+                                r = self.reduce(a, axis, dtype, None, keepdims, rep, where)
+                                break
+                            except NotImplementedError:
+                                if i == len(reps) - 1:
+                                    if not self._lanes_ok(a, L, initial):
+                                        raise
+                                    return self._lanes_exact(a, axis, L, keepdims, initial, where, out)
+                        if isinstance(r, integer) and _wide_int(r):
+                            r = _scalar_cast(r, out.dtype)
+                        _store(out, r, "reduce")
+                        return out
+                none = initial is None or initial is _NoValue
+                if self._op in ("maximum", "minimum", "fmax", "fmin") and none and where is True:
+                    r = _into_two_steps(a, axis, out, keepdims, self._op in ("maximum", "fmax"), self._op in ("fmax", "fmin"),
+                                        _dtype_of(dtype))
+                    if r is not None:
+                        return r
+                elif self.identity is None and none and where is True:
+                    # (any other reduction without an identity: NumPy's two steps too, B74)
+                    r = self._two_steps(a, axis, out, keepdims, _dtype_of(dtype))
+                    if r is not None:
+                        return r
+                # (an extremum into an out laid out otherwise than NumPy's: not the model's walk)
+                _FOLD.append(None if _out_like(a, axis, keepdims, out) else _FOLD[-1] if _FOLD else "binary")
                 try:
-                    r = self.reduce(a, axis, dtype, None, keepdims, initial, where)
-                except NotImplementedError:
-                    if none or not self._lanes_ok(a, _dtype_of(dtype), initial):
-                        raise
-                    return self._lanes_exact(a, axis, _dtype_of(dtype), keepdims, initial, where, out)
-                if isinstance(r, integer) and _wide_int(r):
-                    r = _scalar_cast(r, out.dtype)  # (an int64 or uint64 result past 2**53 cast into out as a scalar)
-                _store(out, r, "reduce")
-            finally:
-                _FOLD.pop()
-            return out
+                    try:
+                        r = self.reduce(a, axis, dtype, None, keepdims, initial, where)
+                    except NotImplementedError:
+                        if none or not self._lanes_ok(a, _dtype_of(dtype), initial):
+                            raise
+                        return self._lanes_exact(a, axis, _dtype_of(dtype), keepdims, initial, where, out)
+                    if isinstance(r, integer) and _wide_int(r):
+                        r = _scalar_cast(r, out.dtype)  # (an int64 or uint64 result past 2**53 cast into out as a scalar)
+                    _store(out, r, "reduce")
+                finally:
+                    _FOLD.pop()
+                return out
+            except BaseException:
+                out[...] = saved
+                raise
         if initial is _NoValue:
             initial = None
         a = asarray(a)
@@ -1539,6 +1558,7 @@ class ufunc:
         kept = [i for i in range(A.ndim) if i not in red]
         m = None if where is True else broadcast_to(asarray(_where_mask(A, where, axis)), A.shape)
         step = _WIDE_STEP[self._op]
+        vals = []
         for k in _itertools.product(*[range(A.shape[i]) for i in kept]):
             v = _builtins.int(start)
             for rr in _itertools.product(*[range(A.shape[i]) for i in red]):
@@ -1556,9 +1576,17 @@ class ufunc:
                 oi = [0] * A.ndim
                 for i, x in zip(kept, k):
                     oi[i] = x
-                out[tuple(oi)] = val
+                vals.append((tuple(oi), val))
             else:
-                out[tuple(k)] = val
+                vals.append((tuple(k), val))
+        # (every lane computed before out is written: a value out can't store (an int64 or uint64 past 2**53 that no
+        # double holds exactly, as the runtime's arrays refuse) refused with out untouched, as before, never partly
+        # written (Codex review of 4665afa9))
+        exact = lambda x: _builtins.int(_builtins.float(_builtins.int(x))) == _builtins.int(x)
+        if out.dtype.kind in "iu" and out.dtype.itemsize == 8 and not _builtins.all(exact(x) for _, x in vals):
+            raise NotImplementedError("%s values beyond 2**53 are not supported yet" % out.dtype.name)
+        for idx, val in vals:
+            out[idx] = val
         return out
 
     def _two_steps(self, a, axis, out, keepdims, loop):
@@ -2463,9 +2491,12 @@ def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
         return (maximum if is_max else minimum).reduce(a, axis, None, out, keepdims, initial, where)
-    if out is None and where is True and a.dtype.kind in "iu" and initial is not None and _wide_int(_pack(initial, a.dtype)):
-        # (an initial past 2**53: maximum's or minimum's exact loop, B74)
-        return (maximum if is_max else minimum).reduce(a, axis, None, None, keepdims, initial)
+    if out is None and where is True and a.dtype.kind in "iu" and initial is not None:
+        # (initial converted once, as NumPy converts it: its __int__ called once (Codex review of 4665afa9); past 2**53,
+        # maximum's or minimum's exact loop, B74)
+        initial = _pack(initial, a.dtype)
+        if _wide_int(initial):
+            return (maximum if is_max else minimum).reduce(a, axis, None, None, keepdims, initial)
     out = _reduction_out("maximum" if is_max else "minimum", a, axis, keepdims, out, where)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, is_max, False)

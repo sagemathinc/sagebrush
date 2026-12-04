@@ -549,3 +549,23 @@ for o in (np.bool_, np.float32, np.complex64, np.int8, np.uint16, np.float64):
                                    where=np.array([[True, False], [True, True]])))
 show("add.reduce from int8 -5 into bool out, uint64 loop", lambda: np.add.reduce(g, axis=0, initial=np.int8(-5), out=np.zeros(2, np.bool_), dtype=np.uint64))
 show("add.reduce from 2**63-1 into uint64 out, float64 loop", lambda: np.add.reduce(g, axis=0, initial=2**63 - 1, out=np.zeros(2, np.uint64)))
+# (the Codex review of 4665afa9: a reduction that can't complete leaves out untouched, never partly written (NumPy
+# writes the whole result, which Sagebrush refuses past 2**53 where no double holds it: either is untouched-or-whole);
+# an axis given as a 0-d integer array or a NumPy integer; initial's __int__ called once by an integer extremum)
+for odt in (np.int64, np.uint64):
+    o = np.array([91, 92], dtype=odt)
+    try:
+        np.add.reduce(np.array([[1, 2**53], [1, 1]], dtype=odt), axis=0, initial=0, out=o)
+    except NotImplementedError:
+        pass
+    print("out after a wide %s reduction: untouched or whole" % np.dtype(odt).name, o.tolist() in ([91, 92], [2, 2**53 + 1]))
+a2 = np.array([[2, 3], [4, 8]])
+show("add.reduce axis=np.array(0)", lambda: np.add.reduce(a2, axis=np.array(0), initial=1))
+show("add.reduce axis=np.int64(1)", lambda: np.add.reduce(a2, axis=np.int64(1), initial=1))
+show("maximum.reduce axis=(np.array(0),)", lambda: np.maximum.reduce(a2, axis=(np.array(0),), initial=5))
+_calls = []
+class _Counter:
+    def __int__(self):
+        _calls.append(1)
+        return len(_calls)
+show("max initial converted once", lambda: (np.max(np.array([0]), initial=_Counter()), len(_calls)))
