@@ -4,7 +4,7 @@
 // Step 1 posts nothing to GitHub and holds no GitHub credential: the repository is public, read anonymously.
 //
 //   node ci/pretest/controller.mjs --prs 3701,3702 --bare DIR --master-checkout DIR --out runs.jsonl
-//       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long] [--post --app-id N]
+//       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long] [--post --app-id N] [--ledger FILE]
 //
 // With --post, each measured head also gets a neutral `pretest` check run with the measurement (ci/pretest/github.mjs);
 // the line is written first, and a post that fails changes nothing else.
@@ -244,12 +244,13 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
 }
 
 export function parseArgs(argv) {
-  const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false };
+  const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--long") a.long = true;
     else if (k === "--post") a.post = true;
     else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
+    else if (k === "--ledger" && i + 1 < argv.length) a.ledger = argv[++i];
     else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
   }
@@ -275,6 +276,14 @@ export function parseArgs(argv) {
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
   if (a.post && !/^[0-9]{1,12}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
   return a;
+}
+
+// ---- the VMs: vm.mjs's pretestVm, with the day's VM-minute ledger in the controller's state directory (DAY_USD is
+// counted from it; vm.mjs refuses to start without one, and an unreadable ledger is no capacity)
+export const LEDGER = "/var/lib/pretest-ctl/ledger.jsonl";
+export function makeVm(vmModule, a) {
+  if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
+  return vmModule.pretestVm({ ledger: a.ledger });
 }
 
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
@@ -319,7 +328,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   const vmModule = await import(a.vm);
-  const vm = vmModule.pretestVm();
+  let vm;
+  try {
+    vm = makeVm(vmModule, a);
+  } catch (e) {
+    console.error(`controller: ${e.message}`);
+    process.exit(1);
+  }
   let post = null;
   if (a.post) {
     const { kmsSigner, postNeutral } = await import("./github.mjs");

@@ -120,6 +120,15 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
   let threw = false;
   try { C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--post"]); } catch { threw = true; }
   ok(threw && C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--post", "--app-id", "123456"]).appId === "123456", "--post needs --app-id");
+  // (the VMs get the day's ledger, in the controller's state directory unless --ledger says otherwise)
+  const opts = [];
+  const fakeModule = { pretestVm: (o) => (opts.push(o), {}) };
+  C.makeVm(fakeModule, C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o"]));
+  C.makeVm(fakeModule, C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--ledger", "/var/lib/x/l.jsonl"]));
+  let rel = false;
+  try { C.makeVm(fakeModule, C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--ledger", "l.jsonl"])); } catch { rel = true; }
+  ok(opts.length === 2 && opts[0].ledger === "/var/lib/pretest-ctl/ledger.jsonl" && opts[1].ledger === "/var/lib/x/l.jsonl" && rel,
+    "the VMs get the day's ledger (the state directory's by default, --ledger otherwise, an absolute path)");
   const dir = mkdtempSync(join(tmpdir(), "pretest-post-"));
   try {
     const sh = (cwd, ...args) => {
