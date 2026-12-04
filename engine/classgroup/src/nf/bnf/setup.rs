@@ -38,9 +38,19 @@ pub(super) fn prepare_field(f: &[BigInt], extra: &[u64], config: &BnfConfig, t0:
     // the factor base itself may be larger than the proven bound needs (and
     // relations, for the units, need some primes)
     let fb_min = config.minimum_factor_base_bound;
-    let bound = (generator_bound.max(fb_min).ceil() as u64).max(2);
-    let FactorBase { ideals: factor_base, prime_indices, generator_count } =
-        build_factor_base(&order, &discriminant, bound, extra)?;
+    let mut bound = (generator_bound.max(fb_min).ceil() as u64).max(2);
+    let mut fb = build_factor_base(&order, &discriminant, bound, extra)?;
+    // (no prime ideal of norm below the bound, as for Phi_33, whose least
+    // norms are 67, 121 and 243: the class group is trivial, but the units
+    // come from relations over the factor base, which then has no columns.
+    // The bound is doubled until some prime is a generator; a larger bound
+    // still generates the class group, and the field's own primes end it)
+    while fb.generator_count == 0 {
+        sagebrush_interrupt::check();
+        bound = bound.checked_mul(2).ok_or_else(|| "bnfinit: no prime ideal below any factor-base bound".to_string())?;
+        fb = build_factor_base(&order, &discriminant, bound, extra)?;
+    }
+    let FactorBase { ideals: factor_base, prime_indices, generator_count } = fb;
     let factor_base_size = generator_count;
     // h R estimate
     let res = residue_estimate(&split, residue_window);

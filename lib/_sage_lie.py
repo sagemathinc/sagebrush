@@ -166,7 +166,7 @@ _LETTERS = "ABCDEFG"
 
 
 def _finite_ok(l, n):
-    return (l == "A" and n >= 1 or l in "BC" and n >= 1 or l == "D" and n >= 2
+    return (l == "A" and n >= 0 or l in "BC" and n >= 1 or l == "D" and n >= 2
             or l == "E" and n in (6, 7, 8) or l == "F" and n == 4 or l == "G" and n == 2)
 
 
@@ -311,20 +311,21 @@ class CartanType_:
 
         EXAMPLES::
 
-            sage: CartanType("A2").is_irreducible(), CartanType("A1xA1").is_irreducible()
-            (True, False)
+            sage: CartanType("A2").is_irreducible(), CartanType("A1xA1").is_irreducible(), CartanType("D2").is_irreducible()
+            (True, False, False)
         """
-        return not self._components
+        # (D2 is A1xA1: its Dynkin diagram has no edge, as Sage says)
+        return not self._components and not (self._letter == "D" and self._n == 2 and not self._affine)
 
     def is_reducible(self):
         """Whether the type is reducible.
 
         EXAMPLES::
 
-            sage: CartanType("A1xA1").is_reducible()
-            True
+            sage: CartanType("A1xA1").is_reducible(), CartanType("D2").is_reducible()
+            (True, True)
         """
-        return bool(self._components)
+        return not self.is_irreducible()
 
     def is_crystallographic(self):
         """Whether the Weyl group is crystallographic (always, here).
@@ -572,6 +573,16 @@ class CartanMatrixType(CartanType_):
         (0, 1)
     """
 
+    def det(self):
+        """The determinant of the matrix.
+
+        EXAMPLES::
+
+            sage: CartanMatrix([[2]]).det(), CartanMatrix([[2, -1], [-1, 2]]).det()
+            (2, 3)
+        """
+        return self.cartan_matrix().det()
+
     def __init__(self, rows):
         CartanType_.__init__(self, None, len(rows))
         # a generalized Cartan matrix: integers (int() truncated -3/2 to -1:
@@ -782,7 +793,7 @@ def CartanType(*args):
             ct = CartanType_("BC", int(s[2:]))
         else:
             l, n = s[0], int(s[1:])
-            if not _finite_ok(l, n):
+            if not _finite_ok(l, n) or (l == "A" and n == 0 and aff):
                 raise ValueError("%s is not a valid Cartan type" % t)
             ct = CartanType_(l, n, affine=aff)
         return ct.dual() if dual else ct
@@ -796,6 +807,8 @@ def CartanType(*args):
             return CartanType_(l, n)
         r = int(t[2])
         if r == 1:
+            if l == "A" and n == 0:
+                raise ValueError("%r is not a valid Cartan type" % (list(t),))
             return CartanType_(l, n, affine=True)
         if l == "BC" and r == 2:
             return CartanType_("BC", n)
@@ -854,11 +867,14 @@ def _cartan(ct):
             A[i][i] = _F(2)
         if n == 1:
             A[0][1], A[1][0] = _F(-4), _F(-1)
-            return A
-        for i in range(0, n):
-            A[i][i + 1] = A[i + 1][i] = _F(-1)
-        A[0][1] = _F(-2)
-        A[n - 1][n] = _F(-2)
+        else:
+            for i in range(0, n):
+                A[i][i + 1] = A[i + 1][i] = _F(-1)
+            A[0][1] = _F(-2)
+            A[n - 1][n] = _F(-2)
+        if ct._dual:
+            # (the dual exchanges roots and coroots: the transpose, as Sage's ['BC', 1, 2]^*)
+            A = {i: {j: A[j][i] for j in I} for i in I}
         return A
     if ct._dual:
         B = _cartan(CartanType_(l, n, affine=True))
@@ -935,6 +951,8 @@ def _art(ct):
     L = lambda i: rl.get(i, i)
     dual = ct._dual
     if ct.is_finite():
+        if l == "A" and n == 0:
+            return [""]
         if l == "A" or (l in "BC" and n == 1):
             return [_chain(["---"] * (n - 1)), _lab([L(i) for i in range(1, n + 1)])]
         if l in "BC":
@@ -1274,9 +1292,14 @@ class _Data:
             dims.append((off, S.dim, c))
             off += S.dim
         self.dim, self.simple, self.pos, self.fw, self.blocks = total, simple, pos, fw, dims
-        if ct._relabel:
-            # relabelled finite types (F4, G2 duals): same roots, new labels
-            pass
+        if ct._relabel and not ct._components:
+            # (a relabelled finite type, the F4 and G2 duals: label r(i) is the original node i, so the
+            # dual G2's simple root 1 is G2's alpha[2], (1, -2, 1), as Sage's; they were left in order)
+            inv = {v: k for k, v in ct._relabel.items()}
+            order = [inv.get(i, i) - 1 for i in ct.index_set()]
+            simple = [simple[k] for k in order]
+            fw = [fw[k] for k in order]
+            self.simple, self.fw = simple, fw
         self.I = ct.index_set()
         self.rho = _addv_all(fw, total)
         self.coroots = [_smul(2 / _dot(a, a), a) for a in simple]
@@ -1442,6 +1465,7 @@ class RootSystem_:
         """
         W = WeightLattice(self, extended)
         W._space_name = True
+        W._base = base_ring  # (its coefficients' ring, QQ by default: GF(2) makes 2*Lambda[1] zero)
         return W
 
     def coroot_lattice(self):
@@ -1483,6 +1507,116 @@ class _RootLatticeRealization:
     def __repr__(self):
         return "%s of the %r" % (self._name, self._R)
 
+    def __eq__(self, other):
+        return (isinstance(other, _RootLatticeRealization)
+                and (self._R, self._name) == (other._R, other._name))
+
+    def __hash__(self):
+        return hash((self._R, self._name))
+
+    def index_set(self):
+        return self._R.index_set()
+
+    def zero(self):
+        return _RootLatticeElement(self, {})
+
+    def simple_root(self, i):
+        """The simple root with label i, in simple-root coordinates.
+
+        EXAMPLES::
+
+            sage: RootSystem("A1").root_lattice().simple_root(1)
+            alpha[1]
+        """
+        return _RootLatticeElement(self, {i: _F(1)})
+
+    def simple_roots(self):
+        I = self.index_set()
+        return Family(I, [self.simple_root(i) for i in I])
+
+    basis = simple_roots
+
+
+class _RootLatticeElement:
+    def __init__(self, parent, coefficients):
+        self._P = parent
+        self._coefficients = {i: c for i, c in coefficients.items() if c}
+
+    def parent(self):
+        return self._P
+
+    def __repr__(self):
+        return _lincomb([(c, "alpha[%s]" % i) for i, c in sorted(self._coefficients.items())]) or "0"
+
+    def __eq__(self, other):
+        if isinstance(other, _RootLatticeElement):
+            return self._P == other._P and self._coefficients == other._coefficients
+        if isinstance(other, int) and other == 0:
+            return not self._coefficients
+        return NotImplemented
+
+    def __hash__(self):
+        if not self._coefficients:
+            return hash(0)
+        return hash((self._P, frozenset(self._coefficients.items())))
+
+    def coefficient(self, i):
+        return _out(self._coefficients.get(i, _F(0)))
+
+    __getitem__ = coefficient
+
+    def __add__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self
+        if not isinstance(other, _RootLatticeElement):
+            return NotImplemented
+        _same_parent(self, other, "+")
+        coefficients = dict(self._coefficients)
+        for i, c in other._coefficients.items():
+            coefficients[i] = coefficients.get(i, _F(0)) + c
+        return _RootLatticeElement(self._P, coefficients)
+
+    __radd__ = __add__
+
+    def __neg__(self):
+        return -1 * self
+
+    def __sub__(self, other):
+        if isinstance(other, _RootLatticeElement):
+            _same_parent(self, other, "-")
+            return self + (-other)
+        return NotImplemented
+
+    def __mul__(self, scalar):
+        if not isinstance(scalar, (int, _F)):
+            return NotImplemented
+        scalar = _q(scalar)
+        if self._P._name == "Root lattice" and scalar.denominator != 1:
+            return NotImplemented
+        return _RootLatticeElement(self._P, {i: scalar * c for i, c in self._coefficients.items()})
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, scalar):
+        return self * (1 / _q(scalar))
+
+    def simple_reflection(self, i):
+        A = _cartan(self._P._R._ct)
+        if i not in A:
+            return self  # (a node outside the index set pairs to zero: Sage's root lattices give the element back)
+        pairing = sum((c * A[i][j] for j, c in self._coefficients.items()), _F(0))
+        return self - pairing * self._P.simple_root(i)
+
+
+def _same_parent(a, b, op, P=None, Q=None):
+    """Sage's refusal of an operation between elements of different parents (vectors of different
+    ambient spaces or weight lattices, characters of different rings, Weyl group elements of
+    different groups): a same-type check, not a coercion."""
+    P = a.parent() if P is None else P
+    Q = b.parent() if Q is None else Q
+    if not P == Q:
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, P, Q))
+
 
 class AmbientVector:
     """An element of the ambient space of a root system (a vector).
@@ -1521,7 +1655,8 @@ class AmbientVector:
 
     def __eq__(self, other):
         if isinstance(other, AmbientVector):
-            return self._v == other._v
+            # (vectors of different ambient spaces differ, as Sage's: E(A1)((1, 0)) != E(B2)((1, 0)))
+            return self._P == other._P and self._v == other._v
         if isinstance(other, (int, _F)) and other == 0:
             return all(x == 0 for x in self._v)
         if isinstance(other, (tuple, list)):
@@ -1552,6 +1687,7 @@ class AmbientVector:
             return self
         if not isinstance(other, AmbientVector):
             return NotImplemented
+        _same_parent(self, other, "+")
         return AmbientVector(self._P, _addv(self._v, other._v))
 
     def __radd__(self, other):
@@ -1562,6 +1698,7 @@ class AmbientVector:
     def __sub__(self, other):
         if not isinstance(other, AmbientVector):
             return NotImplemented
+        _same_parent(self, other, "-")
         return AmbientVector(self._P, _subv(self._v, other._v))
 
     def __neg__(self):
@@ -1768,7 +1905,11 @@ class AmbientSpace:
             return AmbientVector(self, v._v)
         if isinstance(v, int) and v == 0:
             return self.zero()
-        return AmbientVector(self, [_q(x) for x in v])
+        # (as many coordinates as the space has, as Sage's: (1, 2, 3) in the A1 space is (1, 2), and (1,)
+        # is (1, 0); they kept their own length)
+        d = self._data.dim
+        c = [_q(x) for x in v][:d]
+        return AmbientVector(self, c + [_F(0)] * (d - len(c)))
 
     from_vector = __call__
 
@@ -2072,6 +2213,9 @@ class WeylGroup_:
         sage: sorted(W)
         [s2*s1*s2*s1, s1*s2*s1, s2*s1*s2, s1*s2, s2*s1, s1, s2, 1]
     """
+
+    def _key(self):
+        return (self._ct, self._kind)
 
     def __init__(self, space, prefix=None, kind="ambient", parabolic=None):
         self._space = space
@@ -2530,7 +2674,8 @@ class WeylGroupElement:
         return hash(self._m)
 
     def __eq__(self, other):
-        return isinstance(other, WeylGroupElement) and self._m == other._m
+        # (elements of different Weyl groups differ, as Sage's)
+        return isinstance(other, WeylGroupElement) and self._W._key() == other._W._key() and self._m == other._m
 
     def __ne__(self, other):
         return not self == other
@@ -2552,6 +2697,8 @@ class WeylGroupElement:
 
     def __mul__(self, other):
         if isinstance(other, WeylGroupElement):
+            if self._W._key() != other._W._key():
+                raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self._W, other._W))
             return WeylGroupElement(self._W, _matmul(self._m, other._m))
         return NotImplemented
 
@@ -2630,7 +2777,7 @@ class WeylGroupElement:
             sage: W = WeylGroup("A3", prefix="s"); s1, s2, s3 = W.simple_reflections(); (s1*s2*s3).descents(), (s1*s2*s3).descents(side="left")
             ([3], [1])
         """
-        I = index_set or self._W._I
+        I = self._W._I if index_set is None else index_set  # (an empty index set has no descents: [])
         return [i for i in I if self.has_descent(i, side, positive)]
 
     def first_descent(self, side="right", index_set=None, positive=False):
@@ -2874,10 +3021,32 @@ class WeightLattice:
         self._I = list(self._ct.index_set())
 
     _space_name = False
+    _base = None
+
+    def base_ring(self):
+        """The coefficients' ring: ZZ for a lattice, QQ (or the one given) for a space.
+
+        EXAMPLES::
+
+            sage: RootSystem("A1").weight_lattice().base_ring(), RootSystem("A1").weight_space(GF(2)).base_ring()
+            (Integer Ring, Finite Field of size 2)
+        """
+        if self._base is not None:
+            return self._base
+        return _sa().QQ if self._space_name else _sa().ZZ
+
+    def _reduce(self, v):
+        """Coefficients in the base ring: modulo p over a field of characteristic p."""
+        if self._base is None:
+            return v
+        p = int(self._base.characteristic())
+        if not p:
+            return v
+        return tuple(_F(int(x.numerator) * pow(int(x.denominator), -1, p) % p) for x in v)
 
     def __repr__(self):
         if self._space_name:
-            return "%seight space over the Rational Field of the %r" % ("Extended w" if self._extended else "W", self._R)
+            return "%seight space over the %r of the %r" % ("Extended w" if self._extended else "W", self.base_ring(), self._R)
         return "%seight lattice of the %r" % ("Extended w" if self._extended else "W", self._R)
 
     def basis(self):
@@ -2971,9 +3140,13 @@ class WeightLattice:
 
             sage: RootSystem(['A', 2, 1]).weight_lattice(extended=True).null_root()
             delta
+            sage: RootSystem(['BC', 1, 2]).weight_lattice(extended=True).null_root()
+            2*delta
         """
         n = len(self._I)
-        return self._v(_e(n + 1, (n, 1)))
+        # (the a_i-weighted sum of the simple roots: 2*delta for BC, whose a_0 is 2; delta for its dual)
+        c = 2 if self._ct._letter == "BC" and not self._ct._dual else 1
+        return self._v(_e(n + 1, (n, c)))
 
     def basic_imaginary_roots(self):
         """The basic imaginary roots (delta).
@@ -3068,7 +3241,7 @@ class AffineWeight:
     __slots__ = ("_P", "_v")
 
     def __init__(self, P, v):
-        self._P, self._v = P, tuple(_F(x) for x in v)
+        self._P, self._v = P, P._reduce(tuple(_F(x) for x in v))
 
     def parent(self):
         """The weight lattice.
@@ -3093,7 +3266,8 @@ class AffineWeight:
 
     def __eq__(self, other):
         if isinstance(other, AffineWeight):
-            return self._v == other._v
+            # (weights of lattices of different types differ, as Sage's)
+            return self._P._ct == other._P._ct and self._v == other._v
         if isinstance(other, int) and other == 0:
             return all(x == 0 for x in self._v)
         return NotImplemented
@@ -3107,6 +3281,10 @@ class AffineWeight:
     def __add__(self, other):
         if isinstance(other, int) and other == 0:
             return self
+        if not isinstance(other, AffineWeight):
+            return NotImplemented
+        if self._P._ct != other._P._ct:
+            _same_parent(self, other, "+")
         return AffineWeight(self._P, _addv(self._v, other._v))
 
     def __radd__(self, other):
@@ -3115,7 +3293,17 @@ class AffineWeight:
         return NotImplemented
 
     def __sub__(self, other):
+        if not isinstance(other, AffineWeight):
+            return NotImplemented
+        if self._P._ct != other._P._ct:
+            _same_parent(self, other, "-")
         return AffineWeight(self._P, _subv(self._v, other._v))
+
+    def __truediv__(self, c):
+        # (in a weight space over a field: Lambda[1]/2)
+        if not self._P._space_name:
+            return NotImplemented
+        return AffineWeight(self._P, _smul(1 / _q(c), self._v))
 
     def __neg__(self):
         return AffineWeight(self._P, _neg(self._v))
@@ -3162,8 +3350,14 @@ class AffineWeight:
             sage: L = RootSystem(["A", 1, 1]).weight_lattice(extended=True); L.fundamental_weight(0).simple_reflection(0)
             -Lambda[0] + 2*Lambda[1] - delta
         """
-        W = self._P.weyl_group()
-        return W.simple_reflection(i).action(self)
+        # s_i(lambda) = lambda - <lambda, alpha_i^vee> alpha_i, the pairing being the coefficient of
+        # Lambda[i]: in any weight lattice (a finite type's raised IndexError), and without delta when the
+        # lattice is not extended (Sage's s0(Lambda[0]) in A_1^(1) is -Lambda[0] + 2*Lambda[1])
+        P = self._P
+        if i not in P._I:
+            raise ValueError("%s is not in the index set" % i)
+        c = self._v[P._I.index(i)]
+        return self - c * P.simple_root(i)
 
     def is_dominant(self):
         """Whether all coefficients of the Lambda[i] are nonnegative.
@@ -3368,16 +3562,27 @@ class WeylCharacterRing_:
             if isinstance(x, int) and not isinstance(x, bool):
                 return self._el({self._zero_weight(): x})
             if isinstance(x, AmbientVector):
-                v = x._v
+                v = self._space(x)._v
+            elif isinstance(x, list) and self._style == "coroots":
+                # A list is ambient coordinates even in coroot style.
+                d = self._D.dim
+                c = [_q(a) for a in x][:d]
+                v = tuple(c + [_F(0)] * (d - len(c)))
+            elif isinstance(x, list) or (isinstance(x, tuple) and self._style != "coroots"):
+                v = self._space(x)._v
+            elif isinstance(x, tuple):
+                v = self._from_coroots(x)
             else:
-                v = list(x)
-                v = self._from_coroots(v) if self._style == "coroots" else tuple(_q(a) for a in v)
+                raise TypeError("do not know how to make x (= %s) an element of %r" % (x, self._space))
+        elif self._style == "coroots":
+            v = self._from_coroots(args)
         else:
-            v = list(args)
-            v = self._from_coroots(v) if self._style == "coroots" else tuple(_q(a) for a in v)
-        if len(v) != self._D.dim:
-            raise ValueError("wrong number of coordinates")
-        return self._el(self._irr(self._norm(v)))
+            v = self._space(args)._v
+        v = self._norm(v)
+        weight = AmbientVector(self._space, v)
+        if not weight.is_dominant_weight():
+            raise ValueError("%r is not a dominant element of the weight lattice" % (weight,))
+        return self._el({v: 1})
 
     def _from_coroots(self, c):
         D = self._D
@@ -3385,17 +3590,6 @@ class WeylCharacterRing_:
         for a, w in zip(c, D.fw):
             v = _addv(v, _smul(_q(a), w))
         return v
-
-    def _irr(self, v):
-        """The character with highest weight v (by the Weyl character formula
-        if v is not dominant)."""
-        D = self._D
-        if D._isdom(v):
-            return {v: 1}
-        r = _strict_dominant(D, _addv(v, D.rho))
-        if r is None:
-            return {}
-        return {self._norm(_subv(r[0], D.rho)): r[1]}
 
     def cartan_type(self):
         """The Cartan type.
@@ -3645,7 +3839,8 @@ class WeylCharacterRingElement:
 
     def __eq__(self, other):
         if isinstance(other, WeylCharacterRingElement):
-            return self._d == other._d
+            # (characters of different rings differ, as Sage's B2(1,0) != C2(1,0))
+            return self._P == other._P and self._d == other._d
         if isinstance(other, int):
             return self._d == ({self._P._zero_weight(): other} if other else {})
         return NotImplemented
@@ -3659,6 +3854,7 @@ class WeylCharacterRingElement:
             other = self._P(other)
         if not isinstance(other, WeylCharacterRingElement):
             return NotImplemented
+        _same_parent(self, other, "+")
         d = dict(self._d)
         for k, c in other._d.items():
             d[k] = d.get(k, 0) + c
@@ -3675,6 +3871,8 @@ class WeylCharacterRingElement:
     def __sub__(self, other):
         if isinstance(other, int):
             other = self._P(other)
+        if isinstance(other, WeylCharacterRingElement):
+            _same_parent(self, other, "-")
         return self + (-other)
 
     def __rsub__(self, other):
@@ -3685,6 +3883,7 @@ class WeylCharacterRingElement:
             return self._P._el({k: c * other for k, c in self._d.items()})
         if not isinstance(other, WeylCharacterRingElement):
             return NotImplemented
+        _same_parent(self, other, "*")
         P = self._P
         D = P._D
         out = {}
@@ -3871,22 +4070,36 @@ class WeylCharacterRingElement:
         return _sa().Integer(1 if int(k) % 2 == 0 else -1)
 
     def _power(self, k, sym):
+        k = _q(k)
+        if k.denominator != 1:
+            raise TypeError("unable to convert rational %s to an integer" % (k + 1))
         k = int(k)
+        if k < 0:
+            return self._P._el({})  # (a negative power is 0, as Sage's)
+        if k == 0:
+            return self._P.one()
         ws = self._weights()
         z = self._P._zero_weight()
         layers = [{z: 1}] + [{} for _ in range(k)]
+        # each weight w of multiplicity m, of either sign, multiplies the generating series by
+        # (1 + t e^w)^m (exterior) or (1 - t e^w)^(-m) (symmetric), whose t^i terms are e^(i w) times
+        # binom(m, i) or (-1)^i binom(-m, i); a negative multiplicity was skipped, so the exterior
+        # square of -1 was 0 (Sage: A1(0))
         for w, m in ws.items():
-            for _ in range(m):
-                if sym:
-                    for j in range(1, k + 1):
-                        for u, c in list(layers[j - 1].items()):
-                            v = _addv(u, w)
-                            layers[j][v] = layers[j].get(v, 0) + c
-                else:
-                    for j in range(k, 0, -1):
-                        for u, c in list(layers[j - 1].items()):
-                            v = _addv(u, w)
-                            layers[j][v] = layers[j].get(v, 0) + c
+            e = -m if sym else m
+            coef, b = [1], 1
+            for i in range(1, k + 1):
+                b = b * (e - i + 1) // i  # (binom(e, i), an integer for e of either sign)
+                coef.append(b * (-1) ** i if sym else b)
+            new = [dict(L) for L in layers]
+            for j in range(1, k + 1):
+                for i in range(1, j + 1):
+                    if coef[i]:
+                        shift = _smul(i, w)
+                        for u, c in layers[j - i].items():
+                            v = _addv(u, shift)
+                            new[j][v] = new[j].get(v, 0) + c * coef[i]
+            layers = new
         P = self._P
         dec = _decompose(P._D, layers[k])
         return P._el({P._norm(v): c for v, c in dec.items()})
