@@ -161,6 +161,11 @@ def range_(sess, call, args):
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
+        if [name for name, _ in args if name != "na.rm"][:1] == ["finite"] and any(
+                _is_factor_value(v) for _, v in args):
+            # (finite = written before a Date, a factor among the arguments: R 4.5.3 keeps an infinite day,
+            # range(finite = TRUE, as.Date(Inf), na.rm = factor("x")); refused, as before factors' na.rm was read)
+            raise NotSupported("range() of a Date after finite =, with a factor argument")
         from . import dates
         return dates.range_(sess, call, args)
     finite = _flag(_arg(args, "finite"), "finite", call)

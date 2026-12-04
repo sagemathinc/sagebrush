@@ -196,3 +196,8 @@ tryCatch(range(as.Date(0), "invalid date", finite = TRUE, na.rm = factor("remove
 tryCatch(range(factor("a"), finite = TRUE), error = function(e) conditionMessage(e))
 range(as.Date(c(0, NA, 3)), finite = TRUE)
 range(c(1, NA, 3), finite = TRUE, na.rm = factor("x"))
+#-- range-finite-first-date-factor-refused
+as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3, Inf)), na.rm = factor("remove")))
+#-- range-finite-first-date
+range(finite = TRUE, as.Date(c(0, 3)))
+as.numeric(range(as.Date(c(0, NA, 3, Inf)), finite = TRUE, na.rm = factor("remove")))

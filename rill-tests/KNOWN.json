@@ -335,6 +335,11 @@
    "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
    "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
   },
+  "rill-tests/vec/test_7.R#range-finite-first-date-factor-refused": {
+   "class": "not-implemented",
+   "reason": "range() with finite = written before a Date and a factor among the arguments: R 4.5.3 keeps an infinite day; refused (B)",
+   "sha256": "9de5a11ce45adc8cca6b4b967f985577b2bc87eb0fed31ce8d643cda2561db17"
+  },
   "rill-tests/fac/test_1.R#fac-9": {
    "class": "not-implemented",
    "reason": "tapply() (A3: merge and aggregate)",
