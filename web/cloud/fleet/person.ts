@@ -207,7 +207,7 @@ async function hosts(db: D1, fleet: string): Promise<Response> {
 
 /**
  * GET /hosts/<id>/candidates: the host's newest list, exactly as stored, for the page to verify from its own chain. A
- * host of another fleet, one with no list, one whose list has run out, and one whose list isn't under its current
+ * host of another fleet, a revoked host, one with no list, one whose list has run out, and one whose list isn't under its current
  * certificate as that verifies against the chain now (an earlier pairing's, or its issuing device removed) are all
  * not_found, as on the host route.
  */

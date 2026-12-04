@@ -303,16 +303,16 @@ export async function putCandidates(db: D1, d: { fleet: string; host: string; ce
     " WHERE excluded.cert <> fleet_host_candidates.cert OR excluded.rev > fleet_host_candidates.rev")
     .bind(d.fleet, d.host, d.cert, d.rev, d.bytes, d.not_after_ms).run();
   if ((r.meta?.changes ?? 0) === 1) return "written";
-  const held = await candidatesRow(db, d.fleet, d.host);
-  return held && held.cert === d.cert && held.rev === d.rev && held.bytes === d.bytes ? "same" : "stale";
+  // (one read, so "same" holds at one instant: these exact bytes are held under this certificate AND the host's current
+  //  pairing still holds it; a delayed old-certificate re-delivery after a re-pair is stale, not a success)
+  const same = await db.prepare("SELECT 1 AS ok FROM fleet_host_candidates c JOIN fleet_host_certs h ON h.fleet = c.fleet AND h.host = c.host" +
+    " WHERE c.fleet = ?1 AND c.host = ?2 AND c.cert = ?3 AND h.cert = ?3 AND c.rev = ?4 AND c.bytes = ?5")
+    .bind(d.fleet, d.host, d.cert, d.rev, d.bytes).first<{ ok: number }>();
+  return same ? "same" : "stale";
 }
 
-/** The certificate's hash a host's current pairing holds (sha256b64 of its signed bytes), or null. */
-export async function hostCertHash(db: D1, fleet: string, host: string): Promise<string | null> {
-  return (await db.prepare("SELECT cert FROM fleet_host_certs WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first<{ cert: string }>())?.cert ?? null;
-}
-
-/** The certificate a host's current pairing holds, its exact signed text, or null. */
+/** The certificate a host's current, unrevoked pairing in `fleet` holds, its exact signed text, or null. */
 export async function hostCertBytes(db: D1, fleet: string, host: string): Promise<string | null> {
-  return (await db.prepare("SELECT bytes FROM fleet_host_certs WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first<{ bytes: string }>())?.bytes ?? null;
+  return (await db.prepare("SELECT c.bytes AS bytes FROM fleet_host_certs c JOIN fleet_hosts h ON h.host = c.host AND h.fleet = c.fleet" +
+    " WHERE c.fleet = ?1 AND c.host = ?2 AND h.revoked = 0").bind(fleet, host).first<{ bytes: string }>())?.bytes ?? null;
 }

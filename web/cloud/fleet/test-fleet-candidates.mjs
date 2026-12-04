@@ -129,6 +129,7 @@ async function personGet(account, host, suffix = "") {
   // (A re-paired: the pairing now holds another certificate; its rev 1 replaces rev 4, and the old one can't write)
   await exec("UPDATE fleet_host_certs SET cert = ?1 WHERE host = ?2", "B".repeat(43), A.host);
   ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert, rev: 9, bytes: "{}", not_after_ms: 1 })) === "stale", "K-2: putCandidates: a delayed write under the old certificate is stale");
+  ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert, rev: 4, bytes: held.bytes, not_after_ms: held.not_after_ms })) === "stale", "K-2: putCandidates: the old certificate's exact re-delivery after a re-pair is stale, not same");
   ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert: "B".repeat(43), rev: 1, bytes: "{}", not_after_ms: 1 })) === "written", "K-2: putCandidates: the new certificate's rev 1 replaces rev 4");
   ok((await get(A, A)).status === 404 && (await personGet(null, A.host)).status === 401, "K-2: a list under another certificate than the current one is not served");
 }
@@ -149,8 +150,26 @@ async function personGet(account, host, suffix = "") {
   await exec("UPDATE fleet_host_candidates SET not_after_ms = ?1 WHERE host = ?2", Date.now() + 3_600_000, A.host);
   await exec("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1", A.host);
   ok((await get(C, A)).status === 404, "K-3: a revoked peer's list is not served");
+  ok((await personGet("acct_k3", A.host)).status === 404, "K-3: nor to the person");
   r = await put(A, await listOf(A, { rev: 9 }));
   ok(r.status === 403 && r.error === "host_revoked", "K-3: a revoked host can't publish", r);
+}
+
+// ---- K-5: the person's read checks the certificate itself: a re-paired host's old list and a certificate that no longer
+// verifies against the chain are both not_found
+{
+  const F = await fleetOf("acct_k5"), A = await F.host(), C = await F.host();
+  ok((await put(A, await listOf(A))).status === 200 && (await personGet("acct_k5", A.host)).status === 200, "K-5: the list is served to the person");
+  // (A re-paired: the pairing now holds C's certificate bytes and hash, a valid certificate that isn't the list's)
+  const c = await db.prepare("SELECT cert, bytes FROM fleet_host_certs WHERE host = ?1").bind(C.host).first();
+  const a = await db.prepare("SELECT cert, bytes FROM fleet_host_certs WHERE host = ?1").bind(A.host).first();
+  await exec("UPDATE fleet_host_certs SET cert = ?1, bytes = ?2 WHERE host = ?3", c.cert, c.bytes, A.host);
+  ok((await personGet("acct_k5", A.host)).status === 404, "K-5: another certificate than the list's: not served");
+  // (a certificate whose bytes no longer verify: not served, though the row's hash is unchanged)
+  await exec("UPDATE fleet_host_certs SET cert = ?1, bytes = ?2 WHERE host = ?3", a.cert, "{}", A.host);
+  ok((await personGet("acct_k5", A.host)).status === 404, "K-5: a certificate that doesn't verify: not served");
+  await exec("UPDATE fleet_host_certs SET bytes = ?1 WHERE host = ?2", a.bytes, A.host);
+  ok((await personGet("acct_k5", A.host)).status === 200, "K-5: restored, served again");
 }
 
 // ---- K-4: the Worker's body cap: a PUT over the list's bound (a GET can't carry a body through fetch; the core refuses one)
