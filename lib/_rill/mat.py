@@ -1208,6 +1208,11 @@ def outer(sess, call, args):
         return _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn)
 
 
+# (R's primitives among the builtins that declare a closure's formals for matching: no frame of their own, so an
+# error inside outer() is under "outer" alone, R 4.5.3)
+PRIMITIVE_SUMMARIES = frozenset(("sum", "prod", "min", "max", "range"))
+
+
 def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now,
     evaluated first (a nested outer forces them as R does), then a function's arguments matched and an
@@ -1258,10 +1263,14 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     except RError as err:
         if err.call is as_call or err.call is None:
             err.call = fun_call
-        if closure:
-            # (a builtin may set its frames as a tuple)
-            frames = list(err.frames or [])
-            err.frames = ["FUN"] + (frames[1:] if frames[:1] == [name] else frames)
+        # (a builtin may set its frames as a tuple)
+        frames = list(err.frames or [])
+        if frames[:1] == [name]:
+            # (the function's own frame is FUN's: R 4.5.3, outer(1, 2, "range", na.rm = NA) is under
+            # "outer -> FUN -> .rangeNum")
+            err.frames = ["FUN"] + frames[1:]
+        elif closure and name not in PRIMITIVE_SUMMARIES:
+            err.frames = ["FUN"] + frames
         raise _in_outer(err)
     finally:
         sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
