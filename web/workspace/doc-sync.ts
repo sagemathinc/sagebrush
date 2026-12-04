@@ -32,6 +32,12 @@ export type Stopped = { code: string; detail?: string; at: number };
 /** Transient refusals: nothing removed, sent again later (`readonly` at the next connection, not on a timer: the
  * account can't write until its plan or state changes, and the server says so unasked, without a req). */
 const TRANSIENT = new Set(["rate", "busy", "storage_full", "readonly", "unavailable"]);
+/** An end-to-end DocSync's frames: the only requests it sends (a claim, a sealed batch, a pull) and the only answers it
+ * reads. Anything else, presence above all (a relayed cursor or selection in the clear, which the service sees), is
+ * never sent, and an answer of any other kind is dropped, unread: an allowlist, so a frame added later stays out until
+ * it is sealed and listed here. */
+export const SEALED_SENDS: ReadonlySet<string> = new Set(["doc_claim", "batch", "pull"]);
+export const SEALED_ANSWERS: ReadonlySet<string> = new Set(["ack", "batches", "error"]);
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 /** How long a document request waits for its answer before it is taken as a transient `busy` (sent again later): a
@@ -58,16 +64,20 @@ export class DocSync {
   /** `onPage`: told after a pulled page that stored patches committed: the document, how many, and the newest batch's
    * receive time (ms), for the page's Files entry (its last-modified time).  Called synchronously and not awaited;
    * an exception it throws synchronously is caught. */
-  /** `keys`: end-to-end encryption of every patch on the wire (doc-seal.ts), only when given: no page gives it yet, so
-   * patches go as they always have.  A pulled page then opens in full before any of it is applied, and a slice that
+  /** `keys`: end-to-end encryption of every patch on the wire (doc-seal.ts), only when given: a page gives it once its
+   * account has end-to-end keys (doc-keys.ts), and otherwise patches go as they always have.  A pulled page then opens in full before any of it is applied, and a slice that
    * doesn't open stops the notebook ("e2e"). */
   constructor(private opts: { now?: () => number; retryMs?: number; askMs?: number; onPage?: (p: { doc: string; applied: number; at: number }) => void; keys?: DocKeys } = {}) {}
+  /** Whether every patch is sealed on the wire (it was made with keys): an end-to-end sync client connects no other. */
+  get sealed(): boolean { return this.opts.keys !== undefined; }
   // (a request and its answer, or, if none comes in time (a lost answer on a live socket), a transient `busy`: the
   // flight never waits for good, and what it sent is sent again later (its rows stay until an ack))
   private ask(link: DocLink, req: number, m: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.sealed && !SEALED_SENDS.has(String(m.t))) return Promise.resolve({ t: "error", code: "invalid", detail: { message: "not a frame an end-to-end client sends" } });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<Record<string, unknown>>((r) => { timer = setTimeout(() => r({ t: "error", code: "busy", detail: { message: "no answer in time" } }), this.opts.askMs ?? DOC_ASK_MS); });
-    return Promise.race([link.ask(req, m), late]).finally(() => clearTimeout(timer));
+    const answer = this.sealed ? link.ask(req, m).then((a) => (SEALED_ANSWERS.has(String(a?.t)) ? a : { t: "error", code: "invalid", detail: { message: "not an answer an end-to-end client reads" } })) : link.ask(req, m);
+    return Promise.race([answer, late]).finally(() => clearTimeout(timer));
   }
 
   private async db(): Promise<IDBDatabase> {

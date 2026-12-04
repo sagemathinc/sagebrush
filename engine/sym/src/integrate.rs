@@ -76,9 +76,21 @@ pub fn integrate(f: &Expr, x: &str) -> Option<Expr> {
     Some(r)
 }
 
+/// Restores the trace state integrate_steps found, on every exit: also
+/// when a Stop (or a panic) unwinds through it, so that tracing never stays
+/// on and later ordinary integrations don't keep their step trees.
+struct TraceGuard(Option<Vec<Vec<Step>>>);
+
+impl Drop for TraceGuard {
+    fn drop(&mut self) {
+        let prev = self.0.take();
+        TRACE.with(|t| *t.borrow_mut() = prev);
+    }
+}
+
 /// The antiderivative with the steps that found it.
 pub fn integrate_steps(f: &Expr, x: &str) -> Option<(Expr, Step)> {
-    TRACE.with(|t| *t.borrow_mut() = Some(vec![vec![]]));
+    let _restore = TraceGuard(TRACE.with(|t| t.borrow_mut().replace(vec![vec![]])));
     let r = integrate(f, x);
     let steps = TRACE.with(|t| t.borrow_mut().take()).and_then(|mut s| s.pop()).unwrap_or_default();
     let r = r?;
@@ -316,11 +328,18 @@ fn sift(e: &Expr, x: &str) -> Expr {
 }
 
 fn linear(e: &Expr, x: &str) -> Option<(Expr, Expr)> {
-    let c = crate::poly::coeffs(e, x)?;
-    if c.len() != 2 || c[1].is_zero() || depends(&c[1], x) || depends(&c[0], x) {
+    // (sparse: a high power of x, x^(2^63 - 1), is not linear, and is never
+    // made dense to find that out)
+    let c = crate::poly::sparse_coeffs(e, x)?;
+    if c.keys().any(|k| *k > 1) {
         return None;
     }
-    Some((c[1].clone(), c[0].clone()))
+    let a = c.get(&1)?.clone();
+    let b = c.get(&0).cloned().unwrap_or_else(zero);
+    if a.is_zero() || depends(&a, x) || depends(&b, x) {
+        return None;
+    }
+    Some((a, b))
 }
 
 /// The factors of a product (or the single factor).
@@ -766,8 +785,14 @@ impl<'a> Ctx<'a> {
         let mut dens = vec![];
         exponent_denominators(f, &xs, &mut dens);
         if dens.len() >= 2 {
-            let l = dens.iter().fold(1i64, |acc, d| num_integer::lcm(acc, *d));
-            if l <= 60 {
+            // (checked: an lcm past 60 is no candidate, and past i64 it is
+            // never formed; x^(1/4294967291) and x^(1/4294967279) give
+            // 18446743979220271189)
+            let l = dens.iter().try_fold(1i64, |acc, d| {
+                let m = (acc / num_integer::gcd(acc, *d)).checked_mul(*d)?;
+                (m <= 60).then_some(m)
+            });
+            if let Some(l) = l {
                 cands.push(pow(&xs, &rat(1, l)));
             }
         }
@@ -1975,6 +2000,21 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
 mod tests {
     use super::*;
     use crate::parse::parse;
+
+    // integrate_steps inside a traced integration restores the outer trace
+    // it found, not none (the guard's previous state)
+    #[test]
+    fn a_nested_traced_integration_restores_the_outer_trace() {
+        let x = parse("x");
+        let marker = Step { rule: "outer".into(), integrand: x.clone(), var: "x".into(), result: x.clone(), sub: vec![] };
+        TRACE.with(|t| *t.borrow_mut() = Some(vec![vec![marker]]));
+        assert!(integrate_steps(&parse("x^2"), "x").is_some());
+        let outer = TRACE.with(|t| t.borrow_mut().take());
+        let outer = outer.expect("the outer trace is back");
+        assert_eq!(outer.len(), 1);
+        assert_eq!(outer[0].len(), 1);
+        assert_eq!(outer[0][0].rule, "outer");
+    }
 
     fn check(f: &str, expect: Option<&str>) {
         let e = parse(f);

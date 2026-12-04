@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, consumeCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import * as Obj from "./object";
 import * as O from "./ops";
 import * as F from "./format";
@@ -24,6 +24,7 @@ import * as Prog from "./progress";
 import "./raster";
 import "./mpcore";
 import "./skltree";
+import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
@@ -236,16 +237,17 @@ export function yieldFrom(x: any): any {
     throw(e: any) {
       // generator.throw(typ, val): a delegate's own throw() gets the
       // arguments unchanged, as in CPython.
+      // (a GeneratorExit closes the delegate, as CPython's: never its throw(), however it was thrown in)
+      if (Obj.isinstance(e, T.GeneratorExit)) {
+        const c = Obj.getattr(target, "close", null);
+        if (c !== null) Obj.callObj(c, []);
+        throw e;
+      }
       const raw = e?.$rawThrow;
       if (raw !== undefined) {
         const t0 = Obj.getattr(target, "throw", null);
         if (t0 !== null) return step(() => Obj.callObj(t0, raw));
         if (raw.invalid) throw Obj.markRaised(Obj.T.TypeError(raw.invalid));
-      }
-      if (Obj.isinstance(e, T.GeneratorExit)) {
-        const c = Obj.getattr(target, "close", null);
-        if (c !== null) Obj.callObj(c, []);
-        throw e;
       }
       const t = Obj.getattr(target, "throw", null);
       // CPython's CLEANUP_THROW: a StopIteration thrown in at a `yield from`
@@ -272,15 +274,43 @@ export function yfr(v: any): any {
   return v ?? null;
 }
 
+// (a context manager's hooks as CPython 3.14's: __exit__ looked up and bound, then __enter__, then __enter__
+// called; each bound as a special method is (a function, a staticmethod or classmethod, a callable object, a
+// descriptor's __get__, run at the lookup). The emitted code asks for __exit__ first: withExit binds both, in that
+// order, and leaves the bound __enter__ for withEnter)
+function bindHook(m: any, name: string): (...args: any[]) => any {
+  const raw = Obj.lookupType(Obj.typeOf(m), name);
+  if (typeof raw === "function") {
+    const f = Obj.dunderFn(raw);
+    return (...args: any[]) => f(m, ...args);
+  }
+  const g = raw !== null && typeof raw === "object" ? Obj.lookupType(Obj.typeOf(raw), "__get__") : undefined;
+  const bound = g !== undefined ? Obj.callDescrGet(g, raw, m, Obj.typeOf(m)) : raw;
+  return (...args: any[]) => Obj.callObj(bound, args);
+}
+let pendingEnter: [any, (...args: any[]) => any] | null = null;
+const protocolMissing = (m: any, hook: string) => raise(T.TypeError, `'${Obj.typeOf(m).$qualname ?? typeName(m)}' object does not support the context manager protocol (missed ${hook} method)`);
+const enterMissing = (m: any) => protocolMissing(m, "__enter__");
 export function withEnter(m: any): any {
-  const f = Ty.lookupDunder(m, "__enter__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(m)}' object does not support the context manager protocol`);
-  return f(m);
+  let f: (...args: any[]) => any;
+  if (pendingEnter !== null && pendingEnter[0] === m) {
+    f = pendingEnter[1];
+    pendingEnter = null;
+  } else {
+    pendingEnter = null;
+    if (Obj.lookupType(Obj.typeOf(m), "__enter__") === undefined) enterMissing(m);
+    f = bindHook(m, "__enter__");
+  }
+  return f();
 }
 export function withExit(m: any): (t: any, v: any, tb: any) => any {
-  const f = Ty.lookupDunder(m, "__exit__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(m)}' object does not support the context manager protocol (missed __exit__ method)`);
-  return (t, v, tb) => f(m, t, v, tb);
+  pendingEnter = null;
+  if (Obj.lookupType(Obj.typeOf(m), "__exit__") === undefined) protocolMissing(m, "__exit__");
+  const f = bindHook(m, "__exit__");
+  if (Obj.lookupType(Obj.typeOf(m), "__enter__") === undefined) enterMissing(m);
+  const enter = bindHook(m, "__enter__");
+  pendingEnter = [m, enter];
+  return (t, v, tb) => f(t, v, tb);
 }
 
 // A bare `raise` outside any except clause of its own function: the
@@ -688,7 +718,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v);
+    displayValue(v, true);
   }
   return null;
 }, "displayhook");
@@ -702,19 +732,90 @@ B.builtins.__pyjs_sage_displayhook__ = Obj.builtin((v: any) => Obj.callObj(B.bui
 // when there is one; otherwise the text repr is printed.  R.host is also
 // reachable from Python as __pyjs_host__(op, *args) for things like
 // interact's output routing.
+// (in IPython's order, its DisplayFormatter's: a value's _repr_*_ methods may depend on one another's effects)
 const RICH: [string, string][] = [
-  ["_repr_svg_", "image/svg+xml"], ["_repr_png_", "image/png"], ["_repr_jpeg_", "image/jpeg"], ["_repr_html_", "text/html"],
-  ["_repr_markdown_", "text/markdown"], ["_repr_latex_", "text/latex"], ["_repr_json_", "application/json"],
+  ["_repr_html_", "text/html"], ["_repr_markdown_", "text/markdown"], ["_repr_svg_", "image/svg+xml"], ["_repr_png_", "image/png"],
+  ["_repr_jpeg_", "image/jpeg"], ["_repr_latex_", "text/latex"], ["_repr_json_", "application/json"],
 ];
+// (a formatter's answer when its call raised: the format left out)
+const FAILED = Symbol("failed");
+/** An exception a formatter raised, as IPython's catch_format_error takes it: reported (its traceback on stderr), but
+ * NotImplementedError, which says it has no such format, quietly; anything not an Exception (KeyboardInterrupt,
+ * SystemExit) goes on up. */
+function formatError(e: any): void {
+  if (!Obj.isinstance(e, T.Exception)) throw e;
+  if (Obj.isinstance(e, T.NotImplementedError)) return;
+  B.stdout.flush();
+  B.stderr.write(formatException(e));
+  B.stderr.flush();
+}
+/** A formatter's call (its exception: formatError, and FAILED); _repr_mimebundle_'s with include and exclude, as
+ * IPython calls it. */
+function formatterCall(f: any, bundle = false): any {
+  try {
+    return bundle ? Obj.callKw(f, [], ["include", "exclude"], [null, null]) : Obj.callObj(f, []);
+  } catch (e) {
+    formatError(e);
+    return FAILED;
+  }
+}
+/** A value's formatter method, looked up as IPython's get_real_method looks it up: none if the lookup raises (a
+ * property's exception, quietly), if it isn't callable, or if the value answers for any name (its canary). */
+function formatterOf(v: any, name: string): any {
+  try {
+    if (Obj.getattr(v, "_ipython_canary_method_should_not_exist_", null) !== null) return null;
+    const m = Obj.getattr(v, name, null);
+    return m !== null && Obj.callObj(B.builtins.callable, [m]) === true ? m : null;
+  } catch (e) {
+    if (!Obj.isinstance(e, T.Exception)) throw e;
+    return null;
+  }
+}
+// (the types a formatter may give, IPython's _return_type: anything else is left out with a FormatterWarning)
+const TEXT_ONLY: [any, string] = [[T.str], "<class 'str'>"];
+const RETURNS: Record<string, [any[], string]> = {
+  "text/plain": TEXT_ONLY as any, "text/html": TEXT_ONLY as any, "text/markdown": TEXT_ONLY as any, "image/svg+xml": TEXT_ONLY as any, "text/latex": TEXT_ONLY as any,
+  "image/png": [[T.bytes, T.str], "(<class 'bytes'>, <class 'str'>)"], "image/jpeg": [[T.bytes, T.str], "(<class 'bytes'>, <class 'str'>)"],
+  // (and a JSON text, as this library's IPython.display.JSON gives)
+  "application/json": [[T.list, T.dict, T.str], "(<class 'list'>, <class 'dict'>)"],
+};
+// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it). Its text,
+//  made in IPython.core.formatters as IPython's is, names the object by IPython's _safe_repr, so a "default" filter
+//  tells two objects' warnings apart)
+function formatterWarning(mime: string, r: any, said: string, v: any): void {
+  B.stdout.flush();
+  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [mime, r, said, v]);
+  B.stderr.flush();
+}
+function returnOk(mime: string, r: any, v: any): boolean {
+  const [types, said] = RETURNS[mime] ?? [[], ""];
+  if (r === null || types.some((t: any) => Obj.isinstance(r, t))) return true;
+  formatterWarning(mime, r, said, v);
+  return false;
+}
 function base64(b: Uint8Array): string {
   let s = "";
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function mimeValue(v: any): string | null {
+// (a JSON MIME type: application/json, or any +json one, as Jupyter's)
+const isJsonMime = (mime: string) => mime === "application/json" || /\+json$/.test(mime);
+// (json.dumps writes a NaN or an infinity as NaN, Infinity or -Infinity, which JSON hasn't: each as its repr, a string,
+// as Jupyter's message packer cleans them, jupyter_client's json_clean; the rest of the text as it is)
+const finiteJson = (t: string) => t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : m === "NaN" ? '"nan"' : m[0] === "-" ? '"-inf"' : '"inf"'));
+/** A MIME value as the text a bundle carries: a string as it is, bytes as base64; a JSON MIME type's value (a dict or a
+ * list, say) as JSON, through Python's json, so None, True and quotes are JSON's (Jupyter keeps it as that object), a NaN
+ * or an infinity its repr (finiteJson); any
+ * other value, and a JSON one json can't write, its str(). */
+function mimeValue(v: any, mime = ""): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
   if (v instanceof Obj.PyBytes) return base64(v.a.subarray(0, v.n));
+  if (isJsonMime(mime)) {
+    try {
+      return finiteJson(F.str(Obj.callObj(Obj.getattr(M.importModule("json"), "dumps"), [v])));
+    } catch {}
+  }
   return F.str(v);
 }
 // (a display's metadata, as Jupyter's: a PNG's width and height to show it at, say; JSON, through Python's json)
@@ -732,6 +833,8 @@ export function bundleMetadata(b: Record<string, string>): Record<string, unknow
   return (b as any)[META];
 }
 const META = Symbol("metadata");
+// (a bundle that _repr_mimebundle_ gave: shown as a display even if only its text/plain, as IPython shows it)
+const BUNDLED = Symbol("bundled");
 /** The line a figure left to be said under it (lib/_graphics.py InlineFigure: shown as a PNG, and why), written once
  * its display is: a host calls this after it shows a value's bundle. */
 export function sayNote(): void {
@@ -741,44 +844,65 @@ export function sayNote(): void {
   B.stdout.write(F.str(n) + "\n");
   B.stdout.flush();
 }
-export function mimeBundle(v: any): Record<string, string> | null {
+/** A value's MIME bundle, as IPython's DisplayFormatter makes it: _repr_mimebundle_'s, then each format it didn't give,
+ * in IPython's order (with `plain`, its text/plain first, displayText), every formatter isolated (formatterCall,
+ * formatterOf, returnOk). Without `plain`, null if no format was made; with it, {} if none was (its __repr__ raised,
+ * said); null for None or a type. */
+export function mimeBundle(v: any, plain = false): Record<string, string> | null {
   if (v === null || Obj.isType(v)) return null;
   // (a line left by a figure whose display didn't happen is dropped: only this bundle's own is said, sayNote)
   delete B.builtins.__sagebrush_note__;
   const out: Record<string, string> = {};
   const meta: Record<string, unknown> = {};
-  const mb = Obj.getattr(v, "_repr_mimebundle_", null);
+  // (a bundle's value whose str() raises: the error goes on up and nothing is shown, as Jupyter's kernel can't send
+  //  such a bundle and stops (its JSON cleaning raising))
+  const put = (mime: string, x: any) => {
+    const s = mimeValue(x, mime);
+    if (s !== null) out[mime] = s;
+  };
+  const mb = formatterOf(v, "_repr_mimebundle_");
   if (mb !== null) {
-    let r = Obj.callObj(mb, []);
-    if (r !== null && !(r instanceof Obj.PyDict)) {
-      // (data, metadata), the metadata keyed by MIME type
+    let r = formatterCall(mb, true);
+    // ((data, metadata), the metadata keyed by MIME type; anything but a dict or that pair, left out, said)
+    if (r !== FAILED && r !== null && Obj.typeOf(r) === T.tuple && O.toArray(r).length === 2) {
       const [data, md] = O.toArray(r);
       Object.assign(meta, metadataOf(md) ?? {});
       r = data;
     }
     if (r instanceof Obj.PyDict) {
-      for (const k of O.toArray(r)) {
-        const s = mimeValue(O.getitem(r, k));
-        if (s !== null) out[String(k)] = s;
-      }
+      for (const k of O.toArray(r)) put(String(k), O.getitem(r, k));
+    } else if (r !== FAILED && r !== null) {
+      formatterWarning("application/x-mimebundle", r, "(<class 'dict'>, <class 'tuple'>)", v);
+    }
+  }
+  // (what _repr_mimebundle_ gave, even text/plain alone, is a display: BUNDLED)
+  if (Object.keys(out).length) (out as any)[BUNDLED] = true;
+  // (text/plain first, as IPython's formatters run: a __repr__ the others depend on, or that raises (said, left out))
+  if (plain && !("text/plain" in out)) {
+    try {
+      out["text/plain"] = displayText(v);
+    } catch (e) {
+      formatError(e);
     }
   }
   for (const [method, mime] of RICH) {
     if (mime in out) continue;
-    const f = Obj.getattr(v, method, null);
+    const f = formatterOf(v, method);
     if (f === null) continue;
-    let r = Obj.callObj(f, []);
+    let r = formatterCall(f);
+    if (r === FAILED) continue;
     // (IPython's (data, metadata) from a _repr_*_ method: the metadata is this MIME type's)
+    let m: Record<string, unknown> | null = null;
     if (r !== null && Obj.typeOf(r) === T.tuple && O.toArray(r).length === 2) {
       const [data, md] = O.toArray(r);
-      const m = metadataOf(md);
-      if (m) meta[mime] = m;
+      m = metadataOf(md);
       r = data;
     }
-    const s = mimeValue(r);
-    if (s !== null) out[mime] = s;
+    if (!returnOk(mime, r, v)) continue;
+    if (m) meta[mime] = m;
+    put(mime, r);
   }
-  if (!Object.keys(out).length) return null;
+  if (!Object.keys(out).length) return plain ? out : null;
   for (const k of Object.keys(meta)) if (!(k in out)) delete meta[k];
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
@@ -802,26 +926,34 @@ export function displayText(v: any): string {
   return typeof t === "string" ? t : F.str(t);
 }
 
-function displayValue(v: any): boolean {
+// (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
+// through host.result), as Jupyter's execute_result)
+function displayValue(v: any, result = false): boolean {
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
+  // (one that raises: said, and the value then shown as any other, as IPython's formatter does)
   if (host?.interact && v !== null && !Obj.isType(v)) {
-    const ipd = Obj.getattr(v, "_ipython_display_", null);
-    if (ipd !== null) {
-      Obj.callObj(ipd, []);
-      return true;
-    }
+    const ipd = formatterOf(v, "_ipython_display_");
+    if (ipd !== null && formatterCall(ipd) !== FAILED) return true;
   }
   if (host?.display) {
-    const b = mimeBundle(v);
+    const b = mimeBundle(v, true);
     if (b !== null) {
-      b["text/plain"] ??= displayText(v);
-      B.stdout.flush();
-      if (host.display(b)) {
-        sayNote();
-        return true;
+      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
+        B.stdout.flush();
+        if (host.display(b, result)) {
+          sayNote();
+          return true;
+        }
       }
+      // (text only: printed, as before; none (its __repr__ raised, said): nothing)
+      if ("text/plain" in b) {
+        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
+        else B.stdout.write(b["text/plain"] + "\n");
+      }
+      return false;
     }
   }
   B.stdout.write(displayText(v) + "\n");
@@ -1016,6 +1148,8 @@ export interface ScriptInfo {
   // its code and its functions' $globals hold it strongly; once none is left
   // it may be collected, as a dead exec's or cell's namespace should be)
   globals?: WeakRef<any>;
+  // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
+  module?: boolean;
 }
 export const scripts = new Map<string, ScriptInfo>();
 
@@ -1030,6 +1164,7 @@ interface Frame {
   // a def or lambda)
   kind?: string;
   info: ScriptInfo;
+  first?: number; // (the def's line: its function's header, where V8 gives the enclosing position)
 }
 
 // The frames an exception was raised through, outermost first, and whether
@@ -1087,7 +1222,7 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info });
+    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at] });
   }
   return frames.reverse();
 }
@@ -1216,8 +1351,14 @@ function incomplete(fn: string, n: number): never {
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));
-  const c = withSites((s) => (isCallSites(s) ? readFrames(s) : null), true);
-  if (c === null) return raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return frameIn(fn, capture(fn), d);
+}
+// (the frames here, where they can be verified)
+function capture(fn: string): Capture {
+  if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+}
+function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
   return incomplete(fn, c.frames.length);
@@ -1303,6 +1444,41 @@ frames is a RuntimeError rather than None (see sys._getframe).`;
 for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
+// The frame a warning starts from: its caller's, with the frames of Python functions standing for C ones
+// (M.cFunctions: warnings.warn's own, lib/_operator.py's, functools.partial's __call__, lib/numpy's types' methods
+// and the functions of NumPy's C extension) dropped from the chain,
+// f_back too, as CPython's stacklevel counts Python frames and a C function has none. A frame is one by its
+// function's identity: its module's own code (never an exec's or another module's, whatever its filename), in
+// that module's namespace, at the def line. Keep the warning path independent of the replaceable sys._getframe
+// attribute.
+// In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
+// its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
+// code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+const ownModule = (f: Frame): any => {
+  const ns = f.info.module ? f.info.globals?.deref() : undefined;
+  return ns === undefined ? undefined : M.ownNamespace(ns);
+};
+M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
+  const c = capture("_getframe");
+  const keep: boolean[] = new Array(c.frames.length);
+  // (the modules of the C function being run, outermost frame first: c.frames is innermost first)
+  let inside = new Set<any>();
+  for (let i = c.frames.length - 1; i >= 0; i--) {
+    const f = c.frames[i], ns = ownModule(f);
+    if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
+      if (M.cHelperModules.has(ns)) inside.add(ns);
+      keep[i] = false;
+    } else if (ns !== undefined && inside.has(ns)) {
+      keep[i] = false;
+    } else {
+      keep[i] = true;
+      inside = new Set();
+    }
+  }
+  const python: Capture = { frames: c.frames.filter((_, i) => keep[i]), globals: c.globals.filter((_, i) => keep[i]), complete: c.complete, made: [] };
+  // (the helper's own caller, warnings.warn, is the first frame: dropped as standing for C, or else skipped here)
+  return frameIn("_getframe", python, keep[0] ? 1 : 0);
+}, "_sagebrush_warning_frame");
 
 // The frames of a handled exception's traceback, as CPython's: from the
 // frame that caught it (excEnter records which function that was) to where
@@ -1486,7 +1662,7 @@ function interrupted(): void {
     B.stdout.flush();
     B.stderr.flush();
   }
-  if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+  if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 export const R: any = {
