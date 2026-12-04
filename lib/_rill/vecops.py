@@ -324,8 +324,6 @@ def diff(sess, call, args):
         return NULL
     x = _vec(x, "diff")
     from .factors import is_factor
-    if is_factor(x):
-        raise NotSupported("diff() of a factor")
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
     lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
     lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
@@ -337,7 +335,17 @@ def diff(sess, call, args):
     # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
     reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
+        if is_factor(x):
+            # (a factor's x[0] keeps its levels and class: factor() with Levels: a b c, R 4.5.3)
+            attrs = {"levels": x.attrs["levels"], "class": x.attrs["class"]}
+            if nm is not None:
+                attrs["names"] = RVector("character", [])
+            return RVector(x.type, [], attrs)
         return _with(x.type, [], [] if nm is not None else None)
+    if is_factor(x):
+        # (R 4.5.3 subtracts the codes and keeps the factor's attributes, which then prints as a malformed factor;
+        # refused rather than answered)
+        raise NotSupported("diff() of a factor")
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
     if dim is not None:

@@ -178,3 +178,7 @@ range(na.rm = TRUE, factor(c(x = "a")))
 mean(1:3, trim = NULL)
 #-- mean-trim-list
 mean(1:3, trim = list(0.1))
+#-- diff-factor-nothing-left
+x <- diff(factor(c("a", "b", "c")), lag = 1.5, differences = 2); length(x); x
+y <- diff(factor(c("a", "b")), lag = 2); y; levels(y)
+diff(factor("a"), lag = 0)
