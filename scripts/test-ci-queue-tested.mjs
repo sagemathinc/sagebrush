@@ -108,6 +108,7 @@ function evaluate(cond, ctx) {
     // (the PR pool unset, as until it is switched on: a full-ci pull request run skips nothing; and no labels read here)
     .replace(/vars\.SB_CI_RUNNER_PR/g, '""')
     .replace(/github\.event\.pull_request\.labels\.\*\.name/g, "[]")
+    .replace(/github\.event\.pull_request\.head\.repo\.full_name/g, '""')
     // (the pins App unset, as until it is configured: master's pin commit doesn't run, design/wasm-artifacts.md section 13)
     .replace(/vars\.SB_PINS_APP_CLIENT_ID/g, '""')
     .replace(/\balways\(\)/g, "true").replace(/\bcancelled\(\)/g, "false")
