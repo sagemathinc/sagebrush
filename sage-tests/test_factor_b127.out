@@ -1,0 +1,72 @@
+02 content ([('65537', 1), ('65539', 63), ('x', 1)], True)
+02 negative content ([('65543', 1), ('65539', 66), ('x', 1)], True)
+03 dictionary x
+03 dictionary holes (x - 1) * (x + 1)
+03 finite dictionary x
+03 number field dictionary x
+03 sparse ring arithmetic ((x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1), x^3 + 3*x^2 + 3*x + 1)
+04 nonintegral scalar TypeError
+04 nonintegral list TypeError
+04 nonintegral polynomial TypeError
+04 integral list x + 2
+04 arithmetic promotion True
+05 modular coefficient x + 2
+05 composite residue x + 7
+05 extension coefficient TypeError
+06 zero ZZ ZeroDivisionError
+06 zero QQ ArithmeticError
+06 zero GF ArithmeticError
+06 zero extension ArithmeticError
+07 proof method x
+07 global proof x
+07 global unknown TypeError
+07 method unknown TypeError
+08 relative field NotImplementedError
+09 QQ unit True
+09 ZZ unit True
+09 ZZ content parent True
+09 ZZ constant factor True
+10 universe True
+10 constant value parent True
+10 constant aliases (True, True)
+10 polynomial value parent True
+11 infinity ValueError
+11 negative infinity ValueError
+11 nan ValueError
+11 finite float 1/10
+12 string rational 9007199254740993/9007199254740992
+12 string polynomial (x + 1/2, x^2 + 3/4*x)
+12 global proof passed (False, 10)
+12 extension keyword x
+12 constant universe Category of objects
+12 float exponent x^2
+13 tuple exponent (x^2, x^2)
+13 QQ truncated exponents (0, 3*x^2, x^2)
+13 ZZ float exponent TypeError
+13 GF float exponent TypeError
+13 fractional power ValueError
+13 fractional power op ValueError
+13 constant order [(2, 2), (3, 1)]
+13 proof passed ([('proof', None)], [('proof', False)], [('audit', 10), ('proof', True)])
+13 proof refused by the method x
+14 symbolic inexact conversion t^4 + 2.00000000000000*t^2 + 1.00000000000000
+14 GF(2) keyword x
+14 largest word prime keyword TypeError
+14 first wider prime keyword x
+14 wide prime keyword x
+14 QQ tuple exponent TypeError
+14 QQ string exponent TypeError
+14 GF(7) tuple exponent TypeError
+14 extension tuple exponent TypeError
+14 wide prime tuple exponent x^2
+14 square root x
+14 signed square root -x^2 + x
+14 rational power 8*x^3
+14 odd root -x
+14 non-perfect root ValueError
+14 decimal exponent TypeError
+14 integral decimal exponent TypeError
+14 float exponent operator TypeError
+14 proof delegation result (True, 10)
+14 scientific notation TypeError
+14 signed scientific notation TypeError

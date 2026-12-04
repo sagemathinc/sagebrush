@@ -3,6 +3,7 @@
 //! sieve (siqs.rs).
 
 use sagebrush_bigint::BigInt;
+use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
 /// Whether n is prime: proven below 2^64 (is_prime_u64 is deterministic
@@ -135,8 +136,82 @@ pub const TRIAL_BOUND: u64 = 1 << 16;
 /// One Pollard-Brent rho attempt's iterations.
 pub const RHO_ITERS: u64 = 1 << 20;
 const ECM_SEED: u64 = 0x2545_F491_4F6C_DD1D;
-/// Rho and ECM work modulo at most this many bits.
+/// The fixed-limb Montgomery rho and ECM work modulo at most this many bits.
 pub const SPLIT_BITS_MAX: u64 = 1024;
+
+/// Operands, double-width products and division scratch for wide rho.
+pub(super) fn wide_rho_memory(bits: u64) -> u128 {
+    u128::from(bits.div_ceil(64)) * (64 * 8)
+}
+
+/// Scale the existing rho attempt's work by the cost of a modular product.
+fn wide_rho(n: &BigInt) -> Result<Option<BigInt>, FactorError> {
+    let limbs = n.bits().div_ceil(64);
+    let steps = RHO_ITERS * (SPLIT_BITS_MAX / 64).pow(2) / limbs.saturating_mul(limbs);
+    let bytes = u64::try_from(wide_rho_memory(n.bits())).unwrap_or(u64::MAX);
+    let _held = sagebrush_ledger::reserve("wide integer factorization", bytes)
+        .map_err(|e| match e {
+            sagebrush_ledger::EngineError::Memory(r) => FactorError::Memory(r),
+            e => FactorError::Message(e.to_string()),
+        })?;
+
+    // Brent's cycle detection and batched differences use arbitrary-precision
+    // residues here because the fixed-limb Montgomery path cannot hold n.
+    // Each step is about limbs^2 limb products, so the host is asked
+    // (check_coarse) once about 2^16 of them have accumulated.
+    const BATCH: u64 = 128;
+    let _phase = sagebrush_interrupt::enter("wide rho");
+    let every = ((1u64 << 16) / limbs.saturating_mul(limbs)).max(1);
+    let mut since = 0u64;
+    let mut poll = || {
+        since += 1;
+        if since >= every {
+            since = 0;
+            sagebrush_interrupt::check_coarse();
+        }
+    };
+    let next = |x: &BigInt| (x * x + 1u32) % n;
+    let mut y = BigInt::from(2);
+    let mut span = 1;
+    let mut left = steps;
+    while span <= left / 2 {
+        let x = y.clone();
+        for _ in 0..span {
+            poll();
+            y = next(&y);
+        }
+        let mut remaining = span;
+        while remaining != 0 {
+            let count = remaining.min(BATCH);
+            let mut start = y.clone();
+            let mut product = BigInt::one();
+            for _ in 0..count {
+                poll();
+                y = next(&y);
+                product = (product * (&x - &y)) % n;
+            }
+            let d = product.gcd(n);
+            if d == *n {
+                for _ in 0..count {
+                    poll();
+                    start = next(&start);
+                    let d = (&x - &start).gcd(n);
+                    if !d.is_one() {
+                        return Ok((d != *n).then_some(d));
+                    }
+                }
+                return Ok(None);
+            }
+            if !d.is_one() {
+                return Ok(Some(d));
+            }
+            remaining -= count;
+        }
+        left -= 2 * span;
+        span *= 2;
+    }
+    Ok(None)
+}
 
 /// The levels of ECM's schedule run before the quadratic sieve on a
 /// composite of `bits` bits: they find a small factor for a fraction of the
@@ -154,14 +229,17 @@ pub fn ecm_levels_before_siqs(bits: u64) -> usize {
 /// up to ~10^12).  Then, for n of siqs::MIN_BITS to siqs::MAX_BITS bits, a
 /// few levels of ECM and the quadratic sieve; otherwise, or if the sieve
 /// finds nothing, the elliptic curve method with bounds that keep growing
-/// until it succeeds (Stop interrupts).  None only when no method applies:
-/// rho and ECM work on at most 1024 bits.
+/// until it succeeds (Stop interrupts). Above the Montgomery width use a
+/// bounded attempt with arbitrary-precision residues.
 fn split(n: &BigInt) -> Result<Option<BigInt>, FactorError> {
     for k in (2..=n.bits() as u32 / 16).rev() {
         let r = num_integer::Roots::nth_root(n, k);
         if r.pow(k) == *n {
             return Ok(Some(r));
         }
+    }
+    if n.bits() > SPLIT_BITS_MAX {
+        return wide_rho(n);
     }
     let Some(nu) = n.to_biguint() else { return Ok(None) };
     if let Some(d) = super::ecm::rho(&nu, RHO_ITERS, 0x9E37_79B9) {
@@ -225,9 +303,8 @@ impl std::fmt::Display for FactorError {
 }
 
 /// The factorization of |n| > 0 as sorted (prime, exponent) pairs; the
-/// primes are probable primes (Miller-Rabin to 20 bases: proven below
-/// 3.3e24).  A composite is never reported as a prime: one that cannot be
-/// split (beyond 1024 bits, where rho and ECM do not apply) is an error.
+/// primes are probable primes (Baillie-PSW, proven below 2^64).
+/// A composite that cannot be split is an error.
 pub fn factor(n: &BigInt) -> Result<Vec<(BigInt, u32)>, String> {
     factor_typed(n).map_err(|e| e.to_string())
 }
@@ -265,7 +342,7 @@ pub fn factor_typed(n: &BigInt) -> Result<Vec<(BigInt, u32)>, FactorError> {
             stack.push(&m / &d);
             stack.push(d);
         } else {
-            return Err(FactorError::Message(format!("cannot factor a composite of {} bits: rho and ECM work on at most 1024 bits", m.bits())));
+            return Err(FactorError::Message(format!("cannot split a composite of {} bits with the available factorization methods", m.bits())));
         }
     }
     out.sort();

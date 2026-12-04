@@ -1,0 +1,9 @@
+large root index ValueError
+large root index on denominator ValueError
+large root index on unit 1
+root at bit length ValueError
+signed rational exact root -3/2
+mixed-script coefficient TypeError
+mixed-script exponent TypeError
+ASCII rational x + 1/2
+Unicode identifier a٠ + 10

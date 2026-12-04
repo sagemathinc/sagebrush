@@ -2629,14 +2629,19 @@ def factor(n, proof=None, **kwds):
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
+        for option in ("int_", "algorithm", "verbose"):
+            kwds.pop(option, None)
+    if isinstance(n, _Polynomial) and n.base_ring() is ZZ and not kwds:
+        return n._factor(proof)
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
-        F = n.factor()
-        if proof:
-            # the integer factors (a polynomial's content, ...) proven prime
-            for p, _ in F:
-                if isinstance(p, int) and not is_prime(p, proof=True):
-                    raise RuntimeError("factor: %d was reported prime but is composite" % p)
-        return F
+        # (proof= goes along, as Sage passes it; a factor() that doesn't take
+        # it is called without it, as Sage does)
+        try:
+            return n.factor(proof=proof, **kwds)
+        except TypeError:
+            return n.factor(**kwds)
+    if kwds:
+        raise TypeError("factor() got an unexpected keyword argument %r" % next(iter(kwds)))
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])

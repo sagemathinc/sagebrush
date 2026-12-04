@@ -7439,6 +7439,8 @@ def _factorization(n):
                     consts.append((abs(g), e))  # over Z: the content's primes
                 continue
             if g.degree() == 0:
+                if R._base is _sp.ZZ:
+                    consts.append((abs(g[0]), e))
                 continue
             if R._base is _sp.ZZ and g.leading_coefficient() < 0:
                 g = -g  # (a positive leading coefficient, as Magma's factors over Z)

@@ -762,7 +762,8 @@ def qscale_checks(r):
     # (** by an integer of any kind, a Rational with denominator 1 or an
     # element of Z/nZ (its lift), as Sage; a float, a real number, a string,
     # a Python Fraction or a polynomial is a TypeError, as Sage; a
-    # fractional Rational is Sage's n-th root, refused, not truncated)
+    # fractional Rational is Sage's n-th root: (3t + 5)^(1/2) and ^(3/2) are its ValueError,
+    # not a 2nd power)
     sx = S.var("sx")
     for e, want in ((2, [25, 30, 9]), (S.ZZ(2), [25, 30, 9]), (QQ(2), [25, 30, 9]), (True, [5, 3]), (0, [1]), (IntSub2(2), [25, 30, 9]),
                     (S.Zmod(7)(2), [25, 30, 9]), (S.GF(5)(2), [25, 30, 9]), (S.SR(2), [25, 30, 9]), (S.SR(2.0), [25, 30, 9]), (sx / sx, [5, 3]),
@@ -770,7 +771,7 @@ def qscale_checks(r):
         assert ((3 * t + 5) ** e).list() == want, (e, want)
         n += 1
     for e, err in ((1.5, TypeError), (2.0, TypeError), (S.RR(2), TypeError), ("2", TypeError), (Fraction(4, 2), TypeError), (t, TypeError),
-                   (S.SR(h), TypeError), (S.SR(1.5), TypeError), (sx, TypeError), (S.pi, TypeError), (h, NotImplementedError), (QQ(3) / 2, NotImplementedError)):
+                   (S.SR(h), TypeError), (S.SR(1.5), TypeError), (sx, TypeError), (S.pi, TypeError), (h, ValueError), (QQ(3) / 2, ValueError)):
         try:
             (3 * t + 5) ** e
         except err:

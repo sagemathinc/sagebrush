@@ -22,6 +22,10 @@
   "class": "3",
   "owner": "number fields"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.extension :: raise NotImplementedError(\"relative number field extensions are not supported\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
   "owner": "Sage compatibility",

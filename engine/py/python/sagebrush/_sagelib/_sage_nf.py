@@ -219,6 +219,10 @@ class NumberField_absolute:
         import _sage_poly
         return _sage_poly.PolynomialRing(self, names)
 
+    def extension(self, polynomial, name=None, names=None, **kwds):
+        """Refuse a relative extension before constructing an absolute field."""
+        raise NotImplementedError("relative number field extensions are not supported")
+
     def gen(self, i=0):
         """The generator (the class of x).
 

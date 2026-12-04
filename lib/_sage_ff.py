@@ -3977,6 +3977,10 @@ class PolynomialRing_ff_:
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if isinstance(x, dict):
+            from _sage_poly import _dense_coefficients
+            wide_modulus = isinstance(B, IntegerModRing_) and B._n.bit_length() > 64
+            return Polynomial_ff(self, _dense_coefficients(x, B, tuple_keys=wide_modulus))
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -5348,7 +5352,7 @@ class Polynomial_ff:
         _ffsub().charge([_ffsub().WORK], len(self._c), lambda: NotImplementedError("map_coefficients of a polynomial of degree %d is not supported yet (work)" % self.degree()))
         return _sa().PolynomialRing(T, name, _internal=True)([T(f(c)) if c else T(0) for c in self._c])
 
-    def factor(self):
+    def factor(self, **kwds):
         """The factorization into monic irreducibles (Sage's order: by degree,
         then coefficients).
 
@@ -5359,12 +5363,24 @@ class Polynomial_ff:
             sage: S.<y> = GF(9, 'a')[]; a = S.base_ring().gen()
             sage: (y^2 + a*y + a + 1).factor()
             (y + 2*a)^2
+
+        Extension fields, characteristic two and primes wider than 64 bits
+        ignore extra keywords. Odd primes through 64 bits reject them::
+
+            sage: (y^2 + a*y + a + 1).factor(audit_unknown=True)
+            (y + 2*a)^2
+            sage: (GF(7)['x'].gen()^4 + 1).factor(audit_unknown=True)
+            Traceback (most recent call last):
+            ...
+            TypeError: factor() got an unexpected keyword argument 'audit_unknown'
         """
         B = self._ring._base
+        if kwds and B.is_prime_field() and B._n != 2 and B._n.bit_length() <= 64:
+            raise TypeError("factor() got an unexpected keyword argument %r" % next(iter(kwds)))
         if not isinstance(B, (FiniteField_ext,)) and not (isinstance(B, IntegerModRing_) and B.is_field()):
             raise NotImplementedError("factorization over %r" % B)
         if not self._c:
-            raise ValueError("factorization of 0 not defined")
+            raise ArithmeticError("factorization of 0 is not defined")
         lc = self._c[-1]
         f = self.monic()
         if f.degree() == 0:
@@ -5493,6 +5509,14 @@ def _sort_key(c):
     return 0
 
 
+class _CategoryOfObjects:
+    """Sage's category of objects: the universe of an empty factorization."""
+
+    def __repr__(self):
+        return "Category of objects"
+
+
+_OBJECTS = _CategoryOfObjects()
 def _ordinal(n):
     """'1st', '2nd', '3rd', '4th', ... as Sage writes them."""
     if 10 <= n % 100 <= 20:
@@ -5558,6 +5582,19 @@ class _FFFactorization(list):
         """
         return self._unit
 
+    def universe(self):
+        """The common parent of the polynomial factors; with none (a
+        constant), Sage's category of objects.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(7)[]; x.factor().universe(), R(3).factor().universe()
+            (Univariate Polynomial Ring in x over Finite Field of size 7, Category of objects)
+        """
+        if not self:
+            return _OBJECTS
+        return self._ring
+
     def __repr__(self):
         parts = []
         for g, e in self:
@@ -5608,6 +5645,8 @@ class _FFFactorization(list):
             sage: R.<x> = GF(7)[]; f = 3*x^2 + 6; f.factor().value() == f
             True
         """
+        if not self:
+            return self._unit
         r = Polynomial_ff(self._ring, [self._unit])
         for g, e in self:
             r = r * g ** e

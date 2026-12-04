@@ -4,10 +4,10 @@
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
  },
- "engine/classgroup/src/nf/cost.rs ::  :: use super::factor::{ecm_levels_before_siqs, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND}; #0": {
+ "engine/classgroup/src/nf/cost.rs ::  :: use super::factor::{ecm_levels_before_siqs, wide_rho_memory, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND}; #0": {
   "class": "none",
   "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
+  "reason": "The width selects the stages shown by the estimator."
  },
  "engine/classgroup/src/nf/cost.rs :: counts_are_exact_or_unknown :: assert!(prp_cost(8_989_696).unwrap() <= u64::MAX as u128); #0": {
   "class": "none",
@@ -33,6 +33,11 @@
   "class": "none",
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
+ },
+ "engine/classgroup/src/nf/cost.rs :: factor_estimate :: SPLIT_BITS_MAX #2": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "The width selects the stages shown by the estimator."
  },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: SPLIT_BITS_MAX, #0": {
   "class": "none",

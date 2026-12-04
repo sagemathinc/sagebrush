@@ -176,12 +176,12 @@ test("Zmod(n)[t]: exact ideal equality, units and zero divisors (CORR-SAGE102-1)
 test("another ring's element is unequal before any conversion; a large generator compares by its coefficients", () => {
   const r = sage([
     "R.<t> = QQ[]; S = PolynomialRing(QQ, 't,w')",
-    // (R(f) of this one, an element of QQ[t,w] in R's variable, is refused
-    // by the dense-conversion memory guard, 2^20 coefficients; I == f does not
-    // convert it: unequal, as in Sage)
+    // The dense-conversion guard refuses R(f). Ideal equality needs no conversion.
+    "import _capacity",
+    "_capacity.capacity = lambda: {'bytes': 1600, 'reserve_bytes': 0}",
     "f = S.gen(0)^(2^20)",
     "print(R.ideal(t) == f)",
-    "try:\n    R(f)\nexcept MemoryError as e:\n    print('R(f):', str(e).splitlines()[1])",
+    "try:\n    R(f)\nexcept MemoryError as e:\n    print('R(f):', e.need_bytes, e.limit_bytes, e.fixed)",
     // (associates of degree 4000: one pass over the coefficients, no division)
     "g = R([QQ(k + 1) / (k + 2) for k in range(4001)])",
     "print(R.ideal(3*g) == g, R.ideal(3*g) == g + 1, R.ideal(g) == t*g)",
@@ -189,7 +189,7 @@ test("another ring's element is unequal before any conversion; a large generator
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, [
     "False",
-    "R(f): Converting this polynomial of degree 1048576 to a dense one needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion.",
+    "R(f): 16777232 1600 False",
     "True False False", "",
   ].join("\n"));
 });

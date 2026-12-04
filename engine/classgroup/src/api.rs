@@ -12,8 +12,8 @@ use sagebrush_bigint::BigRational;
 use num_traits::{One, Signed, Zero};
 
 /// The factorization of n != 0 as (prime, exponent), primes ascending
-/// (Baillie-PSW probable primes beyond 2^64).  A composite that cannot be split
-/// (beyond 1024 bits) is an error, never reported as a prime.
+/// (Baillie-PSW probable primes beyond 2^64). A composite that cannot be split
+/// is an error, never reported as a prime.
 pub fn factor_integer(n: &BigInt) -> Result<Vec<(BigInt, u32)>, String> {
     if n.abs() <= BigInt::one() {
         return Ok(vec![]);

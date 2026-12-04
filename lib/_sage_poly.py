@@ -552,6 +552,17 @@ class PolynomialRing_:
             return "Univariate Polynomial Ring over %r" % (self._base,)
         return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
 
+    def is_sparse(self):
+        """False: Sagebrush's univariate rings are dense (sparse=True gives
+        the dense ring, a recorded difference from Sage's sparse parent).
+
+        EXAMPLES::
+
+            sage: QQ['x'].is_sparse(), PolynomialRing(QQ, 'x', sparse=True).is_sparse()  # sagebrush only
+            (False, False)
+        """
+        return False
+
     def _latex_(self):
         """LaTeX, as Sage writes it.
 
@@ -643,6 +654,25 @@ class PolynomialRing_:
     def _first_ngens(self, n):
         return self.gens()[:n]
 
+    def _coefficient(self, c):
+        if self._base is ZZ:
+            if isinstance(c, _F):
+                if c.denominator != 1:
+                    raise TypeError("no conversion of this rational to integer")
+                return c.numerator
+            if isinstance(c, int):
+                return c
+        elif isinstance(c, (int, _F)):
+            return c
+        from _sage_ff import FiniteFieldElement, IntegerMod
+        if isinstance(c, IntegerMod):
+            return c.lift()
+        if self._base is ZZ and isinstance(c, FiniteFieldElement):
+            if not c.is_in_prime_field():
+                raise TypeError("not in prime subfield")
+            return c._c[0]
+        return self._base(c)
+
     def __call__(self, x=0):
         """Convert a list of coefficients (constant first), a number or a polynomial into the ring.
 
@@ -651,19 +681,28 @@ class PolynomialRing_:
             sage: R.<x> = QQ[]
             sage: R([1, 2, 3]), R(5), R(x^2 + 1)
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
-            sage: try:  # sagebrush only
-            ....:     ZZ['x'](PolynomialRing(ZZ, 2, 'x,y')({(2000000, 0): 1}))
-            ....: except MemoryError as e:
-            ....:     print(str(e).splitlines()[1])
-            Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion.
+
+        An exponent dictionary is made dense, admitted against the memory
+        guard (a quarter of the heap figure where the capacity is unknown)::
+
+            sage: R({2: 1, 0: -1}), R({2.5: 1}), R('x + 1/2'), R('9007199254740993/9007199254740992')
+            (x^2 - 1, x^2, x + 1/2, 9007199254740993/9007199254740992)
+            sage: import _capacity; h, g = _capacity.heap_figure, _capacity.effective_guard_bytes
+            sage: _capacity.effective_guard_bytes = lambda c: None; _capacity.heap_figure = lambda: 4 * 16 * 1000
+            sage: def refused(d):
+            ....:     try:
+            ....:         return R(d).degree()
+            ....:     except MemoryError as e:
+            ....:         return type(e).__name__
+            sage: refused({999: 1}), refused({10^6: 1})  # sagebrush only
+            (999, 'SagebrushMemoryError')
+            sage: _capacity.heap_figure, _capacity.effective_guard_bytes = h, g
         """
         if isinstance(x, Polynomial):
             # (Sage converts between univariate rings by coefficients, so
             # QQ['y'](f) for f in ZZ['x'] maps x to y; into ZZ only integral
             # coefficients)
-            if self._base is ZZ and any(_F(a).denominator != 1 for a in x._c):
-                raise TypeError("no conversion of this rational to integer")
-            return Polynomial(self, x._c)
+            x = x._c
         if type(x).__name__ == "MPolynomial" and hasattr(x, "_ring") and hasattr(x._ring, "_names"):
             # ZZ['x'](x) for x in ZZ['x', 'y']: in the variable of this
             # ring's name, else a constant, as Sage converts
@@ -674,16 +713,7 @@ class PolynomialRing_:
                 if any(v for i, v in enumerate(e) if i != k):
                     raise TypeError("cannot convert nonconstant polynomial")
                 cs[e[k] if k is not None else 0] = x._ring._dom._out(c)
-            # the coefficient list is dense: refused past the limit before
-            # it is made (one term of degree 2000000 made 2000001
-            # coefficients, the review's HARD-0FE-1)
-            if cs and max(cs) >= _MAX_DENSE_COEFFS:
-                # (the memory guard's error, item D: d + 1 coefficients
-                # against the limit's, at 8 bytes a slot, a lower bound)
-                import _memguard
-                raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(cs),
-                                             (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
-            return Polynomial(self, [cs.get(i, 0) for i in range(max(cs) + 1)] if cs else [])
+            x = cs
         if type(x).__name__ == "FractionFieldElement" and isinstance(x._den, Polynomial):
             # a quotient with denominator 1 (its normal form), as Sage:
             # R((x^2 - 1)/(x - 1)) is x + 1; else Sage's TypeError, worded by
@@ -694,12 +724,27 @@ class PolynomialRing_:
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if isinstance(x, dict):
+            return Polynomial(self, _dense_coefficients(x, self._coefficient,
+                                                        tuple_keys=self._base is ZZ,
+                                                        truncate=self._base is QQ))
         if isinstance(x, (list, tuple)):
-            return Polynomial(self, list(x))
+            return Polynomial(self, [self._coefficient(c) for c in x])
         if isinstance(x, str):
-            import sage_all
-            return eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}})
-        return Polynomial(self, [x])
+            # Read whole numeric tokens so an exact rational expression never
+            # acquires a Python float, even inside an exponent.
+            constant = "_Q" if self._name != "_Q" else "_QQ"
+
+            def literal(match):
+                token = match.group()
+                if not token.isascii() or not token.isdecimal():
+                    raise TypeError("unable to convert %r to a rational" % token)
+                return "%s(%d)" % (constant, int(token))
+
+            src = _re.sub(r"(?<![\w.])(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[\w.]*",
+                          literal, x.replace("^", "**"))
+            return self(eval(src, {self._name: self.gen(), constant: QQ, "__builtins__": {}}))
+        return Polynomial(self, [self._coefficient(x)])
 
     def is_field(self):
         """False: a polynomial ring is not a field.
@@ -724,8 +769,41 @@ class PolynomialRing_:
 
 _RINGS = {}
 
-# The most coefficients a conversion from a sparse polynomial writes densely.
-_MAX_DENSE_COEFFS = 1 << 20
+def _dense_coefficients(terms, coerce, *, tuple_keys=False, truncate=False):
+    """Convert integer exponents to dense coefficients. The parent decides
+    whether to unpack singletons or truncate real and rational keys."""
+    from operator import index
+    from sage_all import _real_kind
+    import _capacity
+    import _memguard
+
+    coeffs = {}
+    for exponent, coefficient in terms.items():
+        if tuple_keys and isinstance(exponent, tuple) and len(exponent) == 1:
+            exponent = exponent[0]
+        if truncate and (isinstance(exponent, _F) or _real_kind(exponent) is not None):
+            exponent = int(exponent)
+        else:
+            exponent = index(exponent)
+        if exponent < 0:
+            raise ValueError("polynomial exponents must be nonnegative")
+        coeffs[exponent] = coerce(coefficient)
+    coeffs = {e: c for e, c in coeffs.items() if c}
+    degree = max(coeffs, default=-1)
+    # Allow for the input list and the constructor's normalized copy.
+    need = (degree + 1) * 16
+    if need:
+        limit = _capacity.effective_guard_bytes(_capacity.capacity())
+        if limit is None:
+            # (no capacity record: the memory guards' usual allowance)
+            limit = _capacity.heap_figure() // 4
+        if need > limit:
+            raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % degree,
+                                         need, limit, "this conversion")
+    dense = [coerce(0)] * (degree + 1)
+    for exponent, coefficient in coeffs.items():
+        dense[exponent] = coefficient
+    return dense
 
 
 def _check_ring_names(names):
@@ -786,6 +864,8 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in y over Integer Ring
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
+        sage: S.<t> = PolynomialRing(QQ, sparse=True); S, (t^100 - 1).degree()  # sagebrush only
+        (Univariate Polynomial Ring in t over Rational Field, 100)
     """
     import _sage_ff
     internal = kwds.pop("_internal", False)
@@ -827,6 +907,8 @@ def PolynomialRing(base, *args, **kwds):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
     if base is not ZZ and base is not QQ:
         raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
+    # (sparse=True gives the dense ring: the same arithmetic, a recorded
+    # difference from Sage's sparse parent)
     key = (base._name, names)
     if key not in _RINGS:
         _RINGS[key] = PolynomialRing_(base, names)
@@ -1229,7 +1311,8 @@ class Polynomial:
         value is an integer), as Sage.  The exponent is classified without
         running any of its hooks; a float, a real number, a string or a
         Python Fraction is refused, as Sage refuses them.  A fractional
-        power is made for the constants 0, 1 and -1 only.
+        power p/q is the p-th power of the exact q-th root, when there is one,
+        as Sage.
 
         EXAMPLES::
 
@@ -1251,9 +1334,35 @@ class Polynomial:
         while n:
             if n & 1:
                 r = r * b
-            b = b * b
             n >>= 1
+            if n:
+                b = b * b
         return r
+
+    def _exact_root(self, d):
+        if not self:
+            return self
+        suffix = "th" if 10 <= d % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(d % 10, "th")
+        power = "%d%s power" % (d, suffix)
+        if self.degree() % d:
+            raise ValueError("not a " + power)
+        poly = self if self._ring._base is QQ else self._qq_ring()(self)
+        factors = poly.factor()
+        if any(e % d for _, e in factors):
+            raise ValueError("not a " + power)
+        unit = factors.unit()
+        if unit < 0 and d % 2 == 0:
+            raise ValueError("cannot take even root of negative number")
+        try:
+            root = self._ring(unit.nth_root(d))
+        except ValueError:
+            raise ValueError("not a perfect " + power) from None
+        for f, e in factors:
+            root *= self._ring(f) ** (e // d)
+        # The even root has positive lowest nonzero coefficient.
+        if d % 2 == 0 and next(c for c in root._c if c) < 0:
+            return -root
+        return root
 
     @staticmethod
     def _exponent(n):
@@ -1295,8 +1404,8 @@ class Polynomial:
 
     def _root_power(self, p, q):
         # self^(p/q), p/q in lowest terms with q > 1: Sage's q-th root of
-        # self to the p, made here for the constants 0, 1 and -1, as Sage
-        # (0 to a negative power and an even root of -1 are its errors)
+        # self to the p (0 to a negative power and an even root of -1 are
+        # its errors; else the exact root, or Sage's ValueError)
         c = self._c
         if not c:
             if p < 0:
@@ -1308,7 +1417,8 @@ class Polynomial:
             if q % 2 == 0:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
-        raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
+        root = self._exact_root(q)
+        return root ** p if p > 0 else 1 / root ** (-p)
 
     def __eq__(self, other):
         try:
@@ -1755,23 +1865,28 @@ class Polynomial:
             sage: (x^6 - 1).factor()
             (x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1)
         """
+        return self._factor(None)
+
+    def _factor(self, proof):
         if not self._c:
+            if self._ring._base is ZZ:
+                raise ZeroDivisionError("division by zero")
             raise ArithmeticError("factorization of 0 is not defined")
         from _sagebrush_lib import poly
         sa = _sa()
         if self._ring._base is ZZ:
             content, fs = poly.factor(self._c) if self.degree() > 0 else (self._c[0], [])
             items = [(Polynomial(self._ring, g), e) for g, e in fs]
-            unit = 1 if content > 0 else -1
+            unit = sa.Integer(1 if content > 0 else -1)
             if self.degree() == 0:
                 # the prime factors of a constant are part of the factorization
                 # (list(F) and the product of F agree with what it prints)
                 # (printed as Sage prints the integer factorization: 2^2 * 3)
-                cf = sa.factor(abs(content)) if abs(content) > 1 else None
-                return PolyFactorization([(p, e) for p, e in (cf or [])], unit, constant=cf, constant_value=1)
-            for p, e in (sa.factor(abs(content)) if abs(content) > 1 else []):
-                items.append((p, e))
-            return PolyFactorization(items, unit)
+                cf = sa.factor(abs(content), proof=proof) if abs(content) > 1 else None
+                return PolyFactorization([(sa.Integer(p), e) for p, e in (cf or [])], unit, constant=cf, constant_value=1)
+            for p, e in (sa.factor(abs(content), proof=proof) if abs(content) > 1 else []):
+                items.append((self._ring(p), e))
+            return PolyFactorization(items, self._ring(unit))
         d, c = self._integral()
         content, fs = poly.factor(c) if self.degree() > 0 else (c[0], [])
         items = []
@@ -1781,7 +1896,7 @@ class Polynomial:
             unit *= _F(lc) ** e
             # (each factor made monic in the engine: qpoly_scale by 1/lc)
             items.append((_from_tokens(self._ring, poly.qscale(g, _F(1, lc), raw=True)), e))
-        return PolyFactorization(items, _norm(unit), field=True)
+        return PolyFactorization(items, QQ(unit), field=True)
 
     def is_irreducible(self):
         """Whether the polynomial is irreducible.
@@ -2038,6 +2153,11 @@ class PolyFactorization(list):
             f, e = it
             if by_exponent:
                 return e
+            if constant is not None:
+                # (a constant's factorization: its primes in order, as
+                # Sage's list(ZZ['x'](12).factor()); a polynomial's content
+                # primes go by exponent)
+                return (0, [_F(f._c[0] if isinstance(f, Polynomial) and f._c else f)], e)
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e, [_F(f)])

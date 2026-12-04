@@ -32,7 +32,7 @@ def factor(n, proof=None, **kwds):
         sage: list(ZZ(360).factor())
         [(2, 3), (3, 2), (5, 1)]
     """
-    return _sa().factor(n, proof=proof)
+    return _sa().factor(n, proof=proof, **kwds)
 
 
 def is_prime(n, proof=None):
@@ -415,6 +415,9 @@ def nth_root(n, k, truncate_mode=False):
     a = _b.abs(int(n))
     if a < 2 or k == 1:
         c = a
+    elif k >= a.bit_length():
+        # 2**k would exceed a. Skip Newton's trial powers and truncate to 1.
+        c = 1
     else:
         c = 1 << -(-a.bit_length() // k)
         while True:

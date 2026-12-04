@@ -9,9 +9,24 @@
   "owner": "class group/number fields",
   "reason": "the quadratic sieve's range (siqs::MIN_BITS to MAX_BITS): routing only; a composite outside it goes to ECM, and nothing is refused"
  },
+ "engine/classgroup/src/nf/factor.rs :: split :: if n.bits() > SPLIT_BITS_MAX { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "Selects or sizes a rho attempt. Wide moduli have their own path with a ledger reservation."
+ },
  "engine/classgroup/src/nf/factor.rs :: strong_lucas_prp :: pub const SPLIT_BITS_MAX: u64 = 1024; #0": {
   "class": "coverage",
   "owner": "class group/number fields",
   "reason": "the Montgomery arithmetic's range (16 limbs, 1024 bits): beyond it rho and ECM don't apply (TooLarge); made pub for the estimator (nf/cost.rs), unchanged"
+ },
+ "engine/classgroup/src/nf/factor.rs :: wide_rho :: let bytes = u64::try_from(wide_rho_memory(n.bits())).unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "Selects or sizes a rho attempt. Wide moduli have their own path with a ledger reservation."
+ },
+ "engine/classgroup/src/nf/factor.rs :: wide_rho :: let steps = RHO_ITERS * (SPLIT_BITS_MAX / 64).pow(2) / limbs.saturating_mul(limbs); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "Selects or sizes a rho attempt. Wide moduli have their own path with a ledger reservation."
  }
 }
