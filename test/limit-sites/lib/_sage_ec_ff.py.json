@@ -4,6 +4,10 @@
   "owner": "sage kernel (@sagebrush-sage2)",
   "reason": "a TypeError for coefficients or points from different parents, Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_ec_ff.py :: EllipticCurve_finite_field._make_point :: raise NotImplementedError(\"unchecked points off the curve at infinity are not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.change_ring :: raise NotImplementedError(\"change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "sage kernel (@sagebrush-sage2)",

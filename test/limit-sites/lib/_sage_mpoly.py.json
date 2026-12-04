@@ -19,6 +19,10 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MFraction.partial_fraction_decomposition :: raise NotImplementedError(\"proper multivariate partial fractions are not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",

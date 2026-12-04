@@ -3428,6 +3428,12 @@ class MFraction:
         """
         return _quotient(self._num.subs(*args, **kwds), self._den.subs(*args, **kwds))
 
+    def partial_fraction_decomposition(self, decompose_powers=True):
+        """The partial fraction decomposition of a polynomial element."""
+        if self._den == 1:
+            return self._num, []
+        raise NotImplementedError("proper multivariate partial fractions are not available")
+
     def derivative(self, v):
         """The derivative in a variable.
 

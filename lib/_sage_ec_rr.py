@@ -33,12 +33,19 @@ class EllipticCurve_real_field:
         ((-0.500000000000000 : 0.612372435695794 : 1.00000000000000), (-0.500000000000000, -0.612372435695794))
     """
 
-    def __init__(self, ainvs):
-        R = _RR()
-        self._a = tuple(R(a) for a in ainvs)
+    def __init__(self, ainvs, R=None):
+        self._R = _RR() if R is None else R
+        a = tuple(self._R(c) for c in ainvs)
+        if len(a) == 2:
+            a = (self._R(0),) * 3 + a
+        if len(a) != 5:
+            raise ValueError("an elliptic curve is [a1, a2, a3, a4, a6] or [a4, a6]")
+        self._a = a
+        if self.discriminant() == 0:
+            raise ArithmeticError("%s defines a singular curve" % self._equation())
 
     def _equation(self):
-        R = _RR()
+        R = self._R
         a1, a2, a3, a4, a6 = self._a
 
         def terms(head, cs):
@@ -46,25 +53,30 @@ class EllipticCurve_real_field:
             for c, mon in cs:
                 if c == 0:
                     continue
-                m = repr(R(abs(float(c))))
-                s += (" - " if c < 0 else " + ") + (m + "*" + mon if mon else m)
+                if _is_RR(R) or c.imag == 0:
+                    re = float(c) if _is_RR(R) else float(c.real)
+                    m = repr(R(abs(re)))
+                    s += (" - " if re < 0 else " + ") + (m + "*" + mon if mon else m)
+                else:
+                    m = repr(c)
+                    s += " + " + ("(%s)*%s" % (m, mon) if mon else m)
             return s
         return terms("y^2", [(a1, "x*y"), (a3, "y")]) + " = " + terms("x^3", [(a2, "x^2"), (a4, "x"), (a6, "")])
 
     def __repr__(self):
-        return "Elliptic Curve defined by %s over Real Field with 53 bits of precision" % self._equation()
+        return "Elliptic Curve defined by %s over %s" % (self._equation(), self._R)
 
     def __eq__(self, other):
-        return isinstance(other, EllipticCurve_real_field) and other._a == self._a
+        return isinstance(other, EllipticCurve_real_field) and other._R is self._R and other._a == self._a
 
     def __ne__(self, other):
         return not self.__eq__(other)
 
     def __hash__(self):
-        return hash(("EllipticCurve_RR", self._a))
+        return hash((self._R, self._a))
 
     def base_ring(self):
-        return _RR()
+        return self._R
 
     def a_invariants(self):
         return self._a
@@ -92,8 +104,9 @@ class EllipticCurve_real_field:
         return c4 * c4 * c4 / self.discriminant()
 
     def base_extend(self, R):
-        if _is_RR(R):
-            return EllipticCurve_real_field(self._a)
+        from _sage_matrix import CC
+        if R is self._R or R is CC:
+            return EllipticCurve_real_field(self._a, R)
         raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
 
     change_ring = base_extend
@@ -109,7 +122,7 @@ class EllipticCurve_real_field:
             sage: E = EllipticCurve([-1, 0]).base_extend(RR); E(0), E(1, 0)
             ((0.000000000000000 : 1.00000000000000 : 0.000000000000000), (1.00000000000000 : 0.000000000000000 : 1.00000000000000))
         """
-        R = _RR()
+        R = self._R
         if len(args) == 1 and isinstance(args[0], EllipticCurvePoint_real_field) and args[0]._E == self:
             return args[0]
         if len(args) == 1 and not isinstance(args[0], (list, tuple)) and args[0] == 0:
@@ -150,7 +163,9 @@ class EllipticCurve_real_field:
             ValueError: No point with x-coordinate 0.500000000000000 on Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision
         """
         import math
-        R = _RR()
+        R = self._R
+        if not _is_RR(R):
+            raise NotImplementedError("lift_x over complex fields is not available")
         x = R(x)
         a1, a2, a3, a4, a6 = self._a
         b = a1 * x + a3
@@ -172,6 +187,8 @@ class EllipticCurve_real_field:
 
     def plot(self, *args, **kwds):
         """The real points, drawn as for a curve over QQ (Sage's ranges)."""
+        if not _is_RR(self._R):
+            raise NotImplementedError("plotting curves over complex fields is not available")
         from _sage_modular import EllipticCurve_rational_field
         return EllipticCurve_rational_field.plot(self, *args, **kwds)
 
@@ -237,8 +254,8 @@ class EllipticCurvePoint_real_field:
         x, y, z = self._c
         if z == 1:
             return x, y
-        R = _RR()
-        if z == 0:
+        R = self._E.base_ring()
+        if z == 0 and _is_RR(R):
             # (Sage: 0/0 and 1/0 in RR)
             return R(float("nan")), R(float("inf"))
         return x / z, y / z
@@ -280,7 +297,7 @@ class EllipticCurvePoint_real_field:
             m = (y1 - y2) / (x1 - x2)
         x3 = -x1 - x2 - a2 + m * (m + a1)
         y3 = -y1 - a3 - a1 * x3 + m * (x1 - x3)
-        return EllipticCurvePoint_real_field(E, (x3, y3, _RR()(1)))
+        return EllipticCurvePoint_real_field(E, (x3, y3, E.base_ring()(1)))
 
     def __sub__(self, other):
         return self + -other

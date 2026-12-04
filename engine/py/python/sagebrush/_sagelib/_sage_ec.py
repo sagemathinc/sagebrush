@@ -267,6 +267,56 @@ def local_data(a):
     return out
 
 
+class _LocalData:
+    """Local invariants of a minimal Weierstrass model."""
+
+    def __init__(self, curve, p, data):
+        self._curve, self._p = curve, p
+        self._kodaira, self._conductor, self._tamagawa = data
+
+    def prime(self):
+        from _sage_poly import ZZ
+        return ZZ.ideal(self._p)
+
+    def conductor_valuation(self):
+        return self._conductor
+
+    def discriminant_valuation(self):
+        return _v(self._curve.discriminant(), self._p)
+
+    def kodaira_symbol(self):
+        from _sage_modular import _Printed
+        return _Printed(self._kodaira)
+
+    def tamagawa_number(self):
+        return self._tamagawa
+
+    def has_good_reduction(self):
+        return self._conductor == 0
+
+    def has_split_multiplicative_reduction(self):
+        return self._conductor == 1 and self._curve.ap(self._p) == 1
+
+    def _root_number(self):
+        from _sage_integer import kronecker
+        p = self._p
+        if self._conductor == 0:
+            return 1
+        if self._conductor == 1:
+            return -self._curve.ap(p)
+        if self._conductor != 2:
+            raise NotImplementedError("local root numbers for wild additive reduction are not available")
+        # The tame local epsilon-factor formula (Rohrlich): for potentially
+        # good reduction the order of tame inertia is 12/gcd(v(Delta), 12).
+        # For potentially multiplicative reduction it is the ramified
+        # quadratic twist of a multiplicative representation.
+        kod = self._kodaira
+        if kod.startswith("I") and kod.endswith("*") and kod[1:-1].isdigit() and kod != "I0*":
+            return kronecker(-1, p)
+        e = 12 // _m.gcd(self.discriminant_valuation(), 12)
+        return kronecker({2: -1, 3: -3, 4: -2, 6: -1}[e], p)
+
+
 # ------------------------------------------------------------------ torsion
 
 def _add(P, Q, A):

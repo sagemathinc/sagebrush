@@ -1,0 +1,6 @@
+{
+ "lib/_sage_graph.py :: DiGraph.to_undirected :: raise NotImplementedError(\"conflicting reciprocal edge labels after vertex deletion are not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ }
+}

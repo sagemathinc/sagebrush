@@ -473,6 +473,8 @@ class Vector(list):
             sage: vector([1, 2, 3]).dot_product(vector([4, 5, 6]))
             32
         """
+        if isinstance(other, SeriesVector):
+            return other.dot_product(self)
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "dot")
         if len(other) != len(self):
@@ -2231,7 +2233,10 @@ class Matrix:
 
     def simplify_trig(self):
         """simplify_trig() of each entry."""
-        return self._symbolic("simplify_trig").entrywise(self, lambda e: e.simplify_trig())
+        symbolic = self._symbolic("simplify_trig")
+        if self.nrows() == self.ncols() == 0:
+            raise TypeError("unable to simplify trigonometric entries of a 0 by 0 matrix")
+        return symbolic.entrywise(self, lambda e: e.simplify_trig())
 
     def expand(self):
         """expand() of each entry.
@@ -3679,11 +3684,23 @@ class SeriesVector(Vector):
         raise NotImplementedError("division of vectors over power series rings is not available in sagebrush yet")
 
     def dot_product(self, other):
-        o = self._same(other)
-        r = self._ring(0)
-        for a, b in zip(self, o):
-            r = r + a * b
-        return r
+        if not (isinstance(other, Vector) or _is_ffvector(other)):
+            raise TypeError("dot_product requires a vector")
+        if len(self) != len(other):
+            raise ArithmeticError("degrees (%d and %d) must be the same" % (len(self), len(other)))
+        R = self._ring
+        sa = _sa()
+        zero = R(0)
+        if isinstance(other, SeriesVector):
+            zero._check_var(other._ring(0), "*")
+            zero = zero._lift_base(other._ring(0), "*")
+        elif other.base_ring() is sa.QQ and R._base is sa.ZZ:
+            zero = zero._over(sa.QQ)
+        R = zero.parent()
+        result = zero
+        for a, b in zip(self, other):
+            result += _series_entry(R, a) * _series_entry(R, b)
+        return result
 
     def base_ring(self):
         return self._ring

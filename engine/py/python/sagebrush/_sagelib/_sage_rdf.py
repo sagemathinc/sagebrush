@@ -1373,7 +1373,10 @@ def _no_generalized(args, kwds):
 
 def _eigenvalues(M, *args, **kwds):
     """The eigenvalues, in the order LAPACK gives them."""
-    _no_generalized(args, kwds)
+    if M._base in (RDF, CDF):
+        _no_generalized(args, kwds)
+    elif "other" in kwds:
+        raise TypeError("eigenvalues() got an unexpected keyword argument 'other'")
     np = _np()
     w = _eig(np, _array(M))[0]
     out = []

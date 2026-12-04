@@ -1,0 +1,62 @@
+7 descents ([0, 3], [1, 4])
+7 empty final descent [0]
+8 cycles ([(6,), (5, 4), (3, 2, 1)], [(5, 4), (3, 2, 1)])
+9 cycle string ('(1)', '(1,3,2)(4,5)(6)')
+10 empty set EmptySetError
+10 catches Sage exception True
+10 singleton 1
+11 string size 1
+11 invalid size TypeError
+12 freeze graph (0, True)
+13 x infinity True
+13 x without points False
+14 string coordinate TypeError
+14 affine coordinate True
+14 projective coordinate TypeError
+15 unchecked point (0 : 1 : 1)
+15 off-curve point (1 : 1 : 1)
+15 checked point TypeError
+16 real curve True
+17 complex base change True
+17 complex point sum True
+18 local root numbers (-1, 1, 1)
+18 dual Kodaira types (-1, -1, -1)
+18 composite prime 1
+19 local Tamagawa (3, 2, 1)
+19 all bad primes [3, 2]
+19 local valuations (2, 4)
+19 composite data TypeError
+20 prime self extension 2
+21 relative one -1
+21 relative zero 0
+22 homset element True
+22 empty homset EmptySetError
+23 mixed dot product 1/2
+23 reverse dot product 1/2
+23 promoted parent True
+24 list dot product TypeError
+25 empty series vector 0
+25 nonempty series vector (t)
+26 empty symbolic trig TypeError
+26 rectangular empty trig []
+27 positive infinity ratio ValueError
+27 negative infinity ratio ValueError
+27 nan ratio ValueError
+27 finite ratio (1, 2)
+27 ratio entry types True
+27 ratio entry types True
+28 cached function (2, 2, [1])
+29 combine powers (0, [(x^2 + 3)/(x^3 + 3*x^2 + 3*x + 1)])
+29 split powers (0, [1/(x + 1), -2/(x^2 + 2*x + 1), 4/(x^3 + 3*x^2 + 3*x + 1)])
+30 polynomial fraction (1, [])
+30 nonconstant polynomial (x + y, [])
+31 systematic positions [3, 1]
+31 invalid systematic positions ValueError
+31 positions in row order [0, 2, 1, 1, 1, 0]
+32 polynomial generator TypeError
+32 vector generator [1, 1]
+33 zero radius ValueError
+33 missing radius ValueError
+34 affine epsilon 1
+34 affine arrows [([[-1]], None, 1, 0), (None, None, 0, 0), (None, None, 0, 0), (None, [[1]], 0, 1)]
+35 generalized eigenvalues TypeError

@@ -762,6 +762,13 @@ class RealNumber(float):
         x = float(self)
         return (x > 0) - (x < 0)
 
+    def as_integer_ratio(self):
+        if not _m.isfinite(float(self)):
+            raise ValueError("cannot convert infinity or NaN to a rational number")
+        from sage_all import Integer
+        n, d = float(self).as_integer_ratio()
+        return Integer(n), Integer(d)
+
     def exact_rational(self):
         """The rational number this double is exactly.
 
@@ -998,8 +1005,9 @@ class _RealBig(RealNumber):
         return self
 
     def as_integer_ratio(self):
+        from sage_all import Integer
         q = self._mp.exact_rational()
-        return int(q.numerator()), int(q.denominator())
+        return Integer(q.numerator()), Integer(q.denominator())
 
     def hex(self):
         raise NotImplementedError("hex() of an RR element past the doubles is not available in sagebrush yet")

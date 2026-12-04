@@ -433,6 +433,13 @@ class Compositions:
 
 # --------------------------------------------------------------- sets
 
+class EmptySetError(ValueError):
+    """An element was requested from an empty set."""
+
+
+EmptySetError.__module__ = "sage.categories.sets_cat"
+
+
 class Set_object_enumerated:
     """A finite set, as Sage's Set([...]).
 
@@ -513,7 +520,7 @@ class Set_object_enumerated:
         return self._s >= _set(other)._s
 
     def subsets(self, size=None):
-        return Subsets(self, size)
+        return Subsets(self, None if size is None else _Z(size))
 
     def list(self):
         return self._sorted()
@@ -525,6 +532,8 @@ class Set_object_enumerated:
         return self._s
 
     def an_element(self):
+        if self.is_empty():
+            raise EmptySetError("empty set")
         return self._sorted()[0]
 
 
@@ -722,9 +731,10 @@ class Permutation:
             inv[v - 1] = i + 1
         return Permutation(inv)
 
-    def cycle_tuples(self, singletons=True):
+    def cycle_tuples(self, singletons=True, use_min=True):
         seen, out = set(), []
-        for i in range(1, len(self._l) + 1):
+        indices = range(1, len(self._l) + 1)
+        for i in indices if use_min else reversed(indices):
             if i in seen:
                 continue
             c = [i]; seen.add(i); j = self._l[i - 1]
@@ -755,9 +765,14 @@ class Permutation:
     def is_even(self):
         return self.sign() == 1
 
-    def descents(self):
-        l = self._l
-        return [_Z(i + 1) for i in range(len(l) - 1) if l[i] > l[i + 1]]
+    def descents(self, final_descent=False, side="right", positive=False, from_zero=False, index_set=None):
+        l = self._l if side == "right" else self.inverse()._l
+        indices = range(1, len(l)) if index_set is None else index_set
+        offset = int(bool(from_zero))
+        out = [_Z(i - offset) for i in indices if (l[i - 1] > l[i]) != bool(positive)]
+        if final_descent:
+            out.append(_Z(len(l) - offset))
+        return out
 
     def fixed_points(self):
         return [_Z(i + 1) for i, v in enumerate(self._l) if v == i + 1]
@@ -769,8 +784,8 @@ class Permutation:
             r = r * len(c) // gcd(r, len(c))
         return _Z(r)
 
-    def cycle_string(self):
-        cs = self.cycle_tuples(singletons=False)
+    def cycle_string(self, singletons=False):
+        cs = self.cycle_tuples(singletons=singletons)
         return "".join("(" + ",".join(str(v) for v in c) + ")" for c in cs) or "()"
 
 

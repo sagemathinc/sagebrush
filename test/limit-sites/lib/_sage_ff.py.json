@@ -85,5 +85,9 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _zmod_over :: raise NotImplementedError(\"relative extensions are only supported for finite fields\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  }
 }

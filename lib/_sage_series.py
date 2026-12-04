@@ -1171,6 +1171,9 @@ class Series:
         return o + (-self)
 
     def __mul__(self, o):
+        from _sage_matrix import SeriesVector
+        if isinstance(o, SeriesVector):
+            return NotImplemented
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
         if lifted is not self:
