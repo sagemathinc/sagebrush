@@ -23,8 +23,12 @@
 //    `sb-result {json}`:
 //      {v, pr, head, master, tree, outcome: pass|fail|conflict|infra, why, engine, lanes, fail, flaky, missing,
 //       jobs: {name: [status, seconds]}, minutes}
+//    and before it, for each failed or missing job, the last lines of its lane's log as `sb-log <job> <line>` (each
+//    lane's ci-local output goes to its own log file), so a failure says why on the console.
+// --pr 0 is the CONTROL: master itself (--head must be --master), run the same way, so the table can tell a job that
+// fails on master too (the environment) from one the PR broke.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { masterPlan, mergeTree, planShards } from "./controller.mjs";
@@ -34,6 +38,8 @@ export const REPO = "https://github.com/sagemathinc/sagebrush";
 const WORKER = new URL("./worker-run.mjs", import.meta.url).pathname;
 const SHA = /^[0-9a-f]{40}$/;
 const MAX_LINE = 4000;
+// (jobs ci-local can't run alone: examples-census reads the examples job's artifacts, which only CI passes between jobs)
+export const NOT_ALONE = ["examples-census"];
 
 export function parseArgs(argv) {
   const a = { work: "/var/lib/oneshot", lanes: 8, cpus: 32, repo: REPO, budgetMin: 150 };
@@ -44,8 +50,9 @@ export function parseArgs(argv) {
   }
   for (const k of ["pr", "head", "master", "out"]) if (!a[k]) throw new Error(`--${k} is required`);
   for (const k of ["pr", "lanes", "cpus", "budgetMin"]) a[k] = Number(a[k]);
-  if (!Number.isInteger(a.pr) || a.pr < 1) throw new Error("--pr is a PR number");
+  if (!Number.isInteger(a.pr) || a.pr < 0) throw new Error("--pr is a PR number, or 0 for the master control");
   if (!SHA.test(a.head) || !SHA.test(a.master)) throw new Error("--head and --master are full shas");
+  if (a.pr === 0 && a.head !== a.master) throw new Error("the control (--pr 0) runs master itself: --head is --master");
   if (!Number.isInteger(a.lanes) || a.lanes < 1 || a.lanes > 16) throw new Error("--lanes is 1 to 16");
   if (!Number.isInteger(a.cpus) || a.cpus < 1) throw new Error("--cpus is a count");
   return a;
@@ -72,6 +79,7 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   const dir = join(a.work, `lane-${i}`);
   const tmp = join(a.work, `tmp-${i}`);
   const out = join(a.work, `result-${i}.json`);
+  const logPath = join(a.work, `lane-${i}.log`);
   rmSync(out, { force: true });
   if (!existsSync(dir)) must(git(a.work, ["clone", "-q", "--shared", "--no-checkout", base, dir]), "clone");
   mkdirSync(tmp, { recursive: true });
@@ -79,12 +87,16 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   if (a.env) args.push("--env", a.env);
   if (a.ciLocal) args.push("--ci-local", a.ciLocal);
   const env = { ...process.env, TMPDIR: tmp, SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), ...extraEnv };
+  const fd = openSync(logPath, "w");
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, args, { cwd: a.work, env, stdio: ["ignore", "ignore", "ignore"] });
+    const child = spawn(process.execPath, args, { cwd: a.work, env, stdio: ["ignore", fd, fd] });
+    const finish = (r) => { try { closeSync(fd); } catch { /* (closed) */ } resolve(r); };
     child.on("close", () => {
-      try { resolve(JSON.parse(readFileSync(out, "utf8"))); } catch { resolve(null); }
+      let r = null;
+      try { r = JSON.parse(readFileSync(out, "utf8")); } catch { /* (no result: null) */ }
+      finish(r && typeof r === "object" ? { ...r, log: logPath } : { log: logPath, jobs: [] });
     });
-    child.on("error", () => resolve(null));
+    child.on("error", () => finish({ log: logPath, jobs: [] }));
   });
 }
 
@@ -122,11 +134,12 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     r.engine = touchesEngine(base, a.master, a.head) ? "rebuilt" : "pinned";
     if (a.ciLocal && !existsSync(a.ciLocal)) throw Object.assign(new Error(`no ${a.ciLocal}`), { why: "ci-local" });
     const plan = masterPlan(base, base, a.master, false, { ciLocal: a.ciLocal ?? null });
-    if (r.engine === "pinned") plan.jobs = plan.jobs.filter((j) => j.name !== "engine-wasm");
+    plan.jobs = plan.jobs.filter((j) => !NOT_ALONE.includes(j.name) && !(r.engine === "pinned" && j.name === "engine-wasm"));
     const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt" });
     const all = shards.flatMap((s) => s.jobs);
     const results = await Promise.all(shards.map((s, i) => lane(a, base, i, s.jobs, m.tree, extraEnv)));
     if (results.some((x) => x?.error && x.error !== "conflict")) r.why = `lane: ${results.find((x) => x?.error).error}`;
+    const logOf = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i]?.log])));
     const { st, secs } = statuses(results, all);
     // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts)
     const failed = all.filter((n) => st[n] === "fail");
@@ -142,6 +155,7 @@ export async function run(a, now = Date.now, extraEnv = {}) {
       if (s !== "pass") r[s].push(n);
     }
     r.outcome = r.fail.length || r.missing.length ? "fail" : "pass";
+    r.diag = [...r.fail, ...r.missing].flatMap((n) => tailOf(logOf[n], n).map((l) => `${n} ${l}`)).slice(0, 120);
     if (r.missing.length === all.length) (r.outcome = "infra"), (r.why ??= "no job ran");
   } catch (e) {
     r.outcome = "infra";
@@ -151,10 +165,27 @@ export async function run(a, now = Date.now, extraEnv = {}) {
   return done();
 }
 
+// The last lines of a job's own section of its lane log (ci-local heads each step `--- <job>...`), or of the whole log
+// when the job never started; plain printable text, each line cut, so the console shows why
+export function tailOf(path, job, n = 12) {
+  let text;
+  try { text = readFileSync(path, "utf8"); } catch { return ["(no log)"]; }
+  const lines = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split(/\r?\n/).filter((l) => l.trim());
+  let start = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (lines[i].startsWith(`--- ${job}`) && (lines[i][4 + job.length] ?? " ").match(/[ :]/)) { start = i; break; }
+  let section = lines;
+  if (start >= 0) {
+    const next = lines.findIndex((l, i) => i > start && l.startsWith("--- ") && !l.startsWith(`--- ${job}`));
+    section = lines.slice(start, next < 0 ? undefined : next);
+  }
+  return section.slice(-n).map((l) => l.replace(/[^\x20-\x7e]/g, "?").slice(0, 200));
+}
+
 // The line, at most 4 KB: the per-job map goes first if it must
 export function resultLine(r) {
-  let text = JSON.stringify(r);
-  if (text.length > MAX_LINE) text = JSON.stringify({ ...r, jobs: {}, truncated: true });
+  const { diag: _diag, ...rest } = r;
+  let text = JSON.stringify(rest);
+  if (text.length > MAX_LINE) text = JSON.stringify({ ...rest, jobs: {}, truncated: true });
   return text.slice(0, MAX_LINE);
 }
 
@@ -174,6 +205,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   const r = await run(a);
+  for (const l of r.diag ?? []) console.log(`sb-log ${a.pr} ${l}`);
   console.log(`sb-result ${writeOut(a.out, r)}`);
   process.exit(r.outcome === "pass" ? 0 : 1);
 }

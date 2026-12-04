@@ -173,9 +173,35 @@ try {
   const md = T.table({ master: master2, prs, results: own });
   ok(md.includes(`master ${master2.slice(0, 12)}`) && /6 PRs: 0 pass, 2 fail, 1 conflict, 0 infra, 3 no result; 1 with a flaky job/.test(md), `the header names the one master and counts each outcome (${md.split("\n")[2]})`);
   ok(/\| #8 \| conflict \|/.test(md) && /\| #13 \| no result \|/.test(md), "a line one VM printed for another PR never becomes that PR's row (a forged pass for #8 and #13 is ignored)");
-  ok(/\| #7 \| fail \| bad \|  \| shaky \| pinned \|/.test(md) && /\| #9 \| no result \|/.test(md), "each PR's row: outcome, failed, missing and flaky jobs, the engine; a result for another head is no result");
+  ok(/\| #7 \| fail \| bad \|  \| shaky \|  \| pinned \|/.test(md) && /\| #9 \| no result \|/.test(md), "each PR's row: outcome, failed, missing and flaky jobs, the engine; a result for another head is no result");
   ok(/\| #11 \| fail \| ok-job \|/.test(md) && !/https|<|@all|\]\(/.test(md), "a job name, or an engine, outside its form never reaches the table");
   ok(/can forge its own row, never another's/.test(md), "the table says what a row is worth");
+
+  // the control: master itself; a job failing on master too is the environment's (env), not the PR's
+  const ctl = (o) => `noise\nsb-result ${JSON.stringify({ v: 1, pr: 0, head: master2, master: master2, outcome: "fail", fail: [], flaky: [], missing: [], ...o })}\n`;
+  const control = T.controlPasses(ctl({ jobs: { good: ["pass", 1], shaky: ["pass", 1], bad: ["fail", 1] } }), master2);
+  ok(control && control.has("good") && !control.has("bad"), "the control's passing jobs are read from its own line");
+  ok(T.controlPasses(ctl({ head: plain, jobs: {} }), master2) === null && T.controlPasses(ctl({ pr: 5, jobs: {} }), master2) === null, "a control line that isn't master itself (pr 0, head = master) is no control");
+  const mdc = T.table({ master: master2, prs, results: own, control });
+  ok(/\| #7 \| pass \|  \|  \| shaky \| bad \| pinned \|/.test(mdc), "a PR whose only failure fails on master too passes, the failure listed as env");
+  const control2 = T.controlPasses(ctl({ jobs: { good: ["pass", 1], bad: ["pass", 1] } }), master2);
+  ok(/\| #7 \| fail \| bad \|  \| shaky \|  \| pinned \|/.test(T.table({ master: master2, prs, results: own, control: control2 })), "a job that passes on master and fails on the PR counts");
+  ok(/\| #8 \| conflict \|/.test(mdc) && /Against a control run of master itself/.test(mdc), "a conflict stays a conflict, and the table says it's against a control");
+
+  // the control run itself: --pr 0 only for master
+  ok(O.parseArgs(["--pr", "0", "--head", master2, "--master", master2, "--out", "x"]).pr === 0, "--pr 0 is the control, with head = master");
+  let bad0 = false;
+  try { O.parseArgs(["--pr", "0", "--head", plain, "--master", master2, "--out", "x"]); } catch { bad0 = true; }
+  ok(bad0, "--pr 0 with another head is refused");
+  ok(O.NOT_ALONE.includes("examples-census"), "a job that reads another job's artifacts isn't planned");
+
+  // each failed job's log tail, for the console
+  ok(Array.isArray(r.diag) && r.diag.some((l) => l.startsWith("bad ")) && !r.diag.some((l) => l.startsWith("good ")) && !JSON.parse(line).diag, "a failed job's log tail is in diag (sb-log lines), never in the result line");
+  const lf = join(dir, "lane.log");
+  writeFileSync(lf, "--- a: step one\nok\n--- b: step one\n\x1b[31mboom\x1b[0m\nmore \u2603\n--- c: x\nfine\n");
+  const tb = O.tailOf(lf, "b");
+  ok(tb.join("|") === "--- b: step one|boom|more ?", `a job's tail is its own section, plain text (${tb.join("|")})`);
+  ok(O.tailOf(join(dir, "none.log"), "b")[0] === "(no log)" && O.tailOf(lf, "zz").length > 0, "no log, or a job that never started: still a line to show");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
