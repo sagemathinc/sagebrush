@@ -876,6 +876,19 @@ def _count(k, n):
     return 1
 
 
+def _read_key(k):
+    """Matrix retrieval truncates scalar Sage rationals toward zero."""
+    if isinstance(k, _F) and isinstance(k, _sa().Rational):
+        t = int(k)
+        # (Sage reads the truncated index as a C long, then a C int: its two OverflowErrors)
+        if not -2 ** 63 <= t < 2 ** 63:
+            raise OverflowError("Python int too large to convert to C long")
+        if not -2 ** 31 <= t < 2 ** 31:
+            raise OverflowError("value too large to convert to int")
+        return t
+    return k
+
+
 def _select(k, n, err="matrix index out of range"):
     """The rows (or columns) of n that an index k selects, and whether k
     was a single index: an integer (negative from the end), a slice, or a
@@ -1236,13 +1249,13 @@ class Matrix:
                 raise IndexError("a matrix index is a row and a column")
             # (lists may repeat indices: the block's shape is checked first)
             _shape(_count(ij[0], self.nrows()), _count(ij[1], self.ncols()))
-            rs, r1 = _select(ij[0], self.nrows())
-            cs, c1 = _select(ij[1], self.ncols())
+            rs, r1 = _select(_read_key(ij[0]), self.nrows())
+            cs, c1 = _select(_read_key(ij[1]), self.ncols())
             if r1 and c1:
                 return self._out(self._rows[rs[0]][cs[0]])
             return Matrix(self._base, [[self._rows[i][j] for j in cs] for i in rs], len(cs))
         _shape(_count(ij, self.nrows()), self.ncols())
-        rs, r1 = _select(ij, self.nrows())
+        rs, r1 = _select(_read_key(ij), self.nrows())
         if r1:
             return self._vector(self._rows[rs[0]])
         return Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols())
@@ -5171,13 +5184,16 @@ class ComplexNumber(complex):
             # (an infinite or NaN z, or an exponent past the doubles: Sage's
             # generic_power in the 53-bit field)
             return self._from_mp(self._as_mp() ** int(e))
-        # (any other exponent: exp(e log z), each step one MPFR operation of
-        # the field the two meet in, as Sage)
-        t = self._as_mp()._pair(e)
+        if isinstance(e, str):
+            # (a string is no exponent, as Sage: never parsed as a number)
+            raise TypeError("unsupported operand type(s) for ** or pow(): 'ComplexNumber' and 'str'")
+        # (any other exponent: exp(e log z), log z in CC first, then each step
+        # one MPFR operation of the field it and e meet in, as Sage)
+        t = self._as_mp().log()._pair(e)
         if t is None:
             return NotImplemented
-        z, e = t
-        return self._from_mp(e._mp_product(z.log()).exp())
+        l, e = t
+        return self._from_mp(e._mp_product(l).exp())
 
     def __float__(self):
         # (as Sage: NaN for a NaN real part, the real part for a zero

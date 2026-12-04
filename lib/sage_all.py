@@ -1622,7 +1622,7 @@ def _round_to_bits(q, bits):
     return QQ(n) * QQ(2) ** e
 
 
-def _simplest_rational(x, what="divmod with a real number", literal=False):
+def _simplest_rational(x, what="divmod with a real number", literal=False, admit=None):
     """The simplest rational that rounds to x in x's field (RR,
     RealField(p) in any rounding mode, RDF, or a float's 53 bits), as Sage
     converts such a number to QQ (QQ(x), and in divmod and x % q): QQ(RR(0.1))
@@ -1645,6 +1645,8 @@ def _simplest_rational(x, what="divmod with a real number", literal=False):
     else:
         p, rnd = 53, "RNDN"
     if p > _SIMPLEST_MAX_PREC:
+        # (the continued fraction's work grows as the square of the bits: the
+        # precision is bounded on every path, the admitted p-adic one too)
         raise NotImplementedError("%s of more than %d bits of precision is not implemented" % (what, _SIMPLEST_MAX_PREC))
     lit = None
     if literal and rnd == "RNDN":
@@ -1659,7 +1661,18 @@ def _simplest_rational(x, what="divmod with a real number", literal=False):
             raise NotImplementedError("QQ of a decimal literal of %d significant digits held at %d bits is not implemented "
                                       "(Sage gives it %d): use QQ('%s') for its exact value, or QQ(float(x)) for its double"
                                       % (_literal_digits(lit), p, (10 ** _literal_digits(lit)).bit_length(), lit.lstrip("+")))
-    X = _real_qq(x)
+    mp = getattr(x, "_mp", x)
+    if admit is not None and hasattr(mp, "_m") and hasattr(mp, "_e"):
+        if mp._special:
+            raise ValueError("cannot convert NaN or infinity to rational number")
+        # Include the exact numerator/denominator and the continued
+        # fraction workspace before materializing the real's exponent.
+        m, e = mp._m, mp._e
+        bits = max(p, abs(m).bit_length() + abs(e))
+        admit(what, 48 * ((bits + 7) // 8))
+        X = QQ(m << e) if e >= 0 else QQ(m, 1 << -e)
+    else:
+        X = _real_qq(x)
     if X.denominator == 1:
         # an integral value is itself, as in Sage (1e300 is that integer)
         return X
@@ -2074,6 +2087,39 @@ def _jacobi(a, n):
     return result if n == 1 else 0
 
 
+def _sage_ff_mod():
+    import _sage_ff
+    return _sage_ff
+
+
+def _nf_element_is_prime(K, a):
+    """Whether a number field element generates a prime ideal (Sage's NumberFieldElement.is_prime): 0, units and
+    non-integral elements are not. A prime ideal's norm is p^f, so (a) is prime when |N(a)| is a prime p, and when
+    |N(a)| = p^k only through a prime above p of residue degree k; where primes of smaller degree above p could
+    also make up norm p^k, which needs the valuations of a, it is refused."""
+    if a == 0 or not a.is_integral():
+        return False
+    N = abs(Integer(a.norm()))
+    if N == 1:
+        return False
+    fs = list(factor(N))
+    if len(fs) != 1:
+        return False
+    p, k = fs[0]
+    if k == 1:
+        return True
+    degrees = [P.residue_class_degree() for P in K.primes_above(p)]
+    if k not in degrees:
+        return False
+    # (can primes of degree below k, with repetition, make up degree k? then (a) may be their product)
+    reach = {0}
+    for _ in range(k):
+        reach |= {r + d for r in reach for d in degrees if d < k and r + d <= k}
+    if k in reach:
+        raise NotImplementedError("is_prime of this number field element is not implemented in Sagebrush: its norm %s is also the norm of a product of primes above %s" % (N, p))
+    return True
+
+
 def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
@@ -2099,11 +2145,19 @@ def is_prime(n, proof=None):
         NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
     """
     if isinstance(n, _Fraction):
-        # a rational (6/3 too) is never prime in QQ, a field; Sage says so
-        # (int() truncated: is_prime(7/2) tested 3)
         import warnings
         warnings.warn("Testing primality in Rational Field, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning.", UserWarning)
         return False
+    if not isinstance(n, int) and hasattr(n, "parent"):
+        ring = n.parent()
+        if type(ring).__module__ == "_sage_nf":
+            # (a number field's element is prime when its ideal in the maximal order is a prime ideal, as Sage's
+            # NumberFieldElement.is_prime: 0, units and non-integral elements are not)
+            return _nf_element_is_prime(ring, n)
+        if getattr(ring, "_is_generic_field", False) or getattr(ring, "is_field", lambda: False)():
+            import warnings
+            warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
+            return False
     n = int(n)
     if n < 2:
         return False
@@ -2622,6 +2676,23 @@ def divisors(n):
         sage: divisors(28)
         [1, 2, 4, 7, 14, 28]
     """
+    if type(n) is _Fraction:
+        # (Sage takes a Python Fraction as a rational, which has no divisors method)
+        raise AttributeError("'sage.rings.rational.Rational' object has no attribute 'divisors'")
+    if isinstance(n, _Fraction):
+        if not n:
+            raise ArithmeticError("factorization of 0 is not defined")
+        n = n.numerator
+    elif isinstance(n, _sage_ff_mod().IntegerMod):
+        if not n.parent()._is_gf:
+            # (an element of Z/nZ isn't factored: Sage 10.10's message)
+            raise TypeError("unable to factor %s" % n)
+        # (a prime field's nonzero element is a unit, whose only divisor is the field's 1, as Sage's)
+        if not n:
+            raise ArithmeticError("factorization of 0 is not defined")
+        return [n.parent()(1)]
+    elif isinstance(n, int) and n == 0:
+        raise ValueError("n must be nonzero")
     ds = [1]
     for p, e in factor(abs(int(n))):
         ds = [d * p ** k for d in ds for k in range(e + 1)]
@@ -3465,10 +3536,27 @@ def factorial(n):
         sage: factorial(SR(20)), factorial(SR(100)) / factorial(SR(98))
         (2432902008176640000, 9900)
     """
-    from _sage_expr import Expression
-    if _symbolic(n) or isinstance(n, Expression):
-        # (a constant expression too: factorial(SR(20)) is the symbolic 20!)
+    from _sage_expr import Expression, gamma
+    if isinstance(n, Expression):
+        try:
+            value = n.pyobject()
+        except TypeError:
+            return _symbolic_fun("factorial", n)
+        # (a rational constant, integral or not, goes through gamma below 0 or off the integers: factorial(SR(QQ(-3)))
+        # is Infinity, as Sage's; a negative integer constant is refused)
+        if isinstance(value, _Fraction) and (value.denominator != 1 or value < 0):
+            return gamma(n + 1)
+        if isinstance(value, int) and value < 0:
+            raise ValueError("factorial only defined for nonnegative integers")
         return _symbolic_fun("factorial", n)
+    if type(n) is _Fraction:
+        raise TypeError("cannot coerce arguments: no canonical coercion from <class 'fractions.Fraction'> to Symbolic Ring")
+    if isinstance(n, _Fraction):
+        if n.denominator != 1 or n < 0:
+            return gamma(n + 1)
+        n = n.numerator
+    if isinstance(n, int) and n < 0:
+        raise ValueError("factorial only defined for nonnegative integers")
     return _math.factorial(n)
 
 
