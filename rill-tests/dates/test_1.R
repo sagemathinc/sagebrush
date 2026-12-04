@@ -389,3 +389,15 @@ as.Date(0) - factor("a")
 pretty(as.Date(c("2021-01-01", "2024-01-01")), n = 3)
 #-- pretty-difftime-numeric
 x <- pretty(as.Date(0:1) - as.Date(0)); x; class(x)
+#-- ifelse-date-test-error
+tryCatch(ifelse(as.Date(0:1), "yes", "no"), error = function(e) conditionMessage(e))
+ifelse(as.Date(0:1), "yes", "no")
+#-- date-print-max-fits
+options(max.print = 2)
+as.Date(0:1)
+as.Date(0:1) - as.Date(0)
+#-- date-print-max-refused
+options(max.print = 2)
+as.Date(0:4)
+#-- plot-date-refused
+plot(as.Date(c("2024-01-01", "2024-04-01")), 1:2, xlab = "Date")

@@ -371,6 +371,16 @@
    "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",
    "sha256": "0ed81343f3c5eee83de15549f8f81255440264205bf62d135533386e6b19cfcd"
   },
+  "rill-tests/dates/test_1.R#date-print-max-refused": {
+   "class": "not-implemented",
+   "reason": "printing Dates beyond max.print: R prints the first max.print dates and counts the rest; refused rather than printed in full (B)",
+   "sha256": "2996540c8d6872687409ea797a598f632f83752147d0657c120ee55508e5fda3"
+  },
+  "rill-tests/dates/test_1.R#plot-date-refused": {
+   "class": "not-implemented",
+   "reason": "plot() of Dates: R labels the axis with calendar dates; refused rather than drawn with day numbers (B)",
+   "sha256": "ded77d4543de5c4862402af31a0de1eb67491e9ae646b5f59e3cefb5272dc37d"
+  },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
