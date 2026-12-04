@@ -336,6 +336,24 @@ fn clearly_nonzero(v: &Expr) -> bool {
     }
 }
 
+/// The magnitude of a real constant (0 if it has no interval).
+fn magnitude(e: &Expr) -> f64 {
+    crate::interval::ival(e, "\u{0}", crate::interval::Iv(0.0, 0.0)).map_or(0.0, |i| i.0.abs().max(i.1.abs()))
+}
+
+/// The sign of s - t, two real constants: exactly, or for floats only when the two are apart by more than rounding
+/// relative to scale (the size of the numbers compared); None when unknown or within rounding.
+fn side(s: &Expr, t: &Expr, scale: f64) -> Option<i32> {
+    let d = sub(s, t);
+    match d.as_num() {
+        Some(crate::num::Num::Float(re, im, _)) => {
+            (*im == 0.0 && re.abs() > 1e-9 * scale.max(f64::MIN_POSITIVE)).then(|| if *re > 0.0 { 1 } else { -1 })
+        }
+        Some(crate::num::Num::Exact(..)) | None => crate::domain::const_sign(&d),
+        Some(_) => None,
+    }
+}
+
 /// n with w = heaviside(u)^n, n a positive integer (n = 1 for heaviside(u)).
 fn heaviside_power(w: &Expr, u: &Expr) -> Option<Expr> {
     fun_power(w, u, Fun::Heaviside)
@@ -366,7 +384,15 @@ fn jumps_at(g: &Expr, x: &str, r: &Expr) -> bool {
         if v.iter().any(|a| depends(a, x)) {
             let at = |a: &Expr| subs(a, &[(sym(x), r.clone())]);
             let bad = match f {
-                Fun::Heaviside | Fun::Sign | Fun::DiracDelta => !clearly_nonzero(&at(&v[0])),
+                // (a linear argument: by where its root is, relative to the size of the two roots, so that a
+                // step with small float coefficients is not near 0 everywhere)
+                Fun::Heaviside | Fun::Sign | Fun::DiracDelta => match linear(&v[0], x) {
+                    Some((p2, q2)) => {
+                        let r2 = neg(&div(&q2, &p2));
+                        !matches!(side(r, &r2, magnitude(r).max(magnitude(&r2))), Some(1 | -1))
+                    }
+                    None => !clearly_nonzero(&at(&v[0])),
+                },
                 Fun::Floor | Fun::Ceil => !at(&v[0]).as_num().and_then(|n| n.as_rat()).is_some_and(|q| !q.is_integer()),
                 Fun::Deriv(..) => true,
                 _ => false,
@@ -2033,12 +2059,17 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
             _ => vec![f.clone()],
         };
         let deltas = terms.iter().filter(|t| has_dirac(t)).count();
+        // equal ends: 0, before anything else
+        if sub(b, a).is_zero() {
+            return Some(zero());
+        }
         // the direction of [a, b]: ascending, or descending (reversed only for an increasing argument, below)
         let ascending = match crate::domain::const_sign(&sub(b, a)) {
             Some(1) => true,
             Some(-1) => false,
             _ => return None,
         };
+        let scale = magnitude(a).max(magnitude(b)).max(magnitude(&sub(b, a)));
         let (mut out, mut rest) = (vec![], vec![]);
         for t in terms {
             if !has_dirac(&t) {
@@ -2051,35 +2082,35 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 Some(n) if n.is_negative() => false,
                 _ => return None,
             };
+            // the sign of u at each end, from where the root is relative to it (exactly, or for floats apart by more
+            // than rounding relative to the size of the ends and the interval; unknown otherwise)
+            let root = neg(&div(&q, &p));
+            let dir = if increasing { 1 } else { -1 };
+            let (sb, sa) = match (side(b, &root, scale), side(a, &root, scale)) {
+                (Some(sb), Some(sa)) => (dir * sb, dir * sa),
+                _ => return None,
+            };
+            // the root outside the interval, for either order of the ends: 0, the weight never evaluated there (it
+            // may be singular, log(x) or 1/x at 0)
+            if sb == sa && sb != 0 {
+                continue;
+            }
             if !ascending && !increasing {
                 return None;
             }
-            let at = |e: &Expr| subs(&u, &[(sym(x), e.clone())]);
-            let (ub, ua) = (at(b), at(a));
-            // (an end within rounding of the root, with float coefficients: which side it is on is not known)
-            if [&ub, &ua].iter().any(|v| !v.is_zero() && !clearly_nonzero(v)) {
-                return None;
-            }
-            let (hb, ha) = (fun1(Fun::Heaviside, &ub), fun1(Fun::Heaviside, &ua));
+            let h = |s: i32| int(if s > 0 { 1 } else { 0 });
+            let (hb, ha) = (h(sb), h(sa));
             let (k, w) = split_const(&g, x);
             let power = heaviside_power(&w, &u);
-            if ub.is_zero() || ua.is_zero() {
+            if sb == 0 || sa == 0 {
                 // the root at an end: k heaviside(u)^n dirac_delta(u), n >= 1, is 0 as Sage gives it over [a, b] on
                 // the side u <= 0 (heaviside(0) = 0 in F(b) - F(a)), and on either side at the root x = 0 (at x = 1 on
                 // the side u >= 0 Sage gives half the jump); any other case at an end is unknown
-                let other = if ub.is_zero() { &ha } else { &hb };
-                let root_zero = q.is_zero();
-                if ascending && power.is_some() && (other.is_zero() || root_zero) && !(ub.is_zero() && ua.is_zero()) {
+                let other = if sb == 0 { sa } else { sb };
+                if ascending && power.is_some() && (other < 0 || q.is_zero()) && !(sb == 0 && sa == 0) {
                     continue;
                 }
                 return None;
-            }
-            if !hb.is_num() || !ha.is_num() {
-                return None;
-            }
-            // the root outside [a, b]: 0, the weight never evaluated there (it may be singular, log(x) or 1/x at 0)
-            if sub(&hb, &ha).is_zero() {
-                continue;
             }
             // k heaviside(u)^n dirac_delta(u) is the derivative of k/(p (n + 1)) heaviside(u)^(n + 1): its full jump,
             // as Sage gives it for u increasing, and for u decreasing when n = 1 (for n >= 2 Sage gives k/2^n/|p|)
@@ -2095,7 +2126,6 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
             }
             // a weight with a jump (or a delta) at the root has no value there to sift, and Sage's answer with a sgn
             // in a sum of deltas, or with an abs, is not the sifted one: unknown
-            let root = neg(&div(&q, &p));
             if jumps_at(&g, x, &root) || (deltas > 1 && has_fun(&g, Fun::Sign)) || has_fun(&g, Fun::Abs) {
                 return None;
             }

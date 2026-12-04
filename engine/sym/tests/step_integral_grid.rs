@@ -42,7 +42,7 @@ fn step_integrals_as_sage() {
             }
         }
     }
-    assert_eq!(rows.len(), 124);
-    assert!(equal >= 80, "{equal} of {} as Sage", rows.len());
+    assert_eq!(rows.len(), 130);
+    assert!(equal >= 85, "{equal} of {} as Sage", rows.len());
     eprintln!("{} rows: {equal} as Sage, {unevaluated} unevaluated", rows.len());
 }
