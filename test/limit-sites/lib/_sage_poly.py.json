@@ -9,6 +9,11 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
+ "lib/_sage_poly.py :: Polynomial._resultant_in_ring_of :: except (AttributeError, NotImplementedError, TypeError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "polynomials (ZZ/QQ)",
+  "reason": "Falls back to the Sylvester determinant when the other ring's polynomials have no resultant of their own; it catches capability errors, not a resource limit."
+ },
  "lib/_sage_poly.py :: Polynomial._root_power :: raise NotImplementedError(\"a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "univariate polynomials (Sage mode)",
