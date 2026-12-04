@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearPress, PressGate, pressAction, PRESS_GRACE, PRESS_KILL } from "../src/prompt-press";
+import { clearPress, PressGate, pressAction, PRESS_GRACE, PRESS_KILL, PRESS_TAP } from "../src/prompt-press";
 
 // The prompt's Ctrl-C while an input runs (src/prompt-press.ts), without a terminal: its races played step by step.
 // The word is the interrupt word's bit 0 (Ctrl-C) and bit 2 (a soft stop), which a press must leave.
@@ -31,11 +31,30 @@ test("a press the input never saw is gone before the next input runs, and the wo
 
 test("presses: within the grace one press, then a second unseen one ends the process, later a new press", () => {
   assert.equal(pressAction(true, PRESS_GRACE - 1, 0), "merge");
-  assert.equal(pressAction(false, PRESS_GRACE - 1, 0), "merge");
   assert.equal(pressAction(true, PRESS_GRACE, 0), "die");
   assert.equal(pressAction(true, PRESS_KILL - 1, 0), "die");
   assert.equal(pressAction(true, PRESS_KILL, 0), "set");
-  assert.equal(pressAction(false, PRESS_GRACE, 0), "set");
+  // (once the input has seen the first, only a double tap's second tap is that press)
+  assert.equal(pressAction(false, PRESS_TAP - 1, 0), "merge");
+  assert.equal(pressAction(false, PRESS_TAP, 0), "set");
+});
+
+test("a deliberate second Ctrl-C after the first was seen raises again, as CPython's: 350 ms later, in the handler or the next input", () => {
+  const gate = new PressGate();
+  gate.intr = word();
+  gate.inputStarts();
+  // (the first press, which the input sees: its KeyboardInterrupt consumes it)
+  assert.equal(gate.press(0), "set");
+  Atomics.and(gate.intr, 0, ~1);
+  // (a second, 350 ms later, while the except handler's time.sleep runs: a press of its own)
+  assert.equal(gate.press(350), "set");
+  assert.equal(Atomics.load(gate.intr, 0) & 1, 1);
+  Atomics.and(gate.intr, 0, ~1);
+  // (and in a next input, 350 ms after that one)
+  gate.inputEnded();
+  gate.inputStarts();
+  assert.equal(gate.press(700), "set");
+  assert.equal(Atomics.load(gate.intr, 0) & 1, 1);
 });
 
 test("the gate: a press in an input's last moment, which it never saw, is gone when it ends", () => {
