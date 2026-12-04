@@ -306,6 +306,86 @@ def _count(C):
     return _mestre(C)
 
 
+def _exact_integer(x):
+    """x as an int when it is exactly an integer (a bool, an int, an integral
+    rational or real, a residue by its lift); None otherwise."""
+    from fractions import Fraction
+    if isinstance(x, (bool, int)):
+        return int(x)
+    if isinstance(x, str):
+        return None
+    num, den = getattr(x, "numerator", None), getattr(x, "denominator", None)
+    if callable(num) and callable(den):
+        return int(num()) if int(den()) == 1 else None
+    if isinstance(x, (Fraction, float)):
+        if isinstance(x, float) and (x != x or x in (float("inf"), float("-inf"))):
+            return None
+        q = Fraction(x)
+        return int(q) if q.denominator == 1 else None
+    if callable(getattr(x, "is_integer", None)):
+        try:
+            return int(x) if x.is_integer() else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if callable(getattr(x, "lift", None)):
+        try:
+            return int(x)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _zz_text(x):
+    """The integer that text (or bytes) x writes as ZZ reads it, None for
+    other text: up to a NUL, underscores dropped anywhere, a sign, then
+    decimal digits or digits after a base prefix ('0x2', '0b10', '0o2'),
+    ASCII blanks ignored after the sign and among the digits."""
+    if isinstance(x, bytes):
+        try:
+            # (up to a NUL first, as Sage reads it: b'3\x00\xff' is 3)
+            x = bytes(x).split(b"\0")[0].decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    # (one pass, never a regular expression: three runs of blanks that touch
+    # backtrack in cubic time on a long blank text)
+    s = x.split("\0")[0].replace("_", "")
+    blank = " \t\n\r\f\v"
+    i, n = 0, len(s)
+    while i < n and s[i] in blank:
+        i += 1
+    sign = ""
+    if i < n and s[i] in "+-":
+        sign, i = s[i], i + 1
+        while i < n and s[i] in blank:
+            i += 1
+    base = 10
+    if s[i:i + 2] in ("0x", "0X", "0b", "0B", "0o", "0O"):
+        base, i = {"x": 16, "b": 2, "o": 8}[s[i + 1].lower()], i + 2
+    digits = "".join(c for c in s[i:] if c not in blank)
+    ok = "0123456789abcdefghijklmnopqrstuvwxyz"[:base]
+    ok += ok.upper()
+    if not digits or any(c not in ok for c in digits):
+        return None
+    return int(sign + digits, base)
+
+
+def _zero_scalar(Q):
+    """Whether Q is a scalar Sage takes as the identity in point
+    arithmetic: the integer 0 (False too), or a Python float 0.0 (Sage's P + float(0)
+    is P; an RR element is refused)."""
+    return (isinstance(Q, int) and Q == 0) or (type(Q) is float and Q == 0.0)
+
+
+def point_set(E):
+    """E's group of points, made once and kept on E (Sage returns the same
+    object: P.parent() is P.parent())."""
+    S = getattr(E, "_point_set", None)
+    if S is None:
+        S = EllipticCurvePointSet(E)
+        E._point_set = S
+    return S
+
+
 class EllipticCurvePointSet:
     """The group of points of an elliptic curve over GF(p).
 
@@ -329,6 +409,23 @@ class EllipticCurvePointSet:
 
     def __call__(self, *args):
         return self._E(*args)
+
+    def __contains__(self, P):
+        # (a point of this curve, as in Sage: not the integer 0, nor a point
+        # of another curve)
+        # (a torsion subgroup's element is not one: its parent is the
+        # subgroup, and it has no curve())
+        return getattr(P, "_group", None) is None and getattr(P, "curve", None) is not None and not isinstance(P, int) and P.curve() == self._E
+
+    def base_ring(self):
+        """The curve's field: QQ, or GF(p).
+
+        EXAMPLES::
+
+            sage: EllipticCurve('37a1')(0).parent().base_ring()
+            Rational Field
+        """
+        return self._E.base_ring()
 
     def zero(self):
         return self._E(0)
@@ -374,7 +471,7 @@ class EllipticCurvePoint_finite_field:
         return "\\left(%d : %d : 1\\right)" % self._P
 
     def parent(self):
-        return EllipticCurvePointSet(self._E)
+        return point_set(self._E)
 
     def curve(self):
         return self._E
@@ -426,16 +523,24 @@ class EllipticCurvePoint_finite_field:
         return Q._P
 
     def __add__(self, Q):
-        if isinstance(Q, int) and Q == 0:
+        if _zero_scalar(Q):
             return self
         return EllipticCurvePoint_finite_field(self._E, self._E._C.add(self._P, self._other(Q)))
 
     def __radd__(self, Q):
-        if isinstance(Q, int) and Q == 0:
+        if _zero_scalar(Q):
             return self
         return NotImplemented
 
+    def __rsub__(self, Q):
+        # (0 - P is -P, as in Sage, B26-F3; float(0) - P too)
+        if _zero_scalar(Q):
+            return -self
+        return NotImplemented
+
     def __sub__(self, Q):
+        if _zero_scalar(Q):
+            return self
         C = self._E._C
         return EllipticCurvePoint_finite_field(self._E, C.add(self._P, C.neg(self._other(Q))))
 
@@ -611,14 +716,16 @@ class EllipticCurve_finite_field:
     def __call__(self, *args):
         if len(args) == 1:
             t = args[0]
-            if isinstance(t, EllipticCurvePoint_finite_field) and t._E == self:
-                return t
-            if isinstance(t, int) and not isinstance(t, bool) and t == 0:
+            if isinstance(t, EllipticCurvePoint_finite_field):
+                if t._E == self:
+                    return t
+                args = t._coords()
+            elif t == 0:
                 return self.zero()
-            if isinstance(t, (tuple, list)):
-                args = tuple(t)
-            elif isinstance(t, EllipticCurvePoint_finite_field):
-                args = tuple(t._coords())
+            elif isinstance(t, (tuple, list)):
+                from _sage_matrix import Vector
+                if not isinstance(t, Vector):
+                    args = tuple(t)
         if len(args) not in (2, 3):
             raise TypeError("cannot construct a point of %s from %r" % (self, args))
         R = self._R
@@ -730,6 +837,68 @@ class EllipticCurve_finite_field:
 
     def trace_of_frobenius(self):
         return _sa().Integer(self._p + 1 - int(self.order()))
+
+    def frobenius_polynomial(self):
+        """The characteristic polynomial x^2 - t x + p of Frobenius, t its
+        trace (B26-F6).
+
+        EXAMPLES::
+
+            sage: EllipticCurve(GF(5), [1, 1]).frobenius_polynomial()
+            x^2 + 3*x + 5
+        """
+        sa = _sa()
+        x = sa.PolynomialRing(sa.ZZ, "x").gen()
+        return x ** 2 - int(self.trace_of_frobenius()) * x + self._p
+
+    def count_points(self, n=1):
+        """The number of points over GF(p^k) for k = 1, ..., n (the number
+        itself for n = 1), from the trace: p^k + 1 - s_k, s_0 = 2, s_1 = t,
+        s_k = t s_(k-1) - p s_(k-2).  No curve over an extension is built.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [1, 1]); E.count_points(), E.count_points(3)
+            (9, [9, 27, 108])
+        """
+        # (an exact integer, as in Sage: True, QQ(2), 2.0 and '2' are 1, 2,
+        # 2, 2, and text is read as ZZ reads it, '0x2' too; an infinite or
+        # NaN float is int()'s error, and an RR one refused, as in Sage)
+        import _sage_lang
+        if isinstance(n, float) and not isinstance(n, _sage_lang.RealNumber) and (n != n or n in (float("inf"), float("-inf"))):
+            # (a float's, a float subclass's or RDF's; RR's reals, by their
+            # class, are float subclasses too, and refused below)
+            int(n)
+        if isinstance(n, (str, bytes)):
+            v = _zz_text(n)
+        else:
+            try:
+                v = _exact_integer(n)
+            except (OverflowError, ValueError):
+                v = None
+        if v is None:
+            raise TypeError("n must be a positive integer")
+        if v < 1:
+            raise ValueError("n must be a positive integer")
+        n = v
+        sa = _sa()
+        if n == 1:
+            return self.order()
+        p, t = self._p, int(self.trace_of_frobenius())
+        # (the n counts have about k bits(p) bits each, n^2/2 bits(p) in all:
+        # admitted before the loop against a quarter of the memory figure)
+        need = (n * (n + 1) // 2 * p.bit_length() + 7) // 8 + 40 * n
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard("The point counts over GF(%d^k) for k up to %d" % (p, n), need, limit, "one list")
+        out, s0, s1, pk = [], 2, t, 1
+        for k in range(1, n + 1):
+            pk *= p
+            out.append(sa.Integer(pk + 1 - s1))
+            s0, s1 = s1, t * s1 - p * s0
+        return out
 
     def __iter__(self):
         return iter(self.points())

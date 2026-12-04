@@ -1,0 +1,98 @@
+{
+ "src/runtime/heap.ts :: admitHeap :: const limit = heapLimit(); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: heapLimit :: export function heapLimit(): number { #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: heapLimit :: return (cached ||= readHeapLimit()); #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: mb :: if (need < limit / LARGE_PART) return; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: mb :: if (need > limit / UNKNOWN_PART) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: mb :: if (need > limit) raise(T.MemoryError, `${what} needs about ${mb(need)} MiB, more than this session's ${mb(limit)} MiB`); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: mb :: if (used + need <= limit) return; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: mb :: if (used + need <= limit) return; #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: mb :: raise(T.MemoryError, `${what} needs about ${mb(need)} MiB, but this session's heap has only about ${Math.floor(Math.max(0, limit - used) / 2 ** 20)} MiB free (of ${mb(limit)} MiB)`); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: mb :: raise(T.MemoryError, `${what} needs about ${mb(need)} MiB, more than a quarter of this session's ${mb(limit)} MiB (this host doesn't say how much of it is free)`); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: oldSpaceFlag :: const m = /^--max[-_]old[-_]space[-_]size(?:=(\\d+))?$/.exec(String(args[i])); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: readHeapLimit :: function readHeapLimit(): number { #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: readHeapLimit :: if (!(typeof n === \"number\" && n > 0)) n = g.performance?.memory?.jsHeapSizeLimit; #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/heap.ts :: readHeapLimit :: n = g.process?.getBuiltinModule?.(\"node:v8\")?.getHeapStatistics?.().heap_size_limit; #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ }
+}

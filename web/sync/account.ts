@@ -13,16 +13,17 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   SyncError, LIMITS, RECHECK_MS, PIN_MS, VERSION, Bucket, checkBatch, checkHead, checkOp, checkSealedOp, isChainHead, isChainGeneration, toB64, clientOf, type SealedOp, fields, has, isDevice, isDocId, isNat,
-  parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, same, TICKET_MS, LIMITS_TTL_MS, isSha, type Batch, type DocKind, type Head, type Result,
+  parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, same, TICKET_MS, LIMITS_TTL_MS, isSha, isKeyedAddress, isSealedSlice, type Batch, type DocKind, type Head, type Result,
 } from "../sync-protocol/protocol.ts";
-import { patchRef, unwrap, type BatchOut } from "./doc.ts";
-import { agentOn, allowed, e2eOn, gate, testMode, tieredOn, type SyncEnv } from "./env.ts";
+import { patchRef, unwrap, type BatchOut, type SessionIn } from "./doc.ts";
+import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "./e2e-chain.ts";
 import { sealedOpMessage } from "../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
 import { sha256b64, unb64, verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 import { AGENT, GRANT_ID, READS, SCOPED, VERBS, checkAgentName, checkScopes, inScope, makeToken, newGrantId, newSecret, secretHash, type Scope } from "./agent-token.ts";
-import { TRASH, normPath, within } from "../workspace/paths.ts";
+import { TRASH, within } from "../workspace/paths.ts";
+import { reserved, scopeCheck } from "../workspace/agent-scope.ts";
 import { checkCall } from "../workspace/agent-schema.ts";
 import { IX, SCHEMA as IX_SCHEMA, IX_TABLES, Budget, BudgetStop, Entangled, applyOp, jobGet, jobNew, jobPut, jobStep } from "./entries.ts";
 import type { SyncEntry, SyncOp } from "../workspace/sync-reduce.ts";
@@ -404,7 +405,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (n >= LIMITS.inflight) throw new SyncError("busy", "too many requests unanswered");
       this.inflight.set(ws, n + 1);
       try {
-        await this.handle(ws, att, m);
+        // (the attachment as sessionLive left it: a D1 recheck may have moved the session's end)
+        await this.handle(ws, ws.deserializeAttachment() as Attachment, m);
       } finally {
         this.inflight.set(ws, (this.inflight.get(ws) ?? 1) - 1);
       }
@@ -428,7 +430,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (now >= att.expires) return end("session expired");
     if (!allowed(this.env, att.account)) return end("sync isn't enabled for this account");
     if (this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) return end("session ended");
-    if (now - att.checked >= RECHECK_MS) {
+    // (tests only: "session-recheck" set makes the recheck due now, and holds it before its D1 read)
+    if (now - att.checked >= RECHECK_MS || gateOn(this.env, "session-recheck")) {
+      await gate(this.env, "session-recheck");
       const db = this.env.SHARE_DB;
       const row = db
         ? await db.prepare("SELECT s.expires FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND s.expires > ?3 AND a.deleting IS NULL").bind(att.session, att.account, Math.floor(now / 1000)).first<{ expires: number }>()
@@ -510,6 +514,14 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     send(ws, { t: "index", ...this.index(m.index_after) });
   }
 
+  /**
+   * A session's write, at its own decision (§2, S07): the session not revoked and not past its end, checked inside the
+   * write's transaction, after every await, so a revoke recorded meanwhile refuses it.
+   */
+  private sessionHeld(att: Attachment): void {
+    if (Date.now() >= att.expires || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) throw new SyncError("forbidden", "this session was ended");
+  }
+
   /** A client's binding (§5.2 hello, §5.4's headers): the account's hash and its generation, each if given,
    * must be this object's; else `forbidden`, reason "account", or `conflict`, reason "generation". */
   private bound(account: unknown, generation: unknown) {
@@ -533,6 +545,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const wait = this.opsRate.take(list.length);
     if (wait) throw new SyncError("rate", "too many ops", { retry_after: wait });
     return this.ctx.storage.transactionSync(() => {
+      this.sessionHeld(att);
+      // (an account's index log is either plaintext or sealed, never both: once it has a key chain (which a sync-data
+      // purge keeps), no plaintext op is taken, decided in this transaction, as genesis decides the converse in the chain's)
+      if (this.encrypted()) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: changes in the clear aren't taken", { reason: "sealed_account" });
       let next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", device)!.next_dseq);
       const out: ({ dseq: number; seq: number } | { dseq: number; code: string })[] = [];
       const refusedCount = () => Number(this.one("SELECT COUNT(*) AS n FROM refused WHERE device = ?", device)!.n);
@@ -661,6 +677,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       // finished and was followed by turning sync on again, ends what the checks were for), the head (a removal during
       // the checks would change it), and this device's order)
       this.admit(att.account, true);
+      // (and the session the checks were for: a sign-out during them refuses the ops, S07)
+      this.sessionHeld(att);
       if (Number(this.get("generation")) !== gen) throw new SyncError("conflict", "this account's sync changed meanwhile", { reason: "generation" });
       let next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", device)!.next_dseq);
       const now = store.current();
@@ -669,7 +687,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
       if (next !== next0) throw new SyncError("busy", "this device's ops moved meanwhile; send again", { retry_after: 0 });
       // (the log's cap, for the new ops only: a resend at a full log is still answered with its seq)
-      const added = list.filter((raw) => fresh(raw, next)).length;
+      // (counted once per new dseq: a second envelope of a new dseq is answered as its resend, adding no row)
+      const added = new Set(list.filter((raw) => fresh(raw, next)).map((raw) => (raw as { dseq: number }).dseq)).size;
       const kept = Number(this.get("sealed_ops") ?? 0);
       if (added > 0 && kept + added > this.sealedCap) throw new SyncError("limit", "this account's sealed log is full", { limit: "sealed_log", max: this.sealedCap });
       const out: SealedAck[] = [];
@@ -873,14 +892,28 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return Math.min(cap, base * 2 ** Math.min(tries, 20));
   }
 
+  /** An end-to-end account's notebooks take sealed patches only, as its index takes sealed ops only: every patch
+   * inline, of a sealed slice's form. A plain one is refused whole, before anything is held or forwarded. This is for
+   * every patch a notebook takes: a batch's, and a clear's root. */
+  private sealedOnly(b: Batch): void {
+    if (!this.encrypted()) return;
+    let at = 0;
+    for (const p of b.patches) {
+      const slice = b.body.subarray(at, at + p.size);
+      at += p.size;
+      if (p.blobs !== undefined || !isSealedSlice(slice)) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: notebook changes in the clear aren't taken", { reason: "sealed_account" });
+    }
+  }
+
   private async batch(att: Attachment, device: string, b: Batch): Promise<BatchOut> {
     this.admit(att.account, true);
     if (b.owner !== undefined && b.owner !== this.get("account_hash")) throw new SyncError("unknown_doc", "documents shared with you come in phase 3");
+    this.sealedOnly(b);
     const wait = this.batches.take();
     if (wait) throw new SyncError("rate", "too many batches", { retry_after: wait });
     await this.ensureDoc(b.doc, b.kind);
     // (the batch's bytes, exactly what its document's total can grow by, held against the budget, §6.1)
-    return this.heldForward(att.account, b.doc, b.body.length, b.epoch, b, (doc, expires) => doc.batch({ account: att.account, writer: `session:${device}`, author: "person", device, batch: b, pin_expires: expires }));
+    return this.heldForward(att, b.doc, b.body.length, b.epoch, b, (doc, expires, session) => doc.batch({ account: att.account, writer: `session:${device}`, author: "person", device, batch: b, pin_expires: expires, session }));
   }
   /**
    * Hold `bytes` against the budget, pin the batch's blobs, and forward it
@@ -889,11 +922,19 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * began, with the hold still open, wakes the alarm for its due time, when
    * the document's total replaces it.
    */
-  private async heldForward(account: string, doc: string, bytes: number, epoch: number, pinned: Batch, call: (d: ReturnType<SyncAccount["docStub"]>, expires: number) => Promise<Result<BatchOut>>): Promise<BatchOut> {
+  private async heldForward(att: Attachment, doc: string, bytes: number, epoch: number, pinned: Batch, call: (d: ReturnType<SyncAccount["docStub"]>, expires: number, session: SessionIn) => Promise<Result<BatchOut>>): Promise<BatchOut> {
     await this.room(bytes, "document");
+    // (tests only: held after the last await, before the checks below)
+    await gate(this.env, "forward-checks");
     // (after every await, before anything is held or sent: still this account, still writable; a plan
     // fetched just now may have made it read-only, CORR-445-2)
-    this.admit(account, true);
+    this.admit(att.account, true);
+    // (and still this session (S07): checked here, and the document recorded as one this session wrote to, in the same
+    // synchronous step that sends the forward, with no await between. A revoke then either comes first (refused here)
+    // or finds this document and fences it, and the document refuses the forward if the fence arrives first)
+    this.sessionHeld(att);
+    this.sql.exec("INSERT INTO ticket_docs (session_hash, doc, expires) VALUES (?, ?, ?) ON CONFLICT(session_hash, doc) DO UPDATE SET expires = max(expires, excluded.expires)", att.session, doc, att.expires);
+    const session: SessionIn = { hash: att.session, expires: att.expires };
     const expires = Date.now() + this.pinMs();
     const held = this.hold(doc, bytes, expires);
     let keys: PinKey[];
@@ -904,7 +945,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       throw e;
     }
     try {
-      return this.answered(held, doc, await this.forward(doc, keys, expires, (d) => call(d, expires), () => this.unhold(held)));
+      return this.answered(held, doc, await this.forward(doc, keys, expires, (d) => call(d, expires, session), () => this.unhold(held)));
     } catch (e) {
       if (this.one("SELECT 1 AS x FROM batch_holds WHERE id = ?", held)) this.wakeBy(expires + this.settleMs() + 1);
       throw e;
@@ -964,9 +1005,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const expect = checkHead(m.expect_head, "clear: expect_head");
     const rf = fields(m.root, ["patches", "body"], "clear: root");
     const root = checkBatch({ doc: m.doc, epoch: expect.epoch + 1, patches: rf.patches, body: rf.body });
+    // (a clear's root is a notebook's patch too: an end-to-end account's is sealed, as a batch's are)
+    this.sealedOnly(root);
     await this.ensureDoc(m.doc);
     // (the root's bytes held, as a batch's: the old epoch's go only once the document says so, §6.1)
-    return this.heldForward(att.account, m.doc, root.body.length, expect.epoch + 1, root, (doc, expires) => doc.clear({ account: att.account, writer: `session:${device}`, author: "person", device, expect_head: expect, root, pin_expires: expires }));
+    return this.heldForward(att, m.doc, root.body.length, expect.epoch + 1, root, (doc, expires, session) => doc.clear({ account: att.account, writer: `session:${device}`, author: "person", device, expect_head: expect, root, pin_expires: expires, session }));
   }
 
   // ---- document sockets (§2)
@@ -977,11 +1020,14 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * blobs pinned, the head recorded here), so a document socket is no way
    * around any of them (LIMIT-6D6-1, CORR-6D6-2, CORR-6D6-3).
    */
-  async socketBatch(a: { account: string; session: string; device: string; batch: Record<string, unknown> }): Promise<Result<BatchOut>> {
+  async socketBatch(a: { account: string; session: string; expires: number; device: string; batch: Record<string, unknown> }): Promise<Result<BatchOut>> {
     return attemptAsync(async () => {
+      if (!isNat(a.expires)) throw new SyncError("invalid", "expires");
       if (this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", a.session)) throw new SyncError("forbidden", "this session was ended");
       const b = checkBatch(a.batch);
-      const out = await this.batch({ account: a.account, session: a.session, expires: Infinity, checked: Date.now() }, a.device, b);
+      // (the document socket's session and its end, as that socket last checked them: the forward is fenced and ends
+      // with it, as an account socket's is, S07)
+      const out = await this.batch({ account: a.account, session: a.session, expires: a.expires, checked: Date.now() }, a.device, b);
       if (out.new > 0) this.changed(null, b.doc, out.head, a.device);
       return out;
     });
@@ -1757,6 +1803,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (!isSha(a.ct_sha256)) return { error: { code: "invalid", message: "the bytes' SHA-256 (x-sb-ct-sha256) is required" } };
     // (no storage, no sync: refused before anything reads a table, CORR-00F-1)
     if (!this.exists()) return { error: { code: "forbidden", message: "turn on sync first" } };
+    // (an end-to-end account's blobs are named by keyed addresses only: a bare SHA-256 could never be referenced there)
+    if (this.encrypted() && !isKeyedAddress(a.sha256)) return { error: { code: "conflict", message: "this account's sync is end-to-end encrypted: a blob is named by its keyed address", detail: { reason: "sealed_account" } } };
     const b = attempt(() => this.bound(a.bind?.account, a.bind?.generation));
     if ("error" in b) return b;
     const l = await this.limits();
@@ -1775,6 +1823,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       // (the binding again, in the transaction that answers or allocates: the generation may have been retired and
       // the next one turned on during the awaits above, astra's narrowed CORR-PR58-1)
       this.bound(a.bind?.account, a.bind?.generation);
+      // (and the sealed-account rule again: a key chain may have begun during the awaits; a bare address is refused
+      // then, even one held meanwhile, never answered "have")
+      if (this.encrypted() && !isKeyedAddress(a.sha256)) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
       // (held already: "have" only for exactly these bytes, this hash and size; anything else at this address is a
       // conflict naming what is held, never adopted or replaced)
       const h = this.held(a.sha256);
@@ -1903,6 +1954,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => {
       this.admit(a.account, false);
       this.bound(a.bind?.account, a.bind?.generation);
+      if (this.encrypted() && !a.blobs.every((x) => isKeyedAddress(x.address))) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: a blob is named by its keyed address", { reason: "sealed_account" });
       // (with chunked files on, a whole file's hash is answered too, design/tiered-files.md §4.1 "First, is the whole
       // file already there?": held as a verified manifest, or being verified, which the client then drives)
       const files = tieredOn(this.env) && this.hasFiles();
@@ -1943,6 +1995,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   // ---- chunked files (design/tiered-files.md §4.1, §4.3, §5.1), behind tieredOn (DEV only)
 
   /** The files table: made the first time it is needed, so no account's schema changes while the switch is off. */
+  /** Whether a chunked file's manifest is registered (the table exists only once one has been). */
+  private plaintextManifest(): boolean {
+    return !!this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'files'") && !!this.one("SELECT 1 AS x FROM files LIMIT 1");
+  }
   private ensureFiles() {
     this.sql.exec("CREATE TABLE IF NOT EXISTS files (sha256 TEXT PRIMARY KEY, reg TEXT NOT NULL, mdigest TEXT NOT NULL, vinc TEXT NOT NULL, size INTEGER NOT NULL, manifest TEXT NOT NULL, keys TEXT NOT NULL, state TEXT NOT NULL, position INTEGER NOT NULL, sha_state TEXT, hold_until INTEGER NOT NULL, refs INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS files_hold ON files (hold_until) WHERE refs <= 0 AND state <> 'live'");
@@ -1991,6 +2047,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   async registerManifest(a: { account: string; manifest: unknown; bind?: { account?: string; generation?: number } }): Promise<Result<{ state: string; position: number; chunks: number }>> {
     if (!tieredOn(this.env)) return { error: { code: "unavailable", message: "chunked files are off here" } };
     if (!this.exists()) return { error: { code: "forbidden", message: "turn on sync first" } };
+    // (an end-to-end account has no chunked files: a manifest lists its chunks' hashes in the clear, and its client
+    // never sends one; refused before the manifest is read)
+    if (this.encrypted()) return { error: { code: "conflict", message: "this account's sync is end-to-end encrypted: chunked files aren't taken", detail: { reason: "sealed_account" } } };
     const l = await this.limits();
     const pre = attempt(() => {
       this.admit(a.account, true);
@@ -2015,9 +2074,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const room = await attemptAsync(() => this.room(bytes, "file"));
       if ("error" in room) return room;
     }
+    // (tests: held here, after every await, so a key chain can begin before the write)
+    await gate(this.env, "manifest-write");
     return attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, true);
       this.bound(a.bind?.account, a.bind?.generation);
+      // (the sealed-account rule again, after the awaits: a key chain begun meanwhile takes no manifest, new or renewed)
+      if (this.encrypted()) throw new SyncError("conflict", "this account's sync is end-to-end encrypted: chunked files aren't taken", { reason: "sealed_account" });
       this.ensureFiles();
       const now = Date.now();
       const had = this.one("SELECT mdigest, state, position FROM files WHERE sha256 = ?", m.sha256);
@@ -2600,6 +2663,17 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         if (wait) throw new SyncError("rate", "too many key-chain changes; wait", { retry_after: wait });
       }
       return store.append(a, {
+        // (an account's index log is either plaintext or sealed, never both: no chain begins over changes already in the
+        // clear, decided in the append's own transaction, so a plaintext op can't land between this check and the chain)
+        genesis: () => {
+          // (its notebooks too: a document is made by its first batch alone (ensureDoc), with no index op, so its
+          // patches would otherwise be plaintext ones left in a sealed account)
+          if (this.one("SELECT 1 AS x FROM ops LIMIT 1") || this.one("SELECT 1 AS x FROM docs LIMIT 1")) throw new SyncError("conflict", "this account's sync already holds changes in the clear: delete your synced data first", { reason: "plaintext_log" });
+          // (and its files in the clear: a blob held or being uploaded at a bare SHA-256, or a chunked file's manifest,
+          // which lists its chunks' hashes. A finalize's answer (finalized) names a holding already counted here, and a
+          // notebook's pins are its documents', which docs covers)
+          if (this.one("SELECT 1 AS x FROM holdings WHERE sha256 NOT LIKE 'a1:%' LIMIT 1") || this.one("SELECT 1 AS x FROM reservations WHERE sha256 NOT LIKE 'a1:%' LIMIT 1") || this.plaintextManifest()) throw new SyncError("conflict", "this account's sync already holds files in the clear: delete your synced data first", { reason: "plaintext_log" });
+        },
         work: () => {
           const wait = this.e2eResetWork.take(1, this.e2eNow());
           if (wait) throw new SyncError("rate", "too many reset attempts; wait", { retry_after: wait });
@@ -2665,10 +2739,18 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
     if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
+    // (files in the clear as an upload in progress or a registered chunked file leaves them, one row each; and the bare
+    // holdings dropped, so a held manifest's own check is what decides)
+    if (a.plant === "reservation" && this.exists()) this.sql.exec("INSERT INTO reservations (id, sha256, bytes, key, expires, ct_sha256) VALUES (?, ?, 1, ?, ?, ?)", randomHex(16), "e".repeat(64), "s/planted/" + randomHex(8), Date.now() + 60_000, "e".repeat(64));
+    if (a.plant === "manifest" && this.exists()) {
+      this.ensureFiles();
+      this.sql.exec("INSERT INTO files (sha256, reg, mdigest, vinc, size, manifest, keys, state, position, sha_state, hold_until, refs, created) VALUES (?, ?, ?, ?, 1, '{}', '[]', 'verifying', 0, NULL, ?, 0, ?)", "f".repeat(64), randomHex(16), "f".repeat(64), randomHex(16), Date.now() + 60_000, Date.now());
+    }
+    if (a.dropBare && this.exists()) this.sql.exec("DELETE FROM holdings WHERE sha256 NOT LIKE 'a1:%'");
     // (a blob's shared count raised as a document's pin or a chunked file's manifest raises it: no index add)
     if (a.shareRefs && this.exists()) this.sql.exec("UPDATE holdings SET refs = refs + ? WHERE sha256 = ?", a.shareRefs.n, a.shareRefs.sha256);
     if (a.shift !== undefined) this.e2eShift = a.shift;
@@ -2687,6 +2769,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
+    if (this.exists()) Object.assign(out, { plain_holdings: Number(this.one("SELECT COUNT(*) AS n FROM holdings WHERE sha256 NOT LIKE 'a1:%'")!.n), plain_reservations: Number(this.one("SELECT COUNT(*) AS n FROM reservations WHERE sha256 NOT LIKE 'a1:%'")!.n), plain_files: this.plaintextManifest() ? Number(this.one("SELECT COUNT(*) AS n FROM files")!.n) : 0 });
     if (this.e2eStore) Object.assign(out, { preflights: this.e2eStore.counters.preflights, transitions: this.e2eStore.counters.transitions, replays: this.e2eStore.counters.replays });
     return out;
   }
@@ -2957,16 +3040,17 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       // it doesn't know, or one of the wrong type, is refused before any path is read)
       const bad = checkCall("workspace." + verb, p);
       if (bad) return answer(400, "invalid", null, { message: bad.slice(0, 200) });
-      let path: string;
-      try {
-        path = normPath((p as Record<string, unknown>)[key]);
-      } catch {
-        return answer(400, "invalid", null, { message: `${key}: not a workspace path` });
-      }
       const need = READS.has(verb) ? "read" : "write";
       const scopes = JSON.parse(String(g.scopes)) as Scope[];
+      // (the shared scope rule, web/workspace/agent-scope.ts: the path normalized first, then the agents' reserved
+      // folder, then the scopes)
+      const sc = scopeCheck(scopes, (p as Record<string, unknown>)[key], need);
+      if (sc.verdict === "invalid") return answer(400, "invalid", null, { message: `${key}: not a workspace path` });
+      const path = sc.path;
       // (Trash is reached by any grant, and shows only what came from its scope: by each entry's trashed_from, below)
-      if (!within(path, TRASH) && !inScope(scopes, path, need)) return answer(403, "scope", [path], { path, access: need });
+      // (the agents' reserved folder answers as a path that isn't there, below, never as a scope refusal: so a call can't
+      // tell what is in it, or whether it exists)
+      if (sc.verdict === "out" && !within(path, TRASH)) return answer(403, "scope", [path], { path, access: need });
       // (an encrypted account, e2e PR 5d: its log carries ops the server can't read, so the index derived from it is
       // wrong, not just behind; refused before it is read, before and after the first sealed op, until a device of the
       // person's answers through the relay)
@@ -3260,6 +3344,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   private indexStat(path: string, scopes: Scope[]) {
     if (within(path, TRASH) && !this.trashVisible(path, scopes, new Map())) return null;
+    if (reserved(path)) return null;
     const e = this.entryAt(path);
     return e ? this.entryView(e) : null;
   }
@@ -3273,6 +3358,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const missing = { status: 404, error: "missing", extra: { path: folder } };
     // (a folder in Trash the grant can't see answers as one that isn't there: its visibility first, then whether it is)
     if (within(folder, TRASH) && folder !== TRASH && !this.trashVisible(folder, scopes, new Map())) return missing;
+    // (the agents' reserved folder, and everything in it, as a folder that isn't there)
+    if (reserved(folder)) return missing;
     // (the folder as stored: its children's paths extend that spelling, whatever form, NFC or not, the call gave)
     if (folder !== "/" && folder !== TRASH) {
       const f = this.entryAt(folder);
@@ -3298,7 +3385,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       examined++;
       const path = String(r.path);
       last = path;
-      if (inTrash ? !this.trashVisible(path, scopes, tops) : within(path, TRASH)) continue;
+      if (inTrash ? !this.trashVisible(path, scopes, tops) : within(path, TRASH) || reserved(path)) continue;
       out.push(this.entryView(JSON.parse(String(r.data)) as SyncEntry));
     }
     if (!(rows.length > examined) || last === null) return { entries: out, cursor: null };
