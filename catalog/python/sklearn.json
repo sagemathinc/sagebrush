@@ -1508,6 +1508,61 @@
     ]
   },
   {
+    "name": "sklearn.linear_model.LinearRegression",
+    "kind": "class",
+    "signature": "(*, fit_intercept=True, copy_X=True, tol=1e-06, n_jobs=None, positive=False)",
+    "summary": "Ordinary least squares, with sample weights and several targets: coef_, intercept_, rank_ and singular_.",
+    "examples": [
+      {
+        "code": "from sklearn.linear_model import LinearRegression\nm = LinearRegression().fit([[0.0], [1.0], [2.0]], [1.0, 3.0, 5.0])\nm.coef_, m.predict([[3.0]])",
+        "expected": "(array([2.]), array([7.]))\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_features x n_targets coefficients, or n_samples x n_targets predictions, than that are refused with MemoryError.",
+      "positive=True (non-negative least squares) raises NotImplementedError.",
+      "Results go through matrix products whose summation order is not OpenBLAS's, so they may differ from scikit-learn's in the last bits.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.linear_model.Ridge",
+    "kind": "class",
+    "signature": "(alpha=1.0, *, fit_intercept=True, copy_X=True, max_iter=None, tol=0.0001, solver='auto', positive=False, random_state=None)",
+    "summary": "Least squares with an L2 penalty (one, or one per target), by the direct Cholesky solver, with sample weights.",
+    "examples": [
+      {
+        "code": "from sklearn.linear_model import Ridge\nr = Ridge(alpha=1.0).fit([[0.0], [1.0], [2.0]], [1.0, 3.0, 5.0])\nr.coef_, r.predict([[3.0]])",
+        "expected": "(array([1.33333333]), array([5.66666667]))\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_features x n_targets coefficients, or n_samples x n_targets predictions, than that are refused with MemoryError.",
+      "Only solver='auto' or 'cholesky' (a singular system falls back to the SVD solve, as in scikit-learn); the other solvers and positive=True raise NotImplementedError.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), a Gram matrix (min(n_samples, n_features) squared) over it is refused with MemoryError.",
+      "Results go through matrix products whose summation order is not OpenBLAS's, so they may differ from scikit-learn's in the last bits.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
     "name": "sklearn.dummy.DummyClassifier",
     "kind": "class",
     "signature": "(*, strategy='prior', random_state=None, constant=None)",

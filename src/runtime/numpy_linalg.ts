@@ -347,6 +347,50 @@ function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
   }
 }
 
+// x := A^-1 b for A = C C' (lower) or C' C (upper), C the n x n factor (row-major; the other triangle is not read)
+// and b n x k, by two substitutions (scipy.linalg.cho_solve's POTRS). Each step multiplies by the diagonal's
+// reciprocal rather than dividing, as OpenBLAS's trsm (which packs the inverted diagonal) and so SciPy's wheels do:
+// x / d and x * (1 / d) can differ in the last bit
+function choleskySolve(c: Float64Array, n: number, b: Float64Array, k: number, lower: boolean): Float64Array {
+  const x = Float64Array.from(b);
+  const factor = (i: number, j: number) => lower ? c[i * n + j] : c[j * n + i];
+  for (let i = 0; i < n; i++) {
+    pollInterrupt();
+    for (let j = 0; j < i; j++) {
+      const f = factor(i, j);
+      for (let col = 0; col < k; col++) x[i * k + col] -= f * x[j * k + col];
+    }
+    const inv = 1 / factor(i, i);
+    for (let col = 0; col < k; col++) x[i * k + col] *= inv;
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    pollInterrupt();
+    const inv = 1 / factor(i, i);
+    for (let col = 0; col < k; col++) x[i * k + col] *= inv;
+    for (let j = 0; j < i; j++) {
+      const f = factor(i, j);
+      for (let col = 0; col < k; col++) x[j * k + col] -= f * x[i * k + col];
+    }
+  }
+  return x;
+}
+
+// The 1-norm of the symmetric n x n A from its lower or upper triangle (row-major), as LAPACK's lansy('1'): the
+// estimate's ||A||_1 for scipy.linalg.solve(assume_a="pos"), which reads only that triangle
+function symOneNorm(a: Float64Array, n: number, lower: boolean): number {
+  const sums = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    for (let j = lower ? 0 : i; j < (lower ? i + 1 : n); j++) {
+      const v = Math.abs(a[i * n + j]);
+      sums[j] += v;
+      if (i !== j) sums[i] += v;
+    }
+  }
+  let norm = 0;
+  for (let j = 0; j < n; j++) if (sums[j] > norm || sums[j] !== sums[j]) norm = sums[j];
+  return norm;
+}
+
 // ------------------------------------------------------------------ QR (Householder)
 
 function qr(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] {
@@ -2359,6 +2403,26 @@ newBuiltinModule("_nplinalg", (m) => {
     const X = luSolve(L, n, Bv, bc);
     return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, structure, rc]);
   });
+  fn("solve_with_condition", (a: NDArray, b: NDArray) => {
+    // scipy.linalg.solve's general case: (X, rcond), X by LU and rcond as gecon's from the same factors (gecon above,
+    // with A's 1-norm); a zero pivot is LinAlgError
+    const [n, cols] = dims(a), [rows, k] = dims(b);
+    if (a.ndim !== 2 || b.ndim !== 2 || n !== cols || rows !== n) {
+      raise(T.ValueError, "solve_with_condition requires a square matrix and a compatible right-hand side");
+    }
+    work(5 * n * n + 6 * n * k + 4 * n, "solve");
+    const A = view(a), [B] = mat(b);
+    const L = lu(A, n);
+    if (L.singular) linalgError("Singular matrix");
+    const x = out(luSolve(L, n, B, k), [n, k]);
+    let anorm = 0;
+    for (let j = 0; j < n; j++) {
+      let s = 0;
+      for (let i = 0; i < n; i++) s += Math.abs(A[i * n + j]);
+      if (s > anorm || s !== s) anorm = s;
+    }
+    return tuple([x, gecon(L.lu, n, anorm)]);
+  });
   fn("inv", (a: NDArray) => {
     // (as det's, and the identity, the solution and the output)
     // (on engine/nd, at most as many: A as contiguous float64, A, the identity, the work and its scratch in the
@@ -2421,6 +2485,30 @@ newBuiltinModule("_nplinalg", (m) => {
     const [A] = mat(sa), [B] = mat(sb);
     const [x, resid, rank, s] = gelsd(A, m, n, B, k, rcond instanceof Obj.FloatBox ? rcond.v : Number(rcond));
     return tuple([out(x, [n, k]), out(resid, [k]), rank, out(s, [mn])]);
+  });
+  fn("cho_solve", (c: NDArray, b: NDArray, lower: boolean, source?: NDArray) => {
+    const [n, cols] = dims(c), [rows, k] = dims(b);
+    if (c.ndim !== 2 || b.ndim !== 2 || n !== cols || rows !== n) {
+      raise(T.ValueError, "cho_solve requires a square factor and a compatible right-hand side");
+    }
+    // (source, when given, must be exactly the real n x n matrix the factor came from, checked before anything is
+    // admitted: view() copies it at its own shape and symOneNorm reads n x n of it, so a larger or complex source
+    // would be copied past what the estimate below charges; _nplinalg can be called directly)
+    if (source != null && (!(source instanceof NDArray) || source.ndim !== 2 || source.shape[0] !== n ||
+        source.shape[1] !== n || source.dt.kind === "c")) {
+      raise(T.ValueError, "cho_solve's source must be the real n x n matrix the factor came from");
+    }
+    // (with source, the matrix C factors: also its rcond, as pocon's, by Higham's estimate (invNormEst above) with
+    // A^-1 x from the factor, and A's 1-norm from the triangle the factor came from)
+    work((source ? 4 : 2) * n * n + 3 * n * k + (source ? 8 * n : 0), "cho_solve");
+    const [C] = mat(c), [B] = mat(b);
+    const x = out(choleskySolve(C, n, B, k, lower), [n, k]);
+    if (!source) return x;
+    const anorm = symOneNorm(view(source), n, lower);
+    if (n === 0) return tuple([x, Infinity]);
+    if (anorm === 0) return tuple([x, 0]);
+    const rc = invNormEst(n, (v: Float64Array) => v.set(choleskySolve(C, n, v, 1, lower)), anorm);
+    return tuple([x, rc]);
   });
   // nanPivots: NumPy's rule (OpenBLAS potrf), refusing a pivot only when it is <= 0, so a NaN pivot passes and the
   // rest of the factor fills with NaN; without it, MATLAB's (and reference LAPACK's), refusing any pivot that is not

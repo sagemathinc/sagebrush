@@ -21,6 +21,7 @@ Parts of this package are ported from scikit-learn 1.9.1 (https://github.com/sci
 - **`py/sklearn/preprocessing/_sk_data.py`:** StandardScaler, MinMaxScaler, `_handle_zeros_in_scale` and `_is_constant_feature`, from `sklearn/preprocessing/_data.py`.
 - **`py/sklearn/preprocessing/_sk_encoders.py`:** OneHotEncoder, from `sklearn/preprocessing/_encoders.py`, and category handling from `sklearn/utils/_encode.py`.
 - **`py/sklearn/preprocessing/_sk_polynomial.py`:** PolynomialFeatures, from `sklearn/preprocessing/_polynomial.py`.
+- **`py/sklearn/linear_model.py`:** dense LinearRegression, Ridge and their helpers, from `sklearn/linear_model/_base.py` and `sklearn/linear_model/_ridge.py`.
 - **`py/sklearn/dummy.py`:** from `sklearn/dummy.py`.
 - **`py/sklearn/utils/_sk_available_if.py`:** from `sklearn/utils/_available_if.py`.
 - **`py/sklearn/utils/_sk_stats.py`:** `_weighted_percentile`, from `sklearn/utils/stats.py`.

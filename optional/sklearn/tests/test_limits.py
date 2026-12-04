@@ -106,3 +106,69 @@ wide_str = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype="U1000"
 case("onehot-string-dtype", lambda: refused_before(allocators, lambda: wide_str.transform([[0], [1]])))
 shaped = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype=(np.float64, (1000,))).fit([[0]])
 case("onehot-shaped-dtype", lambda: refused_before(allocators, lambda: shaped.transform([[0], [1]])))
+
+# The linear models: n_features x n_targets coefficients, Ridge's min(n_samples, n_features) ** 2 Gram matrix, and
+# n_samples x n_targets predictions
+from sklearn.linear_model import LinearRegression, Ridge
+rs_lin = np.random.RandomState(0)
+case("linear-coef-10x10", lambda: LinearRegression().fit(rs_lin.rand(3, 10), rs_lin.rand(3, 10)).coef_.shape)
+case("linear-coef-11x10", lambda: LinearRegression().fit(rs_lin.rand(3, 11), rs_lin.rand(3, 10)))
+case("ridge-coef-11x10", lambda: Ridge().fit(rs_lin.rand(3, 11), rs_lin.rand(3, 10)))
+case("ridge-gram-10x10", lambda: Ridge().fit(rs_lin.rand(12, 10), rs_lin.rand(12)).coef_.shape)
+case("ridge-gram-11x11", lambda: Ridge().fit(rs_lin.rand(12, 11), rs_lin.rand(12)))
+case("ridge-gram-dual-11x11", lambda: Ridge().fit(rs_lin.rand(11, 12), rs_lin.rand(11)))
+# (and refused before any product forms it: Ridge's solver gets X wrapped in an object that records each matrix
+# product X takes part in, X'X and X'y or, wider than tall, XX', and forwards it to the array; Sagebrush's ndarray
+# can't be subclassed yet. At the limit the same seam records the products)
+import sklearn.linear_model as _lm
+rs_seam = np.random.RandomState(1)
+
+
+def products_before(fn):
+    """fn's exception (or its result) and the matrix products X took part in after _preprocess."""
+    hits = []
+
+    def array(a):
+        return a.a if isinstance(a, Recording) else a
+
+    class Recording:
+        def __init__(self, a):
+            self.a = a
+            self.shape, self.dtype = a.shape, a.dtype
+
+        @property
+        def T(self):
+            return Recording(self.a.T)
+
+        def __matmul__(self, other):
+            hits.append("@")
+            return self.a @ array(other)
+
+        def __rmatmul__(self, other):
+            hits.append("@")
+            return array(other) @ self.a
+
+    saved = _lm._preprocess
+
+    def preprocess(*args):
+        X, y, X_offset, y_offset = saved(*args)
+        return Recording(X), y, X_offset, y_offset
+
+    _lm._preprocess = preprocess
+    try:
+        return ("no exception", fn(), hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        _lm._preprocess = saved
+
+
+case("ridge-gram-10x10-products", lambda: products_before(lambda: Ridge().fit(rs_seam.rand(12, 10), rs_seam.rand(12)).coef_.shape))
+case("ridge-gram-11x11-refused-before", lambda: products_before(lambda: Ridge().fit(rs_seam.rand(12, 11), rs_seam.rand(12))))
+case("ridge-gram-dual-10x10-products", lambda: products_before(lambda: Ridge().fit(rs_seam.rand(10, 11), rs_seam.rand(10)).coef_.shape))
+case("ridge-gram-dual-11x11-refused-before", lambda: products_before(lambda: Ridge().fit(rs_seam.rand(11, 12), rs_seam.rand(11))))
+lin2 = LinearRegression().fit(rs_lin.rand(4, 1), rs_lin.rand(4, 2))
+case("linear-predict-50x2", lambda: lin2.predict(np.zeros((50, 1))).shape)
+case("linear-predict-51x2", lambda: lin2.predict(np.zeros((51, 1))))
+ridge2 = Ridge().fit(rs_lin.rand(4, 1), rs_lin.rand(4, 2))
+case("ridge-predict-51x2", lambda: ridge2.predict(np.zeros((51, 1))))

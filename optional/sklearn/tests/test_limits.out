@@ -58,3 +58,29 @@
 ('NotImplementedError', "sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U1000')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64", [])
 == onehot-shaped-dtype
 ('TypeError', "Cannot interpret '(<class 'numpy.float64'>, (1000,))' as a data type", [])
+== linear-coef-10x10
+(10, 10)
+== linear-coef-11x10
+!! MemoryError: LinearRegression coefficients needs 110 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== ridge-coef-11x10
+!! MemoryError: Ridge coefficients needs 110 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== ridge-gram-10x10
+(10,)
+== ridge-gram-11x11
+!! MemoryError: Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== ridge-gram-dual-11x11
+!! MemoryError: Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== ridge-gram-10x10-products
+('no exception', (10,), ['@', '@'])
+== ridge-gram-11x11-refused-before
+('MemoryError', "Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== ridge-gram-dual-10x10-products
+('no exception', (11,), ['@', '@'])
+== ridge-gram-dual-11x11-refused-before
+('MemoryError', "Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== linear-predict-50x2
+(50, 2)
+== linear-predict-51x2
+!! MemoryError: LinearRegression predictions needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== ridge-predict-51x2
+!! MemoryError: Ridge predictions needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer

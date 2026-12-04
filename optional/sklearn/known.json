@@ -100,6 +100,26 @@
       "case": "onehot.string-dtype",
       "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64",
       "reason": "a string output dtype is not in the subset: transform refuses any output dtype that isn't bool, integer, float or complex before its budget, since a wide string dtype would hide bytes in each cell; scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
+    },
+    {
+      "case": "linear.positive",
+      "printed": "!! NotImplementedError: sklearn.linear_model.LinearRegression(positive=True) (non-negative least squares) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "positive=True fits by scipy.optimize.nnls, which Sagebrush's SciPy doesn't have; fit refuses rather than fit without the constraint"
+    },
+    {
+      "case": "ridge.positive",
+      "printed": "!! NotImplementedError: sklearn.linear_model.Ridge(positive=True) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "positive=True fits with the lbfgs solver (scipy.optimize.minimize with bounds), which is not in the subset; fit refuses rather than fit without the constraint"
+    },
+    {
+      "case": "ridge.solver",
+      "printed": "!! NotImplementedError: sklearn.linear_model.Ridge(solver='svd') is not in Sagebrush's sklearn 0.x subset: use solver='auto' or 'cholesky'",
+      "reason": "only the direct Cholesky solver (solver='auto' or 'cholesky' on dense data) is in the subset; the others (svd, lsqr, sparse_cg, sag, saga) refuse rather than give another solver's rounding. A singular system still falls back to the SVD solve, as scikit-learn's cholesky does"
+    },
+    {
+      "case": "missing.linear-model",
+      "printed": "!! NotImplementedError: sklearn.linear_model.Lasso is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as missing.svm: sklearn.linear_model has LinearRegression and Ridge; its other estimators raise NotImplementedError naming themselves"
     }
   ],
   "tolerances": [
@@ -112,6 +132,16 @@
       "function": "sklearn.preprocessing.StandardScaler().fit(X, sample_weight=...): mean_, var_ and scale_; and its transform",
       "rule": "mean_, var_ and scale_: for features whose weighted terms don't cancel (non-negative values, as the row draws them), relative 1e-12 of reference values computed with math.fsum (over the rounded products w*x for mean_, and over w*(x - mean)**2 for var_); test_preprocessing's weighted-tolerance row checks mean_ and var_ on one fit of 1000 random weighted samples (scale_ is the square root of var_). The transform, (x - mean_) / scale_, carries mean_'s error as an absolute error of about a few ulp(mean_) / scale_, so near mean_ its relative error can be anything (a constant column gives -0x1p-50 here against scikit-learn's -0x1p-48). The small weighted rows (fit, transform, partial_fit, NaNs) match scikit-learn to the bit. With values of both signs that cancel ([1, 2, 1e16, -1e16]), the sums' rounding errors are relative to the terms, not to the result, so no relative bound holds (mean_ 1.0 against scikit-learn's and math.fsum's 0.75 there)",
       "reason": "the weighted sums are np.matmul(sample_weight, X), as in scikit-learn's _incremental_mean_and_var, and Sagebrush's matmul doesn't reproduce OpenBLAS's summation order (ruled: results through np.dot or @ may differ from scikit-learn by a few ulps; everything else is bit-exact). Weighted partial_fit goes through the same sums, so it can differ by a few ulps too; the row doesn't bound it"
+    },
+    {
+      "function": "sklearn.linear_model.LinearRegression().fit (dense): coef_, intercept_, singular_ and predict",
+      "rule": "coef_ and predictions within relative 1e-12 (float64) or 1e-5 (float32) of the exact weighted least-squares solution (Fractions), normwise against its largest value; intercept_ within that of the largest of it and the targets; singular_ in decreasing order with its squares' sum within that of the centered, rescaled X's exact squared Frobenius norm. rank_, shapes, dtypes, types, warnings and errors are exact. test_linear_model's ~ cases check this (scikit-learn 1.9.1 passes it too), and test_linear_model_pinned pins Sagebrush's own bits for them. Observed against scikit-learn 1.9.1 (the largest difference over the largest value): coef_, singular_ and predictions 8e-16 (lr-no-intercept's coef_ 2 ulps); intercept_ 1.1e-14 of itself (a difference of weighted means, the 30 x 5 weighted fit); in float32, scikit-learn's intercept_ is -2**-21 and its coef_ 2 ulps off, where the exact solution and Sagebrush's are 0 and [1, 2]",
+      "reason": "scipy.linalg.lstsq is Sagebrush's own GELSD (an SVD), and the centering and rescaling go through np.average and @, whose summation order isn't OpenBLAS's: the last bits differ, the rank decisions and everything else don't. Fits whose values are exact (small integer data) are compared to the bit"
+    },
+    {
+      "function": "sklearn.linear_model.Ridge(solver='auto' or 'cholesky').fit (dense): coef_, intercept_ and predict",
+      "rule": "as LinearRegression's: within relative 1e-12 (float64) or 1e-5 (float32) of the exact penalized solution (Fractions), normwise; solver_, n_iter_, shapes, dtypes, types, warnings and errors exact; test_linear_model's ~ cases, and test_linear_model_pinned's bits. Observed against scikit-learn 1.9.1 (the largest difference over the largest value): coef_ and predictions 6e-16, intercept_ 4e-15 (the 30 x 5 fits); float32 1.4e-7 (2 float32 ulps)",
+      "reason": "the Gram matrix X'X (or XX') and X'y are @ products, whose summation order isn't OpenBLAS's; the Cholesky solve itself multiplies by the diagonal's reciprocals as OpenBLAS's trsm, so small systems with exactly representable products (the 2 x 2 cases here, and #2847's) match scikit-learn to the bit"
     }
   ]
 }

@@ -1,0 +1,120 @@
+[
+  {
+    "name": "scipy.linalg.lstsq",
+    "kind": "function",
+    "signature": "(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=True, lapack_driver=None)",
+    "summary": "Least-squares solution, squared residuals, rank and singular values of a dense matrix.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lstsq\nlstsq(np.diag([1., 2.]), [3., 8.])[0].tolist()",
+        "expected": "[3.0, 4.0]\n"
+      }
+    ],
+    "differs": [
+      "Real inputs and the gelsd driver only (gelsy and gelss raise NotImplementedError).",
+      "Values can differ from SciPy's in their last bits (Sagebrush's own GELSD), and a singular value at the rank cutoff can fall on the other side of it."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.linalg.solve",
+    "kind": "function",
+    "signature": "(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=True, assume_a=None, transposed=False)",
+    "summary": "Solve a square system for one or more right-hand sides.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import solve\nsolve([[2., 1.], [0., 3.]], [4., 6.], assume_a=\"gen\").tolist()",
+        "expected": "[1.0, 2.0]\n"
+      }
+    ],
+    "differs": [
+      "Real general (assume_a='gen') and positive definite ('pos') systems; the other structures raise NotImplementedError.",
+      "With assume_a=None SciPy detects a diagonal, triangular or symmetric matrix and picks its solver; Sagebrush uses LU, and transposed=True factors A's transpose: the same solution within rounding.",
+      "The condition estimate (for the ill-conditioned warning) is Higham's, as LAPACK's gecon and pocon, from Sagebrush's own factors: it can differ from SciPy's in its last bits."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.linalg.cholesky",
+    "kind": "function",
+    "signature": "(a, lower=False, overwrite_a=False, check_finite=True)",
+    "summary": "Upper or lower Cholesky factor of a positive definite matrix.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import cholesky\ncholesky([[4., 2.], [2., 5.]]).tolist()",
+        "expected": "[[2.0, 1.0], [0.0, 2.0]]\n"
+      }
+    ],
+    "differs": [
+      "Real inputs only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.linalg.cho_factor",
+    "kind": "function",
+    "signature": "(a, lower=False, overwrite_a=False, check_finite=True)",
+    "summary": "Return a Cholesky factor with its triangle flag for reuse by cho_solve.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import cho_factor\nc, lower = cho_factor(np.diag([4., 9.]), lower=True)\n(c.tolist(), lower.item())",
+        "expected": "([[2.0, 0.0], [0.0, 3.0]], True)\n"
+      }
+    ],
+    "differs": [
+      "Real inputs only. The unused triangle is zeroed."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.linalg.cho_solve",
+    "kind": "function",
+    "signature": "(c_and_lower, b, overwrite_b=False, check_finite=True)",
+    "summary": "Solve a system from its Cholesky factor and triangle flag.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import cho_factor, cho_solve\nc = cho_factor(np.diag([4., 1.]))\ncho_solve(c, [8., 3.]).tolist()",
+        "expected": "[2.0, 3.0]\n"
+      }
+    ],
+    "differs": [
+      "Real inputs only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.linalg.LinAlgError",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Exception raised when a linear algebra operation fails.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import LinAlgError\nissubclass(LinAlgError, ValueError)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.linalg.LinAlgWarning",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Warning raised when a linear algebra operation may lose accuracy.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import LinAlgWarning\nissubclass(LinAlgWarning, RuntimeWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]
