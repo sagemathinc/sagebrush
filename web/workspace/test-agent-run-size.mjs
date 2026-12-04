@@ -102,7 +102,11 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (161,779 / 58,956: Nov 27 2026, a sageblock whose last line is a plot (the Run chunk's cell mode and display hook):
 //  161,715 / 58,892 measured by CI on the shipped build of its merge with master 5963e768 (+478 / +123 over master's
 //  161,237 / 58,769), + 64)
-const AGG_RAW = 161779, AGG_GZIP = 58956;
+// (172,929 / 63,275: Dec 3 2026, the LaTeX preview's last pass before the page (R0, safe-preview.ts and the rules it
+//  shares with the site's sanitizer, its caches bounded) and its paint contained, in the page module: 172,865 / 63,211
+//  measured on the shipped build of its merge with master 0875d4b7 (+11,150 / +4,319 over master's 161,715 / 58,892),
+//  + 64)
+const AGG_RAW = 172929, AGG_GZIP = 63275;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

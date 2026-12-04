@@ -155,7 +155,12 @@ export const LATEX_LAZY = {
 // (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
 //  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
 //  +48 over master's 311,337 / 105,829), + 64)
-export const LATEX_CAPS = { raw: 311503, gzip: 105941 };
+// (322,646 raw / 110,256 gzip: Dec 3 2026, the preview's last pass before the page (R0, the LaTeX preview's markup
+//  checked once more as its own: safe-preview.ts with the rules it shares with the site's sanitizer, safe-markup.ts and
+//  safe-svg-values.js; its caches bounded in what they hold), at both places the preview is put into the page, and the
+//  preview's paint contained: 322,582 / 110,192 measured on the shipped build of its merge with master 0875d4b7, with
+//  bun 1.4.4 and node 24.21.0 (+11,143 / +4,315 over master's 311,439 / 105,877), + 64)
+export const LATEX_CAPS = { raw: 322646, gzip: 110256 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -316,7 +321,9 @@ export const LATEX_LAZY_CAPS = {
   //  function again in the Run's session), 8,413 / 3,332 measured
   // (9,453 / 3,805: a labels slider's label kept for a value put back, Nov 12: 9,389 / 3,741 measured
   //  on master 0d492019 with it, + 64; before, 9 KiB / 3.75 KiB)
-  INTERACT: { label: "the LaTeX interact chunk", raw: 9453, gzip: 3805 },
+  // (9,687 / 3,931: Dec 3 2026, R0: a live interact's output kept as whole pieces, never cut through a tag (keepOuts):
+  //  9,623 / 3,867 measured on master 7fda3a5e with it, + 64)
+  INTERACT: { label: "the LaTeX interact chunk", raw: 9687, gzip: 3931 },
   // (where you were in a .tex (design/view-state.md): view.ts with view-state.ts, fetched as a file opens; a lazy
   //  split, Nov 10 (the eager group at its cap): 3,314 / 1,608 measured on master a5484fc8,
   //  + 64 B each)
