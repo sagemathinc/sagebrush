@@ -1,0 +1,7 @@
+{
+ "lib/_pyjs_digest.py :: _compare_digest :: raise TypeError(\"unsupported operand types(s) or combination of types: '%s' and '%s'\" #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython's code, no size bound: _compare_digest's TypeError for operands neither two str nor buffers (CPython's message); hmac.py's except clauses for OpenSSL's UnsupportedDigestmodError, unreachable here (no _hashlib)"
+ }
+}

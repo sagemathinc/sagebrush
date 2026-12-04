@@ -1,7 +1,8 @@
 // The browser relay's control plane (agent-autonomous-browser-relay.md r2.1 §3 and §5): the contract between the relay
 // (on its VM) and the fleet Worker, in the pure core so both sides run the same file. Two calls:
 //
-//   POST /api/fleet/v1/relay/admit             body: one open's or commit's raw facts (ADMIT_REQUEST)
+//   POST /api/fleet/v1/relay/admit             body: one open's or commit's raw facts (ADMIT_REQUEST); an app open's
+//                                              may name its Noise suite (suite, its sagebrush-browser-suite header)
 //   GET  /api/fleet/v1/relay/epochs?since=<n>  no body
 //
 // Each call is authenticated with a relay-only service key (32 random bytes, a secret on both sides, never in argv,
@@ -27,6 +28,7 @@ import { canonText, parseCanonical } from "./canonical.mjs";
 import { crypto } from "./crypto.mjs";
 import { APP_TOKEN, COMMIT_ROUTE, RECORD_HEADER_MAX } from "./relay.mjs";
 import { compile } from "./schema.mjs";
+import { SESSION_SUITES } from "./verify.mjs";
 
 export const ADMIT_ROUTE = "/api/fleet/v1/relay/admit";
 export const EPOCHS_ROUTE = "/api/fleet/v1/relay/epochs";
@@ -138,7 +140,10 @@ const SHA = { type: "string", pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$" }
 const OPAQUE = { type: "string", pattern: "^[!-~]{1,128}$" };
 const TARGET = { type: "string", minLength: 1, maxLength: 512 };
 const SIG = { type: "string", minLength: 1, maxLength: 1024 };
-const closed = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+const closed = (properties, optional = {}) => ({ type: "object", properties: { ...properties, ...optional }, required: Object.keys(properties), additionalProperties: false });
+// (the Noise suite an app open names, its sagebrush-browser-suite header: optional in the request, absent meaning
+//  chachapoly; always named in an app's ok answer, so the relay can tell the host which responder to build)
+const SUITE = { enum: SESSION_SUITES };
 const EPOCHS = closed({ account: COUNT_N, agent: COUNT_N, host: COUNT_N });
 const CALL = { v: { const: 1 }, call: N22, call_sha256: SHA };
 const TUPLE = { fleet: ID, host: ID, agent: ID, browser_gen: GEN, session: ID, host_gen: GEN, resume_n: COUNT_N };
@@ -150,7 +155,7 @@ export const SCHEMAS = Object.freeze({
     oneOf: [
       closed({ v: { const: 1 }, kind: { const: "host" }, target: TARGET, sig: SIG }),
       closed({ v: { const: 1 }, kind: { const: "app" }, target: TARGET, record: { type: "string", pattern: "^[A-Za-z0-9_-]+$", maxLength: RECORD_HEADER_MAX }, request: N22,
-        token: { type: "string", pattern: APP_TOKEN.source } }),
+        token: { type: "string", pattern: APP_TOKEN.source } }, { suite: SUITE }),
       closed({ v: { const: 1 }, kind: { const: "commit" }, target: { const: COMMIT_ROUTE }, sig: SIG, body: { type: "string", pattern: "^[A-Za-z0-9_-]{1,1366}$" } }),
     ],
   },
@@ -161,7 +166,7 @@ export const SCHEMAS = Object.freeze({
       closed({ ...CALL, answer: { const: "admit" }, result: { const: "ok" }, role: { const: "host" }, ...TUPLE, nonce: N22, account: OPAQUE,
         not_after_ms: { oneOf: [COUNT_N, { type: "null" }] }, epochs: EPOCHS }),
       closed({ ...CALL, answer: { const: "admit" }, result: { const: "ok" }, role: { const: "app" }, ...TUPLE, request: N22, account: OPAQUE,
-        account_session: OPAQUE, account_session_expires_ms: COUNT_N, signer: ID, chain_seq: COUNT_N, not_after_ms: COUNT_N, epochs: EPOCHS }),
+        account_session: OPAQUE, account_session_expires_ms: COUNT_N, signer: ID, chain_seq: COUNT_N, not_after_ms: COUNT_N, suite: SUITE, epochs: EPOCHS }),
       closed({ ...CALL, answer: { const: "admit" }, result: { const: "ok" }, role: { const: "commit" }, ...TUPLE, nonce: N22, host_nonce: N22,
         app_request: N22, account: OPAQUE, epochs: EPOCHS }),
     ],

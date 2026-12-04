@@ -359,10 +359,15 @@ NOT_RUN = re.compile(r"^Not run: cell \d+, which this cell depends on", re.M)
 
 
 def page_error(outputs):
-    """The exception a cell raised on the page, from what it wrote to stderr: (ename, evalue), or None.  A traceback's
-    exception line, or a syntax error's (which has no traceback); a reactive notebook's "Not run: ..." is ("NotRun", ...)."""
+    """The exception a cell raised on the page, from its traceback: (ename, evalue), or None.  The traceback is in its
+    error output (Python and Sage cells save their error as Jupyter does) or what it wrote to stderr (a kernel that
+    doesn't mark its errors): its exception line, or a syntax error's (which has no traceback); else the error's own
+    ename and evalue.  A reactive notebook's "Not run: ..." is ("NotRun", ...)."""
+    err = next((o for o in outputs if o.get("output_type") == "error"), None)
     text = "".join(cell_source({"source": o.get("text", "")}) for o in outputs
                    if o.get("output_type") == "stream" and o.get("name") == "stderr")
+    if err is not None:
+        text += "\n".join(str(l) for l in err.get("traceback") or []) + "\n"
     if NOT_RUN.search(text):
         return ("NotRun", NOT_RUN.search(text).group(0))
     at = text.rfind("Traceback (most recent call last):")
@@ -371,6 +376,8 @@ def page_error(outputs):
             m = EXC_LINE.match(line)
             if m:
                 return (m.group(1).split(".")[-1], m.group(2) or "")
+    if err is not None:
+        return (str(err.get("ename") or "").split(".")[-1], str(err.get("evalue") or ""))
     return None
 
 
@@ -383,8 +390,12 @@ def run_page(path, cell_timeout, budget, classic=False):
     p = subprocess.run(["node", os.path.join(HERE, "browser.mjs"), os.path.abspath(path), "--cell-timeout", str(cell_timeout),
                         "--timeout", str(budget)] + (["--classic"] if classic else []), capture_output=True, text=True, timeout=budget + 300)
     if not any(l.startswith('{"cell"') for l in p.stdout.split("\n")):
+        # (the runner's own word on why, {page: "error"}, before its last stderr line)
+        said = [json.loads(l) for l in p.stdout.split("\n") if l.startswith('{"page"')]
+        why = next(("the page: %s" % r.get("detail") for r in said if r.get("page") == "error"), None)
         tail = [l for l in (p.stderr or "").strip().split("\n") if l.strip()]
-        print(json.dumps({"harness_error": "the page runner: %s" % (tail[-1][:DETAIL_MAX] if tail else "exit %d" % p.returncode)}), flush=True)
+        print(json.dumps({"harness_error": (why or "the page runner: %s" % (tail[-1] if tail else "exit %d" % p.returncode))[:DETAIL_MAX]}),
+              flush=True)
         return
     failed = False
     for line in p.stdout.split("\n"):

@@ -1,0 +1,22 @@
+{
+ "lib/_graph_spring.py ::  :: MAX_EDGES = 20000 #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_graph_spring.py ::  :: MAX_ITERATIONS = 1000 #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_graph_spring.py ::  :: MAX_LENGTH = 1e5 #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_graph_spring.py ::  :: MAX_NODES = 1500 #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ }
+}
