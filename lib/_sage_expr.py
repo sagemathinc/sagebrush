@@ -377,6 +377,45 @@ def _const_sign(e):
     return int(sg)
 
 
+def _positive_form(kind, a, b):
+    """A relation a kind b (<, <=, >, >=) as (e, strict): e > 0 when strict, else e >= 0."""
+    return (a - b, kind == ">") if kind in (">", ">=") else (b - a, kind == "<")
+
+
+def _implied_offset(e, strict):
+    """Whether e > 0 (strict) or e >= 0 follows from one stored assumption f > 0 (or f >= 0): when e = c*f + k for
+    constants c > 0 and k, with k > 0, or k = 0 and the assumption at least as strict.  So assume(x > 1) gives
+    x > 0, x >= 1, 2*x > 1 and -x < 0, assume(x > y) gives x - y > 0, and assume(x >= 1) does not give x > 1.  It is
+    sound, not complete: what needs two assumptions at once, or a nonlinear step (x^2 > 1 from x > 1), stays False,
+    as an undecided relation is in Sage."""
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression) or not r.is_relational():
+            continue
+        kind = _relop(r._op()[0][4:])
+        if kind in ("==", "!="):
+            continue
+        f, strict_f = _positive_form(kind, r.lhs(), r.rhs())
+        vs = f.variables()
+        if not vs:
+            continue
+        try:
+            df = f.diff(vs[0])
+            if df.variables():
+                continue
+            c = (e.diff(vs[0]) / df).expand()
+            if c.variables() or _const_sign(c) != 1:
+                continue
+            k = (e - c * f).expand()
+            if k.variables():
+                continue
+            sk = _const_sign(k)
+        except (ValueError, TypeError, ArithmeticError, NotImplementedError):
+            continue
+        if sk is not None and (sk > 0 or (sk == 0 and (strict_f or not strict))):
+            return True
+    return False
+
+
 def _relop(sym):
     return {"Eq": "==", "Ne": "!=", "Lt": "<", "Le": "<=", "Gt": ">", "Ge": ">="}[sym]
 
@@ -539,7 +578,9 @@ class Expression:
                         if isinstance(r, Expression) and str(r) == str(self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
-                    return _implied(kind, a - b) is True
+                    # (the interval bounds first; then a positive multiple and a constant offset of one
+                    # assumption, which also decides irrational constants: assume(x > pi) gives x > 3)
+                    return _implied(kind, a - b) is True or _implied_offset(*_positive_form(kind, a, b))
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals); undecided is False, as in Sage
@@ -3158,9 +3199,9 @@ def assume(*args):
 
         sage: assume(x > 1); bool(x > 0), bool(2*x >= 2), bool(-x < 0), bool(x > 2)
         (True, True, True, False)
-        sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y)
+        sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y)  # sagebrush only (Sage: True, False: undecided by Maxima, though x + 1 > x > y)
         y
-        (True, False)
+        (True, True)
         sage: forget()
     """
     args = list(args)
