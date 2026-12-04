@@ -2495,7 +2495,7 @@ function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
   if (mode === "print") {
     const stream = Obj.getattr(Obj.hooks.importModule("sys"), "__stderr__");
     Obj.callObj(Obj.getattr(stream, "write"), [`Warning: ${msg}\n`]);
-  } else Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 2]);
+  } else Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
 }
 
 function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): any {
