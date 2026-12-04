@@ -96,7 +96,7 @@ have uv "$UV_VERSION" || todo+=(uv)
 have python "$PYTHON_VERSION" || todo+=(python)
 have rust "$RUST_TOOLCHAIN" || todo+=(rust)
 have pnpm "$PNPM_VERSION" || todo+=(pnpm)
-have pydeps "$(sha256 .github/requirements-ci.txt)" || todo+=(pydeps)
+{ have pydeps "$(sha256 .github/requirements-ci.txt)" && have python "$PYTHON_VERSION"; } || todo+=(pydeps)
 have chromium "$PLAYWRIGHT_VERSION" || todo+=(chromium)
 # (a whole build is tens of GB: cargo's target, the browsers, the pnpm store; said now, not halfway)
 free_gb() { df -Pk "$1" | awk 'NR == 2 {print int($4 / 1048576)}'; }
@@ -151,9 +151,21 @@ for t in ${todo[@]+"${todo[@]}"}; do
       tar -xzf "$f" && install -m 0755 "uv-$TRIPLE/uv" "$T/bin/uv" && rm -rf "$f" "uv-$TRIPLE"
       stamp uv "$UV_VERSION" ;;
     python)
-      # (uv checks each CPython download against its own built-in sha256)
-      UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" python install "$PYTHON_VERSION"
-      rm -rf "$T/py" && UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" venv -q --seed --python "$PYTHON_VERSION" "$T/py"
+      # (CI's own CPython build where actions/python-versions has one for this machine, so its bundled libraries are
+      #  CI's (expat 2.9.0, not uv's 2.10.0); unpacked, never its setup.sh. Elsewhere uv's, which checks each
+      #  CPython download against its own built-in sha256)
+      key=$(echo "$NODE_OS" | tr - _); var="CI_PYTHON_SHA256_$key"; want=${!var:-}
+      case "$os" in Linux) f=python-$PYTHON_VERSION-linux-24.04-${NODE_OS#linux-}.tar.gz ;; *) f=python-$PYTHON_VERSION-$NODE_OS.tar.gz ;; esac
+      rm -rf "$T/py" "$T/python-ci"
+      if [ -n "$want" ]; then
+        curl -fsSL --retry 3 -o "$f" "https://github.com/actions/python-versions/releases/download/$CI_PYTHON_RELEASE/$f"
+        [ "$(sha256 "$f")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $f" >&2; rm -f "$f"; exit 1; }
+        mkdir -p "$T/python-ci" && tar -xzf "$f" -C "$T/python-ci" && rm -f "$f"
+        LD_LIBRARY_PATH="$T/python-ci/lib" "$T/bin/uv" venv -q --seed --python "$T/python-ci/bin/python3" "$T/py"
+      else
+        UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" python install "$PYTHON_VERSION"
+        UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" venv -q --seed --python "$PYTHON_VERSION" "$T/py"
+      fi
       stamp python "$PYTHON_VERSION"; rm -f "$T/.stamp-pydeps" ;;
     rust)
       fetch "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init" "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init.sha256" rustup-init
@@ -189,7 +201,14 @@ chrome=$(find "$T/ms-playwright" -maxdepth 6 \( -path '*/chrome-linux*/chrome' -
   ex() { printf 'export %s=%q\n' "$1" "$2"; }
   ex SAGEBRUSH_TOOLS "$T"; ex RUSTUP_HOME "$T/rustup"; ex CARGO_HOME "$T/cargo"; ex PNPM_HOME "$T/pnpm"
   ex NPM_CONFIG_PREFIX "$T/npm"; ex PLAYWRIGHT_BROWSERS_PATH "$T/ms-playwright"; ex SAGEBRUSH_WASM_CACHE "$T/wasm-cache"
-  ex UV_PYTHON_INSTALL_DIR "$T/python"; ex VIRTUAL_ENV "$T/py"; ex SAGEBRUSH_PYTHON "$PYTHON_VERSION"
+  ex UV_PYTHON_INSTALL_DIR "$T/python"; ex VIRTUAL_ENV "$T/py"
+  # (with CI's CPython, every venv, the lanes' too, is made from it; its libpython is shared, found by the library path)
+  if [ -x "$T/python-ci/bin/python3" ]; then
+    ex SAGEBRUSH_PYTHON "$T/python-ci/bin/python3"
+    [ "$os" = Darwin ] || printf 'export LD_LIBRARY_PATH=%q"${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n' "$T/python-ci/lib"
+  else
+    ex SAGEBRUSH_PYTHON "$PYTHON_VERSION"
+  fi
   ex UV_CACHE_DIR "$T/cache/uv"; ex NPM_CONFIG_CACHE "$T/cache/npm"; ex npm_config_store_dir "$T/cache/pnpm-store"
   [ -z "$chrome" ] || ex CHROME "$chrome"
   printf 'export PATH=%q:"$PATH"\n' "$T/py/bin:$T/cargo/bin:$T/npm/bin:$T/node/bin:$T/bin"
