@@ -126,14 +126,36 @@ def call(name, *args):
 
 
 class REnv:
-    """An environment value.  Rill has one, R's global environment, which a formula records (formula.py)."""
-    __slots__ = ()
+    """An R environment value. The global environment has no closure frame."""
+    __slots__ = ("frame",)
+
+    def __init__(self, frame=None):
+        self.frame = frame
 
     def __repr__(self):
-        return "R_GlobalEnv"
+        return "R_GlobalEnv" if self.frame is None else "REnv"
 
 
 GLOBAL_ENV = REnv()
+
+
+class RClosure:
+    """A user function and the lexical frame in which it was defined."""
+    __slots__ = ("definition", "signature", "enclosing")
+    type = "closure"
+
+    def __init__(self, definition, signature, enclosing):
+        self.definition = definition
+        self.signature = signature
+        self.enclosing = enclosing
+
+
+class RBuiltin:
+    """A reference to an implemented builtin, for use as a callback."""
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
 
 
 class Missing:

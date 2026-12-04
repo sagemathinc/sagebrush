@@ -1,7 +1,7 @@
 """Rill's evaluator (design/rill.md §4, §8).
 
 It evaluates constants, symbols, assignment, special forms and calls
-of builtins.  It walks the tree with
+of builtins and closures.  It walks the tree with
 an explicit continuation stack, never host recursion, and counts nested
 calls against `options(expressions)` (5000), as R does (rill-tests/parse/
 test_4.R, test_5.R).
@@ -12,10 +12,9 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RList, Sym, RVector, chr_, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
-LATER = {"function": "A1.3"}
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
 # the calls a model frame's variable may not make: R evaluates it in an environment of data's columns, so its
 # assignments, loop variables and workspace calls stay there (R 4.5.3: y ~ I({ for (i in 1:2) x; x + i }) leaves a
@@ -40,11 +39,88 @@ UNCALLED_JUMP_CALLS = frozenset(("round", "signif", "rep"))
 # missing (outer(1, 2, ) multiplies)
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 FORMAL_ORDER = {"outer", "%o%"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer", "%o%", "list"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-LAZY_DOTS = {"outer", "rm", "with", "det"}
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
+LAZY_DOTS = {"outer", "rm", "with", "det"} | CALLBACK_DOTS
+UNFORCED = object()
+EMPTY_DOT = object()
+
+
+class _Frame:
+    """A closure invocation. The lexical parent can outlive its invocation."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall")
+
+    def __init__(self, closure, call, via_recall):
+        self.parent = closure.enclosing
+        self.bindings = {}
+        self.missing = set()
+        self.dots = None
+        self.exits = []
+        self.closure = closure
+        self.call = call
+        self.via_recall = via_recall
+
+
+class _Promise:
+    """An expression in its original environment, forced at most once successfully."""
+    __slots__ = ("expr", "env", "value", "forcing", "interrupted")
+
+    def __init__(self, expr, env):
+        self.expr = expr
+        self.env = env
+        self.value = UNFORCED
+        self.forcing = self.interrupted = False
+
+
+class _ReturnJump(Exception):
+    def __init__(self, frame, value, visible):
+        self.frame = frame
+        self.value = value
+        self.visible = visible
+
+
+class _Literal:
+    """A value in an evaluator-generated call, including values that are also syntax."""
+    __slots__ = ("value",)
+
+    def __init__(self, value):
+        self.value = value
+
+
+class _InEnvironment:
+    __slots__ = ("expr", "frame")
+
+    def __init__(self, expr, frame):
+        self.expr = expr
+        self.frame = frame
+
+
+class _ErrorCondition:
+    __slots__ = ("message",)
+
+    def __init__(self, message):
+        self.message = message
+
+
+class Callback:
+    """A builtin's suspended work, yielding calls to the evaluator's trampoline."""
+    __slots__ = ("steps", "preserve_visibility")
+
+    def __init__(self, steps, preserve_visibility=False):
+        self.steps = steps
+        self.preserve_visibility = preserve_visibility
+
+    @staticmethod
+    def call(target, args):
+        return Lang(target, [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
+                             for tag, value in args])
+
+    @staticmethod
+    def in_environment(expr, env):
+        return _InEnvironment(expr, env.frame)
 
 
 class LazyArg:
@@ -68,6 +144,7 @@ class RError(Exception):
         self.call = call
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
+        self.contextualized = False
 
 
 class NotSupported(Exception):
@@ -81,8 +158,9 @@ class NotSupported(Exception):
 class _LoopJump(Exception):
     """A break or next crossing a builtin's nested evaluation of a lazy argument."""
 
-    def __init__(self, call, state):
+    def __init__(self, call, scope, state=None):
         self.call = call
+        self.scope = scope
         self.state = state
 
 
@@ -116,7 +194,7 @@ class Session:
         self.values = base.VALUES
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
-        self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "OutDec": ".",
+        self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
         self.write_out = write_out
@@ -125,6 +203,7 @@ class Session:
         self.depth = 0
         self.data_columns = None
         self._eval_level = 0
+        self.frame = None
         # (with()'s data environments, innermost last: each a dict of the data's variables and the depth of
         # `stacks` where it began; withdata.py)
         self.scopes = []
@@ -144,7 +223,7 @@ class Session:
             message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
 
-    def _bind(self, name, val, superassign=False):
+    def _bind_scoped(self, name, val, superassign=False):
         """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-
         searches from the parent of the current one (with()'s enclosing data, then the global environment), and
         past those R's locked base bindings (_superassign_check)."""
@@ -172,24 +251,58 @@ class Session:
 
     # ---------------------------------------------------------------- lookup
 
-    def lookup(self, name):
-        """A variable's value: while model.frame() evaluates a formula's variables, its data's columns
-        (self.data_columns); with()'s data environments; R's global environment, then the builtins and datasets."""
-        # (a with() inside a formula's variable comes first: R 4.5.3, y ~ I(with(list(x = 7:9), x)) is 7 8 9 over
-        # data's x; model.frame() inside with() is refused, so every scope here is the variable's own)
+    def _bindings(self, frame):
+        return self.globals if frame is None else frame.bindings
+
+    def _assignment_frame(self, name, superassign):
+        frame = self.frame
+        if superassign:
+            if frame is not None:
+                frame = frame.parent
+                while frame is not None and name not in frame.bindings:
+                    frame = frame.parent
+            if frame is None and (self.frame is None or name not in self.globals):
+                self._superassign_check(name)
+        return frame
+
+    def _store(self, name, value, superassign=False):
+        if self.scopes:
+            self._bind_scoped(name, value, superassign)
+            return
+        self._bind(self._assignment_frame(name, superassign), name, value)
+
+    def _bind(self, frame, name, value):
+        if frame is None and self.scopes:
+            self.scopes[-1][0][name] = value
+            return
+        self._bindings(frame)[name] = value
+        if frame is not None:
+            frame.missing.discard(name)
+
+    def _binding(self, name, frame):
+        while frame is not None and name not in frame.bindings:
+            frame = frame.parent
+        return self._bindings(frame).get(name), frame
+
+    def _lookup(self, name):
+        """A variable's binding, which may still need to be forced."""
+        index = _dot_index(name)
+        if index is not None:
+            return self._dot(name, index, self.frame)
+        if name == "...":
+            raise RError("'...' used in an incorrect context")
         for scope, _ in reversed(self.scopes):
-            v = scope.get(name)
-            if v is not None:
-                return v
+            if name in scope:
+                return scope[name]
         if self.data_columns is not None and name in self.data_columns:
             return self.data_columns[name]
-        v = self.globals.get(name)
+        v, _ = self._binding(name, self.frame)
         if v is not None:
             return v
         if name in self.values:
             return self.values[name]
-        if name in self.builtins:
-            raise NotSupported("a function as a value")
+        if name in self.builtins or name == "ifelse":
+            return RBuiltin(name)
         if name in DATASETS:
             # #2516 registers data.frame when its representation is available.
             if name in FRAME_DATASETS and "data.frame" in self.builtins:
@@ -198,9 +311,14 @@ class Session:
             raise NotSupported("dataset '%s'" % name)
         raise RError("object '%s' not found" % name + _later(name))
 
+    def lookup(self, name):
+        """A value for builtin operations that evaluate outside the continuation loop."""
+        value = self._lookup(name)
+        if value is MISSING:
+            raise _missing_error(name)
+        return self.evaluate(value) if isinstance(value, _Promise) else value
+
     def function(self, name, call):
-        if name in LATER:
-            raise NotSupported("'%s'" % name)
         f = self.builtins.get(name)
         if f is None:
             raise RError('could not find function "%s"' % name + _later(name), call)
@@ -213,139 +331,550 @@ class Session:
         konts = []
         mode, val = "eval", None
         depth0 = self.depth
+        frame0 = self.frame
         self._eval_level += 1
         self.stacks.append(konts)
         try:
             while True:
-                if mode == "eval":
-                    e = expr
-                    if isinstance(e, RVector) or e is NULL:
-                        val, self.visible, mode = e, True, "return"
-                    elif isinstance(e, Sym):
-                        val, self.visible, mode = self.lookup(e.name), True, "return"
-                    elif isinstance(e, Lang):
-                        mode, expr, val = self._enter(e, konts)
-                    elif e is MISSING:
-                        # (an empty index, as in x[]: `[` reads it as all of x)
-                        val, self.visible, mode = e, True, "return"
-                    else:
-                        raise NotSupported("evaluating this kind of value")
-                    continue
-                if not konts:
-                    return val
-                k = konts.pop()
-                kind = k[0]
-                if kind == "if":
-                    _, e = k
-                    index = 1 if _condition(val, e) else 2
-                    if index >= len(e.args):
-                        val, self.visible = NULL, index == 1
-                    else:
-                        konts.append(("branch",))
-                        expr, mode = _control_arg(e, index), "eval"
-                        continue
-                elif kind == "switch":
-                    _, e = k
-                    branch = self._switch(e, val)
-                    if branch is not MISSING:
-                        konts.append(("branch",))
-                        expr, mode = branch, "eval"
-                        continue
-                    val, self.visible = NULL, False
-                elif kind == "branch":
-                    pass  # The selected expression determines the result's visibility.
-                elif kind == "for_sequence":
-                    _, e = k
-                    name = e.args[0][1].name
-                    items = _for_items(val, e)
-                    self._bind(name, NULL)
-                    mode, expr, val = self._loop_step(("for_body", e, name, items), konts)
+                self.depth = depth0 + len(konts)
+                try:
                     if mode == "eval":
-                        continue
-                elif kind == "while_condition":
-                    _, e = k
-                    if _condition(val, e):
-                        konts.append(("while_body", e))
-                        expr, mode = _control_arg(e, 1), "eval"
-                        continue
-                    val, self.visible = NULL, False
-                elif kind in ("for_body", "while_body", "repeat_body"):
-                    mode, expr, val = self._loop_step(k, konts)
-                    if mode == "eval":
-                        continue
-                elif kind == "args":
-                    _, e, f, done, i, plan, order = k
-                    if val is MISSING and f is self.builtins.get(":"):
-                        raise RError("argument %d is empty" % i, e)
-                    done.append((e.args[order[i - 1]][0], val))
-                    if i < len(order):
-                        konts.append(("args", e, f, done, i + 1, plan, order))
-                        expr, mode = self._arg(e, order[i]), "eval"
-                        continue
-                    if order != list(range(len(e.args))):
-                        done = _in_call_order(e, order, done)
-                    try:
-                        val = self._apply(f, e, _named(done, plan))
-                    except _LoopJump as jump:
-                        closure, sequence, _, uncalled = jump.state
-                        state = (closure or e, sequence, True, uncalled)
-                        mode, expr, val = self._loop_jump(jump.call, konts, state)
-                        continue
-                elif kind == "dollar":
-                    # (x$name: only x is evaluated; the name is the field's, never a variable)
-                    _, e, f = k
-                    val = self._apply(f, e, [(None, val)])
-                elif kind == "repl":
-                    _, e, st = k
-                    step, st = self._replace(e, st, val, konts)
-                    if step is not None:
-                        expr, mode = step, "eval"
-                        continue
-                    val = st["value"]
-                    self.visible = False
-                elif kind == "assign":
-                    _, e, name, superassign = k
-                    self._bind(name, val, superassign)
-                    self.visible = False
-                elif kind == "paren":
-                    self.visible = True
-                elif kind == "brace":
-                    _, e, i = k
-                    if i < len(e.args):
-                        konts.append(("brace", e, i + 1))
-                        expr, mode = e.args[i][1], "eval"
-                        continue
-                elif kind == "andand":
-                    _, e, stage, left = k
-                    op = e.fn.name
-                    if stage == 1:
-                        x = self._flag(val, "x", op, e)
-                        if (op == "&&" and x is False) or (op == "||" and x is True):
-                            val = RVector("logical", [x])
+                        e = expr
+                        if isinstance(e, (RVector, RList, RClosure, RBuiltin)) or e is NULL:
+                            val, self.visible, mode = e, True, "return"
+                        elif isinstance(e, Sym):
+                            val = self._lookup(e.name)
+                            if val is MISSING:
+                                raise _missing_error(e.name)
+                            if isinstance(val, _Promise):
+                                expr = val
+                            else:
+                                self.visible, mode = True, "return"
+                        elif isinstance(e, _Promise):
+                            if e.value is not UNFORCED:
+                                val, self.visible, mode = e.value, True, "return"
+                            else:
+                                if self.depth >= self.options["expressions"]:
+                                    raise RError(NESTED_TOO_DEEPLY)
+                                if e.forcing:
+                                    raise RError("promise already under evaluation: recursive default argument reference or earlier problems?")
+                                if e.interrupted:
+                                    self.warn("restarting interrupted promise evaluation")
+                                e.forcing = True
+                                konts.append(("promise", e, self.frame))
+                                self.depth += 1
+                                self.frame, expr = e.env, e.expr
+                        elif isinstance(e, _Literal):
+                            val, self.visible, mode = e.value, True, "return"
+                        elif isinstance(e, _InEnvironment):
+                            konts.append(("environment", self.frame, self.scopes, self.data_columns))
+                            self.scopes, self.data_columns = [], None
+                            self.frame, expr = e.frame, e.expr
+                        elif isinstance(e, Lang):
+                            mode, expr, val = self._enter(e, konts)
+                        elif e is MISSING:
+                            # (an empty index, as in x[]: `[` reads it as all of x)
+                            val, self.visible, mode = e, True, "return"
+                        elif e is EMPTY_DOT:
+                            raise RError("argument is missing, with no default")
                         else:
-                            konts.append(("andand", e, 2, x))
-                            expr, mode = e.args[1][1], "eval"
+                            raise NotSupported("evaluating this kind of value")
+                        continue
+                    if not konts:
+                        return val
+                    k = konts.pop()
+                    kind = k[0]
+                    if kind == "promise":
+                        _, promise, self.frame = k
+                        promise.value, promise.forcing = val, False
+                    elif kind == "environment":
+                        self.frame, self.scopes, self.data_columns = k[1:]
+                    elif kind == "closure":
+                        _, frame, caller = k
+                        exits, frame.exits = iter(frame.exits), []
+                        mode, expr, val = self._next_exit(frame, caller, val, self.visible, exits, None, konts)
+                        continue
+                    elif kind == "closure_exit":
+                        _, frame, caller, result, visible, exits, transfer = k
+                        mode, expr, val = self._next_exit(frame, caller, result, visible, exits, transfer, konts)
+                        continue
+                    elif kind == "callback":
+                        _, callback = k
+                        mode, expr, val = self._resume(callback, val, konts)
+                        continue
+                    elif kind == "call_head":
+                        _, e = k
+                        mode, expr, val = self._invoke(val, e, konts)
+                        continue
+                    elif kind == "find_function":
+                        _, e, frame = k
+                        mode, expr, val = self._find_function(e, frame, konts, val)
+                        continue
+                    elif kind == "return_value":
+                        self.depth -= 1
+                        raise _ReturnJump(self.frame, val, self.visible)
+                    elif kind == "error_handler":
+                        _, expr = k
+                        if not isinstance(val, (RClosure, RBuiltin)):
+                            raise NotSupported("tryCatch with a non-function handler")
+                        konts.append(("catch_error", val))
+                        mode = "eval"
+                        continue
+                    elif kind == "catch_error":
+                        pass
+                    elif kind == "if":
+                        _, e = k
+                        index = 1 if _condition(val, e) else 2
+                        if index >= len(e.args):
+                            val, self.visible = NULL, index == 1
+                        else:
+                            konts.append(("branch",))
+                            expr, mode = _control_arg(e, index), "eval"
                             continue
-                    else:
-                        y = self._flag(val, "y", op, e)
-                        if op == "&&":
-                            r = False if (left is False or y is False) else (None if (left is None or y is None) else True)
+                    elif kind == "switch":
+                        _, e = k
+                        branch = self._switch(e, val)
+                        if branch is not MISSING:
+                            konts.append(("branch",))
+                            expr, mode = branch, "eval"
+                            continue
+                        val, self.visible = NULL, False
+                    elif kind == "branch":
+                        pass  # The selected expression determines the result's visibility.
+                    elif kind == "for_sequence":
+                        _, e = k
+                        name = e.args[0][1].name
+                        items = _for_items(val, e)
+                        self._store(name, NULL)
+                        mode, expr, val = self._loop_step(("for_body", e, name, items), konts)
+                        if mode == "eval":
+                            continue
+                    elif kind == "while_condition":
+                        _, e = k
+                        if _condition(val, e):
+                            konts.append(("while_body", e))
+                            expr, mode = _control_arg(e, 1), "eval"
+                            continue
+                        val, self.visible = NULL, False
+                    elif kind in ("for_body", "while_body", "repeat_body"):
+                        mode, expr, val = self._loop_step(k, konts)
+                        if mode == "eval":
+                            continue
+                    elif kind == "args":
+                        _, e, f, done, i, plan, order = k
+                        if val is MISSING and e.fn.name in (":", "list"):
+                            raise RError("argument %d is empty" % i, e)
+                        done.append((e.args[order[i - 1]][0], val))
+                        if i < len(order):
+                            konts.append(("args", e, f, done, i + 1, plan, order))
+                            expr, mode = self._arg(e, order[i]), "eval"
+                            continue
+                        if order != list(range(len(e.args))):
+                            done = _in_call_order(e, order, done)
+                        try:
+                            val = self._apply(f, e, self._call_values(e.fn.name, done, plan))
+                        except _LoopJump as jump:
+                            closure, sequence, _, uncalled = jump.state or (None, False, False, False)
+                            state = (closure or e, sequence, True, uncalled)
+                            mode, expr, val = self._loop_jump(jump.call, konts, jump.scope, state)
+                            continue
+                        if isinstance(val, Callback):
+                            mode, expr, val = self._resume(val, None, konts)
+                            continue
+                    elif kind == "dollar":
+                        # (x$name: only x is evaluated; the name is the field's, never a variable)
+                        _, e, f = k
+                        val = self._apply(f, e, [(None, val)])
+                    elif kind == "repl":
+                        _, e, st = k
+                        step, st = self._replace(e, st, val, konts)
+                        if step is not None:
+                            expr, mode = step, "eval"
+                            continue
+                        val = st["value"]
+                        self.visible = False
+                    elif kind == "assign":
+                        _, e, name, superassign = k
+                        self._store(name, val, superassign)
+                        self.visible = False
+                    elif kind == "paren":
+                        self.visible = True
+                    elif kind == "brace":
+                        _, e, i = k
+                        if i < len(e.args):
+                            konts.append(("brace", e, i + 1))
+                            expr, mode = e.args[i][1], "eval"
+                            continue
+                    elif kind == "andand":
+                        _, e, stage, left = k
+                        op = e.fn.name
+                        if stage == 1:
+                            x = self._flag(val, "x", op, e)
+                            if (op == "&&" and x is False) or (op == "||" and x is True):
+                                val = RVector("logical", [x])
+                            else:
+                                konts.append(("andand", e, 2, x))
+                                expr, mode = e.args[1][1], "eval"
+                                continue
                         else:
-                            r = True if (left is True or y is True) else (None if (left is None or y is None) else False)
-                        val = RVector("logical", [r])
-                    self.visible = True
-                self.depth -= 1
-        except RError as err:
-            # (the calls whose arguments were being evaluated when it was raised, outermost first: with()'s frames)
-            err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
-            raise
+                            y = self._flag(val, "y", op, e)
+                            if op == "&&":
+                                r = False if (left is False or y is False) else (None if (left is None or y is None) else True)
+                            else:
+                                r = True if (left is True or y is True) else (None if (left is None or y is None) else False)
+                            val = RVector("logical", [r])
+                        self.visible = True
+                    self.depth -= 1
+                except _ReturnJump as jump:
+                    for i in range(len(konts) - 1, -1, -1):
+                        k = konts[i]
+                        if k[0] in ("closure", "closure_exit") and k[1] is jump.frame:
+                            mode, expr, val = self._transfer(jump, i, None, konts)
+                            break
+                    else:
+                        if self._eval_level == 1:
+                            raise RError("no function to return from, jumping to top level")
+                        raise
+                except RError as err:
+                    if self.scopes:
+                        err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+                    if not err.contextualized:
+                        self._call_context(err, konts)
+                    stop, handler = 0, None
+                    for i in range(len(konts) - 1, -1, -1):
+                        k = konts[i]
+                        if k[0] == "catch_error":
+                            stop, handler = i, k[1]
+                            break
+                    mode, expr, val = self._transfer(err, stop, handler, konts)
         finally:
+            self._discard(konts, 0)
+            self.frame = frame0
             self.depth = depth0
             self._eval_level -= 1
             self.stacks.pop()
 
     def _arg(self, e, i):
         return e.args[i][1]
+
+    def _find_function(self, call, frame, konts, candidate=None):
+        if isinstance(candidate, (RClosure, RBuiltin)):
+            return self._invoke(candidate, call, konts)
+        name = call.fn.name
+        scoped = self._data_function(name)
+        if scoped is not None:
+            return self._invoke(scoped, call, konts)
+        while True:
+            candidate, owner = self._binding(name, frame)
+            if isinstance(candidate, (RClosure, RBuiltin)):
+                return self._invoke(candidate, call, konts)
+            if owner is None:
+                break
+            frame = owner.parent
+            if isinstance(candidate, _Promise):
+                konts.append(("find_function", call, frame))
+                return "eval", candidate, None
+            if candidate is MISSING:
+                raise _missing_error(name)
+        if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
+            return self._closure_special(name, call, konts)
+        return self._enter_builtin(name, call, konts)
+
+    def _invoke(self, target, call, konts):
+        if isinstance(target, RClosure) and (self.scopes or self.data_columns is not None):
+            raise NotSupported("a user closure called inside a data environment")
+        if isinstance(target, RClosure):
+            return self._enter_closure(target, call, konts)
+        if isinstance(target, RBuiltin):
+            if target.name == "ifelse":
+                return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
+            return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
+        raise RError("attempt to apply non-function")
+
+    def _enter_closure(self, closure, call, konts, recall=None):
+        from .args import match
+        from .mem import reserve
+        actuals = self._expand_dots(call.args if recall is None else recall.args)
+        definition = closure.definition.args
+        formals = definition[0][1].items
+        with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
+            matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
+            try:
+                plan = match(matching_call, closure.signature, None, multiline=True)
+            except RError as err:
+                err.call = call
+                raise
+            actuals = [(tag, self._promise(arg)) for tag, arg in actuals]
+            frame = _Frame(closure, call, recall is not None)
+            for name, default in formals:
+                if name == "...":
+                    frame.dots = []
+                    continue
+                frame.missing.add(name)
+                frame.bindings[name] = MISSING if default is MISSING else _Promise(default, frame)
+            for (tag, arg), name in zip(actuals, plan):
+                if name is None:
+                    frame.dots.append((tag, arg))
+                elif arg is not MISSING:
+                    frame.missing.remove(name)
+                    frame.bindings[name] = arg
+            if self.options.get("warnPartialMatchArgs"):
+                for (tag, _), name in zip(actuals, plan):
+                    if tag is not None and name is not None and tag != name:
+                        self.warn("partial argument match of '%s' to '%s'" % (tag, name), call)
+        konts.append(("closure", frame, self.frame))
+        self.frame = frame
+        return "eval", definition[1][1], None
+
+    def _promise(self, arg):
+        return arg if isinstance(arg, _Promise) or arg is MISSING else _Promise(arg, self.frame)
+
+    def _dots(self, frame):
+        while frame is not None:
+            if frame.dots is not None:
+                return frame.dots
+            frame = frame.parent
+        return None
+
+    def _dot(self, name, index, frame):
+        dots = self._dots(frame)
+        if dots is None:
+            raise RError("%s used in an incorrect context, no ... to look in" % name)
+        if not dots:
+            raise RError("the ... list contains fewer than %d elements" % index)
+        if not 0 < index <= len(dots):
+            raise RError("the ... list contains fewer than %d elements" % index)
+        return dots[index - 1][1]
+
+    def _expand_dots(self, args, builtin=False):
+        from .mem import reserve
+        occurrences = sum(isinstance(arg, Sym) and arg.name == "..." for _, arg in args)
+        if not occurrences:
+            return args
+        dots = self._dots(self.frame)
+        if dots is None:
+            raise RError("'...' used in an incorrect context")
+        with reserve(len(args) + occurrences * (len(dots) - 1), "list", (len(dots), "list")):
+            if builtin:
+                dots = [(tag, EMPTY_DOT if arg is MISSING else arg) for tag, arg in dots]
+            expanded = []
+            for tag, arg in args:
+                if isinstance(arg, Sym) and arg.name == "...":
+                    expanded.extend(dots)
+                else:
+                    expanded.append((tag, arg))
+            return expanded
+
+    def _is_missing(self, name, frame):
+        if name in frame.missing:
+            return True
+        seen = set()
+        while frame is not None and (frame, name) not in seen:
+            seen.add((frame, name))
+            if name == "...":
+                return not frame.dots
+            index = _dot_index(name)
+            if index is not None:
+                if frame.dots is None or index > len(frame.dots):
+                    return True
+                value = frame.dots[index - 1][1]
+            else:
+                value = frame.bindings.get(name)
+            if value is MISSING:
+                return True
+            if name in frame.missing:
+                return False
+            if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
+                return False
+            name, frame = value.expr.name, value.env
+        return frame is not None
+
+    def _closure_special(self, name, call, konts):
+        if name == "ifelse":
+            from .apply import ifelse
+            return self._resume(Callback(ifelse(self, call)), None, konts)
+        if name == "tryCatch":
+            args = call.args
+            vals = {tag or "expr": value for tag, value in args}
+            if len(args) != 2 or set(vals) != {"expr", "error"} or vals["expr"] is MISSING:
+                raise NotSupported("tryCatch outside the single error-handler form")
+            konts.append(("error_handler", vals["expr"]))
+            return "eval", vals["error"], None
+        if name == "Recall":
+            if self.frame is None:
+                raise RError("'Recall' called from outside a closure", call)
+            frame = self.frame
+            return self._enter_closure(frame.closure, frame.call, konts, recall=call)
+        if name == "on.exit":
+            return self._resume(Callback(self._on_exit(call), preserve_visibility=True), None, konts)
+        args = call.args
+        if len(args) != 1:
+            raise RError("%d arguments passed to 'missing' which requires 1" % len(args), call)
+        arg = args[0][1]
+        if isinstance(arg, RVector) and arg.type == "character" and len(arg) == 1 and arg.data[0] is not None:
+            arg = sym(arg.data[0])
+        if not isinstance(arg, Sym):
+            raise RError("invalid use of 'missing'", call)
+        frame = self.frame
+        if frame is None:
+            from .fmt import deparse_call_line
+            raise RError("'%s' did not find an argument" % deparse_call_line(call))
+        if arg.name not in frame.bindings and not (frame.dots is not None and
+                                                  (arg.name == "..." or _dot_index(arg.name) is not None)):
+            raise RError("'missing' can only be used for arguments", call)
+        self.depth -= 1
+        self.visible = True
+        return "return", None, lgl([self._is_missing(arg.name, frame)])
+
+    def _on_exit(self, call):
+        from .args import Closure, match
+        plan = match(call, Closure("expr", "add", "after"), "on.exit")
+        args = {name: value for (_, value), name in zip(call.args, plan)}
+        if self.frame is None:
+            self.visible = False
+            return NULL
+        expr = args.get("expr", MISSING)
+        add = self._on_exit_flag((yield args["add"]), "add", call) if "add" in args else False
+        after = self._on_exit_flag((yield args["after"]), "lifo", call) if "after" in args else True
+        exits = self.frame.exits
+        if not add:
+            exits.clear()
+        if expr is not MISSING and expr is not NULL:
+            exits.insert(len(exits) if after else 0, expr)
+        self.visible = False
+        return NULL
+
+    def _on_exit_flag(self, value, label, call):
+        try:
+            return _condition(value, call)
+        except RError:
+            raise RError("invalid '%s' argument" % label, call)
+
+    def _next_exit(self, frame, caller, result, visible, exits, transfer, konts):
+        expr = next(exits, MISSING)
+        if expr is not MISSING:
+            self.frame = frame
+            konts.append(("closure_exit", frame, caller, result, visible, exits, transfer))
+            return "eval", expr, None
+        self.frame, self.visible = caller, visible
+        self.depth -= 1
+        if transfer is None:
+            return "return", None, result
+        return self._transfer(*transfer, konts)
+
+    def _transfer(self, signal, stop, handler, konts):
+        """Unwind to a return or handler, running exit expressions on the same stack."""
+        while len(konts) > stop:
+            k = konts.pop()
+            if k[0] == "closure":
+                _, frame, caller = k
+                exits, frame.exits = iter(frame.exits), []
+            elif k[0] == "closure_exit":
+                _, frame, caller, _, _, exits, _ = k
+            else:
+                self._discard_one(k)
+                continue
+            expr = next(exits, MISSING)
+            if expr is not MISSING:
+                self.frame = frame
+                konts.append(("closure_exit", frame, caller, NULL, False, exits, (signal, stop, handler)))
+                return "eval", expr, None
+            self.frame = caller
+            self.depth -= 1
+        if isinstance(signal, _ReturnJump):
+            self.visible = signal.visible
+            return "return", None, signal.value
+        if isinstance(signal, _LoopJump):
+            if signal.call.fn.name == "next":
+                return self._loop_step(handler, konts)
+            self.visible = False
+            return "return", None, NULL
+        if handler is not None:
+            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
+        raise signal
+
+    def _discard(self, konts, stop):
+        while len(konts) > stop:
+            self._discard_one(konts.pop())
+
+    def _discard_one(self, k):
+        if k[0] == "promise":
+            _, promise, self.frame = k
+            promise.forcing, promise.interrupted = False, True
+        elif k[0] == "environment":
+            self.frame, self.scopes, self.data_columns = k[1:]
+        elif k[0] == "callback":
+            k[1].steps.close()
+        self.depth -= 1
+
+    def _call_context(self, err, konts):
+        err.contextualized = True
+        if err.message == NESTED_TOO_DEEPLY:
+            return
+        if err.call is None and self.frame is not None:
+            err.call = self.frame.call
+        frames = []
+        for k in konts:
+            if k[0] in ("closure", "closure_exit"):
+                frame = k[1]
+                if frame.via_recall:
+                    frames.append("Recall")
+                frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
+        if frames:
+            err.frames = frames + list(err.frames or ())
+
+    def _resume(self, callback, value, konts):
+        try:
+            expr = callback.steps.send(value)
+        except StopIteration as end:
+            self.depth -= 1
+            if not callback.preserve_visibility:
+                self.visible = True
+            return "return", None, end.value
+        konts.append(("callback", callback))
+        return "eval", expr, None
+
+    def _call_values(self, name, args, plan):
+        if name in CALLBACK_DOTS:
+            args = [(tag, self._promise(value.expr) if isinstance(value, LazyArg) else value) for tag, value in args]
+        return _named(args, plan)
+
+    def callback_function(self, value, call):
+        if isinstance(value, (RClosure, RBuiltin)):
+            return value
+        if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
+            name = value.data[0]
+            scoped = self._data_function(name)
+            if scoped is not None:
+                return scoped
+            frame = self.frame
+            while True:
+                target, owner = self._binding(name, frame)
+                if isinstance(target, _Promise):
+                    target = self.evaluate(target)
+                if isinstance(target, (RClosure, RBuiltin)):
+                    return target
+                if owner is None:
+                    break
+                frame = owner.parent
+            self.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+            return RBuiltin(name)
+        raise NotSupported("a callback specified by this kind of value")
+
+    def _data_function(self, name):
+        """Callable data bindings take priority just as data's value bindings do."""
+        for scope, _ in reversed(self.scopes):
+            candidate = scope.get(name)
+            if isinstance(candidate, (RClosure, RBuiltin)):
+                return candidate
+        if self.data_columns is not None:
+            candidate = self.data_columns.get(name)
+            if isinstance(candidate, (RClosure, RBuiltin)):
+                return candidate
+        return None
+
+    def stop_call(self):
+        return self.frame.call if self.frame is not None else None
 
     # ---------------------------------------------------------------- replacement
 
@@ -382,9 +911,19 @@ class Session:
             n = len(levels)
             # levels[0] is the outermost call, levels[-1] the one on x itself; objs[k] is what level k works on
             objs = [None] * n
-            objs[-1] = self.lookup(var)
+            superassign = e.fn.name == "<<-"
+            frame = self._assignment_frame(var, superassign)
+            if superassign:
+                binding, _ = self._binding(var, frame)
+                if binding is None:
+                    raise RError("object '%s' not found" % var, e)
+                if binding is MISSING:
+                    raise _missing_error(var)
+                objs[-1] = self.evaluate(binding) if isinstance(binding, _Promise) else binding
+            else:
+                objs[-1] = self.lookup(var)
             steps = [("get", k) for k in range(n - 1, 0, -1)] + [("set", k) for k in range(n)]
-            st = {"value": val, "new": val, "levels": levels, "setters": setters, "var": var, "objs": objs,
+            st = {"value": val, "new": val, "levels": levels, "setters": setters, "var": var, "objs": objs, "frame": frame,
                   "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
         else:
             k, j = st["at"]
@@ -403,7 +942,7 @@ class Session:
                     st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
             if not st["steps"]:
-                self._bind(st["var"], st["new"])
+                self._bind(st["frame"], st["var"], st["new"])
                 return None, st
             st["cur"] = st["steps"].pop(0)
             k = st["cur"][1]
@@ -437,15 +976,32 @@ class Session:
             raise RError(NESTED_TOO_DEEPLY)
         fn = e.fn
         if not isinstance(fn, Sym):
-            if isinstance(fn, RVector) or fn is NULL:
-                raise RError("attempt to apply non-function")
-            raise NotSupported("calling a function value")
+            if isinstance(fn, Lang) and isinstance(fn.fn, Sym) and fn.fn.name in ("::", ":::"):
+                raise NotSupported("namespace-qualified calls")
+            konts.append(("call_head", e))
+            return "eval", fn, None
         name = fn.name
         args = e.args
         if self.data_columns is not None and name in DATA_LOCAL_CALLS:
             # (a model frame's variable runs over the global environment here, where R gives it one of data's
             # columns: what it would assign or look up there is refused when it runs, see DATA_LOCAL_CALLS)
             raise NotSupported("a model formula's variable that calls %s" % name)
+        if name == "function":
+            if self.scopes or self.data_columns is not None:
+                raise NotSupported("a closure created inside a data environment")
+            if len(args) != 2 or not isinstance(args[0][1], Formals):
+                raise NotSupported("this function definition")
+            from .args import Closure
+            self.visible = True
+            self.depth -= 1
+            return "return", None, RClosure(e, Closure(*(nm for nm, _ in args[0][1].items)), self.frame)
+        if name == "return":
+            if len(args) > 1:
+                raise RError("multi-argument returns are not permitted", e)
+            if self.frame is None:
+                raise RError("no function to return from, jumping to top level")
+            konts.append(("return_value",))
+            return "eval", _control_arg(e, 0) if args else NULL, None
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
             n = len(args)
             raise RError("%d argument%s passed to '%s' which requires %d" %
@@ -483,7 +1039,7 @@ class Session:
             self.visible = True
             self.depth -= 1
             f = tilde(e)
-            if self.scopes:
+            if self.scopes or self.frame is not None:
                 # (made inside with(): its environment is with()'s, not the global one, R 4.5.3; NULL data's
                 # is the global one)
                 from .formula import mark_with
@@ -496,7 +1052,7 @@ class Session:
             elif isinstance(target, RVector) and target.type == "character" and len(target.data) == 1:
                 tname = target.data[0]
             elif isinstance(target, Lang):
-                if name == "<<-":
+                if name == "<<-" and self.frame is None:
                     raise NotSupported("replacement with <<-")
                 # (the value first, then each level's arguments, then the replacement: _replace)
                 konts.append(("repl", e, None))
@@ -518,6 +1074,16 @@ class Session:
         if name in ("&&", "||"):
             konts.append(("andand", e, 1, None))
             return "eval", args[0][1], None
+        return self._find_function(e, self.frame, konts)
+
+    def _enter_builtin(self, name, e, konts):
+        # Check the resolved builtin, not the source spelling: aliases and
+        # do.call must not bypass the guard, nor local functions named with hit it.
+        if name == "with" and self.frame is not None:
+            raise NotSupported("with() called inside a user closure")
+        args = self._expand_dots(e.args, builtin=True)
+        if args != e.args:
+            e = Lang(e.fn, args)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -548,13 +1114,18 @@ class Session:
             _as_method(e, err)
             raise
         if not args:
-            return "return", None, self._apply_now(f, e, [], konts)
+            return self._apply_now(f, e, [], konts)
+        if name in CALLBACK_DOTS or name == "mapply":
+            # The callback generator forces these promises in the function's
+            # order, not the syntactic order of its actual arguments.
+            return self._apply_now(f, e, _named([(tag, self._promise(value)) for tag, value in args], plan), konts)
         order = _argument_order(name, sig, plan, len(args))
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
-            # A missing X is used before Y is forced.
-            return "return", None, self._apply_now(f, e, [], konts)
-        if not order:
-            return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
+            return self._apply_now(f, e, [], konts)
+        if name in LAZY_DOTS and plan is not None:
+            order = [j for j in order if plan[j] is not None]
+            if not order:
+                return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
 
@@ -566,7 +1137,7 @@ class Session:
             if item is MISSING:
                 self.visible = False
                 return "return", None, NULL
-            self._bind(name, item)
+            self._store(name, item)
             konts.append(frame)
             return "eval", _control_arg(e, 2), None
         if kind in ("while_body", "while_condition"):
@@ -575,23 +1146,28 @@ class Session:
             konts.append(frame)
         return "eval", _control_arg(e, 0), None
 
-    def _loop_jump(self, call, konts, state=None):
-        # state: the innermost closure call crossed, whether a for loop's sequence was crossed, whether a call
-        # other than a special or SEQUENCE_JUMP_CALLS was, and whether an UNCALLED_JUMP_CALLS call was before it
+    def _loop_jump(self, call, konts, scope=UNFORCED, state=None):
+        # Preserve the lexical loop owner while carrying the sequence/call barriers across lazy builtins.
         closure, sequence, opaque, uncalled = state or (None, False, False, False)
-        # Each continuation accounts for one pending call, including the loop itself.
+        current = self.frame
+        if scope is UNFORCED:
+            scope = current
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
-            if frame[0] in LOOP_FRAMES and not (sequence and opaque):
-                self.depth -= len(konts) - i
-                del konts[i:]
-                if call.fn.name == "next":
-                    mode, expr, val = self._loop_step(frame, konts)
-                    if mode == "eval":
-                        return mode, expr, val
-                self.depth -= 1
-                self.visible = False
-                return "return", None, NULL
+            if frame[0] in LOOP_FRAMES and current is scope and not (sequence and opaque):
+                return self._transfer(_LoopJump(call, scope), i, frame, konts)
+            if frame[0] in ("closure", "closure_exit", "promise"):
+                current = frame[2]
+                if frame[0] != "promise" and current is scope:
+                    opaque = True
+                    if closure is None:
+                        closure = frame[1].call
+            elif frame[0] == "environment":
+                current = frame[1]
+            # A promise can run in its caller's environment while its callee's for sequence remains on
+            # the continuation stack. Only the loop owner's environment contributes sequence barriers.
+            if current is not scope:
+                continue
             if frame[0] == "for_sequence":
                 sequence = True
             elif frame[0] in ("andand", "dollar") or frame[0] == "repl" and frame[2] is not None:
@@ -607,7 +1183,7 @@ class Session:
                 elif kind == "uncalled" and not sequence:
                     uncalled = True
         if self._eval_level > 1:
-            raise _LoopJump(call, (closure, sequence, opaque, uncalled))
+            raise _LoopJump(call, scope, (closure, sequence, opaque, uncalled))
         error_call = closure or (call if sequence and not uncalled else None)
         raise RError("no loop for break/next, jumping to top level", error_call)
 
@@ -673,8 +1249,10 @@ class Session:
 
     def _apply_now(self, f, e, done, konts):
         v = self._apply(f, e, done)
+        if isinstance(v, Callback):
+            return self._resume(v, None, konts)
         self.depth -= 1
-        return v
+        return "return", None, v
 
     def _apply(self, f, e, args):
         self.visible = True
@@ -716,6 +1294,35 @@ def _control_arg(call, index):
     if arg is MISSING:
         raise RError("argument is missing, with no default")
     return arg
+
+
+def _missing_error(name):
+    return RError('argument "%s" is missing, with no default' % name)
+
+
+def condition_message(sess, call, args):
+    value = args[0][1]
+    if not isinstance(value, _ErrorCondition):
+        raise NotSupported("conditionMessage on this kind of value")
+    return chr_([value.message])
+
+
+def stop(sess, call, args):
+    parts = [value for _, value in args]
+    if not all(isinstance(v, RVector) and v.type == "character" and len(v) == 1 and v.data[0] is not None for v in parts):
+        raise NotSupported("stop with arguments other than character scalars")
+    from .mem import reserve
+    with reserve(1, "character", extra_bytes=sum(len(v.data[0]) for v in parts)):
+        raise RError("".join(v.data[0] for v in parts), sess.stop_call())
+
+
+def _dot_index(name):
+    if name.startswith("..") and name[2:].isascii() and name[2:].isdigit():
+        # Dots indices beyond the integer range are ordinary symbols.
+        digits = name[2:].lstrip("0")
+        if len(digits) < 10 or len(digits) == 10 and digits <= "2147483647":
+            return int(digits or "0")
+    return None
 
 
 def _condition(v, call):

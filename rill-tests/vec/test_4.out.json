@@ -403,6 +403,18 @@
    "stdout": ""
   },
   {
+   "id": "order-error-method-matrix",
+   "status": 1,
+   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-method-matrix-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
    "id": "order-method-named-scalar",
    "status": 0,
    "stderr": "",
