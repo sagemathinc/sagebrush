@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -150,7 +150,14 @@ def range_(sess, call, args):
     then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
     strings (R 4.5.3)."""
     from .base import combine
-    from .summary import max_, min_
+    from .summary import factor_summary, max_, min_
+    if _arg(args, "finite") is None:
+        f = factor_summary(sess, call, args, "range")
+        if f is not None:
+            return f
+    if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
+        from . import dates
+        return dates.range_(sess, call, args)
     na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
@@ -188,6 +195,10 @@ def _cumulative(sess, call, args, op):
         # (R 4.5.3: cumsum(NULL), cummax(NULL) and the others are numeric(0))
         return RVector("double", [])
     x = _vec(x, op)
+    if x.attrs and "class" in x.attrs and "factor" in x.attrs["class"].data:
+        # (R's Math.factor, its call the one written)
+        from .values import Lang, sym
+        raise RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
@@ -275,9 +286,13 @@ def _minus(b, a, rtype):
 
 def diff(sess, call, args):
     x = _arg(args, "x")
+    if has_class(x, "Date") or has_class(x, "difftime"):
+        from . import dates
+        return dates.diff(sess, call, args)
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
+    factor = bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
     lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
     lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
@@ -289,9 +304,21 @@ def diff(sess, call, args):
     # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
     reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
+        if factor and x.type != "integer" and n:
+            # (R's x[0] of a factor stored as doubles, as arithmetic like / leaves it: an error, R 4.5.3; an empty
+            # one is R's plain empty vector, its diff of length 0)
+            from .values import Lang, sym
+            err = RError('adding class "factor" to an invalid object', Lang(sym("<-"), [
+                (None, Lang(sym("class"), [(None, sym("y"))])),
+                (None, Lang(sym("oldClass"), [(None, sym("x"))]))]))
+            err.frames = ["diff", "diff.default", "[", "[.factor"]
+            raise err
         return _with(x.type, [], [] if nm is not None else None)
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
+    if factor:
+        # (R 4.5.3 gives an object it can't print: "malformed factor")
+        raise NotSupported("diff() of a factor")
     if dim is not None:
         return _diff_matrix(sess, x, dim, lag, times)
     span = lag * times
@@ -567,6 +594,8 @@ def unique(sess, call, args):
 # ---------------------------------------------------------------- any and all
 
 def _any_all(sess, call, args, which_):
+    from .summary import factor_summary
+    factor_summary(sess, call, args, which_)
     with mem.reserve(1, "logical"):
         return _any_all_(sess, call, args, which_)
 
@@ -699,6 +728,7 @@ def sort(sess, call, args):
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
     na_last = _arg(args, "na.last")
     keep_na = na_first = False
+    date = has_class(x, "Date")
     if na_last is not None:
         if not (isinstance(na_last, RVector) and na_last.type == "logical" and len(na_last.data) == 1):
             raise NotSupported("sort(na.last =) of this kind")
@@ -725,6 +755,9 @@ def sort(sess, call, args):
         seq_ = (bad, good) if na_first else (good, bad)
         out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
                     [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
+        if date or has_class(x, "difftime"):
+            from .dates import restore
+            return restore(out, x)
         # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 

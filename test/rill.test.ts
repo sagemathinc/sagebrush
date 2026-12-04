@@ -762,6 +762,54 @@ print(json.dumps({"peaks": out, "ranks": ranks}))
   assert.deepEqual(got.ranks, [4095, 4096, 2047.5, 2047.5]);
 });
 
+// (review of #3121: selected columns' names made unique are new text) a 2,500-character name selected 8,192 times
+// under a 2 MiB allowance: d[, j, drop = TRUE]'s one-row list and d[, j]'s frame would make about 20 MB of names,
+// refused before any is made; a few repeats are admitted within their reservation (on the host's CPython, whose
+// tracemalloc counts every allocation), named as R names them
+test("§8.5: d[, j] reserves the names it makes unique before making them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- read.csv(text = c("%s", "7"))' % ("a" * 2500))[0])
+mem._allowance = lambda: (max(0, (2 << 20) - mem._open[0]), None)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
+             'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
+    reserved[0] = 0
+    tracemalloc.start()
+    try:
+        s.evaluate(parse(code)[0])
+        names = list(s.lookup("r").attrs["names"].data)
+        out[code] = ["admitted", [len(n) for n in names], names[0] == names[1]]
+    except Exception as e:
+        out[code] = ["refused", type(e).__name__]
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code].append(peak <= max(reserved[0], 1 << 16))
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const code of ["r <- d[, rep(1L, 8192), drop = TRUE]", "r <- d[, rep(1L, 8192)]", "r <- d[rep(1L, 8192)]"]) {
+    assert.deepEqual(got[code], ["refused", "SagebrushMemoryError", true], code);
+  }
+  assert.deepEqual(got["r <- d[, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2502, 2502], false, true]);
+  assert.deepEqual(got["r <- d[, rep(1L, 3)]"], ["admitted", [2500, 2502, 2502], false, true]);
+  assert.deepEqual(got["r <- d[1, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2500, 2500], true, true]);
+});
+
 // (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
 // sorted, ranked and ordered under the 256 MiB cap that applies where the host's memory can't be measured: each is
 // admitted with R's result, its sort keys charged for the one element that has one; and its measured peak (on the
@@ -1005,19 +1053,22 @@ cases = {
   # their cells and row names, bounded by the frame's rows; head: its index, then the selection (the larger);
   # (and the selected columns' positions, also before they're computed)
   # print: a string per cell, row name and column name, their escaped bounds, and the laid-out lines, twice
-  "data.frame(x, z)": 50 * 2 * 136 + 50 * 32,
+  "data.frame(x, z)": 50 * 2 * 136 + 50 * 32 + 2 * 8 + 2 * 136,
   "d[j, ]": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
   "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 6 * 32,
   "print(d)": (100 + 50 + 2) * 136 + (10 * 91 + 10 * 2 + 24 * 50 * 2) + 2 * (51 * (2 * 20 + 2 * (1 + 24))),
-  # (review) d[jc], one index: the column positions, the result's column list and names, before any is built;
+  # (review) d[jc], one index: the column positions, the result's column list and names, before any is built, and a
+  # bound on the names made unique (tables and result, an element each; text of 1 character, a dot and 1 digit);
   # data.frame and head of a factor: its 50 levels copied, a reference each
-  "d[jc]": 2 * 8 + 2 * 32 + 2 * 136,
-  "data.frame(fz)": 50 * 136 + 50 * 32 + 50 * 8,
+  "d[jc]": 2 * 8 + 2 * 32 + 2 * 136 + 2 * (3 * 136 + 4 * (1 + 1 + 1)),
+  "data.frame(fz)": 50 * 136 + 50 * 32 + 50 * 8 + 8 + 136,
   "head(fz, 1)": 32 + 32 + 50 * 8,
   # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)
   "head(d, 0)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
   # (a nested frame with row names of its own, 50:1: they are made strings inside data.frame()'s reservation)
-  "data.frame(dfn)": 50 * 136 + 50 * 32 + 50 * 136,
+  "data.frame(dfn)": 50 * 136 + 50 * 32 + 50 * 136 + 8 + 136,
+  # (#3106) the column list and names are reserved whatever the rows: two columns of no rows
+  "data.frame(e0, e0)": 2 * 8 + 2 * 136,
   # (tests review) head and tail hold their k positions and index through the selection: head(d, 50) is both;
   # dfz[j, ] copies the factor column's 50 levels, a reference each
   "head(d, 50)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 50 * 32,
@@ -1196,6 +1247,12 @@ cases = {
   # (NULL removes a column: the list and names without it, bounded by d's two, reserved even for a name d lacks,
   # which leaves d as it is)
   "d$nope <- NULL": 2 * 8 + 2 * 136,
+  # (merge: the plan, merge.PLAN_COL_BYTES a column; then each row's key, a double, and merge.KEY_ROW_BYTES a row;
+  # then, the largest, the result: 50 rows of one double column and their automatic row names, each row's sort key
+  # (a double) and merge.PAIR_BYTES, the column's PLAN_COL_BYTES, and the plan and the first step's KEY_ROW_BYTES a
+  # row still held, with its names' characters: "a" each side and the longer suffix, 2 * (1 + 2) at
+  # merge.NAME_CHAR_BYTES)
+  "merge(dz, dz)": 50 * 32 + 50 * 64 + 50 * 64 + 50 * 128 + 320 + 2 * 320 + 4 * 6 + 100 * 160,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -2365,6 +2422,208 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
   assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
 });
 
+// merge() of 20,000 rows on a string and a double key, and of 50,000 on a double key, all = TRUE and sorted, of one row
+// of 5,000 key columns a side, of 50,000 rows by none and no columns, and with a 100,000-character suffix or column
+// name (new name text): what it holds beyond its inputs (CPython's
+// traced memory) fits what is open at each reservation it enters, with that reservation, at each sort, set, sum and
+// zip it makes inside one, and at its peak; with no memory, merge() of 50,000 rows is refused at its first
+// reservation, before it builds anything per row
+test("§8.5: merge() holds no more than it reserves, and is refused before it builds anything", () => {
+  const src = `
+import json, sys, builtins, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem, merge as M
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ['a <- data.frame(s = paste0("k", 1:20000), n = (1:20000) + 0.5, v = 1:20000)',
+            'b <- data.frame(s = paste0("k", 20001:2), n = (20001:2) + 0.5, w = (1:20000) * 2)',
+            'p <- data.frame(k = (1:50000) + 0.5, v = 1:50000)', 'q <- data.frame(k = (50000:1) + 0.5, w = 1:50000)',
+            "zx <- data.frame(k = 1:50000)[FALSE]", "zy <- data.frame(k = 1)[FALSE]",
+            'sf <- paste(rep("s", 100000), collapse = "")', "s1 <- data.frame(k = 1, v = 10)",
+            "s2 <- data.frame(k = 1, v = 20)",
+            'kq <- paste(rep("q", 1000), collapse = "")', "xq <- data.frame(k = rep(kq, 100), v = 1:100)",
+            "yq <- data.frame(k = rep(kq, 100), w = 1:100)",
+            "e0 <- data.frame(k = numeric(0))", "rk <- data.frame(k = (1:20000) + 0.5)",
+            'kl <- paste(rep("q", 200000), collapse = "")', "ls2 <- data.frame(k = rep(kl, 2), j = 2:1)"]:
+    s.evaluate(parse(src)[0])
+# (one row of 5,000 key columns each side: merge's plan is a column at a time)
+from _rill.values import RVector
+from _rill.frames import make_df, _auto_rows
+# (a column named by 100,000 characters each side, suffixed in the result)
+for nm, v in (("l1", 10.0), ("l2", 20.0)):
+    s.globals[nm] = make_df([RVector("double", [1.0]), RVector("double", [v])], ["k", "v" * 100000], _auto_rows(1))
+for nm in ("wx", "wy"):
+    s.globals[nm] = make_df([RVector("double", [float(i)]) for i in range(5000)], ["k%d" % i for i in range(5000)],
+                            _auto_rows(1))
+out = {}
+real_enter = mem.Reservation.__enter__
+tracemalloc.start()
+worst = [None]
+def note(over):
+    worst[0] = over if worst[0] is None else max(worst[0], over)
+def entering(self):
+    note(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes)
+    asked[0] = max(asked[0], mem.open_bytes() + self.nbytes)
+    return real_enter(self)
+def sampled(f):
+    def run(*a, **k):
+        r = f(*a, **k)
+        if mem.open_bytes():
+            note(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes())
+        return r
+    return run
+for src in ["merge(a, b, all = TRUE)", "merge(p, q, all = TRUE)", "merge(wx, wy)", "merge(zx, zy)",
+            'merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 'merge(l1, l2, by = "k")',
+            "merge(xq, yq)", "merge(e0, rk)", "merge(ls2, ls2)"]:
+    e = parse("r <- " + src)[0]
+    s.evaluate(e)
+    s.evaluate(parse("rm(r)")[0])
+    worst[0] = None
+    asked = [0]
+    M.sorted, M.sum, M.set, M.zip = (sampled(f) for f in (builtins.sorted, builtins.sum, builtins.set, builtins.zip))
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    mem.Reservation.__enter__ = entering
+    try:
+        s.evaluate(e)
+    finally:
+        mem.Reservation.__enter__ = real_enter
+        del M.sorted, M.sum, M.set, M.zip
+    # (and the peak, the result kept as r included, within the most reserved at once)
+    note(tracemalloc.get_traced_memory()[1] - base - asked[0])
+    out[src] = [worst[0], len(s.lookup("r").attrs["row.names"].data)]
+    s.evaluate(parse("rm(r)")[0])
+first = []
+def enter(self):
+    if not first:
+        first.append(tracemalloc.get_traced_memory()[0] - base)
+    return real_enter(self)
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (0, None)
+src = "merge(p, q)"
+mem.Reservation.__enter__ = enter
+base = tracemalloc.get_traced_memory()[0]
+try:
+    s.evaluate(parse(src)[0])
+    refused = False
+except _memguard.SagebrushMemoryError:
+    refused = True
+finally:
+    mem.Reservation.__enter__ = real_enter
+out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  // (within 4 KB: the evaluator's own frames and arguments for the call, beyond merge's)
+  for (const [src, n] of [["merge(a, b, all = TRUE)", 20001], ["merge(p, q, all = TRUE)", 50000], ["merge(wx, wy)", 1],
+                          ["merge(zx, zy)", 50000], ['merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 1],
+                          ['merge(l1, l2, by = "k")', 1], ["merge(xq, yq)", 10000], ["merge(e0, rk)", 0],
+                          ["merge(ls2, ls2)", 2]] as const) {
+    const [over, rows] = got[src];
+    assert.equal(rows, n, `${src}: the merge is built`);
+    assert.ok(over <= 4096, `${src}: ${over} bytes held beyond the reservations`);
+  }
+  const [before, refused, open] = got["merge(p, q)"];
+  assert.ok(refused, "merge(p, q): refused");
+  assert.ok(before !== null && before < 50000, `merge(p, q): ${before} bytes built before its first reservation`);
+  assert.equal(open, 0, "merge(p, q): nothing left reserved");
+});
+
+// (review of merge()) sizing the collation keys of an inner join on several keys reads the keys' own strings, never
+// the rows' joined text: with a 1,000,000-character key, what it builds while it measures is a few hundred bytes
+test("§8.5: merge() measures several keys' collation keys without joining them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import collate
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for src in ['lk <- paste(rep("z", 1000000), collapse = "")', "px <- data.frame(k = lk, j = 1, v = 1)",
+            "py <- data.frame(k = lk, j = 1, w = 2)"]:
+    s.evaluate(parse(src)[0])
+e = parse("r <- merge(px, py)")[0]
+s.evaluate(e)
+s.evaluate(parse("rm(r)")[0])
+real = collate.key_bytes
+grown = []
+def measured(strings):
+    before = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    n = real(strings)
+    grown.append(tracemalloc.get_traced_memory()[1] - before)
+    return n
+tracemalloc.start()
+collate.key_bytes = measured
+try:
+    s.evaluate(e)
+finally:
+    collate.key_bytes = real
+print(json.dumps([max(grown) if grown else None, len(grown)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [grown, calls] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(calls > 0, "the keys were measured");
+  assert.ok(grown < 50000, `${grown} bytes built while measuring the keys`);
+});
+
+// (review of #3573) a factor's summaries over 10,000 codes or levels: max, min and range of an ordered factor stream the
+// codes and share its levels, and an error's call holds only the start of them, built within its reservation: at
+// each reservation they enter, and at their peak, what they hold beyond their inputs (CPython's traced memory) is
+// under a byte a code beyond what is reserved
+test("§8.5: summaries of a long factor build nothing per code before their reservation", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('o <- factor(rep(c("a", "b"), 5000), ordered = TRUE)')[0])
+s.evaluate(parse('f <- factor(rep(c("a", "b"), 5000))')[0])
+s.evaluate(parse('m <- factor(c("v1", "v2"), levels = paste0("v", 1:10000), ordered = TRUE)')[0])
+out = {}
+real_enter = mem.Reservation.__enter__
+tracemalloc.start()
+for src in ["max(o)", "min(o)", "range(o)", "sum(f)", "max(o, f)", "range(m)"]:
+    e = parse(src)[0]
+    for _ in range(2):
+        try:
+            s.evaluate(e)
+        except RError:
+            pass
+    seen, asked = [], [0]
+    def entering(self):
+        seen.append(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes)
+        asked[0] = max(asked[0], mem.open_bytes() + self.nbytes)
+        return real_enter(self)
+    mem.Reservation.__enter__ = entering
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    try:
+        s.evaluate(e)
+    except RError:
+        pass
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    # (and its peak, the error's call included, within the most it reserved)
+    seen.append(tracemalloc.get_traced_memory()[1] - base - asked[0])
+    out[src] = [max(seen), len(seen) - 1]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [over, entries]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(entries > 0, `${code}: reserved`);
+    assert.ok(over < 10000, `${code}: ${over} bytes held beyond the reservations`);
+  }
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json
@@ -2997,4 +3256,35 @@ except _memguard.SagebrushMemoryError:
 print(json.dumps([res, len("".join(out))]))
 `);
   assert.deepEqual(got, ["admitted", 529559]);
+});
+
+test("Date loads on first use and reserves calendar sequences and formatting before building", () => {
+  const got = py(`
+import json, sys
+from _rill import mem, strings
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+cold = "_rill.dates" not in sys.modules
+s.evaluate(parse('x <- as.Date("2024-01-31")')[0])
+warm = "_rill.dates" in sys.modules
+from _rill import dates
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (8192 - mem.open_bytes(), None)
+built = []
+def fail(*args):
+    built.append(True)
+    raise AssertionError("allocated before reservation")
+dates._days = strings._piece = fail
+out = {}
+for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%9999999999999999999Y")'):
+    try:
+        s.evaluate(parse(src)[0])
+        out[src] = "admitted"
+    except _memguard.SagebrushMemoryError:
+        out[src] = mem.open_bytes()
+print(json.dumps([cold, warm, built, list(out.values())]))
+`);
+  assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
