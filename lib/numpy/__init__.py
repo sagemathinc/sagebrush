@@ -2145,11 +2145,17 @@ def _store_refused(r, dst):
     # holds, which a value of r's dtypes (_store_may_refuse) gives only as a negative into uint64. With no negative, no
     # refusal; else read element by element, its index unravelled from a counter, so nothing output-sized is built
     # (Codex review of bc26fb2d: itertools.product built every index of a 1.2-million store first))
-    if dst.kind != "u" or r.size == 0:
-        return False
     k = r.dtype.kind
-    if _builtins.float((r.real if k == "c" else r).min()) >= 0:
+    if r.size == 0 or (dst.kind != "u" and k != "O"):
         return False
+    if k != "O":
+        # (no negative, no refusal: one reduction; where even its workspace can't be allocated, the scan below, which
+        # allocates nothing (Codex review of a74ea91b). An object's Python ints can be refused non-negative too)
+        try:
+            if _builtins.float((r.real if k == "c" else r).min()) >= 0:
+                return False
+        except MemoryError:
+            pass
     shape, n = r.shape, r.size
     for flat in range(n):
         idx, q = [], flat
@@ -2164,7 +2170,7 @@ def _store_refused(r, dst):
             t = _builtins.int(x)
         else:
             t = _builtins.int(v)
-        w = t % 2**64
+        w = t % 2**64 if dst.kind == "u" else ((t + 2**63) % 2**64) - 2**63
         if _builtins.int(_builtins.float(w)) != w:
             return True
     return False

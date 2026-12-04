@@ -619,6 +619,25 @@ finally:
     except TypeError:
         pass
 print("broadcast uint64 out of 64 after an fmin of 4s with no room for a copy:", backing.tolist())
+# (no room for the minimum's workspace either: the scan decides, allocating nothing; Codex review of a74ea91b)
+_min = np.ndarray.min
+backing = np.array(91, dtype=np.uint64)
+o = np.broadcast_to(backing, (2,))
+o.flags.writeable = True
+try:
+    np.ndarray.copy = _no_room
+    np.ndarray.min = _no_room
+except TypeError:
+    pass
+try:
+    np.subtract.reduce(np.array([[0, 2]], dtype=np.int8), axis=0, dtype=np.int8, initial=7, out=o)
+finally:
+    try:
+        np.ndarray.copy = _copy
+        np.ndarray.min = _min
+    except TypeError:
+        pass
+print("broadcast uint64 out of 2 after a subtract with no room for a copy or a minimum:", backing.tolist())
 a2 = np.array([[2, 3], [4, 8]])
 show("add.reduce axis=np.array(0)", lambda: np.add.reduce(a2, axis=np.array(0), initial=1))
 show("add.reduce axis=np.int64(1)", lambda: np.add.reduce(a2, axis=np.int64(1), initial=1))
