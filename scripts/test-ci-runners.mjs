@@ -104,7 +104,21 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       //  and the index spelling vars['SB_CI_RUNNER_PR'] counts too, its quote escaped in the JSON the whole-job scan reads;
       //  only inside ${{ }} expressions, where GitHub evaluates vars: the same text in a name or a plain value is just text)
       const POOL = /vars(\.|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR)\b/i;
-      const pooled = (text) => (text.match(/\$\{\{[\s\S]*?\}\}/g) ?? []).some((e) => POOL.test(e));
+      // (each ${{ }} span ends at the first }} outside a '...' string literal, '' its escaped quote: a }} inside a
+      //  literal, as in fromJSON('{"a":{"b":1}}'), doesn't end it)
+      const spans = (text) => {
+        const out = [];
+        for (let i = text.indexOf("${{"); i >= 0; i = text.indexOf("${{", i)) {
+          let j = i + 3, quoted = false;
+          for (; j < text.length; j++) {
+            if (text[j] === "'") { if (quoted && text[j + 1] === "'") j++; else quoted = !quoted; }
+            else if (!quoted && text[j] === "}" && text[j + 1] === "}") break;
+          }
+          out.push(text.slice(i, j + 2)); i = j + 2;
+        }
+        return out;
+      };
+      const pooled = (text) => spans(text).some((e) => POOL.test(e));
       if (!pooled(on)) {
         assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`);
         // (nor anywhere else in the job: a matrix entry naming a pool variable, picked up by runs-on: matrix.os, review of #3739)
