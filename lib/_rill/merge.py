@@ -301,6 +301,16 @@ def _composite_check(x, y, bx, by_, kinds):
                     raise NotSupported("merge() by several keys, one of them numbers that print alike but differ")
 
 
+def _part(col, e):
+    """A key value's text as R writes it in a joined key (NA, NaN, as.character)."""
+    from .base import coerce_elt
+    if e is None:
+        return "NA"
+    if col.type == "double" and e != e:
+        return "NaN"
+    return coerce_elt(e, col.type, "character")
+
+
 def _joined(df, at, types, row):
     """A row's keys as R joins several of them to match and sort: each in the type both data frames' keys share
     (TRUE as 1 beside a number), as as.character writes it (NA, NaN), joined by a carriage return."""
@@ -318,14 +328,17 @@ def _joined(df, at, types, row):
     return "\r".join(parts)
 
 
-def _sort_key(values, kinds, skey, made):
+def _sort_key(values, kinds, skey, made, nan_last=False):
     """A row's keys as sort = TRUE orders them: numbers by value, strings by R's collation, NA and NaN last and
     equal, so in the rows' own order (R 4.5.3: x's keys 2, NaN, NA sort 2, NaN, NA; NA, NaN, 1 sort 1, NA, NaN).
     A string's collation key is made once (made: by string), however many rows share it."""
     out = []
     for e, kd in zip(values, kinds):
-        if e is None or (kd == "number" and e != e):
+        if e is None:
             out.append((2,))
+        elif kd == "number" and e != e:
+            # (one key: NaN with NA, in the rows' order; several keys of an outer join: NaN after NA, R 4.5.3)
+            out.append((3,) if nan_last else (2,))
         elif kd == "number":
             out.append((0, e))
         else:
@@ -354,15 +367,17 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
     # each row's keys joined as R joins them)
     if not order or pairs is None:
         strings = ()
-    elif k > 1:
-        strings = itertools.chain((_joined(x, bx, shared, i) for i in range(nx)),
-                                  (_joined(y, by_, shared, j) for j in range(ny)))
+    elif k > 1 and not (pairs[5] or pairs[6]):
+        # (each part of each row's joined keys, the strings themselves, never joined to be measured: their keys'
+        # bytes bound the joined text's, a header and separators each)
+        strings = (e if col.type == "character" else _part(col, e)
+                   for df, at in ((x, bx), (y, by_)) for c in at for col in (df.data[c],) for e in col.data)
     else:
         strings = (s for i, j, kd in zip(bx, by_, kinds) if kd == "string"
                    for col in (x.data[i], y.data[j]) for s in col.data if s is not None)
     held += (nx + ny) * KEY_ROW_BYTES if pairs is not None else 0
     # (a string key's collation keys are made once per distinct string, their table an entry each)
-    if order and pairs is not None and k > 1:
+    if order and pairs is not None and k > 1 and not (pairs[5] or pairs[6]):
         # (each input row's joined keys, a string, and its entry in the table of collation keys)
         held += (nx + ny) * (mem.ELEMENT_BYTES["character"] + MADE_KEY_BYTES)
     elif order and pairs is not None:
@@ -391,8 +406,9 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
                 t = cy.type
             keycols.append(RVector(t, [coerce_elt(cx.data[a], cx.type, t) if a is not None
                                        else coerce_elt(cy.data[b], cy.type, t) for a, b in rows]))
-        if order and k > 1:
-            # (R sorts several keys by their values joined as text, collated: 10 before 2 before 9, R 4.5.3)
+        if order and k > 1 and not (all_x or all_y):
+            # (an inner join on several keys sorts by their values joined as text, collated: 10 before 2 before 9;
+            # with all.x or all.y R sorts by the keys' values, the first key first, as for one key, R 4.5.3)
             xt = [_joined(x, bx, shared, i) for i in range(nx)]
             yt = [_joined(y, by_, shared, j) for j in range(ny)]
             made = {}
@@ -406,7 +422,7 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             xt = yt = made = None
         elif order and k:
             made = {}
-            sk = [_sort_key([c.data[r] for c in keycols], kinds, skey, made) for r in range(len(rows))]
+            sk = [_sort_key([c.data[r] for c in keycols], kinds, skey, made, k > 1) for r in range(len(rows))]
             made = None
         if order and k:
             perm = sorted(range(len(rows)), key=sk.__getitem__)

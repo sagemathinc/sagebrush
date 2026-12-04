@@ -2480,6 +2480,45 @@ print(json.dumps(out))
   assert.equal(open, 0, "merge(p, q): nothing left reserved");
 });
 
+// (review of merge()) sizing the collation keys of an inner join on several keys reads the keys' own strings, never
+// the rows' joined text: with a 1,000,000-character key, what it builds while it measures is a few hundred bytes
+test("§8.5: merge() measures several keys' collation keys without joining them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import collate
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for src in ['lk <- paste(rep("z", 1000000), collapse = "")', "px <- data.frame(k = lk, j = 1, v = 1)",
+            "py <- data.frame(k = lk, j = 1, w = 2)"]:
+    s.evaluate(parse(src)[0])
+e = parse("r <- merge(px, py)")[0]
+s.evaluate(e)
+s.evaluate(parse("rm(r)")[0])
+real = collate.key_bytes
+grown = []
+def measured(strings):
+    before = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    n = real(strings)
+    grown.append(tracemalloc.get_traced_memory()[1] - before)
+    return n
+tracemalloc.start()
+collate.key_bytes = measured
+try:
+    s.evaluate(e)
+finally:
+    collate.key_bytes = real
+print(json.dumps([max(grown) if grown else None, len(grown)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [grown, calls] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(calls > 0, "the keys were measured");
+  assert.ok(grown < 50000, `${grown} bytes built while measuring the keys`);
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json
