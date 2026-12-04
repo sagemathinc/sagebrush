@@ -9,4 +9,7 @@ export { CODE_LENGTH, newRecoverySeed, codeOfSeed, showCode, seedOfCode, recover
 export { newEpochSecret, epochCommit, checkRingMeta, sealKeyring, openKeyring, walkBack } from "./keyring.mjs";
 export { preEntryHash, challenge, respond, checkResponse } from "./pop.mjs";
 export { TYPE as CHAIN_TYPE, DEVICE_KINDS, PROVISIONED, RETIRE_ON, apply as applyChainEntry, replay as replayChain, replayFrom, loadAnchored, preflightReset, checkpointOf, ringMeta, pinOf, checkPin, currentDevice, epochAt, nextBody, deviceSigner, recoverySigner, sealEntry } from "./chain.mjs";
+// (the exact bytes an entry's signer and countersigners sign: a new device countersigns its add without holding the
+// signing device's key, second-device enrollment, notes e2e-enroll-protocol r8)
+export { signedBytes } from "./envelope.mjs";
 export { TYPE as WRAP_TYPE, contextOf, wrapEpoch, verifyWrapper, openWrapper, checkTransition, openRecovery } from "./wrap.mjs";

@@ -1,52 +1,77 @@
 //! qpoly_mul's live memory, measured by a counting allocator: at the
 //! ledger's corners within the admitted peak; a peak cap at exactly the
 //! prediction admits and one byte less refuses; and the heap returns to its
-//! baseline after a success and after each phase's refusal.  One test (the
-//! counters are global); natively and under wasm32-wasip1.
+//! baseline after a success and after each phase's refusal.  The counters are
+//! per thread, so a measurement sees only its own thread's allocations;
+//! natively and under wasm32-wasip1.
 
 use sagebrush_arith::{qpoly, zmul};
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // (per thread, so another thread's allocations never reach a measurement; const-initialized with no
+    // destructor: safe to touch from the allocator, even while the thread exits; signed, since a thread may
+    // free a block another thread allocated)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        // (a free never raises the peak: only what is live after an allocation, or both blocks during a realloc)
+        if grow > 0 || transient > 0 {
+            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        }
+        live.set(now + grow);
+    });
+}
+
+fn live() -> isize {
+    LIVE.with(Cell::get)
+}
+
+fn peak() -> isize {
+    PEAK.with(Cell::get)
+}
+
+fn set_peak(v: isize) {
+    PEAK.with(|p| p.set(v));
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments,
 // so System's GlobalAlloc contract carries over; the counting only updates
-// atomics.
+// this thread's cells, which never allocate.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = System.alloc(l);
         if !p.is_null() {
-            let live = LIVE.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(live, Relaxed);
+            count(l.size() as isize, 0);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        LIVE.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = System.realloc(p, l, new);
         if !q.is_null() {
             // (the old and new blocks may coexist while copying)
-            PEAK.fetch_max(LIVE.load(Relaxed) + new, Relaxed);
-            if new >= l.size() {
-                LIVE.fetch_add(new - l.size(), Relaxed);
-            } else {
-                LIVE.fetch_sub(l.size() - new, Relaxed);
-            }
+            let (old, new) = (l.size() as isize, new as isize);
+            count(new - old, old.min(new));
         }
         q
     }
 }
 
 #[global_allocator]
-static A: Counting = Counting;
+static ALLOC: Counting = Counting;
 
 fn list(t: usize, tok: &str) -> String {
     vec![tok; t].join(",")
@@ -63,13 +88,13 @@ fn plan(a: &str, b: &str, r: u64) -> qpoly::PlanB {
 /// (the growth of live memory during f, the live bytes after it less
 /// before it), f's result dropped inside.
 fn measure<T>(f: impl FnOnce() -> T, keep: impl FnOnce(&T)) -> (usize, isize) {
-    let base = LIVE.load(Relaxed);
-    PEAK.store(base, Relaxed);
+    let base = live();
+    set_peak(base);
     let r = f();
     keep(&r);
-    let peak = PEAK.load(Relaxed) - base;
+    let peak = (peak() - base) as usize;
     drop(r);
-    (peak, LIVE.load(Relaxed) as isize - base as isize)
+    (peak, live() - base)
 }
 
 /// qpoly_clear's admitted peak for a factor, from its own closed forms
@@ -207,4 +232,41 @@ fn peaks_caps_and_baselines() {
         let (_, after) = measure(|| sagebrush_web::call(req), |r| assert!(r.starts_with("{\"error\":") && r.contains(says) && r.len() < 400, "{}: {}", what, &r[..r.len().min(300)]));
         assert_eq!(after, 0, "{}: the heap did not return to its baseline", what);
     }
+}
+
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    for _ in 0..200 {
+        let base = live();
+        set_peak(base);
+        let block = vec![1u8; 4096];
+        std::thread::yield_now();
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+    }
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
 }

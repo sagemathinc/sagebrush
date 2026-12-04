@@ -27,8 +27,11 @@ Misc variables:
 from types import FunctionType
 from copyreg import dispatch_table
 from copyreg import _extension_registry, _inverted_registry, _extension_cache
+from copyreg import _typing_union_unavailable
 from itertools import batched
 from functools import partial
+from operator import index as _index
+from math import copysign as _copysign
 import sys
 from sys import maxsize
 from struct import pack, unpack
@@ -45,6 +48,12 @@ try:
     _HAVE_PICKLE_BUFFER = True
 except ImportError:
     _HAVE_PICKLE_BUFFER = False
+
+
+def __getattr__(name):
+    if name == "PickleBuffer":
+        raise NotImplementedError("pickle.PickleBuffer is unavailable")
+    raise AttributeError(f"module 'pickle' has no attribute {name!r}")
 
 
 # Shortcut for use in isinstance testing
@@ -242,54 +251,36 @@ class _Unframer:
         self.file_readline = file_readline
         self.current_frame = None
 
-    def readinto(self, buf):
-        if self.current_frame:
-            n = self.current_frame.readinto(buf)
-            if n == 0 and len(buf) != 0:
-                self.current_frame = None
-                n = len(buf)
-                buf[:] = self.file_read(n)
-                return n
-            if n < len(buf):
-                raise UnpicklingError(
-                    "pickle exhausted before end of frame")
-            return n
-        else:
-            n = len(buf)
-            buf[:] = self.file_read(n)
-            return n
-
-    def read(self, n):
+    def read(self, n, *, allow_eof=False):
         if self.current_frame:
             data = self.current_frame.read(n)
-            if not data and n != 0:
-                self.current_frame = None
-                return self.file_read(n)
-            if len(data) < n:
-                raise UnpicklingError(
-                    "pickle exhausted before end of frame")
-            return data
-        else:
-            return self.file_read(n)
+            if data or n == 0:
+                if len(data) < n:
+                    raise UnpicklingError("pickle exhausted before end of frame")
+                return data
+            self.current_frame = None
+        data = self.file_read(n)
+        if len(data) != n and (data or not allow_eof):
+            raise UnpicklingError("pickle data was truncated")
+        return data
 
     def readline(self):
-        if self.current_frame:
-            data = self.current_frame.readline()
-            if not data:
-                self.current_frame = None
-                return self.file_readline()
-            if data[-1] != b'\n'[0]:
-                raise UnpicklingError(
-                    "pickle exhausted before end of frame")
-            return data
-        else:
-            return self.file_readline()
+        data = self.current_frame.readline() if self.current_frame else b''
+        if not data:
+            self.current_frame = None
+            data = self.file_readline()
+        if not data.endswith(b'\n'):
+            raise UnpicklingError("pickle data was truncated")
+        return data
 
     def load_frame(self, frame_size):
         if self.current_frame and self.current_frame.read() != b'':
             raise UnpicklingError(
                 "beginning of a new frame before end of current frame")
-        self.current_frame = io.BytesIO(self.file_read(frame_size))
+        data = self.file_read(frame_size)
+        if len(data) != frame_size:
+            raise UnpicklingError("pickle data was truncated")
+        self.current_frame = io.BytesIO(data)
 
 
 # Tools used for pickling.
@@ -436,6 +427,10 @@ class _Pickler:
         """
         if protocol is None:
             protocol = DEFAULT_PROTOCOL
+        else:
+            protocol = _index(protocol)
+            if not -maxsize - 1 <= protocol <= maxsize:
+                raise OverflowError("pickle protocol does not fit a signed long")
         if protocol < 0:
             protocol = HIGHEST_PROTOCOL
         elif not 0 <= protocol <= HIGHEST_PROTOCOL:
@@ -625,6 +620,13 @@ class _Pickler:
         if not isinstance(args, tuple):
             raise PicklingError(f"second item of the tuple returned by __reduce__ "
                                 f"must be a tuple, not {_T(args)}")
+        for name, items in (("fourth", listitems), ("fifth", dictitems)):
+            if items is not None and not hasattr(type(items), "__next__"):
+                raise PicklingError(f"{name} item of the tuple returned by __reduce__ "
+                                    f"must be an iterator, not {_T(items)}")
+        if state_setter is not None and not callable(state_setter):
+            raise PicklingError("sixth item of the tuple returned by __reduce__ "
+                                f"must be callable, not {_T(state_setter)}")
 
         save = self.save
         write = self.write
@@ -732,10 +734,10 @@ class _Pickler:
         # items and dict items (as (key, value) tuples), or None.
 
         if listitems is not None:
-            self._batch_appends(listitems, obj)
+            self._batch_appends(_reduction_items(listitems), obj)
 
         if dictitems is not None:
-            self._batch_setitems(dictitems, obj)
+            self._batch_setitems(_reduction_items(dictitems), obj)
 
         if state is not None:
             if state_setter is None:
@@ -1251,6 +1253,15 @@ class _Pickler:
 
 # Unpickling machinery
 
+def _reduction_items(items):
+    # The C pickler consumes the iterator directly, even without __iter__.
+    while True:
+        try:
+            yield next(items)
+        except StopIteration:
+            return
+
+
 class _Unpickler:
 
     def __init__(self, file, *, fix_imports=True,
@@ -1313,7 +1324,6 @@ class _Unpickler:
                                   "%s.__init__()" % (self.__class__.__name__,))
         self._unframer = _Unframer(self._file_read, self._file_readline)
         self.read = self._unframer.read
-        self.readinto = self._unframer.readinto
         self.readline = self._unframer.readline
         self.metastack = []
         self.stack = []
@@ -1323,7 +1333,7 @@ class _Unpickler:
         dispatch = self.dispatch
         try:
             while True:
-                key = read(1)
+                key = read(1, allow_eof=True)
                 if not key:
                     raise EOFError
                 assert isinstance(key, bytes_types)
@@ -1429,7 +1439,24 @@ class _Unpickler:
     dispatch[LONG4[0]] = load_long4
 
     def load_float(self):
-        self.append(float(self.readline()[:-1]))
+        line = self.readline()
+        if len(line) < 2:
+            raise UnpicklingError("missing FLOAT argument")
+        # The C reader stops at NUL and parses the ASCII number without
+        # float()'s whitespace or underscore extensions.
+        try:
+            text = line[:-1].split(b'\0', 1)[0].decode("ascii")
+        except UnicodeDecodeError:
+            raise ValueError("could not convert string to float") from None
+        if text.strip() != text or "_" in text:
+            raise ValueError("could not convert string to float")
+        value = float(text)
+        if value != value and text.startswith("-"):
+            # (a NaN keeps its sign, as the C reader's strtod)
+            value = _copysign(value, -1.0)
+        if abs(value) == float("inf") and text.lstrip("+-").lower() not in ("inf", "infinity"):
+            raise OverflowError("FLOAT argument out of range")
+        self.append(value)
     dispatch[FLOAT[0]] = load_float
 
     def load_binfloat(self):
@@ -1505,9 +1532,7 @@ class _Unpickler:
         if len > maxsize:
             raise UnpicklingError("BYTEARRAY8 exceeds system's maximum size "
                                   "of %d bytes" % maxsize)
-        b = bytearray(len)
-        self.readinto(b)
-        self.append(b)
+        self.append(bytearray(self.read(len)))
     dispatch[BYTEARRAY8[0]] = load_bytearray8
 
     def load_next_buffer(self):
@@ -1693,6 +1718,8 @@ class _Unpickler:
                 module, name = _compat_pickle.NAME_MAPPING[(module, name)]
             elif module in _compat_pickle.IMPORT_MAPPING:
                 module = _compat_pickle.IMPORT_MAPPING[module]
+        if (module, name) == ("typing", "Union"):
+            _typing_union_unavailable()
         __import__(module, level=0)
         if self.proto >= 4 and '.' in name:
             dotted_path = name.split('.')
@@ -1780,14 +1807,20 @@ class _Unpickler:
     dispatch[MEMOIZE[0]] = load_memoize
 
     def load_append(self):
-        stack = self.stack
-        value = stack.pop()
-        list = stack[-1]
-        list.append(value)
+        self._extend([self.stack.pop()])
     dispatch[APPEND[0]] = load_append
 
     def load_appends(self):
-        items = self.pop_mark()
+        self._extend(self.pop_mark())
+    dispatch[APPENDS[0]] = load_appends
+
+    def _extend(self, items):
+        # (as CPython's do_append: no target below the items is a stack
+        # underflow, even with no items to add)
+        if not self.stack:
+            raise UnpicklingError("unpickling stack underflow")
+        if not items:
+            return
         list_obj = self.stack[-1]
         try:
             extend = list_obj.extend
@@ -1802,7 +1835,6 @@ class _Unpickler:
         append = list_obj.append
         for item in items:
             append(item)
-    dispatch[APPENDS[0]] = load_appends
 
     def load_setitem(self):
         stack = self.stack
@@ -1887,9 +1919,13 @@ def _load(file, *, fix_imports=True, encoding="ASCII", errors="strict",
 
 def _loads(s, /, *, fix_imports=True, encoding="ASCII", errors="strict",
            buffers=None):
-    if isinstance(s, str):
-        raise TypeError("Can't load pickle from unicode string")
-    file = io.BytesIO(s)
+    if isinstance(s, bytes_types):
+        file = io.BytesIO(s)
+    else:
+        with memoryview(s) as view:
+            if not view.c_contiguous:
+                raise BufferError("pickle input must be C-contiguous")
+            file = io.BytesIO(view)
     return _Unpickler(file, fix_imports=fix_imports, buffers=buffers,
                       encoding=encoding, errors=errors).load()
 
