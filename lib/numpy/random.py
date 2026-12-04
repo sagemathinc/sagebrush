@@ -10,6 +10,7 @@ distributed but not NumPy's stream (NumPy uses ziggurat tables for them).
 
 import math as _math
 import operator as _operator
+import itertools as _itertools
 import numpy as _np
 import _nprandom as _r
 
@@ -340,6 +341,13 @@ def _fill(r, dtype, out):
     return out
 
 
+def _axis(axis, ndim):
+    a = _operator.index(axis)
+    if not -ndim <= a < ndim:
+        raise _np.exceptions.AxisError(axis, ndim)
+    return a % ndim
+
+
 def _nonneg(x, name):
     if _np.any(_np.asarray(x) < 0):
         raise ValueError("%s < 0" % name)
@@ -379,18 +387,39 @@ class Generator:
         return _fill(_r.doubles(self._g, _size(_osize(size, out))), dtype, out)
 
     def integers(self, low, high=None, size=None, dtype=_np.int64, endpoint=False):
+        # (the requested dtype's bounds are checked, as NumPy's; the draws are the
+        # int64 algorithm's, so a narrower dtype's stream is not NumPy's)
+        dt = _np.dtype(dtype)
+        if dt.kind not in "biu":
+            raise TypeError("Unsupported dtype %r for integers" % dt)
         if high is None:
             low, high = 0, low
-        hi = int(high) if endpoint else int(high) - 1
-        if hi < int(low):
+        shape = _size(size)
+        if shape is not None and 0 in shape:
+            return _np.zeros(tuple(shape), dt)
+        low, high = int(low), int(high)
+        lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
+        if low < lo_b:
+            raise ValueError("low is out of bounds for %s" % dt.name)
+        if high > (hi_b if endpoint else hi_b + 1):
+            raise ValueError("high is out of bounds for %s" % dt.name)
+        hi = high if endpoint else high - 1
+        if hi < low:
             raise ValueError("low >= high" if not endpoint else "low > high")
-        r = _r.bounded(self._g, int(low), hi, _size(size), True)
+        r = _r.bounded(self._g, low, hi, shape, True)
         if isinstance(r, _np.ndarray):
-            return r if _np.dtype(dtype) == _np.int64 else r.astype(dtype)
-        return _np.int64(r)
+            return r if dt == _np.int64 else r.astype(dt)
+        # (dtype=int or dtype=bool, the Python types, give a Python scalar, as NumPy's)
+        return dtype(r) if dtype is int or dtype is bool else dt.type(r)
 
     def uniform(self, low=0.0, high=1.0, size=None):
         size = _bsize(size, low, high)
+        scalar = not _np.shape(low) and not _np.shape(high)
+        rng = _np.asarray(high, float) - _np.asarray(low, float)
+        if not _np.all(_np.isfinite(rng)):
+            raise OverflowError("high - low range exceeds valid bounds" if scalar else "Range exceeds valid bounds")
+        if _np.any(rng < 0):
+            raise ValueError("high - low < 0")
         u = _r.doubles(self._g, _size(size))
         return _np.asarray(low) + (_np.asarray(high) - _np.asarray(low)) * u if size is not None else low + (high - low) * u
 
@@ -423,6 +452,14 @@ class Generator:
 
     def shuffle(self, x, axis=0):
         n = len(x)
+        if isinstance(x, _np.ndarray):
+            if x.size == 0:
+                return
+            # (along axis: the same swaps on the view with that axis first)
+            x = _np.swapaxes(x, 0, _axis(axis, x.ndim))
+            n = len(x)
+        elif axis != 0:
+            raise NotImplementedError("Axis argument is only supported on ndarray objects")
         js = _r.shuffle_order(self._g, n, False)
         for i, j in zip(range(n - 1, 0, -1), js):
             if isinstance(x, _np.ndarray) and x.ndim > 1:
@@ -433,18 +470,63 @@ class Generator:
                 x[i], x[j] = x[j], x[i]
 
     def permutation(self, x, axis=0):
-        arr = _np.arange(x) if isinstance(x, int) else _np.array(x)
-        self.shuffle(arr)
-        return arr
+        if isinstance(x, (int, _np.integer)):
+            arr = _np.arange(x)
+            self.shuffle(arr)
+            return arr
+        arr = _np.array(x)
+        ax = _axis(axis, arr.ndim)
+        if arr.ndim == 1:
+            self.shuffle(arr)
+            return arr
+        # (NumPy's draws: a shuffled index along axis, then taken)
+        idx = _np.arange(arr.shape[ax])
+        self.shuffle(idx)
+        return arr.take(idx, axis=ax)
 
     def permuted(self, x, axis=None, out=None):
-        a = _np.array(x).ravel() if axis is None else _np.array(x)
-        self.shuffle(a)
-        return a.reshape(_np.shape(x)) if axis is None else a
+        x = _np.asarray(x)
+        if out is None:
+            out = x.copy()
+        else:
+            if not isinstance(out, _np.ndarray):
+                raise TypeError("out must be a numpy array")
+            if out.shape != x.shape:
+                raise ValueError("out must have the same shape as x")
+            if not _np.can_cast(x.dtype, out.dtype, casting="safe"):
+                raise TypeError("Cannot cast array data from %r to %r according to the rule 'safe'" % (x.dtype, out.dtype))
+            out[...] = x
+        if axis is None:
+            if out.ndim > 1:
+                flat = out.ravel()
+                self.shuffle(flat)
+                out[...] = flat.reshape(out.shape)
+            else:
+                self.shuffle(out)
+            return out
+        ax = _axis(axis, out.ndim)
+        # each 1-d slice along axis shuffled on its own, the slices in C order (NumPy's nditer over out)
+        m = out.transpose([i for i in range(out.ndim) if i != ax] + [ax])
+        for i in _itertools.product(*[range(d) for d in m.shape[:-1]]):
+            self.shuffle(m[i])
+        return out
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
-        pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
-        n = len(pop)
+        pop = _np.asarray(a)
+        drawn = size is None or int(_np.prod(_np.asarray(size))) != 0
+        # (a 0-d a is an integer population size, as NumPy's)
+        whole = pop.ndim == 0
+        if whole:
+            try:
+                n = _operator.index(pop.item())
+            except TypeError:
+                raise ValueError("a must be a sequence or an integer, not %s" % type(a)) from None
+            if n <= 0 and drawn:
+                raise ValueError("a must be a positive integer unless no samples are taken")
+        else:
+            n = pop.shape[axis]
+            if n == 0 and drawn:
+                raise ValueError("a cannot be empty unless no samples are taken")
         if replace:
             if p is not None:
                 p = _check_p(p, n)
@@ -461,7 +543,13 @@ class Generator:
                 raise NotImplementedError("choice(replace=False, p=...)")
             idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
             idx = idx.reshape(size) if size is not None else idx[0]
-        return pop[idx]
+        if whole:
+            # (the draws are the population's elements, never made as an array; one draw
+            # is a Python int, as NumPy's)
+            return int(idx) if size is None else _np.asarray(idx, _np.int64)
+        if axis % pop.ndim == 0:
+            return pop[idx]
+        return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
         return bytes(self.integers(0, 256, length).tolist())
