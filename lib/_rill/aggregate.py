@@ -517,8 +517,9 @@ def _formula_method(sess, call, x, rest):
     lhs, rhs = x.args[0][1], x.args[1][1]
     # (a variable's name: a symbol's own, `value total` without backticks; any other expression as deparsed)
     label = lambda e: e.name if isinstance(e, Sym) else fmt.deparse(e)
-    # (a term as terms() tells terms apart: deparsed, so `log(g)` the column and log(g) the call are two terms)
-    term = fmt.deparse
+    # (a term as terms() tells terms apart, so `log(g)` the column and log(g) the call are two terms: a symbol by its
+    # own name, no copy made; a call deparsed, as its label already is)
+    term = lambda e: (e.name,) if isinstance(e, Sym) else fmt.deparse(e)
     if _is_dot(rhs):
         right = None
     else:

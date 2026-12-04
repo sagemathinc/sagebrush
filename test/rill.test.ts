@@ -2500,6 +2500,43 @@ print(json.dumps([[max(held[k]) - base, reserved[k], len(held[k])] for k in (1, 
 // (review of aggregate()) long string results: 1,000 of 8,192 characters, each kept until its column is made, stay
 // within what aggregate() has reserved at each FUN's return (CPython's traced memory, beyond the inputs); and with no
 // memory, each method is refused at its first reservation, before it builds anything per row of its 50,000
+// (review of #3555: telling a formula's terms apart copies nothing per symbol) 512 grouping variables named by 7,987
+// characters each, backticked, under a 2 MiB allowance: admitted with one row of 513 columns, and what is held at the
+// peak (CPython's traced memory) stays well under a copy of every name (about 4 MB when each was deparsed)
+test("§8.5: aggregate()'s formula terms are told apart without copying their names", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+one = RVector("integer", [1])
+s.globals["y"] = one
+s.globals["g"] = one
+# (aggregate's modules imported, and compiled if they have no cache yet, before anything is measured)
+s.evaluate(parse("aggregate(y ~ g, FUN = sum)")[0])
+names = ["group " + "a" * 7980 + str(i) for i in range(512)]
+for n in names:
+    s.globals[n] = one
+e = parse("r <- aggregate(y ~ " + " + ".join("\`" + n + "\`" for n in names) + ", FUN = sum)")[0]
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (max(0, (2 << 20) - mem.open_bytes()), None)
+tracemalloc.start()
+s.evaluate(e)
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+r = s.lookup("r")
+print(json.dumps([len(r.data), len(r.data[0].data), r.attrs["names"].data[0] == names[0], peak]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [cols, rows, named, peak] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual([cols, rows, named], [513, 1, true]);
+  assert.ok(peak < 1 << 20, `${peak} bytes held at the peak`);
+});
+
 test("§8.5: aggregate() reserves its kept strings, and is refused before it builds anything", () => {
   const src = `
 import json, sys, builtins, tracemalloc
