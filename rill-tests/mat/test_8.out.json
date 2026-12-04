@@ -208,7 +208,7 @@
    "id": "eigen-outer-result-length",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n"
+   "stdout": "[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",

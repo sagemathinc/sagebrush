@@ -1178,7 +1178,7 @@ def outer(sess, call, args):
         # (R's dim(robj) <- c(dX, dY) on eigen's list dispatches to any dim<- method, which Rill doesn't. Before the
         # operands are checked, FUN runs or anything is forced, outer() behaves as on track/r, where the missing
         # eigen was an error tryCatch() catches; #3593)
-        raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet"))
+        raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet", call))
     if fun is None or fun is MISSING:
         fun = RVector("character", ["*"])
     if isinstance(fun, RVector) and fun.type == "character" and fun.data == [None]:
