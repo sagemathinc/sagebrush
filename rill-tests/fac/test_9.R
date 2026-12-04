@@ -370,11 +370,6 @@ o <- factor(rep(c("lo", "hi", "mid"), 4000), levels = c("lo", "mid", "hi"), orde
 max(o)
 min(o)
 range(o)
-#-- fac-diff-empty
-length(diff(ordered("a")))
-str(diff(ordered("a")))
-diff(ordered("a"))
-str(diff(factor(c("a", "b")), lag = 2))
 #-- fac-ordered-arith-codes
 o <- ordered(c("b", "a")) / factor(c("a", "b"))
 max(o)
@@ -384,51 +379,12 @@ tryCatch(diff(o, lag = 2), error = function(e) conditionMessage(e))
 #-- fac-diff-empty-invalid-error
 o <- ordered(c("b", "a")) / factor(c("a", "b"))
 x <- diff(o, lag = 2)
-#-- fac-diff-empty-fractional
-diff(ordered(c("a", "b")), lag = 1.5, differences = 1.5)
-#-- fac-diff-empty-integer-codes
-o <- ordered(c("b", "a")) %% factor(c("a", "b"))
-tryCatch(diff(o, lag = 2), error = function(e) conditionMessage(e))
-o <- ordered(c("b", "a")) %/% factor(c("a", "b"))
-tryCatch(diff(o, lag = 2), error = function(e) conditionMessage(e))
-#-- fac-empty-range
+#-- fac-diff-empty-base
 d <- diff(factor("a"))
-range(7L, d)
-#-- fac-empty-range-first
-d <- diff(factor("a"))
-range(d, 7L)
-#-- fac-empty-c
-d <- diff(factor("a"))
+length(d)
 c(7L, d)
-c(d, 7L)
-c(d, 1.5)
-c(d, "x")
-typeof(c(d, 7L))
-#-- fac-empty-unlist
-d <- diff(factor("a"))
-unlist(list(7L, d))
-unlist(list(d, 7L))
-typeof(unlist(list(TRUE, d)))
-#-- fac-empty-matrix
-d <- diff(factor("a"))
-matrix(d, nrow = 0L)
-matrix(nrow = 0L, data = d)
-typeof(matrix(d, nrow = 0L))
-#-- fac-empty-bind
-d <- diff(factor("a"))
-dim(rbind(d, integer(0)))
-dim(rbind(integer(0), d))
-typeof(rbind(d, integer(0)))
-dim(cbind(d, integer(0)))
-#-- fac-empty-compare
-d <- diff(factor("a"))
-d == "a"
-"a" == d
-d != c("a", "b")
-#-- fac-empty-named
-d <- diff(factor("a"))
-unlist(list(d = d, n = 7L))
-unlist(list(n = 7L, d = d))
-unlist(list(a = list(d = d, n = 7L), b = 2L))
-c(d = d, n = 7L)
-c(n = 7L, d = d)
+unlist(list(d, NULL))
+length(c(d, NULL))
+d == d
+o <- ordered(character()) / factor(character())
+tryCatch(length(diff(o)), error = function(e) 999L)

@@ -266,11 +266,7 @@ def unlist_(sess, call, args):
 def _leaves(x):
     """x's atomic leaves in order, as (path of tags, vector), by an explicit stack; their total length, their
     highest type, whether any tag or name is present, and a bound on the names' characters."""
-    from .base import empty_factor
     leaves, total, top, any_name, chars = [], 0, "logical", False, 0
-    # (a factor of no values is its codes, integer(0), beside leaves that aren't factors; unlist() of factors
-    # alone combines them)
-    factors = others = False
     stack = [(x, 0, 0)]  # (list, next element, the characters of the tags above it)
     while stack:
         lst, i, depth_chars = stack.pop()
@@ -291,13 +287,8 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
-        if empty_factor(v):
-            factors = True
-            v = RVector("integer", [])
-        elif v.attrs and set(v.attrs) != {"names"}:
+        if v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("unlist() of a vector with attributes other than names")
-        else:
-            others = True
         if v.attrs:
             any_name = True
         leaves.append((None, v))
@@ -309,8 +300,6 @@ def _leaves(x):
         chars += k * (tag_chars + len(str(k)))
         if inner is not None:
             chars += sum(len(nm) for nm in inner.data if nm)
-    if factors and not others:
-        raise NotSupported("unlist() of factors")
     return leaves, total, top, any_name, chars
 
 

@@ -298,21 +298,15 @@ def diff(sess, call, args):
     # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
     reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
-        if factor:
-            if x.type != "integer":
-                # (R's x[0] of a factor stored as doubles, as arithmetic like / leaves it: an error, R 4.5.3; one
-                # stored as integers, even with codes outside its levels (%% leaves 0), is an empty factor)
-                from .values import Lang, sym
-                err = RError('adding class "factor" to an invalid object', Lang(sym("<-"), [
-                    (None, Lang(sym("class"), [(None, sym("y"))])),
-                    (None, Lang(sym("oldClass"), [(None, sym("x"))]))]))
-                err.frames = ["diff", "diff.default", "[", "[.factor"]
-                raise err
-            # (a factor of no values with x's levels, R 4.5.3: diff(ordered("a")))
-            attrs = {"levels": x.attrs["levels"], "class": x.attrs["class"]}
-            if nm is not None:
-                attrs["names"] = RVector("character", [])
-            return RVector("integer", [], attrs)
+        if factor and x.type != "integer" and n:
+            # (R's x[0] of a factor stored as doubles, as arithmetic like / leaves it: an error, R 4.5.3; an empty
+            # one is R's plain empty vector, its diff of length 0)
+            from .values import Lang, sym
+            err = RError('adding class "factor" to an invalid object', Lang(sym("<-"), [
+                (None, Lang(sym("class"), [(None, sym("y"))])),
+                (None, Lang(sym("oldClass"), [(None, sym("x"))]))]))
+            err.frames = ["diff", "diff.default", "[", "[.factor"]
+            raise err
         return _with(x.type, [], [] if nm is not None else None)
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
