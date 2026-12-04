@@ -390,6 +390,11 @@
    "reason": "R's error from seq.int inside the S3 method, with a coercion warning (A1.3: S3 dispatch); Rill refuses",
    "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
   },
+  "rill-tests/fac/test_9.R#fac-ordered-arith-codes": {
+   "class": "not-implemented",
+   "reason": "max() of an ordered factor whose codes arithmetic left non-integer: refused, never a level picked from them (A3)",
+   "sha256": "cb753c4b6f93d682375366901bec48bc7b11ddee7cd9e36ae4ef6f2b8b0cb109"
+  },
   "rill-tests/fac/test_6.R#fac-exclude-keeps-na": {
    "class": "not-implemented",
    "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
