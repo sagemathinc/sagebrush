@@ -72,46 +72,54 @@ function model(n: number, clock: Clock): number {
 
 const N = 20000;
 const fine = { fn: "progress_selftest", depth: 1, steps: N, fine: true };
-// (the checks of one call: the request's scan makes one first (it checks at its start and every 64 KB;
-// a request here is far under 64 KB), then the self-test's N)
-const C = N + 1;
 const clocks: [string, Clock, (polls: number) => boolean][] = [
   // (a host without a clock: every 1024th check, the first included)
-  ["no clock", null, (p) => p === 1 + Math.floor((C - 1) / 1024)],
+  ["no clock", null, (p) => p === 1 + Math.floor((N - 1) / 1024)],
   // (checks far under a millisecond apart: doubled to 128)
-  ["a fast loop", () => 7, (p) => p < C / 128 + 8 && p > C / 128],
+  ["a fast loop", () => 7, (p) => p < N / 128 + 8 && p > N / 128],
   // (checks 10 ms apart: a poll at every one, the first period after the first poll)
-  ["a slow loop", (n) => n * 10000, (p) => p === C],
+  ["a slow loop", (n) => n * 10000, (p) => p === N],
   // (fast, then slow: within 128 slow checks the period is 12, then 1)
-  ["fast, then slow", (n) => (n <= 40 ? 0 : (n - 40) * 10000), (p) => p > C - 128 - 12 - 40 * 128],
+  ["fast, then slow", (n) => (n <= 40 ? 0 : (n - 40) * 10000), (p) => p > N - 128 - 12 - 40 * 128],
   // (a clock of 1 ms resolution, ticks under a millisecond apart: 0 or 1000 between two)
-  ["a coarse clock", (n) => Math.floor(n / 3) * 1000, (p) => p < C / 64],
+  ["a coarse clock", (n) => Math.floor(n / 3) * 1000, (p) => p < N / 64],
   // (the clock wraps at 2^30 microseconds, about 18 minutes: still differences)
-  ["a wrapping clock", (n) => (MASK - 50 + n * 3) & MASK, (p) => p < C / 128 + 8],
+  ["a wrapping clock", (n) => (MASK - 50 + n * 3) & MASK, (p) => p < N / 128 + 8],
   // (words that are no 30-bit reading: no clock, every 1024th check)
-  ["an out-of-range word", () => 0xfffffffe, (p) => p === 1 + Math.floor((C - 1) / 1024)],
-  ["a word just past 2^30", (n) => MASK + 1 + n, (p) => p === 1 + Math.floor((C - 1) / 1024)],
+  ["an out-of-range word", () => 0xfffffffe, (p) => p === 1 + Math.floor((N - 1) / 1024)],
+  ["a word just past 2^30", (n) => MASK + 1 + n, (p) => p === 1 + Math.floor((N - 1) / 1024)],
   // (a clock at some ticks only: without it, 1024; with it again, the period starts over at 1)
-  ["a clock at some ticks", (n) => (n % 3 === 0 ? null : n * 10000), (p) => p > C / 1024 && p < C],
+  ["a clock at some ticks", (n) => (n % 3 === 0 ? null : n * 10000), (p) => p > N / 1024 && p < N],
 ];
 
 test("the tick follows the host's clock: the polls a loop makes, as the rule counts them", () => {
   for (const [what, clock, ok] of clocks) {
     const { e, args } = host(clock);
     assert.deepEqual(call(e, fine), { ok: { steps: N, calls: 1 } }, what);
-    assert.equal(args.length, model(C, clock), `${what}: ${args.length} polls`);
+    assert.equal(args.length, model(N, clock), `${what}: ${args.length} polls`);
     assert.ok(ok(args.length), `${what}: ${args.length} polls`);
     // (the import's type is unchanged: no argument)
     assert.ok(args.every((a) => a === 0), what);
   }
 });
 
+test("each call starts the tick over: a slow call after many fast ones asks at every check, not after a long period", () => {
+  // (the period persists in the instance; a call that inherited 128 from fast calls would first ask the host
+  // only after 128 of its own slow checks: a Stop that long late)
+  let slow = false;
+  const { e, args } = host((n) => (slow ? n * 10000 : 7));
+  for (let k = 0; k < 20; k++) assert.deepEqual(call(e, fine), { ok: { steps: N, calls: 1 } });
+  slow = true;
+  const before = args.length;
+  assert.deepEqual(call(e, { fn: "progress_selftest", depth: 1, steps: 300, fine: true }), { ok: { steps: 300, calls: 1 } });
+  assert.equal(args.length - before, model(300, (n) => n * 10000));
+});
+
 test("a coarse check asks the host every time; a Stop at a tick traps with no panic record", () => {
   const { e, args } = host((n) => n * 10000);
   assert.deepEqual(call(e, { fn: "progress_selftest", depth: 1, steps: 300 }), { ok: { steps: 300, calls: 1 } });
-  // (the request's scan's check, then the 300)
-  assert.equal(args.length, 301);
-  // Stop at the 50th poll of a slow loop: its 50th check (the scan's, then the self-test's 49th)
+  assert.equal(args.length, 300);
+  // Stop at the 50th poll of a slow loop: its 50th check
   const s = host((n) => n * 10000, 50);
   assert.throws(() => call(s.e, fine), WebAssembly.RuntimeError);
   assert.equal(s.args.length, 50);
