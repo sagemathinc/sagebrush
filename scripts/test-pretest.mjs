@@ -402,6 +402,31 @@ try {
   ok(!/--image-family/.test(b) && /--image="\$BASE_IMAGE"/.test(b) && b.includes("^pretest-base-[a-z0-9-]+$") && b.indexOf("BASE_IMAGE=") < b.indexOf("compute instances create"),
     "build.sh: the builder boots --image=<a pretest-base-* name>, resolved and checked before the create, never --image-family");
 }
+// ...and by behavior (Codex on #3791): build.sh against a stub gcloud that logs every call. A family whose newest
+// image isn't pretest-base-* stops the bake before ANY create or delete; a pretest-base-* one is the create's --image
+{
+  const here = dirname(fileURLToPath(import.meta.url));
+  const d = mkdtempSync(join(tmpdir(), "pretest-build-"));
+  const log = join(d, "calls.log");
+  const stub = join(d, "gcloud");
+  writeFileSync(stub, `#!/bin/sh\necho "$*" >> ${JSON.stringify(log)}\ncase "$*" in *describe-from-family*) echo "$BASE";; *"instances create"*) exit 1;; esac\nexit 0\n`, { mode: 0o755 });
+  const run = (base) => {
+    writeFileSync(log, "");
+    const r = spawnSync("bash", [join(here, "..", "ci", "pretest", "image", "build.sh"), "a".repeat(40)], {
+      env: { ...process.env, PATH: `${d}:${process.env.PATH}`, BASE: base, PROJECT_ID: "p", DRY_RUN: "0", BAKE_MINUTES: "0" }, encoding: "utf8", timeout: 20000 });
+    return { status: r.status, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
+  };
+  for (const evil of ["pretest-img-example", "", "Pretest-base-x", "pretest-base-x;rm"]) {
+    const r = run(evil);
+    ok(r.status === 1 && r.calls.length === 1 && /describe-from-family pretest-base/.test(r.calls[0]),
+      `build.sh: a family resolving to '${evil}' stops after the lookup, with no create and no delete`);
+  }
+  const good = run("pretest-base-20261204");
+  const create = good.calls.find((c) => /instances create/.test(c)) ?? "";
+  ok(/--image=pretest-base-20261204 /.test(create) && !/--image-family/.test(create) && good.calls.indexOf(create) === 1,
+    "build.sh: a pretest-base-* image is the create's --image, right after the lookup");
+  rmSync(d, { recursive: true, force: true });
+}
 
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
