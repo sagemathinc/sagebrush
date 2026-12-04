@@ -316,7 +316,7 @@ def _values(v, n, pos=None, skip=()):
             # (a value Sagebrush doesn't model: refused at the :=, unless assigned to _ (a further value
             # _ValueNotModelled holds is refused where it is printed or used instead, so that a, _ := f()
             # discards it))
-            if isinstance(x, _IsoNotModelled) and not isinstance(x, _ValueNotModelled) and k not in skip:
+            if isinstance(x, _IsoNotModelled) and (not isinstance(x, _ValueNotModelled) or x.at_assign) and k not in skip:
                 x._refuse()
         return list(v[:n])
     return [v]
@@ -12942,8 +12942,12 @@ NullSpace = Nullspace = Kernel
 
 
 def _echelon_t_refused():
-    return _ValueNotModelled("EchelonForm's transformation of a matrix whose rows are dependent is not supported yet",
-                             "'EchelonForm'")
+    # (refused at the := itself, as IsOne(T) or any other use would
+    # otherwise read it: E, _ := EchelonForm(A) still discards it)
+    v = _ValueNotModelled("EchelonForm's transformation of a matrix whose rows are dependent is not supported yet",
+                          "'EchelonForm'")
+    v.at_assign = True
+    return v
 
 
 def _no_module(M, name):
@@ -13464,6 +13468,8 @@ class _IsoNotModelled:
 
 class _ValueNotModelled(_IsoNotModelled):
     """A further return value Sagebrush doesn't model: assigning it, printing it or using it is refused, in words."""
+
+    at_assign = False  # (True: refused at the := as well, unless assigned to _)
 
     def __init__(self, msg, where):
         self.msg, self.where = msg, where
