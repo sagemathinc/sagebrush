@@ -1573,6 +1573,8 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "arrays":
             from .arrays import ENTRIES
+        elif module == "aggregate":
+            from .aggregate import ENTRIES
         elif module == "dates":
             from .dates import ENTRIES
         elif module == "apply":
@@ -1631,6 +1633,8 @@ lines_ = _lazy("graphics", "lines")
 abline_ = _lazy("graphics", "abline")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
+# (aggregate(), in rill-more)
+aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 # (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
@@ -1849,6 +1853,8 @@ FORMALS = {
     "str": Closure("object", DOTS),
     "table": Closure(DOTS, "exclude", "useNA", "dnn", "deparse.level"),
     "prop.table": Closure("x", "margin", required=("x",)),
+    # (R's generic: its method's arguments reach it unevaluated, eval.LAZY_DOTS)
+    "aggregate": Closure("x", DOTS),
     "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
@@ -2090,6 +2096,7 @@ BUILTINS["abline"] = abline_
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
 BUILTINS["prop.table"] = prop_table_
+BUILTINS["aggregate"] = aggregate_
 BUILTINS["proportions"] = prop_table_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
