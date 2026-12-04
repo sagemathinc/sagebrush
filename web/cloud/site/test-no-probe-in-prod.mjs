@@ -1,0 +1,117 @@
+// ci: web-sync.12 order=10 runner=bun
+// Production has none of the DEV databaseSize probe, and connected computers' DEV-only parts (plan-sync-dev-dbsize-probe
+// r3 §2): the production entry's (src/prod.ts) import graph and bundle hold
+// neither the probe's module nor its class (they do hold sync's document and
+// account classes since PROD sync, Nov 1); the dev entry's hold all of them
+// (the control); and in web/cloud/site/cloudflare.config.ts every mention of the
+// probe's binding, export and version binding is inside a `dev` branch.
+// (The byte-identical production build is the PR's separate evidence, from
+// the deploy script's BUILD_ONLY builds of main and of the PR.)
+//
+//   bun web/cloud/site/test-no-probe-in-prod.mjs     (after the site build: src/build-id.ts exists)
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../../..");
+let failures = 0, count = 0;
+const ok = (cond, what) => {
+  count++;
+  if (!cond) (failures++, console.log("FAIL", what));
+};
+
+async function graph(entry) {
+  const outdir = mkdtempSync(join(tmpdir(), "no-probe-"));
+  const r = await Bun.build({ entrypoints: [join(here, "src", entry)], outdir, target: "browser", format: "esm", external: ["cloudflare:workers"], metafile: true });
+  if (!r.success) throw new Error(`bun build ${entry}: ${r.logs.map(String).join("\n")}`);
+  const inputs = Object.keys(r.metafile.inputs).map((p) => relative(root, join(process.cwd(), p)));
+  const text = readdirSync(outdir).filter((f) => f.endsWith(".js")).map((f) => readFileSync(join(outdir, f), "utf8")).join("\n");
+  return { inputs, text };
+}
+const prod = await graph("prod.ts");
+const dev = await graph("dev.ts");
+const reached = (g, f) => g.inputs.some((p) => p.endsWith(f));
+for (const f of ["web/cloud/sync/dev-probe.ts", "web/cloud/sync/size-fixture.mts"]) {
+  ok(!reached(prod, f), `production's import graph doesn't reach ${f}`);
+}
+ok(reached(dev, "web/cloud/sync/dev-probe.ts") && reached(dev, "web/cloud/sync/doc.ts"), "(control) the dev entry's graph reaches dev-probe.ts and doc.ts");
+ok(reached(prod, "web/cloud/sync/doc.ts") && reached(prod, "web/cloud/sync/account.ts"), "production's graph reaches sync's doc.ts and account.ts (PROD sync)");
+for (const s of ["size-probe", "SyncDocProbe", "probeRun"]) {
+  ok(!prod.text.includes(s), `production's bundle has no ${JSON.stringify(s)}`);
+  ok(dev.text.includes(s), `(control) the dev bundle has ${JSON.stringify(s)}`);
+}
+
+// the config: the probe's names only inside the dev branches of the env and the exports
+const cfg = readFileSync(join(here, "cloudflare.config.ts"), "utf8");
+const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
+const expDev = cfg.indexOf("...(dev ? { SyncDocProbe:"), expEnd = cfg.indexOf("\n", expDev);
+ok(envDev > 0 && envEnd > envDev && expDev > 0 && expEnd > expDev, "the config's two dev branches are where this test expects them");
+for (const name of ["SYNC_DOC_PROBE", "SyncDocProbe", "CF_VERSION_METADATA"]) {
+  const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
+  const inside = (i) => (i > envDev && i < envEnd) || (i > expDev && i < expEnd);
+  ok(at.length > 0 && at.every(inside), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
+}
+
+// the fund ledger's DEV ops route (web/cloud/fund/dev-admin.ts) and the ledger itself: DEV only.  Production's import graph
+// and bundle hold neither; the dev entry's reach the route (the control); and every mention of their bindings, key
+// and class in the config is inside the dev env branch (none until DEV's fund database exists)
+for (const f of ["web/cloud/fund/dev-admin.ts", "web/cloud/fund/ledger.ts"]) ok(!reached(prod, f), `production's import graph doesn't reach ${f}`);
+ok(reached(dev, "web/cloud/fund/dev-admin.ts"), "(control) the dev entry's graph reaches web/cloud/fund/dev-admin.ts");
+for (const s of ["/api/fund-dev/admin/", "x-fund-signature", "fund_admin_audit"]) {
+  ok(!prod.text.includes(s), `production's bundle has no ${JSON.stringify(s)}`);
+  ok(dev.text.includes(s), `(control) the dev bundle has ${JSON.stringify(s)}`);
+}
+for (const name of ["FUND_DB", "FUND_LEDGER", "FUND_ADMIN_KEY", "FundLedger"]) {
+  const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
+  ok(at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside the dev env branch (${at.length} mention(s))`);
+}
+
+// connected computers (web/cloud/remote) on both sites, each with its own: both entries reach the relay's and the
+// account's modules and their bundles have both classes; the config exports both classes on both modes, and binds the
+// objects, the per-IP limit and the allow-list once in each env branch, production's objects on its
+// own Worker and its limit in its own namespace.  DEV's own parts (REMOTE_TIERS, the derive mode, the synthetic
+// account) stay in the dev env branch
+for (const f of ["web/cloud/remote/relay.ts", "web/cloud/remote/account.ts"]) {
+  ok(reached(prod, f), `production's import graph reaches ${f}`);
+  ok(reached(dev, f), `the dev entry's graph reaches ${f}`);
+}
+for (const s of ["class RemoteRelay", "class RemoteAccount"]) {
+  ok(prod.text.includes(s), `production's bundle has ${JSON.stringify(s)}`);
+  ok(dev.text.includes(s), `the dev bundle has ${JSON.stringify(s)}`);
+}
+ok(!cfg.includes("...(dev ? { RemoteRelay:"), "the config exports the remotes' classes on both modes, not only on dev");
+for (const c of ["RemoteRelay", "RemoteAccount"]) ok(cfg.includes(`        ${c}: exports.durableObject({ storage: "sqlite" }),`), `the config exports ${c} with SQLite storage`);
+const prodEnv = envEnd, prodEnd = cfg.indexOf("\n            }),", prodEnv);
+ok(prodEnd > prodEnv, "the config's production env branch is where this test expects it");
+const count1 = (name, a, b) => [...cfg.matchAll(new RegExp(`\\b${name}: bindings\\.`, "g"))].filter((m) => m.index > a && m.index < b).length;
+for (const name of ["REMOTE_RELAY", "REMOTE_ACCOUNT", "REMOTE_PREAUTH", "REMOTE_ACCOUNTS"]) {
+  ok(count1(name, envDev, envEnd) === 1 && count1(name, prodEnv, prodEnd) === 1, `the config binds ${name} once in each env branch`);
+}
+const prodPart = cfg.slice(prodEnv, prodEnd);
+ok(/REMOTE_RELAY: bindings\.durableObject\(\{ worker: "sagebrush-site", exportName: "RemoteRelay" \}\)/.test(prodPart)
+  && /REMOTE_ACCOUNT: bindings\.durableObject\(\{ worker: "sagebrush-site", exportName: "RemoteAccount" \}\)/.test(prodPart),
+  "production's remotes objects are on its own Worker");
+ok(/REMOTE_PREAUTH: bindings\.rateLimit\(\{ namespace: "42\d\d"/.test(prodPart) && !prodPart.includes('"4106"'), "production's per-IP limit is in a namespace of its own (42xx), not DEV's");
+ok(!prodPart.includes("sagebrush-site-dev"), "production's branch names no DEV Worker");
+// (production's per-IP limit is DEV's, 60 a minute: the same `simple` in both branches)
+const preauthSimple = (part) => (/REMOTE_PREAUTH: bindings\.rateLimit\(\{ namespace: "\d+", (simple: \{[^}]*\})/.exec(part) || [])[1];
+ok(preauthSimple(prodPart) !== undefined && preauthSimple(prodPart) === preauthSimple(cfg.slice(envDev, envEnd)) && preauthSimple(prodPart) === "simple: { limit: 60, period: 60 }", `production's REMOTE_PREAUTH limit is DEV's, 60 a minute (${preauthSimple(prodPart)})`);
+// (the namespaces' distinctness across the site, files and support Workers: scripts/deploy/test-deploy.mjs, which
+// reads all three configs from the cloud checkout)
+for (const name of ["REMOTE_TIERS", "REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5"]) {
+  const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
+  ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside the dev env branch (${at.length} mention(s))`);
+}
+// agents (release n19): on, DEV only.  Their switch, their failed-authentication limit and the grant tag key are named
+// only inside the dev env branch, so production binds none of them and agentOn() stays false there
+for (const name of ["SYNC_AGENT", "SYNC_AGENT_FAIL", "GRANT_TAG_KEY"]) {
+  const at = [...cfg.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
+  ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
+}
+// the challenge key: DEV derives its own (above); production's is a secret of its own, bound once, in its branch only
+const keyAt = [...cfg.matchAll(/\bREMOTE_CHAL_KEY\b/g)].map((m) => m.index);
+ok(keyAt.length === 1 && keyAt[0] > envEnd && keyAt[0] < cfg.indexOf("\n            }),", envEnd) && /REMOTE_CHAL_KEY: bindings\.secret\(\)/.test(cfg), "the config binds REMOTE_CHAL_KEY once, as a secret, in production's branch only");
+console.log(`${count - failures}/${count} passed`);
+process.exit(failures ? 1 : 0);
