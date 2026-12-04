@@ -384,9 +384,10 @@ def _positive_form(kind, a, b):
 
 def _has_inexact(e, depth=0):
     """Whether the expression has a floating-point number anywhere in it (a leaf of its tree)."""
-    v = _py_number(e._s)
-    if v is not None:
-        return _inexact(v)
+    # (a number leaf: f a double of RR, CC, RDF or CDF; m, w RealField(p) and ComplexField(p); q, z exact)
+    k = _call("number", e._s)[0]
+    if k:
+        return k in ("f", "m", "w")
     if depth > 64:
         return True
     return any(_has_inexact(o, depth + 1) for o in e.operands())
