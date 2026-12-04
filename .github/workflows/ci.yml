@@ -55,10 +55,13 @@ jobs:
   changes:
     if: github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != ''
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (actions: read, only to find this commit's merge_group run: scripts/ci-queue-tested.mjs)
+    # (actions: read, only to find this commit's merge_group run: scripts/ci-queue-tested.mjs; issues and
+    # pull-requests: read, only to read a queue group's pull requests' labels: scripts/ci-queue-labels.mjs)
     permissions:
       contents: read
       actions: read
+      issues: read
+      pull-requests: read
     outputs:
       queue_tested: ${{ steps.paths.outputs.queue_tested }}
       full: ${{ steps.paths.outputs.full }}
@@ -131,10 +134,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-queue-tested.mjs >> "$GITHUB_OUTPUT"
+      # (a merge queue group runs affected-only, as a pull request does (Dec 1 2026): whether any of its pull requests
+      # asks for everything with the full-ci label, which the queue's payload doesn't carry; any doubt is the full tier)
+      - id: queuelabels
+        name: does a queued pull request carry full-ci?
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-queue-labels.mjs >> "$GITHUB_OUTPUT"
+      # (every job of this workflow is in the ci summary's needs and results, so a job can't be skipped or fail unseen
+      # now that a queue group skips what its changes don't select)
+      - name: every job is in the ci summary (scripts/check-ci-summary.mjs, on its planted cases first)
+        run: node scripts/test-check-ci-summary.mjs && node scripts/check-ci-summary.mjs
       - id: paths
         name: classify changed paths and select the tier
         env:
           CI_QUEUE_TESTED: ${{ steps.queue.outputs.queue_tested }}
+          CI_QUEUE_FULL_CI: ${{ steps.queuelabels.outputs.full_ci }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           CI_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           # (a dispatch's long input: the long tier, scripts/ci-paths.mjs)
@@ -2496,6 +2512,7 @@ jobs:
       - language-node
       - sprig
       - checks
+      - size-base
       - size-gate
       - web-sync
       - web-runner
@@ -2536,7 +2553,7 @@ jobs:
             ${{ needs.node-tests.result }}
             ${{ needs.language-node.result }}
             ${{ needs.sprig.result }}
-            ${{ needs.checks.result }} ${{ needs.size-gate.result }}
+            ${{ needs.checks.result }} ${{ needs.size-base.result }} ${{ needs.size-gate.result }}
             ${{ needs.web-sync.result }}
             ${{ needs.web-runner.result }} ${{ needs.web-export.result }} ${{ needs.web-runner-sync.result }} ${{ needs.web-artifacts.result }}
             ${{ needs.web-lookalike.result }} ${{ needs.web-sync-ops.result }}
@@ -2557,3 +2574,25 @@ jobs:
           case " $RESULTS " in
             *" failure "*|*" cancelled "*) exit 1 ;;
           esac
+
+  # (the nightly schedule runs everything, the long tier too: since Dec 1 2026 it is the merge queue's backstop, the
+  # queue running only what each group's changes select.  When it fails, one issue says so, named by the night's date:
+  # opened, or commented on when a rerun fails again.  Read-only otherwise; issues: write only here.  windows-smoke,
+  # not gated by decision (outside the ci summary), is reported here too, so a Windows break is seen within a day)
+  nightly-report:
+    if: always() && github.event_name == 'schedule' && github.repository == 'sagemathinc/sagebrush' && (needs.ci.result != 'success' || contains(fromJSON('["failure", "cancelled"]'), needs.windows-smoke.result))
+    needs: [ci, windows-smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: open or update the night's failure issue (scripts/ci-nightly-issue.mjs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-nightly-issue.mjs

@@ -40,7 +40,20 @@ function changedFiles() {
     if (!/^[0-9a-f]{40}$/.test(base ?? "") || !/^[0-9a-f]{40}$/.test(groupHead ?? "") || base === groupHead || git("rev-parse", head) !== groupHead)
       throw new Error("merge_group needs its exact base_sha and checked-out head_sha");
     git("merge-base", "--is-ancestor", base, groupHead);
-    return git("diff", "--name-only", "--no-renames", base, groupHead).split("\n").filter(Boolean);
+    // (a stacked entry's base_sha is the entry ahead of it, not the target branch: classify from where the whole stack
+    // leaves the target (its merge-base with origin/<base_ref>), so this run tests every entry it may merge.  With
+    // "only merge non-failing" off, a passing later run merges the entries ahead of it, so it must have run what each
+    // of them selects (Codex on #3313).  The checkout's fetch-depth: 0 brings origin/<base_ref>; without it, fail)
+    const target = String(ev.merge_group.base_ref ?? "").replace(/^refs\/heads\//, "");
+    if (!/^[A-Za-z0-9._/-]+$/.test(target)) throw new Error("merge_group needs its base_ref");
+    const tip = git("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${target}^{commit}`);
+    const stackBase = git("merge-base", tip, groupHead);
+    git("merge-base", "--is-ancestor", stackBase, base);
+    // (and every entry's own changes, not only the stack's net diff: a later entry reverting an earlier one's runtime
+    // change nets to nothing, yet the earlier entry lands with it, untested on its own (Codex on #3313))
+    const net = git("diff", "--name-only", "--no-renames", stackBase, groupHead).split("\n").filter(Boolean);
+    const each = git("log", "--format=", "--name-only", "--no-renames", `${stackBase}..${groupHead}`).split("\n").filter(Boolean);
+    return [...new Set([...net, ...each])];
   }
   if (event === "pull_request") {
     const base = `origin/${process.env.GITHUB_BASE_REF}`;
@@ -178,13 +191,41 @@ const suiteTargets = files.filter((file) => suitePaths.some((pattern) => pattern
 const suiteJobs = new Set(suiteTargets.map((target) => target.split(/[./]/)[0]));
 const suiteGroups = new Set(suiteTargets.filter((target) => target.startsWith("web-browser/")).map((target) => target.slice("web-browser/".length).split(".")[0]));
 const labels = (process.env.CI_PR_LABELS ?? "").split(",").map((label) => label.trim());
-const fullTier = event === "pull_request" &&
-  (labels.includes("full-ci") || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
+// The merge queue runs affected-only (William's decision, Dec 1 2026): a merge_group run classifies
+// its group's whole diff from the queue's base_sha (changedFiles) exactly as a pull request's changes are, so a group
+// of several entries runs the union of what each selects.  Its payload carries no labels: scripts/ci-queue-labels.mjs
+// reads the queued pull requests' and sets CI_QUEUE_FULL_CI, "false" only when every one was read and none has
+// full-ci.  Anything else (unset, "true", a failed or partial lookup) is the full tier.  And a group changing what CI
+// itself is, how the bundles are built or the runtime every page and suite loads (queueAllPaths) runs everything.
+const queue = event === "merge_group";
+const classified = event === "pull_request" || queue;
+const queueFullCi = queue && process.env.CI_QUEUE_FULL_CI !== "false";
+const queueAllPaths = [
+  /^\.github\//, /^scripts\/ci-[^/]+$/, /^scripts\/build-[^/]+\.mjs$/, /^scripts\/web-tests\.mjs$/,
+  /^package\.json$/, /^pnpm-lock\.yaml$/, /^tsconfig(?:\.[^/]*)?\.json$/, /^web\/build(?:-[^/]+)?\.(?:ts|mts|mjs)$/,
+  /^src\/runtime\//, /^web\/worker\.ts$/, /^web\/shims\//, /^web\/runner\//, /^web\/lib-[^/]+$/,
+];
+// (and a job's own driver: a file under scripts/, sage-tests/, magma-tests/ or matlab-tests/ that a ci.yml step runs,
+// read from the workflow, comment lines left out.  The path rules select jobs by what they test, not by the script that
+// runs them, so a group changing only scripts/native-ci.sh skipped engine-native: Codex on #3313.  Spelled from the root
+// or through ./, ../ (a step in engine/ reaching the root's scripts/) or the workspace variable: Codex again)
+const ciDriver = (() => {
+  if (!queue) return false;
+  const steps = readFileSync(join(suiteRoot, ".github/workflows/ci.yml"), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const drivers = new Set([...steps.matchAll(/(?:^|[\s"'=(])(?:\.\.?\/|\$GITHUB_WORKSPACE\/|\$\{GITHUB_WORKSPACE\}\/|\$\{\{ *github\.workspace *\}\}\/)*((?:scripts|sage-tests|magma-tests|matlab-tests)\/[A-Za-z0-9_./-]+\.(?:sh|mjs|cjs|js|py|ts))\b/g)].map((m) => m[1]));
+  return files.some((file) => drivers.has(file));
+})();
+// (everything, in a group: full-ci, unread labels, or a change to CI, the build, the runtime every page loads or a
+// job's driver: the old merge_group set, the modules' build, the engine's full passes and the share dialog's suite
+// included)
+const queueEverything = queue && (queueFullCi || matches(queueAllPaths) || ciDriver);
+const fullTier = classified &&
+  (labels.includes("full-ci") || queueEverything || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
 const integrationPush = event === "push" &&
   (ref === "refs/heads/master" || ref.startsWith("refs/heads/track/"));
-// Queue payloads carry no PR labels: a merge group runs the full tier, including every full-ci request.
-const full = event === "merge_group" || event === "workflow_dispatch" || event === "schedule" ||
-  integrationPush || fullTier;
+// (a merge group: its own classification, fullTier above; the nightly schedule, a dispatch and an integration push
+// stay full, and the schedule is the queue's backstop: ci.yml's nightly-report opens an issue when it fails)
+const full = event === "workflow_dispatch" || event === "schedule" || integrationPush || fullTier;
 // The long tier (the test audit's option (a), decided Nov 17 2026): the second, slower passes of suites the full tier
 // already runs once (the engine's full passes off master and engine-building pull requests, mpmath's Python backend,
 // the share dialog's part 2, the Numbl corpus, the agents artifacts' LaTeX-off and LaTeX-test builds, the slow node
@@ -343,11 +384,15 @@ const engineSmoke = full || workflowOrBuild || engineChange || fallback;
 // source than its merge's, as after an engine change merges and before master's pin commit, so the published modules
 // aren't its engine.  CI_PATHS_PINS (current or pending) stands in for the checkout's state: the classifier's tests.)
 const pinsPending = process.env.CI_PATHS_PINS ? process.env.CI_PATHS_PINS === "pending" : pinsStateOf(head) === "pending";
-const wasmBuild = event !== "pull_request" || fallback || onTrack(runRefs(process.env)) || pinsPending ||
+// (the pin's own merge queue group, pinGroup below, still builds: its check is that build against the pins)
+const pinGroupFiles = queue && files.length === 1 && files[0] === "wasm/pins.json";
+// (a queue group with full-ci, or whose labels weren't read, runs everything as every group did before: the modules'
+// build and the engine's full passes too, queueFullCi)
+const wasmBuild = !classified || queueEverything || pinGroupFiles || fallback || onTrack(runRefs(process.env)) || pinsPending ||
   files.some((file) => wasmBuildPaths.some((p) => p.test(file)) && !enginePythonOnlyPaths.some((p) => p.test(file)));
 const engineCpython = full || workflowOrBuild || matches(cpythonPaths) || fallback;
-const webkit = event === "merge_group" || event === "workflow_dispatch" || event === "schedule" ||
-  (event === "pull_request" && (fullTier || matches(webkitPaths) || fallback));
+const webkit = event === "workflow_dispatch" || event === "schedule" ||
+  (classified && (fullTier || matches(webkitPaths) || fallback));
 // The limits census (test/limit_sites.py --check, also asserted by
 // test/limits.test.ts) scans lib/, engine/ and src/.  Its own light job runs
 // whenever they, its registry, baseline or tool change, even when the node
@@ -386,7 +431,7 @@ const unsafeSweep = full || matches(unsafeSweepPaths);
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only
 // where it runs (the modules' fetcher sets wasm_build, but builds no engine engine-wasm would test).
 const engineRuntime = full || matches([/^src\/runtime\//]);
-const engineFull = event === "merge_group" || long || integrationPush || (event === "pull_request" && wasmBuild && (engineSmoke || engineRuntime));
+const engineFull = long || integrationPush || queueEverything || (classified && wasmBuild && (engineSmoke || engineRuntime));
 
 // The web jobs by area (CI speed plan option 7): a pull request whose web changes are all inside one area's
 // directories runs that area's suites, not every web job.  Anything else under web/ (web/index.html, the build, the
@@ -459,7 +504,7 @@ const webLookalike = webWorkspace || (web && suiteJobs.has("web-lookalike"));
 // pull request only when it changes sharing (web/share/, web/share-client/, web/cloud/share/, the suites among them) or the
 // account at the top right (web/workspace/account.ts, which reads the same first check as Share), or has the full-ci
 // label; a master push, the schedule and a dispatch always run it (grader's web-sync CI-time plan, Nov 9: PR CI <= 10 min)
-const webShare = full && (event !== "pull_request" || labels.includes("full-ci") || matches([/^web\/share\//, /^web\/share-client\//, /^web\/cloud\/share\//, /^web\/workspace\/account\.ts$/]));
+const webShare = full && (!classified || labels.includes("full-ci") || queueEverything || matches([/^web\/share\//, /^web\/share-client\//, /^web\/cloud\/share\//, /^web\/workspace\/account\.ts$/]));
 
 // The slow node tests (test/slow-tests.ts: skipped in place unless SAGEBRUSH_SLOW_TESTS=1; William, Nov 4, his pick
 // of option B), and the GF(p) echelon admission's memory cases (test/ffmat-echelon-admission.test.ts): the long tier
@@ -516,7 +561,8 @@ const outputs = {
   examples_matrix: JSON.stringify(Array.from({ length: shardCount(exampleSelection.length) }, (_, i) => i + 1)),
 };
 // A master push of the very commit the merge queue's run tested and passed (scripts/ci-queue-tested.mjs, which sets
-// CI_QUEUE_TESTED in ci.yml's changes job): that run was the full tier on this exact commit, so no test runs again.
+// CI_QUEUE_TESTED in ci.yml's changes job): that run tested this exact commit, every suite its group's changes select
+// (affected-only since Dec 1 2026; the nightly schedule runs everything), so no test runs again.
 // Only what a push alone does still runs: the modules' build and their publication (wasm_build, which a push always
 // sets), the size gate's docs-only record and the ci summary.  Every other selection is off, whatever it was (the CI
 // capacity ruling's second cut, Nov 22 2026; test/ci-paths.test.ts checks each output).
@@ -528,9 +574,9 @@ const pinCommitPush = event === "push" && ref === "refs/heads/master" && files.l
 // And the pin's own merge queue group (scripts/wasm-pin-commit.mjs opens the pin as a pull request and queues it, so
 // master moves only through the queue): a group whose whole diff from the queue's own base_sha (changedFiles, renames
 // as a deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
-// checked against the pins (wasm_build is on for every merge_group run), so a pin of this source with other bytes
+// checked against the pins (wasm_build stays on for this group, pinGroupFiles), so a pin of this source with other bytes
 // fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).
-const pinGroup = event === "merge_group" && files.length === 1 && files[0] === "wasm/pins.json";
+const pinGroup = pinGroupFiles;
 if (queueTested || pinCommitPush || pinGroup) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests", "size_inputs"]) outputs[key] = false;
@@ -565,13 +611,14 @@ if (prLight) {
 }
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
-outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
+outputs.latex_budget = classified && matches(latexBudgetPaths);
 // node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
 // engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
 // affected-only run had skipped them, e.g. #3307's deleted file another suite read; it runs on GitHub's runners, free
 // for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
-// the engine runs it on the published pins, which are its engine byte for byte.
-outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
+// the engine runs it on the published pins, which are its engine byte for byte.  A merge queue group runs it too, as it
+// runs whatever its pull requests ran, but the pin's own group, which follows node and engine_full as before.
+outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request" || (queue && !pinGroup);
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge

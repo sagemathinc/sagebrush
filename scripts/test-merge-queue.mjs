@@ -66,9 +66,17 @@ for (const w of [ci, app]) {
   for (const [name, job] of Object.entries(w.jobs)) {
     if (job.permissions) {
       // (changes reads the runs of its own commit, to find the merge queue's run of it: scripts/ci-queue-tested.mjs)
-      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate'].includes(name), 'no unexpected token override');
-      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md)
-      assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
+      // (nightly-report: the schedule's failure issue, issues: write, never on a queue or pull request run: its if)
+      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate', 'nightly-report'].includes(name), 'no unexpected token override');
+      if (name === 'nightly-report') {
+        assert.deepEqual(job.permissions, { contents: 'read', actions: 'read', issues: 'write' });
+        assert.match(job.if, /github\.event_name == 'schedule'/, 'nightly-report writes only on the schedule');
+        continue;
+      }
+      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md; changes
+      // also reads a queue group's pull requests' labels, for full-ci: scripts/ci-queue-labels.mjs, read-only)
+      assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' }
+        : name === 'changes' ? { contents: 'read', actions: 'read', issues: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
     }
     for (const step of job.steps ?? []) {
       if (step.uses?.startsWith('actions/download-artifact@') || step.uses === './.github/actions/download-artifact-retry') {
@@ -277,6 +285,8 @@ try {
   git('init', '-q', '-b', 'master');
   git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
   const base = commit('README.md', 'base');
+  // (the target branch as the checkout's fetch-depth: 0 brings it: the stack leaves it at base)
+  git('update-ref', 'refs/remotes/origin/master', base);
   const first = commit('README.md', 'first queue entry');
   assert.deepEqual(resolve(event(base, first)), { mode: 'transition', merge: first, base, head: first });
   const unlabeled = full(event(base, first));
@@ -286,6 +296,25 @@ try {
   assert.deepEqual(resolve(event(base, second)), { mode: 'transition', merge: second, base, head: second });
   assert.equal(full(event(base, second)).files, '2', 'classify every entry, not just the last commit');
   assert.equal(resolve(event(first, second)).mode, 'transition', 'a base from a prior queue group is valid');
+  // (a stacked entry whose base_sha is the entry ahead of it: still classified from where the stack leaves master, both
+  // entries' files, since a passing run merges the entry ahead too; Codex on #3313)
+  assert.equal(full(event(first, second)).files, '2', 'a stacked entry classifies the whole stack');
+  // (a later entry reverting an earlier one: the stack's net diff hides it, but each entry's own files count, so the
+  // reverted file is still classified; Codex on #3313)
+  {
+    const reverted = commit('README.md', 'base');
+    const p = join(dir, 'event.json');
+    writeFileSync(p, JSON.stringify(event(base, reverted)));
+    const r = classify(event(base, reverted));
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split('\n').map((line) => line.split('=')));
+    assert.ok(Number(o.files) >= 2, `the reverted README and new-input.txt are both classified (${o.files})`);
+    git('reset', '-q', '--hard', second);
+  }
+  // (without the target branch to find the stack's base: classification fails, never a narrower set)
+  git('update-ref', '-d', 'refs/remotes/origin/master');
+  assert.notEqual(classify(event(first, second)).status, 0, 'no origin/master: classification fails');
+  git('update-ref', 'refs/remotes/origin/master', base);
   for (const bad of [event(base, first), event(base, undefined), event(undefined, second), event(second, second)]) {
     assert.throws(() => resolve(bad), /merge_group/);
   }
