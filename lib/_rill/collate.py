@@ -76,6 +76,36 @@ for _c in [chr(_k) for _k in range(1, 128)] + list(_LETTER) + list(_EXPANDS) + l
             _table[ord(_c)] = _x
 
 
+# a key's bytes, measured with tracemalloc (CPython 3.14), the key with its dict entry or sort slot: an empty string's
+# about 125 (within its element's 136, as its tuples are shared), a non-empty one's at most 216 + 16 for each character
+# (231 for 1 character, 295 for 5, 535 for 20, 3,394 for 200, 20,000 keys in a dict or a sort); and while the
+# longest is built, the tuples being grown from their generators, 9 bytes for each of its characters (24.6 to 24.9 bytes
+# per character in all measured for single keys of 600,000 to 10,400,000 characters; 40.3 to 40.5 for two keys of
+# 4,200,000 to 5,200,000, whose builds don't overlap)
+KEY_BYTES_NONEMPTY = 216
+KEY_BYTES_PER_CHAR = 16
+KEY_BUILD_PER_CHAR = 9
+ELEMENT_BYTES = 136
+# the keying's own working set beyond the keys, whatever their number: the key function's frames and generators and
+# the sort's list of keys' header (measured 0.3 to 1.7 KB a call: rank, sort and order of one string to two keys)
+KEY_CALL_BYTES = 2048
+
+
+def key_bytes(*vectors):
+    """The bytes the keys of these strings (None for NA) take beyond their elements, at their peak: the keys are
+    built one at a time, element by element (and for several key vectors, each element's key of each vector in
+    turn), and while one is built the keys before it are kept and it holds its build bytes besides, so the peak is
+    the largest of those moments, or all the keys at the end.  Computed in running scalars."""
+    kept = peak = 0
+    for row in zip(*vectors):
+        for s in row:
+            if s:
+                key = KEY_BYTES_NONEMPTY - ELEMENT_BYTES + KEY_BYTES_PER_CHAR * len(s)
+                peak = max(peak, kept + key + KEY_BUILD_PER_CHAR * len(s))
+                kept += key
+    return max(peak, kept)
+
+
 def key(s):
     """A sort key for s: its primary, secondary and tertiary weights, each level a string of one character per
     weight (3 characters a character of s, 6 for an expansion), the levels joined by NULs."""
@@ -102,8 +132,11 @@ class _Pair:
     __slots__ = ("s",)
 
     def __init__(self, s):
-        if s.translate(_KNOWN):
-            raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
+        # (a piece at a time: translating the whole string builds a copy of it; a piece and its translation are
+        # what the check holds)
+        for i in range(0, len(s), _CHECK):
+            if s[i:i + _CHECK].translate(_KNOWN):
+                raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
         self.s = s
 
     def __lt__(self, other):
@@ -115,6 +148,32 @@ class _Pair:
 
 # the characters _prefix compares at a time: what a comparison holds besides the two strings
 _CHUNK = 4096
+# the characters a string is checked at a time when it is sorted without keys
+_CHECK = 1024
+# what a sort without keys holds at its peak beyond its storage, with the keying's call: checking each string, a
+# piece and its translation, 10 bytes a character up to a piece's (measured with tracemalloc, CPython 3.14: 2 bytes a
+# character for ASCII and Latin-1, 3 for wider letters, 9.2 for a 4-byte character with the refusal it raises); and
+# with two strings or more, comparing them, two chunks' weights as far as the strings agree, 8 bytes a character of
+# the shorter string up to a chunk's, and the prefix's slices, 2 bytes a character of the longer up to a chunk's
+# (8.4 KB for ASCII strings of 300,000 characters differing at their end, 12.5 KB for Latin letters, 24.7 KB for
+# expansions; at most 82% of the bound over 960 pairs of 0 to 300,000 characters, each built and compared, equal,
+# differing at the end or one a prefix of the other)
+CHECK_PER_CHAR = 10
+PAIR_SHORTER_PER_CHAR = 8
+PAIR_LONGER_PER_CHAR = 2
+
+
+def _without_keys_bytes(count, longest, second):
+    """What sorting count strings without keys holds, the two longest being of these lengths: nothing without
+    strings, the check's with one, the larger of the check's and the comparisons' with more."""
+    if not count:
+        return 0
+    check = CHECK_PER_CHAR * min(_CHECK, longest)
+    if count == 1:
+        return KEY_CALL_BYTES + check
+    return KEY_CALL_BYTES + max(check, PAIR_SHORTER_PER_CHAR * min(_CHUNK, second)
+                                + PAIR_LONGER_PER_CHAR * min(_CHUNK, longest))
+
 
 
 def _prefix(a, b):
@@ -190,7 +249,25 @@ class Sorting:
 
     def __enter__(self):
         import _memguard
-        nbytes = key_bytes(self.strings)
+        # (one pass over the strings, each read once for both measures: the keys', and the sort's without them, from
+        # the strings' count and the two longest)
+        count, longest = [0], [0, 0]
+
+        def seen():
+            for s in self.strings:
+                if s is not None:
+                    count[0] += 1
+                    if len(s) > longest[1]:
+                        longest[:] = sorted([longest[0], len(s)], reverse=True)
+                yield s
+        nbytes = key_bytes(seen())
+        compare = _without_keys_bytes(count[0], *longest)
+        if nbytes and nbytes <= compare:
+            # (keys that take no more than comparing without them: held, or the sort refused for them)
+            r = self.make(nbytes)
+            r.__enter__()
+            self.held = r
+            return key
         if nbytes:
             r = self.make(nbytes)
             try:
@@ -199,7 +276,8 @@ class Sorting:
                 return key
             except _memguard.SagebrushMemoryError:
                 pass
-        r = self.make(0)
+        # (without keys, the check's and the comparisons' working set)
+        r = self.make(compare if nbytes else 0)
         r.__enter__()
         self.held = r
         return key if not nbytes else _Pair

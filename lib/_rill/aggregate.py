@@ -136,11 +136,14 @@ def _fun(sess, path, v):
     from .eval import _later
     if v is MISSING:
         raise _error('argument "FUN" is missing, with no default', path.head, path.frames("match.fun"))
-    if isinstance(v, LazyArg) and isinstance(v.expr, Sym) and v.expr.name in sess.builtins:
-        # (a builtin's name: match.fun finds the function, whatever variable shares its name)
-        name = v.expr.name
+    from .values import RBuiltin, RClosure
+    val = force_arg(sess, v)
+    if isinstance(val, RClosure):
+        # (a function written in R: aggregate() doesn't call one yet)
+        raise NotSupported("aggregate(FUN =) of a function written in R")
+    if isinstance(val, RBuiltin):
+        name = val.name
     else:
-        val = force_arg(sess, v)
         if not (isinstance(val, RVector) and val.type == "character" and len(val.data) == 1
                 and val.data[0] is not None):
             if isinstance(v, LazyArg) and isinstance(v.expr, Sym):
@@ -152,6 +155,9 @@ def _fun(sess, path, v):
             raise _error("'%s' is not a function, character or symbol" % text,
                          Lang(sym("match.fun"), [(None, sym("FUN"))]), path.frames("match.fun"))
         name = val.data[0]
+        if _user_function(sess, name):
+            # (match.fun finds a function written in R by that name first)
+            raise NotSupported("aggregate(FUN =) of a function written in R")
         if name not in sess.builtins:
             if _later(name):
                 raise NotSupported('aggregate(FUN = "%s")' % name)
@@ -161,6 +167,21 @@ def _fun(sess, path, v):
     if name in _LANGUAGE:
         raise NotSupported("aggregate(FUN = %s)" % name)
     return name
+
+
+def _user_function(sess, name):
+    """Whether a function written in R is bound to name where the call is (a data binding or a variable)."""
+    from .values import RClosure
+    if isinstance(sess._data_function(name), RClosure):
+        return True
+    frame = sess.frame
+    while True:
+        target, owner = sess._binding(name, frame)
+        if isinstance(target, RClosure):
+            return True
+        if target is not None or owner is None:
+            return False
+        frame = owner.parent
 
 
 def _flag_true(sess, v, what):
