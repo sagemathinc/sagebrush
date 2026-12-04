@@ -184,3 +184,18 @@ aggregate(factor(c("a", "b", "a", "b")), list(c(1, 1, 2, 2)), mean)
 #-- agg-fun-alias
 g <- sum
 aggregate(c(1, 2, 3), list(c(1, 1, 2)), g)
+#-- agg-fun-string-binding
+mean <- sum
+aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = "mean")
+aggregate(1:2, list(g = c(1, 1)), FUN = "mean")
+aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = "mean")
+#-- agg-fun-string-closure-scope
+f <- function(mean) aggregate(data.frame(y = 1:2), list(g = c(1, 1)), "mean")
+f(sum)
+h <- function() { mean <- 3; aggregate(data.frame(y = 1:2), list(g = c(1, 1)), "mean") }
+mean <- sum
+h()
+#-- agg-fun-string-r-function-methods
+mean <- function(z) 99
+aggregate(1:2, list(g = c(1, 1)), FUN = "mean")
+aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = "mean")

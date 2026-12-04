@@ -155,9 +155,15 @@ def _fun(sess, path, v):
             raise _error("'%s' is not a function, character or symbol" % text,
                          Lang(sym("match.fun"), [(None, sym("FUN"))]), path.frames("match.fun"))
         name = val.data[0]
-        if _user_function(sess, name):
-            # (match.fun finds a function written in R by that name first)
-            raise NotSupported("aggregate(FUN =) of a function written in R")
+        if path.method == "aggregate.data.frame":
+            # (called on a data frame directly, R's match.fun looks the name up from the caller: a binding there
+            # to a function comes first, a builtin under another name (mean <- sum) or one written in R; through
+            # the default or the formula method it finds the builtin, R 4.5.3)
+            target = _bound_function(sess, name)
+            if isinstance(target, RClosure):
+                raise NotSupported("aggregate(FUN =) of a function written in R")
+            if isinstance(target, RBuiltin):
+                name = target.name
         if name not in sess.builtins:
             if _later(name):
                 raise NotSupported('aggregate(FUN = "%s")' % name)
@@ -169,18 +175,23 @@ def _fun(sess, path, v):
     return name
 
 
-def _user_function(sess, name):
-    """Whether a function written in R is bound to name where the call is (a data binding or a variable)."""
-    from .values import RClosure
-    if isinstance(sess._data_function(name), RClosure):
-        return True
+def _bound_function(sess, name):
+    """The function bound to name where the call is, as match.fun finds it (a data binding, then the frames
+    outwards, skipping bindings that aren't functions, a promise forced), or None."""
+    from .eval import _Promise
+    from .values import RBuiltin, RClosure
+    scoped = sess._data_function(name)
+    if scoped is not None:
+        return scoped
     frame = sess.frame
     while True:
         target, owner = sess._binding(name, frame)
-        if isinstance(target, RClosure):
-            return True
-        if target is not None or owner is None:
-            return False
+        if isinstance(target, _Promise):
+            target = sess.evaluate(target)
+        if isinstance(target, (RClosure, RBuiltin)):
+            return target
+        if owner is None:
+            return None
         frame = owner.parent
 
 

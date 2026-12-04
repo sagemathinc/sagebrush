@@ -269,6 +269,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "  Group.1 x\n1       1 3\n2       2 3\n"
+  },
+  {
+   "id": "agg-fun-string-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n  g   x\n1 1 1.5\n  g   y\n1 1 1.5\n"
+  },
+  {
+   "id": "agg-fun-string-closure-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n  g y\n1 1 3\n"
+  },
+  {
+   "id": "agg-fun-string-r-function-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 1 1.5\n  g   y\n1 1 1.5\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",
