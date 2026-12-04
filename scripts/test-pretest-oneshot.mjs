@@ -118,6 +118,24 @@ try {
   const i = await O.run(at("missing", 10, "f".repeat(40)));
   ok(i.outcome === "infra" && /^fetch: /.test(i.why) && !/[<>@"'`]/.test(i.why), `a head that can't be fetched is infra, saying so in plain words (${i.why})`);
 
+  // a master whose own ci-local.py predates --list-json: infra without --ci-local; with it, the trusted copy plans
+  // and runs every lane
+  const old = join(dir, "old-ci-local");
+  git(dir, "clone", "-q", origin, old);
+  git(old, "checkout", "-q", "master");
+  writeFileSync(join(old, "scripts", "ci-local.py"), "import sys\nsys.exit('ci-local.py: error: unrecognized arguments: ' + ' '.join(sys.argv[1:]))\n");
+  git(old, "commit", "-q", "-am", "an old ci-local");
+  const oldMaster = git(old, "rev-parse", "HEAD");
+  git(old, "update-ref", "refs/heads/plain", plain);
+  const trusted = join(dir, "trusted-ci-local.py");
+  copyFileSync(join(root, "scripts", "ci-local.py"), trusted);
+  const o1 = await O.run({ ...at("old1", 7, plain), master: oldMaster, repo: old, budgetMin: -1 });
+  ok(o1.outcome === "infra" && /list-json/.test(o1.why ?? ""), `an old master's ci-local.py can't plan: infra, saying why (${(o1.why ?? "").slice(0, 60)})`);
+  const o2 = await O.run({ ...at("old2", 7, plain), master: oldMaster, repo: old, budgetMin: -1, ciLocal: trusted }, Date.now, { SHAKY_MARK: join(marks, "shaky-old") });
+  ok(o2.outcome === "fail" && o2.jobs.good?.[0] === "pass" && o2.jobs.bad?.[0] === "fail" && o2.missing.length === 0, "with --ci-local, the trusted copy plans and runs every lane over the old one");
+  const o3 = await O.run({ ...at("old3", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "nope.py") });
+  ok(o3.outcome === "infra" && /^ci-local: /.test(o3.why ?? ""), "a --ci-local file that isn't there is infra, before planning");
+
   // the image's environment reaches this run's own steps (master's plan), not only the lanes'
   const shim = join(dir, "shim");
   mkdirSync(shim);

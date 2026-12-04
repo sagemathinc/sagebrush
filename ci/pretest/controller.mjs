@@ -18,7 +18,8 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, copyFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -62,12 +63,14 @@ export function mergeTree(bare, master, head) {
 }
 
 // ---- the plan: master's ci-local.py --list-json, in the controller's own checkout of master
-export function masterPlan(checkout, bare, master, long = false) {
+// (ciLocal: a trusted ci-local.py laid over the checkout's, for a master older than the one this needs)
+export function masterPlan(checkout, bare, master, long = false, { ciLocal = null } = {}) {
   const f = git(checkout, ["fetch", "--quiet", "--no-tags", bare, master]);
   const co = f.status === 0 ? git(checkout, ["checkout", "--quiet", "--force", "--detach", master]) : f;
   // (nothing left from an earlier checkout can shadow master's own files)
   const c = co.status === 0 ? git(checkout, ["clean", "-ffdxq"]) : co;
   if (c.status !== 0) throw new Error(`master's checkout failed: ${c.stderr.trim()}`);
+  if (ciLocal) copyFileSync(ciLocal, join(checkout, "scripts", "ci-local.py"));
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(long ? ["--long"] : [])], { cwd: checkout, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`master's ci-local.py --list-json failed: ${r.stderr.trim().split("\n").pop()}`);
   const plan = JSON.parse(r.stdout);

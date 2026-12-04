@@ -4,7 +4,10 @@
 // unprivileged user, then prints the result line on the serial console and powers off.
 //
 //   node ci/pretest/oneshot.mjs --pr N --head SHA --master SHA --out FILE [--work DIR] [--lanes 8] [--cpus 32]
-//       [--repo URL] [--env FILE] [--budget-min 150]
+//       [--repo URL] [--env FILE] [--budget-min 150] [--ci-local FILE]
+//
+// --ci-local FILE: a trusted scripts/ci-local.py (fetched at this script's own sha) laid over master's and every
+// merge's, for the plan and the lanes: tonight's master predates the --list-json and --report-json they need.
 //
 // 1. a whole clone (the lanes clone it locally, which a partial clone couldn't serve) with master and the head;
 //    M = `git merge-tree --write-tree` of the two (a conflict is the result, and nothing runs);
@@ -34,7 +37,7 @@ const MAX_LINE = 4000;
 
 export function parseArgs(argv) {
   const a = { work: "/var/lib/oneshot", lanes: 8, cpus: 32, repo: REPO, budgetMin: 150 };
-  const keys = { "--pr": "pr", "--head": "head", "--master": "master", "--out": "out", "--work": "work", "--lanes": "lanes", "--cpus": "cpus", "--repo": "repo", "--env": "env", "--budget-min": "budgetMin" };
+  const keys = { "--pr": "pr", "--head": "head", "--master": "master", "--out": "out", "--work": "work", "--lanes": "lanes", "--cpus": "cpus", "--repo": "repo", "--env": "env", "--budget-min": "budgetMin", "--ci-local": "ciLocal" };
   for (let i = 0; i < argv.length; i++) {
     if (!keys[argv[i]] || i + 1 >= argv.length) throw new Error(`unknown argument ${JSON.stringify(argv[i])}`);
     a[keys[argv[i]]] = argv[++i];
@@ -74,6 +77,7 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   mkdirSync(tmp, { recursive: true });
   const args = [WORKER, "--repo", base, "--master", a.master, "--head", a.head, "--tree", tree, "--out", out, "--dir", dir, ...jobs.flatMap((j) => ["--jobs", j])];
   if (a.env) args.push("--env", a.env);
+  if (a.ciLocal) args.push("--ci-local", a.ciLocal);
   const env = { ...process.env, TMPDIR: tmp, SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), ...extraEnv };
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, { cwd: a.work, env, stdio: ["ignore", "ignore", "ignore"] });
@@ -116,7 +120,8 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     if (m.conflict) return (r.outcome = "conflict"), done();
     r.tree = m.tree;
     r.engine = touchesEngine(base, a.master, a.head) ? "rebuilt" : "pinned";
-    const plan = masterPlan(base, base, a.master);
+    if (a.ciLocal && !existsSync(a.ciLocal)) throw Object.assign(new Error(`no ${a.ciLocal}`), { why: "ci-local" });
+    const plan = masterPlan(base, base, a.master, false, { ciLocal: a.ciLocal ?? null });
     if (r.engine === "pinned") plan.jobs = plan.jobs.filter((j) => j.name !== "engine-wasm");
     const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt" });
     const all = shards.flatMap((s) => s.jobs);
