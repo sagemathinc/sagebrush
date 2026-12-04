@@ -391,3 +391,37 @@ o <- ordered(c("b", "a")) %% factor(c("a", "b"))
 tryCatch(diff(o, lag = 2), error = function(e) conditionMessage(e))
 o <- ordered(c("b", "a")) %/% factor(c("a", "b"))
 tryCatch(diff(o, lag = 2), error = function(e) conditionMessage(e))
+#-- fac-empty-range
+d <- diff(factor("a"))
+range(7L, d)
+#-- fac-empty-range-first
+d <- diff(factor("a"))
+range(d, 7L)
+#-- fac-empty-c
+d <- diff(factor("a"))
+c(7L, d)
+c(d, 7L)
+c(d, 1.5)
+c(d, "x")
+typeof(c(d, 7L))
+#-- fac-empty-unlist
+d <- diff(factor("a"))
+unlist(list(7L, d))
+unlist(list(d, 7L))
+typeof(unlist(list(TRUE, d)))
+#-- fac-empty-matrix
+d <- diff(factor("a"))
+matrix(d, nrow = 0L)
+matrix(nrow = 0L, data = d)
+typeof(matrix(d, nrow = 0L))
+#-- fac-empty-bind
+d <- diff(factor("a"))
+dim(rbind(d, integer(0)))
+dim(rbind(integer(0), d))
+typeof(rbind(d, integer(0)))
+dim(cbind(d, integer(0)))
+#-- fac-empty-compare
+d <- diff(factor("a"))
+d == "a"
+"a" == d
+d != c("a", "b")

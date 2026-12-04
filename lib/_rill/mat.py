@@ -96,6 +96,10 @@ def matrix(sess, call, args):
     """matrix(data, nrow, ncol, byrow, dimnames): data recycled in column order (row order with byrow)."""
     a = dict(args)
     data = a.get("data", RVector("logical", [None]))
+    from .base import empty_factor
+    if empty_factor(data):
+        # (a factor's labels, character(0) for one of no values, R 4.5.3)
+        data = RVector("character", [])
     _atomic(data, "matrix()")
     vals = data.data
     n = len(vals)
@@ -291,12 +295,16 @@ def bind(sess, call, args, cols):
     then); otherwise it is dropped, though its type still counts.  The whole peak is reserved before anything
     is copied (§8.5)."""
     from .base import coerce
+    from .base import empty_factor
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":
             raise NotSupported("cbind/rbind(deparse.level =)")
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
+        if empty_factor(v):
+            # (a factor of no values binds as its codes, integer(0), R 4.5.3)
+            v = RVector("integer", [])
         if v is not NULL:
             _atomic(v, "cbind/rbind")
         if tag is None:

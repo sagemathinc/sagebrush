@@ -45,6 +45,13 @@ def _vec(v):
     raise NotSupported("this operand type")
 
 
+def empty_factor(v):
+    """A factor of no values (diff(factor("a")), x[0]): R's c(), unlist(), cbind() and == read it as its codes,
+    integer(0), beside values that aren't factors."""
+    return (isinstance(v, RVector) and not v.data and bool(v.attrs) and "class" in v.attrs
+            and "factor" in v.attrs["class"].data)
+
+
 def _check_attrs(*vs):
     for v in vs:
         if v.attrs and not set(v.attrs) <= {"names", "dim", "dimnames"}:
@@ -609,6 +616,12 @@ _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a,
 def compare(sess, call, args):
     op = call.fn.name
     x, y = _vec(args[0][1]), _vec(args[1][1])
+    if op in ("==", "!=") and (empty_factor(x) or empty_factor(y)):
+        # (R's Ops.factor: the labels of no values compared, logical(0))
+        other = y if empty_factor(x) else x
+        if empty_factor(other) or (other.attrs and not set(other.attrs) <= {"names"}):
+            raise NotSupported("comparing a factor of no values with this kind of value")
+        return RVector("logical", [])
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
     _conform_arrays(x, y, call)
@@ -782,6 +795,7 @@ def _c_use_names(v):
 
 
 def combine(sess, call, args):
+    only_factors = None
     vals = []
     named = False
     use_names = True
@@ -802,10 +816,18 @@ def combine(sess, call, args):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
-        if v.attrs and set(v.attrs) != {"names"}:
+        if empty_factor(v):
+            # (its codes, integer(0), beside values that aren't factors; c() of factors alone combines them)
+            only_factors = only_factors is not False
+            v = RVector("integer", [])
+        elif v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("c() of values with attributes other than names")
+        else:
+            only_factors = False
         named = named or name is not None or bool(v.attrs)
         vals.append((name, v))
+    if only_factors:
+        raise NotSupported("c() of factors")
     if not vals:
         return NULL
     t = max((v.type for _, v in vals), key=RANK.get)

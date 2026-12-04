@@ -719,6 +719,48 @@
    "status": 0,
    "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"%%\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"%/%\" \n",
    "stdout": "ordered()\nLevels: a < b\nordered()\nLevels: a < b\n"
+  },
+  {
+   "id": "fac-empty-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 7\n"
+  },
+  {
+   "id": "fac-empty-range-first",
+   "status": 1,
+   "stderr": "Error in Summary.factor(integer(0), 7L, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-empty-c",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 7\n[1] 1.5\n[1] \"x\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "fac-empty-unlist",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 7\n[1] \"integer\"\n"
+  },
+  {
+   "id": "fac-empty-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<0 x 0 matrix>\n<0 x 0 matrix>\n[1] \"character\"\n"
+  },
+  {
+   "id": "fac-empty-bind",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 0\n[1] 2 0\n[1] \"integer\"\n[1] 0 2\n"
+  },
+  {
+   "id": "fac-empty-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical(0)\nlogical(0)\n"
   }
  ],
  "file": "rill-tests/fac/test_9.R",
