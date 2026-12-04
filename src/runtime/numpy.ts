@@ -2546,7 +2546,10 @@ function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any 
   }
   if (op === "power" && y < 0n) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
   const r = BIG_OPS[op](x, y), wrapped = wrap64(ct, r);
-  if (operator && FAST_WIDE.has(op) && wrapped !== r) scalarStatus("over", label);
+  // (an np.bool_ on the left reports no overflow: NumPy's np.True_ + np.int64(2**63-1) takes its generic loop and
+  // wraps silently, while Python's True + np.int64(2**63-1) and np.int64(2**63-1) + np.True_ are flagged)
+  const boolLeft = a.dt !== null && a.dt.kind === "b";
+  if (operator && FAST_WIDE.has(op) && wrapped !== r && !boolLeft) scalarStatus("over", label);
   return pyScalarOf(ct, [wrapped], 0);
 }
 

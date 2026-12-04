@@ -66,6 +66,12 @@ rows += [(expr, {"divide": "raise"}) for expr in (
     "np.floor_divide(np.int64(1), np.int64(0), out=np.array([7]), where=[False])",
     "np.true_divide(np.int64(1), np.int64(0), out=np.array(7.0), where=False)",
 )]
+# An np.bool_ on the left wraps without the overflow status (NumPy's generic loop); Python's True or a bool_ on the
+# right is flagged.
+rows += [(expr, {"over": "raise"}) for expr in (
+    "np.True_ + np.int64(2**63-1)", "True + np.int64(2**63-1)", "np.int64(2**63-1) + np.True_",
+    "np.True_ - np.int64(-2**63)", "np.True_ + np.uint64(2**64-1)", "True + np.uint64(2**64-1)",
+)]
 
 for expr, modes in rows:
     with warnings.catch_warnings(record=True) as seen, np.errstate(**modes):
