@@ -408,3 +408,15 @@ julian(as.Date(0:2))
 #-- ifelse-julian-test
 ifelse(julian(as.Date(0:1)), 1, 0)
 ifelse(julian(as.Date(0:1)), "a", "b")
+#-- julian-matrix-kept
+d <- as.Date(0:3) + matrix(0, 2, 2)
+j <- julian(d)
+dim(j)
+j
+y <- ifelse(julian(d), 1, 0)
+y
+dim(y)
+x <- as.Date(0:1); names(x) <- c("a", "b")
+julian(x)
+m <- as.Date(0:3) + matrix(0, 2, 2, dimnames = list(c("r", "s"), c("u", "v")))
+julian(m)

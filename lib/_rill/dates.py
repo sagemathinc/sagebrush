@@ -472,9 +472,11 @@ def print_value(x, write, opts, quote=True):
                 write("Time differences in " + unit + "\n")
                 fmt.print_value(_unclassed(x), write, opts)
     else:
-        out = _without_attrs(x)
+        # (Julian days: the numbers, as a matrix when they have a dim, then their origin, R 4.5.3)
+        out = RVector(x.type, x.data, {k: a for k, a in x.attrs.items() if k != "origin"} or None)
         with _print_reservation(out):
-            fmt.print_value(out, write, opts)
+            if fmt.print_value(out, write, opts) is None:
+                raise NotSupported("printing these Julian days")
         write('attr(,"origin")\n')
         origin = x.attrs["origin"]
         if _is_date(origin):
@@ -641,7 +643,8 @@ def julian(sess, call, args):
         raise NotSupported("julian() with this value or origin")
     if len(origin.data) != 1:
         raise _method(call, "julian.Date", "'origin' must be of length 1", "julian", "julian.Date")
-    out = arith(sess, _op_call("-"), [(None, bare(x)), (None, bare(origin))])
+    # (with x's names, dim and dimnames: julian() of a Date matrix is a matrix, R 4.5.3)
+    out = arith(sess, _op_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
     return RVector(out.type, out.data, {**(out.attrs or {}), "origin": origin})
 
 
