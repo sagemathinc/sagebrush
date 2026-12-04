@@ -4,7 +4,10 @@
 // Step 1 posts nothing to GitHub and holds no GitHub credential: the repository is public, read anonymously.
 //
 //   node ci/pretest/controller.mjs --prs 3701,3702 --bare DIR --master-checkout DIR --out runs.jsonl
-//       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long]
+//       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long] [--post --app-id N]
+//
+// With --post, each measured head also gets a neutral `pretest` check run with the measurement (ci/pretest/github.mjs);
+// the line is written first, and a post that fails changes nothing else.
 //
 // Before anything else it runs the §4 preflight (ci/pretest/preflight.mjs), and starts no run unless it passes.
 //
@@ -241,10 +244,12 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
 }
 
 export function parseArgs(argv) {
-  const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false };
+  const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--long") a.long = true;
+    else if (k === "--post") a.post = true;
+    else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
     else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
   }
@@ -268,6 +273,7 @@ export function parseArgs(argv) {
   const under = (a, b) => { const r = relative(b, a); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
   const inside = (p, dir) => forms(p).some((f) => [resolve(dir), real(dir)].some((d) => under(f, d)));
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
+  if (a.post && !/^[0-9]{1,12}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
   return a;
 }
 
@@ -278,8 +284,8 @@ export function runPreflight(log = console.log) {
   return r.status === 0;
 }
 
-// ---- step 1: the PRs one after another, each line appended as it's done
-export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight) {
+// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, a neutral check posted)
+export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   for (const pr of a.prs) {
     const run = `${pr}-${now().toString(36)}`;
@@ -297,6 +303,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
       line = { v: 1, run, pr, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
     appendFileSync(a.out, JSON.stringify(line) + "\n");
+    if (post && line.head) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look)
     if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
@@ -311,9 +318,16 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`controller: ${e.message}`);
     process.exit(2);
   }
-  const vm = (await import(a.vm)).pretestVm();
+  const vmModule = await import(a.vm);
+  const vm = vmModule.pretestVm();
+  let post = null;
+  if (a.post) {
+    const { kmsSigner, postNeutral } = await import("./github.mjs");
+    const sign = kmsSigner({ token: vmModule.metadataToken });
+    post = (line) => postNeutral(line, { appId: a.appId, sign });
+  }
   try {
-    await main(a, vm);
+    await main(a, vm, console.log, Date.now, sleepMs, runPreflight, post);
   } catch (e) {
     console.error(`controller: ${e.message}`);
     process.exit(1);
