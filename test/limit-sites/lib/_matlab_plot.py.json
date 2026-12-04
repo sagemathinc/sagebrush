@@ -1,0 +1,99 @@
+{
+ "lib/_matlab_plot.py ::  :: _SCENE_MAX_DRAWN = 1000000 #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py ::  :: _SCENE_MAX_OBJECTS = 10000 #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py ::  :: _SCENE_MAX_VERTICES = 250000 #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: budget[0] -= 2 * corners #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: def _scene_patch(c, cmap, clim, objs, budget, lit): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: u = c.used(budget[0] // 2) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is, checked from Faces' size before anything is copied: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: _scene_surface :: budget[0] -= 4 * m * n #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: _scene_surface :: def _scene_surface(c, cmap, clim, objs, budget): #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: _scene_surface :: if 4 * m * n > budget[0]: #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: figure_scene :: axes is 3-D: its surfaces, lines, markers and text in the axes' limits, #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: figure_scene :: budget = [_SCENE_MAX_VERTICES] #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: figure_scene :: if n_vert > _SCENE_MAX_VERTICES or _scene_drawn(objs) > _SCENE_MAX_DRAWN or len(objs) > _SCENE_MAX_OBJECTS: #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: figure_scene :: if not _scene_patch(c, cmap, clim, objs, budget, lit): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: figure_scene :: if not _scene_surface(c, cmap, clim, objs, budget): #0": {
+  "class": "1",
+  "owner": "visualization/display",
+  "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: isocaps_ :: \"'ymax', 'zmin' and 'zmax'.\" % t) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_plot.py :: isocaps_ :: raise _m._err(\"Invalid option '%s': isocaps' options are 'above', 'below', 'all', 'xmin', 'xmax', 'ymin', \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ }
+}

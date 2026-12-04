@@ -527,6 +527,15 @@ ok(J(mergeGrants({ x: 1, y: 1, z: 1 }, { x: 1, z: 1, w: 1 }, { x: 2, y: 1 })) ==
     done();
   }
   {
+    // (the clock stepped back an hour since the mark was made (Date.now() isn't monotonic): a mark dated more than
+    // MARK_MS ahead is expired, merged over once and gone, not kept until the clock catches up)
+    const { perms, f, w, invoke, ready, done } = await failedSettle();
+    f.set(revoked);
+    await grantsSync(w, invoke, localStorage, { now: () => Date.now() - 3_600_000 }).restore();
+    ok(ready && perms.writeTrees("id1").length === 0 && JSON.parse(localStorage.getItem(GRANTS_KEY)).pending === undefined, "a write's end not kept, then a window whose clock is an hour behind the mark: /a stays taken back, the mark (dated ahead) gone");
+    done();
+  }
+  {
     // (nothing written since: grants.json is the text this page wrote, as it last saw it; adopted all the same)
     const { perms, A, f, ready, done } = await failedSettle();
     await A.adopt();
@@ -639,10 +648,61 @@ for (const back of ["writer", "A's text"]) {
   const before = f.kept();
   const why = await A.write().then(() => "written", (e) => String(e.message));
   ok(/other windows are writing it at once/.test(why) && f.kept() === before && J(JSON.parse(localStorage.getItem(GRANTS_KEY)).pending) === J(full), `marks: ${MARKS_MAX} other windows' writes in flight: this write isn't made, nothing written, every mark kept: ` + why);
+  // (the clock stepped back: marks dated ahead by less than MARK_MS are still live; by more, expired)
+  const behind = await grantsSync(w, f.invoke, localStorage, { now: () => t0 - MARK_MS / 2 }).write().then(() => "written", (e) => String(e.message));
+  ok(/other windows are writing it at once/.test(behind) && f.kept() === before, `marks: dated ${MARK_MS / 2} ms ahead (the clock stepped back a little), still live: this write isn't made: ` + behind);
+  // (the record as it is, so the row after this one finds the marks again)
+  const saved = new Map(mem);
+  const stepped = grantsSync(w, f.invoke, localStorage, { now: () => t0 - 3_600_000 });
+  const whyAhead = await stepped.write().then(() => "written", (e) => String(e.message));
+  ok(whyAhead === "written" && f.kept().includes("/a") && marked(JSON.parse(localStorage.getItem(GRANTS_KEY))) === undefined, "marks: dated an hour ahead (the clock stepped back), expired: the write is made (the marks, merged over, gone): " + whyAhead);
+  mem.clear();
+  for (const [k, v] of saved) mem.set(k, v);
   const later = grantsSync(w, f.invoke, localStorage, { now: () => t0 + MARK_MS + 1 });
   await later.write();
   ok(f.kept().includes("/a") && marked(JSON.parse(localStorage.getItem(GRANTS_KEY))) === undefined, "marks: once they are past MARK_MS, the write is made (and the old marks, merged over, gone)");
+  // (other windows' marks dated an hour ahead that arrive while this write reads its documents, after its merge: not
+  // live, so not counted against MARKS_MAX)
+  let once = true;
+  const aheadMarks = Object.fromEntries(Object.entries(full).map(([k, m]) => [k, { ...m, at: Date.now() + 3_600_000 }]));
+  const w2 = { ...w, pathOf: async (kind, ref) => { if (once) { once = false; localStorage.setItem(GRANTS_KEY, J({ ...JSON.parse(localStorage.getItem(GRANTS_KEY)), pending: aheadMarks })); } return w.pathOf(kind, ref); } };
+  perms.grant("id1", "write", "/c");
+  const whyArrived = await grantsSync(w2, f.invoke, localStorage).write().then(() => "written", (e) => String(e.message));
+  ok(!once && whyArrived === "written" && f.kept().includes("/c"), `marks: ${MARKS_MAX} other windows' marks dated an hour ahead, arriving during the write: not live, the write is made: ` + whyArrived);
   delete globalThis.localStorage;
+}
+
+// boards' code approvals (web/board/approvals.ts) in grants.json too, beside the grants: back at the next launch (the
+// web view forgets its storage); forgotten in one window, not brought back by another's merge; malformed, none
+{
+  const H = (c) => "host:" + c.repeat(64);
+  const fresh = () => { const m = new Map(); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
+  const same = (x, y) => J(Object.entries(x ?? {}).sort()) === J(Object.entries(y ?? {}).sort());
+  const f = files(), w = workspace({ "/n.ipynb": { kind: "notebook", ref: "id1" } });
+  f.set(J({ v: 1, seq: 1, docs: {} }));
+  const s1 = fresh(), A = grantsSync(w, f.invoke, s1);
+  await A.restore();
+  s1.setItem(GRANTS_KEY, J({ ...JSON.parse(s1.getItem(GRANTS_KEY)), approvals: { [H("a")]: 10, [H("b")]: 11 } }));
+  await A.write();
+  ok(same(parseGrants(f.kept()).approvals, { [H("a")]: 10, [H("b")]: 11 }), "approvals: written to grants.json with the grants");
+  // (the next launch: nothing in this web view's storage)
+  const s2 = fresh(), B = grantsSync(w, f.invoke, s2);
+  await B.restore();
+  ok(same(JSON.parse(s2.getItem(GRANTS_KEY)).approvals, { [H("a")]: 10, [H("b")]: 11 }), "approvals: back at the next launch");
+  // (two windows: B forgets a; A, which still has it, merges B's write: a stays forgotten)
+  const r2 = JSON.parse(s2.getItem(GRANTS_KEY));
+  s2.setItem(GRANTS_KEY, J({ ...r2, approvals: { [H("b")]: 11 } }));
+  await B.write();
+  await A.adopt();
+  ok(J(JSON.parse(s1.getItem(GRANTS_KEY)).approvals) === J({ [H("b")]: 11 }), "approvals: forgotten in one window, not brought back by the other's merge", JSON.parse(s1.getItem(GRANTS_KEY)).approvals);
+  // (and A's own write after that keeps it forgotten)
+  await A.write();
+  ok(!(H("a") in (parseGrants(f.kept()).approvals ?? {})), "approvals: …nor by the other's next write");
+  // (malformed in grants.json: approves nothing)
+  f.set(J({ v: 1, seq: 30, docs: {}, approvals: { "files:x": 1, [H("c")]: "1", "host:abc": 2 } }));
+  const s3 = fresh();
+  await grantsSync(w, f.invoke, s3).restore();
+  ok(JSON.parse(s3.getItem(GRANTS_KEY) ?? "{}").approvals === undefined, "approvals: malformed ones in grants.json approve nothing");
 }
 
 // a notebook changed on both sides since the base, scope by scope: a grant taken back by either is gone, one made by
