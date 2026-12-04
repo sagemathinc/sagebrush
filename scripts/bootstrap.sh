@@ -107,7 +107,9 @@ have python "$PYTHON_VERSION+rpath" || todo+=(python)
 have rust "$RUST_TOOLCHAIN" || todo+=(rust)
 have pnpm "$PNPM_VERSION" || todo+=(pnpm)
 { have pydeps "$(sha256 .github/requirements-ci.txt)" && have python "$PYTHON_VERSION+rpath"; } || todo+=(pydeps)
-have chrome "$CHROME_VERSION" || todo+=(chrome)
+# (Linux x86-64: Google Chrome stable, as CI's runner image installs it; elsewhere Chrome for Testing at CHROME_VERSION)
+[ "$os/$arch" = Linux/x86_64 ] && CHROME_KIND=google-chrome-stable || CHROME_KIND="cft-$CHROME_VERSION"
+have chrome "$CHROME_KIND" || todo+=(chrome)
 # (a whole build is tens of GB: cargo's target, the browsers, the pnpm store; said now, not halfway)
 free_gb() { df -Pk "$1" | awk 'NR == 2 {print int($4 / 1048576)}'; }
 mkdir -p "$T"
@@ -184,7 +186,10 @@ for t in ${todo[@]+"${todo[@]}"}; do
         # (its RUNPATH is the toolcache's /opt/hostedtoolcache/...: made relative, so the interpreter finds its
         #  libpython wherever it's unpacked, even in a child whose environment was scrubbed of LD_LIBRARY_PATH)
         [ "$os" = Darwin ] || for b in "$T"/python-ci/bin/python3*; do
-          [ -f "$b" ] && ! [ -L "$b" ] && file -b "$b" | grep ELF > /dev/null && patchelf --set-rpath '$ORIGIN/../lib' "$b"
+          [ -f "$b" ] && ! [ -L "$b" ] && file -b "$b" | grep ELF > /dev/null || continue
+          # (patchelf is a system prerequisite on Linux; only SAGEBRUSH_SYSTEM_CHECK=warn gets here without it)
+          if command -v patchelf > /dev/null; then patchelf --set-rpath '$ORIGIN/../lib' "$b"
+          else echo "bootstrap: no patchelf: $b keeps the toolcache's RUNPATH; a child with a scrubbed environment won't find libpython" >&2; fi
         done
         ci_python_lib
         "$T/bin/uv" venv -q --seed --python "$T/python-ci/bin/python3" "$T/py"
@@ -209,24 +214,38 @@ for t in ${todo[@]+"${todo[@]}"}; do
         pyyaml==6.0.3 maturin nbclient==0.11.0
       stamp pydeps "$(sha256 "$ROOT/.github/requirements-ci.txt")" ;;
     chrome)
-      # (the browser tests drive google-chrome, on CI the runner image's Chrome stable: Chrome for Testing at that
-      #  version, under $T. Playwright's own Chromium build lags stable by many versions, and the touch, HTTP-cache
-      #  and resource-timing checks differ there)
-      case "$os/$arch" in
-        Linux/x86_64) cp=linux64 ;; Linux/aarch64) cp=linux-arm64 ;; Darwin/arm64) cp=mac-arm64 ;; *) cp=mac-x64 ;;
-      esac
-      var="CHROME_SHA256_$(echo "$cp" | tr - _)"; want=${!var}
-      f=chrome-$cp.zip
-      curl -fsSL --retry 3 -o "$f" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/$cp/$f"
-      [ "$(sha256 "$f")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $f" >&2; rm -f "$f"; exit 1; }
-      rm -rf "$T/chrome" && mkdir -p "$T/chrome" && unzip -q "$f" -d "$T/chrome" && rm -f "$f"
-      stamp chrome "$CHROME_VERSION" ;;
+      # (the browser tests drive google-chrome. On Linux x86-64, Google Chrome stable itself, as CI's runner image
+      #  installs it from Google's apt repository: its current package, checked against that repository's own
+      #  SHA256 line, unpacked under $T (no install, no root). Chrome for Testing of the same version is a different
+      #  browser: IndexedDB-heavy tests hang there and pass under Google Chrome. Elsewhere (Linux arm64, macOS: no
+      #  Google Chrome .deb) Chrome for Testing at CHROME_VERSION, sha256-pinned)
+      rm -rf "$T/chrome" && mkdir -p "$T/chrome"
+      if [ "$os/$arch" = Linux/x86_64 ]; then
+        repo=https://dl.google.com/linux/chrome/deb
+        entry=$(curl -fsSL --retry 3 "$repo/dists/stable/main/binary-amd64/Packages" \
+          | awk '/^Package: google-chrome-stable$/ {p = 1} p && /^(Version|Filename|SHA256):/ {print} p && /^$/ {exit}')
+        fn=$(awk '/^Filename:/ {print $2}' <<< "$entry"); want=$(awk '/^SHA256:/ {print $2}' <<< "$entry")
+        [[ -n "$fn" && "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "bootstrap: no google-chrome-stable in Google's apt index" >&2; exit 1; }
+        curl -fsSL --retry 3 -o chrome.deb "$repo/$fn"
+        [ "$(sha256 chrome.deb)" = "$want" ] || { echo "bootstrap: sha256 mismatch for $fn" >&2; rm -f chrome.deb; exit 1; }
+        (cd "$T/chrome" && ar x "$T/dl/chrome.deb" data.tar.xz && tar -xJf data.tar.xz ./opt/google/chrome && rm -f data.tar.xz)
+        rm -f chrome.deb
+        echo "bootstrap: Google Chrome $(awk '/^Version:/ {print $2}' <<< "$entry")"
+      else
+        case "$os/$arch" in Linux/aarch64) cp=linux-arm64 ;; Darwin/arm64) cp=mac-arm64 ;; *) cp=mac-x64 ;; esac
+        var="CHROME_SHA256_$(echo "$cp" | tr - _)"; want=${!var}
+        f=chrome-$cp.zip
+        curl -fsSL --retry 3 -o "$f" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/$cp/$f"
+        [ "$(sha256 "$f")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $f" >&2; rm -f "$f"; exit 1; }
+        unzip -q "$f" -d "$T/chrome" && rm -f "$f"
+      fi
+      stamp chrome "$CHROME_KIND" ;;
   esac
 done
 cd "$ROOT"
 
 # ---- env.sh: what `make test` and your shell source ----------------------------------------------------------------
-chrome=$(find "$T/chrome" -maxdepth 5 \( -path '*/chrome-linux*/chrome' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null | sort | tail -1)
+chrome=$(find "$T/chrome" -maxdepth 5 \( -path '*/opt/google/chrome/chrome' -o -path '*/chrome-linux*/chrome' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null | sort | tail -1)
 # (every value shell-quoted with %q: a tools directory or a browser path may hold spaces, as macOS's does)
 {
   echo "# written by scripts/bootstrap.sh: the pinned toolchains first on PATH"

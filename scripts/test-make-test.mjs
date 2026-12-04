@@ -191,7 +191,7 @@ try {
   mkdirSync(join(chrome, ".."), { recursive: true });
   writeFileSync(chrome, "#!/bin/sh\n", { mode: 0o755 });
   const sum = createHash("sha256").update(readFileSync(join(ROOT, ".github/requirements-ci.txt"))).digest("hex");
-  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION + "+rpath", rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chrome: pins.CHROME_VERSION };
+  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION + "+rpath", rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chrome: process.arch === "x64" && process.platform === "linux" ? "google-chrome-stable" : "cft-" + pins.CHROME_VERSION };
   for (const [k, v] of Object.entries(at)) writeFileSync(join(spaced, `.stamp-${k}`), v + "\n");
   const r = bs([], { SAGEBRUSH_TOOLS: spaced, SAGEBRUSH_NEED_GB: "0" });
   const env = spawnSync("bash", ["-c", 'set -u; . "$1" && printf "%s\\n%s\\n%s" "$SAGEBRUSH_TOOLS" "$CHROME" "${PATH%%:*}"', "-", join(spaced, "env.sh")], { encoding: "utf8" });
