@@ -657,11 +657,14 @@ def run_job(name, job, combo, args, state, index=0, total=1):
     if name == "engine-wasm":
         state["engine_ran"] = True
     genv, gout = os.path.join(temp, "github_env"), os.path.join(temp, "github_output")
-    open(genv, "w").close()
-    open(gout, "w").close()
+    gsum = os.path.join(temp, "github_step_summary")
+    for p in (genv, gout, gsum):
+        open(p, "w").close()
     ctx = {"matrix": combo, "temp": temp, "sha": state["sha"], "steps": {}, "job_index": index, "job_total": total}
     env = dict(os.environ)
-    env.update({"RUNNER_TEMP": temp, "GITHUB_ENV": genv, "GITHUB_OUTPUT": gout, "GITHUB_SHA": state["sha"], "GITHUB_EVENT_NAME": "local", "CI": "true"})
+    # (as a runner gives every job: its env and output files, a step summary file, the workspace, and the event)
+    env.update({"RUNNER_TEMP": temp, "GITHUB_ENV": genv, "GITHUB_OUTPUT": gout, "GITHUB_STEP_SUMMARY": gsum, "GITHUB_WORKSPACE": ROOT, "GITHUB_REPOSITORY": "sagemathinc/sagebrush",
+                "GITHUB_SHA": state["sha"], "GITHUB_EVENT_NAME": "local", "CI": "true"})
     for scope in (state["workflow_env"], job.get("env") or {}):
         for k, v in scope.items():
             env[k] = substitute(str(v), ctx, lenient=True)

@@ -121,14 +121,14 @@ print(json.dumps(res))`);
   ok(inc.stdout.trim() === '["refused", "refused", "refused", "refused", 1]', `an include that isn't a non-empty list of objects is refused, never zero runs (${inc.stdout.trim()})`);
   // (through a real run: a step's output for a later step, the job's matrix total, CI's token refused in a script, and an
   //  expression timeout on the run path; the report's temporary file never another file's)
-  const live = scratch("name: t\non: push\njobs:\n  outs:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 0 || 2 }}\n    steps:\n      - id: a\n        run: echo 'v=from-a' >> \"$GITHUB_OUTPUT\"\n      - run: test \"${{ steps.a.outputs.v }}\" = from-a && test \"${{ strategy.job-total }}\" = 1\n  token:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ github.token }} > leaked.txt\n");
+  const live = scratch("name: t\non: push\njobs:\n  outs:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 0 || 2 }}\n    steps:\n      - id: a\n        run: echo 'v=from-a' >> \"$GITHUB_OUTPUT\"\n      - run: test \"${{ steps.a.outputs.v }}\" = from-a && test \"${{ strategy.job-total }}\" = 1\n      - run: echo '### summary' >> \"$GITHUB_STEP_SUMMARY\" && test -d \"$GITHUB_WORKSPACE/scripts\" && test \"$GITHUB_REPOSITORY\" = sagemathinc/sagebrush\n  token:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ github.token }} > leaked.txt\n");
   const liveOut = join(live, "live.json");
   writeFileSync(liveOut + ".tmp", "another file's bytes");
   const lr2 = run(live, join(live, "scripts", "ci-local.py"), ["--keep-going", "--report-json", liveOut]);
   let lrep = null;
   try { lrep = JSON.parse(readFileSync(liveOut, "utf8")); } catch { /* checked below */ }
   const byName2 = Object.fromEntries((lrep?.jobs ?? []).map((j) => [j.name, j]));
-  ok(byName2.outs?.ok === true, `a later step reads an earlier step's output and the matrix total, under an expression timeout (exit ${lr2.status}${lr2.stderr ? ", " + lr2.stderr.split("\n").slice(-2).join(" ") : ""})`);
+  ok(byName2.outs?.ok === true, `a later step reads an earlier step's output and the matrix total, under an expression timeout, and writes the step summary in the workspace (exit ${lr2.status}${lr2.stderr ? ", " + lr2.stderr.split("\n").slice(-2).join(" ") : ""})`);
   ok(byName2.token?.ok === false && !existsSync(join(live, "leaked.txt")), "a script that reads CI's own token isn't run");
   ok(readFileSync(liveOut + ".tmp", "utf8") === "another file's bytes", "the report's temporary file is its own: a file named like it is left alone");
 } finally {
