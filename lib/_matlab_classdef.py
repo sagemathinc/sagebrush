@@ -495,11 +495,24 @@ def admit_copies(arr, pos):
     _admit_objects(sum(_object_bytes(arr.a[int(k)]) * int(c) for k, c in zip(ks, counts)), pos.size, arr.cls)
 
 
-def resize_array(cur, o, nw, total):
+def resize_array(cur, o, nw, total, filled=None):
     """an object array grown to nw (from o): the gap's elements one object the class's constructor makes with no
     arguments, copied into each, as MATLAB's object arrays page says it fills them; the gap's copies admitted at their
-    measured cost before any is made"""
+    measured cost before any is made. filled: the positions the assignment that grows the array sets, which are no part
+    of the gap (x(1,1) = obj on a new x calls no constructor for a default)"""
+    np = _m.np
     gap = total - len(cur.a)
+    sets = None
+    if filled is not None and gap:
+        # (the assigned positions outside the old elements' block are no part of the gap)
+        f = np.unique(np.asarray(filled, dtype=np.int64).reshape(-1))
+        old = np.ones(f.size, dtype=bool)
+        stride = 1
+        for d, n in zip(o, nw):
+            old &= (f // stride) % n < d
+            stride *= n
+        sets = f[~old]
+        gap -= int(sets.size)
     dflt = default_object(cur.cls) if gap else None
     if gap:
         # (the gap's copies, and what the growth makes for the whole array: its new list of total slots and
@@ -507,11 +520,14 @@ def resize_array(cur, o, nw, total):
         _admit_objects(gap * _object_bytes(dflt) + 24 * total, total, cur.cls)
     items = [None] * total
     if cur.a:
-        vecs = [_m.np.arange(x, dtype=_m.np.int64) for x in o]
+        vecs = [np.arange(x, dtype=np.int64) for x in o]
         pos = _m._combine(vecs, nw).reshape(-1)
         for k, p in enumerate(pos):
             items[int(p)] = cur.a[k]
-    items = [x if x is not None else _m.cp(dflt) for x in items]
+    if gap:
+        # (a gap slot gets its own copy of the default; a slot the assignment sets is left for it)
+        skip = set(sets.tolist()) if sets is not None else ()
+        items = [_m.cp(dflt) if x is None and k not in skip else x for k, x in enumerate(items)]
     return ObjArr(cur.cls, items, tuple(nw))
 
 

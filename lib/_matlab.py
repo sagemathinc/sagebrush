@@ -3264,7 +3264,7 @@ def _grow_dims(dims, args, vdims):
     return tuple(d)
 
 
-def _resize(cur, dims):
+def _resize(cur, dims, filled=None):
     """cur (array, Char, Cell or Struct) padded to dims (with zeros, [], ...)"""
     old = _dims(cur)
     if tuple(old) == tuple(dims):
@@ -3288,7 +3288,7 @@ def _resize(cur, dims):
     if t is HandleArr:
         raise _err("Unable to grow an array of graphics objects with gaps: assign every element in order.")
     if t is ObjArr:
-        return _cd().resize_array(cur, o, nw, total)
+        return _cd().resize_array(cur, o, nw, total, filled)
     if t is Struct:
         items = [{f: _empty_double() for f in cur.fields} for _ in range(total)]
     elif t is StrArr:
@@ -3393,11 +3393,12 @@ def _assign_paren_any(cur, args, v, brace=False):
                        "MATLAB:matrix:singleSubscriptNumelMismatch")
         raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
     if grows:
+        # (the positions being assigned: an object array's growth makes no default object for them)
         if made is None:
-            cur = _resize(cur, nd)
+            cur = _resize(cur, nd, pos)
         else:
             with made:
-                cur = _resize(cur, nd)
+                cur = _resize(cur, nd, pos)
     if tc is np.ndarray or tc is Char:
         return _set_numeric(cur, pos, v)
     if tc is Cell:
@@ -10344,9 +10345,10 @@ def orderfields_(s):
 def num2cell_(x):
     t = type(x)
     if t is Obj:
-        return Cell([x], (1, 1))
+        return Cell([cp(x)], (1, 1))
     if t is ObjArr:
-        return Cell(list(x.a), x.shape)
+        # (each cell holds its own copy: objects are values)
+        return Cell([cp(o) for o in x.a], x.shape)
     if t is Cell:
         return Cell([Cell([cp(e)], (1, 1)) for e in x.a], x.shape)
     if t is Struct:

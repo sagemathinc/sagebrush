@@ -74,6 +74,11 @@ test("making, indexing, growing, copying, deleting and listing arrays of objects
     // (growth: the gap filled with copies of one object the constructor makes with no arguments, each its own)
     "g = Cnt(7); g(4) = Cnt(9); fprintf('grow|%s|%s\\n', mat2str([g.n]), mat2str(size(g)));",
     "g(2).s.a = 50; fprintf('gap|%g %g\\n', g(2).s.a, g(3).s.a);",
+    // (a first assignment that sets every slot makes no default object: Cnt() then Cnt(), the 4th and 5th calls)
+    "h(1,1) = Cnt(); k = Cnt(); fprintf('nogap|%s\\n', mat2str([h.n k.n]));",
+    // (num2cell's cells hold copies: objects are values)
+    "a2 = [Rect(1) Rect(2)]; b2 = num2cell(a2); b2{1}.Width = 99; a3 = Rect(4); b3 = num2cell(a3); b3{1}.Width = 7;",
+    "fprintf('n2c|%g %g|%g %g\\n', a2(1).Width, b2{1}.Width, a3.Width, b3{1}.Width);",
     // (copies: by assignment, by index, by a nested path, in a cell and as a function's argument)
     "a = [Rect(1) Rect(2) Rect(3)]; b = a; b(1).Width = 99; s.arr = a; u = s; u.arr(3).Width = -1; q = {a}; q2 = q; q2{1}(2).Width = 50;",
     "sub = a(2:3); sub(1).Width = 20; w = bumpall(a);",
@@ -113,6 +118,8 @@ test("making, indexing, growing, copying, deleting and listing arrays of objects
   // into both elements of the gap)
   assert.equal(got.get("grow"), "[7 -3 -3 9]|[1 4]");
   assert.equal(got.get("gap"), "50 1");
+  assert.equal(got.get("nogap"), "[-4 -5]");
+  assert.equal(got.get("n2c"), "1 99|4 7");
   assert.equal(got.get("copies"), "[1 2 3]|[99 2 3]|3 -1|2 50|20|1 1000");
   assert.equal(got.get("cs"), "[10 20 30 40]|40|[30 40]|[10 30]|[1 3]");
   assert.equal(got.get("delete"), "[10 30 40]");
