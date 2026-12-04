@@ -282,3 +282,35 @@ export async function chainPage(db: D1, fleet: string, after: number, max: numbe
   const head = rows[0].head;
   return { head, entries: rows.filter((r) => r.seq !== null).map((r) => ({ seq: r.seq as number, bytes: r.bytes as string })) };
 }
+
+// ---- the candidate lists (fleet reachability r2.2 §9 #2; core candidates-service.mjs, migration 0017)
+
+/** A host's newest list, or null. */
+export async function candidatesRow(db: D1, fleet: string, host: string): Promise<{ cert: string; rev: number; bytes: string; not_after_ms: number } | null> {
+  return db.prepare("SELECT cert, rev, bytes, not_after_ms FROM fleet_host_candidates WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first();
+}
+
+/**
+ * The core's candidates.put: ONE statement writes the row when none is held, the held one is under another certificate,
+ * or the held rev is lower. When it writes nothing, a list under this certificate at this rev or above is held: "same"
+ * if it is these exact bytes (a re-delivery), else "stale".
+ */
+export async function putCandidates(db: D1, d: { fleet: string; host: string; cert: string; rev: number; bytes: string; not_after_ms: number }): Promise<"written" | "same" | "stale"> {
+  const r = await db.prepare("INSERT INTO fleet_host_candidates (fleet, host, cert, rev, bytes, not_after_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)" +
+    " ON CONFLICT (fleet, host) DO UPDATE SET cert = excluded.cert, rev = excluded.rev, bytes = excluded.bytes, not_after_ms = excluded.not_after_ms" +
+    " WHERE excluded.cert <> fleet_host_candidates.cert OR excluded.rev > fleet_host_candidates.rev")
+    .bind(d.fleet, d.host, d.cert, d.rev, d.bytes, d.not_after_ms).run();
+  if ((r.meta?.changes ?? 0) === 1) return "written";
+  const held = await candidatesRow(db, d.fleet, d.host);
+  return held && held.cert === d.cert && held.rev === d.rev && held.bytes === d.bytes ? "same" : "stale";
+}
+
+/** The certificate's hash a host's current pairing holds (sha256b64 of its signed bytes), or null. */
+export async function hostCertHash(db: D1, fleet: string, host: string): Promise<string | null> {
+  return (await db.prepare("SELECT cert FROM fleet_host_certs WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first<{ cert: string }>())?.cert ?? null;
+}
+
+/** The certificate a host's current pairing holds, its exact signed text, or null. */
+export async function hostCertBytes(db: D1, fleet: string, host: string): Promise<string | null> {
+  return (await db.prepare("SELECT bytes FROM fleet_host_certs WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first<{ bytes: string }>())?.bytes ?? null;
+}

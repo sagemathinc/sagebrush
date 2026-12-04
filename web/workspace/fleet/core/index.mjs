@@ -46,3 +46,6 @@ export {
   GRANT_ROUTE, GRANT_PAIRS_MAX, GRANT_RESULT_MAX, GRANT_READ_BYTES, GRANT_READ_MS, GRANT_RATE_HOST, GRANT_RATE_SOURCE, grantTarget, parseGrantTarget,
   parseGrantRead, handleGrantRead, grantReadBody,
 } from "./grant-service.mjs";
+export {
+  CANDIDATES_ROUTE, CANDIDATES_MS, CANDIDATES_RATE_PUT, CANDIDATES_RATE_GET, candidatesTarget, parseCandidatesTarget, handleCandidatesPut, handleCandidatesGet,
+} from "./candidates-service.mjs";
