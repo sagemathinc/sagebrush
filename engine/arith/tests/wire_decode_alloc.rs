@@ -3,8 +3,8 @@
 //! live memory is within its reservation and at least its memory lower
 //! bound; a refused pair allocates exactly its gcd workspace; an integer
 //! far above the former cap decodes within its need; a refused aggregate
-//! memory admission allocates nothing.  One test (the counters are
-//! global).
+//! memory admission allocates nothing.
+//! The counters are per thread, so a measurement sees only its own thread's allocations.
 
 use dashu_int::UBig;
 use sagebrush_arith::coprime::pair_work;
