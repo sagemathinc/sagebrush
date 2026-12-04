@@ -43,9 +43,16 @@ for f in bake.sh boot.sh ssh-entry.py check-rules.sh build-check.sh rules.v4 rul
 done
 say running
 if bash /opt/pretest/src/bake.sh > /var/log/pretest-bake.log 2>&1; then
-  touch /etc/pretest-baked; rm -rf /opt/pretest/src; say done
+  touch /etc/pretest-baked; rm -rf /opt/pretest/src; say "done"
 else
-  say "failed: bake.sh (see /var/log/pretest-bake.log on the builder's disk)"
+  # (the log's last 60 lines as guest attributes bake/log-00 .. log-59, printable ASCII only (sec2 N9), so build.sh can
+  #  print them: nothing else of the builder's is readable from outside)
+  i=0
+  tail -n 60 /var/log/pretest-bake.log | LC_ALL=C tr -cd '\11\12\40-\176' | cut -c1-240 | while IFS= read -r line; do
+    curl "${H[@]}" -X PUT --data-binary "${line:- }" "$MD/guest-attributes/bake/log-$(printf %02d "$i")" >/dev/null || true
+    i=$((i + 1))
+  done
+  say "failed: bake.sh (its last lines are below; the whole log is /var/log/pretest-bake.log on the builder's disk)"
 fi
 L
 
@@ -79,7 +86,14 @@ while [ $SECONDS -lt $end ]; do
     --query-path=bake/status --format='value(value)' 2>/dev/null || true)"
   case "$status" in "done"|failed*) break;; esac
 done
-[ "$status" = "done" ] || { echo "STOP: the bake didn't finish: '${status:-no status}'. The disk $VM is kept for a look; delete it after." >&2; exit 1; }
+if [ "$status" != "done" ]; then
+  echo "STOP: the bake didn't finish: '${status:-no status}'." >&2
+  echo "---- the bake log's last lines (from the builder's guest attributes):" >&2
+  gcloud compute instances get-guest-attributes "$VM" --zone="$ZONE" --project="$PROJECT_ID" --query-path=bake/ \
+    --format='value(key,value)' 2>/dev/null | grep '^log-' | sort | cut -f2- | LC_ALL=C tr -cd '\11\12\40-\176' >&2 || true
+  echo "----" >&2
+  exit 1
+fi
 
 g compute instances stop "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet
 g compute images create "$IMAGE" --project="$PROJECT_ID" --family=pretest-img --source-disk="$VM" --source-disk-zone="$ZONE" \

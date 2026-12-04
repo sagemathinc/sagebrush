@@ -90,12 +90,32 @@ Domains=~.
 DNSStubListener=yes
 R
 # (the DHCP lease's name server is the metadata address: ignored by networkd and by dhclient, whichever the image uses)
-printf '[DHCPv4]\nUseDNS=false\n[DHCPv6]\nUseDNS=false\n' > /etc/systemd/network/99-pretest-nodns.conf
+# (networkd reads a .network file's drop-ins only from <file>.network.d/: one for every .network file it has, under
+#  /etc so it holds across boots, whichever generator (netplan, the image's own) writes the file itself)
+for f in /etc/systemd/network/*.network /run/systemd/network/*.network /usr/lib/systemd/network/*.network; do
+  [ -e "$f" ] || continue
+  d="/etc/systemd/network/$(basename "$f").d"
+  mkdir -p "$d" && printf '[DHCPv4]\nUseDNS=false\n[DHCPv6]\nUseDNS=false\n[IPv6AcceptRA]\nUseDNS=false\n' > "$d/99-pretest-nodns.conf"
+done
+networkctl reload 2>/dev/null || true
 printf 'make_resolv_conf() { :; }\n' > /etc/dhcp/dhclient-enter-hooks.d/pretest-nodns
+# (and the lease's name server never reaches resolved as a link's DNS: dhclient's exit hook pushes whatever the lease
+#  says, at every boot and renewal, so the lease itself is overridden with the public resolvers)
+grep -q '^supersede domain-name-servers' /etc/dhcp/dhclient.conf 2>/dev/null \
+  || printf 'supersede domain-name-servers 1.1.1.1, 8.8.8.8;\n' >> /etc/dhcp/dhclient.conf
+# (the image's own resolved.conf.d drop-ins can add the metadata address to the global list: a drop-in that sorts
+#  last resets the list (an empty DNS=) and sets only the public resolvers)
+printf '[Resolve]\nDNS=\nDNS=1.1.1.1 8.8.8.8\nFallbackDNS=\nDomains=~.\n' > /etc/systemd/resolved.conf.d/zz-pretest.conf
+chmod 0644 /etc/systemd/resolved.conf.d/zz-pretest.conf
+grep -rl '169\.254\.169\.254' /etc/systemd/resolved.conf.d /run/systemd/resolved.conf.d /usr/lib/systemd/resolved.conf.d 2>/dev/null || true
 systemctl enable systemd-resolved
 systemctl restart systemd-resolved
 ln -sfn /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 for n in /sys/class/net/*; do i=${n##*/}; [ "$i" = lo ] || resolvectl dns "$i" '' || true; done
+# (the resolver switch proven at once: names resolve through 1.1.1.1/8.8.8.8, over this subnet's NAT, before any download)
+for _ in 1 2 3 4 5 6; do getent hosts deb.debian.org >/dev/null && break; sleep 5; done
+getent hosts deb.debian.org >/dev/null || { echo "BAKE: names don't resolve after the resolver switch (1.1.1.1, 8.8.8.8 over NAT)"; resolvectl status || true; exit 1; }
+curl -fsS --max-time 15 -o /dev/null https://nodejs.org/dist/ || { echo "BAKE: no HTTPS egress after the resolver switch"; exit 1; }
 
 # ---- toolchains, owned by pr ----------------------------------------------------------------------------------------
 install -d -m 0755 /opt/pretest
@@ -166,8 +186,8 @@ ln -sf /usr/local/bin/node /usr/bin/node
 install -d -o pr -g pr -m 0755 /opt/pretest/tools/wasm-cache
 asPr "cd /var/lib/pretest/repo && python3 -m pip install -q -r .github/requirements-ci.txt \
   && pnpm install --frozen-lockfile && npx --yes playwright@$PLAYWRIGHT_VERSION install chromium \
-  && pnpm run -s build && node scripts/wasm-fetch.mjs --force && node scripts/wasm-fetch-or-build.mjs \
-  && (cd engine && cargo build --release --locked -q)"
+  && pnpm run -s build && node scripts/wasm-fetch.mjs --force \
+  && (cd engine && cargo fetch --locked -q)"
 # (playwright's system libraries need root: installed, not run as pr)
 npx --yes "playwright@$PLAYWRIGHT_VERSION" install-deps chromium webkit firefox
 
@@ -210,6 +230,11 @@ systemctl enable pretest-boot.service
 
 # ---- the proof, as pr ------------------------------------------------------------------------------------------------
 install -m 0755 /opt/pretest/src/build-check.sh /opt/pretest/build-check.sh
+# (this boot's lease predates both: each link reconfigured under the drop-ins, and its DNS cleared once more)
+for n in /sys/class/net/*; do i=${n##*/}; [ "$i" = lo ] && continue; networkctl reconfigure "$i" 2>/dev/null || true; done
+sleep 5
+for n in /sys/class/net/*; do i=${n##*/}; [ "$i" = lo ] || resolvectl dns "$i" '' || true; done
+resolvectl dns || true
 runuser -u pr -- /opt/pretest/build-check.sh
 /opt/pretest/check-rules.sh
 
