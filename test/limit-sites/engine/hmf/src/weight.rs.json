@@ -1,0 +1,7 @@
+{
+ "engine/hmf/src/weight.rs ::  :: pub const MAX_REP_DIM: u64 = 256; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-39"
+ }
+}
