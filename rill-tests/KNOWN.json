@@ -365,24 +365,79 @@
    "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
    "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
   },
-  "rill-tests/vec/test_7.R#range-finite-first-date-factor-refused": {
+  "rill-tests/vec/test_7.R#range-na-rm-coerced": {
    "class": "not-implemented",
-   "reason": "range() with finite = written before a Date and a factor among the arguments (the factor as na.rm): R 4.5.3 keeps an infinite day; refused (B)",
-   "sha256": "9900c17f8a9122ac1e95d5863f4616eb8e16514c746bd6fdcf02a6b80ecdffe5"
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
   },
-  "rill-tests/vec/test_7.R#range-finite-first-date-na-rm-string-refused": {
+  "rill-tests/vec/test_7.R#range-na-rm-error-string": {
    "class": "not-implemented",
-   "reason": "range() with finite = written before a Date and an na.rm = other than one TRUE or FALSE: refused, as track/r refuses it (B)",
-   "sha256": "9900c17f8a9122ac1e95d5863f4616eb8e16514c746bd6fdcf02a6b80ecdffe5"
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
   },
-  "rill-tests/vec/test_7.R#range-finite-first-separate-inf-refused": {
+  "rill-tests/vec/test_7.R#range-na-rm-error-na": {
    "class": "not-implemented",
-   "reason": "range() with finite = written before a Date, an infinite value among the others and an na.rm = other than one TRUE or FALSE: refused, as track/r refuses it (B)",
-   "sha256": "9900c17f8a9122ac1e95d5863f4616eb8e16514c746bd6fdcf02a6b80ecdffe5"
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
   },
-  "rill-tests/vec/test_7.R#range-use-names-na-rm-refused": {
+  "rill-tests/vec/test_7.R#range-na-rm-error-nan": {
    "class": "not-implemented",
-   "reason": "range() with use.names = (read as a value, which R's c() takes as its own) and an na.rm = other than TRUE or FALSE: refused, as track/r refuses it (B)",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-na-real": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-na-integer": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-na-string": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-two": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-empty": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-null": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-list": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-chr": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-chr-two": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-lgl": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#outer-range-na-rm": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
   },
   "rill-tests/fac/test_1.R#fac-9": {

@@ -156,31 +156,14 @@ def range_(sess, call, args):
     strings (R 4.5.3)."""
     from .base import combine
     from .summary import factor_summaries, max_, min_
-    if any(name == "use.names" for name, _ in args) and not any(has_class(v, "Date") for _, v in args):
-        # (with a Date among the values this runs again on range.Date's converted ones, after a string that isn't
-        # a date has raised its catchable error)
-        nr = _arg(args, "na.rm")
-        if nr is not None and not (isinstance(nr, RVector) and nr.type == "logical" and len(nr.data) == 1
-                                   and nr.data[0] is not None):
-            # (use.names = is read as a value here, which R's c() wouldn't: with an na.rm = other than TRUE or
-            # FALSE, refused, as track/r refuses it)
-            raise NotSupported("na.rm = other than TRUE or FALSE")
     if any(_is_factor_value(v) for _, v in args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
         from . import dates
-        nr = _arg(args, "na.rm")
-        if nr is not None and not (isinstance(nr, RVector) and nr.type == "logical" and len(nr.data) == 1
-                                   and nr.data[0] is not None) and \
-                has_class(next(v for name, v in args if name not in ("na.rm", "finite")), "difftime"):
-            # (time differences first with Dates are R's error; an na.rm = other than TRUE or FALSE refused, as
-            # track/r refuses it, rather than ranged as days)
-            raise NotSupported("na.rm = other than TRUE or FALSE")
-        if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
-            return dates.range_finite_first(sess, call, args)
         return dates.range_(sess, call, args)
+    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
     x = combine(sess, call, vals) if vals else NULL
@@ -188,7 +171,6 @@ def range_(sess, call, args):
         x = RVector("logical", [])
     if not isinstance(x, RVector):
         raise NotSupported("range() of this kind of value")
-    na_rm = _range_na_rm(_arg(args, "na.rm"), x.type in ("integer", "double"), finite)
     n = len(x.data)
     # (the combined vector, and the finite copy, held while min and max run)
     with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
@@ -207,43 +189,6 @@ def range_(sess, call, args):
         t = lo.type if ORDER.index(lo.type) >= ORDER.index(hi.type) else hi.type
         with mem.reserve(2, t):
             return RVector(t, [lo.data[0], hi.data[0]])
-
-
-def _range_na_rm(v, numeric, finite):
-    """range's na.rm (R 4.5.3): numbers test it as `if (na.rm)` does (unless finite = TRUE, which drops NAs
-    anyway), anything else passes it to min(); either's errors are under Calls: range -> .rangeNum."""
-    from .parse import parse
-    from .summary import truth
-    if v is None:
-        return False
-    if numeric:
-        if finite:
-            return False
-        if v is NULL or (isinstance(v, RVector) and not v.data):
-            msg = "argument is of length zero"
-        elif isinstance(v, RVector) and len(v.data) > 1:
-            msg = "the condition has length > 1"
-        else:
-            flag = truth(v)
-            if flag is not None:
-                return flag
-            missing = isinstance(v, RVector) and v.type == "logical"
-            msg = "missing value where TRUE/FALSE needed" if missing else "argument is not interpretable as logical"
-        where = "if (na.rm) x <- x[!is.na(x)]"
-    else:
-        if finite:
-            return True
-        if isinstance(v, RVector) and len(v.data) > 1:
-            msg = "'length = %d' in coercion to 'logical(1)'" % len(v.data)
-        else:
-            flag = truth(v)
-            if flag is not None:
-                return flag
-            msg = "NA in coercion to boolean"
-        where = "min(x, na.rm = na.rm)"
-    err = RError(msg, parse(where)[0])
-    err.frames = ["range", ".rangeNum"]
-    raise err
 
 
 # ---------------------------------------------------------------- cumulative
