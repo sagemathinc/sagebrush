@@ -4803,6 +4803,8 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         (2, sum(1/(k^2 - 1/4), k, -Infinity, +Infinity))
         sage: symbolic_sum(k, k, 0.9, 1.9), symbolic_sum(1, k, 1/10 + 1/10^20, 0.1)
         (0.9, 1)
+        sage: symbolic_sum(1, k, 3/2 - 1/10^23, 1.5), symbolic_sum(1, k, 6/5 + 1/10^16, 1.2)
+        (1, 0)
         sage: symbolic_sum(2^k, k, -oo, 0)
         Traceback (most recent call last):
         ...
@@ -4864,7 +4866,10 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
             try:
                 if not a._names() and not b._names():
                     fl = any(t._s[:1] in "fdh" for t in (a, b))
-                    fd = float(b) - float(a) if fl else None
+                    # (each end as its correctly rounded double: an exact end through QQ, whose float is, not the
+                    # expression's float, which rounded 3/2 - 1/10^23 to 1.5000000000000002)
+                    dbl = lambda t: float(t) if t._s[:1] in "fdh" else float(_sa.QQ(t))
+                    fd = dbl(b) - dbl(a) if fl else None
                     if fl and abs(fd) < 2 ** 53:
                         # (a float end: the length in doubles, as Maxima's float arithmetic gives it, while that is
                         # exact enough: sum(1, k, 1/5, 1.2) has 2 terms (1.2 - 0.2 is 1.0), sum(k, k, 0.9, 1.9) one,
