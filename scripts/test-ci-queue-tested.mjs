@@ -368,7 +368,7 @@ n += 3;
 // skipped engine-native, which master's full groups ran): every scripts/, sage-tests/, magma-tests/ or matlab-tests/ file
 // a job's steps run, changed alone in a group with current pins, runs each job naming it that a full group runs
 {
-  const DRIVER = /(?:^|[\s"'=(])((?:scripts|sage-tests|magma-tests|matlab-tests)\/[A-Za-z0-9_./-]+\.(?:sh|mjs|cjs|js|py|ts))\b/g;
+  const DRIVER = /(?:^|[\s"'=(])(?:\.\.?\/|\$GITHUB_WORKSPACE\/|\$\{GITHUB_WORKSPACE\}\/|\$\{\{ *github\.workspace *\}\}\/)*((?:scripts|sage-tests|magma-tests|matlab-tests)\/[A-Za-z0-9_./-]+\.(?:sh|mjs|cjs|js|py|ts))\b/g;
   const drivers = new Map();
   for (const block of yml.split("\njobs:\n")[1].split(/\n(?=  [a-z][a-z0-9-]*:\n)/)) {
     const name = /^  ([a-z][a-z0-9-]*):\n/.exec(block)?.[1];
@@ -378,6 +378,9 @@ n += 3;
     for (const m of steps.matchAll(DRIVER)) (drivers.get(m[1]) ?? drivers.set(m[1], new Set()).get(m[1])).add(name);
   }
   assert.ok(drivers.get("scripts/native-ci.sh")?.has("engine-native") && drivers.size > 40, `drivers read: ${drivers.size}`);
+  // (and the drivers a step reaches through ../ or $GITHUB_WORKSPACE/: Codex on #3313 at 91d3ad92)
+  for (const [file, job] of [["scripts/clippy/clippy-summary.py", "engine-clippy"], ["scripts/wasm-fetch-or-build.mjs", "size-base"], ["scripts/quarantine.mjs", "engine-rust"]])
+    assert.ok(drivers.get(file)?.has(job), `driver read: ${file} in ${job} (${[...(drivers.get(file) ?? [])].join(", ")})`);
   const MG = github("merge_group"), PINS = { CI_PATHS_PINS: "current" };
   const missed = [];
   for (const [file, named] of drivers) {
@@ -387,6 +390,27 @@ n += 3;
     n++;
   }
   assert.deepEqual(missed, [], "a group changing a job's driver runs the job");
+}
+// ---- the driver scan reads every spelling of a driver's path, not only the root-relative one (Codex on #3313 at
+// 91d3ad92: ../scripts/ and $GITHUB_WORKSPACE/scripts/ were missed, and ./scripts/ would be): a fixture workflow whose one
+// job runs a driver through each, and names one more only in a comment
+{
+  const root = join(dir, "spellings");
+  mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+  const spelled = { "scripts/zz-root.mjs": "node scripts/zz-root.mjs", "scripts/zz-dot.mjs": "node ./scripts/zz-dot.mjs",
+    "scripts/zz-up.py": "python3 -I ../scripts/zz-up.py", "scripts/zz-ws.mjs": 'node "$GITHUB_WORKSPACE/scripts/zz-ws.mjs"',
+    "scripts/zz-ws2.sh": "bash ${GITHUB_WORKSPACE}/scripts/zz-ws2.sh", "sage-tests/zz-expr.py": "python3 ${{ github.workspace }}/sage-tests/zz-expr.py" };
+  writeFileSync(join(root, ".github", "workflows", "ci.yml"), "jobs:\n  fixture:\n    steps:\n" +
+    Object.values(spelled).map((cmd) => `      - run: ${cmd}\n`).join("") + "      # - run: node scripts/zz-comment.mjs\n");
+  const PINS = { CI_QUEUE_FULL_CI: "false", CI_PATHS_PINS: "current", CI_PATHS_ROOT: root };
+  for (const [file, cmd] of Object.entries(spelled)) {
+    const out = paths("merge_group", [file], PINS);
+    assert.deepEqual([out.engine_full, out.wasm_build], ["true", "true"], `${cmd}: a group changing ${file} alone runs everything`);
+    n++;
+  }
+  const out = paths("merge_group", ["scripts/zz-comment.mjs"], PINS);
+  assert.deepEqual([out.engine_full, out.wasm_build], ["false", "false"], "a driver named only in a comment runs nothing more");
+  n++;
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`ci queue-tested: ${n} checks pass`);
