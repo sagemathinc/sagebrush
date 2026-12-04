@@ -4802,26 +4802,139 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         sage: r = symbolic_sum((-1)^k*k + k, k, 1, oo)
         sage: r.operands()[1:], bool(r.operands()[0] == (-1)^k*k + k)
         ([k, 1, +Infinity], True)
+        sage: symbolic_sum(k, k, 3, 1), symbolic_sum(k, k, 1/2, 7/2), symbolic_sum(k, k, 1.5, 3), symbolic_sum(k, k, 0, -oo)
+        (0, 8, 4.0, 0)
+        sage: symbolic_sum(abs(k), k, -1000, 1000), symbolic_sum((k - 10^12)^2, k, 10^12 + 0.0, 10^12 + 2000)
+        (1001000, 2668667000.0)
+        sage: symbolic_sum(1, k, 1/5, 1.2), symbolic_sum(1/(k^2 - 1/4), k, -oo, oo)  # the last: Sage's is 0
+        (2, sum(1/(k^2 - 1/4), k, -Infinity, +Infinity))
+        sage: symbolic_sum(k, k, 0.9, 1.9), symbolic_sum(1, k, 1/10 + 1/10^20, 0.1)
+        (0.9, 1)
+        sage: symbolic_sum(1, k, 3/2 - 1/10^23, 1.5), symbolic_sum(1, k, 6/5 + 1/10^16, 1.2)
+        (1, 0)
+        sage: symbolic_sum(2^k, k, -oo, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details)
+
+    A float end with a whole length below 2^61 is summed exactly, the length
+    counted from the ends' exact values (Sage adds these terms one by one, and
+    doesn't finish them); from 2^61 terms on the sum is the float closed form.
+    Near 2^61 terms Sage 10.10 can answer 0 instead (sum(1, k, 0, 2.0^61),
+    sum(1, k, 1, 2^61 - 1 + 0.0), sum(k, k, 1, 2^61 + 0.0)); here those stay
+    the float closed form::
+
+        sage: symbolic_sum(1, k, 1, 2.0^60), symbolic_sum(1, k, 1, 1e17)  # sagebrush only
+        (1152921504606846976, 100000000000000000)
+        sage: symbolic_sum(1, k, 0, 2.0^61)  # sagebrush only
+        2.305843009213694e+18
     """
+    r = _symbolic_sum(f, v, a, b, algorithm, hold)
+    # (a float value is Maxima's float, a double: printed as RDF prints it, sum(k, k, 1.5, 3) is 4.0, and kept a
+    # symbolic expression, as every sum here is (Sage gives these numbers in ZZ, QQ or RDF))
+    if isinstance(r, Expression) and r._s[:1] in "f":
+        import sage_all as _sa
+        # (a float 0 is Maxima's exact 0: sum(k, k, -2.0, 2) is 0)
+        x = float(_sa.RDF(r))
+        return Expression(_double_s(x)) if x != 0 else _expr(0)
+    return r
+
+
+def _sum_end_q(t):
+    """An end of a sum's range as an exact rational: a float as the double it is."""
+    import sage_all as _sa
+    return _sa.QQ(_Fraction(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
+
+
+def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     import sage_all as _sa
     f, v = _expr(f), _expr(v)
     a, b = _expr(a), _expr(b)
     vn = _var_name(v)
+    if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
+        # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
+        # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
+        r = f.limit(**{vn: a})
+        if r._names() and "Infinity" in str(r):
+            # (an infinite multiple of the other variables, as Sage refuses it: sum(x*k, k, -oo, -oo))
+            raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
+        return r
     inf = str(b) == "+Infinity"
+    # the range a, a + 1, ..., up to b, as Maxima's (and Sage's): when b - a is a number, floor(b - a) + 1 terms,
+    # none when it is negative (sum(1, k, 3, 1) and sum(k, k, n + 3, n) are 0, not -1 and -2*n - 3), from a itself
+    # (sum(k, k, 1/2, 7/2) is 1/2 + 3/2 + 5/2 + 7/2, not 1 + 2 + 3)
+    count, d_int = None, False
+    if not inf:
+        try:
+            d = (b - a).expand()
+        except ArithmeticError:
+            d = None  # (-oo - (-oo): no length; the constant summand is handled below)
+        if d is not None and not d._names():
+            try:
+                if not a._names() and not b._names():
+                    fl = any(t._s[:1] in "fdh" for t in (a, b))
+                    # (each end as its correctly rounded double: an exact end through QQ, whose float is, not the
+                    # expression's float, which rounded 3/2 - 1/10^23 to 1.5000000000000002)
+                    dbl = lambda t: float(t) if t._s[:1] in "fdh" else float(_sa.QQ(t))
+                    fd = dbl(b) - dbl(a) if fl else None
+                    if fl and abs(fd) < 2 ** 53:
+                        # (a float end: the length in doubles, as Maxima's float arithmetic gives it, while that is
+                        # exact enough: sum(1, k, 1/5, 1.2) has 2 terms (1.2 - 0.2 is 1.0), sum(k, k, 0.9, 1.9) one,
+                        # sum(1, k, 1/10 + 1/10^20, 0.1) one)
+                        q = _sa.QQ(_Fraction(fd))
+                    else:
+                        # (exactly, from the ends' own values: b - a in doubles is off past 2^53, sum(1, k, 1,
+                        # 2.0^60) has 2^60 terms, not 2^60 + 1)
+                        q = _sum_end_q(b) - _sum_end_q(a)
+                else:
+                    q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
+                count, d_int = int(q.floor()) + 1, q.denominator() == 1
+            except (TypeError, ValueError, OverflowError):
+                # (an irrational length, sum(k, k, 0, pi) has 4 terms; an infinite one: none when it is -oo,
+                # sum(k, k, 0, -oo) is 0, otherwise the forms below)
+                try:
+                    fd = float(d)
+                    count = 0 if fd == -_m.inf else int(_m.floor(fd)) + 1 if _m.isfinite(fd) else None
+                except (TypeError, ValueError):
+                    count = None
+        if count is not None and count <= 0:
+            return _expr(0)
+        # (a whole length below 2^61 is Maxima's term-by-term sum even at a float end: sum(k, k, 1, 2500.0) is 3126250,
+        # sum(k, k, n, n + 2.0) is 3*n + 3; from it, a float end keeps the float closed form, sum(1, k, 0, 2.0^61 + 1024)
+        # is 2.305843009213695e+18)
+        if count is not None and d_int and count < 2 ** 61:
+            b = a + (count - 1)
     if vn not in f._names():
+        # (a zero summand is 0 over any range, from -oo too)
+        if bool(f == 0):
+            return _expr(0)
         if inf:
             if bool(f == 0):
                 return _expr(0)
             raise ValueError("Sum is divergent.")
+        # (the count, or past 2,000 terms with a float end at a whole length the closed form, a float as Maxima's:
+        # sum(1, k, 0, 1e20) is 1e+20, sum(1, k, 1, 2001.5) is 2001)
+        if count is not None and (count <= 2000 or not d_int or not any(t._s[:1] in "fdh" for t in (a, b))):
+            return f * count
         return (f * (b - a + 1)).expand() if f._names() or not f.is_numeric() else f * (b - a + 1)
-    # small numeric ranges: add the terms
-    if a.is_numeric() and b.is_numeric() and not inf:
-        lo, hi = int(a), int(b)
-        if hi - lo <= 2000:
-            r = _expr(0)
-            for i in range(lo, hi + 1):
-                r = r + f.subs({v: i})
-            return r
+    # a fractional length: the same terms as up to the last one, a + floor(b - a), where the closed forms below
+    # apply too (sum(2^k, k, n, n + 3/2) is 3*2^n; sum(k, k, 1/2, 2001) is 4004001/2)
+    if count is not None and not d_int:
+        b = a + (count - 1)
+    # (from -oo: Sage's Maxima asks for the summand's sign and Sage refuses, whatever the summand: sum(2^k, k, -oo, 0)
+    # included; it was 2^+Infinity*2^(-Infinity) - 2^(-Infinity) here, and sum(k, k, -oo, 0) +Infinity)
+    # (a two-sided sum, -oo to oo, goes on to the forms below as before: sum(1/(k^2 - 1/4), k, -oo, oo) stays a sum)
+    if str(a) == "-Infinity" and not inf:
+        raise ValueError("Computation failed since Maxima requested additional constraints; using the 'assume' command "
+                         "before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for "
+                         "more details)")
+    # small ranges with numeric ends: add the terms (up to 2001 of them, b - a <= 2000, as before: sum(abs(k), k,
+    # -1000, 1000) is 1001000, and a float range of 2001 terms is added term by term, not by a closed form that cancels)
+    if count is not None and count <= 2001 and a.is_numeric() and b.is_numeric():
+        r = _expr(0)
+        for j in range(count):
+            r = r + f.subs({v: a + j})
+        return r
     # binomial coefficients: sum binomial(n, k) x^k = (x + 1)^n
     r = _sum_binomial(f, v, a, b)
     if r is not None:
