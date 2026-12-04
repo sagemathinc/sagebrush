@@ -100,7 +100,10 @@ class _SageModule(types.ModuleType):
         if name == "sage" and self.__name__ != "sage":
             # sage_all adds this to __all__ when it starts with the shim installed;
             # every module but the root has it (from sage import sage is an
-            # ImportError, as Sage's; star imports of the others take it).
+            # ImportError, as Sage's; star imports of the others take it), except
+            # one with a submodule of that name (sage.ext_data.magma.sage)
+            if _child_exists(self.__name__, name):
+                return self._submodule(name)
             return __import__("sage")
         if (name.islower() and name != "all" and self.__name__ in _PREFER_SUBMODULE
                 and _child_exists(self.__name__, name)):
