@@ -49,6 +49,17 @@ class _Sentinel:
 NOVAL = _Sentinel("NOVAL")  # a call that returned no value
 NOVAR = _Sentinel("NOVAR")  # (an anonymous function's capture) not a variable
 COLON = _Sentinel("COLON")  # a bare `:` index
+class _NullAssign:
+    """x(i) = [] or x(i) = '' written literally: a deletion where x is an array; elsewhere (a map's value, an
+    object, an empty x) the value itself"""
+    __slots__ = ("v",)
+
+    def __init__(self, v):
+        self.v = v
+
+
+def null_assign(v):
+    return _NullAssign(v)
 
 
 class Undef:
@@ -3128,8 +3139,8 @@ def set1(cur, i, v):
                 if g is not None:
                     return g
     if type(cur) is MapObj:
-        # (m(key) = v: the map itself changes, every variable holding it sees it)
-        cur.put(i, v)
+        # (m(key) = v: the map itself changes, every variable holding it sees it; m(key) = [] stores [])
+        cur.put(i, v.v if type(v) is _NullAssign else v)
         return cur
     return _assign_paren(None if isinstance(cur, Undef) else cur, [i], v)
 
@@ -3253,6 +3264,9 @@ def _resize(cur, dims):
 
 
 def _assign_paren(cur, args, v, brace=False):
+    if type(v) is _NullAssign and type(cur) is Obj:
+        # (an object has no deletion yet: x(1) = [] is an assignment of [], refused as before)
+        v = v.v
     if not brace and (type(cur) is Obj or (type(v) is Obj and (cur is None or (type(cur) is np.ndarray and cur.size == 0)))):
         # (an object at x(1), or x(1) = obj for an x that is new: one object, until object arrays)
         return _cd().assign_scalar(cur, args, v)
@@ -3263,14 +3277,15 @@ def _assign_paren_any(cur, args, v, brace=False):
     """cur(args) = v (brace: v is a 1-by-1 Cell holding the value of cur{args} = v)"""
     if isinstance(cur, Undef):
         cur = None
-    tv = type(v)
-    if type(cur) is Sparse and not brace:
-        if tv is np.ndarray and v.size == 0 and v.shape == (0, 0) and v.dtype == np.float64:
+    if type(v) is _NullAssign:
+        if type(cur) is Sparse:
             return _sp.delete(cur, args)
+        if cur is not None and not _isempty_double(cur):
+            return _delete(cur, args)
+        v = v.v
+    if type(cur) is Sparse and not brace:
         return _sp.assign(cur, args, v)
-    # deletion: x(i) = []
-    if not brace and tv is np.ndarray and v.size == 0 and v.shape == (0, 0) and v.dtype == np.float64 and cur is not None and not _isempty_double(cur) or (not brace and tv is np.ndarray and v.size == 0 and v.shape == (0, 0) and cur is not None and type(cur) is Cell):
-        return _delete(cur, args)
+    tv = type(v)
     # fast path: a(k) = scalar, within bounds
     if cur is not None and type(cur) is np.ndarray and tv is float and cur.dtype == np.float64 and len(args) <= 2 and type(args[0]) is float:
         if len(args) == 1:
@@ -3307,22 +3322,40 @@ def _assign_paren_any(cur, args, v, brace=False):
     if tc is Str:
         cur = StrArr([cur.s], (1, 1))
         tc = StrArr
+    if tv is Cell and (tc is np.ndarray or tc is Char):
+        raise _err("Conversion to %s from cell is not possible." % class_(cur), "MATLAB:invalidConversion")
+    if tc is Struct and _isempty_double(v):
+        # (an empty value that isn't the literal [] is assigned, not deleted: into a struct array, MATLAB's error)
+        raise _err("Assignment between unlike types is not allowed.")
     vd = _dims(v)
     dims = _dims(cur)
     nd = _grow_dims(dims, args, vd)
-    if tuple(nd) != tuple(dims):
-        made = _refuse_huge_growth(nd, cur, v, len(args) == 1)
+    # (the growth's refusals first, MATLAB:pmaxsize past 2^48 bytes, before any index is made: A(:,1) = 1 on a
+    # 2^45-by-0 A is refused, its 2^45 positions never built)
+    grows = tuple(nd) != tuple(dims)
+    made = _refuse_huge_growth(nd, cur, v, len(args) == 1) if grows else None
+    if made is not None:
+        # (the grown array admitted against the host's memory before its index is made too: out of memory at 5 GB
+        # or more is MATLAB:array:SizeLimitExceeded, as when the array itself is made)
+        with made:
+            pass
+    pos, out = _positions(nd, args)
+    pos = pos.reshape(-1)
+    nv = _numel(v)
+    if brace and pos.size != 1:
+        raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using comma-separated list assignment."
+                   % pos.size, "MATLAB:index:expected_one_output_for_assignment")
+    if nv != 1 and nv != pos.size:
+        if nv == 0 and len(args) == 1:
+            raise _err("Unable to perform assignment because the left and right sides have a different number of elements.",
+                       "MATLAB:matrix:singleSubscriptNumelMismatch")
+        raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
+    if grows:
         if made is None:
             cur = _resize(cur, nd)
         else:
             with made:
                 cur = _resize(cur, nd)
-        dims = _dims(cur)
-    pos, out = _positions(dims, args)
-    pos = pos.reshape(-1)
-    nv = _numel(v)
-    if nv != 1 and nv != pos.size:
-        raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
     if tc is np.ndarray or tc is Char:
         return _set_numeric(cur, pos, v)
     if tc is Cell:
@@ -3490,13 +3523,13 @@ def _delete(cur, args):
     d = list(dims) + [1] * max(0, n - len(dims))
     if len(d) > n:
         d = d[:n - 1] + [_prod(d[n - 1:])]
-    which = [k for k in range(n) if not (args[k] is COLON or _covers(args[k], d[k]))]
-    if len(which) == 0:
+    which = [k for k, arg in enumerate(args) if arg is not COLON]
+    if len(which) > 1:
+        raise _err("A null assignment can have only one non-colon index.", "MATLAB:badnullassign")
+    if not which:
         out = list(d)
         out[0] = 0
         return _take(cur, np.array([], dtype=np.int64), tuple(out))
-    if len(which) > 1:
-        raise _err("A null assignment can have only one non-colon index.", "MATLAB:nullAssignmentNonColonIndex")
     k = which[0]
     idx, _, _ = _del_ivec(args[k], d[k], k)
     mask = np.ones(d[k], dtype=bool)
@@ -3508,13 +3541,6 @@ def _delete(cur, args):
     out[k] = vecs[k].size
     return _take(cur, pos, tuple(out))
 
-
-def _covers(a, n):
-    try:
-        idx, _, _ = _ivec(a, n, 0, False)
-    except MatlabError:
-        return False
-    return idx.size >= n and np.array_equal(np.unique(idx), np.arange(n))
 
 
 def _take(cur, pos, out):
@@ -5082,7 +5108,7 @@ def linspace_(a, b, n=100.0):
     if class_(a) in _INTS or class_(b) in _INTS:
         # (the page's endpoints are single or double: an integer class's result is not guessed)
         raise _err("linspace with integer-class endpoints is not supported in Sagebrush; convert them with double().")
-    if _numel(n) != 1 or _istext(n):
+    if _numel(n) != 1 or (type(n) is not Char and _istext(n)):
         raise _err("linspace: N must be a scalar.")
     nv = _scalar(n)
     if nv != nv:
@@ -5221,6 +5247,32 @@ def isa_(x, name):
     if n == "integer":
         return c in _INTS
     return False
+
+
+@_bi("validateattributes")
+def validateattributes_(nargout, value, classes, attributes, *names):
+    """Validate the input class. Attribute lists with validators are not supported yet; the function name,
+    variable name and argument index (names) are accepted, and a failure that would name them is refused by name."""
+    # (validateattributes has no outputs: x = validateattributes(...) is MATLAB:maxlhs)
+    if nargout >= 1:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
+    if len(names) > 3:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    # (an empty function or variable name is ignored, as MATLAB documents)
+    names = [n for n in names if not (type(n) is Char and _numel(n) == 0)]
+    if type(classes) is not Cell or not classes.a or any(type(c) is not Char for c in classes.a):
+        raise _err("validateattributes: classes must be a nonempty cell array of character vectors.",
+                   "Sagebrush:validateattributes:UnsupportedClasses")
+    if not any(isa_(value, c) for c in classes.a):
+        if names:
+            raise _err("validateattributes: a failure naming the function, variable or argument index is not "
+                       "supported yet.", "Sagebrush:validateattributes:UnsupportedAttributes")
+        raise _err("Expected input to be one of these types:\n\n%s\n\nInstead its type was %s."
+                   % (", ".join(c.text() for c in classes.a), class_(value)), "MATLAB:invalidType")
+    if type(attributes) is not Cell or attributes.a:
+        raise _err("validateattributes: only an empty cell array of attributes is supported.",
+                   "Sagebrush:validateattributes:UnsupportedAttributes")
+    return NOVAL
 
 
 @_bs("isnumeric")
@@ -6910,13 +6962,17 @@ def cumprod_(x, *args):
     return _cum(x, args, _cumprod_axis, "cumprod")
 
 
-@_bs("cummax")
-def cummax_(x, *args):
+@_bi("cummax")
+def cummax_(nargout, x, *args):
+    if nargout > 1:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
     return _cum(x, args, lambda A, ax: np.maximum.accumulate(A, axis=ax), "cummax")
 
 
-@_bs("cummin")
-def cummin_(x, *args):
+@_bi("cummin")
+def cummin_(nargout, x, *args):
+    if nargout > 1:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
     return _cum(x, args, lambda A, ax: np.minimum.accumulate(A, axis=ax), "cummin")
 
 
@@ -7246,9 +7302,11 @@ def _isvec(v):
 
 
 @_bs("cross")
-def cross_(a, b, dim=None):
+def cross_(a, b, dim=None, *extra):
     """cross(A, B[, dim]): the cross products of A's and B's 3-element vectors, along dim (by default the
     first dimension of size 3); two 3-element vectors in any orientation give a result shaped as A"""
+    if extra:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if dim is None and _isvec(a) and _isvec(b) and _numel(a) == 3 and _numel(b) == 3:
         A = _farr(a).reshape(-1)
         B = _farr(b).reshape(-1)
@@ -7277,12 +7335,14 @@ def cross_(a, b, dim=None):
 
 @_bs("dot")
 def dot_(a, b, *dim):
-    if _isvec(a) and _isvec(b):
+    if not dim and _isvec(a) and _isvec(b):
+        if _numel(a) != _numel(b):
+            raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
         A = _farr(a).reshape(-1)
         B = _farr(b).reshape(-1)
-        if A.size != B.size:
-            raise _err("A and B must be same size.")
         return _box(np.array([[np.sum(np.conj(A) * B)]]))
+    if _dims(a) != _dims(b):
+        raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
     return sum_(times(conj_(a), b), *dim)
 
 
@@ -12960,8 +13020,16 @@ _B["eps"] = Builtin(_eps_n, "eps")
 
 @_bs("factor")
 def factor_n(n):
+    if _numel(n) != 1:
+        raise _err("N must be a scalar.", "MATLAB:factor:NonScalarInput")
     cls = class_(n)
-    m = int(_scalar(n))
+    if not _isnumlike(n):
+        raise _err("N must be a real nonnegative integer.", "MATLAB:factor:InputNotPosInt")
+    a = _arr(n)
+    v = a.reshape(-1)[0]
+    if a.dtype.kind == "c" or not _math.isfinite(v) or v < 0 or v != int(v):
+        raise _err("N must be a real nonnegative integer.", "MATLAB:factor:InputNotPosInt")
+    m = int(v)
     out = []
     d = 2
     while d * d <= m:

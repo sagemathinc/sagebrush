@@ -156,6 +156,16 @@ export const LATEX_LAZY = {
 // (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
 //  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
 //  +48 over master's 311,337 / 105,829), + 64)
+// (313,887 raw / 106,768 gzip: Dec 2 2026, LaTeX's length registers met in the text show nothing, their assignments
+//  (\\textwidth=10pt, glue, a register) read whole as TeX reads them, and a register given as an amount said: 313,823 /
+//  106,704 measured on the shipped build of its merge with master (980b63b0), with bun 1.4.4 and node 24.21.0 (+2,486 / +875
+//  over master's 311,337 / 105,829), + 64)
+// (315,336 raw / 107,213 gzip: Dec 2 2026, and a \\dimen's assignment reading no glue, \\dimexpr and \\glueexpr read by
+//  their grammar (said, as their \\relax is gone; nested at most EXPR_DEPTH), scaled and signed register amounts said,
+//  \\the's register: 315,272 / 107,149 measured on the shipped build of its merge with master 908c769c, the same tools, + 64)
+// (315,444 raw / 107,263 gzip: Dec 3 2026, the length registers (above) on the merge with master 0875d4b7, after
+//  control return and tab: 315,380 / 107,199 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,941 /
+//  +1,322 over master's 311,439 / 105,877), + 64)
 // (314,212 raw / 106,910 gzip: Dec 2 2026, a .bib read when there is no .bbl (the expander asks for each \bibliography
 //  name's .bib, inputs.ts gives the engine the .bbl the .bib chunk makes, the worker fetches that chunk; a \cite of a key
 //  with no entry "?"), made for the keys the render cites (a second render when they differ) and versioned by its hash:
@@ -165,7 +175,10 @@ export const LATEX_LAZY = {
 // (314,786 raw / 107,117 gzip: Dec 3 2026, the .bib read (above) on the merge with master 0875d4b7, after control return
 //  and tab, with \nocite{*} where it comes and a math operator's citations where it is used: 314,722 / 107,053 measured
 //  on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,283 / +1,176 over master's 311,439 / 105,877), + 64)
-export const LATEX_CAPS = { raw: 314786, gzip: 107117 };
+// (318,725 raw / 108,425 gzip: Dec 4 2026, the .bib read (above) on the merge with master 20fa7425, after the length
+//  registers: 318,661 / 108,361 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,281 / +1,162 over
+//  master's 315,380 / 107,199), + 64)
+export const LATEX_CAPS = { raw: 318725, gzip: 108425 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -282,9 +295,13 @@ export const LATEX_LAZY_CAPS = {
   //  measured on master 6e3a0f71 with it, + 64)
   // (17,874 / 7,471: Nov 26 2026, latex_check's message for a document past the preview's 16 MiB (check.ts's
   //  "toolong"): 17,810 / 7,407 measured on master 20030715 with it, + 64)
+  // (18,035 / 7,547: Dec 2 2026, latex_check's message for a length assigned by \\dimexpr or \\glueexpr ("lengthexpr"):
+  //  17,971 / 7,483 measured on master 908c769c with it, + 64)
   // (18,018 / 7,546: Dec 2 2026, latex_check's message for citations past the preview's 4,096 different keys ("cites"):
   //  17,954 / 7,482 measured over master 0f42e0b8 with it, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18018, gzip: 7546 },
+  // (18,228 / 7,640: Dec 4 2026, both messages, "cites" and "lengthexpr": 18,164 / 7,576 measured on the merge with
+  //  master 20fa7425, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18228, gzip: 7640 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
