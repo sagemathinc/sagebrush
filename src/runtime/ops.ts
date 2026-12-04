@@ -8,7 +8,7 @@ import {
   dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
-import { consumeCtrlC } from "./interrupt";
+import { takeCtrlC } from "./interrupt";
 
 const isInt = Number.isInteger;
 const isSafe = Number.isSafeInteger;
@@ -424,10 +424,16 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const seqMul = op === "mul";
   const left = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, name));
   const right = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, rname));
+  // (NumPy's scalar types subclass int here, and np.float32 float, where NumPy's do not, only np.float64 being a
+  // float: a builtin bool, float or complex on the left took such a scalar as one of its own, True - np.uint8(3)
+  // the int -2, where NumPy's declines it and the scalar's reflected method answers, np.uint8(254); so that
+  // method goes first, as there. A builtin int on the left already gives way, to its subclass)
+  // (np.float64 and np.complex128 are real float and complex subclasses in NumPy too, and opt out)
+  const npFirst = (ta === T.bool || ta === T.float || ta === T.complex) && tb !== ta && lookupType(tb, "_pyjs_numpy_scalar") === true;
   // As CPython's slot: the override test first (it may run user code that
   // replaces a method), then each method fetched when it is called.
-  if (ta !== tb && tb.$mro.includes(ta) && (lookupType(tb, rname) !== undefined || lookupType(tb, name) !== undefined)
-      && overloaded(ta, tb, rname)) {
+  if (npFirst || (ta !== tb && tb.$mro.includes(ta) && (lookupType(tb, rname) !== undefined || lookupType(tb, name) !== undefined)
+      && overloaded(ta, tb, rname))) {
     // A subclass's reflected method gets priority.
     const fb = right(b);
     if (fb !== undefined) {
@@ -456,7 +462,16 @@ function binaryNumeric(a: any, b: any, op: string): any {
   return NotImplemented;
 }
 
+// Is x a builtin int, bool or float held as a JS primitive (a bigint past
+// 2^53 among them)? Their types have no in-place methods and no subclass
+// to give way to, so between two of them an in-place operator is the binary
+// one, its fast path included (#3445)
+function numPrim(x: any): boolean {
+  const t = typeof x;
+  return t === "number" || t === "bigint" || t === "boolean";
+}
 function inplace(a: any, b: any, op: string, iname: string): any {
+  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
   const f = special(a, iname);
   if (f !== undefined) {
     const r = f(a, b);
@@ -1081,6 +1096,12 @@ export function bytearrayInplaceRepeat(b: PyByteArray, n: any, direct = false): 
 // the left operand, else of the right one
 export function imul(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return mul(a, b);
+  return imulSlow(a, b);
+}
+function imulSlow(a: any, b: any): any {
+  // (a big int, a bool, or one with a float: the binary multiply, not
+  // int's __mul__ through dispatch)
+  if (numPrim(a) && numPrim(b)) return mul(a, b);
   // (an exact list by an int: no method can intervene)
   if (Array.isArray(a) && (a as any).$cls === undefined && (a as any).$t !== true && typeof b === "number") return listInplaceRepeat(a, b);
   if (!nativeSeqMethod(a, "__imul__")) {
@@ -2240,7 +2261,7 @@ export function forEach(x: any, f: (v: any) => void) {
 }
 
 export function pollInterrupt() {
-  if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+  if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 export function toArray(x: any): any[] {
@@ -2461,7 +2482,9 @@ export function shimName(r: any, base: string): string | null {
 }
 const resultTypeName = (r: any) => (typeOf(r).$module === "numpy" ? `numpy.${typeName(r)}` : typeName(r));
 export function deprecationWarning(msg: string): void {
-  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 2]);
+  // (stacklevel 1, as CPython's builtins' PyErr_WarnEx(..., 1): a builtin has no frame of its own, so the
+  // warning belongs to the Python code that called it)
+  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
 }
 export function deprecatedSubclass(what: string, r: any, base: string): void {
   deprecationWarning(`${what} returned non-${base} (type ${resultTypeName(r)}).  The ability to return an instance of a strict subclass of ${base} is deprecated, and may be removed in a future version of Python.`);
