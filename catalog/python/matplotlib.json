@@ -82,7 +82,7 @@
     "examples": [
       {
         "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_xscale())\nax.set_xscale('log')\nprint(ax.get_xscale())",
-        "expected": "linear\nlog\n[figure 1: Plot: empty; x from 1 to 10 log scale, y from 0 to 1]\n"
+        "expected": "linear\nlog\n[figure 1: Plot: empty; x from 0.8913 to 11.22 log scale, y from 0 to 1]\n"
       }
     ],
     "differs": [
