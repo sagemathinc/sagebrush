@@ -76,11 +76,20 @@ export function touchesEngine(dir, commit) {
   return must(git(dir, ["diff", "--name-only", base.stdout.trim(), commit]), "diff").split("\n").some((p) => p.startsWith("engine/"));
 }
 
+// The jobs whose runs-on is a literal label of another platform: {name: label} (ci.yml's matrix of runners stays
+// Linux's; a macos-* job runs only on macOS, a windows-* one never here)
+const RUNS_ON = `import json, sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
+print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("runs-on"), str) and "\${{" not in j["runs-on"] and not j["runs-on"].startswith("ubuntu-")}))`;
+export function otherPlatform(labels, platform) {
+  return Object.keys(labels).filter((n) => !(platform === "darwin" && /^macos-/.test(labels[n])));
+}
+
 // The tier's jobs from ci-local's plan, weighed by their measured minutes
-export function tierPlan(plan, tiers, { tier, only, engine }) {
+export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
   const fullOnly = new Set(tier === "full" ? [] : tiers.full_only ?? []);
   const jobs = plan.jobs
-    .filter((j) => JOB.test(j.name) && !NOT_ALONE.includes(j.name) && !(engine === "pinned" && j.name === "engine-wasm"))
+    .filter((j) => JOB.test(j.name) && !NOT_ALONE.includes(j.name) && !elsewhere.includes(j.name) && !(engine === "pinned" && j.name === "engine-wasm"))
     .filter((j) => (only ? only.includes(j.name) : !fullOnly.has(j.name)))
     .map((j) => ({ ...j, timeout_minutes: Number(tiers.minutes?.[j.name]) > 0 ? Number(tiers.minutes[j.name]) : j.timeout_minutes }));
   return { jobs, left: plan.jobs.filter((j) => !jobs.some((x) => x.name === j.name)).map((j) => j.name) };
@@ -123,7 +132,10 @@ function lane(a, key, jobs, commit) {
       let rep = null;
       try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { /* (none: every job missing) */ }
       const js = Array.isArray(rep?.jobs) ? rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 })) : [];
-      done({ jobs: js, log, error: js.length ? null : error ?? "no report" });
+      // (no job ran: the lane's own last words, such as ci-local refusing to start)
+      let last = "";
+      try { last = readFileSync(log, "utf8").trim().split("\n").pop().slice(0, 300); } catch { /* (no log) */ }
+      done({ jobs: js, log, error: js.length ? null : error ?? (last || "no report") });
     };
     child.on("close", () => finish(null));
     child.on("error", (e) => finish(e.message));
@@ -158,10 +170,15 @@ export async function main(a, now = Date.now) {
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: ROOT, encoding: "utf8" });
   if (pl.status !== 0) throw new Error(`ci-local.py --list-json: ${String(pl.stderr).trim().split("\n").pop()}`);
   const tiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
-  const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine });
+  const on = spawnSync("python3", ["-I", "-c", RUNS_ON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });
+  if (on.status !== 0) throw new Error(`ci.yml's runs-on: ${String(on.stderr).trim().split("\n").pop()}`);
+  const elsewhere = otherPlatform(JSON.parse(on.stdout), process.platform);
+  const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine, elsewhere });
   const shards = planShards({ jobs }, a.lanes, { engineTogether: engine === "rebuilt" });
   console.log(`make test: ${jobs.length} jobs in ${shards.length} lanes (${a.work})`);
   const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit)));
+  // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
+  if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
   const names = shards.flatMap((s) => s.jobs);
   const logs = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i].log])));
   const st = statuses(results, names);

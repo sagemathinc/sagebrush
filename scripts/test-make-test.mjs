@@ -38,6 +38,9 @@ ok(fast.left.join() === "web-browser,engine-wasm,examples-census", "the jobs lef
 ok(fast.jobs[0].timeout_minutes === 3.6 && fast.jobs[1].timeout_minutes === 13.8, "measured minutes weigh the lanes");
 const full = T.tierPlan(plan, tiers, { tier: "full", only: null, engine: "rebuilt" });
 ok(full.jobs.map((j) => j.name).join() === "checks,web-browser,engine-wasm,node-tests", "full, engine rebuilt: every job, engine-wasm included");
+ok(T.tierPlan(plan, tiers, { tier: "full", only: null, engine: "pinned", elsewhere: ["checks"] }).jobs.every((j) => j.name !== "checks"), "a job of another platform's runner isn't planned");
+const labels = { "engine-nd-neon": "macos-15", "windows-smoke": "windows-latest" };
+ok(T.otherPlatform(labels, "linux").join() === "engine-nd-neon,windows-smoke" && T.otherPlatform(labels, "darwin").join() === "windows-smoke", "macos-* jobs run only on macOS, windows-* never");
 ok(T.tierPlan(plan, tiers, { tier: "fast", only: ["web-browser"], engine: "pinned" }).jobs.map((j) => j.name).join() === "web-browser", "--only picks a job of any tier");
 
 // ---- per-job statuses: a failed run fails its job, a job with no run is missing
@@ -78,6 +81,24 @@ ok(/^version: 11$/m.test(ci.replace(/^ +/gm, "")) && pins.PNPM_VERSION.startsWit
 const tierFile = JSON.parse(readFileSync(join(ROOT, "ci/test-tiers.json"), "utf8"));
 const ledger = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
 ok(tierFile.full_only.every((n) => ledger.includes(`job \`${n}\``)), "every full_only job has its line in ci/test-ledger.md");
+
+// ---- ci-local's macOS mode (no subreaper): a step's leftover, orphaned to init as on macOS, is still found by its
+// step's process group and ended at the job's end (run here on Linux with that mode forced)
+const weak = spawnSync("python3", ["-I", "-c", `
+import importlib.util, os, sys, time
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+cl.WEAK = True
+code, _ = cl.run_step("sleep 300 > /dev/null 2>&1 & echo $! > " + sys.argv[2], "/", dict(os.environ), 30)
+left = int(open(sys.argv[2]).read())
+time.sleep(0.3)
+seen = left in cl.descendants()
+found, still = cl.end_descendants(grace=2)
+time.sleep(0.2)
+alive = os.path.exists(f"/proc/{left}") and open(f"/proc/{left}/stat").read().split(") ")[1][0] != "Z"
+print(code, seen, found >= 1, still == [], alive, len(cl.STEP_GROUPS))
+`, join(ROOT, "scripts/ci-local.py"), join(tmpdir(), `make-test-weak-${process.pid}`)], { encoding: "utf8" });
+ok(weak.stdout.trim() === "0 True True True False 1", `macOS mode: an orphaned leftover is found by its step's group and ended (${weak.stdout.trim()} ${weak.stderr.trim().split("\n").pop()})`);
+rmSync(join(tmpdir(), `make-test-weak-${process.pid}`), { force: true });
 
 // ---- bootstrap.sh: --env and --check run without installing anything, and a bad argument is refused
 const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SYSTEM_CHECK: "warn", ...env } });

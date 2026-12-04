@@ -60,8 +60,10 @@ else
     grep -qxF "${x%%:*}" <<< "$libs" || { missing+=("${x%%:*}"); pkgs+=("${x#*:}"); }
   done
   if command -v fc-list > /dev/null; then
-    fc-list | grep -qi 'liberation' || { missing+=("Liberation fonts"); pkgs+=(fonts-liberation); }
-    fc-list | grep -qi 'dejavu' || { missing+=("DejaVu fonts"); pkgs+=(fonts-dejavu); }
+    # (read whole, then matched: `fc-list | grep -q` under pipefail fails when grep stops early and fc-list gets SIGPIPE)
+    fonts=$(fc-list : family 2> /dev/null || true)
+    grep -qi 'liberation' <<< "$fonts" || { missing+=("Liberation fonts"); pkgs+=(fonts-liberation); }
+    grep -qi 'dejavu' <<< "$fonts" || { missing+=("DejaVu fonts"); pkgs+=(fonts-dejavu); }
   else
     missing+=("fonts"); pkgs+=(fontconfig fonts-liberation fonts-dejavu)
   fi
@@ -119,7 +121,8 @@ export UV_CACHE_DIR="$T/cache/uv" NPM_CONFIG_CACHE="$T/cache/npm"
 fetch() {
   curl -fsSL --retry 3 -o "$3" "$1"
   local want
-  want=$(curl -fsSL --retry 3 "$2" | awk -v f="$(basename "$1")" '{n = $2; sub(/^\*/, "", n); sub(/^\.\//, "", n)} n == f || NF == 1 {print $1; exit}')
+  # (awk reads to the end: one that exits early can SIGPIPE curl, which pipefail would make a failure)
+  want=$(curl -fsSL --retry 3 "$2" | awk -v f="$(basename "$1")" '{n = $2; sub(/^\*/, "", n); sub(/^\.\//, "", n)} !done && (n == f || NF == 1) {print $1; done = 1}')
   [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "bootstrap: no sha256 for $1" >&2; return 1; }
   [ "$(sha256 "$3")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $1" >&2; rm -f "$3"; return 1; }
 }

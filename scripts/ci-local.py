@@ -413,8 +413,41 @@ def order(jobs):
 
 # ---- owned processes: found by ancestry from this process (the subreaper of what steps leave), never by name
 
+# (macOS has no subreaper and no /proc: there, what a step leaves is found by ancestry from this process AND by the
+#  process groups of the steps' own sessions (each step starts one), from ps, this user's processes only. A process
+#  that starts a session of its own and outlives its parent escapes that; the report says the run used this mode.)
+WEAK = False
+STEP_GROUPS = set()
+
+
+def ps_descendants():
+    ps = subprocess.Popen(["ps", "-axo", "pid=,ppid=,pgid=,uid=,stat="], stdout=subprocess.PIPE, text=True)
+    text, _ = ps.communicate()
+    me, uid, kids, grouped = os.getpid(), os.getuid(), {}, []
+    for line in text.splitlines():
+        try:
+            pid, ppid, pgid, puid, stat = line.split(None, 4)
+            pid, ppid, pgid, puid = int(pid), int(ppid), int(pgid), int(puid)
+        except ValueError:
+            continue
+        # (not ps itself, which is this process's child while it lists)
+        if puid != uid or stat.startswith("Z") or pid in (me, ps.pid):
+            continue
+        kids.setdefault(ppid, []).append(pid)
+        if pgid in STEP_GROUPS:
+            grouped.append(pid)
+    out, todo = [], [me]
+    while todo:
+        for c in kids.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out + [p for p in grouped if p not in out]
+
+
 def descendants():
     """Every live process under this one, by ppid ancestry (orphans re-parent here: set_subreaper)."""
+    if WEAK:
+        return ps_descendants()
     kids = {}
     for p in os.listdir("/proc"):
         if not p.isdigit():
@@ -498,6 +531,10 @@ def end_descendants(grace=10.0):
 
 
 def set_subreaper():
+    global WEAK
+    if sys.platform == "darwin":
+        WEAK = True
+        return True
     try:
         PR_SET_CHILD_SUBREAPER = 36
         return ctypes.CDLL(None, use_errno=True).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) == 0
@@ -597,6 +634,7 @@ def run_step(script, cwd, env, limit, inject=False):
     end raises Unresolved (inject: the fixtures' CI_LOCAL_FAULT_UNRESOLVED=<job>:step, an injected leftover at the
     timeout, no real process). Returns (code, cleanup note or "")."""
     p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env, start_new_session=True)
+    STEP_GROUPS.add(p.pid)
     end = time.monotonic() + max(limit, 0.001)
     try:
         while True:
@@ -751,6 +789,8 @@ def run_job(name, job, combo, args, state, index=0, total=1):
         if left:
             print(f"ci-local: the job's temp dir is kept: {temp}", flush=True)
             raise Unresolved(left, f"at the end of job {name}")
+        # (every group of this job's steps is gone: a later process can't be taken for one by a reused pid)
+        STEP_GROUPS.clear()
     shutil.rmtree(temp, ignore_errors=True)
     return failed is None, time.time() - t0, notes + ([failed] if failed else [])
 
@@ -870,6 +910,9 @@ def main():
     if not args.dry_run and not set_subreaper():
         sys.exit("ci-local: can't become the subreaper of the steps' processes (prctl PR_SET_CHILD_SUBREAPER, Linux): "
                  "what they leave couldn't be found by ancestry, so nothing is run")
+    if WEAK and not args.dry_run:
+        print("ci-local: macOS: no subreaper; what steps leave is found by ancestry and by their process groups "
+              "(a process that starts its own session and outlives its parent isn't found)", flush=True)
     # (a TERM or HUP to this run ends the running step and its processes, then reports, like Ctrl-C)
     def stop(sig, _frame):
         raise Interrupted(signal.Signals(sig).name)
@@ -928,6 +971,7 @@ def main():
         # (the same report, structured: each job run with its matrix combination, result and seconds; written whole, then
         #  renamed, so a reader never sees half of it)
         doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
+               "processes": "process groups (macOS: no subreaper)" if WEAK else "subreaper",
                "jobs": [{"name": n, "combo": combo or None, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _ in report],
                "skipped": [{"name": n, "why": why} for n, why in skipped]}
         # (a temporary name of its own beside the report: never another file's, such as another report's)
