@@ -1,0 +1,67 @@
+{
+ "engine/arith/src/pscale/tests.rs :: ledger_and_meter_are_exact :: assert!(req <= high && high <= plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: ledger_and_meter_are_exact :: assert_eq!(run(kind, &a, &b, Some(req + 1000), None).3, req, \"the requirement is the same at every limit\"); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: reply_bounds :: assert_eq!(falling_digits(u64::MAX / 64 + 1, u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: reply_bounds :: assert_eq!(falling_digits(u64::MAX, 2), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: reply_bounds :: assert_eq!(reply_bound(Kind::Derivative, 0, u64::MAX, \"1\", u64::MAX - 1), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: reply_bounds :: assert_eq!(reply_bound(Kind::Integral, u64::MAX - 5, 1, \"1\", 0), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: reply_bounds :: assert_eq!(reply_bound(Kind::Scale, 0, u64::MAX, \"3\", 0), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: reply_bounds :: assert_eq!(reply_bound(Kind::Scale, u64::MAX, 1, \"3\", 0), None); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: reply_bytes_is_charged_once_per_token :: let led = Words::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: run :: fn run(kind: Kind, a: &str, b: &str, limit: Option<u64>, work: Option<u64>) -> (Result<u64, DivFault>, Plan, u64, u64, u64) { #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: run :: let led = Words::new(limit.unwrap_or(plan.limit)); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: trim_is_charged_once_per_token :: let led = Words::new(plan.limit); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/pscale/tests.rs :: want :: let k = usize::from_str_radix(b, 16).unwrap_or(usize::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_scale",
+  "reason": "qpoly_scale's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ }
+}
