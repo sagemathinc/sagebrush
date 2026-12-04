@@ -95,6 +95,13 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
     ok(r === false && logs.length === 1 && /not posted/.test(text) && !text.includes(SA_TOKEN) && !text.includes(INST_TOKEN) && !text.includes("eyJ"),
       `${what}: not posted, one line logged with no token or JWT in it, and nothing thrown`);
   }
+  {
+    // (GitHub's stateless installation tokens are about 520 characters: forwarded unchanged: Codex round 2 on #3717)
+    const LONG = "ghs_" + "A".repeat(516);
+    const { f, calls } = fakeFetch({ access_tokens: [201, { token: LONG }] });
+    const r = await G.postNeutral(line, { appId: "123456", sign: signer(f), fetch: f, now });
+    ok(r === true && calls.at(-1).headers.Authorization === `token ${LONG}`, "a 520-character installation token is used as it is");
+  }
   // (Codex on #3717: a 201 whose body isn't JSON, and a token holding a newline, log one line with nothing of the
   //  response in it; JSON.parse's own message quotes the text it failed on)
   const LEAK = "ghs_LEAKED-fragment";
@@ -124,12 +131,12 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
 {
   const t = G.checkText(line);
   ok(t.title === "measured: red vs master aaaaaaaa, 4 jobs, 38 min", `the title: outcome, master, jobs and minutes (${t.title})`);
-  ok(/- fail \(1\): web-sync/.test(t.summary) && /- missing \(1\): engine-wasm/.test(t.summary) && /- pass: 2 jobs/.test(t.summary) && /neutral/.test(t.summary) && /VM-minutes: 131.5/.test(t.summary),
+  ok(/- fail: web-sync/.test(t.summary) && /- missing: engine-wasm/.test(t.summary) && /- jobs: 1 fail, 1 missing, 2 pass/.test(t.summary) && /neutral/.test(t.summary) && /VM-minutes: 131.5/.test(t.summary),
     "the summary: the failing and missing jobs by name, the passing ones counted, informational");
   const hostile = G.checkText({ ...line, outcome: "green <b>", master: "@everyone", tree: "x".repeat(40),
     jobs: { "@everyone": "fail", "a](https://evil.example)": "fail", "<img src=x>": "pass", ok: "pass\n<script>", fine: "fail" } });
   const all = hostile.title + "\n" + hostile.summary;
-  ok(!/[@<>]|\]\(|https?:/.test(all) && /- fail \(1\): fine$/m.test(hostile.summary) && /outcome: error/.test(hostile.summary) && /master: \?/.test(hostile.summary),
+  ok(!/[@<>]|\]\(|https?:/.test(all) && /- fail: fine$/m.test(hostile.summary) && /outcome: error/.test(hostile.summary) && /master: \?/.test(hostile.summary),
     "names, statuses, SHAs and an outcome outside the controller's forms are dropped: no mention, link, HTML or image can reach GitHub");
   const many = G.checkText({ ...line, jobs: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`job-${i}-${"x".repeat(60)}`, "fail"])) });
   ok(many.summary.length <= 4000 && many.title.length <= 200, "the text is capped");
@@ -200,10 +207,17 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
 {
   const jobs = Object.fromEntries([...Array.from({ length: 200 }, (_, i) => [`job-${i}`, "pass"]), ["zz", "fail"]]);
   const t = G.checkText({ ...line, jobs });
-  ok(/, 201 jobs/.test(t.title) && /- fail \(1\): zz$/m.test(t.summary) && /- pass: 200 jobs/.test(t.summary), "201 jobs, the one failure after 200 passes: counted and named");
-  const many = Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`f-${i}`, "fail"]));
+  ok(/, 201 jobs/.test(t.title) && /- fail: zz$/m.test(t.summary) && /- jobs: 1 fail, 0 missing, 200 pass/.test(t.summary), "201 jobs, the one failure after 200 passes: counted and named");
+  // (Codex's round-2 input: 70 failures with 64-character ids, one missing, one passing: every count shown, every
+  //  listed name a whole id, the rest counted, within 4000 characters)
+  const id = (i) => `linux-regress-${String(i).padStart(3, "0")}-` + "x".repeat(46);
+  const many = { ...Object.fromEntries(Array.from({ length: 70 }, (_, i) => [id(i), "fail"])), "gone-job": "missing", "ok-job": "pass" };
   const u = G.checkText({ ...line, jobs: many });
-  ok(/- fail \(70\): f-0, .* and 10 more$/m.test(u.summary) && u.summary.length <= 4000, "70 failures: 60 named and the rest counted, within the text cap");
+  const fl = u.summary.split("\n").find((l) => l.startsWith("- fail: ")) ?? "";
+  const m = / and (\d+) more$/.exec(fl);
+  const listed = fl.replace(/^- fail: /, "").replace(/ and \d+ more$/, "").split(", ");
+  ok(u.summary.length <= 4000 && /- jobs: 70 fail, 1 missing, 1 pass/.test(u.summary) && m && listed.every((n) => n in many) && listed.length + Number(m[1]) === 70,
+    "70 long failures: all counts shown, only whole ids listed, the rest counted, within 4000 characters");
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
