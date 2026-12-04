@@ -1006,8 +1006,9 @@ _WIDE_STEP = {"add": lambda x, y: x + y, "multiply": lambda x, y: x * y, "maximu
 
 
 def _wide_int(v):
-    # (an int64 or uint64 scalar past 2**53, which no array of the runtime's holds)
-    return isinstance(v, integer) and not -2 ** 53 <= _builtins.int(v) <= 2 ** 53
+    # (an integer past 2**53, which no array of the runtime's holds)
+    return isinstance(v, (_builtins.int, integer)) and not isinstance(v, (_builtins.bool, bool_)) \
+        and not -2 ** 53 <= _builtins.int(v) <= 2 ** 53
 
 
 def _int_reduce_initial(initial, dt):
@@ -1262,7 +1263,15 @@ class ufunc:
                 dtype = self._acc_loop(out.dtype, asarray(a).dtype)
             if initial is not None and initial is not _NoValue:
                 _reduce_axes(asarray(a), axis)  # (then initial into the loop's dtype and out's, B74)
-                initial = asarray(_pack(initial, dtype)).astype(out.dtype)[()]
+                initial = _pack(initial, dtype)
+                if isinstance(initial, integer) and out.dtype.kind in "iu":
+                    # (an integer converted as a cast converts it, wrapped to out's width, as a scalar: exact past 2**53,
+                    # which an array isn't)
+                    bits = 8 * out.dtype.itemsize
+                    v = _builtins.int(initial) % 2 ** bits
+                    initial = out.dtype.type(v - 2 ** bits if out.dtype.kind == "i" and v >= 2 ** (bits - 1) else v)
+                else:
+                    initial = asarray(initial).astype(out.dtype)[()]
             none = initial is None or initial is _NoValue
             if self._op in ("maximum", "minimum", "fmax", "fmin") and none and where is True:
                 r = _into_two_steps(a, axis, out, keepdims, self._op in ("maximum", "fmax"), self._op in ("fmax", "fmin"),
@@ -1333,8 +1342,10 @@ class ufunc:
         if (self._op in quick and not (dtype is not None and _wraps_in(self._op, dt))
                 and (masked or lmasked or (initial is None and where is True)
                      or (initial is not None and where is True and self._op in ("add", "multiply", "maximum", "minimum")
-                         and not _int_reduce_initial(initial, dt if dtype is not None else int64 if a.dtype.kind == "b"
-                                                     and self._op in ("add", "multiply") else a.dtype)))):
+                         and not (_int_reduce_initial(initial, dt if dtype is not None else int64 if a.dtype.kind == "b"
+                                                      and self._op in ("add", "multiply") else a.dtype)
+                                  and (self._op in ("maximum", "minimum") or _wide_int(_builtins.int(initial))
+                                       or len(set(_reduce_axes(a, axis))) == a.ndim))))):
             # (a sum without an identity starts from its first element: a product's 1 changes nothing; a where= mask
             # goes to the functions that take it, #2088; initial too, converted to the result's dtype (B74))
             kw = {"initial": None} if first and self._op == "add" else {}
@@ -1346,8 +1357,16 @@ class ufunc:
                 if where is not True:
                     _where_mask(a, where, axis)  # (the mask before initial, B74)
                 kw["initial"] = _pack(initial, dt if congruent and dt.kind in "fc" else a.dtype) if self._op in ("maximum", "minimum") or dtype is not None else initial
-            r = quick[self._op](a, axis=axis, keepdims=keepdims, **kw)
-            if dtype is not None:
+            try:
+                r = quick[self._op](a, axis=axis, keepdims=keepdims, **kw)
+            except NotImplementedError:
+                # (a partial result past 2**53 the runtime's sum or product refuses: NumPy's loop from initial, below,
+                # whose partial results differ (B74))
+                if not (self._op in ("add", "multiply") and where is True and _int_reduce_initial(
+                        initial, dt if dtype is not None else int64 if a.dtype.kind == "b" else a.dtype)):
+                    raise
+                r = None
+            if r is not None and dtype is not None:
                 # (sum promotes small ints to int64 and bools to int: the
                 # accumulator is dtype, where an int sum wraps as it does
                 # here, and a bool sum is True if any is)
@@ -1356,7 +1375,8 @@ class ufunc:
                     r = asarray(r).astype(dt)
                     if r.ndim == 0:
                         r = r[()]
-            return r
+            if r is not None:
+                return r
         if dtype is None and self._op in ("add", "multiply") and a.dtype.kind in "biu" and a.dtype.itemsize < 8:
             # (bools and small ints reduced in the default integer, as sum's (B74): int8 [127, 127] from 1 is 255)
             a = a.astype(uint64 if a.dtype.kind == "u" else int64)
@@ -2018,9 +2038,14 @@ def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, w
         rt = _dtype_of(dtype) if dtype is not None else int64 if a.dtype.kind in "bi" and a.dtype.itemsize < 8 \
             else uint64 if a.dtype.kind == "u" and a.dtype.itemsize < 8 else a.dtype
         initial = _pack(initial, rt)
-        if m is None and _wide_int(initial):
-            return multiply.reduce(a, axis, dtype, None, keepdims, initial)  # (past 2**53: its exact loop, B74)
-    return _np.prod(a, axis, keepdims, dtype, initial, m)
+    try:
+        return _np.prod(a, axis, keepdims, dtype, initial, m)
+    except NotImplementedError:
+        # (a result past 2**53 that the runtime's exact product can't store: from a wide initial, multiply.reduce's
+        # scalar loop, which holds it (B74))
+        if m is None and initial is not None and _wide_int(initial):
+            return multiply.reduce(a, axis, dtype, None, keepdims, initial)
+        raise
 
 
 product = _removed_alias(prod, "product", "np.prod")

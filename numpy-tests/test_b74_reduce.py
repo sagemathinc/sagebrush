@@ -506,3 +506,17 @@ show("max empty wide initial", lambda: np.max(np.array([], dtype=np.int64), init
 show("bitwise_or.reduce wide initial", lambda: np.bitwise_or.reduce(np.array([1, 2]), initial=2**62 + 1))
 show("cmp no mask float out", lambda: np.less.reduce(np.array([2, 3]), initial=0, out=np.array(91.)))
 show("cmp list mask int out", lambda: np.less.reduce(np.array([2, 3]), initial=0, where=[True, False], out=np.array(91)))
+# Wide initials into out= and on 2-D operands (NUMERIC and TESTS reviews of c538a84b): initial converted into out's
+# dtype as a scalar; a product past 2**53 the runtime refuses taken by the loop; a sum's partial results in NumPy's order
+z = lambda: np.zeros((), dtype=np.int64)
+show("add.reduce wide initial into 0-d out", lambda: np.add.reduce(np.array([3, 2**21, 2**21]), initial=2**53 + 1, out=z()))
+show("multiply.reduce wide initial into 0-d out", lambda: np.multiply.reduce(np.array([2**62, 2**62, -2**62]), initial=2**63 - 1, out=z()))
+show("minimum.reduce wide initial into 0-d out", lambda: np.minimum.reduce(np.array([2**62, 2**62, -2**62]), initial=2**63 - 1, out=z()))
+show("maximum.reduce 2-D wide initial into out", lambda: np.maximum.reduce(np.array([[3, -4], [5, 6]]), axis=0, initial=-2**53 - 1, out=np.zeros(2, np.int64)))
+show("minimum.reduce 2-D wide initial into out", lambda: np.minimum.reduce(np.array([[2**53, 1], [-3, 2**52]]), axis=1, initial=2**53 + 1, out=np.zeros(2, np.int64)))
+show("sum 2-D initial 1 into out", lambda: np.sum(np.array([[2**53, 1], [-3, 2**52]]), axis=0, initial=1, out=np.zeros(2, np.int64)))
+show("sum 2-D initial 1 into out, 2**62", lambda: np.sum(np.array([[2**62, -2**62], [1, 1]]), axis=1, initial=1, out=np.zeros(2, np.int64)))
+show("add.reduce 2-D initial -1 axis 0", lambda: np.add.reduce(np.array([[2**53, 1], [3, 2**60]]), initial=-1, axis=0))
+show("prod uint64 from 2**62", lambda: np.prod(np.array([[2, 3], [4, 5]]), initial=2**62, dtype=np.uint64))
+show("prod uint64 from 2**62 axis 0", lambda: np.prod(np.array([[-2**53, 5], [7, -1]]), axis=0, initial=2**62, dtype=np.uint64))
+show("prod uint64 scalar initial", lambda: np.prod(np.array([2, 3]), initial=np.uint64(2**63), dtype=np.uint64))
