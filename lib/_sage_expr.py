@@ -382,12 +382,13 @@ def _positive_form(kind, a, b):
     return (a - b, kind == ">") if kind in (">", ">=") else (b - a, kind == "<")
 
 
-def _implied_offset(e, strict):
+def _implied_offset(e, strict, offset=True):
     """Whether e > 0 (strict) or e >= 0 follows from one stored assumption f > 0 (or f >= 0): when e = c*f + k for
     constants c > 0 and k, with k > 0, or k = 0 and the assumption at least as strict.  So assume(x > 1) gives
     x > 0, x >= 1, 2*x > 1 and -x < 0, assume(x > y) gives x - y > 0, and assume(x >= 1) does not give x > 1.  It is
     sound, not complete: what needs two assumptions at once, or a nonlinear step (x^2 > 1 from x > 1), stays False,
-    as an undecided relation is in Sage."""
+    as an undecided relation is in Sage.  With offset=False, k must be 0: the rule for several variables, as
+    Sage decides them (x > y gives pi*x > pi*y, and x >= y + 1 does not give x > y)."""
     for r in _ASSUMPTIONS:
         if not isinstance(r, Expression) or not r.is_relational():
             continue
@@ -411,7 +412,7 @@ def _implied_offset(e, strict):
             sk = _const_sign(k)
         except (ValueError, TypeError, ArithmeticError, NotImplementedError):
             continue
-        if sk is not None and (sk > 0 or (sk == 0 and (strict_f or not strict))):
+        if sk is not None and ((offset and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
     return False
 
@@ -578,10 +579,11 @@ class Expression:
                         if isinstance(r, Expression) and str(r) == str(self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
-                    # (the interval bounds first; then, in one variable, a positive multiple and a constant
-                    # offset of one assumption, which also decides irrational constants: assume(x > pi) gives
-                    # x > 3; not in several, where Maxima doesn't: x >= y + 1 doesn't give x > y in Sage)
-                    return _implied(kind, a - b) is True or (len((a - b).variables()) == 1 and _implied_offset(*_positive_form(kind, a, b)))
+                    # (the interval bounds first; then a positive multiple of one assumption, in one variable
+                    # with a constant offset too, which also decides irrational constants: assume(x > pi) gives
+                    # x > 3, assume(x > y) gives pi*x > pi*y; no offset in several, where Maxima doesn't:
+                    # x >= y + 1 doesn't give x > y in Sage)
+                    return _implied(kind, a - b) is True or _implied_offset(*_positive_form(kind, a, b), offset=len((a - b).variables()) == 1)
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals); undecided is False, as in Sage
@@ -3132,7 +3134,15 @@ def _iv_decides(i, kind):
 
 def _implied(kind, d):
     """Whether the assumptions imply d kind 0 (True), its negation (False),
-    or neither (None)."""
+    or neither (None).  Bounds that can't be computed (assume(1/x > 0): a division by zero; an integer past the
+    floats) decide nothing: None."""
+    try:
+        return _implied_bounds(kind, d)
+    except (ArithmeticError, ValueError, OverflowError):
+        return None
+
+
+def _implied_bounds(kind, d):
     if not _ASSUMPTIONS:
         return None
     boxes = _var_boxes()
@@ -5897,8 +5907,12 @@ def solve(f, *args, **kw):
         vs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
         if vs:
             cs = []
+            # (a fresh name: never one of the unknowns, so solve(True, c1, y) doesn't give c1 == c1)
+            taken = {str(v) for v in vs}
             for v in vs:
                 _ARBITRARY[0] += 1
+                while "c%d" % _ARBITRARY[0] in taken:
+                    _ARBITRARY[0] += 1
                 cs.append(Expression(_sym_s("c%d" % _ARBITRARY[0])))
             if kw.get("solution_dict"):
                 return [dict(zip(vs, cs))]
