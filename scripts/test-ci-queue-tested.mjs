@@ -6,7 +6,7 @@
 //    a full run.
 // 2. ci.yml's own job conditions, evaluated on ci-paths' outputs (as GitHub does: a job whose `if` has no status
 //    function is skipped when a job it needs didn't succeed): a queue-tested push runs exactly the jobs a push alone
-//    needs; an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
+//    needs, plus web-sync narrowed to the DEV deploy's seven required shards (deploy_gate); an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
 //    the same commit runs too (bar wasm-publish, a push's own), with every output at least as wide, so the skipped
 //    push repeats nothing the queue didn't already run.
 import assert from "node:assert/strict";
@@ -151,7 +151,9 @@ const PUSH_ONLY_OUTPUTS = new Set(["files", "queue_tested", "wasm_build"]);
 // (and the engine's full passes, the Node, language and mode suites again on the engine this run built: a push always
 // runs them; a group whose changes don't rebuild the engine has no engine of its own to run them on)
 const ENGINE_PASSES = new Set(["engine-node", "engine-language", "engine-modes"]);
-const LIGHT = ["changes", "ci", "size-gate", "wasm-modules", "wasm-publish"];
+// (web-sync: the deploy gate's seven shards only, the ones the DEV deploy requires of master's own run)
+const LIGHT = ["changes", "ci", "size-gate", "wasm-modules", "wasm-publish", "web-sync"];
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
 // (sample pushes: the runtime, web, the engine, a mode suite, prose, the CPython package's Python, a mix)
 for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/src/lib.rs"], ["magma-tests/x.m"], ["design/x.md"],
   ["engine/py/python/sagebrush/cli.py"], ["src/a.ts", "web/board/b.ts", "engine/mp/src/c.rs", "examples/board/hello/main.board.json"]]) {
@@ -160,6 +162,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   assert.equal(tested.queue_tested, "true", files.join());
   assert.equal(untested.queue_tested, "false", files.join());
   assert.deepEqual([...runSet(tested, github("push"))].sort(), LIGHT, `${files.join()}: a queue-tested push runs only what a push alone needs`);
+  assert.deepEqual([tested.deploy_gate, JSON.parse(tested.web_sync_shards)], ["true", DEPLOY_GATE_SHARDS], `${files.join()}: and web-sync only for the deploy gate's shards`);
   const full = runSet(untested, github("push"));
   assert.deepEqual([...full].sort(), [...runSet(before, github("push"))].sort(), `${files.join()}: an untested push runs what it ran before`);
   assert.ok(full.size > 30, `${files.join()}: an untested push runs the full set (${full.size})`);
@@ -175,7 +178,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
       for (const x of a) assert.ok(b.has(x), `${files.join()}: ${k} ${x} on a push, not in the merge_group run`);
     }
   }
-  n += 6;
+  n += 7;
 }
 // ---- PR CI light (CI_PR_LIGHT, the checked-in switch .github/pr-ci-light): a pull request runs only checks, the size gate
 // with its size-base, and the modules' build when it needs one; queue groups, pushes and a full-ci label are untouched

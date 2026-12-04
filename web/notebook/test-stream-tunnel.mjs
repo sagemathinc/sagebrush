@@ -207,6 +207,63 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   check(b.r.v.closed && /dropped/.test(b.closes[0] ?? ""), `any other close ends it as dropped (${b.closes[0]})`);
 }
 
+// ================= no key: refused before anything is sent
+{
+  const s = new FakeStream();
+  const o = await within(streamTunnel({ socket: s, jwk: undefined, jkt: KEY.jkt, timers: new Timers() }));
+  check(o.e instanceof PairError && o.e.kind === "config" && o.e.sent === false && s.raw.length === 0, `no key: config, nothing sent (${o.e?.name}: ${o.e?.message})`);
+}
+
+// ================= hostStarter (remote-ui.js): a notebook's kernel on one of your hosts, over its kernel stream
+{
+  const { hostStarter, RELAYED } = await import("./remote-ui.js");
+  const json = (id, status, body) => ({ id, status, headers: { "content-type": "application/json", "dpop-nonce": "n2" }, body: JSON.stringify(body) });
+  // (a host's kernel stream: opening, then the gateway's answer to the hello, and a bind; it may refuse a hello)
+  const streams = [], targets = [];
+  let refuseNext = false, failOpen = false;
+  class H extends FakeStream {
+    constructor() { super(0); streams.push(this); setTimeout(() => this.open(), 1); }
+    send(t) {
+      super.send(t);
+      const m = JSON.parse(t);
+      if (m.method === "hello") {
+        if (refuseNext) { refuseNext = false; this.deliver({ jsonrpc: "2.0", id: "h1", error: { code: -32000, message: "this host isn't serving notebooks" } }); }
+        else this.deliver({ jsonrpc: "2.0", id: "h1", result: RESULT });
+      } else if (m.rpc === "g.bind") queueMicrotask(() => this.deliver(json(m.id, 200, { binding: "b1", epoch: 1, incarnation: 1, state: "ready" })));
+    }
+  }
+  const openKernelSocket = async (target) => { targets.push(target.remoteId); if (failOpen) throw new Error("no way in to this host"); return new H(); };
+  const statuses = [], lost = [];
+  const start = hostStarter({ openKernelSocket });
+  const r = await start({ notebook: "nb", answer: { remoteId: "h-1", name: "lab box" }, onStatus: (t) => statuses.push(t), onLost: (w) => lost.push(w) });
+  const hello = streams[0]?.sent().find((m) => m.method === "hello");
+  check(r.kernel.ready && r.failed === null && streams.length === 1 && targets[0] === "h-1", `the chosen host's kernel stream, paired and bound (${r.failed})`);
+  check(hello && !("via" in hello.params) && hello.params.purpose === "kernel" && !("d" in hello.params.jwk), "the hello on it: the gateway's (no via), the page's public key only");
+  check(statuses.includes("Remote: lab box · ready") && r.kernel.relayed === "lab box" && r.kernel.requireGate === true, "the status names the host; every run needs the page's gate");
+  // (the stream ends: said, with no other page named (each stream is its own gateway session))
+  streams[0].end(1006, "gone");
+  await tick(10);
+  check(lost.length === 1 && !lost[0].includes(RELAYED.maybeReplaced) && r.tunnel === null, `a lost stream is said, without the relay's "another tab" cause (${lost[0]})`);
+  check(await r.retry() && streams.length === 2 && targets[1] === "h-1" && r.kernel.ready, "Retry opens the same host's kernel stream again and binds");
+  r.close();
+  check(streams[1].readyState === 3, "close() ends the stream");
+  const rc = await start({ notebook: "nb" });
+  check(rc.kernel.ready && targets.at(-1) === "h-1", "Reconnect opens the last host's stream");
+  rc.close();
+  // (the gateway's refusal: its own words, Retry offered)
+  refuseNext = true;
+  const r2 = await start({ notebook: "nb2", answer: { remoteId: "h-2", name: "gpu box" } });
+  check(r2.failed === "this host isn't serving notebooks" && !r2.kernel.ready && !r2.noRetry, `a refusal: the gateway's own message, Retry offered (${r2.failed})`);
+  check(await r2.retry() && r2.kernel.ready && targets.at(-1) === "h-2", "Retry after a refusal binds on that host");
+  r2.close();
+  // (no stream to the host: said, Retry offered, nothing paired)
+  failOpen = true;
+  const r3 = await start({ notebook: "nb3", answer: { remoteId: "h-3", name: "laptop" } });
+  check(/couldn't open a kernel stream to your host: no way in to this host/.test(r3.failed ?? "") && !r3.noRetry && !r3.kernel.ready, `no stream: said, Retry offered (${r3.failed})`);
+  failOpen = false;
+  r3.close();
+}
+
 check(spied.fetch === 0 && spied.xhr === 0 && spied.ws === 0, `zero network besides the stream (fetch ${spied.fetch}, xhr ${spied.xhr}, other sockets ${spied.ws})`);
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);
