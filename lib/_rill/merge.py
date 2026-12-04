@@ -166,6 +166,11 @@ def merge(sess, call, args):
         pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
     else:
         pairs = None
+    if (order and len(bx) > 1 and pairs is not None and not (all_x or all_y) and sess.options.get("scipen", 0)
+            and any(x.data[i].type == "double" or y.data[j].type == "double" for i, j in zip(bx, by_))):
+        # (R writes the numbers of joined keys as as.character does under options(scipen), which Rill's text
+        # doesn't follow yet: refused, never sorted by other text)
+        raise NotSupported("merge() sorting several keys with numbers under options(scipen)")
     return _result(x, y, bx, by_, kinds, pairs, order, names, held)
 
 
@@ -301,6 +306,20 @@ def _composite_check(x, y, bx, by_, kinds):
                     raise NotSupported("merge() by several keys, one of them numbers that print alike but differ")
 
 
+def _joined_chars(df, at):
+    """A bound on the characters of every row's joined keys, counted without building them: a string's length, a
+    number's widest text (25), NA's and NaN's, and a separator each."""
+    total = 0
+    for c in at:
+        col = df.data[c]
+        if col.type == "character":
+            total += sum(3 if e is None else len(e) for e in col.data)
+        else:
+            total += 25 * len(col.data)
+        total += len(col.data)
+    return total
+
+
 def _part(col, e):
     """A key value's text as R writes it in a joined key (NA, NaN, as.character)."""
     from .base import coerce_elt
@@ -379,7 +398,8 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
     # (a string key's collation keys are made once per distinct string, their table an entry each)
     if order and pairs is not None and k > 1 and not (pairs[5] or pairs[6]):
         # (each input row's joined keys, a string, and its entry in the table of collation keys)
-        held += (nx + ny) * (mem.ELEMENT_BYTES["character"] + MADE_KEY_BYTES)
+        held += (nx + ny) * (mem.ELEMENT_BYTES["character"] + MADE_KEY_BYTES) + NAME_CHAR_BYTES * (
+            _joined_chars(x, bx) + _joined_chars(y, by_))
     elif order and pairs is not None:
         held += (nx + ny) * MADE_KEY_BYTES * sum(1 for kd in kinds if kd == "string")
     # (the result's columns, a cell each; each row's pair of indices, its automatic row name and, to sort them, its

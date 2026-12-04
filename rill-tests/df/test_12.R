@@ -182,3 +182,8 @@ a3 <- data.frame(k = c(NaN, NA, 2), v = 1:3)
 b3 <- data.frame(k = c(2, NA, NaN, 7), w = 4:7)
 merge(a3, b3, all = TRUE)
 merge(a3, b3, all.x = TRUE)
+#-- merge-composite-outer-unmatched-order
+x <- data.frame(k = c(2, 10), j = 1)
+y <- data.frame(k = c(2, 10, 3), j = 1)
+merge(x, y, all = TRUE)$k
+merge(x, y)$k

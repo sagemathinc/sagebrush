@@ -2394,7 +2394,8 @@ for src in ['a <- data.frame(s = paste0("k", 1:20000), n = (1:20000) + 0.5, v = 
             "s2 <- data.frame(k = 1, v = 20)",
             'kq <- paste(rep("q", 1000), collapse = "")', "xq <- data.frame(k = rep(kq, 100), v = 1:100)",
             "yq <- data.frame(k = rep(kq, 100), w = 1:100)",
-            "e0 <- data.frame(k = numeric(0))", "rk <- data.frame(k = (1:20000) + 0.5)"]:
+            "e0 <- data.frame(k = numeric(0))", "rk <- data.frame(k = (1:20000) + 0.5)",
+            'kl <- paste(rep("q", 200000), collapse = "")', "ls2 <- data.frame(k = rep(kl, 2), j = 2:1)"]:
     s.evaluate(parse(src)[0])
 # (one row of 5,000 key columns each side: merge's plan is a column at a time)
 from _rill.values import RVector
@@ -2424,7 +2425,7 @@ def sampled(f):
     return run
 for src in ["merge(a, b, all = TRUE)", "merge(p, q, all = TRUE)", "merge(wx, wy)", "merge(zx, zy)",
             'merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 'merge(l1, l2, by = "k")',
-            "merge(xq, yq)", "merge(e0, rk)"]:
+            "merge(xq, yq)", "merge(e0, rk)", "merge(ls2, ls2)"]:
     e = parse("r <- " + src)[0]
     s.evaluate(e)
     s.evaluate(parse("rm(r)")[0])
@@ -2469,7 +2470,8 @@ print(json.dumps(out))
   // (within 4 KB: the evaluator's own frames and arguments for the call, beyond merge's)
   for (const [src, n] of [["merge(a, b, all = TRUE)", 20001], ["merge(p, q, all = TRUE)", 50000], ["merge(wx, wy)", 1],
                           ["merge(zx, zy)", 50000], ['merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 1],
-                          ['merge(l1, l2, by = "k")', 1], ["merge(xq, yq)", 10000], ["merge(e0, rk)", 0]] as const) {
+                          ['merge(l1, l2, by = "k")', 1], ["merge(xq, yq)", 10000], ["merge(e0, rk)", 0],
+                          ["merge(ls2, ls2)", 2]] as const) {
     const [over, rows] = got[src];
     assert.equal(rows, n, `${src}: the merge is built`);
     assert.ok(over <= 4096, `${src}: ${over} bytes held beyond the reservations`);
