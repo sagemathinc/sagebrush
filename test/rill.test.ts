@@ -762,6 +762,54 @@ print(json.dumps({"peaks": out, "ranks": ranks}))
   assert.deepEqual(got.ranks, [4095, 4096, 2047.5, 2047.5]);
 });
 
+// (review of #3121: selected columns' names made unique are new text) a 2,500-character name selected 8,192 times
+// under a 2 MiB allowance: d[, j, drop = TRUE]'s one-row list and d[, j]'s frame would make about 20 MB of names,
+// refused before any is made; a few repeats are admitted within their reservation (on the host's CPython, whose
+// tracemalloc counts every allocation), named as R names them
+test("§8.5: d[, j] reserves the names it makes unique before making them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- read.csv(text = c("%s", "7"))' % ("a" * 2500))[0])
+mem._allowance = lambda: (max(0, (2 << 20) - mem._open[0]), None)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
+             'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
+    reserved[0] = 0
+    tracemalloc.start()
+    try:
+        s.evaluate(parse(code)[0])
+        names = list(s.lookup("r").attrs["names"].data)
+        out[code] = ["admitted", [len(n) for n in names], names[0] == names[1]]
+    except Exception as e:
+        out[code] = ["refused", type(e).__name__]
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code].append(peak <= max(reserved[0], 1 << 16))
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const code of ["r <- d[, rep(1L, 8192), drop = TRUE]", "r <- d[, rep(1L, 8192)]", "r <- d[rep(1L, 8192)]"]) {
+    assert.deepEqual(got[code], ["refused", "SagebrushMemoryError", true], code);
+  }
+  assert.deepEqual(got["r <- d[, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2502, 2502], false, true]);
+  assert.deepEqual(got["r <- d[, rep(1L, 3)]"], ["admitted", [2500, 2502, 2502], false, true]);
+  assert.deepEqual(got["r <- d[1, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2500, 2500], true, true]);
+});
+
 // (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
 // sorted, ranked and ordered under the 256 MiB cap that applies where the host's memory can't be measured: each is
 // admitted with R's result, its sort keys charged for the one element that has one; and its measured peak (on the
@@ -1009,9 +1057,10 @@ cases = {
   "d[j, ]": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
   "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 6 * 32,
   "print(d)": (100 + 50 + 2) * 136 + (10 * 91 + 10 * 2 + 24 * 50 * 2) + 2 * (51 * (2 * 20 + 2 * (1 + 24))),
-  # (review) d[jc], one index: the column positions, the result's column list and names, before any is built;
+  # (review) d[jc], one index: the column positions, the result's column list and names, before any is built, and a
+  # bound on the names made unique (tables and result, an element each; text of 1 character, a dot and 1 digit);
   # data.frame and head of a factor: its 50 levels copied, a reference each
-  "d[jc]": 2 * 8 + 2 * 32 + 2 * 136,
+  "d[jc]": 2 * 8 + 2 * 32 + 2 * 136 + 2 * (3 * 136 + 4 * (1 + 1 + 1)),
   "data.frame(fz)": 50 * 136 + 50 * 32 + 50 * 8 + 8 + 136,
   "head(fz, 1)": 32 + 32 + 50 * 8,
   # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)

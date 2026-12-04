@@ -94,6 +94,15 @@ def _repair_names(names):
     return out
 
 
+def unique_bytes(count, longest):
+    """A bound on make_unique's bytes beyond its input for `count` names none longer than `longest`, counted before
+    any is made: its tables of the names seen and taken and its result, an element each, and each name's new text
+    if it is repeated (its characters, a dot and the most digits its suffix can have, 4 bytes a character)."""
+    if count < 2:
+        return 0
+    return count * (3 * mem.ELEMENT_BYTES["character"] + 4 * (longest + 1 + len(str(count))))
+
+
 def make_unique(names):
     """make.unique: a repeated name gets .1, .2, ... in order (?make.unique)."""
     seen = {}
@@ -539,15 +548,23 @@ def index_df(df, args, call):
         # (one index: columns, as a list's; their positions, the result's column list and names, reserved first)
         if drop is not None:
             raise NotSupported("df[j, drop =]")
-        with mem.reserve(cbound, "list", (cbound, "integer"), (cbound, "character")):
+        with mem.reserve(cbound, "list", (cbound, "integer"), (cbound, "character"),
+                         extra_bytes=unique_bytes(cbound, _longest(names))):
             cs = _cols_index(df, j, call)
             return make_df([df.data[c] for c in cs], make_unique([names[c] for c in cs]), df.attrs["row.names"])
     i = pos[0]
-    with _pick_reservation(df, len(i.data) if isinstance(i, RVector) else 0, cbound):
+    # (the selected columns' names made unique, unless only rows are selected)
+    repair = unique_bytes(cbound, _longest(names)) if i is MISSING or j is not MISSING else 0
+    with _pick_reservation(df, len(i.data) if isinstance(i, RVector) else 0, cbound, extra_bytes=repair):
         return _pick(df, i, j, drop, call)
 
 
-def _pick_reservation(df, ilen, cbound, *extra):
+def _longest(names):
+    """The most characters of any name."""
+    return max((len(s) for s in names if s is not None), default=0)
+
+
+def _pick_reservation(df, ilen, cbound, *extra, extra_bytes=0):
     """df[i, j]'s whole peak: the rows picked are at most the frame's rows or the index's length; their positions,
     a cell for each picked row of each column, the copied factor levels and the row names, the columns'
     positions, and any `extra` the caller holds through it, reserved before any is built (§8.5)."""
@@ -559,7 +576,7 @@ def _pick_reservation(df, ilen, cbound, *extra):
         if f.is_factor(c):
             most = max(most, len(f.levels_of(c)))
     return mem.reserve(bound * max(1, cbound), "character", (bound, "integer"), (bound, "character"),
-                       (cbound, "integer"), (most * cbound, "list"), *extra)
+                       (cbound, "integer"), (most * cbound, "list"), *extra, extra_bytes=extra_bytes)
 
 
 def _pick(df, i, j, drop, call):
