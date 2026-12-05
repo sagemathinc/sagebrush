@@ -179,7 +179,11 @@ try {
   const l2 = await T.measureTrain(a, vm, { id: "2", head: t2 }, opts);
   ok(l2.outcome === "green" && JSON.stringify(Object.keys(l2.jobs)) === '["other"]' && execs.length === 1, "Train-Jobs: only its jobs run");
   const last2 = posts[posts.length - 1][1];
-  ok(last2.conclusion === "success" && !/neutral/.test(last2.output.summary), "a green train is a success");
+  for (const [partial, outcome, want] of [[false, "green", "success"], [false, "red", "failure"], [true, "green", "failure"], [undefined, "green", "failure"], ["false", "green", "failure"]]) {
+    ok(T.trainConclusion({ partial, outcome }, false) === want && T.trainConclusion({ partial, outcome }, true) === "neutral",
+      `a train with partial ${JSON.stringify(partial)}, ${outcome}: ${want} (neutral in shadow mode)`);
+  }
+  ok(l2.outcome === "green" && last2.conclusion === "failure" && !/neutral/.test(last2.output.summary), "a green Train-Jobs (partial) train is never a success: it covers only the jobs it named (F3b)");
   ok(l2.partial === true && JSON.stringify(l2.requested) === '["other"]' && l1.partial === false && !("requested" in l1) && JSON.parse(last2.output.text).partial === true && /partial/.test(last2.output.title),
     "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
 
