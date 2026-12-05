@@ -195,7 +195,7 @@ class Series(object):
         if dtype is not None:
             a = export_as([col], dtype, "Series.to_numpy(dtype=)")[:, 0]
             # (read-only where the values already have that dtype: pandas' view of them)
-            if not copy and not col.is_list and str(a.dtype) == str(col._pd_values.dtype):
+            if not copy and holds_as(col, a.dtype):
                 a.flags.writeable = False
             return a
         if copy:
@@ -212,7 +212,15 @@ class Series(object):
 
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
-            raise _unsupported("numpy.asarray(Series, dtype=)")
+            col = self._pd_col
+            a = export_as([col], numeric_target(dtype, "numpy.asarray(Series, dtype=)"), "numpy.asarray(Series, dtype=)")[:, 0]
+            view = holds_as(col, a.dtype)
+            if copy is False and not view:
+                raise ValueError(NO_COPY)
+            # (read-only as pandas': a view of values that already have the dtype, and its array of a str column's)
+            if not copy and (view or col.dtype is STR):
+                a.flags.writeable = False
+            return a
         if self._pd_col.dtype is STR:
             # (Sagebrush's numpy can't take a string array from __array__ yet; to_numpy() gives one)
             raise _unsupported("numpy.asarray(Series) of a str column (Series.to_numpy() gives its '<U' array)")
@@ -1162,14 +1170,17 @@ def with_na_value(col, na_value):
     return column_from(vals, d)
 
 
-def export_as(cols, dtype, what):
+def export_as(cols, dtype, what, n=None):
     """to_numpy(dtype=) of columns, as a new 2-D array: numeric and bool
-    columns converted one by one with numpy's casts, str columns as their
-    '<U' array for dtype=str. Other conversions go through pandas' object
-    arrays, which Sagebrush's numpy doesn't have yet."""
+    columns converted one by one with numpy's casts (NaN to an integer
+    dtype as numpy's, with its RuntimeWarning), str, object and category
+    columns through an object array of their values (numpy's errors, as
+    pandas'), str columns as their '<U' array for dtype=str. dtype=object
+    and datetime columns are refused. n: the number of rows (a frame's, which
+    has them without columns)."""
     if dtype is object or (isinstance(dtype, str) and dtype in ("O", "object")):
         raise _unsupported("%s with dtype=object (Sagebrush's numpy has no object dtype yet)" % what)
-    n, m = (len(cols[0]) if cols else 0), len(cols)
+    n, m = (len(cols[0]) if cols else n or 0), len(cols)
     if dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U")):
         if cols and all(c.dtype is STR for c in cols):
             parts = [_export(c, what, False) for c in cols]
@@ -1180,11 +1191,30 @@ def export_as(cols, dtype, what):
     target = np.dtype(dtype)
     if target.kind not in "biuf":
         raise _unsupported("%s with dtype=%s" % (what, target))
-    if any(c.is_list or c.dtype is DT for c in cols):
-        raise _unsupported("%s of str, object or datetime columns to a numeric dtype (pandas converts an object array)" % what)
-    if target.kind in "iu" and any(c.isna().any() for c in cols):
-        raise _unsupported("%s of missing values to an integer dtype (numpy's cast of NaN; give na_value=)" % what)
-    return _stacked(cols, target)
+    if any(c.dtype is DT for c in cols):
+        raise _unsupported("%s of datetime columns to a numeric dtype (Sagebrush's numpy has no datetime64 yet)" % what)
+    return _stacked(cols, target, n)
+
+
+NO_COPY = ("Unable to avoid copy while creating an array as requested.\n"
+           "If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\n"
+           "For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.")
+
+
+def numeric_target(dtype, what):
+    """__array__'s dtype as a numpy dtype: bool, integer or float (numpy
+    can't take a string or object array from __array__ here)."""
+    d = np.dtype(dtype)
+    if d.kind not in "biuf":
+        raise _unsupported("%s with dtype=%s" % (what, d))
+    return d
+
+
+def holds_as(col, dtype):
+    """Whether col's values are already a numpy array of dtype (pandas'
+    export is then a view of them)."""
+    d = col.dtype
+    return (d in INTS or d in FLOATS or d == "bool") and np.dtype(d) == dtype
 
 
 def is_int_target(dtype):
@@ -1194,10 +1224,18 @@ def is_int_target(dtype):
     return np.dtype(dtype).kind in "iu"
 
 
-def _stacked(cols, dtype):
-    a = np.empty((len(cols[0]) if cols else 0, len(cols)), dtype=dtype)
+def _stacked(cols, dtype, n=0):
+    a = np.empty((len(cols[0]) if cols else n, len(cols)), dtype=dtype)
     for j, c in enumerate(cols):
-        a[:, j] = c._pd_values.astype(dtype)
+        if c.is_list or not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"):
+            # (str, object and category values one by one into an object array, cast by numpy as pandas' are)
+            vals = c.tolist()
+            o = np.empty(len(vals), dtype=object)
+            for i, v in enumerate(vals):
+                o[i] = v
+            a[:, j] = o.astype(dtype)
+        else:
+            a[:, j] = c._pd_values.astype(dtype)
     return a
 
 

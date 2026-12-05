@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -380,21 +380,29 @@ class DataFrame(object):
         cols = self._pd_cols
         if dtype is not None:
             # (pandas casts before it fills: a float NaN cast to an integer is numpy's, whatever na_value is)
-            if is_int_target(dtype) and any(c.dtype in FLOATS and c.isna().any() for c in cols):
+            if filling and is_int_target(dtype) and any(c.dtype in FLOATS and c.isna().any() for c in cols):
                 raise _unsupported("DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN "
                                    "with numpy before na_value applies)")
         if filling:
             cols = [with_na_value(c, na_value) for c in cols]
         if dtype is None:
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
-        a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)")
+        a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)", len(self))
         if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols):
             a.flags.writeable = False
         return a
 
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
-            raise _unsupported("numpy.asarray(DataFrame, dtype=)")
+            cols = self._pd_cols
+            a = export_as(cols, numeric_target(dtype, "numpy.asarray(DataFrame, dtype=)"), "numpy.asarray(DataFrame, dtype=)", len(self))
+            view = bool(cols) and all(holds_as(c, a.dtype) for c in cols)
+            if copy is False and not view:
+                raise ValueError(NO_COPY)
+            # (read-only where every column already has the dtype: pandas' view of its one block)
+            if view and not copy:
+                a.flags.writeable = False
+            return a
         if any(c.dtype is STR for c in self._pd_cols):
             # (Sagebrush's numpy can't take a string array from __array__ yet; to_numpy() gives one)
             raise _unsupported("numpy.asarray(DataFrame) of str columns (DataFrame.to_numpy() gives a '<U' array of a frame of only str columns)")
