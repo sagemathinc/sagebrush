@@ -359,6 +359,11 @@ def _groups(data, x, y, orient, order=None):
         if data is None:
             raise TypeError("No data was given")
         cols = None
+        if isinstance(data, (list, tuple)) and data and all(isinstance(e, (list, tuple, np.ndarray)) or
+                                                          hasattr(e, "__array__") for e in data):
+            # (a list of vectors: one group per vector, seaborn's wide form, ragged lengths too, as a dict of them
+            # keyed 0, 1, ...; a 2-D array is one group per column, below)
+            data = {i: e for i, e in enumerate(data)}
         if isinstance(data, dict):
             cols = list(data.keys())
         elif hasattr(data, "columns") and hasattr(data, "__getitem__"):

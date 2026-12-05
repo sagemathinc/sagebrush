@@ -100,3 +100,17 @@ else:
     print("margx", r([p.get_x() for p in g.ax_marg_x.patches]), r([p.get_height() for p in g.ax_marg_x.patches]))
     print("margy", r([p.get_y() for p in g.ax_marg_y.patches]), r([p.get_width() for p in g.ax_marg_y.patches]))
     print("labels", [g.ax_joint.get_xlabel(), g.ax_joint.get_ylabel()])
+# (a list of lists: one box per inner list, seaborn's wide form, ragged too; both orientations)
+for data in ([[0, 1, 2, 3, 9], [0, 0, 1, 2, 2]], [[1.0, 2.0, 3.0], [4.0, 5.0]]):
+    for orient in ("v", "h"):
+        if SB:
+            fig, ax = plt.subplots()
+            sns.boxplot(data=data, orient=orient, ax=ax)
+            stats = [L for L in ax._sns_layers if L["kind"] == "box"]
+            plt.close(fig)
+        else:
+            from matplotlib.cbook import boxplot_stats
+            stats = [dict(boxplot_stats(np.asarray(g, dtype=float), whis=1.5)[0]) for g in data]
+        for i, st in enumerate(stats):
+            print("lists", orient, "box", i, r([st["q1"], st["med"], st["q3"], st["whislo"], st["whishi"]]),
+                  r(sorted(st["fliers"])))
