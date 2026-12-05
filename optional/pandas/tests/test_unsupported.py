@@ -312,3 +312,20 @@ case("csv.dtype-dict-int16", lambda: rc("a,b\n1,2\n", dtype={"a": "int16"}))
 case("csv.dtype-uint32", lambda: rc("a,b\n1,2\n", dtype="uint32"))
 case("csv.dtype-dict-uint32", lambda: rc("a,b\n1,2\n", dtype={"b": "uint32"}))
 case("csv.dtype-float32", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}))
+
+# to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
+# dtype) or a value of another kind, so these raise rather than give another dtype
+from fractions import Fraction as _Fr
+case("num.int-beyond-int64-str", lambda: pd.to_numeric(["9223372036854775808", "1"]))
+case("num.int-beyond-int64", lambda: pd.to_numeric([2 ** 64, 1]))
+case("num.int-beyond-int64-coerce", lambda: pd.to_numeric(pd.Series(["-9223372036854775809", "x"]), errors="coerce"))
+case("num.complex", lambda: pd.to_numeric([1j, 2]))
+case("num.fraction", lambda: pd.to_numeric([_Fr(1, 2), 1]))
+case("num.nested", lambda: pd.to_numeric([[1, 2], [3, 4]]))
+case("num.dtype-backend", lambda: pd.to_numeric(["1"], dtype_backend="numpy_nullable"))
+case("num.timestamp", lambda: pd.to_numeric(pd.Timestamp("2020-01-01")))
+case("num.object", lambda: pd.to_numeric(object()))
+case("num.array-0d-downcast", lambda: pd.to_numeric(np.array(5), downcast="integer"))
+case("num.series-uint64", lambda: pd.to_numeric(pd.to_datetime(pd.Series(["2020-01-01"])), downcast="unsigned"))
+case("num.index-float32", lambda: pd.to_numeric(pd.Index([1.5, 2.0]), downcast="float"))
+case("num.frame-apply-axis1", lambda: pd.DataFrame({"a": ["1"], "b": ["x"]}).apply(pd.to_numeric, axis=1, errors="coerce"))

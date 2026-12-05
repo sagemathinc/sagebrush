@@ -508,3 +508,29 @@
 !! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
 == csv.dtype-float32
 !! NotImplementedError: pandas.read_csv(dtype=float32) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64-str
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64-coerce
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.complex
+!! NotImplementedError: pandas.to_numeric of complex values (complex128) is not in Sagebrush's pandas 0.x subset
+== num.fraction
+!! NotImplementedError: pandas.to_numeric of a value of type Fraction is not in Sagebrush's pandas 0.x subset
+== num.nested
+!! NotImplementedError: pandas.to_numeric of nested sequences is not in Sagebrush's pandas 0.x subset
+== num.dtype-backend
+!! NotImplementedError: pandas.to_numeric of dtype_backend= (nullable or pyarrow dtypes) is not in Sagebrush's pandas 0.x subset
+== num.timestamp
+!! NotImplementedError: pandas.to_numeric of a Timestamp (pandas gives its integer value in the Timestamp's unit) is not in Sagebrush's pandas 0.x subset
+== num.object
+!! NotImplementedError: pandas.to_numeric of a value of type object is not in Sagebrush's pandas 0.x subset
+== num.array-0d-downcast
+!! NotImplementedError: pandas.to_numeric of a 0-d array with downcast= is not in Sagebrush's pandas 0.x subset
+== num.series-uint64
+!! NotImplementedError: pandas.to_numeric of a Series to uint64 is not in Sagebrush's pandas 0.x subset
+== num.index-float32
+!! NotImplementedError: pandas.to_numeric of an Index to float32 is not in Sagebrush's pandas 0.x subset
+== num.frame-apply-axis1
+!! NotImplementedError: pandas.DataFrame.apply(axis=1) with a func returning a Series is not in Sagebrush's pandas 0.x subset

@@ -601,6 +601,11 @@ class DataFrame(object):
         if results and all(isinstance(r, Series) for r in results):
             if axis not in (0, "index", "rows"):
                 raise _unsupported("DataFrame.apply(axis=1) with a func returning a Series")
+            rows = self._pd_index.tolist()
+            if all(r._pd_index.tolist() == rows for r in results):
+                # (each column's result on the frame's own labels, as pd.to_numeric gives: the frame's index and
+                # columns, their names and repeated labels kept)
+                return DataFrame._pd_new([r._pd_col.copy() for r in results], self._pd_columns.copy(), self._pd_index.copy())
             return DataFrame(dict(zip(labels, results)))
         if any(isinstance(r, (Series, DataFrame)) for r in results):
             raise _unsupported("DataFrame.apply with a func returning a mix of Series and values")
