@@ -32,6 +32,7 @@ __all__ = [
     "QQbar", "AA", "RealField", "ComplexField", "RealIntervalField", "RIF", "RDF", "CDF", "PowerSeriesRing", "LaurentSeriesRing", "O", "Zp", "Qp", "ZpCR", "QpCR", "Graph", "DiGraph", "graphs", "digraphs", "true", "false",
     "Sandpile", "SandpileConfig", "SandpileDivisor", "sandpiles", "firing_graph", "parallel_firing_graph", "numerical_approx", "CartanType", "RootSystem", "DynkinDiagram", "WeylGroup", "WeylCharacterRing", "WeightRing", "branching_rule", "branching_rule_from_plethysm", "BranchingRule", "crystals", "Tableau", "Word", "CartanMatrix", "Polyhedron", "polytopes", "EuclideanSpace", "FiniteRankFreeModule", "rank", "dim", "MixedIntegerLinearProgram", "codes", "channels", "LinearCode", "lfsr_sequence", "lfsr_autocorrelation", "lfsr_connection_polynomial", "IndexedSequence", "AlphabeticStrings", "SubstitutionCryptosystem", "TranspositionCryptosystem", "random_vector", "ideal", "Ideal", "TermOrder", "GF", "FiniteField", "IntegerModRing", "Integers", "Zmod", "Mod", "mod", "primitive_root",
     "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
+    "quadratic_residues", "kronecker_character", "kronecker_character_upside_down",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
     "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "vector",
     "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel",
@@ -2988,18 +2989,27 @@ _DL_MUL_NAMES = ("multiplication", "times", "product", "*")
 _DL_ADD_NAMES = ("addition", "plus", "sum", "+")
 
 
+def _dl_inverse(x):
+    if isinstance(x, (int, Rational)):
+        if x == 0:
+            raise ZeroDivisionError("rational division by zero")
+        return QQ(1) / x
+    return _operator.inv(x)
+
+
 def _dl_group(x, operation, identity, inverse, op):
     """(identity, inverse, op) of the group of x, as Sage's _parse_group_def."""
     if operation in _DL_MUL_NAMES or operation in _DL_ADD_NAMES:
         if identity is not None or inverse is not None or op is not None:
             raise ValueError("in order to specify custom identity/inverse/op, operation must be 'other'")
         mul = operation in _DL_MUL_NAMES
-        P = parent(x)
-        try:
+        # CPython's plain numerics do not acquire Sage's parent methods.
+        P = type(x) if _Integer is not None and type(x) in (int, float, complex) else parent(x)
+        if P is ZZ or P is QQ:
+            identity = P(1 if mul else 0)
+        else:
             identity = P.one() if mul else P.zero()
-        except AttributeError:
-            identity = x ** 0 if mul else x * 0
-        return identity, (_operator.inv if mul else _operator.neg), (_operator.mul if mul else _operator.add)
+        return identity, (_dl_inverse if mul else _operator.neg), (_operator.mul if mul else _operator.add)
     if identity is None or inverse is None or op is None:
         raise ValueError("identity, inverse and operation must all be specified "
                          "when operation is neither addition nor multiplication")
@@ -3078,15 +3088,86 @@ def bsgs(a, b, bounds, operation="*", identity=None, inverse=None, op=None):
     raise ValueError("log of %s to the base %s does not exist in %s" % (b, a, bounds))
 
 
+def _dl_rho(target, base, prime, identity, inverse, op):
+    """Pollard rho with Floyd cycle detection in a group of prime order."""
+    # Pollard, Monte Carlo methods for index computation (mod p), 1978.
+    steps = _math.isqrt(prime) + 1
+    if target == identity:
+        return 0
+    if steps <= 3:
+        # For tiny groups a partition need not contain all three step types.
+        return bsgs(base, target, (0, prime - 1), operation="other",
+                    identity=identity, inverse=inverse, op=op)
+    for salt in range(8):
+        def walk(state):
+            x, u, v = state
+            part = hash((salt, hash(x))) % 3
+            if part == 0:
+                return op(x, base), (u + 1) % prime, v
+            if part == 1:
+                return op(x, target), u, (v + 1) % prime
+            return op(x, x), 2 * u % prime, 2 * v % prime
+
+        u, v = salt + 1, 1
+        start = op(_dl_multiple(base, u, identity, inverse, op), target)
+        slow = fast = (start, u, v)
+        for _ in range(4 * steps):
+            slow, fast = walk(slow), walk(walk(fast))
+            if slow[0] == fast[0]:
+                delta = (fast[2] - slow[2]) % prime
+                if delta:
+                    k = (slow[1] - fast[1]) * pow(delta, -1, prime) % prime
+                    if _dl_multiple(base, k, identity, inverse, op) == target:
+                        return k
+                break
+    raise ValueError("no solution in Pollard rho")
+
+
+def _dl_lambda(target, base, bounds, identity, inverse, op):
+    """Pollard's kangaroo method, with a tame walk starting at the upper bound."""
+    # Pollard, Monte Carlo methods for index computation (mod p), 1978.
+    if bounds is None:
+        raise TypeError("cannot unpack non-iterable NoneType object")
+    lb, ub = map(Integer, bounds)
+    span = ub - lb
+    if span == 0:
+        raise ZeroDivisionError("integer modulo by zero")
+    if span < 0:
+        raise ValueError("invalid bounds")
+
+    def power(k):
+        return _dl_multiple(base, k, identity, inverse, op)
+
+    if span <= 2:
+        for k in range(lb, ub + 1):
+            if power(k) == target:
+                return k
+        raise ValueError("no solution in Pollard lambda")
+    steps = _math.isqrt(span) + 1
+    for salt in range(8):
+        jumps = [1] + [1 + hash((salt, i)) % (2 * steps)
+                       for i in range(steps.bit_length())]
+        powers = [power(k) for k in jumps]
+        tame, end = power(ub), ub
+        for _ in range(4 * steps):
+            i = hash((salt, hash(tame))) % len(jumps)
+            tame, end = op(tame, powers[i]), end + jumps[i]
+        wild, distance = target, 0
+        while distance <= end - lb:
+            k = end - distance
+            if wild == tame and k <= ub and power(k) == target:
+                return k
+            i = hash((salt, hash(wild))) % len(jumps)
+            wild, distance = op(wild, powers[i]), distance + jumps[i]
+    raise ValueError("no solution in Pollard lambda")
+
+
 def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, inverse=None, op=None,
                  algorithm="bsgs", *, verify=True):
     """An integer n with base^n = a (or n*base = a): Pohlig-Hellman over the
-    factorization of ord (default: the order of base), each prime-order
-    digit by baby-step giant-step; ported from Sage's
-    sage.groups.generic.discrete_log, so bounds, a non-multiple ord and the
-    errors behave as Sage's.  The result is reduced modulo ord.  (The
-    'rho' and 'lambda' algorithms are accepted and solve each digit by
-    baby-step giant-step: the digit is the same.)
+    factorization of ord (default: the order of base). Prime-order digits
+    use baby-step giant-step, Pollard rho, or Pollard lambda, as selected.
+    The result is reduced modulo ord.
 
     EXAMPLES::
 
@@ -3116,11 +3197,13 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     original_a = a
     if bounds:
         lb, ub = map(Integer, bounds)
+    exact_scalar = isinstance(base, Rational) or (isinstance(base, int) and
+                                                (_Integer is None or isinstance(base, _Integer)))
     if ord is None:
         if op is _operator.add:
-            ord = base.additive_order()
+            ord = (Infinity if base else 1) if exact_scalar else base.additive_order()
         elif op is _operator.mul:
-            if isinstance(base, int):
+            if exact_scalar:
                 ord = 1 if base == 1 else (2 if base == -1 else Infinity)
             else:
                 ord = base.multiplicative_order()
@@ -3130,15 +3213,19 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
         ord = Integer(ord)
     try:
         if ord == Infinity:
-            if algorithm in ("bsgs", "lambda"):
+            if algorithm == "bsgs":
                 return bsgs(base, a, bounds, identity=identity, inverse=inverse, op=op, operation="other")
+            if algorithm == "lambda":
+                return Integer(_dl_lambda(a, base, bounds, identity, inverse, op))
             if algorithm == "rho":
                 raise ValueError("pollard rho algorithm does not work with infinite order elements")
             raise ValueError("unknown algorithm %s" % algorithm)
         ord = int(ord)
+        if ord == 0:
+            raise ArithmeticError("factorization of 0 is not defined")
         if base == power(base, 0) and a != base:
             raise ValueError
-        f = list(factor(ord)) if ord > 1 else []
+        f = list(factor(ord)) if abs(ord) > 1 else []
         l = [0] * len(f)
         mods = []
         running_mod = 1
@@ -3161,9 +3248,14 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
             for j in range(ri):
                 temp_bound = min(running_bound, pi - 1)
                 h = power(mult(a, power(base, -l[i])), ord // pi ** (j + 1))
-                if algorithm not in ("bsgs", "rho", "lambda"):
+                if algorithm == "bsgs":
+                    c = bsgs(gamma, h, (0, temp_bound), identity=identity, inverse=inverse, op=op, operation="other")
+                elif algorithm == "rho":
+                    c = _dl_rho(h, gamma, pi, identity, inverse, op)
+                elif algorithm == "lambda":
+                    c = _dl_lambda(h, gamma, (0, temp_bound), identity, inverse, op)
+                else:
                     raise ValueError("unknown algorithm %s" % algorithm)
-                c = bsgs(gamma, h, (0, temp_bound), identity=identity, inverse=inverse, op=op, operation="other")
                 l[i] += c * pi ** j
                 running_bound //= pi
                 running_mod *= pi
@@ -3230,7 +3322,7 @@ def _kronecker_int(x):
 
 
 def kronecker_symbol(a, n):
-    """The Kronecker symbol (a/n) of integers a and n: the Jacobi symbol for
+    """The Kronecker symbol (a/n) for rational a and integer n: the Jacobi symbol for
     odd positive n, extended by (a/2) (0 for even a, 1 for a = +-1 mod 8, -1
     for a = +-3 mod 8), (a/-1) = sign of a and (a/0) = [a = +-1].
 
@@ -3242,12 +3334,16 @@ def kronecker_symbol(a, n):
         [1, 0, 1, 0]
         sage: kronecker(5, 2), ZZ(6).kronecker(4)
         (-1, 0)
-        sage: kronecker_symbol(1/2, 7)
-        Traceback (most recent call last):
-        ...
-        TypeError: unable to convert 1/2 to an integer
+        sage: kronecker_symbol(1/2, 7), kronecker_symbol(1/2, 2)
+        (1, 0)
     """
-    a, n = _kronecker_int(a), _kronecker_int(n)
+    n = int(Integer(n))
+    if isinstance(a, _Fraction):
+        return _kronecker_symbol_int(int(a.numerator), n) * _kronecker_symbol_int(int(a.denominator), n)
+    return _kronecker_symbol_int(_kronecker_int(a), n)
+
+
+def _kronecker_symbol_int(a, n):
     if n == 0:
         return Integer(1 if abs(a) == 1 else 0)
     t = 1
@@ -3296,7 +3392,7 @@ def legendre_symbol(a, p):
         ...
         ValueError: p must be odd
     """
-    a, p = _kronecker_int(a), _kronecker_int(p)
+    p = Integer(p)
     if not is_prime(p):
         raise ValueError("p must be a prime")
     if p == 2:
@@ -3317,8 +3413,9 @@ def jacobi_symbol(a, b):
         ...
         ValueError: second input must be odd, 20 is not odd
     """
-    a, b = _kronecker_int(a), _kronecker_int(b)
-    if b % 2 == 0:
+    from _sage_ff import IntegerMod
+    parity = b._reduce_modulo(2) if isinstance(b, IntegerMod) else b % 2
+    if parity == 0:
         raise ValueError("second input must be odd, %s is not odd" % b)
     return kronecker_symbol(a, b)
 
