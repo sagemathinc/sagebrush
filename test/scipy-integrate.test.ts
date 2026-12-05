@@ -61,8 +61,8 @@ except RuntimeError as e:
     print("RuntimeError", str(e).split(" between")[0], "stiff" in str(e))
 try:
     odeint(lambda y, t: [-y[0], 1.0], [1.0], [0.0, 1.0])
-except ValueError as e:
-    print("ValueError", e)
+except RuntimeError as e:
+    print("RuntimeError", e)
 try:
     odeint(lambda y, t: [-y[0]], [1.0 + 1j], [0.0, 1.0])
 except TypeError as e:
@@ -81,11 +81,29 @@ print(sorted(info), info["nqu"], info["nje"], info["message"])
 `);
   assert.equal(out, [
     "RuntimeError odeint: excess work done: more than mxstep=200 steps True",
-    "ValueError odeint: the function returned an array of shape (2,); it must have the shape of y0, (1,)",
+    "RuntimeError The size of the array returned by func (2) does not match the size of y0 (1).", // (SciPy's)
     "TypeError odeint: y0 is complex; odeint integrates real systems (use solve_ivp for complex ones)",
     "RuntimeError odeint: the step size became too small at t=",
     "[('ODEintWarning', 'Integration successful.')]",
     "['hu', 'message', 'nfe', 'nje', 'nqu', 'nst', 'tcur'] [5 5 5] [0 0 0] Integration successful.",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp: a NaN derivative ends the run (status -1), and a one-value state's 2-D derivative is refused", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import solve_ivp
+s = solve_ivp(lambda t, y: [float("nan")], (0.0, 0.25), [1.0])
+print(s.status, s.success)
+try:
+    solve_ivp(lambda t, y: np.array([[-float(y[0])]]), (0.0, 0.25), [1.0])
+except ValueError as e:
+    print("ValueError", e)
+`);
+  assert.equal(out, [
+    "-1 False",
+    "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
     "",
   ].join("\n"));
 });

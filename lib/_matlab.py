@@ -2266,9 +2266,23 @@ def fn(name, top=False, imports=None, cls=None):
     return _fn_tail(name, top, imports)
 
 
+# (built-ins Sagebrush added that a program's own file of the same name keeps its precedence over)
+_PATH_FIRST = frozenset(["rehash"])
+
+
 def _fn_tail(name, top=False, imports=None):
     """the built-in, path function or script, or namespace a name is, after the workspace's functions, its imports
     and the classes' methods"""
+    if name in _PATH_FIRST:
+        # (a built-in a file on the path may define instead: the file first, as MATLAB's precedence puts it; a script
+        # named in a function refused as any other is)
+        f = _from_path(name)
+        if f is not None:
+            if not top:
+                host = _sys.modules.get("_matlab_files")
+                if host is not None and f in host.scripts:
+                    return host.script_in_function(name)
+            return f
     b = _B.get(name)
     if b is not None:
         return b
@@ -2289,6 +2303,8 @@ _search_path = []
 # the workspace's import list (import at the top level): "ns.name" and "ns.*" entries
 _base_imports = []
 _path_cache = {}
+# (what was read for each name found on the path: (file, its mtime in ns, kind, the functions it defines); rehash)
+_path_loaded = {}
 
 
 def _from_path(name):
@@ -10874,6 +10890,57 @@ def _noop(nargout, *args):
 
 for _n in ("clc", "drawnow", "pause", "beep", "more", "commandwindow", "dbstop", "profile", "graphics_toolkit"):
     _B[_n] = Builtin(_noop, _n)
+
+
+@_bi("rehash")
+def rehash_(nargout, *args):
+    """rehash, rehash path (or pathreset): the search path looked at again. A name not found before is looked up again,
+    and a function or script whose file is newer than the one read, or that another file now shadows, is read again
+    (its main function's persistent variables cleared, as MATLAB clears a changed function's). An unchanged file is kept, and a class
+    file is not read again while it is loaded (clear functions does that), so objects made before stay of the same
+    class. The toolbox forms are refused: Sagebrush has no toolbox cache."""
+    if nargout:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    if args:
+        opt = _text(args[0]).lower() if _istext(args[0]) else None
+        if opt in ("toolbox", "toolboxreset", "toolboxcache"):
+            raise _err("rehash %s is not supported in Sagebrush: it has no toolboxes; rehash or rehash path looks at "
+                       "the search path again." % opt, "Sagebrush:rehash:UnsupportedOption")
+        if opt not in ("path", "pathreset"):
+            raise _err("rehash: the option must be path, pathreset, toolbox, toolboxreset or toolboxcache.",
+                       "Sagebrush:rehash:UnknownOption")
+    host = _path_files()
+    for k in list(_path_cache):
+        v = _path_cache[k]
+        if type(k) is tuple or v is None:
+            # (a namespace, or a name that wasn't found: looked up again)
+            del _path_cache[k]
+            continue
+        info = _path_loaded.get(k)
+        if info is None or info[2] == "class":
+            continue
+        p, mt, _, fns = info
+        now = host.find(k) if host is not None else None
+        try:
+            # (another file now found first, or this one changed and not older than what was read: MATLAB reads a
+            # newer file again; the text is compared too, as a rewrite within the clock's tick keeps the time)
+            if now != p:
+                newer = True
+            else:
+                with open(p) as fh:
+                    text = fh.read()
+                newer = hash("\n".join(text.split("\n"))) != mt[1] and _os.stat(p).st_mtime_ns >= mt[0]
+        except OSError:
+            newer = True
+        if newer:
+            del _path_cache[k]
+            # (the file's main function's persistent variables cleared: its name is the file's, so no other file's
+            # function shares it; a local or nested function's, which another file's may share, are kept)
+            if fns:
+                _persistents.pop(fns[0], None)
+    return NOVAL
 
 
 @_bi("diary")

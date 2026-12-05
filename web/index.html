@@ -608,7 +608,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
          hidden, that the corner toggle and ⋯ ▸ Files press) -->
     <select id="kernelpick" hidden aria-label="Where code runs" title="Where this notebook's code runs: in this browser, on your own computer (paired), or on remote compute (a preview: simulated)"><option value="local">This browser</option><option value="paired" title="Runs on your own computer, with your files">Your computer (paired)</option><option value="gpu">Remote compute (preview)</option></select>
     <button id="wsfilesbtn" aria-pressed="false" aria-controls="wssidebar" title="Your notebooks, boards and files (in this browser)" hidden>Files</button>
-    <select id="mode" aria-label="Language" title="Python mode: Python as it is, 2**3 is 8 and 2/3 is 0.666…"><option value="python">Python</option><option value="sage">Sage</option><option value="magma">Magma</option><option value="matlab">MATLAB</option></select>
+    <select id="mode" aria-label="Language" title="Python mode: Python as it is, 2**3 is 8 and 2/3 is 0.666…"><option value="python">Python</option><option value="sage">Sage</option><option value="magma">Magma</option><option value="matlab">MATLAB</option><option value="r">R</option></select>
     <!-- (named for what it does, beside the header's Agent panel button, until the panel takes the connecting over) -->
     <button id="agentbtn" hidden title="Connect an agent on this computer (Claude Code, Codex, …) to files you choose" aria-label="Connect agent"><span class="wide">Connect agent…</span><span class="narrow">Connect</span></button>
     <button id="filebtn" aria-haspopup="menu" aria-expanded="false" aria-controls="filemenu" title="New, open, examples, download, upload and share notebooks">File<span class="sb-caret" aria-hidden="true"></span></button>
@@ -795,6 +795,8 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 // (a ?pair= link, as an agent on this computer prints it: taken out of the address bar first, before anything reads
 // or reports the URL; the agent chunk, loaded later, is handed it)
 import { pairLink, adoptLink } from "./workspace/pair-link.ts";
+// (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
+import { tauri } from "./tauri-ipc.ts";
 import { takeHandoff } from "./workspace/pair-handoff.ts";
 import { backToAgentsTab } from "./workspace/mode-switch.ts";
 import { createdRunner, runInputs } from "./workspace/agent-made.ts";
@@ -827,7 +829,7 @@ const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") }
 // host only (tests): elsewhere a link could add it to someone else's code.
 // In every browser (notebook/runner-browser.js): Chromium and Firefox start its worker from a blob:; WebKit (Safari,
 // and iOS browsers built on it) from a data: (runner/index.html; design/runner.md, How 2)
-const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !window.__TAURI__;
+const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !tauri();
 // (set once a runner in this page gives up: the interpreters made after it don't wait for one again)
 let runnerGaveUp = false;
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
@@ -905,6 +907,7 @@ const MODE_TITLE = {
   sage: "Sage mode: 2^3 is 8, 2/3 is an exact rational, factor() and friends are built in",
   magma: "Magma mode: Magma's language, 2^3 is 8 and statements end with ;",
   matlab: "MATLAB mode: MATLAB's language, 2^3 is 8 and [1 2; 3 4] is a matrix",
+  r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
 };
 function showMode(m) { modeEl.value = m; modeEl.title = MODE_TITLE[modeEl.value] ?? ""; }
 const announce = (text) => ($("#announce").textContent = text);
@@ -916,8 +919,8 @@ const newId = () => (crypto.randomUUID?.() ?? Date.now().toString(36) + Math.ran
 // that .ipynb file on disk.
 const LOCAL = window.__SAGEBRUSH_LOCAL__ || null;
 // The desktop app (app/, Tauri): this page in the system's web view, with
-// native dialogs and the computer's files (window.__TAURI__)
-const TAURI = window.__TAURI__ || null;
+// native dialogs and the computer's files (the app's IPC, web/tauri-ipc.ts)
+const TAURI = tauri();
 // during the app's self-test, the page's console goes to the app's stderr
 if (TAURI) TAURI.core.invoke("selftest_file").then((st) => {
   if (!st) return;
@@ -1286,7 +1289,7 @@ function makeKernel(owner) {
       reproducible: () => !REACTIVE && (current.id !== owner || nb.meta.reproducible !== false),
     });
   }
-  const stopRunnerInfo = LOCAL || window.__TAURI__ ? () => {} : runnerPill.watch(k, w => w instanceof RunnerWorker && !w.inner);
+  const stopRunnerInfo = LOCAL || TAURI ? () => {} : runnerPill.watch(k, w => w instanceof RunnerWorker && !w.inner);
   // (a change of the document's permissions: a narrowing reaches this interpreter at once (its epoch, stored before the
   // policy is posted; or a restart where that isn't possible: no shared memory, a change of the kind of interpreter, the
   // epoch's end); a widening waits for the person's next Run (rotateIfWidened); nothing else changes here)
@@ -2333,7 +2336,7 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it: its code is written in the old
 // language and won't run in the new one until rewritten.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma" };
+const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R" };
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());
 modeEl.onchange = (e) => {
   const to = modeEl.value, from = nb.mode;
@@ -2631,7 +2634,7 @@ const madeAs = new Map();
 async function provenanceOf(id, kind) {
   // (the app: a notebook file the person opened from their own disk, by the open dialog or a file association, is
   // their own, as in Jupyter on one's own computer (as ruled, Nov 3); a remote one stays elsewhere)
-  if (kind === "file" && window.__TAURI__ && /^file:/.test(id)) return "person";
+  if (kind === "file" && TAURI && /^file:/.test(id)) return "person";
   if (kind !== "browser") return "elsewhere";
   try {
     const w = await wsNow(), p = w && (await w.pathOf("notebook", id)), e = p && (await w.stat(p));
@@ -2663,7 +2666,7 @@ filesBarEl.addEventListener("close", () => { if (!filesBarEl.open && !filesBarEl
 let wsFolder = null;
 if (desktopApp()) TAURI.core.invoke("disk_where").then((p) => { if (typeof p === "string") wsFolder = p; }, () => {});
 const whereIs = (folder) => {
-  if (!wsFolder) return folder === "/" ? "your Sagebrush workspace" : `${folder} in ${window.__TAURI__ ? "your" : "this browser's"} Sagebrush workspace`;
+  if (!wsFolder) return folder === "/" ? "your Sagebrush workspace" : `${folder} in ${TAURI ? "your" : "this browser's"} Sagebrush workspace`;
   const sep = wsFolder.includes("\\") ? "\\" : "/";
   return folder === "/" ? wsFolder : wsFolder + folder.replaceAll("/", sep);
 };
@@ -3039,7 +3042,8 @@ async function pipe(u8, stream) { return new Uint8Array(await new Response(new B
 async function shareLink() {
   const json = new TextEncoder().encode(JSON.stringify(nb.snapshot().cells.map((c) => (c.type === "markdown" ? { md: c.code } : c.code))));
   const frag = typeof CompressionStream === "function" ? "z=" + enc64(await pipe(json, new CompressionStream("deflate-raw"))) : "c=" + enc64(json);
-  return location.origin + location.pathname + "#" + (isSage() ? "m=sage&" : isMagma() ? "m=magma&" : isMatlab() ? "m=matlab&" : "") + frag;
+  // (the language, unless Python: m=sage, m=magma, m=matlab, m=r; linkMode reads it back)
+  return location.origin + location.pathname + "#" + (nb.mode !== "python" && LINK_MODES.includes(nb.mode) ? `m=${nb.mode}&` : "") + frag;
 }
 async function copyShareLink() {
   const url = await shareLink();
@@ -3748,8 +3752,9 @@ const downloadDialog = createDownloadDialog({
 });
 beforeSwitch.push(async () => downloadDialog.invalidate());
 
-// (a share link's language: its m=, else Python)
-const linkMode = (hash) => (/m=sage/.test(hash) ? "sage" : /m=magma/.test(hash) ? "magma" : /m=matlab/.test(hash) ? "matlab" : "python");
+// (a share link's language: its m=, a whole parameter of the fragment, else Python)
+const LINK_MODES = ["python", "sage", "magma", "matlab", "r"];
+const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
 async function fromLink(hash) {
   const z = /z=([\w-]+)/.exec(hash), c = /c=([\w-]+)/.exec(hash);
   if (!z && !c) return null;
@@ -5228,6 +5233,26 @@ async function selftest(path) {
       const native = await Promise.all([["plugin:fs|exists", { path: "/" }], ["plugin:fs|read_dir", { path: "/" }]].map(([c, a]) => TAURI.core.invoke(c, a).then(() => `${c} REACHED`, (e) => `${c} refused: ${String(e?.message ?? e).slice(0, 120)}`)));
       const aclRefused = (r) => / refused: (Command plugin:fs\|\w+ not allowed by ACL|fs\.\w+ not allowed\. (Plugin not found|Command not found|Permissions associated)|fs\.\w+ not allowed on origin)/.test(r);
       check("the page has no fs plugin", facade === "undefined" && native.every(aclRefused), JSON.stringify({ facade, native }));
+      // (the page's policy, app/page-csp.ts as lib.rs sends it: markup a sanitizer let slip in runs no script, neither
+      // an inline <script> nor an event handler, and each is refused by script-src, as a violation says)
+      const blocked = [];
+      const onViolation = (e) => { if (/^script-src/.test(e.effectiveDirective)) blocked.push(e.sample || e.effectiveDirective); };
+      addEventListener("securitypolicyviolation", onViolation);
+      const slip = document.createElement("img");
+      slip.hidden = true;
+      for (const on of ["onload", "onerror"]) slip.setAttribute(on, "window.__sbSlipRan = (window.__sbSlipRan || 0) + 1");
+      slip.src = "data:,";
+      document.body.append(slip);
+      const s = document.createElement("script");
+      s.textContent = "window.__sbSlipRan = (window.__sbSlipRan || 0) + 1";
+      document.head.append(s);
+      await until(() => blocked.length >= 2, 3000);
+      removeEventListener("securitypolicyviolation", onViolation);
+      slip.remove(); s.remove();
+      check("the page's policy keeps a slipped-in script from running", window.__sbSlipRan === undefined && blocked.length >= 2, JSON.stringify({ ran: window.__sbSlipRan ?? 0, violations: blocked.length }));
+      // (no window.__TAURI__ for the page's script: tauri.conf.json withGlobalTauri; this page reaches the app by
+      // web/tauri-ipc.ts. Tauri's own __TAURI_INTERNALS__ is there whatever the setting: no boundary, said so there)
+      check("the page has no window.__TAURI__", typeof window.__TAURI__ === "undefined" && !("__TAURI__" in window), typeof window.__TAURI__);
       // (Share isn't the app's, APP_SHARE_WHY: File ▸ Share… disabled saying so, the header's Share hidden, Your shares…
       //  hidden, and the dialog not opened even when asked for, as ?share would)
       const sm = $("#sharemenu"), mine = fileMenu.querySelector('[data-f="mine"]');
@@ -5793,7 +5818,7 @@ function agentPageRun(ref, path, gone) {
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__agentRunsFor = () => wsReady.then((w) => w && import(new URL("sagebrush-agent.js", location.href).href).then((m) => ({ ...agentRuns(m, w), perms })));
 const agentFailed = () => { statusEl.textContent = "Couldn't load the agent connection. Try Agent or ⋯ ▸ Connect an agent… again, or reload the page."; };
 // (where Agent is offered: not in the desktop app or the CLI's page, pages on this computer the agent's program doesn't accept)
-const agentHere = !LOCAL && !window.__TAURI__;
+const agentHere = !LOCAL && !TAURI;
 // (a ?pair= link, an agent this tab had before its reload (its reload record, agent-pair.ts's RELOAD_KEY), or an agent this
 // browser remembers: the chunk mounted now, to connect or reconnect)
 // (another page's record (the Agents page's, kept while the person is on Files or here): left alone, unread past its

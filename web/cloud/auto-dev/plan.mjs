@@ -78,11 +78,13 @@ async function readyAt(gh, git, repo, c) {
 // older than M whose tooling differs from M's isn't a candidate, so a fix to it at M protects the next deploy at once
 // rather than once a commit after it is green; SEC review A's N1.  With the post-deploy sync probes cloud-dev.yml runs
 // from that checkout, and the one module they import; and the npm packages the deploy installs there, the cf CLI that
-// runs with the deploy's credentials among them)
+// runs with the deploy's credentials among them.  Of .github/workflows, cloud-dev.yml only: no other workflow takes
+// part in a deploy, and ci.yml changes with most merges, which passed every older commit over and left DEV waiting
+// for a head that was green with current pins at once, which the merge queue's rate almost never allows)
 export const TOOLING_PATHS = [
   "web/cloud/deploy",
   "web/cloud/auto-dev",
-  ".github/workflows",
+  ".github/workflows/cloud-dev.yml",
   "web/cloud/sync/dev-dbsize-probe.mjs",
   "web/cloud/sync/dev-purge-canary.mjs",
   "web/cloud/sync/size-fixture.mts",

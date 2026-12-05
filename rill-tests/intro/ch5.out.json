@@ -1,0 +1,235 @@
+{
+ "cases": [
+  {
+   "id": "intro-5-01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   3   5 100\n"
+  },
+  {
+   "id": "intro-5-02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  5  8 11 14 17 20 23\n"
+  },
+  {
+   "id": "intro-5-03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5]\n[1,]    1    5    9   13   17\n[2,]    2    6   10   14   18\n[3,]    3    7   11   15   19\n[4,]    4    8   12   16   20\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    2\n[3,]    3    1\n[1] 9 6 3\n     [,1] [,2] [,3] [,4] [,5]\n[1,]    1    5    0   13   17\n[2,]    2    0   10   14   18\n[3,]    0    7   11   15   19\n[4,]    4    8   12   16   20\n"
+  },
+  {
+   "id": "intro-5-04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    1    0    1    0\n[2,]    1    0    0    1\n[3,]    0    1    1    0\n[4,]    0    1    0    1\n"
+  },
+  {
+   "id": "intro-5-05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n"
+  },
+  {
+   "id": "intro-5-06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      varieties\nblocks 1 2\n     1 1 1\n     2 1 1\n"
+  },
+  {
+   "id": "intro-5-07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n"
+  },
+  {
+   "id": "intro-5-08",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2] [,3] [,4]\n[1,]    1    4    7   10\n[2,]    2    5    8   11\n[3,]    3    6    9   12\n\n, , 2\n\n     [,1] [,2] [,3] [,4]\n[1,]    1    4    7   10\n[2,]    2    5    8   11\n[3,]    3    6    9   12\n\n"
+  },
+  {
+   "id": "intro-5-09",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2] [,3] [,4]\n[1,]    1    4    7   10\n[2,]    2    5    8   11\n[3,]    3    6    9   12\n\n, , 2\n\n     [,1] [,2] [,3] [,4]\n[1,]   13   16   19   22\n[2,]   14   17   20   23\n[3,]   15   18   21   24\n\n"
+  },
+  {
+   "id": "intro-5-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2] [,3] [,4]\n[1,]    0    0    0    0\n[2,]    0    0    0    0\n[3,]    0    0    0    0\n\n, , 2\n\n     [,1] [,2] [,3] [,4]\n[1,]    0    0    0    0\n[2,]    0    0    0    0\n[3,]    0    0    0    0\n\n"
+  },
+  {
+   "id": "intro-5-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    5   27\n[2,]   14   44\n"
+  },
+  {
+   "id": "intro-5-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1, 1\n\n     [,1] [,2]\n[1,]    5   15\n[2,]   10   20\n\n, , 2, 1\n\n     [,1] [,2]\n[1,]    6   18\n[2,]   12   24\n\n"
+  },
+  {
+   "id": "intro-5-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1, 1\n\n     [,1] [,2]\n[1,]    5   15\n[2,]   10   20\n\n, , 2, 1\n\n     [,1] [,2]\n[1,]    6   18\n[2,]   12   24\n\n"
+  },
+  {
+   "id": "intro-5-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]       [,2]\n[1,]  0.5 0.27015115\n[2,]  0.2 0.10806046\n[3,]  0.1 0.05403023\n"
+  },
+  {
+   "id": "intro-5-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "intro-5-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n[3,]    5    6\n"
+  },
+  {
+   "id": "intro-5-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    4    3\n[2,]    2   12\n"
+  },
+  {
+   "id": "intro-5-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    6   16\n[2,]    7   15\n"
+  },
+  {
+   "id": "intro-5-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]   20\n"
+  },
+  {
+   "id": "intro-5-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    6\n[2,]    7\n"
+  },
+  {
+   "id": "intro-5-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "intro-5-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            [,1]        [,2]\n[1,]  0.27272727 -0.09090909\n[2,] -0.09090909  0.36363636\n"
+  },
+  {
+   "id": "intro-5-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "eigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
+  },
+  {
+   "id": "intro-5-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1\n"
+  },
+  {
+   "id": "intro-5-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "eigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
+  },
+  {
+   "id": "intro-5-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1\n"
+  },
+  {
+   "id": "intro-5-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "intro-5-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "intro-5-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$coefficients\nIntercept         X \n      1.0       1.9 \n\n$residuals\n[1]  0.1  0.2 -0.7  0.4\n\n$intercept\n[1] TRUE\n\n$qr\n$qt\n[1] -11.5000000  -4.2485292  -0.8078689   0.2175955\n\n$qr\n     Intercept          X\n[1,]      -2.0 -5.0000000\n[2,]       0.5 -2.2360680\n[3,]       0.5  0.4472136\n[4,]       0.5  0.8944272\n\n$qraux\n[1] 1.5 1.0\n\n$rank\n[1] 2\n\n$pivot\n[1] 1 2\n\n$tol\n[1] 1e-07\n\nattr(,\"class\")\n[1] \"qr\"\n\n"
+  },
+  {
+   "id": "intro-5-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] 1.0 1.9\n\n$fit\n[1] 2.9 4.8 6.7 8.6\n\n$res\n[1]  0.1  0.2 -0.7  0.4\n\n"
+  },
+  {
+   "id": "intro-5-31",
+   "status": 1,
+   "stderr": "Error: '...' used in an incorrect context\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "intro-5-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5]\n[1,]    1    1    3    5    7\n[2,]    1    2    4    6    8\n"
+  },
+  {
+   "id": "intro-5-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "intro-5-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "intro-5-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "statef\nact nsw  nt qld  sa tas vic  wa \n  2   6   2   5   4   2   5   4 \n"
+  },
+  {
+   "id": "intro-5-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "act nsw  nt qld  sa tas vic  wa \n  2   6   2   5   4   2   5   4 \n"
+  },
+  {
+   "id": "intro-5-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] (55,65] (45,55] (35,45] (55,65] (55,65] (55,65] (55,65] (45,55] (55,65]\n[10] (65,75] (65,75] (35,45] (55,65] (55,65] (55,65] (55,65] (55,65] (45,55]\n[19] (45,55] (55,65] (45,55] (45,55] (35,45] (45,55] (45,55] (45,55] (55,65]\n[28] (45,55] (55,65] (35,45]\nLevels: (35,45] (45,55] (55,65] (65,75]\n"
+  },
+  {
+   "id": "intro-5-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         statef\nincomef   act nsw nt qld sa tas vic wa\n  (35,45]   1   1  0   1  0   0   1  0\n  (45,55]   1   1  1   1  2   0   1  3\n  (55,65]   0   3  1   3  2   2   2  1\n  (65,75]   0   1  0   0  0   0   1  0\n"
+  }
+ ],
+ "file": "rill-tests/intro/ch5.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -79,8 +79,8 @@ print("title", ">species<" in fig._repr_svg_())
 for bad in ((1, 2, 3),):
     try:
         plt.legend(bbox_to_anchor=bad)
-    except ValueError as e:
-        print("ValueError", e)
+    except TypeError as e:
+        print("TypeError", e)
 try:
     plt.legend(ncols=2)
 except NotImplementedError as e:
@@ -91,7 +91,7 @@ except NotImplementedError as e:
     "saved 0 0 640 480",
     "inside 0 0 640 480",
     "title True",
-    "ValueError Invalid bbox: (1, 2, 3)",
+    "TypeError Bbox.from_bounds() missing 1 required positional argument: 'height'",
     "NotImplementedError legend(): ncols not supported by sagebrush's matplotlib",
     "",
   ].join("\n"));

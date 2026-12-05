@@ -11,6 +11,12 @@ const ROOT = join(__dirname, "../..");
 const CASES = join(ROOT, "test/mpmath_zeta_cases.py");
 const OUT = join(ROOT, "test/mpmath_zeta_cases.out");
 
+test("mpmath interval atan2 encloses principal angles", () => {
+  const cases = join(ROOT, "test/mpmath_iv_atan2_cases.py");
+  const got = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), cases], { encoding: "utf8" });
+  assert.equal(got.trim(), "12 pinned atan2 rows and 200 random rectangles");
+});
+
 test("mpmath 1.3.0: li, Li, riemannr, zetazero and zeta on the critical line, as CPython 3.14.10", () => {
   const want = readFileSync(OUT, "utf8").split("\n");
   const got = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), CASES], { encoding: "utf8" }).split("\n");

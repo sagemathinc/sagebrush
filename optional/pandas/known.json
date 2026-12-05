@@ -1260,6 +1260,241 @@
       "case": "reach.take-kwargs",
       "message": "pandas.Series.take(**kwargs) is not in Sagebrush's pandas 0.x subset",
       "reason": "take's extra keywords (is_copy and others pandas has deprecated or removed) are outside the subset; it raises before any work"
+    },
+    {
+      "case": "num.int-beyond-int64-str",
+      "message": "pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset",
+      "reason": "an integer string past int64: pandas makes a uint64 array of the values (or, with a negative value or past uint64, keeps the objects, or with errors='coerce' gives floats); uint64 and object arrays are outside the subset, so any integer outside int64 is refused, in either errors mode"
+    },
+    {
+      "case": "num.int-beyond-int64",
+      "message": "pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a Python int past int64 in a list: pandas makes uint64 or keeps the objects; outside the subset, refused before any result is built"
+    },
+    {
+      "case": "num.int-beyond-int64-coerce",
+      "message": "pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with errors='coerce' pandas turns an integer past int64 into a float, but one in uint64's range into uint64 unless a negative value is also present; refused in both modes rather than following those rules part way"
+    },
+    {
+      "case": "num.complex",
+      "message": "pandas.to_numeric of complex values (complex128) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas gives a complex128 array or Series; the subset has no complex dtype"
+    },
+    {
+      "case": "num.fraction",
+      "message": "pandas.to_numeric of a value of type Fraction is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas reads a Decimal as a float but a Fraction as an invalid object, and returns either one alone unchanged; numbers other than int, float, bool and numpy's are refused rather than told apart"
+    },
+    {
+      "case": "num.nested",
+      "message": "pandas.to_numeric of nested sequences is not in Sagebrush's pandas 0.x subset",
+      "reason": "a list holding lists or tuples: numpy may make a 2-D object array of them (pandas' 'Buffer has wrong number of dimensions') or a 1-D one of objects (pandas' 'Invalid object type'); Sagebrush's numpy has no object arrays to decide it the same way"
+    },
+    {
+      "case": "num.dtype-backend",
+      "message": "pandas.to_numeric of dtype_backend= (nullable or pyarrow dtypes) is not in Sagebrush's pandas 0.x subset",
+      "reason": "dtype_backend gives pandas' nullable (Int64, Float64) or pyarrow dtypes, which are outside the subset; an invalid value is still pandas' ValueError"
+    },
+    {
+      "case": "num.timestamp",
+      "message": "pandas.to_numeric of a Timestamp (pandas gives its integer value in the Timestamp's unit) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a Timestamp alone: pandas returns its integer value in the Timestamp's own unit, which Sagebrush's Timestamp (always microseconds) does not keep; a Timestamp among other values is pandas' invalid object, as here"
+    },
+    {
+      "case": "num.object",
+      "message": "pandas.to_numeric of a value of type object is not in Sagebrush's pandas 0.x subset",
+      "reason": "an object that is neither a scalar pandas reads nor a list-like: pandas fails inside numpy's object-array conversion ('Buffer has wrong number of dimensions'); refused rather than imitated"
+    },
+    {
+      "case": "num.array-0d-downcast",
+      "message": "pandas.to_numeric of a 0-d array with downcast= is not in Sagebrush's pandas 0.x subset",
+      "reason": "a 0-d numeric array with downcast: pandas' path through its 1-D downcast is not reproduced; without downcast the array is returned as it is, as pandas does"
+    },
+    {
+      "case": "num.series-uint64",
+      "message": "pandas.to_numeric of a Series to uint64 is not in Sagebrush's pandas 0.x subset",
+      "reason": "downcast='unsigned' of values past uint32 (here a datetime column's int64 microseconds) gives uint64, a dtype the subset's Series doesn't hold"
+    },
+    {
+      "case": "num.int64-beyond-2-53",
+      "message": "pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset",
+      "reason": "an integer string (or int) past 2**53 but within int64: pandas gives an int64 array, and Sagebrush's numpy can't hold that value in an int64 array yet; a scalar gives pandas' np.int64, and downcast='float' gives pandas' float32 or float64 array"
+    },
+    {
+      "case": "num.int64-beyond-2-53-integer",
+      "message": "pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the same with downcast='integer' (or 'signed', 'unsigned', or none) of a Series: pandas keeps int64 (or makes uint64), which Sagebrush's numpy can't hold past 2**53"
+    },
+    {
+      "case": "num.frame-apply-axis1",
+      "message": "pandas.DataFrame.apply(axis=1) with a func returning a Series is not in Sagebrush's pandas 0.x subset",
+      "reason": "apply over rows with a function returning a Series (pd.to_numeric of each row): pandas stacks the rows into a frame and infers each column's dtype from the stacked values; not reproduced, so refused (the column-wise apply, axis=0, is supported)"
+    },
+    {
+      "case": "apply.changing-frame-add-column-other",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-add-column-same",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-add-column-sum",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-add-column-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-column-other",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-column-same",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-column-sum",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-column-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-columns-other",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-columns-same",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-columns-sum",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-columns-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-replace-column-other",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-replace-column-same",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-replace-column-sum",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-replace-column-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-set-cell-other",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-set-cell-same",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-set-cell-sum",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-set-cell-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-index-other",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-index-same",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-index-sum",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-rename-index-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-row-other",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-row-same",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-row-sum",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-delete-row-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-index-name-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-index-replaced-restored-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-columns-name-signed-zero-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (here the columns' name, 0.0 to -0.0): pandas takes some of the frame (with axis=1 the rows, and their index's name) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-columns-name-signed-nan-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (here the columns' name, nan to -nan): pandas takes some of the frame (with axis=1 the rows, and their index's name) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-partial-write-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func whose write to the frame it is applied over fails midway (here [99, 2**63 as a float] into an int64 column: 99 is written, then the second value overflows): pandas rejects the whole write with TypeError and leaves the frame as it was, while Sagebrush has written the first value, so Sagebrush refuses after that call rather than give a different result"
     }
   ],
   "value_divergences": [
