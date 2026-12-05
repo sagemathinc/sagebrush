@@ -191,7 +191,8 @@ class Series(object):
         the dtype); see _export."""
         if kwargs:
             raise _unsupported("Series.to_numpy(**kwargs)")
-        if dtype is not None and na_value is not RS.NO_VALUE and not (is_numpy_numeric(self._pd_col) and numeric_na_value(na_value)):
+        if dtype is not None and na_value is not RS.NO_VALUE and numeric_kind(dtype) and \
+                not (is_numpy_numeric(self._pd_col) and numeric_na_value(na_value)):
             # (pandas' order for the other columns and na_values: see filled_cast)
             a = filled_cast(self._pd_col, dtype, na_value, "Series.to_numpy(dtype=)")
             return a
@@ -1219,6 +1220,17 @@ def numeric_na_value(v):
     the values, each with its own errors)."""
     return v is RS.NO_VALUE or (isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)) or \
         isinstance(v, (bool, np.bool_))
+
+
+def numeric_kind(dtype):
+    """Whether to_numpy's dtype is a bool or number one (the targets filled_cast handles); str and object keep
+    master's path."""
+    if dtype is object or dtype is str or (isinstance(dtype, str) and dtype in ("O", "object", "str", "U", "<U")):
+        return False
+    try:
+        return np.dtype(dtype).kind in "biufc"
+    except Exception:
+        return False
 
 
 def is_numpy_numeric(col):

@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -386,7 +386,10 @@ class DataFrame(object):
         # filled_cast; numpy columns cast; then na_value set where the result is NaN, a str "nan" cast to float too)
         what = "DataFrame.to_numpy(dtype=)"
         ext = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
-        if na_value is not RS.NO_VALUE and any(ext):
+        if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
+            # (a str or object target: master's, the missing values filled, then the export)
+            a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
+        elif na_value is not RS.NO_VALUE and any(ext):
             a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
             for j, (c, e) in enumerate(zip(cols, ext)):
                 a[:, j] = filled_cast(c, a.dtype, na_value, what) if e else export_as([c], a.dtype, what)[:, 0]

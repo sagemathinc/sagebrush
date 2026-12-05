@@ -194,3 +194,8 @@ for mk_name, mk in [("object", lambda: pd.Series([1, None], dtype=object)), ("st
     for nv in [np.float32(-1.5), np.float64(300.0), np.int64(-1), np.float32("nan")]:
         for dt in ["uint8", "int8", "float32", bool]:
             case("nv-scalar-%s.%s-%r" % (mk_name, getattr(dt, "__name__", dt), nv), lambda mk=mk, dt=dt, nv=nv: valued(lambda: mk().to_numpy(dtype=dt, na_value=nv)))
+# (to_numpy(dtype=str, na_value=): master's path, the missing values filled, then the export)
+for mk_name, mk in [("str", lambda: pd.Series(["abc", None])), ("str-complete", lambda: pd.Series(["abc", "d"])),
+                    ("frame-str", lambda: pd.DataFrame({"a": ["abc", None], "b": ["x", "y"]}))]:
+    for nv in ["", "NA", "-"]:
+        case("nv-str-%s.%r" % (mk_name, nv), lambda mk=mk, nv=nv: (lambda a: (str(a.dtype), a.tolist()))(mk().to_numpy(dtype=str, na_value=nv)))

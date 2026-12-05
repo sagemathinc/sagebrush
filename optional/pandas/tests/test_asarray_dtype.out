@@ -1768,3 +1768,21 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 (('ndarray', 'float32', (2,), [1.0, nan]), [])
 == nv-scalar-str.bool-np.float32(nan)
 (('ndarray', 'bool', (2,), [True, True]), [])
+== nv-str-str.''
+('<U3', ['abc', ''])
+== nv-str-str.'NA'
+('<U3', ['abc', 'NA'])
+== nv-str-str.'-'
+('<U3', ['abc', '-'])
+== nv-str-str-complete.''
+('<U3', ['abc', 'd'])
+== nv-str-str-complete.'NA'
+('<U3', ['abc', 'd'])
+== nv-str-str-complete.'-'
+('<U3', ['abc', 'd'])
+== nv-str-frame-str.''
+('<U3', [['abc', 'x'], ['', 'y']])
+== nv-str-frame-str.'NA'
+('<U3', [['abc', 'x'], ['NA', 'y']])
+== nv-str-frame-str.'-'
+('<U3', [['abc', 'x'], ['-', 'y']])
