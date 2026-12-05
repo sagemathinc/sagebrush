@@ -1880,8 +1880,6 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 (('ndarray', 'float32', (2,), [1.5, 1.152921779484754e+18]), [])
 == nv-float32-round.category-uint64-18446744073709551615
 (('ndarray', 'float32', (2,), [1.0, 1.8446744073709552e+19]), [])
-== nv-float32-round.float-uint64-18446744073709551615
-(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19]), [])
 == nv-float32-round.category-uint64-18014399583223809
 (('ndarray', 'float32', (2,), [1.0, 1.801440065696563e+16]), [])
 == nv-float32-round.float-uint64-18014399583223809

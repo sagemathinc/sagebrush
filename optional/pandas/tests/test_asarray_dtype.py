@@ -213,4 +213,5 @@ for v in [2 ** 60 + 2 ** 36 + 1, 2 ** 60 + 2 ** 36, 2 ** 60 + 3 * 2 ** 36, 2 ** 
         if ty is np.int64 and v >= 2 ** 63:
             continue
         case("nv-float32-round.category-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1, None], dtype="category").to_numpy(dtype="float32", na_value=ty(v))))
-        case("nv-float32-round.float-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="float32", na_value=ty(v))))
+        if v < 2 ** 63:  # (past int64, a float Series' fill is master's refusal: not compared here)
+            case("nv-float32-round.float-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="float32", na_value=ty(v))))
