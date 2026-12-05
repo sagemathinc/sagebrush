@@ -400,6 +400,20 @@ def test_exited_kernel_is_not_reaped_before_close():
         c.close()
 
 
+def test_a_kernel_killed_by_a_signal_is_said_so():
+    """A kernel a signal killed is reported as -N (as Popen says), not as exit(N) (Codex #2 on 2d3b644c)."""
+    c = Child()
+    try:
+        c.run("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)")
+        _, err, _, _ = c.run("print(1)")
+        assert "status -9" in err, err
+        c.run("import os\nos._exit(9)")
+        _, err, _, _ = c.run("print(1)")
+        assert "status 9)" in err, err
+    finally:
+        c.close()
+
+
 def test_a_child_killed_outright_is_swept_by_the_next():
     """#3813 (2): a child SIGKILLed with no SIGTERM leaves its directory and what its kernel started (PDEATHSIG ends
     only the kernel); the next child's start sweeps both, killing only processes that name that child."""
@@ -444,9 +458,13 @@ def test_the_sweep_leaves_live_sessions_and_unmarked_processes_alone():
             # (a group leader without the marker, and a member of its group with the marker `marker`)
             # (stdout and stderr not inherited: a leftover must never hold a test runner's pipe open)
             quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            lead = subprocess.Popen(["sleep", "600"], process_group=0, env={k: v for k, v in os.environ.items() if k != "JPY_PARENT_PID"}, **quiet)
+            # (setpgid in preexec_fn, not Popen's process_group, which Python 3.10 lacks; the leader names another,
+            # live, process as its marker: a marker that isn't the dead child's must not count)
+            lead = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0),
+                                    env=dict(os.environ, JPY_PARENT_PID=str(os.getpid())), **quiet)
             procs.append(lead)
-            member = subprocess.Popen(["sleep", "600"], process_group=lead.pid, env=dict(os.environ, JPY_PARENT_PID=str(marker)), **quiet)
+            member = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, lead.pid),
+                                      env=dict(os.environ, JPY_PARENT_PID=str(marker)), **quiet)
             procs.append(member)
             return lead, member
 
@@ -469,7 +487,7 @@ def test_the_sweep_leaves_live_sessions_and_unmarked_processes_alone():
         time.sleep(0.3)
         assert os.path.isdir(d1) and member1.poll() is None and lead1.poll() is None, "a live session's directory and processes are left alone"
         assert gone(member2.pid), "the dead child's marked process is killed"
-        assert lead2.poll() is None, "a process in that group that doesn't name the dead child survives"
+        assert lead2.poll() is None, "a process in that group whose marker names another process survives"
         assert not os.path.exists(d2), "the dead child's directory is removed"
     finally:
         for p in procs:
@@ -494,14 +512,25 @@ def test_sigterm_while_the_kernel_starts_leaves_nothing():
         p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.jupyter_child", "--kernel", "slow"], stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
                              env=dict(os.environ, JUPYTER_PATH=base, TMPDIR=tmp))
-        for _ in range(100):
-            if glob.glob(os.path.join(tmp, "sagebrush-jupyter-*", "owner.json")):
+        def mine():
+            # (this child's directory, under TMPDIR, or /tmp when TMPDIR is too long for the sockets' paths)
+            for f in glob.glob(os.path.join(tmp, "sagebrush-jupyter-*", "owner.json")) + glob.glob("/tmp/sb-jupyter-*/owner.json"):
+                try:
+                    o = json.load(open(f))
+                except (OSError, ValueError):
+                    continue
+                if o.get("child") == p.pid:
+                    return os.path.dirname(f), o
+            return None, None
+        for _ in range(200):
+            d, owner = mine()
+            if d:
                 break
             time.sleep(0.05)
-        owner = json.load(open(glob.glob(os.path.join(tmp, "sagebrush-jupyter-*", "owner.json"))[0]))
+        assert d, "the child made its directory"
         os.killpg(p.pid, signal.SIGTERM)
         p.wait(10)
-        assert glob.glob(os.path.join(tmp, "sagebrush-jupyter-*")) == [], "the directory is gone"
+        assert not os.path.exists(d), "the directory is gone"
         assert gone(owner["pgid"]), "the starting kernel is gone"
     finally:
         import shutil

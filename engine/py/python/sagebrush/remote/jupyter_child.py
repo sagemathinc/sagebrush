@@ -151,11 +151,16 @@ class JupyterKernel:
         """The kernel's exit status once it has exited, else None, without reaping it (os.waitid's WNOWAIT): until
         close() reaps it, its pid, and so its group's id, can't be another process's, so the group signals below
         never reach an unrelated job of this account (#3813)."""
+        if not hasattr(os, "waitid"):  # (macOS's CPython has none: poll(), which reaps, as before #3813)
+            return self.proc.poll()
         try:
             r = os.waitid(os.P_PID, self.proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
         except ChildProcessError:  # (already reaped)
             return self.proc.returncode if self.proc.returncode is not None else -1
-        return None if r is None else r.si_status
+        if r is None:
+            return None
+        # (a signal's death as Popen.returncode says it: -N, never the plain N an exit(N) gives)
+        return -r.si_status if r.si_code in (os.CLD_KILLED, os.CLD_DUMPED) else r.si_status
 
     def interrupt(self):
         """A Stop: SIGINT to the kernel's group, as Jupyter's signal interrupt (and a cell's subprocess with it)."""
@@ -392,14 +397,30 @@ def sweep_stale(roots=None):
             if os.path.isdir("/proc/self"):
                 from sagebrush.remote.gateway import _group_members
                 for p in _group_members(pgid):
-                    try:
-                        with open("/proc/%d/environ" % p, "rb") as f:
-                            if b"JPY_PARENT_PID=%d" % child not in f.read().split(b"\0"):
-                                continue
-                        os.kill(p, signal.SIGKILL)
-                    except OSError:
-                        pass
+                    _kill_if_marked(p, child)
             shutil.rmtree(d, ignore_errors=True)
+
+
+def _kill_if_marked(pid, child):
+    """SIGKILL pid if its environment names `child` (JPY_PARENT_PID).  Through a pidfd where there is one: it is opened
+    before the check and the signal goes to it, so a pid reused between the check and the kill is never signalled."""
+    fd = None
+    try:
+        if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
+            fd = os.pidfd_open(pid)
+        with open("/proc/%d/environ" % pid, "rb") as f:
+            if b"JPY_PARENT_PID=%d" % child not in f.read().split(b"\0"):
+                return False
+        if fd is not None:
+            signal.pidfd_send_signal(fd, signal.SIGKILL)
+        else:
+            os.kill(pid, signal.SIGKILL)
+        return True
+    except OSError:
+        return False
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def _alive(pid):
