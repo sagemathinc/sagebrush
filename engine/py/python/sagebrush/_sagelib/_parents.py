@@ -959,8 +959,12 @@ class CoercionModel:
             f = getattr(y, _REFLECTED[op], None)
             return NotImplemented if f is None else f(x)
         finally:
-            self._active.discard(key)
-            self._leave()
+            # (the depth is given back even when the key can't be hashed any more: a type whose
+            # metaclass __hash__ the hook made raise)
+            try:
+                self._active.discard(key)
+            finally:
+                self._leave()
 
     def richcmp(self, x, y, op):
         """x op y for a comparison: in a parent both coerce into; with none,
@@ -993,7 +997,18 @@ class CoercionModel:
         if op is _op.mul and self_on_left and isinstance(S, type):
             for base in _SEQUENCES:
                 if issubclass(S, base) and S.__rmul__ is base.__rmul__:
-                    return Action(R, S, op, lambda x, y: _op.index(x) * y)
+                    def act(x, y, base=base):
+                        # (the action is cached with the plan: a __rmul__ given to the type later
+                        # gets the element itself, as Sage gives it)
+                        f = type(y).__rmul__
+                        if f is not base.__rmul__:
+                            r = f(y, x)
+                            if r is NotImplemented:
+                                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'"
+                                                % (_name(R), _name(type(y))))
+                            return r
+                        return _op.index(x) * y
+                    return Action(R, S, op, act)
         return None
 
 

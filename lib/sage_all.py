@@ -598,10 +598,12 @@ def _rational_cmp(name):
         if t is Rational or t is int or t is bool:
             r = fop(a, b)
             return not r if negate else r
+        # (b as a float or a complex itself: a subclass's reflected method never sees a converted
+        # operand, as both are compared in RDF or CDF in Sage)
         if isinstance(b, float) and _real_kind(b) == "float":
-            return cmp(_q_double(a), b)
+            return cmp(_q_double(a), b if t is float else float(b))
         if isinstance(b, complex):
-            return cmp(complex(_q_double(a)), b)
+            return cmp(complex(_q_double(a)), b if t is complex else complex(b))
         r = fop(a, b)
         if r is not NotImplemented:
             return not r if negate else r
