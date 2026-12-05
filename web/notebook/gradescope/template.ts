@@ -58,7 +58,9 @@ export async function openTemplate(host: Host): Promise<void> {
   const note = el("p", { className: "note" });
   // (why the last Save or Remove outline didn't save, shown in place of the saved note)
   let problem: string | null = failed.get(nb) ?? null;
-  let busy = false;
+  // (a write under way when the dialog opens, taken now: it may settle while the exercises are measured)
+  const pending = writing.get(nb);
+  let busy = !!pending;
   const saveBtn = el("button", { type: "button", className: "primary", textContent: "Save outline" });
   const removeBtn = el("button", { type: "button", textContent: "Remove outline" });
   const pdfBtn = el("button", { type: "button", textContent: "Template PDF…" });
@@ -210,7 +212,6 @@ export async function openTemplate(host: Host): Promise<void> {
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
   await redraw();
-  const pending = writing.get(nb);
   if (pending) await follow(pending);
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
 }

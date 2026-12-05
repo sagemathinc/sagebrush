@@ -320,6 +320,17 @@ try {
     ok(await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000) && (await noteT()).includes("Saving…") && !/Saved in this notebook/.test(await noteT()) && (await ev(`[...document.querySelectorAll("dialog.gs-tpl button")].find((b) => b.textContent === "Save outline").disabled`)), "...and in the template opened again while it is written: Saving…, not \"Saved\"");
     await ev(`(window.__gsDone(), 1)`);
     ok(await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "...then Saved, once written");
+    // (a write that fails while the template opened again is still measuring: Not saved, not "Saved")
+    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFail = no; }); return 1; })()`);
+    await click("Save outline");
+    await ev(`(async () => {
+      const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
+      window.__gsPrinting = false;
+      m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0", print: () => new Promise((r) => { window.__gsPrinting = true; window.__gsResume = r; }) });
+      window.__gsFail(new Error("the write timed out"));
+      return 1;
+    })()`);
+    ok(await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring|Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000) && /Not saved: the write timed out/.test(await noteT()), "...and a write that fails while the template opened again measures says so, not \"Saved\"");
     await ev(`(() => { sagebrush.notebook.saved = window.__gsSaved; return 1; })()`);
     await budget(3);
     await click("Save outline");
