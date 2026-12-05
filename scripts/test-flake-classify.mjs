@@ -5,11 +5,11 @@
 // failure; the group's diff read from git; and the command's exit codes.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify, crateDirs, failingTests, groupDiff, lines, touches } from "./flake-classify.mjs";
+import { classify, crateDirs, failingTests, groupDiff, lines, repoAt, resolveSources, touches } from "./flake-classify.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./flake-classify.mjs", import.meta.url));
 const ts = (s) => s.split("\n").map((l) => `2026-12-03T12:00:00.0000000Z ${l}`).join("\n");
@@ -97,6 +97,98 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   ok(!failingTests(ts("FAIL notebook/sage-plots (11.4 s)")).complete, "an unknown runner's FAIL line names nothing");
 }
 
+// every failed step must name its failures: a check script, a Python suite or a build beside a named flaky test isn't
+// forgiven (each step as the runner logs it: "##[group]Run ...", its output, "##[error]Process completed ...")
+{
+  const step = (cmd, body, exit) => ts(`##[group]Run ${cmd}\n${cmd}\n##[endgroup]\n${body}${exit === undefined ? "" : `\n##[error]Process completed with exit code ${exit}.`}`);
+  const flakyNode = step("node scripts/quarantine.mjs run -- node --test --files dist/test/old.test.js", "ℹ fail 1\n✖ failing tests:\n\ntest at dist/test/old.test.js:3:1\n✖ an old flaky test (5ms)", 1);
+  ok(failingTests(flakyNode).complete, "one failed step, its failure named");
+  ok(failingTests(step("npm ci", "added 1 package") + "\n" + flakyNode).complete, "a step that passed names nothing, and needn't");
+  for (const [what, other] of [
+    ["a check script", step("node scripts/check-x.mjs", "AssertionError [ERR_ASSERTION]: the census has 3 entries the group added, expected 2", 1)],
+    ["a Python suite", step("python3 -m unittest", "FAIL: test_save (t.T)\nFAILED (failures=1)", 1)],
+    ["a build", step("npx tsc -p .", "x.ts(3,1): error TS2322: Type 'string' is not assignable", 2)],
+  ]) {
+    ok(!failingTests(flakyNode + "\n" + other).complete, `${what} after a named flaky test`);
+    ok(!failingTests(other + "\n" + flakyNode).complete, `${what} before a named flaky test`);
+    eq(classify({ conclusion: "failure", log: flakyNode + "\n" + other, diff: NONE }).decision, "unknown", what);
+  }
+  ok(failingTests(step("nextest", lines(RUST).join("\n"), 100)).complete, "nextest's step, its Summary's repeats included");
+  ok(failingTests(step("node scripts/web-tests.mjs run web-browser", lines(WEB).filter((l) => !l.startsWith("##[error]")).join("\n"), 1)).complete, "the web runner's step");
+}
+
+// a timed-out first attempt names no test: forgiven only when the group changes none
+{
+  const v = (files, text = "") => classify({ conclusion: "timed_out", diff: { files: new Set(files), text } }).decision;
+  eq(v(["lib/x.ts", "web/workspace/index.ts"]), "infra");
+  for (const f of ["test/new-thing.test.ts", "engine/sym/tests/trace_stop.rs", "web/workspace/test-export.mjs", "engine/py/test_audit.py", "lib/x_test.py", "test/helpers/a.mjs"]) eq(v([f]), "touched", f);
+  eq(v(["engine/arith/src/snf.rs"], "    #[test]\n    fn hangs() {"), "touched", "a rust #[test] in a changed line");
+  eq(v(["engine/arith/src/snf.rs"], "fn helper() {"), "infra");
+}
+
+// the second review's cases: a test's files found in the repository, a log cut short, a runner's own error, other
+// node layouts, a web suite running node:test, nextest's leak statuses
+{
+  const d = (files, text = "") => ({ files: new Set(files), text });
+  const v = (log, diff, repo = {}) => classify({ conclusion: "failure", log, diff, crates: CRATES, repo: { rustFiles: () => [], read: () => null, ...repo } });
+  const step = (cmd, body) => ts(`##[group]Run ${cmd}\n##[endgroup]\n${body}\n##[error]Process completed with exit code 100.`);
+  // (a unit test in a module whose file a #[path] names: no panic line to say where it lives)
+  const binom = (status) => step("nextest", `     ${status} [   1.000s] (1/9) sagebrush-arith binomial::tests::big_row\n     Summary [ 1.0s] 9 tests run: 8 passed, 1 ${status === "TIMEOUT" ? "timed out" : "failed"}, 0 skipped`);
+  const at = { rustFiles: (dir, fn) => (dir === "engine/arith" && fn === "big_row" ? ["engine/arith/src/binomial_tests.rs"] : []) };
+  for (const status of ["TIMEOUT", "SIGABRT"]) {
+    eq(v(binom(status), d(["engine/arith/src/binomial_tests.rs"]), at).decision, "touched", `${status}: the #[path] file changed`);
+    eq(v(binom(status), d(["engine/arith/src/lib.rs"], "mod other;"), at).decision, "flaky", `${status}: an unrelated module declaration`);
+  }
+  // (cut short: a nextest failure with no Summary)
+  eq(v(step("nextest", "        FAIL [   0.1s] (1/9) sagebrush-sym::trace_stop a_stopped_traced_integration"), NONE).decision, "unknown", "nextest without its Summary");
+  // (web-tests in WORKERS: a suite that couldn't start, beside a named failure)
+  eq(v(step("node scripts/web-tests.mjs run web-runner", "web-tests: bun: spawn bun ENOENT\nFAILED web-runner: bun web/workspace/test-export.mjs (exit 1) after 3.0s"), NONE).decision, "unknown", "a launch failure");
+  // (a wrapper suite running another: the other's file counts)
+  const wrapper = { read: (p) => (p === "web/help/test-help.mjs" ? 'execFileSync("bun", [join(here, "test-help-page.mjs")])' : p === "web/help/test-help-page.mjs" ? "x" : null) };
+  const wlog = step("node scripts/web-tests.mjs run web-help", "FAILED web-help: node web/help/test-help.mjs (exit 1)");
+  eq(v(wlog, d(["web/help/test-help-page.mjs"]), wrapper).decision, "touched", "the suite it runs changed");
+  eq(v(wlog, d(["web/help/other.mjs"]), wrapper).decision, "flaky");
+  // (node:test naming a checked-in test file, and a compiled module's row, by absolute path)
+  const nlog = step("node --test", "ℹ fail 2\n✖ failing tests:\n\ntest at test/semantics.test.js:3:1\n✖ a semantics row (1ms)\n\ntest at /home/runner/work/sagebrush/sagebrush/dist/lib/magma/maps.js:10:5\n✖ a maps row (2ms)");
+  eq(v(nlog, d(["lib/other.ts"])).decision, "flaky", "both named");
+  eq(v(nlog, d(["test/semantics.test.js"])).decision, "touched");
+  eq(v(nlog, d(["lib/magma/maps.ts"])).decision, "touched", "the compiled row's source");
+  // (a web suite that runs node:test: its own totals belong to the suite the FAILED line names)
+  eq(v(step("node scripts/web-tests.mjs run web-runner", "ℹ tests 3\nℹ fail 1\nFAILED web-runner: node --test web/x/test-y.mjs (exit 1)"), NONE).decision, "flaky");
+  // (nextest: a leaky pass is no failure; FAIL + LEAK is one)
+  eq(v(step("nextest", "        FAIL [   0.1s] (1/2) sagebrush-sym::trace_stop t1\n     Summary [ 0.2s] 2 tests run: 1 passed (1 leaky), 1 failed, 0 skipped"), NONE).decision, "flaky", "1 leaky");
+  const leak = v(step("nextest", "  FAIL + LEAK [   0.1s] (1/3) sagebrush-sym::trace_stop t1\n        FAIL [   0.1s] (2/3) sagebrush-sym::trace_stop t2\n     Summary [ 0.2s] 3 tests run: 1 passed, 2 failed, 0 skipped"), NONE);
+  eq([leak.decision, leak.tests.map((t) => t.name)], ["flaky", ["t1", "t2"]], "FAIL + LEAK named");
+}
+
+// the final review's cases: a one-test nextest run; the same failure in two steps, each held to its own Summary
+{
+  const step = (body) => ts(`##[group]Run nextest\n##[endgroup]\n${body}\n##[error]Process completed with exit code 100.`);
+  const fail = "        FAIL [   0.1s] (1/1) sagebrush-sym::trace_stop t1";
+  const sum = "     Summary [ 0.2s] 1 test run: 0 passed, 1 failed, 5 skipped";
+  const v = (log) => classify({ conclusion: "failure", log, diff: NONE, crates: CRATES }).decision;
+  eq(v(step(`${fail}\n${sum}`)), "flaky", "1 test run");
+  eq(v(step(`${fail}\n${sum}`) + "\n" + step(fail)), "unknown", "the second step cut before its Summary");
+  eq(v(step(`${fail}\n${sum}`) + "\n" + step(`${fail}\n${sum}`)), "flaky", "two complete steps");
+}
+
+// the repository lookups themselves, on this checkout
+{
+  const r = repoAt();
+  eq(r.rustFiles("engine/sym", "a_stopped_traced_integration_leaves_tracing_off"), ["engine/sym/tests/trace_stop.rs"]);
+  eq(r.rustFiles("engine/sym", "no_such_test_fn_anywhere"), []);
+  eq(r.read("no/such/file.mjs"), null);
+  const t = resolveSources({ suite: "web", name: "web/workspace/test-workspace-migrate-time.mjs", sources: ["web/workspace/test-workspace-migrate-time.mjs"] }, r, {});
+  ok(t.sources.includes("web/test-port.mjs"), "a module the suite imports by a relative path");
+}
+
+// the command classifies with the repository at the head (its checkout): a static check, as CI's checkout is shallow
+{
+  const src = readFileSync(SCRIPT, "utf8");
+  const cli = src.slice(src.indexOf("if (process.argv[1]"));
+  ok(/\brepo: repoAt\(\),/.test(cli) && /\bcrates: needsLog \? crateDirs\(\)/.test(cli), "forgive passes the checkout's crates and files");
+}
+
 // the verdicts
 {
   const v = (o) => classify({ diff: NONE, crates: CRATES, ...o }).decision;
@@ -165,6 +257,8 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   eq([r.status, JSON.parse(r.stdout).decision], [1, "unknown"]);
   eq(run("forgive", "--job", "x", "--conclusion", "failure", "--infra", "bored").status, 2, "an unknown infra reason");
   eq(run("forgive", "--job", "x", "--conclusion", "failure").status, 2, "a failure needs its log and the group's commits");
+  eq(run("forgive", "--job", "x", "--conclusion", "timed_out").status, 2, "a timeout needs the group's commits");
+  eq(run("forgive", "--job", "x", "--conclusion", "timed_out", "--infra", "lost_runner").status, 0, "a lost machine needs nothing more");
   eq(run("forgive", "--job", "x", "--job", "y", "--conclusion", "cancelled").status, 2, "an option twice");
   eq(run("judge").status, 2);
   const dir = mkdtempSync(join(tmpdir(), "sb-flake-classify-cli-"));

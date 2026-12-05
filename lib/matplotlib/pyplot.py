@@ -231,6 +231,26 @@ def _line_props(kw):
     return o
 
 
+def _minor_kept(minor, major, lo, hi, log):
+    """the minor ticks not at a major one: within 1e-5 of the view, on the axis's scale, as matplotlib's
+    get_minorticklocs"""
+    # (on a log axis a value at or below 0 transforms to -1000, as matplotlib's LogTransform clips it: one at a
+    # nonpositive major tick goes, one with none there is kept)
+    tr = (lambda v: math.log10(v) if v > 0 else -1000.0) if log else (lambda v: v)
+    tol = abs(tr(hi) - tr(lo)) * 1e-5
+    return [v for v in minor if not any(abs(tr(v) - tr(m)) <= tol for m in major)]
+
+
+def _format_ticks(fmt, pos):
+    """the labels a tick formatter set by set_ticks/set_ticklabels gives the ticks pos: by value ('dict'), by
+    position ('pos'), or none ('null')"""
+    if fmt[0] == "dict":
+        return [fmt[1].get(v, "") for v in pos]
+    if fmt[0] == "pos":
+        return [fmt[1][i] if i < len(fmt[1]) else "" for i in builtin_range(len(pos))]
+    return [""] * len(pos)
+
+
 class _GroupWarned:
     """The once-per-autoscale log warnings given, by key ("x", "y overflow"...), kept for each shared axis by the
     first Axes sharing it: one autoscaling of the shared view, one warning, as matplotlib's"""
@@ -290,11 +310,14 @@ def _rescale_views(ax, a, old):
     if not has_data:
         for g in group:
             v = g._opts.get("_" + a + "view")
-            if not (v is None or tuple(sorted(v)) == (0.0, 1.0)) or g._opts.get(a + "min") is not None:
+            # (a view only autoscaling made, or the initial one not inverted, autoscales; one set or inverted stays)
+            initial = v is None or (tuple(sorted(v)) == (0.0, 1.0) and not g._opts.get(a + "invert"))
+            if not (initial or g._opts.get("_" + a + "view_auto")) or g._opts.get(a + "min") is not None:
                 return
     for g in group:
         if not g._opts.get("_" + a + "fixed"):
             g._opts.pop("_" + a + "view", None)
+            g._opts.pop("_" + a + "view_auto", None)
 
 
 def _same_limits(lo, hi, axis):
@@ -303,6 +326,55 @@ def _same_limits(lo, hi, axis):
         import warnings
         warnings.warn("Attempting to set identical low and high %slims makes transformation singular; automatically expanding."
                       % axis, UserWarning, stacklevel=4)
+
+
+def _lim_args(axis, lo, hi, kw):
+    """set_xlim/set_ylim's arguments as matplotlib's: (lo, hi) as one pair, the aliases xmin/xmax (ymin/ymax), emit,
+    auto (default False), any other keyword a TypeError; a NaN or infinite limit refused.  Returns (lo, hi, auto,
+    emit)."""
+    from numbers import Real
+    names = ("left", "right", "xmin", "xmax") if axis == "x" else ("bottom", "top", "ymin", "ymax")
+    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) \
+            and (hasattr(lo, "__iter__") or hasattr(lo, "__getitem__")) and getattr(lo, "ndim", 1) != 0:
+        # (any pair: a tuple, an array, a range, a generator, an object of the old sequence protocol (__getitem__
+        # alone), as matplotlib's np.iterable takes them; unpacked as Python does, a third item not read past)
+        import itertools
+        items = list(itertools.islice(iter(lo), 3))
+        if len(items) != 2:
+            # (the count in the message for an exact list, tuple or dict, as Python's unpacking gives it; not for a
+            # subclass or another sequence)
+            got = (", got %d" % len(lo)) if type(lo) in (list, tuple, dict) else ""
+            raise ValueError("too many values to unpack (expected 2%s)" % got if len(items) > 2 else
+                             "not enough values to unpack (expected 2, got %d)" % len(items))
+        lo, hi = items
+    kw = dict(kw)
+    emit = kw.pop("emit", True)
+    auto = kw.pop("auto", False)
+    vmin, vmax = kw.pop(names[2], None), kw.pop(names[3], None)
+    if kw:
+        raise TypeError("_AxesBase.set_%slim() got an unexpected keyword argument '%s'" % (axis, next(iter(kw))))
+    if vmin is not None:
+        if lo is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (names[0], names[2]))
+        lo = vmin
+    if vmax is not None:
+        if hi is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (names[1], names[3]))
+        hi = vmax
+    for v in (lo, hi):
+        if isinstance(v, Real) and not math.isfinite(v):
+            raise ValueError("Axis limits cannot be NaN or Inf")
+    return lo, hi, auto, emit
+
+
+def _lim_result(log, given, kept, view):
+    """set_xlim's result as matplotlib's: the new limits, floats; on a log axis each one given and kept as it was
+    given (2, not 2.0), as its LogLocator leaves them, and one it changed (equal limits widened) a numpy float64"""
+    if not log:
+        return view
+    import numpy as np
+    return tuple(g if g is not None and k is not None and g == k and g == v else np.float64(v)
+                 for g, k, v in zip(given, kept, view))
 
 
 def _handle_prim(h):
@@ -451,20 +523,50 @@ class Axes:
         self._ci += 1
         return cyc[(self._ci - 1) % len(cyc)]
 
-    def _add(self, p):
+    def _add(self, p, scalex=True, scaley=True):
         self._prims.append(p)
         if p.kind in ("text", "arrow"):
             # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
             return p
         # (a reference line asks only its own axis to autoscale: that axis's warnings given again)
         _unwarn(self, ("x" if p.vertical else "y") if p.kind == "axline" else "xy")
-        # (new data autoscales again: a view set_xticks widened is forgotten,
-        # by the Axes sharing it too; a reference line asks only its own axis, as matplotlib's axhline/axvline)
-        for a in ((("x",) if p.vertical else ("y",)) if p.kind == "axline" else ("x", "y")):
+        # (new data autoscales again (on the axes scalex and scaley ask for): a view set_xticks widened, or
+        # set_xlim(auto=True) or an image set, is forgotten, by the Axes sharing it too.  Plotted data without a
+        # finite value on an axis asks the same, as matplotlib's autoscale_view: the view goes when other data has a
+        # value there, or when it is the initial one; else it stays)
+        b = p.bbox()
+        data = isinstance(p, (Line, Points, Rects, Polygon)) or type(p).__name__ in ("Patches", "Segments")
+        for i, a, scale in ((0, "x", scalex), (2, "y", scaley)):
+            if not scale:
+                continue
+            finite = b is not None and b[i] is not None
+            if not finite and not data:
+                continue
             for ax in self._group(a):
-                ax._opts.pop("_" + a + "view", None)
                 ax.__dict__["_mfrom_" + a] = self
+                if finite:
+                    ax._opts.pop("_" + a + "view", None)
+                    ax._opts.pop("_" + a + "view_auto", None)
+                else:
+                    ax._drop_unheld_view(a)
         return p
+
+    def _drop_unheld_view(self, a):
+        # (autoscaling asked for without a finite value: a view held goes when other data has a value on the axis,
+        # or when it is the initial one (0 to 1, not inverted) or only autoscaling made it; a view set or inverted
+        # stays, as matplotlib's mutated viewLim)
+        v = self._opts.get("_" + a + "view")
+        if v is None:
+            return
+        initial = tuple(sorted(v)) == (0.0, 1.0) and not self._opts.get(a + "invert")
+        if self._has_data(a) or initial or self._opts.get("_" + a + "view_auto"):
+            self._opts.pop("_" + a + "view", None)
+            self._opts.pop("_" + a + "view_auto", None)
+
+    def _has_data(self, a):
+        """whether any artist of the Axes sharing the a axis has a finite value on it"""
+        i = 0 if a == "x" else 2
+        return any(b is not None and b[i] is not None for ax in self._group(a) for b in (q.bbox() for q in ax._prims))
 
     # ------------------------------------------------------------ sharing
     def _group(self, a):
@@ -488,12 +590,22 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the minor ticks of the axis joined, as matplotlib's shared axes share the locator and formatter)
+            for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+                if k in other._opts:
+                    ax._opts[k] = other._opts[k]
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
         other._sync(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
+        # (and other's minor locator and formatter, as matplotlib's sharex shares them: its own set before are gone)
+        for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+            if k in other._opts:
+                self._opts[k] = other._opts[k]
+            else:
+                self._opts.pop(k, None)
 
     def _take_fixed(self, a, other):
         if other._opts.get("_" + a + "fixed"):
@@ -514,7 +626,8 @@ class Axes:
         Axes sharing it."""
         for ax in self._group(a):
             if ax is not self:
-                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view"):
+                # (a view held, with whether only autoscaling made it)
+                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto"):
                     if k in self._opts:
                         ax._opts[k] = self._opts[k]
                     else:
@@ -527,6 +640,7 @@ class Axes:
         group = self._group(a)
         prims = [p for ax in group for p in ax._prims if not p.options.get("hidden")]
         oo = {k: v for k, v in o.items() if k not in (a + "min", a + "max", a + "invert", "aspect_ratio", "fit_aspect")}
+        oo["undrawn_prims"] = [p for ax in group for p in ax._prims if p.options.get("hidden")]
         # (the margins of the Axes that last asked the group to autoscale: its data's, or its autoscale(tight=True)'s)
         src = self.__dict__.get("_mfrom_" + a)
         if src is not None and src is not self and src in group:
@@ -542,6 +656,20 @@ class Axes:
 
     # ---------------------------------------------------------------- plots
     def plot(self, *args, **kw):
+        # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
+        # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
+        scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
+        for a, scale in (("x", scalex), ("y", scaley)):
+            if not scale and not self._opts.get("_" + a + "fixed") and self._opts.get(a + "min") is None \
+                    and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None \
+                    and not self._has_data(a):
+                lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+                # (held on the Axes sharing the axis too, but not over a view one of them holds of its own, as one
+                # set_xlim(emit=False) gives it: matplotlib's views are each Axes')
+                for g in self._group(a):
+                    if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
+                                     and g._opts.get(a + "max") is None):
+                        g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         args = list(args)
         groups = []
         while args:
@@ -582,7 +710,7 @@ class Axes:
                            label=o["label"], label_given=o["label_given"])
             else:
                 p = Line(xs, ys, **o)
-            out.append(Line2D(self._add(p)))
+            out.append(Line2D(self._add(p, scalex, scaley)))
         return out
 
     def scatter(self, x, y, s=None, c=None, marker="o", cmap=None, alpha=None, label=None,
@@ -631,11 +759,24 @@ class Axes:
             edgecolor=None, tick_label=None, alpha=None, **kw):
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
-        if xs and isinstance(xs[0], str):
-            self._opts["xticks"] = list(range(len(xs)))
-            self._opts["xticklabels"] = xs
-            xs = list(range(len(xs)))
-        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0] * len(xs)
+        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
+        # (x, heights and bottoms broadcast together, as numpy broadcasts them in matplotlib's bar: one of them for
+        # several of another, a bar for each; none of one, no bars; other lengths its shape-mismatch error)
+        # (categories are the x values as given, each a position, 0, 1, ..., in the order first seen, even with no
+        # bars: matplotlib's category axis takes them)
+        cats = list(dict.fromkeys(xs)) if xs and isinstance(xs[0], str) else None
+        args = [("x", xs), ("height", hs), ("y", bs)]
+        n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
+        sized = [(k, v) for k, v in args if len(v) != 1]
+        # (each against the first that gave the shape, as numpy names the pair)
+        for (k1, v1), (k2, v2) in ((sized[0], o) for o in sized[1:]):
+            if len(v1) != len(v2):
+                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                                 "'%s' with shape (%d,) and '%s' with shape (%d,)." % (k1, len(v1), k2, len(v2)))
+        xs, hs, bs = [v * n if len(v) == 1 else v for v in (xs, hs, bs)]
+        if cats is not None:
+            # (a bar at its category's position)
+            xs = [cats.index(v) for v in xs]
         rects = []
         for xi, h, b in zip(xs, hs, bs):
             x0 = float(xi) - width / 2 if align == "center" else float(xi)
@@ -647,8 +788,20 @@ class Axes:
         p = Rects(rects, color=col, colors=colors, label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
         if tick_label is not None:
-            self._opts["xticks"] = [float(v) for v in xs]
-            self._opts["xticklabels"] = list(tick_label)
+            # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
+            labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
+            if len(labels) == 1:  # (one label for every bar, as matplotlib broadcasts it)
+                labels = labels * len(xs)
+            elif len(labels) != len(xs):
+                # (refused before the ticks, their labels or the view change: numpy's broadcast error, as matplotlib's)
+                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                                 "(%d,)  and requested shape (%d,)" % (len(labels), len(xs)))
+        if cats is not None:
+            # (categories: ticks at 0, 1, ... labelled with them)
+            self._opts["xticks"] = list(range(len(cats)))
+            self._opts["xticklabels"] = cats
+        if tick_label is not None:
+            self._set_ticks("x", [float(v) for v in xs], labels, {})
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
@@ -903,7 +1056,25 @@ class Axes:
                    color_given=given, linestyle=o["linestyle"], thickness=o["linewidth"] * PT, alpha=o["alpha"], label=o["label"],
                    label_given=o["label_given"],
                    hidden=not o["visible"])
-        return _AxLine2D(self._add(p))
+        # (matplotlib autoscales the line's axis only for a value outside its current bounds; inside them the view
+        # stays until other data autoscales it, the line's value counted then)
+        a = "x" if vertical else "y"
+        view = self.get_xlim() if vertical else self.get_ylim()
+        inside = min(view) <= float(v) <= max(view)
+        # (each sharing Axes' own view, before the line is added: one set with emit=False stays its own)
+        before = {id(ax): (ax.get_xlim() if vertical else ax.get_ylim()) for ax in self._group(a)}
+        # (outside, an infinite value too: autoscaling asked for, even without a finite value; NaN asks nothing)
+        p.options["autoscale_request"] = not inside and not math.isnan(float(v))
+        art = _AxLine2D(self._add(p, vertical, not vertical))
+        for ax in self._group(a):
+            if ax._opts.get("_" + a + "fixed") or ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None:
+                continue
+            if inside:
+                own = before[id(ax)]
+                ax._opts["_" + a + "view"] = (min(own), max(own))
+            elif p.options["autoscale_request"] and p.bbox() is None:
+                ax._drop_unheld_view(a)
+        return art
 
     def text(self, x, y, s, fontsize=10, color=None, ha="left", va="baseline", rotation=0, transform=None, **kw):
         # (ax.transAxes: axes fractions, wherever the limits are when it is
@@ -1014,12 +1185,16 @@ class Axes:
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
         # (the extent's limits, its directions too, on an axis still autoscaling; one whose limits were set
         # keeps them, as matplotlib's)
+        # (as matplotlib's set_extent: the extent's edges sticky, so later data's margins stop there; an axis still
+        # autoscaling takes the extent as its view (auto=None), in the extent's direction, until other data)
         for a, lo_, hi_ in (("x", left, right), ("y", bottom, top)):
+            self._opts.setdefault("_" + a + "sticky", []).extend([lo_, hi_])
             if not self._opts.get("_" + a + "fixed"):
-                self._opts.update({a + "min": lo_, a + "max": hi_, a + "invert": False})
-                self._opts.pop("_" + a + "view", None)
+                for k in (a + "min", a + "max", "_" + a + "view_auto"):
+                    self._opts.pop(k, None)
+                self._opts[a + "invert"] = hi_ < lo_
+                self._opts["_" + a + "view"] = (min(lo_, hi_), max(lo_, hi_))
                 self._sync(a)
-        self._opts["margins"] = 0
         self._opts["_image"] = True
         if aspect in (None, "equal") or isinstance(aspect, (int, float)):
             self._opts["aspect_ratio"] = 1.0 if aspect in (None, "equal") else float(aspect)
@@ -1055,6 +1230,13 @@ class Axes:
             self._opts["ylabel_pad"] = float(labelpad) * PT
 
     def tick_params(self, axis="both", labelsize=None, **kw):
+        if axis not in ("x", "y", "both"):
+            raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
+        # (of the major ticks, the minor ones or both: which, 'major' by default, as matplotlib's; checked before
+        # anything changes)
+        which = kw.get("which", "major")
+        if which not in ("major", "minor", "both"):
+            raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         if labelsize is not None:
             self._opts["tick_size"] = _size_px(labelsize, 10)
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
@@ -1062,10 +1244,11 @@ class Axes:
         if kw.get("labelrotation") is not None and axis in ("y", "both"):
             self._opts["_ytick_rotation"] = float(kw["labelrotation"])
         # (labelbottom/labelleft: whether the tick labels are shown)
-        if kw.get("labelbottom") is not None and axis in ("x", "both"):
-            self._opts["xtick_labels"] = bool(kw["labelbottom"])
-        if kw.get("labelleft") is not None and axis in ("y", "both"):
-            self._opts["ytick_labels"] = bool(kw["labelleft"])
+        keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
+        for a, name in (("x", "labelbottom"), ("y", "labelleft")):
+            if kw.get(name) is not None and axis in (a, "both"):
+                for k in keys:
+                    self._opts[a + k] = bool(kw[name])
 
     def set_rasterization_zorder(self, z):
         pass  # (contourf is drawn as a picture already)
@@ -1144,18 +1327,18 @@ class Axes:
         return cs
 
     def set_xlim(self, left=None, right=None, **kw):
-        if isinstance(left, (tuple, list)):
-            left, right = left
-        self._set_lim("x", left, right, kw.get("auto", False))
+        left, right, auto, emit = _lim_args("x", left, right, kw)
+        return _lim_result(self.get_xscale() == "log", (left, right), self._set_lim("x", left, right, auto, emit), self.get_xlim())
 
     def set_ylim(self, bottom=None, top=None, **kw):
-        if isinstance(bottom, (tuple, list)):
-            bottom, top = bottom
-        self._set_lim("y", bottom, top, kw.get("auto", False))
+        bottom, top, auto, emit = _lim_args("y", bottom, top, kw)
+        return _lim_result(self.get_yscale() == "log", (bottom, top), self._set_lim("y", bottom, top, auto, emit), self.get_ylim())
 
-    def _set_lim(self, a, lo, hi, auto=False):
-        # (a nonpositive limit of a log axis: matplotlib's warning, and that limit ignored, the view's kept)
-        # (a warning for each such limit; then the identical-limits warning, if the limits are now equal)
+    def _set_lim(self, a, lo, hi, auto=False, emit=True):
+        # (emit False: the Axes sharing the axis not told, as matplotlib's)
+        sync = self._sync if emit else (lambda a: None)
+        # (a nonpositive limit of a log axis: matplotlib's warning for each, and that limit ignored, the view's kept;
+        # then the identical-limits warning, if the limits are now equal)
         if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \
                 and any(v is not None and v <= 0 for v in (lo, hi)):
             import warnings
@@ -1166,6 +1349,29 @@ class Axes:
             if hi is not None and hi <= 0:
                 warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
                 hi = view[1]
+        # (a limit not given is the view's, before the identical-limits check, as matplotlib's)
+        if (lo is None) != (hi is None):
+            view = self.get_xlim() if a == "x" else self.get_ylim()
+            lo = view[0] if lo is None else lo
+            hi = view[1] if hi is None else hi
+        _same_limits(lo, hi, a)
+        # (auto: True autoscales the axis again from the next data, the limits given its view until then; None keeps
+        # it as it was, autoscaling or not; False, the default, stops it, as matplotlib's)
+        if auto is None:
+            auto = not self._opts.get("_" + a + "fixed")
+        if auto:
+            view = self.get_xlim() if a == "x" else self.get_ylim()
+            lo = view[0] if lo is None else lo
+            hi = view[1] if hi is None else hi
+            for k in (a + "min", a + "max", "_" + a + "fixed", "_" + a + "view_auto"):
+                self._opts.pop(k, None)
+            self._opts[a + "invert"] = bool(hi < lo)
+            self._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
+            sync(a)
+            return lo, hi
+        if lo is None and hi is None:
+            # (no limits and auto False: the axis stops autoscaling where it is, as matplotlib's set_xlim())
+            lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)
@@ -1181,8 +1387,6 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
-        # (the limits as they will be, an omitted one the view's: equal, matplotlib's warning)
-        _same_limits(lo, hi, a)
         # (limits set: the axis no longer autoscales, as matplotlib's set_xlim (auto False, the default), nor do the
         # Axes sharing it; auto=True autoscales again, auto=None leaves each as it was; an image keeps fixed limits)
         if lo is not None or hi is not None:
@@ -1197,7 +1401,8 @@ class Axes:
         if hi is not None:
             self._opts[a + "max"] = hi
         self._opts.pop("_" + a + "view", None)
-        self._sync(a)
+        sync(a)
+        return lo, hi
 
     def _invert(self, a):
         # (as matplotlib's Axis.set_inverted: limits that were set are
@@ -1207,6 +1412,12 @@ class Axes:
             self._opts[a + "min"], self._opts[a + "max"] = hi, lo
         else:
             self._opts[a + "invert"] = not self._opts.get(a + "invert", False)
+            # (a view held: in increasing order, the invert flag giving its direction)
+            if self._opts.get("_" + a + "view") is not None:
+                self._opts["_" + a + "view"] = tuple(sorted(self._opts["_" + a + "view"]))
+        # (the view inverted is a view set, no longer one only autoscaling made, as matplotlib's set_inverted sets it)
+        for ax in self._group(a):
+            ax._opts.pop("_" + a + "view_auto", None)
         self._sync(a)
 
     def invert_xaxis(self):
@@ -1228,17 +1439,29 @@ class Axes:
         return bool(hi < lo)
 
     def get_xlim(self):
+        # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
+        self._opts.pop("_xview_auto", None)
+        self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
         return (r[0], r[1])
 
     def get_ylim(self):
+        # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
+        self._opts.pop("_xview_auto", None)
+        self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
         return (r[2], r[3])
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
+        # (the scale's default locators and formatters, as matplotlib's set_xscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
+        for ax in self._group("x"):
+            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
+                ax._opts.pop(k, None)
         old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
         _unwarn(self, "x")
@@ -1247,6 +1470,12 @@ class Axes:
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
+        # (the scale's default locators and formatters, as matplotlib's set_yscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
+        for ax in self._group("y"):
+            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
+                ax._opts.pop(k, None)
         old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s
         _unwarn(self, "y")
@@ -1279,48 +1508,146 @@ class Axes:
         return self.plot(*args, **{k: v for k, v in kwargs.items() if k not in {*dx, *dy}})
 
     def set_xticks(self, ticks, labels=None, **kw):
-        self._opts["_xticks_given"] = list(ticks)
-        self._opts["xticks"] = [float(t) for t in ticks]
-        if labels is not None:
-            self._opts["xticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
-            if kw.get("rotation") is not None:
-                self._opts["xtick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("x", self._opts["xticks"])
+        return self._set_ticks("x", ticks, labels, kw)
 
     def set_yticks(self, ticks, labels=None, **kw):
-        self._opts["_yticks_given"] = list(ticks)
-        self._opts["yticks"] = [float(t) for t in ticks]
+        return self._set_ticks("y", ticks, labels, kw)
+
+    def _set_ticks(self, a, ticks, labels, kw):
+        # (matplotlib's Axis.set_ticks: a fixed locator, major or minor=True; labels set with it, keywords other than
+        # minor only with labels; ticks set later without labels keep the formatter, labels following their values)
+        kw = dict(kw)
+        minor = kw.pop("minor", False)
+        if labels is None and kw:
+            raise ValueError("Incorrect use of keyword argument %r. Keyword arguments other than 'minor' modify the "
+                             "text labels and can only be used if 'labels' are passed as well." % next(iter(kw)))
+        vals = [float(t) for t in ticks]
+        if minor:
+            # (the minor locator of every Axes sharing the axis, as matplotlib's shared axes share it; the view
+            # widened before the labels are checked, as matplotlib sets the locator first)
+            for ax in self._group(a):
+                ax._opts["_" + a + "minor"] = vals
+            self._ticks_view(a, vals)
+            if labels is not None:
+                self._set_ticklabels(a, labels, kw, minor=True)
+            return
+        if self._opts.get("_" + a + "fmt") is None and self._opts.get(a + "ticklabels") is not None \
+                and self._opts.get(a + "ticks") is not None:
+            # (labels another call set with ticks (a bar's tick_label): matplotlib's labels by value)
+            self._opts["_" + a + "fmt"] = ("dict", dict(zip(self._opts[a + "ticks"], self._opts[a + "ticklabels"])))
+        self._opts["_" + a + "ticks_given"] = list(ticks)
+        self._opts[a + "ticks"] = vals
+        self._ticks_view(a, vals)
+        # (the formatter there was labels the new ticks first, as matplotlib's: new labels refused leave those)
+        self._apply_tick_format(a)
         if labels is not None:
-            self._opts["yticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
+            self._set_ticklabels(a, labels, kw)
+
+    def _set_ticklabels(self, a, labels, kw, minor=False):
+        # (matplotlib's Axis.set_ticklabels: no labels, every one empty; with a fixed locator, a label for each of its
+        # ticks by value (a count that differs is its ValueError); with the automatic one, by position, with its
+        # warning)
+        try:
+            labels = [t.get_text() if hasattr(t, "get_text") else str(t) for t in labels]
+        except TypeError:
+            raise TypeError("labels=%r must be a sequence" % (labels,)) from None
+        fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
+        if not labels:
+            fmt = ("null",)
+        elif fixed is not None:
+            if len(fixed) != len(labels):
+                raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
+                                 "not match the number of labels (%d)." % (len(fixed), len(labels)))
+            fmt = ("dict", dict(zip(fixed, labels)))
+        else:
+            import warnings
+            warnings.warn("set_ticklabels() should only be used with a fixed number of ticks, i.e. after set_ticks() "
+                          "or using a FixedLocator. Otherwise, ticks may be mislabeled.", UserWarning, stacklevel=4)
+            fmt = ("pos", labels)
+        if minor:
+            for ax in self._group(a):
+                ax._opts["_" + a + "minorfmt"] = fmt
+            # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
             if kw.get("rotation") is not None:
-                self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("y", self._opts["yticks"])
+                self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
+            return
+        self._opts["_" + a + "fmt"] = fmt
+        # (Text properties for the labels: rotation=45)
+        if kw.get("rotation") is not None:
+            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = _rotation(kw["rotation"])
+        self._apply_tick_format(a)
+
+    def _apply_tick_format(self, a):
+        # (the labels the formatter gives the ticks set; for the automatic ticks, by position, drawn and listed as
+        # the locator places them)
+        fmt = self._opts.get("_" + a + "fmt")
+        if fmt is None:
+            return
+        pos = self._opts.get(a + "ticks")
+        self._opts.pop(a + "ticklabels_pos", None)
+        if pos is not None:
+            self._opts[a + "ticklabels"] = _format_ticks(fmt, pos)
+        else:
+            self._opts.pop(a + "ticklabels", None)
+            self._opts[a + "ticklabels_pos"] = list(fmt[1]) if fmt[0] == "pos" else []
+
+    def _minor_ticks(self, a):
+        """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
+        matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
+        minor = self._opts.get("_" + a + "minor")
+        if not minor:
+            return [], []
+        major = [t._v for t in self._ticklabels(a)]
+        lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+        log = (self.get_xscale() if a == "x" else self.get_yscale()) == "log"
+        keep = _minor_kept(minor, major, lo, hi, log)
+        fmt = self._opts.get("_" + a + "minorfmt")
+        if fmt is not None:
+            return keep, _format_ticks(fmt, keep)
+        if log:
+            from _graphics import _mpl_log_format
+            return keep, _mpl_log_format(keep, lo, hi)
+        return keep, [""] * len(keep)
 
     def _ticks_view(self, a, ticks):
+        # (the view widened, for every Axes sharing the axis)
         from matplotlib._axes_geometry import ticks_view
         ticks_view(self, a, ticks)
+        self._sync(a)
 
     def set_xticklabels(self, labels, **kw):
-        self._opts["xticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["xtick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("x", labels, kw, minor=kw.pop("minor", False))
 
     def set_yticklabels(self, labels, **kw):
-        self._opts["yticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("y", labels, kw, minor=kw.pop("minor", False))
 
     def _ticklabels(self, a):
         from matplotlib._axes_geometry import ticklabels
         return ticklabels(self, a)
 
     def get_xticklabels(self, minor=False, which=None):
-        return self._ticklabels("x")
+        return self._which_ticklabels("x", minor, which)
 
     def get_yticklabels(self, minor=False, which=None):
-        return self._ticklabels("y")
+        return self._which_ticklabels("y", minor, which)
+
+    def _which_ticklabels(self, a, minor, which):
+        # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
+        if which is not None:
+            if which not in ("major", "minor", "both"):
+                raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+            minor = which == "minor"
+            if which == "both":
+                return self._ticklabels(a) + self._minor_ticklabels(a)
+        return self._minor_ticklabels(a) if minor else self._ticklabels(a)
+
+    def _minor_ticklabels(self, a):
+        from matplotlib._axes_geometry import TickText
+        pos, labs = self._minor_ticks(a)
+        rot = float(self._opts.get("_" + a + "minor_rotation") or 0)
+        return [TickText(v, t, rot, a) for v, t in zip(pos, labs)]
 
     def grid(self, visible=True, **kw):
         self._opts["grid"] = bool(visible)
@@ -1479,12 +1806,18 @@ class Axes:
         return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
 
-    def get_xticks(self):
+    def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
-        the limits, as matplotlib's)"""
+        the limits, as matplotlib's); minor=True the minor ones set"""
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("x")[0], dtype=float)
         return self._ticks("x")
 
-    def get_yticks(self):
+    def get_yticks(self, *, minor=False):
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("y")[0], dtype=float)
         return self._ticks("y")
 
     def _ticks(self, axis):
@@ -1553,6 +1886,24 @@ class Axes:
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
+        # (the minor ticks set, with their labels: drawn where no major tick is)
+        for a in ("x", "y"):
+            mn = self._opts.get("_" + a + "minor")
+            if mn:
+                fmt = self._opts.get("_" + a + "minorfmt")
+                # (None: the default formatter's, none on a linear axis, the LogFormatter's on a log one; labels by
+                # position are given out after the minor ticks at a major one are left out, as matplotlib's)
+                if fmt is not None and fmt[0] == "pos":
+                    o[a + "minor_seq"] = list(fmt[1])
+                    o[a + "minor"] = [(v, "") for v in mn]
+                else:
+                    o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
+                if self._opts.get("_" + a + "minor_rotation"):
+                    o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
+            if self._opts.get(a + "ticklabels_pos") is not None:
+                # (how many log decades the axis has room for, for labels set by position on a log axis)
+                from matplotlib._axes_geometry import _tick_space
+                o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = _GroupWarned(self)
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
@@ -1579,6 +1930,8 @@ class Axes:
         if o.get("legend") is None:
             o["legend"] = False  # matplotlib shows a legend only when asked
         prims = [p for p in self._prims if not p.options.get("hidden")]
+        # (artists not drawn still count for the data limits, as matplotlib's)
+        o["undrawn_prims"] = [p for p in self._prims if p.options.get("hidden")]
         for a in ("x", "y"):
             if len(self._group(a)) > 1 and o.get(a + "min") is None and o.get(a + "max") is None:
                 o[a + "min"], o[a + "max"] = self._shared_limits(a, o)
@@ -2157,13 +2510,13 @@ yscale = _forward("set_yscale")
 def xlim(*args, **kw):
     if not args and not kw:
         return gca().get_xlim()
-    gca().set_xlim(*args, **kw)
+    return gca().set_xlim(*args, **kw)
 
 
 def ylim(*args, **kw):
     if not args and not kw:
         return gca().get_ylim()
-    gca().set_ylim(*args, **kw)
+    return gca().set_ylim(*args, **kw)
 
 
 def xticks(ticks=None, labels=None, **kw):
