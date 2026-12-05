@@ -1243,8 +1243,7 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         if f is None:
             # (named as CPython names it: numpy.str_ by its module, a class of one's own by its name alone)
             raise TypeError("must be real number, not %s" % ("numpy." + t.__name__ if numpy_text else t.__name__))
-        h0 = f(h0)
-    h0 = float(h0)
+    h0 = float(h0)  # (float() calls a subclass's __float__ as CPython does: a static one, and its result checked)
     if h0 and ts[-1] != ts[0] and (h0 < 0) != (ts[-1] < ts[0]):
         # (h0 is signed, as LSODA's: the direction of the integration, so h0=-0.1 integrates t=[1, 0]; one against
         # it is LSODA's illegal input, its rows past the first undefined)

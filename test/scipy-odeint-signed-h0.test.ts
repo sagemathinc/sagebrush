@@ -51,6 +51,18 @@ class StepText(str):
     def __float__(self):
         return float(str(self))
 print(float(odeint(f, 1., [0., 1.], h0=StepText("0.1"))[-1, 0]))
+class StaticStep(str):
+    @staticmethod
+    def __float__():
+        return 0.1
+print(float(odeint(f, 1., [0., 1.], h0=StaticStep("step"))[-1, 0]))
+class BadStep(str):
+    def __float__(self):
+        return "0.1"
+try:
+    odeint(f, 1., [0., 1.], h0=BadStep("step"))
+except TypeError as e:
+    print("TypeError", e)
 class T(str):
     pass
 for h in (np.str_("0.1"), T("0.1")):
@@ -64,8 +76,11 @@ for h in (np.str_("0.1"), T("0.1")):
   // (SciPy 1.18.0: a str subclass with its own __float__ is a step, final value 0.3678794626703617)
   assert.ok(Math.abs(Number(lines[4]) - 0.3678794626703617) <= 1e-6, lines[4]);
   // (SciPy 1.18.0 names them so)
-  assert.equal(lines[5], "TypeError must be real number, not numpy.str_");
-  assert.equal(lines[6], "TypeError must be real number, not T");
+  // (SciPy 1.18.0: a static __float__ is called as CPython calls it; a non-float result is CPython's TypeError)
+  assert.ok(Math.abs(Number(lines[5]) - 0.3678794626703617) <= 1e-6, lines[5]);
+  assert.equal(lines[6], "TypeError BadStep.__float__ returned non-float (type str)");
+  assert.equal(lines[7], "TypeError must be real number, not numpy.str_");
+  assert.equal(lines[8], "TypeError must be real number, not T");
   // (SciPy 1.18.0: the first output time is reached by the step of h0 = -0.125, at 0.875)
   assert.equal(lines[0], "0.875");
   const [a, b] = lines[1].split(" ").map(Number);
