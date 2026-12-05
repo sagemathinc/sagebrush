@@ -175,12 +175,13 @@ jobs:
           node-version: 24
       # (Native (Python)'s Rust tests need a CPython the app's rules accept, and the runners' own aren't: macOS's
       # Homebrew and /usr/local/bin folders are group-writable and its /usr/bin python3 is 3.9. So the oldest supported
-      # CPython is installed and named to the tests, which also pins the version they run on.)
+      # CPython is installed and named to the tests, which also pins the version they run on: 3.10.11, the last 3.10
+      # with setup-python builds for macOS arm64; later 3.10s are source-only there.)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         id: py
         if: runner.os != 'Windows'
         with:
-          python-version: "3.10"
+          python-version: "3.10.11"
       # (the tool cache's folders are group-writable as installed, and the app's rules refuse an interpreter in folders
       # someone else could change: here, a throwaway runner, write for group and others is removed from the install
       # and every folder above it, so the installed CPython is one the rules accept; nothing is made more open)
