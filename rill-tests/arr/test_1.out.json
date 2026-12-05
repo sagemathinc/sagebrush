@@ -401,6 +401,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[1] \"3\" \"1\" \"2\" \"5\" \"4\" \"6\" \"8\" \"7\"\n[1] 2\n[1] 1 2 3 4 5 6 7 8\n[1] FALSE\n[1] \"3\" \"1\" \"2\" \"5\" \"4\" \"6\" \"8\" \"7\"\n[1] 7 8 6 4 5 1 3 2\n[1] 4.5\nx \n1 \n[1] 1 0 1\n[1] TRUE\n"
+  },
+  {
+   "id": "arr-date-dim-label-lookup",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           b \n\"1970-01-03\" \n           b            a \n\"1970-01-03\" \"1970-01-02\" \nTime difference of 0 days\n           b \n\"1970-01-05\" \n           a         <NA> \n\"1970-01-03\"           NA \n           b \n\"1970-01-04\" \n           b \n\"1970-01-05\" \n"
+  },
+  {
+   "id": "arr-date-table-factor-na-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
   }
  ],
  "file": "rill-tests/arr/test_1.R",

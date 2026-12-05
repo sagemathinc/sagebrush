@@ -310,7 +310,9 @@ test("a classed value combined with an array of one or three and more extents is
   for (const src of ['d <- as.Date(0) + array(c(1L, 2L), 2L, list(c("a", "b"))); d["b"]',
                      "d <- as.Date(0) + array(c(1L, 2L), 2L); rep(d, 2L)",
                      'paste(as.Date(0) + array(c(1L, 2L), c(1L, 1L, 2L), list("a", "b", c("c", "d"))))',
-                     "d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)"]) {
+                     "d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)",
+                     // (cx4's review at fb33895a) a Date that has a dim, with a complex array: a host error before
+                     'd <- as.Date(0) + table(c("a", "b", "b")); x <- d + array(c(1i, 2i), 2); as.character(x)']) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);

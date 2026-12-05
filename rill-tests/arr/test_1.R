@@ -133,3 +133,7 @@ d <- as.Date(0) + table(c("a", "b", "b")); as.character(d); inherits(d, "Date");
 d <- as.Date(0) + table(c("a", "b", "b")); t <- table(c("a", "b", "b")); sum(d == d, t); d + (d == d); any(d == d); all(d == d, t); l <- d == d; if (all(l)) 1 else 2; which.max(l); as.integer(l); paste(l); median(l); order(l)
 #-- arr-plain-array-coercions
 a <- array(c(3, 1, 2, 5, 4, 6, 8, 7), c(2, 2, 2), list(c("p", "q"), c("r", "s"), c("u", "v"))); any(a > 3); as.character(a); which.min(a); seq_along(a); isTRUE(a); toupper(a); order(a, decreasing = TRUE); median(a); b <- array(c(TRUE, FALSE, TRUE), 3, list(c("x", "y", "z"))); which.max(b); as.numeric(b); invisible(b); is.null(dim(paste(b)))
+#-- arr-date-dim-label-lookup
+d <- as.Date(0) + table(c("a", "b", "b")); d["b"]; d[c("b", "a")]; (d - d)["b"]; x <- d + array(c(1, 2), 2, list(c("x", "y"))); x["b"]; x[c("a", "zz")]; x <- d + (d == d); x["b"]; x <- d + 1:2; x["b"]
+#-- arr-date-table-factor-na-rm
+d <- as.Date(0) + table(c("a", "b", "b")); t <- table(c("a", "b", "b")); sum(d == d, na.rm = factor("a")); max(d == d, t, na.rm = factor("a"))

@@ -1258,14 +1258,17 @@ class Session:
 
     def _apply(self, f, e, args):
         self.visible = True
-        classed = [v for _, v in args if type(v) is RVector and v.attrs and "class" in v.attrs]
-        if len(args) > 1 and classed and all("dim" not in v.attrs for v in classed) and \
-                any(_is_plain_array(v) for _, v in args):
-            # (a classed value without a dim, such as a Date, combined with an array of one extent or of three and
-            # more: R gives a new classed array, which the classes' own functions don't handle by extent yet; refused,
-            # never a wrong value.  A classed value that already has a dim, a table or Dates made from one, goes on)
-            name = e.fn.name if isinstance(e.fn, Sym) else None
-            raise NotSupported("%s of a classed value and an array" % ("%s()" % name if name else "this call"))
+        name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
+        if name in _ARRAY_OPS and len(args) > 1:
+            classed = [v for _, v in args if type(v) is RVector and v.attrs and "class" in v.attrs]
+            plain = [v for _, v in args if _is_plain_array(v)]
+            if classed and plain and (any("dim" not in v.attrs for v in classed) or
+                                      any(v.type == "complex" for v in plain)):
+                # (an operator on a classed value without a dim, such as a Date, and an array of one extent or of
+                # three and more gives a new classed array, which the classes' own functions don't handle by extent
+                # yet; a complex array gives a complex Date; both refused, never a wrong value.  A classed value
+                # that already has a dim, a table or Dates made from one, goes on with a real array, as on track/r)
+                raise NotSupported("%s() of a classed value and an array" % name)
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
@@ -1454,6 +1457,9 @@ def _table_checked(sess, f, e, v):
         return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+_ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
 
 
 def _is_plain_array(v):
