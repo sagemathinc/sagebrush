@@ -106,3 +106,20 @@ def rc_userstring(ax):
 
 
 case("rc string-like", rc_userstring)
+
+
+# a str subclass whose __str__ says otherwise: the location it equals is stored
+class Location(str):
+    def __str__(self):
+        return "left"
+
+
+def rc_str_subclass(ax):
+    with matplotlib.rc_context():
+        matplotlib.rcParams["axes.titlelocation"] = Location("right")
+        stored = matplotlib.rcParams["axes.titlelocation"]
+        ax.set_title("T")
+        return (type(stored).__name__, str.__str__(stored), labels(ax))
+
+
+case("rc str subclass", rc_str_subclass)

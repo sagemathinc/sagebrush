@@ -270,10 +270,12 @@ def _v_figsize(key, v):
 
 
 def _v_titleloc(key, v):
-    # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as a str)
-    if not any(v == loc for loc in ("left", "center", "right")):
-        _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
-    return str(v)
+    # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
+    # location's own str, whatever the value's __str__ says)
+    for loc in ("left", "center", "right"):
+        if v == loc:
+            return loc
+    _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
 
 
 class MatplotlibDeprecationWarning(DeprecationWarning):
