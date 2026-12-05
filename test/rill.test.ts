@@ -281,6 +281,24 @@ test("§9: exists() and ls() see only the R session's names, never the host's", 
 
 // (cx4's review of #3337) R errors from inside all.equal.numeric for a NaN or NA tolerance or scale; Rill refuses
 // them rather than compare: never TRUE (all.equal(1, 2, tolerance = NaN) was TRUE before the guard)
+// (#3828 review items 1 and 2) what Rill would compute differently from R is refused, never a wrong value: lm()
+// where R looks a variable up in the formula's environment and Rill would look in the caller's, and duplicated()
+// and unique() of a matrix or array, which R compares by rows (MARGIN) and unique() keeps a matrix
+test("lm() of a formula from elsewhere and duplicated()/unique() of a matrix are refused, not miscomputed", () => {
+  for (const [src, what] of [
+    ["make <- function() { x <- 1:4; y <- 2 * x + 3; y ~ x }; f <- make(); x <- 1:4; y <- 10 * x; lm(f)", "lm\\(\\) of a formula made in another environment"],
+    ["g <- function(fo) { x <- c(4, 3, 2, 1); lm(fo) }; x <- 1:4; y <- 10 * x; g(y ~ x)", "lm\\(\\) inside a function or with\\(\\)"],
+    ["duplicated(matrix(c(1, 1, 2, 2), 2))", "duplicated\\(\\) of a matrix or array"],
+    ["duplicated(matrix(c(1, 1, 2, 2), 2), MARGIN = 2)", "duplicated\\(\\) of a matrix or array"],
+    ["unique(matrix(c(1, 1, 2, 2), 2))", "unique\\(\\) of a matrix or array"],
+    ["unique(matrix(c(\"a\", \"a\", \"b\", \"b\"), 2))", "unique\\(\\) of a matrix or array"]] as const) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`doesn't support ${what}`), src);
+  }
+});
+
 test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   for (const [opt, what] of [["tolerance = NaN", "tolerance"], ["tolerance = NA", "tolerance"], ["tol = NA_real_", "tolerance"],
                              ["scale = NaN", "scale"], ["scale = NA", "scale"]]) {

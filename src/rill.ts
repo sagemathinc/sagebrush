@@ -21,10 +21,15 @@ export function rillIsIncomplete(src: string): boolean {
   return v === true || String(R.str(v)) === "True";
 }
 
-/** q() or quit() at the prompt: the session ends with its status (0 unless status = n is given), else null. */
+/** R's own q() or quit() at the prompt: the session ends with its status (0 unless one is given), else null. The
+ * input is parsed and its arguments matched as R matches them (lib/_rill quit_status): a q the session binds is
+ * called, and a malformed call is R's syntax error, never an exit. */
 export function rillQuit(src: string): number | null {
-  const m = /^\s*(?:q|quit)\s*\(\s*(?:save\s*=\s*"(?:no|yes|ask|default)"\s*,?\s*)?(?:status\s*=\s*(\d+)\s*)?\)\s*;?\s*(?:#.*)?$/.exec(src);
-  return m === null ? null : m[1] === undefined ? 0 : Number(m[1]);
+  if (!/\b(?:q|quit)\b/.test(src)) return null;
+  const v = R.callObj(getattr(R.importModule("_rill"), "quit_status"), [src]);
+  if (typeof v === "number") return v;
+  const s = String(R.str(v));
+  return s === "None" ? null : Number(s);
 }
 
 /** Why `--r` can't run what the other arguments ask for, or null: -m (a Python module) and --emit (no Python is
