@@ -50,12 +50,22 @@ except TypeError as e:
 class StepText(str):
     def __float__(self):
         return float(str(self))
-print(float(odeint(f, 1., [0., 1.], h0=StepText("0.1"))[-1, 0]))`);
+print(float(odeint(f, 1., [0., 1.], h0=StepText("0.1"))[-1, 0]))
+class T(str):
+    pass
+for h in (np.str_("0.1"), T("0.1")):
+    try:
+        odeint(f, 1., [0., 1.], h0=h)
+    except TypeError as e:
+        print("TypeError", e)`);
   const lines = out.trim().split("\n");
   // (SciPy 1.18.0: a string h0 is "TypeError: must be real number, not str")
   assert.equal(lines[3], "TypeError must be real number, not str");
   // (SciPy 1.18.0: a str subclass with its own __float__ is a step, final value 0.3678794626703617)
   assert.ok(Math.abs(Number(lines[4]) - 0.3678794626703617) <= 1e-6, lines[4]);
+  // (SciPy 1.18.0 names them so)
+  assert.equal(lines[5], "TypeError must be real number, not numpy.str_");
+  assert.equal(lines[6], "TypeError must be real number, not T");
   // (SciPy 1.18.0: the first output time is reached by the step of h0 = -0.125, at 0.875)
   assert.equal(lines[0], "0.875");
   const [a, b] = lines[1].split(" ").map(Number);

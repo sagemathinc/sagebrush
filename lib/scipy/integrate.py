@@ -1237,11 +1237,12 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     if isinstance(h0, (str, bytes, bytearray)):
         # (text is a number only through a __float__ of its own type, as SciPy reads one: a str subclass may define
         # it; a plain str, or numpy.str_, is TypeError, named as CPython names the type)
-        f = getattr(type(h0), "__float__", None)
+        t = type(h0)
+        numpy_text = (t.__module__ or "").split(".")[0] == "numpy"
+        f = None if numpy_text else getattr(t, "__float__", None)
         if f is None:
-            t = type(h0)
-            raise TypeError("must be real number, not %s"
-                            % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__))
+            # (named as CPython names it: numpy.str_ by its module, a class of one's own by its name alone)
+            raise TypeError("must be real number, not %s" % ("numpy." + t.__name__ if numpy_text else t.__name__))
         h0 = f(h0)
     h0 = float(h0)
     if h0 and ts[-1] != ts[0] and (h0 < 0) != (ts[-1] < ts[0]):
