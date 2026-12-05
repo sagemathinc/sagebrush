@@ -191,6 +191,12 @@ export function planUnits(jobs, lanes) {
   const byId = new Map(ids.map((j, i) => [j.name, jobs[i].name]));
   return planShards({ jobs: ids }, lanes, { engineTogether: false }).map((s) => ({ ...s, jobs: s.jobs.map((n) => byId.get(n)) }));
 }
+// The jobs that calibrate against the machine's own timing (ci/test-tiers.json's alone), apart from the rest: they
+// run after every lane and retry, one at a time, with nothing else running, so another lane's load never skews them
+export function aloneSplit(jobs, alone = []) {
+  const set = new Set(alone);
+  return { packed: jobs.filter((j) => !set.has(baseOf(j.name))), alone: jobs.filter((j) => set.has(baseOf(j.name))) };
+}
 // At most n of the given tasks at once: limiter(n)(task) -> task's promise, started when a slot is free
 export function limiter(n) {
   let running = 0;
@@ -391,8 +397,9 @@ async function run(a, now, t0) {
   const jobs = splitUnits(whole, planned.units === true);
   if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);
   // (every lane has the same engine, so the engine jobs pack like any other)
-  const shards = planUnits(jobs, a.lanes);
-  console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes (${a.work})`);
+  const { packed, alone } = aloneSplit(jobs, tiers.alone);
+  const shards = planUnits(packed, a.lanes);
+  console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes${alone.length ? `, then ${alone.map((j) => j.name).join(", ")} alone` : ""} (${a.work})`);
   // (each failed job or unit runs once more, alone, as soon as its lane is done, while the other lanes still run: the
   //  retries share the machine with the tail instead of waiting for it)
   //  (at most --lanes retries at once, so a mass failure never runs them all together)
@@ -406,6 +413,15 @@ async function run(a, now, t0) {
     return x;
   })));
   const again = await Promise.all(retries);
+  // (then each alone job, and its retry, with nothing else running)
+  for (const { name: n } of alone) {
+    const x = await lane(a, `alone-${n.replace("#", "-")}`, [n], snap.commit, port());
+    shards.push({ jobs: [n] }); results.push(x);
+    if (a.retry && statuses([x], [n])[n].status === "fail") {
+      console.log(`make test: ${n} failed; once more, alone`);
+      again.push([n, await lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port())]);
+    }
+  }
   // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
   if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
   const names = shards.flatMap((s) => s.jobs);
@@ -416,7 +432,7 @@ async function run(a, now, t0) {
   for (const [n, y] of again) if (st[n].status === "fail" && statuses([y], [n])[n].status === "pass") st[n].status = "flaky";
   const bad = names.filter((n) => st[n].status === "fail" || st[n].status === "missing");
   const r = {
-    v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,
+    v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length - alone.length,
     minutes: Math.round((now() - t0) / 60_000), jobs: byJob(st), units: st, left, logs,
     tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], baseOf(n), 30, 4000)])),
   };

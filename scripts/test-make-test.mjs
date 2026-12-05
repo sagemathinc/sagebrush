@@ -165,9 +165,21 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     ok(got.join() === "1,2,3,4,5" && peak === 2, `at most 2 retries at once, every one run (peak ${peak}, ${got.join()})`);
     ok(/slot\(\(\) => lane\(a, `again-/.test(src) && /const slot = limiter\(a\.lanes\)/.test(src), "the retries go through a limiter of --lanes");
   }
+  {
+    // (a timing-calibrated job runs alone: apart from the packed lanes, after them and their retries, one at a time)
+    const js = [{ name: "interrupt-matrix" }, { name: "checks" }, { name: "web-sync#0" }, { name: "web-sync#1" }];
+    const sp = T.aloneSplit(js, ["interrupt-matrix", "web-sync"]);
+    ok(sp.packed.map((j) => j.name).join() === "checks" && sp.alone.map((j) => j.name).join() === "interrupt-matrix,web-sync#0,web-sync#1" && T.aloneSplit(js).packed.length === 4,
+      "aloneSplit: the alone jobs (and a split job's units) apart, the rest packed; none named, all packed");
+    const after = src.indexOf("const again = await Promise.all(retries);"), loop = src.indexOf("for (const { name: n } of alone) {");
+    ok(after > 0 && loop > after && /const x = await lane\(a, `alone-/.test(src) && /again\.push\(\[n, await lane\(a, `again-/.test(src) && /aloneSplit\(jobs, tiers\.alone\)/.test(src),
+      "the alone jobs run after every lane and retry, each awaited before the next, their retries too");
+    const tf = JSON.parse(readFileSync(join(ROOT, "ci/test-tiers.json"), "utf8")), lg = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
+    ok(tf.alone?.includes("interrupt-matrix") && tf.alone.every((n) => lg.includes(`job \`${n}\``) && lg.includes("`alone`")), "interrupt-matrix runs alone, with its line in ci/test-ledger.md");
+  }
   ok(/again-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
     "a unit's retry lane is named so the cleanup finds it; its venv and its failure tail go by its job");
-  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(jobs, a\.lanes\)/.test(src) && /jobs: byJob\(st\), units: st/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
+  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(packed, a\.lanes\)/.test(src) && /jobs: byJob\(st\), units: st/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
     "the run splits the plan into units when ci-local takes them, packs them, names their rows, and folds them into the report");
 }
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
