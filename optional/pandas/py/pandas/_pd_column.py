@@ -149,6 +149,11 @@ def _holdable(dtype, v):
 _I64 = (-(2 ** 63), 2 ** 63 - 1)
 
 
+# (the number of calls of set_values, the one place a column's values are changed in place: DataFrame.apply's
+# check for a func that changes the frame compares the values only when it has moved)
+WRITES = [0]
+
+
 def set_values(col, positions, values):
     """Set values (a list, one per position) at positions in col, in place,
     with pandas 3.1's rules; returns the column, a new float64 one when a
@@ -158,6 +163,7 @@ def set_values(col, positions, values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
     held = [_holdable(d, v) for v in values]
+    WRITES[0] += 1
     vals = col._pd_values
     for p, v in zip(positions, held):
         vals[p] = v

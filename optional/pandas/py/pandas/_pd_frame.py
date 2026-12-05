@@ -123,6 +123,46 @@ def _same_index(a, b):
         return False
 
 
+def _apply_state(df):
+    """What DataFrame.apply checks after each call of its func: the frame's
+    columns, its index and columns objects and their names, the count of
+    in-place writes, and a copy of the values to compare when that moved."""
+    from . import _pd_column as C
+    return (df._pd_cols, list(df._pd_cols), df._pd_columns, df._pd_columns.name, df._pd_index, df._pd_index.name,
+            C.WRITES[0], [c.copy() for c in df._pd_cols])
+
+
+def _apply_check(df, state):
+    # (a func that changes the frame it is applied over: pandas reads some of the frame before the first call and
+    # some as it is then, so Sagebrush refuses it rather than give a different result)
+    from . import _pd_column as C
+    cols, each, columns, cname, index, iname, writes, copies = state
+    same = (df._pd_cols is cols and len(cols) == len(each) and all(c is d for c, d in zip(cols, each))
+            and df._pd_columns is columns and _same_name(columns.name, cname)
+            and df._pd_index is index and _same_name(index.name, iname))
+    if same and C.WRITES[0] != writes:
+        same = all(_same_values(c, d) for c, d in zip(cols, copies))
+    if not same:
+        raise NotImplementedError("DataFrame.apply: the function modified the DataFrame being applied over; "
+                                  "Sagebrush does not support this")
+
+
+def _same_name(a, b):
+    try:
+        return a is b or (type(a) is type(b) and bool(a == b))
+    except Exception:
+        return False
+
+
+def _same_values(c, d):
+    a, b = c._pd_values, d._pd_values
+    if c.dtype != d.dtype or len(a) != len(b):
+        return False
+    if c.is_list:
+        return all(x is y for x, y in zip(a, b))
+    return a.dtype == b.dtype and a.tobytes() == b.tobytes()
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
@@ -623,33 +663,31 @@ class DataFrame(object):
             # broadcast over the other axis's labels (nan where there are none), a Series result gives a copy)
             agg = self._pd_columns if axis in (0, "index", "rows") else self._pd_index
             reduce = False
+            state = _apply_state(self)
             try:
                 r = func(Series([], dtype="float64"), *args, **kwargs)
                 reduce = not isinstance(r, Series)
             except Exception:
                 pass
+            _apply_check(self, state)
             if not reduce:
                 return self.copy()
             if not len(agg):
                 return Series([], index=agg.copy(), dtype="float64")
             return Series(r, index=agg.copy())
-        # (the labels of the result are the frame's before the first call, as pandas takes them: a func that adds,
-        # replaces or renames columns or rows of the frame doesn't change them)
-        columns = self._pd_columns
+        state = _apply_state(self)
         if axis in (0, "index", "rows"):
-            # (as pandas, each column read from the frame as it is when its turn comes; one the func removed is
-            # pandas' IndexError)
             results = []
-            for j in range(len(columns)):
-                if j >= len(self._pd_cols):
-                    raise IndexError("index %d is out of bounds for axis 0 with size %d" % (j, len(self._pd_cols)))
+            for j in range(len(self._pd_cols)):
                 results.append(func(self._pd_column_series(j), *args, **kwargs))
-            index = columns
+                _apply_check(self, state)
+            index = self._pd_columns
         elif axis in (1, "columns"):
-            # (as pandas, the rows come from the frame as it was before the first call)
-            src = self.copy()
-            results = [func(src._pd_row_series(i), *args, **kwargs) for i in range(len(src))]
-            index = src._pd_index
+            results = []
+            for i in range(len(self)):
+                results.append(func(self._pd_row_series(i), *args, **kwargs))
+                _apply_check(self, state)
+            index = self._pd_index
         else:
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))
         if results and all(isinstance(r, Series) for r in results):
@@ -658,11 +696,11 @@ class DataFrame(object):
             if all(_same_index(r._pd_index, self._pd_index) for r in results):
                 # (each column's result on the frame's own labels, as pd.to_numeric gives: the frame's index and
                 # columns, their names and repeated labels kept)
-                return DataFrame._pd_new([r._pd_col.copy() for r in results], columns.copy(), self._pd_index.copy())
+                return DataFrame._pd_new([r._pd_col.copy() for r in results], self._pd_columns.copy(), self._pd_index.copy())
             # (otherwise the results aligned as pandas does, keyed by position so that a repeated label keeps each
             # of its columns; then the frame's columns put back)
             out = DataFrame(dict(enumerate(results)))
-            out._pd_columns = columns.copy()
+            out._pd_columns = self._pd_columns.copy()
             return out
         if any(isinstance(r, (Series, DataFrame)) for r in results):
             raise _unsupported("DataFrame.apply with a func returning a mix of Series and values")

@@ -330,3 +330,84 @@ case("num.series-uint64", lambda: pd.to_numeric(pd.to_datetime(pd.Series(["2020-
 case("num.int64-beyond-2-53", lambda: pd.to_numeric(["9007199254740993"]))
 case("num.int64-beyond-2-53-integer", lambda: pd.to_numeric(pd.Series(["-9007199254740993", "1"]), downcast="integer"))
 case("num.frame-apply-axis1", lambda: pd.DataFrame({"a": ["1"], "b": ["x"]}).apply(pd.to_numeric, axis=1, errors="coerce"))
+
+
+# a func that changes the frame it is applied over (its columns, values, index, or the index's name): refused
+# after the call that changed it, since pandas reads some of the frame before the first call and some as it is then
+def changing(change, result, axis=0):
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=["a", "b"])
+    seen = []
+
+    def f(s):
+        seen.append(str(s.name))
+        if len(seen) == 1:
+            change(df)
+        return result(s)
+    return df.apply(f, axis=axis)
+
+
+def add_column(df):
+    df["extra"] = [5, 6]
+
+
+def delete_column(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(columns="b", inplace=True)
+
+
+def rename_columns(df):
+    df.columns = ["x", "y"]
+
+
+def replace_column(df):
+    df["b"] = [10, 20]
+
+
+def set_cell(df):
+    df.iloc[1, 0] = 100
+
+
+def rename_index(df):
+    df.index = [7, 8]
+
+
+def delete_row(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(index=1, inplace=True)
+
+
+for _name, _change in [("add-column", add_column), ("delete-column", delete_column), ("rename-columns", rename_columns),
+                       ("replace-column", replace_column), ("set-cell", set_cell), ("rename-index", rename_index),
+                       ("delete-row", delete_row)]:
+    case("apply.changing-frame-%s-other" % _name, lambda: changing(_change, lambda s: pd.Series(s.tolist(), index=[9, 8])))
+    case("apply.changing-frame-%s-same" % _name, lambda: changing(_change, lambda s: s * 1))
+    case("apply.changing-frame-%s-sum" % _name, lambda: changing(_change, lambda s: s.sum()))
+    case("apply.changing-frame-%s-axis1" % _name, lambda: changing(_change, lambda s: s.sum(), axis=1))
+
+
+def _index_name_new():
+    df = pd.DataFrame([[1, 2], [3, 4]], index=pd.Index(["i", "j"], name="old"))
+
+    def f(row):
+        df.index.name = "new"
+        return row.sum()
+    return df.apply(f, axis=1)
+
+
+def _index_replaced_restored():
+    df = pd.DataFrame({"a": ["first", "second"]}, index=["i", "j"])
+    calls = []
+
+    def f(row):
+        calls.append(row.name)
+        df.index = ["x", "y"] if len(calls) == 1 else ["i", "j"]
+        return row.name
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-index-name-axis1", _index_name_new)
+case("apply.changing-frame-index-replaced-restored-axis1", _index_replaced_restored)
