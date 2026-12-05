@@ -1,5 +1,12 @@
 # The coercion model: parents, elements, conversion and coercion
 
+**The principle (William, Dec 2, 2026).** *"These basics are tricky. We did work them out in sagemath as correctly as
+we could and our decisions stood the test of time."* So for the basics (types, parents, `int` against `Integer`,
+division, coercion), SageMath's behaviour is the default. Sagebrush deviates only where Sage was technically
+constrained, such as X7 (Cython can't subclass `int`), or silently wrong, such as Sage's misrounded conversion of
+algebraic numbers (sage-tests/test_b104_p1.deviations.md). Each deviation is recorded with its reason: in the
+exceptions table below, or in a test's deviations file.
+
 Status: draft r4 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, r3 NUMERIC's
 N1-N5, and r4 the Codex review's seven items on r1 (K1-K6; K7, cache lifecycle, is r2's E1 and E2), both lanes' notes
 on r3, the numpy question, and NUMERIC's N6 on r4 (the embedded-field precision wording). r5 answers the Codex review's K5 and K7 on r4
@@ -448,16 +455,18 @@ Families not yet moved keep working through a compatibility hook. When the model
 | PR | Family | Acceptance rows | Notes |
 |---|---|---|---|
 | M1 | `_parents.py` core: Parent, Element, the model, Map, actions, pushout; ZZ, QQ, Python numbers | QQ/ZZ rows, error texts | Rationals keep their parent, which unblocks #2535's Magma migration. |
+| M1b | ZZ's element as its own `Integer` type (design/integer.md): Python's `int` keeps Python's semantics in Sage mode | X6's rows (B22's 32), `int(2)/int(3)` | William's ruling on X6 (Nov 29) |
 | M2 | univariate and multivariate polynomials over exact bases (the four implementations behind one Parent) | C1, C8, C5 (with M4), `x + y` text | `_sage_mpoly.py`'s `coerce` and `has_coerce_map_from` fold in. |
-| M3 | RR, RealField(p), CC, ComplexField(p), RDF, CDF, RIF, CIF, RBF, CBF, RLF, CLF | C3, C4, the RR/RDF tie-break, the NUMERIC review's 19-parent grid (N2, N5) | completion type precedence, then precision |
-| M4 | number fields, embeddings (through RLF/CLF), AA, QQbar | C2 with the E/G rows of §7, C5, the K/L conversion rows, the quadratic RIF/CIF rows | §7 |
+| M3 | RR, RealField(p), CC, ComplexField(p), RDF, CDF, RIF, CIF, RBF, CBF, RLF, CLF | C3, C4, the RR/RDF tie-break, the NUMERIC review's 19-parent grid (N2, N5), B77's P1s 3, 6, 7, 8 (`CC(0,1) + RIF(0,2)` a TypeError, `RR(1)/3 == QQ(1)/3`, mixed RealField/RealIntervalField sums a TypeError (`RealField(70)(2) + RealIntervalField(40)(1)`, as `RR + RIF`), `CC(1,1) + pi` symbolic) | completion type precedence, then precision |
+| M4 | number fields, embeddings (through RLF/CLF), AA, QQbar | C2 with the E/G rows of §7, C5, the K/L conversion rows, the quadratic RIF/CIF rows, B100's P1s 1, 4, 5 and 6 (`a - x` with x in QQ[x] is `-x + a`, not 0; `NumberField(y^2-2,'a')` isn't the field in x; explicit embeddings `r` and `-r` give different fields; `QuadraticField(2,'u').gen() == QuadraticField(2,'v').gen()` is True and `K(1) == L(1)` False across unrelated fields) | §7 |
 | M5 | Zmod, GF(q), extensions | C6, C10, C13 | quotient functor |
-| M6 | power series, fraction fields | C7, C9 | |
-| M7 | matrices and vectors (actions) | C11, the scalar-action rows | MatrixFunctor |
+| M6 | power series, fraction fields | C7, C9, B91's P1s 6 to 9 (series arithmetic and composition across coefficient rings, a foreign variable never renamed, equality across rings) | |
+| M7 | matrices and vectors (actions) | C11, the scalar-action rows, B80's P1s 2 and 3 (a solve's parent with a right-hand side over another ring: `matrix(GF(7), ...).solve_right(vector(GF(5), [1]))` a TypeError, `matrix(QQ, [[1]]).solve_right(vector(QQ, [1]))` over QQ) | MatrixFunctor |
 | M8 | p-adics | C12, the precision and type merges of N1 | completion at p: the larger cap |
 | M9 | SR | C4 and SR absorption | last: SR coerces from almost everything |
+| Mp | permutation groups and their elements (the parent of a product across degrees, `SymmetricGroup(n)` into `SymmetricGroup(m)`) | B41's F2 to F4, B71's F8, B102's item 5 (`(SymmetricGroup(2)('(1,2)') * SymmetricGroup(3).one()).parent().degree()` is 3) | after M1; independent of M2 to M9 |
 
-**Order:** M1, then M2, then M3, M4 and M5 in any order, then M6 to M9. Each PR goes to ENGINE and NUMERIC review.
+**Order:** M1, M1b, then M2, then M3, M4 and M5 in any order, then M6 to M9; Mp after M1, in any order with them. Each PR goes to ENGINE and NUMERIC review.
 The B12 grid is rerun after each PR, with the per-observation diff above.
 
 **The replay gate** (from M1). `scripts/coercion_replay_gate.py BASE NEW --allow ALLOW.json --changes OUT.jsonl`
@@ -570,6 +579,7 @@ b4988e10 replays it with zero drift). Each step commits its allow file as `desig
    | X4 | Action base change without a coercion $B \to P$ | `Mat(RR,2) * RIF(1)` is over RIF (§6) | rows8 |
    | X5 | Comparison without a common parent | False, not an error (§6) | rows1, rows3 |
    | X6 | **Known wrong, not an accepted exception** (William, Nov 29: Python's `int` must keep Python's semantics in Sage mode, `int(2)/int(3)` is `0.6666666666666666` where `2/3` is a rational) | In pyjs `Integer` is `int` itself (its methods are installed on `int`), so `parent(int(2))` is ZZ, not `<class 'int'>`, `int(2)/int(3)` is `2/3`, and `ZZ(2) + numpy.int64(3)` is NumPy's reflected answer. M1b replaces this with a distinct Integer type. | B22's 32 `binary\|ZZ:*\|np*int*` add and mul rows (`design/coercion-rows/m1-gate-allow.json`, as known wrong until M1b) |
+   | X7 | **A deliberate improvement over Sage** (William, Dec 1-2): `Integer` is a subclass of `int`, so `isinstance(ZZ(2), int)` is True where Sage gives False. William: *"in sagemath I WANTED to do that, but it's just not possible, because in sage Integer is a Cython extension type and it can't derive from built in types. So I'm glad we can do this in sagebrush."* | The 230 `isinstance(..., int)` checks of the library and Python's own APIs accept Sage's integers directly (design/integer.md §2, §6). | design/integer.md's operator rows |
 
    How the model reproduces them:
    - X1 by terminal negatives (§4 step 2): SR's rule answers False for unembedded fields;
