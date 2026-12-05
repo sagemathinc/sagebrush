@@ -296,8 +296,21 @@ try {
     const lookTen = (extra) => S.passTrains(new Map(), { trains: async () => [...ten, ...extra], guard: async (id) => id === "z-guarded", measureTrain: async (tr) => (ran.push(tr.id), null), log: () => {}, now: () => t });
     for (let k = 0; k < 30; k++) { await lookTen([]); t += 2 * 60_000; }
     t += 30 * 60_000;
-    await lookTen([{ id: "z-guarded", head: sha("6") }]);
-    ok(ran.includes("z-guarded"), "a guarded train that sorts after ten unguarded ones is asked about first, and runs");
+    for (let k = 0; k < 60 && !ran.includes("z-guarded"); k++) { await lookTen([{ id: "z-guarded", head: sha("6") }]); t += 2 * 60_000; }
+    ok(ran.includes("z-guarded"), "a guarded train that sorts after ten unguarded ones gets its turn and runs within two hours");
+    // (a train whose rules read failed once isn't starved by new branches arriving every hour: oldest turn first)
+    S.resetRulesState();
+    ran.length = 0;
+    let fails = 1, hour = 0;
+    const arrivals = () => Array.from({ length: 10 }, (_, i) => ({ id: `n${hour}-${i}`, head: sha("5") }));
+    const guardOnce = async (id) => { if (id === "0-first" && fails-- > 0) throw new Error("503"); return id === "0-first"; };
+    const nine = Array.from({ length: 9 }, (_, i) => ({ id: `b-${i}`, head: sha("4") }));
+    for (let k = 0; k < 150 && !ran.includes("0-first"); k++) {
+      hour = Math.floor(k / 30);
+      await S.passTrains(new Map(), { trains: async () => [{ id: "0-first", head: sha("3") }, ...nine, ...(hour ? arrivals() : [])], guard: guardOnce, measureTrain: async (tr) => (ran.push(tr.id), null), log: () => {}, now: () => t });
+      t += 2 * 60_000;
+    }
+    ok(ran.includes("0-first"), "a train whose rules read failed once still runs, though ten new branches arrive every hour");
     S.resetRulesState();
     // (a failure listing the trains never ends the PRs' pass)
     const done2 = [];

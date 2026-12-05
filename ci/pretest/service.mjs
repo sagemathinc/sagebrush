@@ -94,22 +94,30 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   return ran;
 }
 
-// The train requests not yet done: ones never found unguarded first, then the longest since they were asked, then by
-// id, so the rules budget below never goes to the same unguarded branches while another waits; each run only while its
+// The train requests not yet done, in their turn for the rules budget below (turn), then by id; each run only while its
 // branch is guarded
 // (a train found unguarded isn't asked about again for UNGUARDED_TTL_MS: the anonymous API's 60 calls an hour are
 //  shared with the PR list. A guarded one is always asked again, just before it runs)
 export const UNGUARDED_TTL_MS = 30 * 60_000;
 const unguarded = new Map();
+// (when each train branch was first seen: a train's turn for the budget is the time it was last asked about, or first
+//  seen if never, oldest first, so new branches never starve an older one and an older one never starves a new one)
+const firstSeen = new Map();
 // (and the rules API is asked at most RULES_PER_HOUR times in any hour, however many train branches there are: a
 //  train over the budget waits for a later look)
 export const RULES_PER_HOUR = 10;
 const asks = [];
 // (the unguarded cache and the budget, emptied: a test's own clock starts fresh)
-export function resetRulesState() { unguarded.clear(); asks.length = 0; }
+export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
+// (a branch never asked about is a moment ahead of one asked when it was first seen)
+const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
 export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now }) {
-  const todo = (await trains()).filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
-    .sort((x, y) => (unguarded.get(x.id) ?? -Infinity) - (unguarded.get(y.id) ?? -Infinity) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  const listed = await trains();
+  // (branches gone since are forgotten)
+  for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
+  const todo = listed.filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
+    .map((t) => (firstSeen.has(t.id) || firstSeen.set(t.id, now()), t))
+    .sort((x, y) => turn(x.id) - turn(y.id) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   for (const t of todo) {
     const seen = unguarded.get(t.id);
     if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;
