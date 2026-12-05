@@ -952,13 +952,26 @@ class Axes:
             k = _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
         if density:
+            # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero total is
+            # IEEE's inf or nan, with NumPy's warnings)
             total = sum(counts)
-            counts = [c / (total * (edges[i + 1] - edges[i])) if total else 0 for i, c in enumerate(counts)]
+            counts = [c / (edges[i + 1] - edges[i]) for i, c in enumerate(counts)]
+            if total:
+                counts = [c / total for c in counts]
+            else:
+                import warnings
+                if any(c for c in counts):
+                    warnings.warn("divide by zero encountered in divide", RuntimeWarning, stacklevel=2)
+                if any(not c for c in counts):
+                    warnings.warn("invalid value encountered in divide", RuntimeWarning, stacklevel=2)
+                counts = [math.copysign(math.inf, c) if c else math.nan for c in counts]
         if cumulative:
-            # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; cumulative < 0 sums
-            # from the right)
+            # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
+            # from the right, anything else true from the left)
+            import numbers
             shares = [c * (edges[i + 1] - edges[i]) for i, c in enumerate(counts)] if density else counts
-            order = builtin_range(nb - 1, -1, -1) if cumulative < 0 else builtin_range(nb)
+            back = isinstance(cumulative, numbers.Number) and cumulative < 0
+            order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
             acc, counts = 0.0, [0.0] * nb
             for i in order:
                 acc += shares[i]
