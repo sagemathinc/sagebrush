@@ -599,13 +599,33 @@ class _LegendQuiver:
         self.options = ChainMap({"color": p.swatch}, p.options)
 
 
-_raster = [False]  # (True while savefig draws a PNG)
+_raster = [False]  # (while a figure is drawn for a PNG, its arrows' backdrop "white" or "clear": set by _drawn)
+
+
+def _drawn(raster, draw):
+    """draw(), its colors rounded for a PNG (raster: "white" or "clear") or an SVG; a draw inside it keeps its own"""
+    old, _raster[0] = _raster[0], raster
+    try:
+        return draw()
+    finally:
+        _raster[0] = old
 
 
 def _rgba_css(r):
-    """an (r, g, b, a) as the SVG's (hex color, opacity): rounded as matplotlib's to_hex, or in a PNG as its Agg"""
-    return "#%02x%02x%02x" % tuple(int(float(v) * 255 + 0.5) if _raster[0] else round(float(v) * 255)
-                                   for v in r[:3]), float(r[3])
+    """an (r, g, b, a) as the SVG's (hex color, opacity): rounded as matplotlib's to_hex, or in a PNG so that the
+    rasterizer's blend over white gives Agg's (its byte int(v * 255 + .5), blended by its plain rgba blender; over
+    a transparent PNG that byte)"""
+    a = float(r[3])
+    if not _raster[0]:
+        return "#%02x%02x%02x" % tuple(round(float(v) * 255) for v in r[:3]), a
+    A, out = int(a * 255 + 0.5), []
+    for v in r[:3]:
+        c = int(float(v) * 255 + 0.5)
+        if 0 < A < 255 and _raster[0] == "white":  # (Agg's pixel over white; the rasterizer's is round(b * A / 255) + its white's share)
+            t = (((c << 8) - 65025) * A + 16646400) // (A + 65280) - ((255 * (255 - A) + 255) >> 8)
+            c = min(range(256), key=lambda b: (abs((2 * b * A + 255) // 510 - t), abs(b - c)))
+        out.append(c)
+    return "#%02x%02x%02x" % tuple(out), a
 
 
 class Axes:
@@ -2416,11 +2436,13 @@ class Figure:
 
     def _frame(self):
         """This figure as one animation frame: (SVG body, description)."""
-        return render_frame(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None))
+        return _drawn(False, lambda: render_frame(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None)))
 
-    def _svg(self, background=True, grow=True):
-        # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't)
-        svg = render_svg(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow)
+    def _svg(self, background=True, grow=True, raster=False):
+        # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
+        # drawn for a PNG, _drawn's)
+        svg = _drawn(raster, lambda: render_svg(
+            self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow))
         # (a facecolor the program gave, or set in rcParams, colors the
         # figure as matplotlib's; otherwise it is the page's background)
         if background and self._facecolor_given:
@@ -2510,11 +2532,9 @@ class Figure:
         dpi = float(dpi)
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
-        _raster[0] = True
         try:
-            svg = self._svg(background=False, grow=False)
+            svg = self._svg(background=False, grow=False, raster="clear" if transparent else "white")
         finally:
-            _raster[0] = False
             if old is not None:
                 _pixel_size(old)
         if not transparent:

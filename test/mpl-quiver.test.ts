@@ -441,3 +441,53 @@ plt.close("all"); plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], color
   const line = "[('#4c0000', '1', 1), ('#00b200', '1', 1)] [(77, 0, 0), (0, 179, 0)]";
   assert.equal(out, line + "\n" + line + "\n");
 });
+
+test("quiver: translucent colors in a PNG as Agg blends them; a save inside another keeps its own rounding (review round 5)", () => {
+  // (matplotlib 3.11.1: alpha .5 over white (165, 127, 127) and (127, 216, 127); an SVG saved, or a PNG saved or
+  // failing, from a colormap called while another figure is drawn for a PNG: #4c0000 and #00b200, and the outer
+  // PNG still (77, 0, 0) and (0, 179, 0))
+  const out = py(setup + `
+from matplotlib.colors import ListedColormap
+tup = [(.3, 0, 0), (0, .7, 0)]
+def png(fig, keys):
+    p = f[:-3] + "png"; fig.savefig(p)
+    return [k for k in keys if (np.round(plt.imread(p)[..., :3] * 255) == k).all(axis=-1).sum() > 100]
+half = [(165, 127, 127), (166, 127, 127), (127, 216, 127), (127, 217, 127)]
+plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], [0., 1.], cmap=ListedColormap(tup), scale=2, width=.025, alpha=.5)
+print(png(plt.gcf(), half))
+plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], color=tup, scale=2, width=.025, alpha=.5); print(png(plt.gcf(), half))
+opaque = [(77, 0, 0), (76, 0, 0), (0, 179, 0), (0, 178, 0)]
+g = plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], color=tup, scale=2, width=.025)
+class Bad(ListedColormap):
+    def __call__(self, *a, **k):
+        raise ValueError("bad")
+h = plt.figure(); plt.quiver([0], [0], [1], [0], [0.], cmap=Bad(tup))
+def inner_svg():
+    global hook; hook = None
+    g.savefig(f); svg = open(f).read()
+    print(sorted(set(re.findall(r'<path d="M[^"]*Z" fill="(#[0-9a-f]{6})"', svg))))
+def inner_png():
+    global hook; hook = None
+    png(g, [])
+    try:
+        png(h, [])
+    except ValueError as e:
+        print("caught", e)
+for hook in (inner_svg, inner_png):
+    class Spy(ListedColormap):
+        def __call__(self, *a, **k):
+            hook() if hook else None
+            return super().__call__(*a, **k)
+    F = plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], [0., 1.], cmap=Spy(tup), scale=2, width=.025)
+    print(png(F, opaque))
+`);
+  assert.equal(out, [
+    "[(165, 127, 127), (127, 216, 127)]",
+    "[(165, 127, 127), (127, 216, 127)]",
+    "['#00b200', '#4c0000']",
+    "[(77, 0, 0), (0, 179, 0)]",
+    "caught bad",
+    "[(77, 0, 0), (0, 179, 0)]",
+    "",
+  ].join("\n"));
+});
