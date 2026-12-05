@@ -207,3 +207,10 @@ for nv in [np.uint64(2 ** 53 + 1), np.uint64(2 ** 64 - 1), np.uint64(300), np.in
         case("nv-u64-category.%s-%r" % (getattr(dt, "__name__", dt), nv), lambda dt=dt, nv=nv: valued(lambda: pd.Series([1, None], dtype="category").to_numpy(dtype=dt, na_value=nv)))
 case("nv-order-object.int8-300", lambda: valued(lambda: pd.Series([None, "bad"], dtype=object).to_numpy(dtype="int8", na_value=np.float64(300))))
 case("nv-order-object.int8-bad-first", lambda: valued(lambda: pd.Series(["bad", None], dtype=object).to_numpy(dtype="int8", na_value=np.float64(300))))
+# (a NumPy integer fill past 2**53 into float32 rounded once from the exact int, as numpy's cast, half to even)
+for v in [2 ** 60 + 2 ** 36 + 1, 2 ** 60 + 2 ** 36, 2 ** 60 + 3 * 2 ** 36, 2 ** 64 - 1, 2 ** 54 + 2 ** 30 + 1, 2 ** 24 + 1]:
+    for ty in [np.uint64, np.int64]:
+        if ty is np.int64 and v >= 2 ** 63:
+            continue
+        case("nv-float32-round.category-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1, None], dtype="category").to_numpy(dtype="float32", na_value=ty(v))))
+        case("nv-float32-round.float-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="float32", na_value=ty(v))))

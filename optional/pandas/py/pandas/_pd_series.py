@@ -1264,6 +1264,19 @@ def filled_cast(col, dtype, na_value, what):
     return a
 
 
+def _round_to_bits(n, bits):
+    """The int n rounded to bits significant bits, half to even (exact, so float() of it is then exact)."""
+    m = abs(n)
+    shift = m.bit_length() - bits
+    if shift <= 0:
+        return n
+    q, r = divmod(m, 1 << shift)
+    half = 1 << (shift - 1)
+    if r > half or (r == half and q & 1):
+        q += 1
+    return (q << shift) * (1 if n >= 0 else -1)
+
+
 def np_scalar_cast(v, dtype):
     """A NumPy scalar cast to dtype as numpy casts it (unchecked); a NumPy
     integer through its exact Python int (a uint64 past 2**53 too): modulo
@@ -1275,6 +1288,10 @@ def np_scalar_cast(v, dtype):
             return np.array(n % (1 << (8 * dtype.itemsize)), dtype=np.uint64).astype(dtype)[()] if n % (1 << (8 * dtype.itemsize)) < 2 ** 53 \
                 else np.array([n % (1 << (8 * dtype.itemsize))], dtype=object).astype(dtype)[0]
         if dtype.kind in "fc":
+            if dtype.itemsize in (4, 8) and dtype.kind + str(dtype.itemsize) in ("f4", "c8"):
+                # (float32 rounded once from the exact int, as numpy's cast: through float64 first, a value past 2**53
+                # would round twice and could land one float32 step off)
+                n = _round_to_bits(n, 24)
             return np.array(float(n)).astype(dtype)[()]
         if dtype.kind == "b":
             return np.bool_(n != 0)

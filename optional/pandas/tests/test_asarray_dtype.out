@@ -1854,3 +1854,47 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 !! OverflowError: Python integer 300 out of bounds for int8
 == nv-order-object.int8-bad-first
 !! ValueError: invalid literal for int() with base 10: 'bad'
+== nv-float32-round.category-uint64-1152921573326323713
+(('ndarray', 'float32', (2,), [1.0, 1.1529216420458004e+18]), [])
+== nv-float32-round.float-uint64-1152921573326323713
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18]), [])
+== nv-float32-round.category-int64-1152921573326323713
+(('ndarray', 'float32', (2,), [1.0, 1.1529216420458004e+18]), [])
+== nv-float32-round.float-int64-1152921573326323713
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18]), [])
+== nv-float32-round.category-uint64-1152921573326323712
+(('ndarray', 'float32', (2,), [1.0, 1.152921504606847e+18]), [])
+== nv-float32-round.float-uint64-1152921573326323712
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18]), [])
+== nv-float32-round.category-int64-1152921573326323712
+(('ndarray', 'float32', (2,), [1.0, 1.152921504606847e+18]), [])
+== nv-float32-round.float-int64-1152921573326323712
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18]), [])
+== nv-float32-round.category-uint64-1152921710765277184
+(('ndarray', 'float32', (2,), [1.0, 1.152921779484754e+18]), [])
+== nv-float32-round.float-uint64-1152921710765277184
+(('ndarray', 'float32', (2,), [1.5, 1.152921779484754e+18]), [])
+== nv-float32-round.category-int64-1152921710765277184
+(('ndarray', 'float32', (2,), [1.0, 1.152921779484754e+18]), [])
+== nv-float32-round.float-int64-1152921710765277184
+(('ndarray', 'float32', (2,), [1.5, 1.152921779484754e+18]), [])
+== nv-float32-round.category-uint64-18446744073709551615
+(('ndarray', 'float32', (2,), [1.0, 1.8446744073709552e+19]), [])
+== nv-float32-round.float-uint64-18446744073709551615
+(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19]), [])
+== nv-float32-round.category-uint64-18014399583223809
+(('ndarray', 'float32', (2,), [1.0, 1.801440065696563e+16]), [])
+== nv-float32-round.float-uint64-18014399583223809
+(('ndarray', 'float32', (2,), [1.5, 1.8014398509481984e+16]), [])
+== nv-float32-round.category-int64-18014399583223809
+(('ndarray', 'float32', (2,), [1.0, 1.801440065696563e+16]), [])
+== nv-float32-round.float-int64-18014399583223809
+(('ndarray', 'float32', (2,), [1.5, 1.8014398509481984e+16]), [])
+== nv-float32-round.category-uint64-16777217
+(('ndarray', 'float32', (2,), [1.0, 16777216.0]), [])
+== nv-float32-round.float-uint64-16777217
+(('ndarray', 'float32', (2,), [1.5, 16777216.0]), [])
+== nv-float32-round.category-int64-16777217
+(('ndarray', 'float32', (2,), [1.0, 16777216.0]), [])
+== nv-float32-round.float-int64-16777217
+(('ndarray', 'float32', (2,), [1.5, 16777216.0]), [])
