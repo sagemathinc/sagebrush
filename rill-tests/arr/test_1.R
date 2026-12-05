@@ -129,3 +129,7 @@ options(max.print = 3); array(1:3, c(1, 1, 3)); options(max.print = 8); array(1:
 d <- as.Date(0) + table(c("a", "b", "b")); as.character(d); inherits(d, "Date"); class(d)
 #-- arr-aggregate-shadowed-is-array
 `is.array` <- sum; aggregate(1:2, list(g = 1:2), FUN = "is.array"); aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "is.array"); aggregate(data.frame(y = 1:2), list(g = 1:2), FUN = "is.array")
+#-- arr-date-table-compare-ops
+d <- as.Date(0) + table(c("a", "b", "b")); t <- table(c("a", "b", "b")); sum(d == d, t); d + (d == d); any(d == d); all(d == d, t); l <- d == d; if (all(l)) 1 else 2; which.max(l); as.integer(l); paste(l); median(l); order(l)
+#-- arr-plain-array-coercions
+a <- array(c(3, 1, 2, 5, 4, 6, 8, 7), c(2, 2, 2), list(c("p", "q"), c("r", "s"), c("u", "v"))); any(a > 3); as.character(a); which.min(a); seq_along(a); isTRUE(a); toupper(a); order(a, decreasing = TRUE); median(a); b <- array(c(TRUE, FALSE, TRUE), 3, list(c("x", "y", "z"))); which.max(b); as.numeric(b); invisible(b); is.null(dim(paste(b)))
