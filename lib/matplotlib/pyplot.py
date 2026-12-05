@@ -81,6 +81,11 @@ def _size_px(v, default_pt):
 def _rc_size(key, default):
     return _size_px(rcParams.get(key, default), default)
 
+
+def _check_title_loc(loc):
+    if loc not in ("left", "center", "right"):
+        raise ValueError("%r is not a valid value for loc. Supported values are 'left', 'center', 'right'" % (loc,))
+
 _MARKERS = set(".,ov^<>spP*hH+xXDd|_")
 _LINESTYLES = ("--", "-.", "-", ":")
 
@@ -1587,17 +1592,35 @@ class Axes:
 
     # ---------------------------------------------------------------- settings
     def set_title(self, s, fontsize=None, **kw):
-        self._opts["title"] = str(s)
+        # (the title at loc, rcParams['axes.titlelocation'] by default, kept for get_title; None is '', as
+        # matplotlib's Text)
+        loc = kw.pop("loc", None)
+        loc = rcParams["axes.titlelocation"] if loc is None else loc
+        _check_title_loc(loc)
+        s = "" if s is None else str(s)
+        self._titles = dict(getattr(self, "_titles", {}), **{loc: s})
+        self._opts["title"] = s
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
 
+    def get_title(self, loc="center"):
+        """the title at loc ('left', 'center' or 'right'), '' when none was set there, as matplotlib's"""
+        _check_title_loc(loc)
+        return getattr(self, "_titles", {}).get(loc, "")
+
     def set_xlabel(self, s, fontsize=None, **kw):
-        self._opts["xlabel"] = str(s)
+        self._opts["xlabel"] = "" if s is None else str(s)
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = _size_px(fontsize or kw.get("size"), 10)
 
+    def get_xlabel(self):
+        return self._opts.get("xlabel", "")
+
+    def get_ylabel(self):
+        return self._opts.get("ylabel", "")
+
     def set_ylabel(self, s, fontsize=None, labelpad=None, **kw):
-        self._opts["ylabel"] = str(s)
+        self._opts["ylabel"] = "" if s is None else str(s)
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = _size_px(fontsize or kw.get("size"), 10)
         if labelpad is not None:
