@@ -44,3 +44,18 @@ print("mean float32", show(lambda: np.array([0.1, 0.2], dtype=np.float32).mean()
 print("mean int", show(lambda: np.array([1, 2], dtype=np.int8).mean()), show(lambda: np.array([2 ** 62, 2 ** 62]).mean()))
 print("mean empty", show(lambda: np.array([]).mean()))
 print("choice", show(lambda: np.random.default_rng(0).choice(pop, 5)), show(lambda: np.random.default_rng(0).choice(10, 3, replace=False).shape))
+# (the mean's quotient feeds var, std, nanvar and nanstd too, with any ddof or correction: the values compared, a
+# 0-d array of an array ddof as NumPy's scalar)
+def val(f):
+    try:
+        return repr(np.asarray(f()).tolist())
+    except Exception as e:
+        return "!! %s" % type(e).__name__
+
+
+for name, f in [("var", np.var), ("std", np.std), ("nanvar", np.nanvar), ("nanstd", np.nanstd)]:
+    for a in [np.array([1., 2.]), np.array([1., 2., np.nan]), np.array([[1., 2.], [3., 5.]]), np.array([1, 2], dtype=np.int32)]:
+        for kw in [{}, {"ddof": 1}, {"ddof": np.array(0)}, {"ddof": 1.5}, {"ddof": np.int64(1)}, {"correction": np.array(0)},
+                   {"axis": 0, "ddof": np.array([0, 1])}, {"dtype": np.float64, "ddof": np.array(0)}, {"dtype": np.float32},
+                   {"axis": -1, "ddof": True}]:
+            print(name, a.tolist(), sorted(kw), val(lambda: f(a, **kw)))

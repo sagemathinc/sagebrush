@@ -2389,8 +2389,9 @@ def _divided(r, n):
     if isinstance(r, ndarray):
         r[...] = r / n
         return r
-    if type(r) is float64 and n:
-        # (a float64 sum by a nonzero count: the double quotient itself, as NumPy's loop gives it)
+    if type(r) is float64 and type(n) is int and n:
+        # (a float64 sum by a nonzero int count: the double quotient itself, as NumPy's loop gives it; any other
+        # divisor (an array of counts, a ddof-derived number) takes the general path)
         return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
     return asarray(r / n).astype(r.dtype)[()]
