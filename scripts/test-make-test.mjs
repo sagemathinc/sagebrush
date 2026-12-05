@@ -176,6 +176,8 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       "the alone jobs start with the lanes on their reserved cores (or after every lane and retry without them), one at a time, their retries on the same cores");
     ok(/spawn\("taskset", \["-c", pin, TOOLS_PY, \.\.\.jobArgs/.test(src) && /spawnSync\("taskset", \["-a", "-p", "-c", cores\.packed, String\(process\.pid\)\]/.test(src) && /if \(cores && spawnSync[^\n]*\.status !== 0\) cores = null;/.test(src),
       "the job runs pinned to the alone cores; this process (and so every lane it starts) keeps to the rest, and a failed pin falls back to after the lanes");
+    ok([0, 1, 499, 500, 999, 4194303].every((pid) => T.portBase(pid) >= 20000 && T.portBase(pid) + 100 < 32768) && T.portBase(1) !== T.portBase(2) && /let ports = portBase\(process\.pid\);/.test(src),
+      "the lane ports start below Linux's ephemeral range (32768), with room for a run's ports, by pid");
     ok(T.cpuList("0-3,8,10-11").join() === "0,1,2,3,8,10,11" && T.cpuList("5").join() === "5" && T.cpuList("3-1") === null && T.cpuList("a") === null && T.cpuList("") === null,
       "cpuList reads Linux's lists; a malformed one is null");
     const r32 = T.reserveCores(T.cpuList("0-31"));

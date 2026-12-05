@@ -198,6 +198,9 @@ export function aloneSplit(jobs, alone = []) {
   const set = new Set(alone);
   return { packed: jobs.filter((j) => !set.has(baseOf(j.name))), alone: jobs.filter((j) => set.has(baseOf(j.name))) };
 }
+// The first of a run's lane ports: 20000 to 29980 by pid, so two runs rarely share one, and with the at most ~60 ports a
+// run takes (lanes, retries, alone jobs) never into the ephemeral range at 32768
+export const portBase = (pid) => 20000 + (pid % 500) * 20;
 // A cpu list as Linux writes it ("0-3,8,10-11") -> [0, 1, 2, 3, 8, 10, 11], or null
 export function cpuList(s) {
   const out = [];
@@ -392,8 +395,10 @@ async function run(a, now, t0) {
   //  storage quota is a share of that volume's free space)
   mkdirSync(a.tmpRoot ?? tmpdir(), { recursive: true });
   a.tmp = mkdtempSync(join(a.tmpRoot ?? tmpdir(), "sagebrush-test-tmp-"));
-  // (each lane's own port for ci.yml's fixed 8765: ci-local rewrites it, CI_LOCAL_PORT)
-  let ports = 20000 + (process.pid % 1000) * 20;
+  // (each lane's own port for ci.yml's fixed 8765: ci-local rewrites it, CI_LOCAL_PORT. Below Linux's ephemeral range
+  //  (32768 and up): a port there can be held by any outgoing connection, and a lane's server then can't bind it, as
+  //  interrupt-matrix's couldn't on 36410 in a 16-lane run)
+  let ports = portBase(process.pid);
   const port = () => ports++;
   const snap = snapshot(ROOT);
   // (the engine the jobs test: the tree's own, built here once, unless master's pins record this tree's own engine
