@@ -123,6 +123,9 @@ def _auto_edges(x, lo, hi):
         width = min(max(fd, ptp / np.sqrt(n) / 2.0), sturges)
         if width:
             nbins = int(np.ceil((hi - lo) / width))
+    if nbins > 10 ** 7:
+        # (NumPy would allocate the edges and fail with MemoryError, as seaborn does; refused before the work)
+        raise MemoryError("histplot: the automatic bins would be %d bins" % nbins)
     return np.linspace(lo, hi, nbins + 1)
 
 

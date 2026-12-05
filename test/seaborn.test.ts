@@ -40,3 +40,15 @@ for f in (lambda: sns.catplot, lambda: sns.histplot([1.0, 2.0], hue=[1, 2]), lam
     "",
   ].join("\n"));
 });
+
+test("seaborn: automatic bins too many to allocate raise MemoryError at once, as seaborn's (TESTS review of a78435f9)", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, seaborn as sns
+try:
+    sns.histplot(1.0 + np.arange(50) * 1e-15, binrange=(-1, 4))
+    print("drawn")
+except MemoryError:
+    print("MemoryError")
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "MemoryError\n");
+});
