@@ -34,6 +34,7 @@ import { pairTunnel, parsePairLink, SYNTHETIC_BASE, TunnelNotSent, PairError } f
 import { relayTunnel } from "./relay-tunnel.js";
 import { streamTunnel } from "./stream-tunnel.js";
 import { canonicalPath, sessionKey, sessionTitle } from "./kernel-session.js";
+import { BRIDGE, bridgeInterpreter, openRelay } from "./cocalc-bridge.js";
 
 // (the simulated gateway's address: https, as the client requires; never fetched, its fetch is the fake's)
 const PREVIEW_BASE = "https://compute.preview.invalid/api/compute/v1";
@@ -587,6 +588,73 @@ export function previewRelayedStarter() {
     if (o.answer) last = o.answer.name;
     const name = `${last ?? "your computer"} (preview: simulated, in this browser)`;
     return startPreview({ ...o, words: (text) => relayedStatusText(name, text) });
+  };
+}
+
+// ------------------------------------------------------------- one of your CoCalc projects, through the kernel bridge
+
+/** The words for a notebook running in one of your CoCalc projects (web/notebook/cocalc-bridge.js). */
+export const COCALC = {
+  label: "CoCalc",
+  ready: (project) => `CoCalc: ${project} · ready`,
+  waiting: "CoCalc: waiting for you to connect a project in the window that opened",
+  unsupported: (language) => `a ${language} notebook can't run in CoCalc yet (Python, Sage and R can)`,
+};
+
+/** The status line's text for a bridged kernel's status, in the CoCalc project `project`. */
+export function cocalcStatusText(project, text) {
+  const t = String(text ?? "");
+  return /^ready \(remote\)/.test(t) ? COCALC.ready(project) : `${COCALC.label}: ${t}`;
+}
+
+/**
+ * The CoCalc runner's start, for remoteSwitch (deps.start): the notebook's kernel in one of the person's CoCalc
+ * projects, through the kernel bridge (openRelay: the relay window, which the person connects to CoCalc).  `answer`:
+ * {language, title} (the notebook's); without one (Retry, Reconnect) the last one's.  The relay window is opened
+ * before anything is awaited, so a start called from a click (the picker's, Retry's) may open it.  The kernel runs on
+ * the simulated gateway with the bridge's interpreter (startPreview), so the notebook's Run, Stop, Restart and gate
+ * are a remote kernel's; a CoCalc session that ends is told to onLost, and Retry is always a fresh connection (a
+ * CoCalc kernel's variables don't outlive its session).  `openRelay`: tests.
+ */
+export function cocalcStarter({ openRelay: open = openRelay } = {}) {
+  let last = null; // {language, title}
+  return async function startCoCalc({ notebook, answer, onStatus = () => {}, onLost = () => {} }) {
+    if (answer) last = { language: String(answer.language ?? "python"), title: answer.title };
+    if (!last) throw new Error("choose Run on my CoCalc project again");
+    const kernel = BRIDGE.kernelOf[last.language];
+    if (!kernel) throw new Error(COCALC.unsupported(last.language));
+    const opening = open({ kernel, title: last.title }); // (before any await: the click's pop-up)
+    onStatus(COCALC.waiting);
+    const conn = await opening;
+    const local = bridgeInterpreter(conn.link, { language: last.language });
+    let ended = false;
+    const theirs = conn.link.onmessage;
+    conn.link.onmessage = (m) => {
+      theirs(m);
+      if (m?.type === "closed" && !ended) {
+        ended = true;
+        onLost(`the CoCalc connection closed: ${m.reason ?? "closed"}`);
+      }
+    };
+    const project = conn.project || "your project";
+    let r;
+    try {
+      r = await startPreview({ notebook, local, onStatus, words: (text) => cocalcStatusText(project, text) });
+    } catch (e) {
+      conn.close();
+      throw e;
+    }
+    r.kernel.cocalc = project;
+    const close = r.close;
+    return Object.assign(r, {
+      gateway: null,
+      retry: null, // (Retry: a fresh connection, as Reconnect)
+      close() {
+        ended = true;
+        close();
+        conn.close();
+      },
+    });
   };
 }
 

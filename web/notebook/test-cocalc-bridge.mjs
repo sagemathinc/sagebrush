@@ -3,7 +3,7 @@
 // messages), and the same interpreter as a remote kernel's, through the PreviewGateway, as the page runs it.
 //   bun web/notebook/test-cocalc-bridge.mjs
 import { bridgeInterpreter, preamble, bridgeNonce, BRIDGE } from "./cocalc-bridge.js";
-import { PreviewGateway } from "./remote-ui.js";
+import { PreviewGateway, cocalcStarter, COCALC } from "./remote-ui.js";
 import { RemoteClient } from "./remote-client.js";
 import { RemoteKernel } from "./remote-kernel.js";
 
@@ -155,6 +155,38 @@ const echo = (m, reply) => {
   check(await within(s.ended, 5000), "a run through the gateway ends");
   check(s.outs.some(([t]) => t === "ran print(1)\n") && s.terminal?.[0] === "done", "its output and terminal, through the gateway: " + JSON.stringify([s.outs, s.terminal]));
   kernel.close();
+}
+
+// ---- the starter: the relay opened before anything is awaited, the kernel on the bridge, a lost session said once
+{
+  let asked = null, closedConn = 0;
+  const link = fakeBridge(echo);
+  const open = (o) => { asked = o; return Promise.resolve({ link, kernel: { display_name: "Python 3" }, project: "Math 124", close() { closedConn++; } }); };
+  const start = cocalcStarter({ openRelay: open });
+  const statuses = [], lost = [];
+  const p = start({ notebook: "nb-c", answer: { language: "python", title: "HW 1" }, onStatus: (t) => statuses.push(t), onLost: (w) => lost.push(w) });
+  check(asked?.kernel === "python3" && asked.title === "HW 1", "the relay is opened at once, for the language's kernel: " + JSON.stringify(asked));
+  const r = await p;
+  check(r.kernel.ready && r.failed === null && r.retry === null, "bound; Retry is a fresh connection");
+  check(statuses[0] === COCALC.waiting && statuses.some((t) => t === COCALC.ready("Math 124")), "its words: waiting, then the project: " + JSON.stringify(statuses));
+  check(r.kernel.requireGate, "a run needs the page's gate, as every remote kernel's");
+  r.kernel.requireGate = false; // (the gate is the page's, its own tests': this run goes as a gated one would)
+  const s = sink();
+  r.kernel.execute("print(2)", { mode: "python" }, s);
+  check(await within(s.ended, 5000) && s.outs.some(([t]) => t === "ran print(2)\n"), "a cell runs in the CoCalc kernel: " + JSON.stringify(s.outs));
+  link.onmessage({ type: "closed", reason: "window_closed" });
+  link.onmessage({ type: "closed", reason: "window_closed" });
+  check(lost.length === 1 && /window_closed/.test(lost[0]), "a closed session is told once: " + JSON.stringify(lost));
+  r.close();
+  check(closedConn === 1, "close ends the relay's connection");
+  // (again, without an answer: the last notebook's; a language the bridge has no kernel for is said)
+  asked = null;
+  const again = await start({ notebook: "nb-c" });
+  check(asked?.kernel === "python3", "Reconnect: the last choice again");
+  again.close();
+  let why = "";
+  try { await start({ notebook: "nb-m", answer: { language: "matlab" } }); } catch (e) { why = e.message; }
+  check(/matlab notebook can't run in CoCalc/.test(why), "MATLAB: said, nothing opened: " + why);
 }
 
 console.log(`${checks - fails.length}/${checks} checks passed`);

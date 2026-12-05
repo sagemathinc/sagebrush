@@ -606,7 +606,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
     <span class="sp"></span>
     <!-- (where code runs: shown only where there is a choice, a paired computer or a remote; and the Files button,
          hidden, that the corner toggle and ⋯ ▸ Files press) -->
-    <select id="kernelpick" hidden aria-label="Where code runs" title="Where this notebook's code runs: in this browser, on your own computer (paired), or on remote compute (a preview: simulated)"><option value="local">This browser</option><option value="paired" title="Runs on your own computer, with your files">Your computer (paired)</option><option value="gpu">Remote compute (preview)</option></select>
+    <select id="kernelpick" hidden aria-label="Where code runs" title="Where this notebook's code runs: in this browser, on your own computer (paired), or on remote compute (a preview: simulated)"><option value="local">This browser</option><option value="paired" title="Runs on your own computer, with your files">Your computer (paired)</option><option value="gpu">Remote compute (preview)</option><option value="cocalc" title="Runs on a Jupyter kernel in one of your CoCalc projects">Run on my CoCalc project</option></select>
     <button id="wsfilesbtn" aria-pressed="false" aria-controls="wssidebar" title="Your notebooks, boards and files (in this browser)" hidden>Files</button>
     <select id="mode" aria-label="Language" title="Python mode: Python as it is, 2**3 is 8 and 2/3 is 0.666…"><option value="python">Python</option><option value="sage">Sage</option><option value="magma">Magma</option><option value="matlab">MATLAB</option></select>
     <!-- (named for what it does, beside the header's Agent panel button, until the panel takes the connecting over) -->
@@ -1467,6 +1467,11 @@ const kernelPick = $("#kernelpick");
 let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
 // (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
 let relayedSw = null, relayedStart = null;
+// "Run on my CoCalc project" (web/notebook/cocalc-bridge.js, the kernel bridge): a Jupyter kernel in one of the person's
+// CoCalc projects, through their CoCalc session in this browser.  Offered on the site with ?cocalc=1 until the bridge is
+// live on cocalc.ai; never in the app or on the CLI's page.
+const COCALC_OFFERED = new URLSearchParams(location.search).get("cocalc") === "1" && !LOCAL && !TAURI;
+let cocalcSw = null, cocalcStart = null;
 const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
@@ -1499,6 +1504,7 @@ function leaveRemote() {
   remoteSw?.leave();
   pairedSw?.leave();
   relayedSw?.leave();
+  cocalcSw?.leave();
   kernelPick.value = "local";
   syncRunsIn();
 }
@@ -1527,13 +1533,14 @@ function restoreLocal() {
 async function useRemote() {
   // (This browser: the notebook's own interpreter; useKernel ends remote compute and any pending attempt)
   const kind = pickedKind();
-  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed") return useKernel(current.id);
+  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "cocalc") return useKernel(current.id);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
-  nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
+  nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : kind === "cocalc" ? "your CoCalc project" : "remote compute"));
   const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
   relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
+  cocalcSw?.leave();
   try {
     remoteLoad ??= import(new URL("sagebrush-remote.js", location.href).href);
     const mod = await remoteLoad;
@@ -1556,6 +1563,25 @@ async function useRemote() {
         sheet: () => { const p = pairPrefill; pairPrefill = null; return mod.pairSheet(document, p); },
       });
       await pairedSw.connect(id);
+      return;
+    }
+    if (kind === "cocalc") {
+      cocalcStart ??= mod.cocalcStarter();
+      cocalcSw ??= mod.remoteSwitch({
+        currentId: () => current.id,
+        picked: () => kernelPick.value,
+        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
+        status: (t) => { statusEl.textContent = t; },
+        reactive: () => REACTIVE,
+        setKernel: (k) => nb.setKernel(k), // (another interpreter: every output is stale)
+        actions: remoteActions,
+        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
+      }, {
+        kind: "cocalc", label: mod.COCALC.label, noLocal: true, start: cocalcStart, readyText: { toString: () => mod.COCALC.ready(cocalcSw?.installed()?.r.kernel.cocalc ?? "your project") },
+        // (no sheet: the relay window is where the person connects; the notebook's language picks the kernel)
+        sheet: async () => ({ language: modeEl.value, title: document.title }),
+      });
+      await cocalcSw.connect(id);
       return;
     }
     if (kind === "relayed") {
@@ -1601,10 +1627,11 @@ async function useRemote() {
     // (the explicit fallback, said: the computer named, and where the notebook runs now)
     statusEl.textContent = kind === "relayed"
       ? `Remote: ${kernelPick.querySelector(`option[value="${CSS.escape(relayValue)}"]`)?.dataset.name ?? "your computer"} · couldn't connect (${e?.message ?? e}). Back to ${HERE}.`
-      : `${kind === "paired" ? "Your computer" : "Remote compute (preview)"}: ${e?.message ?? e}`;
+      : `${kind === "paired" ? "Your computer" : kind === "cocalc" ? "CoCalc" : "Remote compute (preview)"}: ${e?.message ?? e}`;
   }
 }
 if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
+if (!COCALC_OFFERED) kernelPick.querySelector('option[value="cocalc"]').remove();
 if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
   kernelPick.addEventListener("change", useRemote);
@@ -1638,7 +1665,7 @@ function syncRunsIn() {
   // (on a computer, just its name: the menu says "Remote: NAME"; a long name is cut with an ellipsis, so the toolbar
   // keeps its row, and the title says it whole)
   const name = o?.dataset.name ?? "your computer";
-  const text = v === "local" ? HERE : v.startsWith("relay:") ? name : v === "paired" ? "Paired" : "Preview";
+  const text = v === "local" ? HERE : v.startsWith("relay:") ? name : v === "paired" ? "Paired" : v === "cocalc" ? "CoCalc" : "Preview";
   runsBtn.replaceChildren(Object.assign(document.createElement("span"), { className: "rtname", textContent: text }), caret());
   runsBtn.lastChild.setAttribute("aria-hidden", "true");
   runsBtn.title = v.startsWith("relay:") ? `Runs on ${name}` : "Where this notebook's code runs";
@@ -1673,7 +1700,7 @@ async function drawRunsMenu() {
   const v = kernelPick.value;
   const head = [runsItem(HERE, v === "local", "local")];
   // (the paired choice only where it is offered, ?remote=1 or a pairing link; the preview's only with ?remote=1)
-  for (const o of kernelPick.options) if ((o.value === "paired" && PAIRED_OFFERED) || o.value === "gpu") head.push(runsItem(o.value === "paired" ? "Paired computer" : "Remote compute (preview)", v === o.value, o.value));
+  for (const o of kernelPick.options) if ((o.value === "paired" && PAIRED_OFFERED) || o.value === "gpu" || o.value === "cocalc") head.push(runsItem(o.value === "paired" ? "Paired computer" : o.value === "cocalc" ? "My CoCalc project" : "Remote compute (preview)", v === o.value, o.value));
   const about = Object.assign(document.createElement("button"), { type: "button", textContent: "About…" });
   about.setAttribute("role", "menuitem");
   about.addEventListener("click", () => { toggleRunsMenu(false); $("#runsdlg").showModal(); });
