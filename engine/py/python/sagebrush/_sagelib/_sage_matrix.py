@@ -1516,7 +1516,8 @@ class Matrix:
         """
         if not isinstance(right, Matrix):
             try:
-                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())])
+                # (one column, also of no rows: a vector of length 0 adds one)
+                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
             except ValueError:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
         if right.nrows() != self.nrows():
@@ -4187,6 +4188,36 @@ def _block(b, nrows, ncols, base):
     return Matrix(base, [[b if i == j else 0 for j in range(ncols)] for i in range(nrows)])
 
 
+def _field_base(R):
+    """Whether R is a base of FFMatrix (a finite field, Z/nZ, a number field
+    or another exact field of its own elements)."""
+    f = _ffmat()
+    return not isinstance(R, (list, tuple, int)) and (f._is_ff(R) or f._alg_base(R))
+
+
+def _ff_block_matrix(grid, heights, widths, base):
+    """block_matrix over a finite or number field: the blocks' rows, a scalar
+    block as that multiple of the identity, as an FFMatrix (no subdivisions)."""
+    from _sage_ffmat import FFMatrix
+    rows = []
+    for i, r in enumerate(grid):
+        bs = []
+        for j, b in enumerate(r):
+            if type(b).__name__ == "FFMatrix":
+                bs.append(b._rows)
+            else:
+                c = base(b)
+                if c != 0 and heights[i] != widths[j]:
+                    # (a nonzero scalar is a multiple of the identity: a square block)
+                    raise ValueError("incompatible submatrix widths")
+                bs.append([[c if p == q else base(0) for q in range(widths[j])] for p in range(heights[i])])
+        for t in range(heights[i]):
+            rows.append([x for b in bs for x in b[t]])
+    if any(len(r) != len(rows[0]) for r in rows):
+        raise ValueError("incompatible submatrix widths")
+    return FFMatrix(base, rows, sum(widths))
+
+
 def block_matrix(*args, **kwds):
     """The matrix made of blocks: block_matrix(nrows, ncols, blocks),
     block_matrix([[A, B], [C, D]]); 0 and other scalars stand for multiples
@@ -4210,7 +4241,7 @@ def block_matrix(*args, **kwds):
     sa = _sa()
     args = list(args)
     base = None
-    if args and args[0] in (sa.ZZ, sa.QQ):
+    if args and (args[0] in (sa.ZZ, sa.QQ) or _field_base(args[0])):
         base = args.pop(0)
     subdivide = kwds.get("subdivide", True)
     # (every input read boundedly; the grid and then the output's size are
@@ -4237,16 +4268,38 @@ def block_matrix(*args, **kwds):
             if k * k != len(L):
                 raise ValueError("must specify the number of rows or columns")
             grid = [L[i * k:(i + 1) * k] for i in range(k)]
-    is_m = lambda b: isinstance(b, Matrix)
+    is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix"
     heights = [next((b.nrows() for b in r if is_m(b)), None) for r in grid]
     widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
+    # (a row or column with no matrix takes the other's size, its scalar
+    # blocks being square; with neither, Sage refuses)
     for i, h in enumerate(heights):
         if h is None:
-            heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
+            if not (i < len(widths) and widths[i] is not None):
+                raise ValueError("insufficient information to determine submatrix widths")
+            heights[i] = widths[i]
     for j, w in enumerate(widths):
         if w is None:
-            widths[j] = heights[j] if j < len(heights) else 1
+            if not (j < len(heights) and heights[j] is not None):
+                raise ValueError("insufficient information to determine submatrix widths")
+            widths[j] = heights[j]
+    # (Sage's checks, before anything is read: every matrix in a block row
+    # has the row's height; with subdivisions, every matrix in a block column
+    # the column's width, and without them each row's blocks fill the same
+    # width, checked as the rows are made)
+    if subdivide and any(len(r) != len(grid[0]) for r in grid):
+        raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
+    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+        raise ValueError("incompatible submatrix heights")
+    if subdivide and any(is_m(b) and b.ncols() != widths[j] for r in grid for j, b in enumerate(r) if j < len(widths)):
+        raise ValueError("incompatible submatrix widths")
     _shape(sum(heights), sum(widths))
+    ff = [b for r in grid for b in r if type(b).__name__ == "FFMatrix"]
+    if base is None and ff:
+        # (blocks over a finite or number field: that field, the blocks' one parent)
+        base = ff[0]._base
+    if base is not None and _field_base(base):
+        return _ff_block_matrix(grid, heights, widths, base)
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
@@ -4255,6 +4308,8 @@ def block_matrix(*args, **kwds):
         bs = [_block(b, heights[i], widths[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
+    if any(len(r) != len(rows[0]) for r in rows):
+        raise ValueError("incompatible submatrix widths")
     m = Matrix(base, rows, sum(widths))
     if subdivide:
         rc, cc, acc = [], [], 0
