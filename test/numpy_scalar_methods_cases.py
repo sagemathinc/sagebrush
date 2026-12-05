@@ -61,3 +61,5 @@ for v, dts in [(np.float64(np.inf), ("float64", "complex64")), (np.float64(2.5),
     for name in ["prod", "sum", "mean", "std", "var"]:
         for d in [dts[0], np.dtype(dts[0]), getattr(np, dts[0])]:
             print(type(v).__name__, repr(v.item()), name, repr(d), "->", show(getattr(v, name)(dtype=d)), show(getattr(v, name)(None, d)))
+    for d in [float, int, bool]:
+        print(type(v).__name__, repr(v.item()), repr(d), [show(getattr(v, n)(dtype=d)) for n in ["prod", "sum", "mean", "std", "var"]])

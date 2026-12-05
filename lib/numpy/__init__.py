@@ -5522,8 +5522,12 @@ def _scalar_via_0d(name, npos, kws):
         pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
         dt = kwargs.get("dtype", args[1] if pos else None)
         if dt is not None:
-            if not isinstance(dt, (str, type, dtype)):
-                # (an object with a .dtype: NumPy reads it once or twice by the method, so refused by name)
+            t = type(dt)
+            if not (t is str or t is dtype or (t is type and (
+                    dt in (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool) or
+                    (issubclass(dt, generic) and dt.__module__ == "numpy")))):
+                # (by exact type: anything else may carry a .dtype, which NumPy reads once or twice by the method
+                # (a str subclass's too, a class's through its metaclass): refused by name)
                 raise NotImplementedError("numpy: %s.%s(dtype=) of a %s is not supported yet (a dtype, type or str "
                                           "is)" % (type(self).__name__, name, type(dt).__name__))
             # (resolved once and passed on resolved)
