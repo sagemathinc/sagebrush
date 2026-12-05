@@ -1228,19 +1228,61 @@ def is_int_target(dtype):
     return np.dtype(dtype).kind in "iu"
 
 
-def interleaved(cols, n, what):
-    """A frame's values when its columns' dtypes differ, as pandas
-    interleaves them before a cast: their common dtype, object when any
-    column is str or object or bool is mixed with numbers (so numpy's
-    checked casts of Python values apply). Category and datetime columns
-    mixed with others are refused."""
+def _category_dtype(c):
+    """The dtype a category column brings to pandas' interleave: its
+    categories' numeric dtype (float64 for a column of only missing values,
+    whose categories pandas infers from NaN), or None for object."""
+    cats = c.dtype.categories._pd_column()
+    if not len(cats):
+        return np.dtype("float64") if len(c) else None
+    if cats.is_list or not (cats.dtype in INTS or cats.dtype in FLOATS or cats.dtype == "bool"):
+        return None
+    return np.dtype(cats.dtype)
+
+
+def common_dtype(cols):
+    """pandas' interleaved dtype of a frame's columns (float64 without
+    columns): numpy's result_type of their dtypes, a category column's
+    being its categories'; None (object) when a column is str, object or
+    datetime, bool is mixed with numbers, or every column has one and the
+    same category dtype."""
     from ._pd_category import CategoricalDtype
-    if any(c.dtype is DT or isinstance(c.dtype, CategoricalDtype) for c in cols):
-        raise _unsupported("%s of a frame mixing category or datetime columns with others" % what)
-    numeric = [not c.is_list and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") for c in cols]
-    bools = [c.dtype == "bool" for c in cols]
-    if all(numeric) and (all(bools) or not any(bools)):
-        return _stacked(cols, np.result_type(*[np.dtype(c.dtype) for c in cols]), n)
+    if not cols:
+        return np.dtype("float64")
+    cat = [isinstance(c.dtype, CategoricalDtype) for c in cols]
+    if len(cols) > 1 and all(cat) and all(c.dtype == cols[0].dtype for c in cols):
+        return None
+    dts = []
+    for c, is_cat in zip(cols, cat):
+        if is_cat:
+            d = _category_dtype(c)
+        elif c.is_list or not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"):
+            d = None
+        else:
+            d = np.dtype(c.dtype)
+        if d is None:
+            return None
+        dts.append(d)
+    bools = [d.kind == "b" for d in dts]
+    if any(bools) and not all(bools):
+        return None
+    return np.result_type(*dts)
+
+
+def interleaved(cols, n, what):
+    """A frame's values as pandas interleaves them before a cast (columns
+    of different dtypes, or more than one category column): in their
+    common dtype, or an object array of their values (so numpy's checked
+    casts of Python values apply). Datetime columns are refused."""
+    from ._pd_category import CategoricalDtype
+    if any(c.dtype is DT for c in cols):
+        raise _unsupported("%s of a frame mixing datetime columns with others" % what)
+    common = common_dtype(cols)
+    if common is not None:
+        a = np.empty((n, len(cols)), dtype=common)
+        for j, c in enumerate(cols):
+            a[:, j] = (category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else c._pd_values).astype(common)
+        return a
     o = np.empty((n, len(cols)), dtype=object)
     for j, c in enumerate(cols):
         for i, v in enumerate(c.tolist()):
@@ -1248,7 +1290,7 @@ def interleaved(cols, n, what):
     return o
 
 
-def _category_numbers(c):
+def category_numbers(c):
     """A category column's values as pandas takes them from numeric (or no)
     categories: in the categories' dtype, or float64 with NaN where values
     are missing; None for other categories."""
@@ -1270,7 +1312,7 @@ def _stacked(cols, dtype, n=0):
     from ._pd_category import CategoricalDtype
     a = np.empty((len(cols[0]) if cols else n, len(cols)), dtype=dtype)
     for j, c in enumerate(cols):
-        nums = _category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else None
+        nums = category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else None
         if nums is not None:
             a[:, j] = nums.astype(dtype)
         elif c.is_list or not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"):

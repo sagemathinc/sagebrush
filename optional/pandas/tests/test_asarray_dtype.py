@@ -97,3 +97,31 @@ for name, mk in CATS:
         case("category-%s.to_numpy-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: mk().to_numpy(dtype=dt)))
     for dt in ["float64", "int8"]:
         case("category-%s.array-copy-false-%s" % (name, dt), lambda mk=mk, dt=dt: warned(lambda: np.array(mk(), dtype=dt, copy=False)))
+# (category columns among others: a category column brings its categories' dtype to the interleave, float64 for one of
+# only missing values; one category dtype in every column interleaves as object; one category column alone is its
+# categories' values, a view where they have the dtype)
+C = lambda v: pd.Series(v, dtype="category")
+CATFRAMES = [("int-category", lambda: pd.DataFrame({"a": [3, 4], "b": C([1, 2])})),
+             ("int-category-missing", lambda: pd.DataFrame({"a": [3, 4], "b": C([1, None])})),
+             ("float-category-missing", lambda: pd.DataFrame({"a": [3.5, 4.0], "b": C([1, None])})),
+             ("bool-category", lambda: pd.DataFrame({"a": [True, False], "b": C([1, 2])})),
+             ("str-category", lambda: pd.DataFrame({"a": ["1", "2"], "b": C([1, 2])})),
+             ("int-float-category", lambda: pd.DataFrame({"a": [3, 4], "b": pd.Series([1.5, None]).astype("category")})),
+             ("int-str-category", lambda: pd.DataFrame({"a": [3, 4], "b": C(["1", "2"])})),
+             ("int-no-categories", lambda: pd.DataFrame({"a": [3, 4], "b": C([None, None])})),
+             ("same-categories", lambda: pd.DataFrame({"a": C([1, 2]), "b": C([1, 2])})),
+             ("same-categories-missing", lambda: pd.DataFrame({"a": C([1, None]), "b": C([1, None])})),
+             ("other-categories", lambda: pd.DataFrame({"a": C([1, 2]), "b": C([3, 4])})),
+             ("other-categories-missing", lambda: pd.DataFrame({"a": C([1, None]), "b": C([3, 4])})),
+             ("one-category-missing", lambda: pd.DataFrame({"a": C([1, None])})),
+             ("one-category", lambda: pd.DataFrame({"a": C([1, 2])})),
+             ("empty-int-category", lambda: pd.DataFrame({"a": pd.Series([], dtype="int64"), "b": C([])})),
+             ("empty-bool-int", lambda: pd.DataFrame({"a": pd.Series([], dtype="bool"), "b": pd.Series([], dtype="int64")})),
+             ("empty-str-int", lambda: pd.DataFrame({"a": pd.Series([], dtype="str"), "b": pd.Series([], dtype="int64")})),
+             ("empty-float-int", lambda: pd.DataFrame({"a": pd.Series([], dtype="float64"), "b": pd.Series([], dtype="int64")})),
+             ("empty-category", lambda: pd.DataFrame({"a": C([])}))]
+for name, mk in CATFRAMES:
+    for dt in ["int8", "int64", "float64", bool]:
+        case("catframe-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))
+    for dt in ["int64", "float64"]:
+        case("catframe-%s.array-copy-false-%s" % (name, dt), lambda mk=mk, dt=dt: warned(lambda: np.array(mk(), dtype=dt, copy=False)))

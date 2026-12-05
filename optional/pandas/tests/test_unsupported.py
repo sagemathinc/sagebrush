@@ -116,7 +116,6 @@ case("reshape.series-memory_usage-deep-str", lambda: pd.Series(["a"]).memory_usa
 case("reshape.info-deep-str", lambda: dfs.info(memory_usage="deep"))
 case("reshape.frame-to_numpy-nan-to-int", lambda: pd.DataFrame({"a": [1.5, np.nan]}).to_numpy(dtype="int64", na_value=0))
 case("reshape.to_numpy-datetime-to-int", lambda: sdt.to_numpy(dtype="int64"))
-case("asarray.frame-int-category", lambda: np.asarray(pd.DataFrame({"a": [3, 4], "b": pd.Series([1, None], dtype="category")}), dtype="float64"))
 case("reshape.to_numpy-kwargs", lambda: s.to_numpy(foo=1))
 
 # describe and corr's refusals: datetime columns, rank correlations, and the forms outside the subset

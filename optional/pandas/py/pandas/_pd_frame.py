@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, category_numbers
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -398,22 +398,28 @@ class DataFrame(object):
             target = numeric_target(dtype, what)
             mixed = bool(cols) and any(c.dtype != cols[0].dtype for c in cols)
             view = bool(cols) and not mixed and all(holds_as(c, target) for c in cols)
+            from ._pd_category import CategoricalDtype
+            cats = [isinstance(c.dtype, CategoricalDtype) for c in cols]
+            # (one category column: pandas' values are its categories' values, float64 where some are missing, and
+            # those are a view when they already have the dtype)
+            one_cat = category_numbers(cols[0]) if len(cols) == 1 and cats[0] else None
+            if one_cat is not None and not n and not len(cols[0].dtype.categories):
+                one_cat = None  # (no rows and no categories: pandas' object values)
+            if one_cat is not None:
+                view = one_cat.dtype == target
             if copy is False:
-                # (pandas' rule, checked before any cast so that a refused copy warns of nothing: a non-empty frame of
-                # mixed dtypes is never a view; otherwise its values (float64 without columns) must have the dtype)
-                numeric = all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols)
-                base = np.dtype("float64") if not cols else np.result_type(*[np.dtype(c.dtype) for c in cols]) if numeric else None
-                # (base is None first: numpy's dtype equals None as float64)
-                # (pandas' own message, before numpy's: a frame that is not one block (mixed dtypes, or more than one
-                # str or category column, each its own block), and a category column's)
-                from ._pd_category import CategoricalDtype
-                own = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
-                if n and (mixed or (len(cols) > 1 and any(own)) or any(isinstance(c.dtype, CategoricalDtype) for c in cols)):
+                # (pandas' rule, checked before any cast so that a refused copy warns of nothing: a non-empty frame that
+                # is not one block (mixed dtypes, or more than one str or category column, each its own block) raises
+                # pandas' own message; otherwise its values must have the dtype)
+                own = [c.dtype is STR or k for c, k in zip(cols, cats)]
+                if n and (mixed or (len(cols) > 1 and any(own))):
                     raise ValueError(NO_COPY.split("\n")[0])
+                base = one_cat.dtype if one_cat is not None else common_dtype(cols)
+                # (base is None first: numpy's dtype equals None as float64)
                 if base is None or base != target:
                     raise ValueError(NO_COPY)
-            if mixed:
-                # (columns of different dtypes: pandas' interleaved values, then numpy's cast of them)
+            if mixed or (len(cols) > 1 and any(cats)):
+                # (columns of different dtypes, or category columns: pandas' interleaved values, then numpy's cast)
                 a = interleaved(cols, n, what).astype(target)
             else:
                 a = export_as(cols, target, what, n)

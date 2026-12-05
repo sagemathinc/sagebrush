@@ -762,3 +762,253 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 !! ValueError: Unable to avoid copy while creating an array as requested.
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-int-category.asarray-int8
+(('ndarray', 'int8', (2, 2), [[3, 1], [4, 2]], True), [])
+== catframe-int-category.asarray-int64
+(('ndarray', 'int64', (2, 2), [[3, 1], [4, 2]], True), [])
+== catframe-int-category.asarray-float64
+(('ndarray', 'float64', (2, 2), [[3.0, 1.0], [4.0, 2.0]], True), [])
+== catframe-int-category.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-int-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-category-missing.asarray-int8
+(('ndarray', 'int8', (2, 2), [[3, 1], [4, 0]], True), ['RuntimeWarning'])
+== catframe-int-category-missing.asarray-int64
+(('ndarray', 'int64', (2, 2), [[3, 1], [4, -9223372036854775808]], True), ['RuntimeWarning'])
+== catframe-int-category-missing.asarray-float64
+(('ndarray', 'float64', (2, 2), [[3.0, 1.0], [4.0, -9.223372036854776e+18]], True), ['RuntimeWarning'])
+== catframe-int-category-missing.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), ['RuntimeWarning'])
+== catframe-int-category-missing.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-category-missing.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-float-category-missing.asarray-int8
+(('ndarray', 'int8', (2, 2), [[3, 1], [4, 0]], True), ['RuntimeWarning'])
+== catframe-float-category-missing.asarray-int64
+(('ndarray', 'int64', (2, 2), [[3, 1], [4, -9223372036854775808]], True), ['RuntimeWarning'])
+== catframe-float-category-missing.asarray-float64
+(('ndarray', 'float64', (2, 2), [[3.5, 1.0], [4.0, nan]], True), [])
+== catframe-float-category-missing.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-float-category-missing.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-float-category-missing.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-bool-category.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 1], [0, 2]], True), [])
+== catframe-bool-category.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [0, 2]], True), [])
+== catframe-bool-category.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [0.0, 2.0]], True), [])
+== catframe-bool-category.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [False, True]], True), [])
+== catframe-bool-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-bool-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-str-category.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 1], [2, 2]], True), [])
+== catframe-str-category.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [2, 2]], True), [])
+== catframe-str-category.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== catframe-str-category.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-str-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-str-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-float-category.asarray-int8
+(('ndarray', 'int8', (2, 2), [[3, 1], [4, 0]], True), ['RuntimeWarning'])
+== catframe-int-float-category.asarray-int64
+(('ndarray', 'int64', (2, 2), [[3, 1], [4, -9223372036854775808]], True), ['RuntimeWarning'])
+== catframe-int-float-category.asarray-float64
+(('ndarray', 'float64', (2, 2), [[3.0, 1.5], [4.0, nan]], True), [])
+== catframe-int-float-category.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-int-float-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-float-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-str-category.asarray-int8
+(('ndarray', 'int8', (2, 2), [[3, 1], [4, 2]], True), [])
+== catframe-int-str-category.asarray-int64
+(('ndarray', 'int64', (2, 2), [[3, 1], [4, 2]], True), [])
+== catframe-int-str-category.asarray-float64
+(('ndarray', 'float64', (2, 2), [[3.0, 1.0], [4.0, 2.0]], True), [])
+== catframe-int-str-category.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-int-str-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-str-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-no-categories.asarray-int8
+(('ndarray', 'int8', (2, 2), [[3, 0], [4, 0]], True), ['RuntimeWarning'])
+== catframe-int-no-categories.asarray-int64
+(('ndarray', 'int64', (2, 2), [[3, -9223372036854775808], [4, -9223372036854775808]], True), ['RuntimeWarning'])
+== catframe-int-no-categories.asarray-float64
+(('ndarray', 'float64', (2, 2), [[3.0, nan], [4.0, nan]], True), [])
+== catframe-int-no-categories.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-int-no-categories.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-int-no-categories.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-same-categories.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 1], [2, 2]], True), [])
+== catframe-same-categories.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [2, 2]], True), [])
+== catframe-same-categories.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== catframe-same-categories.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-same-categories.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-same-categories.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-same-categories-missing.asarray-int8
+!! ValueError: cannot convert float NaN to integer
+== catframe-same-categories-missing.asarray-int64
+!! ValueError: cannot convert float NaN to integer
+== catframe-same-categories-missing.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [nan, nan]], True), [])
+== catframe-same-categories-missing.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-same-categories-missing.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-same-categories-missing.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-other-categories.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 3], [2, 4]], True), [])
+== catframe-other-categories.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
+== catframe-other-categories.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== catframe-other-categories.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== catframe-other-categories.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-other-categories.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-other-categories-missing.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 3], [0, 4]], True), ['RuntimeWarning'])
+== catframe-other-categories-missing.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 3], [-9223372036854775808, 4]], True), ['RuntimeWarning'])
+== catframe-other-categories-missing.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [-9.223372036854776e+18, 4.0]], True), ['RuntimeWarning'])
+== catframe-other-categories-missing.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), ['RuntimeWarning'])
+== catframe-other-categories-missing.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-other-categories-missing.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== catframe-one-category-missing.asarray-int8
+(('ndarray', 'int8', (2, 1), [[1], [0]], True), ['RuntimeWarning'])
+== catframe-one-category-missing.asarray-int64
+(('ndarray', 'int64', (2, 1), [[1], [-9223372036854775808]], True), ['RuntimeWarning'])
+== catframe-one-category-missing.asarray-float64
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]], False), [])
+== catframe-one-category-missing.asarray-bool
+(('ndarray', 'bool', (2, 1), [[True], [True]], True), [])
+== catframe-one-category-missing.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-one-category-missing.array-copy-false-float64
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]], False), [])
+== catframe-one-category.asarray-int8
+(('ndarray', 'int8', (2, 1), [[1], [2]], True), [])
+== catframe-one-category.asarray-int64
+(('ndarray', 'int64', (2, 1), [[1], [2]], False), [])
+== catframe-one-category.asarray-float64
+(('ndarray', 'float64', (2, 1), [[1.0], [2.0]], True), [])
+== catframe-one-category.asarray-bool
+(('ndarray', 'bool', (2, 1), [[True], [True]], True), [])
+== catframe-one-category.array-copy-false-int64
+(('ndarray', 'int64', (2, 1), [[1], [2]], False), [])
+== catframe-one-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-int-category.asarray-int8
+(('ndarray', 'int8', (0, 2), [], True), [])
+== catframe-empty-int-category.asarray-int64
+(('ndarray', 'int64', (0, 2), [], True), [])
+== catframe-empty-int-category.asarray-float64
+(('ndarray', 'float64', (0, 2), [], True), [])
+== catframe-empty-int-category.asarray-bool
+(('ndarray', 'bool', (0, 2), [], True), [])
+== catframe-empty-int-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-int-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-bool-int.asarray-int8
+(('ndarray', 'int8', (0, 2), [], True), [])
+== catframe-empty-bool-int.asarray-int64
+(('ndarray', 'int64', (0, 2), [], True), [])
+== catframe-empty-bool-int.asarray-float64
+(('ndarray', 'float64', (0, 2), [], True), [])
+== catframe-empty-bool-int.asarray-bool
+(('ndarray', 'bool', (0, 2), [], True), [])
+== catframe-empty-bool-int.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-bool-int.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-str-int.asarray-int8
+(('ndarray', 'int8', (0, 2), [], True), [])
+== catframe-empty-str-int.asarray-int64
+(('ndarray', 'int64', (0, 2), [], True), [])
+== catframe-empty-str-int.asarray-float64
+(('ndarray', 'float64', (0, 2), [], True), [])
+== catframe-empty-str-int.asarray-bool
+(('ndarray', 'bool', (0, 2), [], True), [])
+== catframe-empty-str-int.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-str-int.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-float-int.asarray-int8
+(('ndarray', 'int8', (0, 2), [], True), [])
+== catframe-empty-float-int.asarray-int64
+(('ndarray', 'int64', (0, 2), [], True), [])
+== catframe-empty-float-int.asarray-float64
+(('ndarray', 'float64', (0, 2), [], True), [])
+== catframe-empty-float-int.asarray-bool
+(('ndarray', 'bool', (0, 2), [], True), [])
+== catframe-empty-float-int.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-float-int.array-copy-false-float64
+(('ndarray', 'float64', (0, 2), [], True), [])
+== catframe-empty-category.asarray-int8
+(('ndarray', 'int8', (0, 1), [], True), [])
+== catframe-empty-category.asarray-int64
+(('ndarray', 'int64', (0, 1), [], True), [])
+== catframe-empty-category.asarray-float64
+(('ndarray', 'float64', (0, 1), [], True), [])
+== catframe-empty-category.asarray-bool
+(('ndarray', 'bool', (0, 1), [], True), [])
+== catframe-empty-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== catframe-empty-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.

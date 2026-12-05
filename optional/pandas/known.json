@@ -1082,11 +1082,6 @@
       "reason": "a datetime column's to_numpy goes through numpy's datetime64, which Sagebrush's numpy doesn't have yet; it raises before any work"
     },
     {
-      "case": "asarray.frame-int-category",
-      "message": "pandas.numpy.asarray(DataFrame, dtype=) of a frame mixing category or datetime columns with others is not in Sagebrush's pandas 0.x subset",
-      "reason": "a category column mixed with others: pandas interleaves the frame in a common dtype taken from the categories' dtype (int64 and an int category with a missing value give INT_MIN, not NaN); the subset refuses rather than guess that dtype; it raises before any work"
-    },
-    {
       "case": "reshape.to_numpy-kwargs",
       "message": "pandas.Series.to_numpy(**kwargs) is not in Sagebrush's pandas 0.x subset",
       "reason": "Series.to_numpy passes other keywords to an extension array's own to_numpy, which this subset doesn't have; it raises before any work"
