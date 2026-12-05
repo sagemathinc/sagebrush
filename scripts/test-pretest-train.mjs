@@ -29,6 +29,8 @@ const git = (cwd, ...args) => {
   const t = T.trailers(`Train 12: three PRs\n\nbody\n\nTrain-Base: ${sha("a")}\nTrain-Jobs: web-sync, engine-rust,web-sync\n`);
   ok(t.base === sha("a") && JSON.stringify(t.jobs) === '["web-sync","engine-rust"]', "Train-Base and Train-Jobs are read from the last paragraph, the names trimmed and once each");
   ok(T.trailers(`t\n\nTrain-Base: ${sha("a")}`).jobs === null, "no Train-Jobs: the whole plan");
+  ok(JSON.stringify(T.trailers(`t\n\nexample:\nTrain-Base: ${sha("b")}\n---\nmore text\n\nTrain-Base: ${sha("a")}\nTrain-Jobs: good`)) === JSON.stringify({ base: sha("a"), jobs: ["good"] }),
+    "a --- line in the message is text: the last paragraph's trailers are read, Train-Jobs and all");
   ok(JSON.stringify(T.trailers(`t\n\nTrain-Jobs : good\nTrain-Base: ${sha("a")}`).jobs) === '["good"]', "a trailer git recognizes with a space before its colon is read as git reads it, never dropped");
   ok(T.trailers(`t\n\nbody`).why === "no Train-Base trailer" && T.trailers(`Train-Base: ${sha("a")}`).why === "no Train-Base trailer",
     "no Train-Base, or one in the subject (not a trailer paragraph), is refused");
@@ -271,10 +273,23 @@ try {
     await S.gapWithTrains(a2, { trains: async () => (looked++, []), guard: async () => true, measureTrain: async () => null }, { sleep: async (ms) => cool.push(ms), gap: S.RIGHTS_GAP_MS, log: () => {} });
     ok(looked === 0 && JSON.stringify(cool) === JSON.stringify([S.RIGHTS_GAP_MS]), "after a refused right, the cooldown starts no train");
     // (a train found unguarded isn't asked about again for a while: the anonymous API's quota is shared)
+    S.resetRulesState();
     let asked = 0, t = 1_000_000;
     const look = () => S.passTrains(new Map(), { trains: async () => [{ id: "ung", head: sha("9") }], guard: async () => (asked++, false), measureTrain: async () => null, log: () => {}, now: () => t });
     await look(); t += 2 * 60_000; await look(); t += S.UNGUARDED_TTL_MS; await look();
     ok(asked === 2, `an unguarded train's rules are asked again only after UNGUARDED_TTL_MS (${asked} asks)`);
+    // (however many train branches there are, the rules API is asked at most RULES_PER_HOUR times an hour)
+    S.resetRulesState();
+    let many = 0;
+    const stack = Array.from({ length: 25 }, (_, i) => ({ id: `stack-p${i}`, head: sha("8") }));
+    const lookAll = () => S.passTrains(new Map(), { trains: async () => stack, guard: async () => (many++, false), measureTrain: async () => null, log: () => {}, now: () => t });
+    for (let k = 0; k < 30; k++) { await lookAll(); t += 2 * 60_000; }
+    ok(many <= S.RULES_PER_HOUR, `25 unguarded stack branches over an hour: ${many} rules reads, within the budget of ${S.RULES_PER_HOUR}`);
+    t += 60 * 60_000;
+    const before = many;
+    await lookAll();
+    ok(many > before && many <= 2 * S.RULES_PER_HOUR, `an hour later the budget is there again (${before} -> ${many})`);
+    S.resetRulesState();
     // (a failure listing the trains never ends the PRs' pass)
     const done2 = [];
     await S.pass({ out: join(dir, "svc2.jsonl"), max: 4 }, {

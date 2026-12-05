@@ -99,12 +99,24 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
 //  shared with the PR list. A guarded one is always asked again, just before it runs)
 export const UNGUARDED_TTL_MS = 30 * 60_000;
 const unguarded = new Map();
+// (and the rules API is asked at most RULES_PER_HOUR times in any hour, however many train branches there are: a
+//  train over the budget waits for a later look)
+export const RULES_PER_HOUR = 10;
+const asks = [];
+// (the unguarded cache and the budget, emptied: a test's own clock starts fresh)
+export function resetRulesState() { unguarded.clear(); asks.length = 0; }
 export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now }) {
   const todo = (await trains()).filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
     .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   for (const t of todo) {
     const seen = unguarded.get(t.id);
     if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;
+    while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
+    if (asks.length >= RULES_PER_HOUR) {
+      log(`train ${t.id}: the rules API's hourly budget is spent: looked at later`);
+      continue;
+    }
+    asks.push(now());
     let ok = false;
     try { ok = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
     if (!ok) {

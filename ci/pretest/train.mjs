@@ -63,8 +63,10 @@ export async function guarded(id, f = fetch) {
 // ---- the request, from the head commit's message: {base, jobs|null} or {why}. Its trailers are git's own reading
 // (git interpret-trailers --parse), so a trailer git recognizes ("Train-Jobs : a", say) is never missed
 export function gitTrailers(message) {
-  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "interpret-trailers", "--parse"], {
-    input: String(message), encoding: "utf8", env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+  // (--no-divider: a "---" line in the message is text, not the end of it; run from / with the separator given, so no
+  //  repository's trailer.* settings apply)
+  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "trailer.separators=:", "interpret-trailers", "--parse", "--no-divider"], {
+    cwd: "/", input: String(message), encoding: "utf8", env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
   });
   if (r.status !== 0) throw new Error("git interpret-trailers failed");
   return r.stdout.split("\n").filter(Boolean);
