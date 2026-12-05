@@ -6,6 +6,7 @@ derived from a frame is an eager copy (Copy-on-Write, r7 §C3).
 """
 
 import math
+import operator
 
 import numpy as np
 
@@ -125,42 +126,47 @@ def _same_index(a, b):
 
 def _apply_state(df):
     """What DataFrame.apply checks after each call of its func: the frame's
-    columns, its index and columns objects and their names, the count of
-    in-place writes, and a copy of the values to compare when that moved."""
-    from . import _pd_column as C
-    return (df._pd_cols, list(df._pd_cols), df._pd_columns, df._pd_columns.name, df._pd_index, df._pd_index.name,
-            C.WRITES[0], [c.copy() for c in df._pd_cols])
+    list of columns, each column and its count of in-place writes, its index
+    and columns objects and their names."""
+    cols = df._pd_cols
+    return (cols, list(cols), sum(map(_WRITES, cols)), df._pd_columns, df._pd_columns._pd_name, df._pd_index,
+            df._pd_index._pd_name)
+
+
+_WRITES = operator.attrgetter("_pd_writes")
 
 
 def _apply_check(df, state):
     # (a func that changes the frame it is applied over: pandas reads some of the frame before the first call and
-    # some as it is then, so Sagebrush refuses it rather than give a different result)
-    from . import _pd_column as C
-    cols, each, columns, cname, index, iname, writes, copies = state
-    same = (df._pd_cols is cols and len(cols) == len(each) and all(c is d for c, d in zip(cols, each))
-            and df._pd_columns is columns and _same_name(columns.name, cname)
-            and df._pd_index is index and _same_name(index.name, iname))
-    if same and C.WRITES[0] != writes:
-        same = all(_same_values(c, d) for c, d in zip(cols, copies))
-    if not same:
+    # some as it is then, so Sagebrush refuses it rather than give a different result; a write anywhere else, to
+    # the func's argument or another object, leaves the frame's columns and their counts of writes as they were.
+    # cols == each compares the columns by identity, as Column has no __eq__; as each count only grows, their sum
+    # is unchanged only when each is)
+    cols, each, writes, columns, cname, index, iname = state
+    if not (df._pd_cols is cols and df._pd_columns is columns and df._pd_index is index and cols == each
+            and sum(map(_WRITES, cols)) == writes
+            and (columns._pd_name is cname or _same_name(columns._pd_name, cname))
+            and (index._pd_name is iname or _same_name(index._pd_name, iname))):
         raise NotImplementedError("DataFrame.apply: the function modified the DataFrame being applied over; "
                                   "Sagebrush does not support this")
 
 
 def _same_name(a, b):
+    # (the same object, or of one type and equal with each float's sign and nan-ness: 0.0 and -0.0 differ)
+    if a is b:
+        return True
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, tuple):
+        return len(a) == len(b) and all(_same_name(x, y) for x, y in zip(a, b))
+    if isinstance(a, (float, np.floating)):
+        return (a != a and b != b) or (a == b and math.copysign(1.0, a) == math.copysign(1.0, b))
+    if isinstance(a, (complex, np.complexfloating)):
+        return _same_name(float(a.real), float(b.real)) and _same_name(float(a.imag), float(b.imag))
     try:
-        return a is b or (type(a) is type(b) and bool(a == b))
+        return bool(a == b)
     except Exception:
         return False
-
-
-def _same_values(c, d):
-    a, b = c._pd_values, d._pd_values
-    if c.dtype != d.dtype or len(a) != len(b):
-        return False
-    if c.is_list:
-        return all(x is y for x, y in zip(a, b))
-    return a.dtype == b.dtype and a.tobytes() == b.tobytes()
 
 
 class DataFrame(object):
@@ -683,10 +689,15 @@ class DataFrame(object):
                 _apply_check(self, state)
             index = self._pd_columns
         elif axis in (1, "columns"):
+            # (the check's common case inline, as there is a call per row: the same objects, names and writes)
+            cols, each, writes, columns, cname, rows, rname = state
             results = []
             for i in range(len(self)):
                 results.append(func(self._pd_row_series(i), *args, **kwargs))
-                _apply_check(self, state)
+                if not (self._pd_cols is cols and self._pd_columns is columns and self._pd_index is rows
+                        and columns._pd_name is cname and rows._pd_name is rname and cols == each
+                        and sum(map(_WRITES, cols)) == writes):
+                    _apply_check(self, state)
             index = self._pd_index
         else:
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))

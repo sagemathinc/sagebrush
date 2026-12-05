@@ -29,11 +29,14 @@ class Column(object):
     """A dtype ('int64', 'float64', 'bool', STR or 'object') and its values
     (a numpy array or a list), of one length."""
 
-    __slots__ = ("_pd_dtype", "_pd_values")
+    __slots__ = ("_pd_dtype", "_pd_values", "_pd_writes")
 
     def __init__(self, dtype, values):
         self._pd_dtype = dtype
         self._pd_values = values
+        # (the number of in-place writes to these values, by set_values: DataFrame.apply's check that its func
+        # leaves the frame's columns unchanged)
+        self._pd_writes = 0
 
     def __len__(self):
         return len(self._pd_values)
@@ -149,11 +152,6 @@ def _holdable(dtype, v):
 _I64 = (-(2 ** 63), 2 ** 63 - 1)
 
 
-# (the number of calls of set_values, the one place a column's values are changed in place: DataFrame.apply's
-# check for a func that changes the frame compares the values only when it has moved)
-WRITES = [0]
-
-
 def set_values(col, positions, values):
     """Set values (a list, one per position) at positions in col, in place,
     with pandas 3.1's rules; returns the column, a new float64 one when a
@@ -163,7 +161,7 @@ def set_values(col, positions, values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
     held = [_holdable(d, v) for v in values]
-    WRITES[0] += 1
+    col._pd_writes += 1
     vals = col._pd_values
     for p, v in zip(positions, held):
         vals[p] = v

@@ -1598,3 +1598,22 @@ NaN  1
 (c  a  b  a
 0  0  1  4
 1  2  3  5, RangeIndex(start=0, stop=2, step=1), Index(['a', 'b', 'a'], dtype='str', name='c'), [('a', 'int64'), ('b', 'int64'), ('a', 'int64')])
+== apply writes other category
+(label    2
+dtype: int64,   label
+0     x
+1     y, 0    1
+1    0
+dtype: int64)
+== apply writes other axis1
+(0    2
+1    2
+2    2
+dtype: int64,    a  b
+0  1  4
+1  2  5
+2  3  6, 0    3
+1    0
+dtype: int64)
+== apply writes other rows
+(200, [2], [200, 0])

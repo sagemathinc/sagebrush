@@ -287,3 +287,18 @@ case("apply repeated labels one other", lambda: frame(lambda: fd.apply(lambda s:
 case("apply repeated labels one renamed", lambda: frame(lambda: fd.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([0.0, 1.0], name="r" if s.iloc[0] == 2 else None)))))
 case("apply repeated labels three other", lambda: frame(lambda: fd3.apply(lambda s: pd.Series(s.tolist(), index=[9, 8]))))
 case("apply repeated labels three same", lambda: frame(lambda: fd3.apply(lambda s: s - 1)))
+
+
+# DataFrame.apply with a func that writes to another object (not the frame applied over): as without the write
+def _writes_other(df, axis):
+    other = pd.Series([0, 0])
+
+    def f(s):
+        other.iloc[0] = other.iloc[0] + 1
+        return len(s)
+    return df.apply(f, axis=axis), df, other
+
+
+case("apply writes other category", lambda: _writes_other(pd.DataFrame({"label": pd.Categorical(["x", "y"])}), 0))
+case("apply writes other axis1", lambda: _writes_other(pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}), 1))
+case("apply writes other rows", lambda: (lambda r: (len(r[0]), sorted(set(r[0].tolist())), r[2].tolist()))(_writes_other(pd.DataFrame({"a": list(range(200)), "b": list(range(200))}), 1)))

@@ -1480,6 +1480,11 @@
       "case": "apply.changing-frame-index-replaced-restored-axis1",
       "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
       "reason": "a func that changes the frame it is applied over (adds, removes, replaces or renames columns or rows, sets values, or renames the index or columns): pandas takes some of the frame (the result's labels, with axis=1 the rows) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
+    },
+    {
+      "case": "apply.changing-frame-columns-name-signed-zero-axis1",
+      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
+      "reason": "a func that changes the frame it is applied over (here the columns' name, 0.0 to -0.0): pandas takes some of the frame (with axis=1 the rows, and their index's name) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
     }
   ],
   "value_divergences": [
