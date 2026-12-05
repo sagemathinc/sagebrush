@@ -40,7 +40,7 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: done :: (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted }); #0": {
+  "web/notebook/notebook.js :: done :: (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote }); #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -285,7 +285,15 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(outputShell.srcdoc) } }); #0": {
+  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)) } }); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: outputFrames :: const frames = (hostFrames = createOutputFrames({ srcdoc: PACKAGED_SHELL })); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/output-shell/build.mts :: packShell :: export const packShell = (srcdoc: string): string => srcdoc.replace(/<(\\/?script)/gi, \"\\u0000$1\"); #0": {
    "kind": "renderer",
    "owner": "renderer"
   },
@@ -403,7 +411,7 @@
     "web/board/code.ts :: text"
    ]
   },
-  "web/notebook/notebook.js :: paint :: cell.hl.innerHTML = cell.type === \"code\" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === \"markdown\" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + \"\\n\"; #0": {
+  "web/notebook/notebook.js :: paint :: cell.hl.innerHTML = cell.type === \"code\" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? esc(cell.ta.value) + \"\\n\" : highlight(cell.ta.value, isSage())) : cell.type === \"markdown\" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + \"\\n\"; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -415,10 +423,6 @@
     "web/myst/index.ts :: reveal",
     "web/notebook/notebook.js :: renderMd"
    ]
-  },
-  "web/notebook/notebook.js :: showCompleter :: completer.innerHTML = matches.slice(0, 500).map((m, i) => `<li role=\"option\" id=\"sbnb-comp${i}\" aria-selected=\"${i === sel}\">${esc(m.slice(dot))}</li>`).join(\"\"); #0": {
-   "kind": "host",
-   "owner": "host"
   },
   "web/notebook/notebook.js :: tabComplete :: completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`; #0": {
    "kind": "host",

@@ -37,20 +37,20 @@
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
  },
+ "lib/_graphics.py :: Quiver._eps :: axes' data limits\"\"\" #0": {
+  "class": "none",
+  "owner": "matplotlib quiver",
+  "reason": "\"limits\" are matplotlib's data limits (dataLim) in a docstring: nothing is refused"
+ },
+ "lib/_graphics.py :: Quiver.svg :: raise NotImplementedError(\"quiver with angles='xy' or scale_units='xy' (not both) on a log axis is not \" #0": {
+  "class": "coverage",
+  "owner": "matplotlib quiver",
+  "reason": "an unsupported feature (matplotlib's eps from the data limits on a log axis), not a cap"
+ },
  "lib/_graphics.py :: _mpl_autoscale :: its view_limits'.  No data is 0 to 1, the view never autoscaled; nonfinite: #0": {
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits in a docstring, not a resource cap"
- },
- "lib/_graphics.py :: _mpl_labels :: def _mpl_labels(vals, vmin=None, vmax=None): #0": {
-  "class": "none",
-  "owner": "matplotlib",
-  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
- },
- "lib/_graphics.py :: _mpl_labels :: return _mpl_scalar_format(vals, vmin, vmax)[0] #0": {
-  "class": "none",
-  "owner": "matplotlib",
-  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
  },
  "lib/_graphics.py :: _mpl_labels :: def _mpl_labels(vals, vmin=None, vmax=None): #0": {
   "class": "none",

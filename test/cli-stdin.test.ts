@@ -295,3 +295,29 @@ test("Tab completes Magma's names at a --magma prompt: a variable, an intrinsic,
   assert.match(r.out, /PrimeDivisors\s+PrimeField\s+PrimesInInterval\s+PrimesUpTo\s+PrimitiveElement/);
   assert.doesNotMatch(r.out, /\braise\b|\brange\b|MagmaError|NameError|Traceback/);
 });
+
+// (#3828 review item 6) the R prompt leaves only for R's own q() or quit(), its arguments matched as R matches them:
+// a q the session binds is called, and a malformed call is R's syntax error, never an exit
+test("an interactive --r session: q() and quit() leave with R's status, a bound q is called, a malformed q is an error", { skip: !hasScript && "needs util-linux script(1)" }, () => {
+  const bound = tty(["--r"], "q <- function() 42L\nq()\ncat('still open\\n')\n");
+  assert.equal(bound.status, 0, bound.out);
+  assert.match(bound.out, /\[1\] 42\n/);
+  assert.match(bound.out, /still open\n/);
+  for (const [line, status] of [['q("no", 7)', 7], ["quit(status = 3)", 3], ['q(save = "no", status = 5)', 5], ["q()", 0]] as const) {
+    const r = tty(["--r"], `${line}\ncat('never\\n')\n`);
+    assert.equal(r.status, status, `${line}: ${r.out}`);
+    assert.doesNotMatch(r.out, /never\n/, line);
+  }
+  // (an argument q can't take as given is never dropped: the call runs as R code, an error, and the prompt stays open
+  // (R evaluates runLast = stop("boom") and stops with boom))
+  for (const line of ['q(save = "no", runLast = stop("boom"))', 'q(save = "no", runLast = notbound)', 'q(save = "no", status = Inf)', 'q(status = NaN)']) {
+    const r = tty(["--r"], `${line}\ncat('open\\n')\n`);
+    assert.equal(r.status, 0, `${line}: ${r.out}`);
+    assert.match(r.out, /Error/, line);
+    assert.match(r.out, /\nopen\n/, line);
+  }
+  const bad = tty(["--r"], 'q(save = "no" status = 7)\ncat(\'open\\n\')\n');
+  assert.equal(bad.status, 0, bad.out);
+  assert.match(bad.out, /unexpected/);
+  assert.match(bad.out, /\nopen\n/);
+});

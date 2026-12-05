@@ -481,22 +481,6 @@ def autoscale(ax, enable, axis, tight=None):
         ax._sync(a)
 
 
-def axis_equal(ax, arg):
-    """axis('equal'): equal scales, the limits adjusted (datalim);
-    'scaled': in a box of their shape, the limits fixed as they are;
-    'square': both spans the larger one."""
-    if arg == "equal":
-        set_aspect(ax, "equal", "datalim")
-        return
-    set_aspect(ax, "equal", "box")
-    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
-    if arg == "square":
-        edge = max(x1 - x0, y1 - y0)
-        x1, y1 = x0 + edge, y0 + edge
-    ax.set_xlim(x0, x1)
-    ax.set_ylim(y0, y1)
-
-
 def set_position(ax, pos):
     """Axes.set_position: [left, bottom, width, height] or a Bbox, in figure
     coordinates (kept as given: no float lost)."""

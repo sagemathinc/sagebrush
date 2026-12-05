@@ -1,0 +1,505 @@
+{
+ "cases": [
+  {
+   "id": "tilde-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x + z\ny ~ x + z\n~x\nmpg ~ wt + hp + cyl\ny ~ (a + b)^2 - 1\nlog(y) ~ sqrt(x) + exp(-z) + I(w^2)\n"
+  },
+  {
+   "id": "tilde-unevaluated-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\ny ~ x\na ~ b\n~y\n"
+  },
+  {
+   "id": "tilde-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formula\"\n[1] \"formula\"\n[1] \"call\"\n[1] \"language\"\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "tilde-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n`~`\ny\nx + z\nx\n[1] 2\nx\ny\n`~`\nNULL\nNULL\n"
+  },
+  {
+   "id": "tilde-part-out-of-bounds",
+   "status": 1,
+   "stderr": "Error in f[[4]] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tilde-part-zero",
+   "status": 1,
+   "stderr": "Error in f[[0]] : \n  attempt to select less than one element in get1index <real>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tilde-part-zero-integer",
+   "status": 1,
+   "stderr": "Error in f[[0L]] : \n  attempt to select less than one element in integerOneIndex\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tilde-part-negative",
+   "status": 1,
+   "stderr": "Error in f[[-1]] : invalid negative subscript in get1index <real>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tilde-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\nNULL\n[1] \"environment\"\n[1] \"environment\"\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "tilde-attr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formula\"\n[1] \"formula\"\nNULL\nNULL\nNULL\nNULL\n[1] \"a\"\n[1] 2 2\nNULL\nNULL\n"
+  },
+  {
+   "id": "attr-host-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "attr-which-two",
+   "status": 1,
+   "stderr": "Error in attr(1, c(\"a\", \"b\")) : \n  exactly one attribute 'which' must be given\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attr-which-number",
+   "status": 1,
+   "stderr": "Error in attr(1, 1) : 'which' must be of mode character\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attr-one-argument",
+   "status": 1,
+   "stderr": "Error in attr(1) : either 2 or 3 arguments are required\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "class-implicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n[1] \"integer\"\n[1] \"logical\"\n[1] \"character\"\n[1] \"complex\"\n[1] \"NULL\"\n[1] \"matrix\" \"array\" \n[1] \"list\"\n[1] \"factor\"\n[1] \"ordered\" \"factor\" \n[1] \"name\"\n[1] \"call\"\n[1] \"(\"\n[1] \"{\"\n[1] \"<-\"\n[1] \"=\"\n[1] \"if\"\n[1] \"for\"\n[1] \"while\"\n[1] \"call\"\n[1] \"call\"\n[1] \"symbol\"\n[1] \"language\"\n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "inherits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] 0 1\n[1] 0 1\n[1] 1 0\n[1] TRUE\n"
+  },
+  {
+   "id": "inherits-what-number",
+   "status": 1,
+   "stderr": "Error in inherits(1, 1) : \n  'what' must be a character vector or an object with a nameOfClass() method\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "inherits-which-number",
+   "status": 1,
+   "stderr": "Error in inherits(1, \"a\", 1) : 'which' must be a length 1 logical vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "all-vars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"y\" \"x\" \"z\"\n[1] \"y\" \"x\" \"z\"\n[1] \"a\" \"b\"\n[1] \"~\" \"y\" \"x\"\n[1] \"x\" \"y\"\n[1] \"x\" \"y\" \"a\" \"b\"\n[1] \"y\"\n[1] \"y\"\n[1] \"f\" \"x\" \"y\"\n[1] \"x\"\n[1] \"y\" \"x\" \"x\"\n[1] \"y\"\ncharacter(0)\ncharacter(0)\ncharacter(0)\ncharacter(0)\ncharacter(0)\n[1] \"x\"\n"
+  },
+  {
+   "id": "formula-from",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\ny ~ a:b\ny ~ x\ny ~ x\ny ~ x\n[1] \"formula\"\ny ~ a * b\n[1] \"formula\"\n<environment: R_GlobalEnv>\ny ~ x\n"
+  },
+  {
+   "id": "formula-not-a-call",
+   "status": 1,
+   "stderr": "Error in formula.character(\"x\") : invalid formula \"x\": not a call\nCalls: formula -> formula.character\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formula-na",
+   "status": 1,
+   "stderr": "Error in formula.character(NA_character_) : \n  invalid formula NA_character_: not a call\nCalls: formula -> formula.character\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "as-formula-not-a-call",
+   "status": 1,
+   "stderr": "Error in formula.character(object, env = baseenv()) : \n  invalid formula \"x\": not a call\nCalls: as.formula -> formula -> formula.character\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formula-two-expressions",
+   "status": 1,
+   "stderr": "Error in str2lang(s) : parsing result not of length one, but 2\nCalls: formula -> formula.character -> str2lang\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "as-formula-two-expressions",
+   "status": 1,
+   "stderr": "Error in str2lang(s) : parsing result not of length one, but 2\nCalls: as.formula -> formula -> formula.character -> str2lang\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formula-empty-text",
+   "status": 1,
+   "stderr": "Error in str2lang(s) : parsing result not of length one, but 0\nCalls: formula -> formula.character -> str2lang\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formula-number",
+   "status": 1,
+   "stderr": "Error in attr(x, \"formula\") %||% { : invalid formula\nCalls: formula -> formula.default -> %||%\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "as-formula-number",
+   "status": 1,
+   "stderr": "Error in attr(x, \"formula\") %||% { : invalid formula\nCalls: as.formula -> formula -> formula.default -> %||%\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x + z\nattr(,\"variables\")\nlist(y, x, z)\nattr(,\"factors\")\n  x z\ny 0 0\nx 1 0\nz 0 1\nattr(,\"term.labels\")\n[1] \"x\" \"z\"\nattr(,\"order\")\n[1] 1 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "terms-print-intercept-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ 1\nattr(,\"variables\")\nlist(y)\nattr(,\"factors\")\ninteger(0)\nattr(,\"term.labels\")\ncharacter(0)\nattr(,\"order\")\ninteger(0)\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "terms-print-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "~0\nattr(,\"variables\")\nlist()\nattr(,\"factors\")\ninteger(0)\nattr(,\"term.labels\")\ncharacter(0)\nattr(,\"order\")\ninteger(0)\nattr(,\"intercept\")\n[1] 0\nattr(,\"response\")\n[1] 0\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "terms-print-offset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x + offset(w)\nattr(,\"variables\")\nlist(y, x, offset(w))\nattr(,\"offset\")\n[1] 3\nattr(,\"factors\")\n          x\ny         0\nx         1\noffset(w) 0\nattr(,\"term.labels\")\n[1] \"x\"\nattr(,\"order\")\n[1] 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "terms-print-response-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ a + b ~ c\nattr(,\"variables\")\nlist(y ~ a + b, c)\nattr(,\"factors\")\n          c\ny ~ a + b 0\nc         1\nattr(,\"term.labels\")\n[1] \"c\"\nattr(,\"order\")\n[1] 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "terms-print-call-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x[1]\nattr(,\"variables\")\nlist(y, x[1])\nattr(,\"factors\")\n     x[1]\ny       0\nx[1]    1\nattr(,\"term.labels\")\n[1] \"x[1]\"\nattr(,\"order\")\n[1] 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "terms-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"terms\"   \"formula\"\n[1] TRUE\n[1] \"x\"\n[1] \"b\"   \"a\"   \"b:a\"\n[1] \"x\"\n[1] 1\nNULL\n<environment: R_GlobalEnv>\n[1] 3\ny\n[1] \"y\" \"x\"\ny ~ x\nattr(,\"variables\")\nlist(y, x)\nattr(,\"factors\")\n  x\ny 0\nx 1\nattr(,\"term.labels\")\n[1] \"x\"\nattr(,\"order\")\n[1] 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "terms-mtcars-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    wt hp cyl\nmpg  0  0   0\nwt   1  0   0\nhp   0  1   0\ncyl  0  0   1\n[1] \"wt\"  \"hp\"  \"cyl\"\nlist(mpg, wt, hp, cyl)\n[1] 1\n[1] 1\n[1] 1 1 1\n"
+  },
+  {
+   "id": "terms-interactions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b a:b\ny 0 0   0\na 1 0   1\nb 0 1   1\n[1] \"a\"   \"b\"   \"c\"   \"a:b\" \"a:c\" \"b:c\"\n[1] 1 1 1 2 2 2\n[1] \"a\"   \"b\"   \"a:b\"\n[1] \"a\"   \"b\"   \"a:b\"\n[1] \"a\"   \"b\"   \"a:b\"\n[1] \"a\"   \"b\"   \"a:b\"\n[1] \"a:c\" \"a:d\" \"b:c\" \"b:d\"\n[1] \"a\"   \"b\"   \"c\"   \"a:c\" \"b:c\"\n[1] \"a\"   \"b\"   \"c\"   \"a:b\" \"a:c\" \"b:c\"\n[1] \"a\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "terms-nesting",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a:b\"\n[1] \"a\"     \"b\"     \"a:b:c\"\n[1] \"a\"   \"a:b\" \"a:c\"\n[1] \"a:b\"\n[1] \"a:b:c\"\n[1] \"a:c\" \"b:c\"\n[1] \"x\"\n"
+  },
+  {
+   "id": "terms-removal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"   \"a:b\"\n[1] \"a\" \"b\"\n[1] \"a\"   \"b\"   \"a:b\"\ncharacter(0)\n[1] \"a\"   \"b\"   \"c\"   \"a:c\" \"b:c\"\nlist(y, x, z)\n"
+  },
+  {
+   "id": "terms-intercept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] 1\n[1] 1\n[1] 1\n[1] 0\n[1] 0\n[1] 0\n[1] 1\n[1] 1\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] 1\n[1] \"x\"   \"z\"   \"x:z\"\ncharacter(0)\n"
+  },
+  {
+   "id": "terms-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"b:a\"\n[1] \"c\"   \"b\"   \"a:b\"\n[1] \"c\"   \"b\"   \"b:a\" \"c:a\"\n[1] \"b:a\"\n[1] \"x\"\n[1] \"a:b\" \"c\"  \n  a:b a b\ny   0 0 0\na   2 1 0\nb   2 0 1\n  b b:a\ny 0   0\nb 1   2\na 0   1\n  a:b b\ny   0 0\na   2 0\nb   2 1\n"
+  },
+  {
+   "id": "terms-factors-coding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a a:b\ny 0   0\na 1   2\nb 0   1\n  a:b\ny   0\na   2\nb   2\n  a:b\ny   0\na   2\nb   2\n  a\ny 0\na 1\n  a b a:b:c\ny 0 0     0\na 1 0     2\nb 0 1     2\nc 0 0     2\n  a:b a:b:c\ny   0     0\na   2     2\nb   2     2\nc   0     1\n  a a:b\ny 0   0\na 1   2\nb 0   1\n  a b\na 1 0\nb 0 1\n  a y\ny 0 1\na 1 0\n"
+  },
+  {
+   "id": "terms-variables",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list(log(y), x)\nlist(y, log(x))\nlist(y, a, I(a + b))\n      x\na + b 0\nx     1\nlist(1, x)\n      `a b` `a b`:c\ny         0       0\n`a b`     1       2\nc         0       1\n[1] \"x[1]\"        \"f(a, b = 2)\"\nlist(y, x$a)\n[1] 0\n[1] \"a\"\n[1] \"a\" \"b\" \"c\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "terms-offsets",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\ncharacter(0)\n[1] \"a\"\n[1] 3\nNULL\n[1] 2 3\n"
+  },
+  {
+   "id": "terms-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ .) : '.' in formula and no 'data' argument\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-dot-variable",
+   "status": 1,
+   "stderr": "Error in terms.formula(f) : '.' in formula and no 'data' argument\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-symbol",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ x^b) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-one",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (a + b)^1) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-fraction",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (a + b)^1.5) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-negative",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (a + b)^-2) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-paren",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (a + b)^(2)) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-string",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (a + b)^\"2\") : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-na",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (a + b)^NA) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-power-before-operand",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (2)^b) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-number",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ 2) : invalid model formula in ExtractVars\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-number-minus",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ x - 2) : invalid model formula in ExtractVars\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-number-interaction",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ a:2) : invalid model formula in ExtractVars\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-string",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ \"a\") : invalid model formula in ExtractVars\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-nested-formula",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ (a ~ b) + 2) : invalid model formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-first-error-extractvars",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ 2 + (a ~ b)) : \n  invalid model formula in ExtractVars\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-first-error-power",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ x^b + (a ~ b)) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-error-before-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ . + 2) : invalid model formula in ExtractVars\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-number-atomic",
+   "status": 1,
+   "stderr": "Error in x$terms : $ operator is invalid for atomic vectors\nCalls: terms -> terms.default -> %||% -> %||%\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-string-atomic",
+   "status": 1,
+   "stderr": "Error in x$terms : $ operator is invalid for atomic vectors\nCalls: terms -> terms.default -> %||% -> %||%\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "data-frame-accessors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"data.frame\"\n[1] TRUE\n[1] 1 2\n[1] 1 2\n[1] \"a\" \"b\"\n[1] \"data.frame\"\n[1] \"p\" \"q\"\n"
+  },
+  {
+   "id": "terms-unary-operators",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\ncharacter(0)\n[1] \"a\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "terms-unary-power",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ `^`(a)) : invalid power in formula\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "all-vars-max-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"x\"\n[1] \"x\" \"z\"\ncharacter(0)\n"
+  },
+  {
+   "id": "all-vars-max-names-inf",
+   "status": 0,
+   "stderr": "Warning message:\nIn all.vars(~x, max.names = Inf) :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "terms-power-keep-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a:b\" \"b\"  \n  a a:b b\ny 0   0 0\na 1   2 0\nb 0   1 1\n[1] \"a\"     \"a:b\"   \"a:c\"   \"a:b:c\" \"b\"     \"b:c\"   \"c\"    \n"
+  },
+  {
+   "id": "terms-nesting-empty-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n[1] \"b\"   \"b:a\"\ncharacter(0)\n"
+  },
+  {
+   "id": "terms-variable-identity",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] \"f(TRUE)\"\n[1] \"f(\\\"1\\\")\" \"f(1)\"    \n"
+  },
+  {
+   "id": "terms-power-out-of-range",
+   "status": 1,
+   "stderr": "Error in terms.formula(~a^2147483648) : invalid power in formula\nCalls: terms -> terms.formula\nIn addition: Warning message:\nIn terms.formula(~a^2147483648) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-long-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f(abcdefghijklmnopqrst, bcdefghijklmnopqrstu, cdefghijklmnopqrstuv, defghijklmnopqrstuvw, efghijklmnopqrstuvwx)\"\n"
+  },
+  {
+   "id": "terms-named-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a:b\" \"c\"  \n"
+  },
+  {
+   "id": "attr-named-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formula\"\n[1] \"formula\"\n[1] \"formula\"\n"
+  },
+  {
+   "id": "tilde-part-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`~`\n"
+  },
+  {
+   "id": "tilde-part-false",
+   "status": 1,
+   "stderr": "Error in f[[FALSE]] : \n  attempt to select less than one element in integerOneIndex\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-variable-missing-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "terms-function-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f(function(x) x)\"\n"
+  },
+  {
+   "id": "terms-multiline-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"f({\\n    x\\n    z\\n})\"\n"
+  },
+  {
+   "id": "terms-object-keep-order-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "all-vars-function-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"b\"\n[1] \"y\" \"x\"\n[1] \"function\" \"b\"       \n"
+  }
+ ],
+ "file": "rill-tests/formula/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

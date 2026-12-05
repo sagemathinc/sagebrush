@@ -1,0 +1,175 @@
+{
+ "cases": [
+  {
+   "id": "outer-op-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    3\n[2,]    6\n"
+  },
+  {
+   "id": "outer-op-extra",
+   "status": 1,
+   "stderr": "Error in `%o%`(1, 2, 3) : unused argument (3)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-op-missing-y",
+   "status": 1,
+   "stderr": "Error in `%o%`(1) : argument \"Y\" is missing, with no default\nCalls: %o% -> outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-op-formal-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "XY     [,1]\n[1,]    6\n"
+  },
+  {
+   "id": "outer-op-empty-x",
+   "status": 1,
+   "stderr": "Error in  %o% { : argument \"X\" is missing, with no default\nCalls: %o% -> outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-op-empty-y",
+   "status": 1,
+   "stderr": "Error in `%o%`(1, Y = ) : argument \"Y\" is missing, with no default\nCalls: %o% -> outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-op-missing-y-effect",
+   "status": 1,
+   "stderr": "Error in `%o%`({ : argument \"Y\" is missing, with no default\nCalls: %o% -> outer\nExecution halted\n",
+   "stdout": "X"
+  },
+  {
+   "id": "outer-op-duplicate",
+   "status": 1,
+   "stderr": "Error in `%o%`(X = 1, X = 2, Y = 3) : \n  formal argument \"X\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-nested-operator",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : operator needs one or two arguments\nCalls: outer -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-nested-lazy-dots",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : using ... with FUN = \"*\" is an error\nCalls: outer -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-nested-fun-lookup",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: outer -> FUN -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-nested-ok",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    3\n"
+  },
+  {
+   "id": "outer-nested-op-extra",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : unused argument (NULL)\nCalls: outer\nExecution halted\n",
+   "stdout": "extra"
+  },
+  {
+   "id": "outer-nested-op-frame",
+   "status": 1,
+   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: outer -> FUN -> outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-mixed-names",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \n",
+   "stdout": "[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "factor-mixed-names-tie",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "[1] \"c\" \"d\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "factor-mixed-names-shorter",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "NULL\nNULL\n"
+  },
+  {
+   "id": "factor-warning-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘+’ not meaningful for factors\n",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "factor-mixed-array",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \n",
+   "stdout": "[1] 1 2\n[1] 1 2\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "outer-complex-na-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         [,1]\n[1,] NaN+NaNi\n         [,1]\n[1,] NaN+NaNi\n"
+  },
+  {
+   "id": "outer-complex-na-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]   NA\n     [,1]\n[1,]   NA\n"
+  },
+  {
+   "id": "outer-complex-na-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         [,1]\n[1,] NaN+Infi\n     [,1]\n[1,]   NA\n         [,1]\n[1,] NaN+NaNi\n"
+  },
+  {
+   "id": "outer-complex-na-grid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         [,1]     [,2]     [,3]     [,4]     [,5]     [,6]\n[1,]       NA       NA       NA       NA NaN+NaNi       NA\n[2,] NaN+NaNi NaN+NaNi NaN+NaNi NaN+NaNi NaN+NaNi NaN+NaNi\n[3,]       NA NaN+NaNi   0+  0i   0+  0i NaN+NaNi       NA\n[4,]       NA NaN+NaNi   0+  0i  -1+  0i NaN+Infi       NA\n[5,] NaN+NaNi NaN+NaNi NaN+NaNi NaN+Infi Inf+NaNi NaN+Infi\n[6,]       NA       NA       NA       NA NaN+Infi       NA\n"
+  },
+  {
+   "id": "factor-mixed-attributes",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \n",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"ordered\" \"factor\" \n[1] \"factor\"\n[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "factor-mixed-array-names",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "NULL\nNULL\n[1] 1 2\n[1] \"factor\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "factor-mixed-empty",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "[1] 0\nNULL\n[1] \"factor\"\ncharacter(0)\ninteger(0)\n[1] \"integer\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "factor-mixed-nonconformable",
+   "status": 1,
+   "stderr": "Error in f * o : non-conformable arrays\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-mixed-empty-arrays",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \n",
+   "stdout": "[1] 0 2\n[[1]]\nNULL\n\n[[2]]\n[1] \"a\" \"b\"\n\n[[1]]\nNULL\n\n[[2]]\n[1] \"c\" \"d\"\n\ncharacter(0)\nNULL\n"
+  }
+ ],
+ "file": "rill-tests/mat/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

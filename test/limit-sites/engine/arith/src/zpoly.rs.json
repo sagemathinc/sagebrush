@@ -1,4 +1,19 @@
 {
+ "engine/arith/src/zpoly.rs :: compose_affine :: let slot = max_bits(f) + (f.len() as u64 - 1) * grow + log2_ceil(f.len()) + 2; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/zpoly.rs :: compose_mul :: let (ab, bb) = (max_bits(a), max_bits(b)); #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/zpoly.rs :: mul :: pub(crate) const COMPOSE_WORK: &str = \"the composition exceeds the polynomial work budget (use smaller inputs)\"; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
  "engine/arith/src/zpoly.rs :: norm_log2 :: max_bits(a) as f64 + (a.len() as f64).log2() / 2.0 + 1e-9 #0": {
   "class": "none",
   "owner": "univariate polynomials (engine)",
