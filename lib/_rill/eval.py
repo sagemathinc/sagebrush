@@ -45,6 +45,9 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list"} | _T_F_DISTRIBUTIONS
 # lookup's error)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
+# builtins (closures in R) with formals R forces only where the body reads them, or never: they reach the builtin
+# unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -107,11 +110,14 @@ class _ErrorCondition:
 
 class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline."""
-    __slots__ = ("steps", "preserve_visibility")
+    __slots__ = ("steps", "preserve_visibility", "forcing")
 
-    def __init__(self, steps, preserve_visibility=False):
+    def __init__(self, steps, preserve_visibility=False, forcing=None):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
+        # (the builtin's call where its steps only force its own unevaluated formals (force_formal): R forces
+        # them inside that closure, which is a frame of an error's "Calls:" line and names a warning)
+        self.forcing = forcing
 
     @staticmethod
     def call(target, args):
@@ -133,6 +139,32 @@ class LazyArg:
 
 def force_arg(sess, arg):
     return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
+
+
+class Forcing:
+    """A builtin's call while the builtin forces one of its own unevaluated formals (LAZY_FORMALS): in R the
+    argument is forced inside that closure's body, so the closure is a frame of its "Calls:" line and the call
+    R names for a warning without one (withdata.py)."""
+    __slots__ = ("call",)
+
+    def __init__(self, call):
+        self.call = call
+
+
+def force_formal(sess, call, arg):
+    """A LAZY_FORMALS argument as a builtin's Callback(..., forcing=call) steps force it, `yield from`: its
+    expression goes to the trampoline, so a deep recursion inside it is the evaluator's, not Python's."""
+    if not isinstance(arg, LazyArg):
+        return arg
+    seen = len(sess.warnings)
+    try:
+        return (yield arg.expr)
+    finally:
+        # (a warning raised with no call of its own while `call` was the innermost closure: R names `call`)
+        for i in range(seen, len(sess.warnings)):
+            if i in sess.forcing_warnings and sess.warnings[i][0] is None:
+                sess.warnings[i] = (call, sess.warnings[i][1])
+            sess.forcing_warnings.discard(i)
 
 
 class RError(Exception):
@@ -197,6 +229,8 @@ class Session:
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
+        # (the indices in warnings of those raised while a builtin forces its own formal, force_formal)
+        self.forcing_warnings = set()
         self.write_out = write_out
         self.write_err = write_err
         self.visible = True
@@ -215,6 +249,13 @@ class Session:
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
+            if isinstance(call, Forcing):
+                call = None
+                self.forcing_warnings.add(len(self.warnings))
+        elif call is None and self._forcing_call() is not None:
+            # (named by force_formal once the forcing ends, if no builtin inside has named it by then: outer()
+            # names its FUN's warnings itself)
+            self.forcing_warnings.add(len(self.warnings))
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -222,6 +263,20 @@ class Session:
             cut = 1000 - len(kept.encode("utf-8"))
             message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
+
+    def _forcing_call(self):
+        """The call of a builtin forcing its own unevaluated formal (force_formal), where it is the innermost
+        closure whose argument is being evaluated: R names it for a warning raised there without a call of its
+        own (R 4.5.3: eigen(1, symmetric = as.numeric("1x")) warns "In eigen(...)"), once the forcing ends;
+        else None."""
+        from .withdata import PRIMITIVES
+        for konts in reversed(self.stacks):
+            for k in reversed(konts):
+                if k[0] == "callback" and k[1].forcing is not None:
+                    return k[1].forcing
+                if k[0] == "args" and getattr(k[1].fn, "name", None) not in PRIMITIVES:
+                    return None
+        return None
 
     def _bind_scoped(self, name, val, superassign=False):
         """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-
@@ -537,7 +592,9 @@ class Session:
                         raise
                 except RError as err:
                     if self.scopes:
-                        err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+                        pending = tuple(k[1] if k[0] == "args" else Forcing(k[1].forcing) for k in konts
+                                        if k[0] == "args" or k[0] == "callback" and k[1].forcing is not None)
+                        err.pending = pending + (getattr(err, "pending", None) or ())
                     if not err.contextualized:
                         self._call_context(err, konts)
                     stop, handler = 0, None
@@ -1174,6 +1231,11 @@ class Session:
                 # (a replacement's value runs as the assignment's, transparent: x[1] <- break; its index
                 # arguments, which run after it, are a call's: x[break] <- 1 finds no loop)
                 opaque = True
+            elif frame[0] == "callback" and frame[1].forcing is not None:
+                # (a builtin forcing its own formal: a closure's call, as R's)
+                opaque = True
+                if closure is None:
+                    closure = frame[1].forcing
             elif frame[0] == "args":
                 kind = self._jump_kind(frame)
                 if kind != "transparent":
@@ -1396,6 +1458,8 @@ def _argument_order(name, sig, plan, count):
     if plan is not None:
         if name in LAZY_DOTS:
             order = [j for j in order if plan[j] is not None]
+        if name in LAZY_FORMALS:
+            order = [j for j in order if plan[j] not in LAZY_FORMALS[name]]
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))
