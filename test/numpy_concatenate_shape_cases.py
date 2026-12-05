@@ -33,3 +33,9 @@ CASES = [
 ]
 for label, arrays, axis in CASES:
     show(label, lambda: np.concatenate(arrays, axis=axis))
+# the same checks for string and object arrays (their own concatenation paths)
+for d in ("U1", "object"):
+    show(d + " wider first", lambda: np.concatenate((np.array([[1, 2]], dtype=d), np.array([[3]], dtype=d))))
+    show(d + " wider second", lambda: np.concatenate((np.array([[3]], dtype=d), np.array([[1, 2]], dtype=d))))
+    show(d + " third array's dimensions", lambda: np.concatenate((np.array([[1]], dtype=d), np.array([[2]], dtype=d), np.array([3], dtype=d))))
+    show(d + " matching", lambda: np.concatenate((np.array([[1, 2]], dtype=d), np.array([[3, 4]], dtype=d))))
