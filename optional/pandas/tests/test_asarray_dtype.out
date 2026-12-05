@@ -1154,3 +1154,445 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == fill-int-float-nan.to_numpy-bool-na_value--1.5
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== nv-series-str.int8-0
+(('ndarray', 'int8', (2,), [1, 0]), [])
+== nv-frame-str.int8-0
+(('ndarray', 'int8', (2, 1), [[1], [0]]), [])
+== nv-series-str.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-frame-str.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-series-str.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-frame-str.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-str.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-frame-str.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-series-str.int8-'7'
+(('ndarray', 'int8', (2,), [1, 7]), [])
+== nv-frame-str.int8-'7'
+(('ndarray', 'int8', (2, 1), [[1], [7]]), [])
+== nv-series-str.float64-0
+(('ndarray', 'float64', (2,), [1.0, 0.0]), [])
+== nv-frame-str.float64-0
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]]), [])
+== nv-series-str.float64-nan
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-str.float64-nan
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-str.float64-None
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-str.float64-None
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-str.float64-300
+(('ndarray', 'float64', (2,), [1.0, 300.0]), [])
+== nv-frame-str.float64-300
+(('ndarray', 'float64', (2, 1), [[1.0], [300.0]]), [])
+== nv-series-str.float64-'7'
+(('ndarray', 'float64', (2,), [1.0, 7.0]), [])
+== nv-frame-str.float64-'7'
+(('ndarray', 'float64', (2, 1), [[1.0], [7.0]]), [])
+== nv-series-str.bool-0
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-str.bool-0
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-str.bool-nan
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str.bool-nan
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-str.bool-None
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-str.bool-None
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-str.bool-300
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str.bool-300
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-str.bool-'7'
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str.bool-'7'
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-str-nan-text.int8-0
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-str-nan-text.int8-0
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-series-str-nan-text.int8-nan
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-str-nan-text.int8-nan
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-series-str-nan-text.int8-None
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-str-nan-text.int8-None
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-series-str-nan-text.int8-300
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-str-nan-text.int8-300
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-series-str-nan-text.int8-'7'
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-str-nan-text.int8-'7'
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-series-str-nan-text.float64-0
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-str-nan-text.float64-0
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]]), [])
+== nv-series-str-nan-text.float64-nan
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-str-nan-text.float64-nan
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-str-nan-text.float64-None
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-str-nan-text.float64-None
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-str-nan-text.float64-300
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-str-nan-text.float64-300
+(('ndarray', 'float64', (2, 1), [[1.0], [300.0]]), [])
+== nv-series-str-nan-text.float64-'7'
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-str-nan-text.float64-'7'
+(('ndarray', 'float64', (2, 1), [[1.0], [7.0]]), [])
+== nv-series-str-nan-text.bool-0
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str-nan-text.bool-0
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-str-nan-text.bool-nan
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str-nan-text.bool-nan
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-str-nan-text.bool-None
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str-nan-text.bool-None
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-str-nan-text.bool-300
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str-nan-text.bool-300
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-str-nan-text.bool-'7'
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-str-nan-text.bool-'7'
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-category.int8-0
+(('ndarray', 'int8', (2,), [1, 0]), ['RuntimeWarning'])
+== nv-frame-category.int8-0
+(('ndarray', 'int8', (2, 1), [[1], [0]]), ['RuntimeWarning'])
+== nv-series-category.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-frame-category.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-series-category.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-frame-category.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-category.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-frame-category.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-series-category.int8-'7'
+(('ndarray', 'int8', (2,), [1, 7]), ['RuntimeWarning'])
+== nv-frame-category.int8-'7'
+(('ndarray', 'int8', (2, 1), [[1], [7]]), ['RuntimeWarning'])
+== nv-series-category.float64-0
+(('ndarray', 'float64', (2,), [1.0, 0.0]), [])
+== nv-frame-category.float64-0
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]]), [])
+== nv-series-category.float64-nan
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-category.float64-nan
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-category.float64-None
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-category.float64-None
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-category.float64-300
+(('ndarray', 'float64', (2,), [1.0, 300.0]), [])
+== nv-frame-category.float64-300
+(('ndarray', 'float64', (2, 1), [[1.0], [300.0]]), [])
+== nv-series-category.float64-'7'
+(('ndarray', 'float64', (2,), [1.0, 7.0]), [])
+== nv-frame-category.float64-'7'
+(('ndarray', 'float64', (2, 1), [[1.0], [7.0]]), [])
+== nv-series-category.bool-0
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-category.bool-0
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-category.bool-nan
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-category.bool-nan
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-category.bool-None
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-category.bool-None
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-category.bool-300
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-category.bool-300
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-category.bool-'7'
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-category.bool-'7'
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-category-big.int8-0
+(('ndarray', 'int8', (2,), [0, 0]), ['RuntimeWarning'])
+== nv-frame-category-big.int8-0
+(('ndarray', 'int8', (2, 1), [[0], [0]]), ['RuntimeWarning'])
+== nv-series-category-big.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-frame-category-big.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-series-category-big.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-frame-category-big.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-category-big.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-frame-category-big.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-series-category-big.int8-'7'
+(('ndarray', 'int8', (2,), [0, 7]), ['RuntimeWarning'])
+== nv-frame-category-big.int8-'7'
+(('ndarray', 'int8', (2, 1), [[0], [7]]), ['RuntimeWarning'])
+== nv-series-category-big.float64-0
+(('ndarray', 'float64', (2,), [2147483649.0, 0.0]), [])
+== nv-frame-category-big.float64-0
+(('ndarray', 'float64', (2, 1), [[2147483649.0], [0.0]]), [])
+== nv-series-category-big.float64-nan
+(('ndarray', 'float64', (2,), [2147483649.0, nan]), [])
+== nv-frame-category-big.float64-nan
+(('ndarray', 'float64', (2, 1), [[2147483649.0], [nan]]), [])
+== nv-series-category-big.float64-None
+(('ndarray', 'float64', (2,), [2147483649.0, nan]), [])
+== nv-frame-category-big.float64-None
+(('ndarray', 'float64', (2, 1), [[2147483649.0], [nan]]), [])
+== nv-series-category-big.float64-300
+(('ndarray', 'float64', (2,), [2147483649.0, 300.0]), [])
+== nv-frame-category-big.float64-300
+(('ndarray', 'float64', (2, 1), [[2147483649.0], [300.0]]), [])
+== nv-series-category-big.float64-'7'
+(('ndarray', 'float64', (2,), [2147483649.0, 7.0]), [])
+== nv-frame-category-big.float64-'7'
+(('ndarray', 'float64', (2, 1), [[2147483649.0], [7.0]]), [])
+== nv-series-category-big.bool-0
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-category-big.bool-0
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-category-big.bool-nan
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-category-big.bool-nan
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-category-big.bool-None
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-category-big.bool-None
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-category-big.bool-300
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-category-big.bool-300
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-category-big.bool-'7'
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-category-big.bool-'7'
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-object.int8-0
+(('ndarray', 'int8', (2,), [1, 0]), [])
+== nv-frame-object.int8-0
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-frame-object.int8-nan
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-frame-object.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-frame-object.int8-300
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object.int8-'7'
+(('ndarray', 'int8', (2,), [1, 7]), [])
+== nv-frame-object.int8-'7'
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object.float64-0
+(('ndarray', 'float64', (2,), [1.0, 0.0]), [])
+== nv-frame-object.float64-0
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]]), [])
+== nv-series-object.float64-nan
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-object.float64-nan
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-object.float64-None
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-object.float64-None
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-object.float64-300
+(('ndarray', 'float64', (2,), [1.0, 300.0]), [])
+== nv-frame-object.float64-300
+(('ndarray', 'float64', (2, 1), [[1.0], [300.0]]), [])
+== nv-series-object.float64-'7'
+(('ndarray', 'float64', (2,), [1.0, 7.0]), [])
+== nv-frame-object.float64-'7'
+(('ndarray', 'float64', (2, 1), [[1.0], [7.0]]), [])
+== nv-series-object.bool-0
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-object.bool-0
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object.bool-nan
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-object.bool-nan
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object.bool-None
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-object.bool-None
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object.bool-300
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-object.bool-300
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object.bool-'7'
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-object.bool-'7'
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object-str.int8-0
+(('ndarray', 'int8', (2,), [1, 0]), [])
+== nv-frame-object-str.int8-0
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object-str.int8-nan
+!! ValueError: cannot convert float NaN to integer
+== nv-frame-object-str.int8-nan
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object-str.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-frame-object-str.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object-str.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-frame-object-str.int8-300
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object-str.int8-'7'
+(('ndarray', 'int8', (2,), [1, 7]), [])
+== nv-frame-object-str.int8-'7'
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-series-object-str.float64-0
+(('ndarray', 'float64', (2,), [1.0, 0.0]), [])
+== nv-frame-object-str.float64-0
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]]), [])
+== nv-series-object-str.float64-nan
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-object-str.float64-nan
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-object-str.float64-None
+(('ndarray', 'float64', (2,), [1.0, nan]), [])
+== nv-frame-object-str.float64-None
+(('ndarray', 'float64', (2, 1), [[1.0], [nan]]), [])
+== nv-series-object-str.float64-300
+(('ndarray', 'float64', (2,), [1.0, 300.0]), [])
+== nv-frame-object-str.float64-300
+(('ndarray', 'float64', (2, 1), [[1.0], [300.0]]), [])
+== nv-series-object-str.float64-'7'
+(('ndarray', 'float64', (2,), [1.0, 7.0]), [])
+== nv-frame-object-str.float64-'7'
+(('ndarray', 'float64', (2, 1), [[1.0], [7.0]]), [])
+== nv-series-object-str.bool-0
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-object-str.bool-0
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object-str.bool-nan
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-object-str.bool-nan
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object-str.bool-None
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-object-str.bool-None
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object-str.bool-300
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-object-str.bool-300
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-object-str.bool-'7'
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-object-str.bool-'7'
+(('ndarray', 'bool', (2, 1), [[True], [False]]), [])
+== nv-series-float.int8-0
+(('ndarray', 'int8', (2,), [1, 0]), [])
+== nv-frame-float.int8-0
+(('ndarray', 'int8', (2, 1), [[1], [0]]), ['RuntimeWarning'])
+== nv-series-float.int8-nan
+(('ndarray', 'int8', (2,), [1, 0]), ['RuntimeWarning'])
+== nv-frame-float.int8-nan
+(('ndarray', 'int8', (2, 1), [[1], [0]]), ['RuntimeWarning'])
+== nv-series-float.int8-None
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== nv-frame-float.int8-None
+(('ndarray', 'int8', (2, 1), [[1], [0]]), ['RuntimeWarning'])
+== nv-series-float.int8-300
+(('ndarray', 'int8', (2,), [1, 44]), [])
+== nv-frame-float.int8-300
+(('ndarray', 'int8', (2, 1), [[1], [0]]), ['RuntimeWarning'])
+== nv-series-float.int8-'7'
+(('ndarray', 'int8', (2,), [1, 7]), ['RuntimeWarning'])
+== nv-frame-float.int8-'7'
+(('ndarray', 'int8', (2, 1), [[1], [0]]), ['RuntimeWarning'])
+== nv-series-float.float64-0
+(('ndarray', 'float64', (2,), [1.5, 0.0]), [])
+== nv-frame-float.float64-0
+(('ndarray', 'float64', (2, 1), [[1.5], [0.0]]), [])
+== nv-series-float.float64-nan
+(('ndarray', 'float64', (2,), [1.5, nan]), [])
+== nv-frame-float.float64-nan
+(('ndarray', 'float64', (2, 1), [[1.5], [nan]]), [])
+== nv-series-float.float64-None
+(('ndarray', 'float64', (2,), [1.5, nan]), [])
+== nv-frame-float.float64-None
+(('ndarray', 'float64', (2, 1), [[1.5], [nan]]), [])
+== nv-series-float.float64-300
+(('ndarray', 'float64', (2,), [1.5, 300.0]), [])
+== nv-frame-float.float64-300
+(('ndarray', 'float64', (2, 1), [[1.5], [300.0]]), [])
+== nv-series-float.float64-'7'
+(('ndarray', 'float64', (2,), [1.5, 7.0]), [])
+== nv-frame-float.float64-'7'
+(('ndarray', 'float64', (2, 1), [[1.5], [7.0]]), [])
+== nv-series-float.bool-0
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-float.bool-0
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-float.bool-nan
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-float.bool-nan
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-float.bool-None
+(('ndarray', 'bool', (2,), [True, False]), [])
+== nv-frame-float.bool-None
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-float.bool-300
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-float.bool-300
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-series-float.bool-'7'
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-frame-float.bool-'7'
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-frame-mixed.int8-0
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-mixed.int8-None
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-mixed.int8-'7'
+!! ValueError: invalid literal for int() with base 10: 'nan'
+== nv-frame-mixed.float32-0
+(('ndarray', 'float32', (2, 4), [[1.0, 3.0, 1.0, 1.5], [0.0, 0.0, 0.0, 0.0]]), [])
+== nv-frame-mixed.float32-None
+(('ndarray', 'float32', (2, 4), [[1.0, 3.0, 1.0, 1.5], [nan, nan, nan, nan]]), [])
+== nv-frame-mixed.float32-'7'
+(('ndarray', 'float32', (2, 4), [[1.0, 3.0, 1.0, 1.5], [7.0, 7.0, 7.0, 7.0]]), [])
+== nv-frame-mixed.bool-0
+(('ndarray', 'bool', (2, 4), [[True, True, True, True], [True, False, False, True]]), [])
+== nv-frame-mixed.bool-None
+(('ndarray', 'bool', (2, 4), [[True, True, True, True], [True, False, False, True]]), [])
+== nv-frame-mixed.bool-'7'
+(('ndarray', 'bool', (2, 4), [[True, True, True, True], [True, False, True, True]]), [])
+== nv-frame-object-str-nan.float32-0
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [0.0, 0.0]]), [])
+== reshape.frame-to_numpy-nan-to-int
+(('ndarray', 'int64', (2, 1), [[1], [-9223372036854775808]]), ['RuntimeWarning'])

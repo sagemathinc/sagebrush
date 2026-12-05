@@ -1072,19 +1072,9 @@
       "reason": "info(memory_usage='deep') of str or object data adds each Python object's sys.getsizeof, which only CPython's object sizes give; it raises after the column table is built, before anything is printed"
     },
     {
-      "case": "reshape.frame-to_numpy-nan-to-int",
-      "message": "pandas.DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN with numpy before na_value applies) is not in Sagebrush's pandas 0.x subset",
-      "reason": "a frame's to_numpy casts before na_value applies, so a NaN still goes through numpy's undefined cast to an integer; Sagebrush refuses it rather than give another value"
-    },
-    {
       "case": "reshape.to_numpy-datetime-to-int",
       "message": "pandas.Series.to_numpy(dtype=) of datetime columns to a numeric dtype (Sagebrush's numpy has no datetime64 yet) is not in Sagebrush's pandas 0.x subset",
       "reason": "a datetime column's to_numpy goes through numpy's datetime64, which Sagebrush's numpy doesn't have yet; it raises before any work"
-    },
-    {
-      "case": "reshape.frame-to_numpy-object-na_value",
-      "message": "pandas.DataFrame.to_numpy(dtype=, na_value=) of str, object or category columns is not in Sagebrush's pandas 0.x subset",
-      "reason": "na_value with str, object or category columns: pandas fills extension columns (str, category) before the cast, NaN as na_value included, and object ones after it, each with its own errors; the subset refuses rather than approximate either, as master did; it raises before any work"
     },
     {
       "case": "reshape.to_numpy-kwargs",

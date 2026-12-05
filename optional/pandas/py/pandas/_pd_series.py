@@ -191,12 +191,10 @@ class Series(object):
         the dtype); see _export."""
         if kwargs:
             raise _unsupported("Series.to_numpy(**kwargs)")
-        if dtype is not None and na_value is not RS.NO_VALUE and \
-                not (self._pd_col.dtype in INTS or self._pd_col.dtype in FLOATS or self._pd_col.dtype == "bool"):
-            # (as DataFrame.to_numpy's: pandas fills an extension column before the cast and an object one after it)
-            raise _unsupported("Series.to_numpy(dtype=, na_value=) of a str, object or category column")
-        if dtype is not None and not numeric_na_value(na_value):
-            raise _unsupported("Series.to_numpy(dtype=, na_value=) with a na_value that isn't a number")
+        if dtype is not None and na_value is not RS.NO_VALUE and not (is_numpy_numeric(self._pd_col) and numeric_na_value(na_value)):
+            # (pandas' order for the other columns and na_values: see filled_cast)
+            a = filled_cast(self._pd_col, dtype, na_value, "Series.to_numpy(dtype=)")
+            return a
         col = self._pd_col if na_value is RS.NO_VALUE else with_na_value(self._pd_col, na_value)
         if dtype is not None:
             a = export_as([col], dtype, "Series.to_numpy(dtype=)")[:, 0]
@@ -204,6 +202,10 @@ class Series(object):
             if not copy and holds_as(col, a.dtype) and na_kept(na_value, a.dtype):
                 a.flags.writeable = False
             return a
+        if na_value is not RS.NO_VALUE and not is_numpy_numeric(self._pd_col):
+            # (a category or other non-numeric column with any na_value, NaN too, gives a writable copy, as pandas';
+            # a numeric one keeps pandas' read-only view)
+            copy = True
         if copy:
             if col.dtype is DT or col.dtype is STR:
                 return _export(col, "Series.to_numpy()")
@@ -1217,6 +1219,33 @@ def numeric_na_value(v):
     the values, each with its own errors)."""
     return v is RS.NO_VALUE or (isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)) or \
         isinstance(v, (bool, np.bool_))
+
+
+def is_numpy_numeric(col):
+    return col.dtype in INTS or col.dtype in FLOATS or col.dtype == "bool"
+
+
+def filled_cast(col, dtype, na_value, what):
+    """to_numpy(dtype=, na_value=) of one column, in pandas' order, as a new
+    1-D array: a str or object column fills its missing values first, then
+    numpy casts it (checked); a category column (an extension array), and a
+    numeric one whose values can't hold na_value (None, a str), are cast
+    first, then na_value is set where values are missing (see set_na)."""
+    missing = col.isna()
+    if col.is_list:
+        vals = [na_value if m else v for v, m in zip(col.tolist(), missing.tolist())]
+        return export_as([Column("object", vals)], dtype, what)[:, 0]
+    a = export_as([col], dtype, what)[:, 0].copy()
+    set_na(a, missing, na_value)
+    return a
+
+
+def set_na(a, where, na_value):
+    """a[where] = na_value as numpy's assignment of a Python value: converted
+    to a's dtype with numpy's checked cast first (None into an integer dtype
+    is a TypeError, 300 into int8 an OverflowError, "7" is 7)."""
+    if where.any():
+        a[where] = np.array([na_value], dtype=object).astype(a.dtype)[0]
 
 
 def na_kept(v, dtype):

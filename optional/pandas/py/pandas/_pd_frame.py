@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -375,29 +375,25 @@ class DataFrame(object):
         where pandas' is a view of its one block (see below)."""
         filling = na_value is not RS.NO_VALUE and not (isinstance(na_value, float) and na_value != na_value)
         if dtype is None and not filling:
-            return self._pd_export("DataFrame.to_numpy()", copy)
+            # (any na_value, NaN too, gives a writable copy: never read-only where pandas' is writable)
+            return self._pd_export("DataFrame.to_numpy()", copy or na_value is not RS.NO_VALUE)
         cols = self._pd_cols
-        if dtype is not None:
-            # (pandas casts before it fills: a float NaN cast to an integer is numpy's, whatever na_value is)
-            if filling and is_int_target(dtype) and any(c.dtype in FLOATS and c.isna().any() for c in cols):
-                raise _unsupported("DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN "
-                                   "with numpy before na_value applies)")
         if dtype is None:
             cols = [with_na_value(c, na_value) for c in cols] if filling else cols
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
         from ._pd_category import CategoricalDtype
-        if na_value is not RS.NO_VALUE and any(not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") for c in cols):
-            # (pandas fills str and category columns (extension arrays) before the cast, NaN as na_value included, and
-            # object ones after it, each with its own errors; refused as on master rather than approximated)
-            raise _unsupported("DataFrame.to_numpy(dtype=, na_value=) of str, object or category columns")
-        if not numeric_na_value(na_value):
-            raise _unsupported("DataFrame.to_numpy(dtype=, na_value=) with a na_value that isn't a number")
-        # (numeric columns: pandas casts, then fills what is NaN in the result)
-        a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)", len(self))
-        if filling and a.dtype.kind in "fc":
-            missing = a != a
-            if missing.any():
-                a[missing] = na_value
+        # (pandas: each str or category column (an extension array) by its own to_numpy(dtype=, na_value=), see
+        # filled_cast; numpy columns cast; then na_value set where the result is NaN, a str "nan" cast to float too)
+        what = "DataFrame.to_numpy(dtype=)"
+        ext = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
+        if na_value is not RS.NO_VALUE and any(ext):
+            a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
+            for j, (c, e) in enumerate(zip(cols, ext)):
+                a[:, j] = filled_cast(c, a.dtype, na_value, what) if e else export_as([c], a.dtype, what)[:, 0]
+        else:
+            a = export_as(cols, dtype, what, len(self))
+        if na_value is not RS.NO_VALUE and a.dtype.kind in "fc":
+            set_na(a, a != a, na_value)
         # (read-only only where pandas' is certainly a view of one block: numeric columns of one dtype, or one str or
         # category column, without na_value. Object columns are one block or several in pandas depending on how the
         # frame was built, which Sagebrush doesn't track: a writable copy, never read-only where pandas' is writable)

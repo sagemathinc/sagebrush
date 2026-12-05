@@ -153,3 +153,30 @@ for name, mk in FILL:
         for nv in [0, -1.5]:
             case("fill-%s.to_numpy-%s-na_value-%r" % (name, getattr(dt, "__name__", dt), nv),
                  lambda mk=mk, dt=dt, nv=nv: warned(lambda: mk().to_numpy(dtype=dt, na_value=nv)))
+
+
+def valued(f):
+    """f's result without its writeable flag, and its warnings: with na_value Sagebrush gives a writable copy where
+    pandas sometimes keeps its view (#4103)."""
+    (kind, dt, shape, vals, _), w = warned(f)
+    return (kind, dt, shape, vals), w
+
+
+# (to_numpy(dtype=, na_value=) in pandas' order: str and object columns fill first, then numpy's checked cast; category
+# columns and numeric ones whose values can't hold na_value cast first, then na_value is set (checked); a frame's
+# NaN left in the result is filled last)
+C2 = lambda v: pd.Series(v, dtype="category")
+NV = [("str", lambda: pd.Series(["1", None])), ("str-nan-text", lambda: pd.Series(["1", "nan"])), ("category", lambda: C2([1, None])),
+      ("category-big", lambda: C2([2147483649, None])), ("object", lambda: pd.Series([1, None], dtype=object)),
+      ("object-str", lambda: pd.Series(["1", None], dtype=object)), ("float", lambda: pd.Series([1.5, np.nan]))]
+for name, mk in NV:
+    for dt in ["int8", "float64", bool]:
+        for nv in [0, np.nan, None, 300, "7"]:
+            case("nv-series-%s.%s-%r" % (name, getattr(dt, "__name__", dt), nv), lambda mk=mk, dt=dt, nv=nv: valued(lambda: mk().to_numpy(dtype=dt, na_value=nv)))
+            case("nv-frame-%s.%s-%r" % (name, getattr(dt, "__name__", dt), nv), lambda mk=mk, dt=dt, nv=nv: valued(lambda: pd.DataFrame({"a": mk()}).to_numpy(dtype=dt, na_value=nv)))
+for dt in ["int8", "float32", bool]:
+    for nv in [0, None, "7"]:
+        case("nv-frame-mixed.%s-%r" % (getattr(dt, "__name__", dt), nv), lambda dt=dt, nv=nv: valued(lambda: pd.DataFrame(
+            {"a": ["1", "nan"], "b": pd.Series([3, None], dtype=object), "c": C2([1, None]), "d": [1.5, np.nan]}).to_numpy(dtype=dt, na_value=nv)))
+case("nv-frame-object-str-nan.float32-0", lambda: valued(lambda: pd.DataFrame({"a": ["1", "nan"], "b": ["3", "nan"]}, dtype=object).to_numpy(dtype="float32", na_value=0)))
+case("reshape.frame-to_numpy-nan-to-int", lambda: valued(lambda: pd.DataFrame({"a": [1.5, np.nan]}).to_numpy(dtype="int64", na_value=0)))
