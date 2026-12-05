@@ -933,13 +933,19 @@ def main():
             continue
         else:
             plan.append(n)
+    # (each job's matrix resolved once: its values may come from a resolver, ci-paths.mjs, which is slow to run)
+    resolved = {}
+    def combos_of(n):
+        if n not in resolved:
+            resolved[n] = matrix_of(jobs[n])
+        return resolved[n]
     def chosen(n):
         """The combinations of job n this run runs, by number."""
-        k = len(matrix_of(jobs[n]))
+        k = len(combos_of(n))
         sel = picks.get(n)
         return [i for i in range(k) if not sel or any(i == j or (tail and i > j) for j, tail in sel)]
     for n, sel in picks.items():
-        k = len(matrix_of(jobs[n])) if sel and n in plan else 0
+        k = len(combos_of(n)) if sel and n in plan else 0
         for i, tail in sorted(sel or ()):
             if i >= k and not tail:
                 skipped.append((f"{n}#{i}", f"{n} has {k} matrix combination(s) in this workflow"))
@@ -951,7 +957,7 @@ def main():
         return
     if args.list:
         for n in plan:
-            ms = [matrix_of(jobs[n])[i] for i in chosen(n)]
+            ms = [combos_of(n)[i] for i in chosen(n)]
             print(f"{n}: {len(ms)} run(s){'  ' + str([list(m.values())[0] for m in ms if m]) if ms and ms != [{}] else ''}")
         for n, why in skipped:
             print(f"(skipped) {n}: {why}")
@@ -960,7 +966,7 @@ def main():
     try:
         for n in plan:
             job_timeout(jobs[n])
-            for combo in [matrix_of(jobs[n])[i] for i in chosen(n)]:
+            for combo in [combos_of(n)[i] for i in chosen(n)]:
                 for s in jobs[n].get("steps", []):
                     step_runnable(s, combo)
     except Unsupported as e:
@@ -987,7 +993,7 @@ def main():
     unresolved = None
     try:
         for n in plan:
-            combos = matrix_of(jobs[n])
+            combos = combos_of(n)
             for index in chosen(n):
                 combo = combos[index]
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))

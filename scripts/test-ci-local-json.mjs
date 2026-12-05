@@ -153,6 +153,20 @@ print(json.dumps(res))`);
   ok(byName2.token?.ok === false && !existsSync(join(live, "leaked.txt")), "a script that reads CI's own token isn't run");
   ok(readFileSync(liveOut + ".tmp", "utf8") === "another file's bytes", "the report's temporary file is its own: a file named like it is left alone");
 
+  // ---- a matrix from the resolver (ci-paths.mjs) is resolved once per job, however many combinations it has
+  {
+    const rv = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        x: ${{ fromJSON(needs.changes.outputs.mx) }}\n    steps:\n      - run: echo ${{ matrix.x }}\n");
+    writeFileSync(join(rv, "scripts", "ci-paths.mjs"), 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.CALLS, "x\\n");\nconsole.log("mx=" + JSON.stringify(["a", "b", "c", "d", "e"]));\n');
+    const calls = join(rv, "calls.txt");
+    const count = () => { try { return readFileSync(calls, "utf8").split("\n").filter(Boolean).length; } catch { return 0; } };
+    const counts = [];
+    for (const args of [["--list"], ["--list-json"], ["--dry-run"], ["--only", "m#1+", "--list-json"]]) {
+      rmSync(calls, { force: true });
+      const r = run(rv, join(rv, "scripts", "ci-local.py"), args, { CALLS: calls });
+      counts.push(`${args.join(" ")}:${r.status}:${count()}`);
+    }
+    ok(counts.every((c) => /:0:1$/.test(c)), `a resolver matrix of 5 is resolved once for --list, --list-json, --dry-run and a unit pick (${counts.join(", ")})`);
+  }
   // ---- --only job#i: one matrix combination, with its own index and the job's total, so a scheduler can spread them
   const mx = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        x: [a, b, c]\n    steps:\n      - run: echo \"${{ matrix.x }} ${{ strategy.job-index }} ${{ strategy.job-total }}\" >> ran.txt\n  n:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo n >> ran.txt\n");
   const mxOut = join(mx, "m.json");
