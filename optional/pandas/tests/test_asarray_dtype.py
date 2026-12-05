@@ -144,3 +144,15 @@ for name, mk in MORE:
     # one line; Sagebrush doesn't track blocks and gives numpy's: the same ValueError, not compared here)
     for cp in ([True] if name == "two-object-added" else [True, False]):
         case("more-%s.array-copy-%s" % (name, cp), lambda mk=mk, cp=cp: warned(lambda: np.array(mk(), dtype="float64", copy=cp)))
+# (to_numpy(dtype=, na_value=) of a frame: pandas casts, then fills what is NaN in the result, str "nan" too; a single
+# object column with na_value NaN is a writable copy)
+FILL = [("object-str-nan", lambda: pd.DataFrame({"a": ["1", "nan"], "b": ["3", "nan"]}, dtype=object)),
+        ("str-nan", lambda: pd.DataFrame({"a": ["1", "nan"], "b": ["3", None]})),
+        ("object-none", lambda: pd.DataFrame({"a": [1, None]}, dtype=object)),
+        ("float-nan", lambda: pd.DataFrame({"a": [1.5, np.nan], "b": [2.5, 3.5]})),
+        ("int-float-nan", lambda: pd.DataFrame({"a": [1, 2], "b": [2.5, np.nan]}))]
+for name, mk in FILL:
+    for dt in ["float32", "float64", bool]:
+        for nv in [0, np.nan, -1.5]:
+            case("fill-%s.to_numpy-%s-na_value-%r" % (name, getattr(dt, "__name__", dt), nv),
+                 lambda mk=mk, dt=dt, nv=nv: warned(lambda: mk().to_numpy(dtype=dt, na_value=nv)))
