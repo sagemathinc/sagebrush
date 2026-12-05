@@ -372,6 +372,92 @@ def test_sigterm_leaves_nothing():
         c.close()
 
 
+def proc_state(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().split(")")[-1].split()[0]
+    except OSError:
+        return None
+
+
+def test_exited_kernel_is_not_reaped_before_close():
+    """#3813 (1): a kernel that exited stays a zombie until close() reaps it, after the group's signals, so its pid,
+    the group's id, can't be another process's meanwhile; JPY_PARENT_PID names this child (#3813 (3))."""
+    if not sys.platform.startswith("linux"):
+        return
+    c = Child()
+    try:
+        out, _, _, _ = c.run("import os\nprint(os.getpid(), os.environ.get('JPY_PARENT_PID'))")
+        kpid, parent = out.split()
+        assert parent == str(c.p.pid), (parent, c.p.pid)
+        c.run("import os\nos._exit(0)")
+        time.sleep(0.5)
+        assert proc_state(int(kpid)) == "Z", proc_state(int(kpid))  # (exited, not reaped)
+        out, err, _, _ = c.run("print(1)")
+        assert out == "1\n" and "a new one was started" in err, (out, err)
+        assert proc_state(int(kpid)) is None, "reaped by the restart's close()"
+    finally:
+        c.close()
+
+
+def test_a_child_killed_outright_is_swept_by_the_next():
+    """#3813 (2): a child SIGKILLed with no SIGTERM leaves its directory and what its kernel started (PDEATHSIG ends
+    only the kernel); the next child's start sweeps both, killing only processes that name that child."""
+    if not sys.platform.startswith("linux"):
+        return
+    c = Child()
+    try:
+        out, _, _, _ = c.run("import subprocess, ipykernel.connect as ic\nq = subprocess.Popen(['sh', '-c', \"trap '' TERM; sleep 600\"])\n"
+                             "print(q.pid, ic.get_connection_file())")
+        left, conn = out.split()
+        d = os.path.dirname(conn)
+        os.killpg(c.p.pid, signal.SIGKILL)
+        c.p.wait()
+        time.sleep(0.5)
+        assert not gone(int(left), 0.2) and os.path.isdir(d), "the leftovers are there before the sweep"
+        bystander = subprocess.Popen(["sleep", "600"], start_new_session=True)  # (not the dead child's: kept)
+        nxt = Child()
+        try:
+            assert gone(int(left)), "the dead child's kernel's process was swept"
+            assert not os.path.exists(d), "the dead child's directory was swept"
+            assert bystander.poll() is None, "an unrelated process is never touched"
+        finally:
+            nxt.close()
+            bystander.kill()
+            bystander.wait()
+    finally:
+        c.close()
+
+
+def test_sigterm_while_the_kernel_starts_leaves_nothing():
+    """#3813 (3): SIGTERM while the kernel starts (before it is ready): start()'s cleanup takes the directory and the
+    kernel away."""
+    import tempfile, glob
+    base = tempfile.mkdtemp()
+    try:
+        d = os.path.join(base, "kernels", "slow")
+        os.makedirs(d)
+        json.dump({"argv": [sys.executable, "-c", "import time; time.sleep(60)", "{connection_file}"], "display_name": "slow",
+                   "language": "python"}, open(os.path.join(d, "kernel.json"), "w"))
+        tmp = os.path.join(base, "t")
+        os.makedirs(tmp)
+        p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.jupyter_child", "--kernel", "slow"], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+                             env=dict(os.environ, JUPYTER_PATH=base, TMPDIR=tmp))
+        for _ in range(100):
+            if glob.glob(os.path.join(tmp, "sagebrush-jupyter-*", "owner.json")):
+                break
+            time.sleep(0.05)
+        owner = json.load(open(glob.glob(os.path.join(tmp, "sagebrush-jupyter-*", "owner.json"))[0]))
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+        assert glob.glob(os.path.join(tmp, "sagebrush-jupyter-*")) == [], "the directory is gone"
+        assert gone(owner["pgid"]), "the starting kernel is gone"
+    finally:
+        import shutil
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def test_no_such_kernel():
     c = Child("no-such-kernel-here")
     try:
