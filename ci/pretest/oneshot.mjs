@@ -71,8 +71,9 @@ const must = (r, what) => {
 // Does the PR change the engine (anything under engine/, from the merge base)?
 export function touchesEngine(dir, master, head) {
   // (--no-renames: a file moved out of engine/ names its old path too)
-  const names = must(git(dir, ["diff", "--name-only", "--no-renames", `${master}...${head}`]), "diff");
-  return names.split("\n").some((p) => p.startsWith("engine/"));
+  // (-z: paths as they are, never quoted, so a non-ASCII name under engine/ still starts with it)
+  const names = must(git(dir, ["diff", "--name-only", "--no-renames", "-z", `${master}...${head}`]), "diff");
+  return names.split("\0").some((p) => p.startsWith("engine/"));
 }
 
 // One lane: worker-run over its jobs in its own clone; resolves worker-run's result (or null)
@@ -106,6 +107,10 @@ function lane(a, base, i, jobs, tree, extraEnv) {
 // Whether a failed job may run again alone: never an engine job when this run rebuilt the engine (alone, it would
 // test the pinned engine, and a failure against the rebuilt one would pass as flaky)
 export const retryable = (n, engine) => !(engine === "rebuilt" && ENGINE_ORDER.includes(n));
+// A retry's state for job n: a retry that didn't run to its report proves nothing (missing: the failure stands)
+export const retryState = (x, n) => (laneTrouble(x) ? "missing" : statuses([x], [n]).st[n] ?? "missing");
+// The failed jobs to run again, in the plan's order
+export const retryList = (all, st, engine) => all.filter((n) => st[n] === "fail" && retryable(n, engine));
 
 // Why a lane's result can't be trusted, or null: it ran its list to ci-local's report, nothing interrupted or left
 export function laneTrouble(x) {
@@ -163,12 +168,13 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     const { st, secs } = statuses(results, all);
     // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts; never an engine job when
     //  this run rebuilt the engine: alone, it would test the pinned one)
-    const failed = all.filter((n) => st[n] === "fail" && retryable(n, r.engine));
+    const failed = retryList(all, st, r.engine);
     const again = {};
     for (const [k, n] of failed.entries()) {
       if ((now() - t0) / 60_000 > a.budgetMin) break;
       const x = await lane({ ...a, lanes: 1 }, base, `again-${k}`, [n], m.tree, extraEnv);
-      again[n] = statuses([x], [n]).st[n] ?? "missing";
+      // (a retry that didn't run to its report proves nothing: the failure stands)
+      again[n] = retryState(x, n);
     }
     for (const n of all) {
       const s = st[n] === "pass" ? "pass" : st[n] === "fail" ? (again[n] === "pass" ? "flaky" : "fail") : "missing";

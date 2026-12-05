@@ -127,6 +127,16 @@ try {
   const moveout = git(origin, "rev-parse", "HEAD");
   git(origin, "checkout", "-q", "master");
   ok(O.touchesEngine(origin, master2, moveout) === true, "a PR that moves a file out of engine/ changes engine/ (the rename's old path counts)");
+  git(origin, "checkout", "-q", "-b", "accent", "master");
+  writeFileSync(join(origin, "engine", "r\u00e9sum\u00e9.txt"), "x\n");
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "an accented name in engine");
+  const accentBase = git(origin, "rev-parse", "HEAD");
+  git(origin, "mv", "engine/r\u00e9sum\u00e9.txt", "r\u00e9sum\u00e9.txt");
+  git(origin, "commit", "-q", "-m", "moved out");
+  const accentHead = git(origin, "rev-parse", "HEAD");
+  git(origin, "checkout", "-q", "master");
+  ok(O.touchesEngine(origin, accentBase, accentHead) === true, "a non-ASCII name moved out of engine/ counts too (paths unquoted)");
   const nj = await O.run(at("nojobs", 15, nojobs, { budgetMin: -1 }));
   ok(nj.outcome === "infra" && /no job ran/.test(nj.why ?? "") && nj.missing.length > 0 && nj.fail.length === 0, `a run in which no planned job ran is infra, never a fail (${nj.outcome}, ${nj.why})`);
 
@@ -216,6 +226,7 @@ try {
   const engRow = T.table({ master: master2, prs: [{ pr: 21, head: "2".repeat(39) + "1", file: "consoles/21.txt" }], results: new Map([[21, new Map([[21, { v: 1, pr: 21, head: "2".repeat(39) + "1", master: master2, outcome: "fail", fail: ["engine-wasm"], flaky: [], missing: [] }]])]]), control: ctlNoEngine });
   ok(/\| #21 \| fail \| engine-wasm \|/.test(engRow), "a failure of a job the control didn't run (engine-wasm, skipped by a pinned control) still counts against the PR");
   ok(T.controlStates(ctl({ outcome: "infra", jobs: {} }), master2) === null, "an infra control is no control: nothing is cleared as env");
+  ok(/control run of master itself: 1 jobs pass there/.test(T.table({ master: master2, prs: [], results: new Map(), control: T.controlStates(ctl({ jobs: { good: ["pass", 1], bad: ["fail", 1] } }), master2) })), "the table counts only the control's passing jobs");
   // (a line cut to fit may not list every failure: its own outcome stands, the control can't clear it)
   const cut = { v: 1, pr: 22, head: "2".repeat(39) + "2", master: master2, outcome: "fail", fail: [], flaky: [], missing: [], jobs: {}, truncated: true };
   ok(/\| #22 \| fail \|/.test(T.table({ master: master2, prs: [{ pr: 22, head: cut.head }], results: new Map([[22, new Map([[22, cut]])]]), control: T.controlStates(ctl({ jobs: { good: ["pass", 1] } }), master2) })), "a truncated line's fail stands, whatever the control says");
@@ -234,6 +245,10 @@ try {
   ok(bad0, "--pr 0 with another head is refused");
   ok(O.NOT_ALONE.includes("examples-census"), "a job that reads another job's artifacts isn't planned");
   ok(!O.retryable("node-tests", "rebuilt") && O.retryable("node-tests", "pinned") && O.retryable("web-sync", "rebuilt"), "with the engine rebuilt, an engine job that failed isn't run again alone (it would test the pinned engine)");
+  ok(O.retryList(["checks", "node-tests", "web-sync"], { checks: "pass", "node-tests": "fail", "web-sync": "fail" }, "rebuilt").join() === "web-sync" && O.retryList(["node-tests"], { "node-tests": "fail" }, "pinned").join() === "node-tests",
+    "the retry list: failed jobs only, never an engine job when the engine was rebuilt");
+  const cut2 = { v: 1, error: null, interrupted: "SIGTERM", unresolved: null, failed: true, jobs: [{ name: "mx", index: 0, ok: true, seconds: 1 }] };
+  ok(O.retryState(cut2, "mx") === "missing" && O.retryState({ ...cut2, interrupted: null, failed: false }, "mx") === "pass", "a retry cut short (a TERM after one passing row) proves nothing: the failure stands, never flaky");
   const okLane = { v: 1, error: null, interrupted: null, unresolved: null, failed: false, jobs: [{ name: "a", ok: true }] };
   ok(O.laneTrouble(okLane) === null && O.laneTrouble({ ...okLane, error: "wasm_fetch" }) === "wasm_fetch" && O.laneTrouble({ ...okLane, interrupted: "SIGTERM" }) === "interrupted" && O.laneTrouble({ ...okLane, unresolved: "1 left" }) === "processes left" && O.laneTrouble({ ...okLane, failed: true }) === "run failed with no job failed" && O.laneTrouble({ ...okLane, failed: true, jobs: [{ name: "a", ok: false }] }) === null && O.laneTrouble({ log: "x", jobs: [] }) === "no result",
     "a lane's result is trusted only when it ran its list to its report: an error, an interruption, a process left, a run that failed with no job failed, or no result at all is trouble");

@@ -90,7 +90,7 @@ export function table({ master, prs, results, control = null }) {
     "",
     `${rows.length} PRs: ${ORDER.map((o) => `${count(o)} ${o}`).join(", ")}; ${rows.filter((r) => r.flaky.length).length} with a flaky job.`,
     "",
-    ...(control ? [`Against a control run of master itself: ${control.size} jobs pass there; a job that fails or is missing on master too is listed as env and not counted. A job that flaked on the control can hide a real failure of that job here, so env is worth a second look.`, ""] : []),
+    ...(control ? [`Against a control run of master itself: ${[...control.values()].filter((v) => v === "pass").length} jobs pass there; a job that fails or is missing on master too is listed as env and not counted. A job that flaked on the control can hide a real failure of that job here, so env is worth a second look.`, ""] : []),
     "Each row is read only from its own PR's VM. A PR's own code runs as the same user as its run, so a row is only as honest as that PR's code: a PR can forge its own row, never another's. The merge queue's CI stays the authority.",
     "",
     "| PR | outcome | failed jobs | missing | flaky (failed, then passed alone) | env (fails on master too) | engine | min |",

@@ -2841,6 +2841,10 @@ def _arith(op, args, pos):
         a, b = args
         if isinstance(a, MTuple) and isinstance(b, MTuple) and o == "+":
             raise MagmaError("arithmetic of tuples is not supported yet", "'%s'" % o, True, pos)
+        if o == "*" and any(isinstance(x, _MOrder) for x in (a, b)) and any(
+                _num(x) or isinstance(x, _snf.NumberFieldElement) for x in (a, b)):
+            # (an ideal of the order, Magma's n * O: not modelled)
+            raise MagmaError("ideals of an order (n * O) are not supported yet", "'*'", True, pos)
         if o == "*" and isinstance(b, MSeq) and not len(b) and not isinstance(a, (bool, str, MSeq, MSet, MTuple, MRange)):
             if _value_base(a) in ("Z", "Q") and not isinstance(a, _snf.NumberFieldElement):
                 raise MagmaError("a number times the empty sequence is not supported yet", "'*'", True, pos)
@@ -3527,6 +3531,13 @@ def _is_struct(x):
     """A structure (a ring or field, a polynomial ring, a matrix space)."""
     return isinstance(x, (_IntegerRing, _RationalField, RealField_, _sp.PolynomialRing_, _snf.NumberField_absolute,
                           _smat.MatrixSpace_, _MFunRat))
+
+
+def _is_ring(x):
+    """A ring Magma mode constructs: the integers, the rationals, a real field, a residue ring, a finite field,
+    a number field or its order, a polynomial ring, a rational function field."""
+    return isinstance(x, (_IntegerRing, _RationalField, RealField_, _MResRing, _MFinField, _snf.NumberField_absolute,
+                          _MOrder, _sp.PolynomialRing_, _MFFPolyRing, _MFunRat))
 
 
 def _struct_cat(x):
@@ -6158,12 +6169,16 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "List Rec RecFrmt RngUPolElt RngUPol RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
-               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any").split()
+               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
+               # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
+               "GrpAb GrpPC GrpFP GrpGPC").split()
 for _c in _CATEGORIES:
     globals()[_c] = _Cat(_c)
 
 
 def _type_name(x):
+    if isinstance(x, MModSym):
+        return "ModSym"
     if isinstance(x, _Cat):
         return "Cat"
     if isinstance(x, MRec):
@@ -7134,12 +7149,17 @@ FractionField = FieldOfFractions
 _ZQ_RINGS = {}
 
 
-def PolynomialRing(R, n=1):
+def PolynomialRing(R, n=1, order=None):
     """The polynomial ring over R; its variable prints as $.1 until named.
     Over the integers and the rationals it is the session's one ring
     (_ZQ_RINGS); over a finite field, the field's."""
     # (one variable only: PolynomialRing(Q, 3) is not a univariate ring)
-    if n != 1 or isinstance(n, bool):
+    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not _is_ring(R) or
+                              isinstance(n, bool) or not isinstance(n, int)):
+        # (an order that isn't a string, a base that isn't a ring, or a rank that isn't an integer: Magma's;
+        # another ring, Integers(8), a number field, is refused in words below)
+        raise _bad_types("PolynomialRing", (R, n, order), _located("PolynomialRing"))
+    if n != 1 or isinstance(n, bool) or order is not None:
         raise MagmaError("PolynomialRing in more than one variable (or with weights) is not supported yet", "'PolynomialRing'")
     if isinstance(R, _MFinField):
         out = _ffpoly_ring(R)
@@ -8733,7 +8753,8 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split())
 _CALLPOS = []
 
 
@@ -10651,7 +10672,18 @@ class MModSym:
         return "%s for Gamma_0(%d) of weight %d and dimension %d over Rational Field" % (head, self.N, self.k, self._magma_dimension())
 
 
-def ModularSymbols(N, k=2, sign=0):
+def ModularSymbols(*args):
+    """ModularSymbols(N), (N, k), (N, k, sign); a space named by its label,
+    ModularSymbols("37B") or ("37B", sign), is refused in words (Magma's
+    tables); a label with two more arguments, or a category, is Magma's Bad
+    argument types (checked against Magma 2.18)."""
+    if not 1 <= len(args) <= 3 or isinstance(args[0], _Cat):
+        raise _bad_types("ModularSymbols", args, _located("ModularSymbols"))
+    if isinstance(args[0], str):
+        if len(args) <= 2:
+            raise MagmaError("ModularSymbols of a label (a string) is not supported yet", "'ModularSymbols'")
+        raise _bad_types("ModularSymbols", args, _located("ModularSymbols"))
+    N, k, sign = (list(args) + [2, 0][len(args) - 1:])[:3]
     return MModSym(_level(N), _int_arg("ModularSymbols", k), _int_arg("ModularSymbols", sign))
 
 
@@ -10831,8 +10863,10 @@ def _qexp(a, prec):
 
 
 def Newforms(S):
+    if isinstance(S, str) and not isinstance(S, _Cat):
+        raise MagmaError("Newforms of a label (a string) is not supported yet", "'Newforms'")
     if not isinstance(S, MModForms):
-        raise MagmaError("Newforms: a space of cusp forms")
+        raise _bad_types("Newforms", (S,), _located("Newforms"))  # (Newforms(GrpPerm): Magma's)
     nf = _mf.newforms(S.N, S.k, bound=100)["newforms"]
     out = MList()
     for o in nf:
@@ -11493,6 +11527,8 @@ def BaseField(x):
         if x._ground is _ZZ:
             raise MagmaError("Rational function field is not defined over a field", "'BaseField'", True)
         return x._ground
+    if isinstance(x, MModSym):
+        raise MagmaError("BaseField of a space of modular symbols is not supported yet", "'BaseField'")
     raise _bad_types("BaseField", (x,))
 
 
@@ -11973,9 +12009,12 @@ def _vector_space(name, args, field):
     """VectorSpace(K, n), KSpace(K, n) (field) and RSpace(R, n): the full
     space of degree n over the rationals (or, RSpace, the integers), as
     Magma's; the degree at most _COLLECT_MAX, since V.i makes n entries."""
+    if name != "RSpace" and ((len(args) == 1 and isinstance(args[0], MModSym)) or (len(args) == 2 and all(isinstance(a, _MFinField) for a in args))):
+        # (a space of modular symbols' own vector space; a field as a vector space over a subfield: not modelled)
+        raise MagmaError("%s of a %s is not supported yet" % (name, ", ".join(_type_of(a) for a in args)), "'%s'" % name)
     if len(args) != 2 or isinstance(args[1], bool) or not isinstance(args[1], int) or \
             not (args[0] is _ZZ or args[0] is _QQ or _is_struct(args[0]) or isinstance(args[0], _MFinField)):
-        raise _bad_types(name, args)
+        raise _bad_types(name, args, _located(name))
     R, n = args
     if field and R is _ZZ:
         raise _arg_error(name, "Argument 1 is not a field")
@@ -13447,6 +13486,10 @@ class _MPerm:
         return -1 if sum(len(c) - 1 for c in self._cycles()) % 2 else 1
 
 
+# (Sym of a set: the group of its elements' permutations; not modelled)
+_unimplemented_signature("Sym", "SetEnum", ret="GrpPerm")
+
+
 @_signature("Sym", "RngIntElt", ret="GrpPerm")
 def _sym(n):
     """The symmetric group on 1 .. n."""
@@ -13559,12 +13602,26 @@ class _MDihedralGroup:
         raise MagmaError("Illegal coercion\nLHS: GrpPerm\nRHS: GrpPermElt", "'!'", False)
 
 
-def DihedralGroup(n):
-    """The dihedral group of order 2n as permutations of 1 .. n."""
+def DihedralGroup(*args):
+    """The dihedral group of order 2n as permutations of 1 .. n;
+    DihedralGroup(GrpPerm, n) is the same group, as Magma's, and of GrpPC,
+    GrpFP or GrpGPC refused in words; any other category is Magma's Bad
+    argument types (checked against Magma 2.18)."""
+    which = 1
+    if len(args) == 2 and isinstance(args[0], _Cat):
+        if args[0] not in ("GrpPerm", "GrpPC", "GrpFP", "GrpGPC") or isinstance(args[1], bool) or not isinstance(args[1], int):
+            # (both arguments in the types given, as Magma lists them)
+            raise _bad_types("DihedralGroup", args, _call_pos("DihedralGroup"))
+        if args[0] != "GrpPerm":
+            raise MagmaError("DihedralGroup of the category %s is not supported yet" % args[0], "'DihedralGroup'")
+        args, which = args[1:], 2
+    if len(args) != 1:
+        raise _bad_types("DihedralGroup", args)
+    n = args[0]
     if isinstance(n, bool) or not isinstance(n, int):
         raise _bad_types("DihedralGroup", (n,))
     if n < 3:
-        raise _arg_error("DihedralGroup", "Argument 1 (%d) should be >= 3" % n)
+        raise MagmaError("Argument %d (%d) should be >= 3" % (which, n), "'DihedralGroup'", True, _call_pos("DihedralGroup"))
     if n > _SYM_MAX:
         raise MagmaError("DihedralGroup(n) for n above %d is not supported yet" % _SYM_MAX, "'DihedralGroup'")
     return _MDihedralGroup(n)
@@ -13670,6 +13727,21 @@ def _cyclic_group(n):
     if n > _COLLECT_MAX:
         raise _collect_refusal()  # (its generators are lists of n points, collections)
     return _groups().cyclic(n)
+
+
+@_signature("CyclicGroup", "Cat", "RngIntElt", ret="Grp")
+def _cyclic_group_cat(C, n):
+    """CyclicGroup(GrpPerm, n) is CyclicGroup(n), as Magma's; the group of
+    group category Magma also has it for (GrpAb, GrpPC, GrpFP, GrpGPC) is
+    refused in words, and any other category is Magma's Bad argument types
+    (checked against Magma 2.18)."""
+    if C not in ("GrpPerm", "GrpAb", "GrpPC", "GrpFP", "GrpGPC"):
+        raise _bad_types("CyclicGroup", (C, n), _call_pos("CyclicGroup"))  # (a category Magma has none for: GrpMat, GrpPermElt)
+    if C != "GrpPerm":
+        raise MagmaError("CyclicGroup of the category %s is not supported yet" % C, "'CyclicGroup'")
+    if n < 1:
+        raise MagmaError("Argument 2 (%d) should be >= 1" % n, "'CyclicGroup'", True, _call_pos("CyclicGroup"))
+    return _cyclic_group(n)
 
 
 @_signature("Orbits", "GrpPerm", ret="SeqEnum")
@@ -13828,7 +13900,9 @@ def _identity(G):
 # here (None: any position).  Checked against Magma.
 _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
-             "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0}}
+             "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
+             "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
+             "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
 # (checked against Magma, CORR-765-1).
