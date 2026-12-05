@@ -92,7 +92,7 @@ export function readOutline(metadata: unknown): Outline | null | { error: string
 /**
  * `metadata` with `outline` stored at `metadata.gradescope` (or removed, for null), leaving everything else as it was.
  * The earlier `metadata.sagebrush.gradescope` is removed (and `sagebrush`, if nothing else is left in it); unknown
- * fields of the stored outline, and of each exercise by its id, are kept.
+ * fields of the stored outline, and of each exercise (by its first cell, else its id), are kept.
  */
 export function withOutline(metadata: Record<string, unknown> | undefined, outline: Outline | null): Record<string, unknown> {
   const md = { ...(metadata ?? {}) };
@@ -107,8 +107,11 @@ export function withOutline(metadata: Record<string, unknown> | undefined, outli
     return md;
   }
   const extra = (o: unknown, known: string[]) => (plain(o) ? Object.fromEntries(Object.entries(o).filter(([k]) => !known.includes(k))) : {});
-  const old = new Map((plain(before) && Array.isArray(before.exercises) ? before.exercises : []).filter(plain).map((e) => [e.id, e]));
-  md.gradescope = { ...extra(before, FIELDS), ...outline, exercises: outline.exercises.map((e) => ({ ...extra(old.get(e.id), EXERCISE_FIELDS), ...e })) };
+  // (an exercise's own extra fields follow its first cell, which stays with the question when headings are renumbered and
+  // the outline found again; else its id)
+  const olds = (plain(before) && Array.isArray(before.exercises) ? before.exercises : []).filter(plain);
+  const byCell = new Map(olds.map((e) => [e.cell, e])), byId = new Map(olds.map((e) => [e.id, e]));
+  md.gradescope = { ...extra(before, FIELDS), ...outline, exercises: outline.exercises.map((e) => ({ ...extra(byCell.get(e.cell) ?? byId.get(e.id), EXERCISE_FIELDS), ...e })) };
   return md;
 }
 

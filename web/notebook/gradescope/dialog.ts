@@ -23,6 +23,10 @@ export interface NotebookApi {
   select(cell: LiveCell): void;
   renderMd(cell: LiveCell): Promise<void>;
   setMeta?(patch: Record<string, unknown>): void;
+  /** Every change so far saved: resolves once written, rejects with why it wasn't. */
+  saved?(): Promise<void>;
+  /** The notebook's store: read-only while another tab of this browser is editing it. */
+  store?: { readOnly?: boolean } | null;
 }
 export interface Host {
   nb: NotebookApi;

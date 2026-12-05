@@ -290,11 +290,35 @@ try {
   await ev(`(() => { const r = [...document.querySelectorAll("dialog.gs-tpl tr")]; const t = r[1].querySelector("input[type=text]"); t.value = "Sums"; t.dispatchEvent(new Event("input")); const n = r[2].querySelector("input[type=number]"); n.value = "3"; n.dispatchEvent(new Event("input")); })()`);
   ok(/^3 exercises, 8 pages on Letter/.test(await ev(`document.querySelector("dialog.gs-tpl .sub").textContent`)) && /\(8 pages\)$/.test(await ev(`document.querySelector("dialog.gs-tpl pre.list").textContent`)), "a changed budget changes the status line and the page list alike (8 pages)");
   await click("Save outline");
+  await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText) && /Saved in this notebook|Not saved/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
   let o = JSON.parse((await saved()) ?? "null");
   ok(o && o.v === 1 && o.paper === "letter" && JSON.stringify(o.exercises.map((e) => [e.title, e.cell, e.pages])) === JSON.stringify([["Sums", "e1", 2], ["Exercise 2", "e2", 3], ["Exercise 3", "e3", 2]]), `Save outline writes the outline into the notebook's metadata: ${JSON.stringify(o?.exercises)}`);
   t = await ev(`document.querySelector("dialog.gs-tpl").innerText`);
   ok(/Saved in this notebook \(layout 1·[0-9a-f]{6}\)/.test(t), "...and says it is saved, with its layout's name");
   ok((await fileItems()).gradescope === "PDF for Gradescope…", "...and the File menu has PDF for Gradescope… from then on");
+  // (Save outline says "Saved" only once the notebook's store has written it; a tab that may not write saves nothing)
+  {
+    const noteT = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
+    const budget = (n) => ev(`(() => { const i = [...document.querySelectorAll("dialog.gs-tpl tr")][2].querySelector("input[type=number]"); i.value = "${n}"; i.dispatchEvent(new Event("input")); return 1; })()`);
+    const before = await saved();
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsStore = Object.getOwnPropertyDescriptor(nb, "store"); Object.defineProperty(nb, "store", { get: () => ({ readOnly: true }), configurable: true }); return 1; })()`);
+    await budget(4);
+    await click("Save outline");
+    ok(/Not saved: this notebook is open for editing in another tab/.test(await noteT()) && (await saved()) === before, "in a tab that may not write, Save outline changes nothing and says so");
+    await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStore) Object.defineProperty(nb, "store", window.__gsStore); else delete nb.store; return 1; })()`);
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsSaved = nb.saved; nb.saved = () => Promise.reject(new Error("the store refused it")); return 1; })()`);
+    await click("Save outline");
+    ok(await until(`/Not saved: the store refused it/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "a save that fails says why, not \"Saved\"");
+    await ev(`(() => { const nb = sagebrush.notebook; nb.saved = () => new Promise((r) => { window.__gsDone = r; }); return 1; })()`);
+    await click("Save outline");
+    ok((await noteT()).includes("Saving…") && (await ev(`[...document.querySelectorAll("dialog.gs-tpl button")].find((b) => b.textContent === "Save outline").disabled`)), "while the store writes it: Saving…, the buttons held");
+    await ev(`(window.__gsDone(), 1)`);
+    ok(await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "...then Saved, once written");
+    await ev(`(() => { sagebrush.notebook.saved = window.__gsSaved; return 1; })()`);
+    await budget(3);
+    await click("Save outline");
+    await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000);
+  }
   await shot("template-dialog");
   ok((await ev(`document.querySelector("dialog.gs-tpl pre.list").textContent`)) === "Name: page 1\nSums: pages 2–3\nExercise 2: pages 4–6\nExercise 3: pages 7–8\n(8 pages)", "the page list, for Gradescope's outline");
   await click("Template PDF…");
@@ -327,9 +351,11 @@ try {
   await ev(`(() => { const s = document.querySelector("dialog.gs-tpl select"); s.value = "a4"; s.dispatchEvent(new Event("change")); })()`);
   await until(`!/Measuring/.test(document.querySelector("dialog.gs-tpl .sub").textContent)`, 10000);
   await click("Save outline");
+  await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText) && /Saved in this notebook|Not saved/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
   o = JSON.parse((await saved()) ?? "null");
   ok(o?.paper === "a4" && JSON.stringify(o.exercises.map((e) => e.cell)) === JSON.stringify(["e1", "e2", "c3"]), `...saved on A4, the new exercise starting at that cell: ${JSON.stringify(o?.exercises)}`);
   await click("Remove outline");
+  await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
   ok((await saved()) === "null", "Remove outline takes it out of the notebook's metadata");
   ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
