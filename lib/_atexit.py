@@ -124,7 +124,7 @@ def _report(func, exc):
         if msg is not None:
             file.write(msg)
             file.write(":\n")
-        frames = _frames(exc)
+        frames, text = _frames(exc)
         if not frames:
             # (an exception with no Python frame, a builtin's: CPython gives it the running frame's, the one that
             # called _run_exitfuncs, if Python code did; at the program's end there is none)
@@ -148,10 +148,11 @@ def _report(func, exc):
             file.write(".")
         file.write(tp.__qualname__)
         file.write(": ")
-        try:
-            text = str(exc)
-        except BaseException:
-            text = "<exception str() failed>"
+        if text is None:
+            try:
+                text = str(exc)
+            except BaseException:
+                text = "<exception str() failed>"
         file.write(text)
         file.write("\n")
         file.flush()
@@ -164,19 +165,34 @@ def _frames(exc):
     callback inward (this module's _run_exitfuncs, which stands for CPython's C caller, left out), each
     '  File "name", line N, in func' and its line; the last sys.tracebacklimit of them (1000 when it isn't an int;
     none when it is 0 or less), and a line repeated more than 3 times in a row as "[Previous line repeated N more
-    times]"."""
+    times]"; and str(exc), as format_exception wrote it, else None (to be called once: CPython calls it once, and a
+    __str__ may count its calls)."""
     import sys
     import traceback
     try:
         items = traceback.format_exception(exc, limit=sys.maxsize, chain=False)
     except NotImplementedError as e:
         # (the frames can't be told here: said, rather than a traceback that isn't CPython's)
-        return ["  (Sagebrush: this exception's frames are unknown: %s)\n" % (e,)]
-    only = len(traceback.format_exception_only(exc))
+        return ["  (Sagebrush: this exception's frames are unknown: %s)\n" % (e,)], None
+    text = None
+    if isinstance(exc, SyntaxError):
+        # (its lines are made from its attributes, not str(exc))
+        only = len(traceback.format_exception_only(exc))
+    else:
+        # (one line, "Type: str(exc)", or "Type" alone for an empty one)
+        only = 1
+        tp = type(exc)
+        mod = getattr(tp, "__module__", None)
+        stype = tp.__qualname__ if mod in ("builtins", "__main__") else "%s.%s" % (mod, tp.__qualname__)
+        last = items[-1] if items else ""
+        if last == stype + "\n":
+            text = ""
+        elif last.startswith(stype + ": ") and last.endswith("\n"):
+            text = last[len(stype) + 2:-1]
     frames = items[1:len(items) - only] if items and items[0].startswith("Traceback") else []
     if frames and frames[0].startswith('  File "%s", line ' % (__file__,)) and ", in _run_exitfuncs\n" in frames[0]:
         frames = frames[1:]
-    return _limited(frames)
+    return _limited(frames), text
 
 
 def _limited(frames):

@@ -321,3 +321,55 @@ test("logging's named handlers: a logger's are found as CPython finds them; one 
   assert.equal(sb.status, 1);
   assert.match(sb.stderr, /NotImplementedError: logging\.getHandlerNames\(\): the handler named 'nh' is held by no logger/);
 });
+
+// ---- regressions from the final review of #1182, compared with CPython 3.14 (python3 -I) as above
+
+test("traceback.format_stack(None, 0) is [] and print_stack(None, 0) prints nothing, under Node and under Bun (no frame is read)", () => {
+  const code = [
+    "import sys, traceback",
+    "print(traceback.format_stack(None, 0), traceback.format_stack(limit=0))",
+    "traceback.print_stack(None, 0)",
+    "traceback.print_stack(None, 0, sys.stdout)",
+    "print('done')",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.equal(ran.out, "[] []\ndone\n");
+  const bun = spawnSync("bun", ["--version"], { encoding: "utf8" });
+  if (bun.status !== 0) return;
+  const r = spawnSync("bun", [CLI, "-c", code], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.stdout + r.stderr, ran.out);
+  assert.equal(r.status, 0);
+});
+
+test("traceback.format_stack of a frame saved earlier gives its current line, as CPython reads f_lineno when it formats", () => {
+  sameAsCPython([
+    "import sys, traceback",
+    "def f():",
+    "    frame = sys._getframe()",
+    "    print(traceback.format_stack(frame, limit=1))",
+    "    x = 1",
+    "    print(traceback.format_stack(frame))",
+    "f()",
+    "frame = sys._getframe()",
+    "print(traceback.format_stack(frame, limit=1))",
+  ].join("\n"));
+});
+
+test("atexit: a callback's exception is str()'d once in its report, as CPython's (a __str__ that counts sees one call)", () => {
+  const ran = sameAsCPython([
+    "import atexit",
+    "n = [0]",
+    "class E(Exception):",
+    "    def __str__(self):",
+    "        n[0] += 1",
+    "        return 'diagnostic %d' % n[0]",
+    "def later():",
+    "    n[0] += 1",
+    "    print('next diagnostic:', n[0])",
+    "atexit.register(later)",
+    "def bad(): raise E()",
+    "atexit.register(bad)",
+  ].join("\n"));
+  assert.match(ran.out, /^E: diagnostic 1$/m);
+  assert.match(ran.out, /^next diagnostic: 2$/m);
+});

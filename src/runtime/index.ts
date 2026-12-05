@@ -1946,6 +1946,9 @@ M.newBuiltinModule("traceback", (m) => {
   // innermost `limit`, or with a negative one the outermost -limit), sys.tracebacklimit when None (logging's
   // stack_info and its handleError's call stack print with these)
   const stackItems = (f: any, limit: any): string[] => {
+    // (a limit of 0 walks no frame at all, as CPython's islice(walk_stack(f), 0): nothing is read, on any engine)
+    const lim = limitOf(limit);
+    if (lim === 0) return [];
     let fr: PyFrame;
     if (f === undefined || f === null) {
       const c = capture("print_stack");
@@ -1960,7 +1963,14 @@ M.newBuiltinModule("traceback", (m) => {
     // (innermost first, as walk_stack goes; past a stack that can't be shown complete, the error f_back gives)
     let frames = fr.c.frames.slice(fr.i);
     if (!fr.c.complete) incomplete("_getframe", fr.c.frames.length);
-    const lim = limitOf(limit);
+    // (each frame's line now, as CPython's f_lineno is read when the stack is formatted: a frame saved earlier is
+    // found again on the stack here, the same functions from the outermost in; one that has returned is refused,
+    // its current line unknown, rather than shown at the line it was saved at)
+    const now = f === undefined || f === null ? fr.c : capture("_getframe");
+    const at = now.frames.length - frames.length;
+    if (!now.complete || at < 0 || frames.some((s, k) => now.frames[at + k].fn !== s.fn))
+      raise(T.NotImplementedError, `the frame of ${coName(frames[0])} has returned: its current line is unknown here`);
+    frames = now.frames.slice(at);
     if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
     frames = frames.reverse();
     const out: string[] = [];

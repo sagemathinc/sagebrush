@@ -14,7 +14,7 @@
   "owner": "python",
   "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
  },
- "lib/_atexit.py :: _frames :: return _limited(frames) #0": {
+ "lib/_atexit.py :: _frames :: return _limited(frames), text #0": {
   "class": "none",
   "owner": "python",
   "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
