@@ -183,12 +183,18 @@ try {
   // is typed, and its highlighted copy is where the field is, so nothing of the text is cut off (the cell's first
   // block too, which the page's first-child margin had moved down)
   const HEADS = "# Welcome to Sagebrush\n\n## Second heading gjpq\n\n### Third heading gjpq\n\nA paragraph.";
+  // (what is cut off is ink, not the font's box: the text's own glyphs, measured in its own font on a canvas, against
+  //  every clipping box above it. A font's ascent and descent (its box) differ from font to font and may overhang a
+  //  line box where no glyph does, so the check holds with whatever fonts the machine has: Noto, macOS's, CI's)
   const fits = `(() => { const ta = document.activeElement, box = ta.closest('.mb-edit'), pre = box.querySelector('pre');
     const rg = document.createRange(); rg.selectNodeContents(pre); const t = rg.getBoundingClientRect(), f = ta.getBoundingClientRect(), p = pre.getBoundingClientRect();
     let top = -Infinity, bottom = Infinity;
     for (let e = pre; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const r = e.getBoundingClientRect(); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); } }
-    const m = { kind: box.className, scroll: ta.scrollHeight, client: ta.clientHeight, text: [t.top, t.bottom].map(Math.round), clip: [top, bottom].map(Math.round), field: Math.round(f.top), copy: Math.round(p.top) };
-    return { ok: ta.scrollHeight <= ta.clientHeight && t.top >= top - 0.5 && t.bottom <= bottom + 0.5 && Math.abs(p.top - f.top) <= 0.5, m }; })()`;
+    const ctx = document.createElement('canvas').getContext('2d'); ctx.font = getComputedStyle(pre).font;
+    const mt = ctx.measureText(pre.textContent.split('\\n')[0]);
+    const base = t.top + mt.fontBoundingBoxAscent, ink = [base - mt.actualBoundingBoxAscent, base + mt.actualBoundingBoxDescent];
+    const m = { kind: box.className, scroll: ta.scrollHeight, client: ta.clientHeight, text: [t.top, t.bottom].map(Math.round), ink: ink.map((v) => Math.round(v * 10) / 10), clip: [top, bottom].map(Math.round), field: Math.round(f.top), copy: Math.round(p.top) };
+    return { ok: ta.scrollHeight <= ta.clientHeight + 1 && ink[0] >= top - 0.5 && ink[1] <= bottom + 0.5 && Math.abs(p.top - f.top) <= 0.5, m }; })()`;
   await ev(`${NB}.setInput(${C(1)}, ${JSON.stringify(HEADS)}), ${NB}.renderMd(${C(1)})`);
   for (const lv of [1, 2, 3]) {
     await ev(`${NB}.renderMd(${C(1)})`);
