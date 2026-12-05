@@ -2313,6 +2313,13 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # (3 parts, Dec 5 2026, scripts/native-ci.sh's: sage (Sage and calculus, ~10 min), corpora (Magma, MATLAB and
+        #  conformance, ~8) and node (the addon's ABI, panic, host and gateway rows and the doctests, ~5), each after its
+        #  addon build (~4), where the whole was 26 min and the job the longest on make test's critical path)
+        part: [sage, corpora, node]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2350,7 +2357,7 @@ jobs:
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: sh scripts/native-ci.sh
+        run: sh scripts/native-ci.sh ${{ matrix.part }}
 
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
@@ -2365,6 +2372,12 @@ jobs:
     # bench/core about 4 min; a cancelled run never saves the rust cache; and about 5 min more for the CLI build
     # that writes the package's documentation indexes)
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # (2 parts, Dec 5 2026: about 6 min of tests each after the one build, where the whole was 12 and the job the
+        #  longest on make test's critical path; each part builds the extension itself)
+        part: [a, b]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2403,10 +2416,13 @@ jobs:
         run: |
           pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
           scripts/sync-python-package.sh
-      - name: CPython extension, audit regressions, MCP and Sage
+      - name: CPython extension
         run: |
           (cd engine/py && maturin build --release --out dist)
           python3 -m pip install engine/py/dist/*.whl
+      - name: audit regressions, MCP, pairing and modular forms (part a)
+        if: matrix.part == 'a'
+        run: |
           python3 engine/py/test_audit.py
           python3 engine/py/test_certify.py
           python3 engine/py/test_bench.py
@@ -2426,6 +2442,9 @@ jobs:
           python3 engine/py/test_poly_mul.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
+      - name: limits, Ctrl-C, bench/core, the binary fields and Sage (part b)
+        if: matrix.part == 'b'
+        run: |
           python3 engine/py/test_factor_callback.py
           python3 engine/py/test_memguard.py
           python3 engine/py/test_capacity.py
