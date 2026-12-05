@@ -5,7 +5,8 @@
 // when the pull request already has those pins; replaces an older pin in the order dequeue, auto-merge off,
 // force-update, auto-merge on (an older pin already in a group included); and refuses another event, another
 // checkout, another run's artifact, pins of this source with other bytes, two pin pull requests, a branch that doesn't
-// read back, and a refused queueing (the job fails).
+// read back, and a refused queueing (the job fails); and replaces a pin with this build's pins cut before master's
+// pins last changed (it conflicts with master).
 //   node scripts/test-wasm-pin-commit.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -235,6 +236,40 @@ try {
   git("reset", "-q", "--hard", sha4);
   hub.calls = [];
   ok(pinCommit(artifact(run4), { root: repo, env: run4, gh }).action === "current" && mutations().length === 0, "...and once queued, the next run does nothing");
+
+  // an older pin lands on master after this build's pin was cut (master's wasm/pins.json changes, its source doesn't):
+  // the open pull request has this build's pins but conflicts with master, so it gets no checks and is never queued;
+  // the next run replaces it with a pin commit on master, never "already has this build's pins" (#3596)
+  git("reset", "-q", "--hard", sha4);
+  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, "e".repeat(64)));
+  git("commit", "-qam", "an older pin lands on master");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const sha6 = git("rev-parse", "HEAD");
+  const run6 = { ...run, GITHUB_SHA: sha6, GITHUB_RUN_ID: "50" };
+  hub.calls = [];
+  const r6 = pinCommit(artifact(run6), { root: repo, env: run6, gh });
+  const pin6 = gitIn(remote)("rev-parse", "refs/heads/pins/auto");
+  ok(r6.action === "queued" && pin6 !== pin4 && gitIn(remote)("rev-parse", `${pin6}^`) === sha6 && hub.prs[0].queued === pin6, "the same pins in a pull request cut before master's pins changed: replaced by a pin commit on master, which is queued");
+  ok(gitIn(remote)("rev-parse", `${pin6}:wasm/pins.json`) === gitIn(remote)("rev-parse", `${pin4}:wasm/pins.json`) && JSON.stringify(mutations()) === JSON.stringify(["dequeuePullRequest", "disablePullRequestAutoMerge", "enablePullRequestAutoMerge"]), "...the same pins, through the force-update path");
+  git("reset", "-q", "--hard", sha6);
+  hub.calls = [];
+  ok(pinCommit(artifact(run6), { root: repo, env: run6, gh }).action === "current" && mutations().length === 0, "...and the next run of that build does nothing");
+
+  // a shallow checkout, as CI's is (actions/checkout, depth 1): the open pin and its parent are fetched (depth 2), so its
+  // base can be compared; at depth 1 its parent would be missing and every run with an open pin would fail
+  {
+    const shallow = join(dir, "shallow");
+    execFileSync("git", ["clone", "-q", "--depth", "1", "-b", "master", `file://${remote}`, shallow], { env: gitEnv });
+    const gs = gitIn(shallow);
+    gs("config", "user.name", "pins");
+    gs("config", "user.email", "pins@example.invalid");
+    ok(gs("rev-parse", "--is-shallow-repository") === "true" && gs("rev-parse", "HEAD") === sha6, "(a depth-1 clone of master at the run's commit)");
+    hub.calls = [];
+    const rs = { ...run6, GITHUB_RUN_ID: "51" };
+    let s1;
+    try { s1 = pinCommit(artifact(rs), { root: shallow, env: rs, gh }); } catch (e) { s1 = { action: "threw: " + e.message.slice(0, 120) }; }
+    ok(s1.action === "current" && mutations().length === 0, `in a shallow checkout, the open pin with this build's pins on master's pins: nothing to do (${s1.action})`);
+  }
 
   // two open pin pull requests: refused before any push
   git("reset", "-q", "--hard", sha4);
