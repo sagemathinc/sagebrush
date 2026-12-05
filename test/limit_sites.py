@@ -3,7 +3,7 @@ test/limits.test.ts: a lexical change detector.
 
 What it is, and isn't.  It lists every code line of lib/*.py, engine/**/*.rs
 (not target/) and src/**/*.ts that matches the census vocabulary below, and
-checks the list against a reviewed registry, test/limit-sites.json.  So a new
+checks the list against a reviewed registry, test/limit-sites/.  So a new
 or changed site matching the census vocabulary needs a reviewed class and
 owner in the diff; a class-3 site among those registered or matched is to be
 reached only through lib/_limits.py (checked in review, recorded in the
@@ -23,7 +23,11 @@ whitespace outside string literals collapsed and string literals kept
 verbatim, then #k for the k-th identical line in that function: moving a line
 doesn't change its key; editing it, its message included, does.
 
-The registry maps fingerprint -> {"class", "owner"}; class 1 (shared-resource,
+The registry maps fingerprint -> {"class", "owner"}, sharded by source file:
+test/limit-sites/<path>.json holds the entries of the sites in <path> (full
+keys, sorted), so changes to different source files never touch the same
+registry file.  load() is their union; save() rewrites the shards that
+changed and removes the ones left empty.  Class 1 (shared-resource,
 editor, protocol, display or parser protection), 2 (memory guard), 3 (a
 work/time/input-size limit of a user's computation: unlimited by default,
 opt-in through lib/_limits.py or a trusted host capability, such as an
@@ -41,6 +45,7 @@ registered.  A baseline hash whose line is gone is harmless and stays (the
 pin is stable).
 
     python3 test/limit_sites.py --check           the differences (JSON); exit 1 if any
+    python3 test/limit_sites.py --check --since REV    also: a site the baseline excuses now but not at REV fails
     python3 test/limit_sites.py --register CLASS OWNER [--key K ...] [--disposition JSON] [--reason TEXT]
                                                   register the unregistered sites (or the keys given); a class
                                                   with a 1, 2 or 3 needs its disposition (test/limit_sweep.py)
@@ -66,7 +71,9 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REGISTRY = os.path.join(ROOT, "test", "limit-sites.json")
+REGISTRY = os.path.join(ROOT, "test", "limit-sites")
+SHARDS = "test/limit-sites"
+LEGACY = "test/limit-sites.json"  # (the single-file registry, before the shards: the sweep manifest's revision has it)
 BASELINE = os.path.join(ROOT, "test", "limit-sites-baseline.txt")
 VOCAB = re.compile(r"max(?!\s*\()|limit|budget|too large|exceeds|NotImplementedError|\bcap\b|\bthreshold\b|unsupported|resource", re.I)
 CLASSES = {"1", "2", "3", "1+2", "1+3", "2+3", "1+2+3", "coverage", "none"}
@@ -110,9 +117,8 @@ def short(key):
 # like, whose limits are their originals'), sagebrush/ (the package's API, audited with its modules), and lib/_rill/,
 # whose owner adds it with its sites registered)
 NESTED = ("lib/_sprig/",)
-# (generated data, out of the census: the Sage-mode name index, which scripts/sage_names.py writes from the
-# sources; its strings are names and module names, and it refuses nothing)
-GENERATED = ("lib/_sage_names.py",)
+# (generated data, out of the census: Sage's name and module path indexes, which contain only names)
+GENERATED = ("lib/_sage_names.py", "lib/_sage_module_paths.py")
 
 
 def in_lib_census(path):
@@ -238,22 +244,98 @@ def use_root(root):
     """Point the census at another checkout (the sweep's fixture repositories)."""
     global ROOT, REGISTRY, BASELINE
     ROOT = root
-    REGISTRY = os.path.join(ROOT, "test", "limit-sites.json")
+    REGISTRY = os.path.join(ROOT, "test", "limit-sites")
     BASELINE = os.path.join(ROOT, "test", "limit-sites-baseline.txt")
 
 
+def shard_of(key):
+    """The registry file of a fingerprint: its source path's shard, relative to ROOT."""
+    return "%s/%s.json" % (SHARDS, key.split(" :: ", 1)[0])
+
+
+def shard_text(entries):
+    return json.dumps(entries, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def shard_files():
+    """The shards in the working tree, relative to ROOT."""
+    out = []
+    for d, _, names in os.walk(REGISTRY):
+        out += [os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/") for n in names if n.endswith(".json")]
+    return sorted(out)
+
+
+def _merge_shard(reg, path, entries):
+    for k, v in entries.items():
+        if shard_of(k) != path:
+            raise ValueError("%s: %s belongs in %s" % (path, k, shard_of(k)))
+        reg[k] = v
+
+
 def load(rev=None):
-    """The registry, in the working tree or at REV."""
+    """The registry, in the working tree or at REV: the union of the shards (or, at a revision from before
+    them, the single file test/limit-sites.json; neither is an empty registry)."""
+    reg = {}
     if rev is not None:
-        return json.loads(read("test/limit-sites.json", rev))
-    with open(REGISTRY, encoding="utf-8") as f:
-        return json.load(f)
+        # (-z: each name verbatim, a space or a non-ASCII character in a source path kept as it is)
+        names = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", rev, "--", SHARDS + "/"], cwd=ROOT,
+                               capture_output=True, check=True).stdout.decode("utf-8").split("\0")
+        names = [n for n in names if n.endswith(".json")]
+        if not names:
+            legacy = subprocess.run(["git", "ls-tree", "-z", "--name-only", rev, "--", LEGACY], cwd=ROOT,
+                                    capture_output=True, check=True).stdout
+            return json.loads(read(LEGACY, rev)) if legacy else {}
+        # (one git process for all of them: a shard per source file is hundreds of blobs)
+        spec = "".join("%s:%s\n" % (rev, n) for n in names).encode("utf-8")
+        out = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, input=spec, capture_output=True, check=True).stdout
+        pos = 0
+        for n in names:
+            head_end = out.index(b"\n", pos)
+            size = int(out[pos:head_end].split()[2])
+            body = out[head_end + 1:head_end + 1 + size]
+            pos = head_end + 1 + size + 1
+            _merge_shard(reg, n, json.loads(body.decode("utf-8")))
+        return reg
+    for n in shard_files():
+        with open(os.path.join(ROOT, n), encoding="utf-8") as f:
+            _merge_shard(reg, n, json.load(f))
+    return reg
+
+
+def shard_writes(reg):
+    """{path: text or None}: the shards whose text changes to hold REG (None: remove it, left empty)."""
+    want = {}
+    for k, v in reg.items():
+        want.setdefault(shard_of(k), {})[k] = v
+    writes = {}
+    for n, entries in want.items():
+        text = shard_text(entries)
+        p = os.path.join(ROOT, n)
+        old = None
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                old = f.read()
+        if old != text:
+            writes[p] = text
+    for n in shard_files():
+        if n not in want:
+            writes[os.path.join(ROOT, n)] = None
+    return writes
 
 
 def save(reg):
-    with open(REGISTRY, "w", encoding="utf-8") as f:
-        json.dump(reg, f, indent=1, sort_keys=True, ensure_ascii=False)
-        f.write("\n")
+    """Write REG as its shards: only those that change; a shard left empty is removed."""
+    for p, text in shard_writes(reg).items():
+        if text is None:
+            os.remove(p)
+            d = os.path.dirname(p)
+            while d != REGISTRY and os.path.isdir(d) and not os.listdir(d):
+                os.rmdir(d)
+                d = os.path.dirname(d)
+        else:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(text)
 
 
 def baseline_keys(rev=None):
@@ -276,7 +358,9 @@ def baseline_sha256():
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def check():
+def check(since=None):
+    """The census.  SINCE (a revision, CI's merge base): a site the baseline excuses now that it didn't excuse there
+    (a removed refusal restored, a registration dropped) is a problem, "reappeared": the baseline only shrinks."""
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)
@@ -286,6 +370,7 @@ def check():
     now = {k for k, _, _ in found}
     base = baseline_keys()
     active = active_baseline(now, reg, base)
+    before = set(active_baseline({k for k, _, _ in sites(since)}, load(since), baseline_keys(since))) if since else set(active)
     bad = {
         "unregistered": sorted(k for k in now if k not in reg and short(k) not in base),
         "stale": sorted(set(reg) - now),
@@ -295,6 +380,13 @@ def check():
                           or v.get("explained", True) is not True or ("explained" in v and "2" not in v["class"])),
         # (the sweep's: entries' dispositions, follow-ups, the manifest's membership and done batches; each names its key)
         "sweep": limit_sweep.problems(found, reg, base, active),
+        "reappeared": sorted(set(active) - before),
+        # (the single files the shards and done files replaced: an old branch merging one back would bring entries or
+        # done batches no reader sees, so the presence of either fails the census)
+        "legacy": ([LEGACY + ": the registry is sharded in test/limit-sites/; move its entries there (limit_sites.py --register) and delete it"]
+                   if os.path.exists(os.path.join(ROOT, LEGACY)) else [])
+                  + ([limit_sweep.LEGACY_BATCHES + ": the batches done are files in test/limit-sweep/done/; merge with limit_sweep.py merge, or write them, and delete it"]
+                     if os.path.exists(os.path.join(ROOT, limit_sweep.LEGACY_BATCHES)) else []),
     }
     return {"baseline_sha256": baseline_sha256(), "sites": len(now), "registered": len(reg),
             "explained": sum(1 for v in reg.values() if v.get("explained")), "active_baseline": len(active),
@@ -327,8 +419,8 @@ def seed(rev, seedfile):
 
 
 def main(argv):
-    if argv[:1] == ["--check"]:
-        r = check()
+    if argv[:1] == ["--check"] and (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--since")):
+        r = check(argv[2] if len(argv) == 3 else None)
         print(json.dumps(r, indent=1))
         return 1 if any(r["problems"].values()) else 0
     if argv[:1] == ["--seed"] and len(argv) == 3:

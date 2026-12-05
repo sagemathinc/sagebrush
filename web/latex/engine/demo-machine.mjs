@@ -54,6 +54,8 @@ function guardRunaway(name, fn) {
     finally { this.argFrames.pop(); }
   };
 }
+// (a \\bibliography's .bib names asked for: the host reads at most 64 files, inputs.ts INPUT_BOUNDS.files)
+export const BIB_NAMES = 64;
 let POS_EPOCH = 0;
 export function setPosEpoch(n) { POS_EPOCH = n; }
 // PythonTeX (a), plan r3.1: the results pass's (engine/pythontex.mjs) read-back, called on the machine with each item's
@@ -543,11 +545,17 @@ export class Machine extends CoreMachine {
     // \bibliography{refs} reads \jobname.bbl, as LaTeX's does: the thebibliography BibTeX wrote beside the .tex, read
     // as \input reads it (asked of the host by name, never fetched here). Without one, or before the host has read it,
     // the command and its argument go on as before (render.mjs: the placeholder saying BibTeX is not run)
+    // (and each .bib it names, asked of the host too: with no .bbl, inputs.ts makes the .bbl from them, plain's style)
     P.prim("bibliography", function (t) {
       const arg = this.readArgRaw();
       if (INPUT_JOB && INPUT_RESOLVE) {
         const name = INPUT_JOB + ".bbl";
         this.mark({ k: "inref", name });
+        // (each name's .bib asked for, up to BIB_NAMES, the host's own bound on the files it reads (inputs.ts INPUT_BOUNDS.files);
+        //  past it, said, never dropped unseen)
+        const bibs = this.toks2str(arg).split(",").map((x) => x.trim()).filter(Boolean);
+        for (const b of bibs.slice(0, BIB_NAMES)) this.mark({ k: "inref", name: /\.bib$/i.test(b) ? b : b + ".bib" });
+        if (bibs.length > BIB_NAMES) this.mark({ k: "err", code: "input", name: bibs[BIB_NAMES] + (bibs.length > BIB_NAMES + 1 ? " and " + (bibs.length - BIB_NAMES - 1) + " more" : ""), text: "past the " + BIB_NAMES + " files the preview reads" });
         const r = INPUT_RESOLVE(name);
         if (r && r.key && this.files.has(r.key) && this.stack.filter((f) => f.kind === "file").length <= INPUT_NEST) { this.openFile(r.key); return; }
       }

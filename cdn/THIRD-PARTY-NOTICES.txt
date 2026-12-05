@@ -43,9 +43,8 @@ Copyright (c) 2001 Python Software Foundation. See
   marked "Copied unchanged from CPython 3.14" in its first line.
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
-- `lib/statistics.py`: CPython 3.14's `Lib/statistics.py`, changed (the PSF License's clause 3 on derivative
-  works): when the `decimal` module is missing, as it is in Sagebrush, `Decimal` is a placeholder class that no
-  value is an instance of.
+- `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
+  runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have
@@ -102,6 +101,10 @@ Copyright (c) 2001 Python Software Foundation. See
 - `src/runtime/casefold-data.ts`: a table of Python 3.14's `str.casefold()`
   (the Unicode 16.0.0 full case folding of `CaseFolding.txt`), generated from
   CPython's own `str.casefold` by `scripts/gen-casefold.py`.
+- `src/runtime/unicodedata-tables.ts`: Unicode 16.0.0 character properties
+  (general category, East Asian width, combining class) and normalization
+  mappings, recorded from CPython 3.14's public `unicodedata` API by
+  `scripts/gen-unicodedata.py`.
 - `src/runtime/ops.ts`, `intTrueDiv`: int / int follows the scheme of
   CPython's `long_true_divide` (`Objects/longobject.c`): the shift, the two
   extra bits and the sticky bit, a single round to even at the result's
@@ -186,7 +189,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 == Rust crates compiled into the engines (28) ==
 
-Sagebrush's own crates: sagebrush-ap, sagebrush-arith, sagebrush-ball, sagebrush-bigint, sagebrush-classgroup, sagebrush-galois, sagebrush-group, sagebrush-hmf, sagebrush-interrupt, sagebrush-ledger, sagebrush-modsym, sagebrush-mpoly, sagebrush-par, sagebrush-poly, sagebrush-primes, sagebrush-sym, sagebrush-web. The list includes dependencies on every platform and those used only while compiling (procedural macros), so it covers more than any one build contains.
+Sagebrush's own crates: sagebrush-ap, sagebrush-arith, sagebrush-ball, sagebrush-bigint, sagebrush-classgroup, sagebrush-galois, sagebrush-group, sagebrush-hmf, sagebrush-interrupt, sagebrush-ledger, sagebrush-modsym, sagebrush-mpoly, sagebrush-par, sagebrush-poly, sagebrush-primes, sagebrush-sym, sagebrush-web, sagebrush-wire. The list includes dependencies on every platform and those used only while compiling (procedural macros), so it covers more than any one build contains.
 
 cfg-if 1.0.5: MIT OR Apache-2.0
 crossbeam-deque 0.8.8: MIT OR Apache-2.0

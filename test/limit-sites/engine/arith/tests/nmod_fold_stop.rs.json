@@ -1,0 +1,12 @@
+{
+ "engine/arith/tests/nmod_fold_stop.rs :: a_stop_in_a_folding_elimination_charges_a_prefix :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/arith/tests/nmod_fold_stop.rs :: a_stop_in_a_folding_elimination_charges_a_prefix :: let mut whole = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ }
+}
