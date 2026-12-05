@@ -237,48 +237,12 @@
         "warnings": []
       }
     },
-    "interpolate-cubic-scalar": {
-      "reason": "Missing scipy.interpolate submodule.",
-      "observed": {
-        "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
-          "phase": "setup"
-        },
-        "id": "interpolate-cubic-scalar",
-        "warnings": []
-      }
-    },
-    "interpolate-cubic-derivatives": {
-      "reason": "Missing scipy.interpolate submodule.",
-      "observed": {
-        "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
-          "phase": "setup"
-        },
-        "id": "interpolate-cubic-derivatives",
-        "warnings": []
-      }
-    },
-    "interpolate-pchip-outlier": {
-      "reason": "Missing scipy.interpolate submodule.",
-      "observed": {
-        "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
-          "phase": "setup"
-        },
-        "id": "interpolate-pchip-outlier",
-        "warnings": []
-      }
-    },
     "interpolate-akima-outlier": {
-      "reason": "Missing scipy.interpolate submodule.",
+      "reason": "scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "class": "NotImplementedError",
+          "message": "scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
           "phase": "setup"
         },
         "id": "interpolate-akima-outlier",
@@ -286,11 +250,11 @@
       }
     },
     "interpolate-bspline-derivative": {
-      "reason": "Missing scipy.interpolate submodule.",
+      "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "class": "NotImplementedError",
+          "message": "scipy.interpolate.make_interp_spline is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
           "phase": "setup"
         },
         "id": "interpolate-bspline-derivative",
@@ -298,11 +262,11 @@
       }
     },
     "interpolate-linear-extrapolation": {
-      "reason": "Missing scipy.interpolate submodule.",
+      "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "class": "NotImplementedError",
+          "message": "scipy.interpolate.make_interp_spline is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
           "phase": "setup"
         },
         "id": "interpolate-linear-extrapolation",
@@ -310,11 +274,11 @@
       }
     },
     "interpolate-singleton-grid-axis": {
-      "reason": "Missing scipy.interpolate submodule.",
+      "reason": "scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "class": "NotImplementedError",
+          "message": "scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet (what is: interp1d, PPoly, CubicHermiteSpline, CubicSpline, PchipInterpolator, pchip_interpolate)",
           "phase": "setup"
         },
         "id": "interpolate-singleton-grid-axis",

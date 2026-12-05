@@ -188,6 +188,10 @@ class _AxLine2D(Line2D):
     set_xdata = set_ydata = set_data
 
 
+# (its type's name matplotlib's: axhline's line and its legend handle are Line2D objects)
+_AxLine2D.__name__ = _AxLine2D.__qualname__ = "Line2D"
+
+
 # Line2D's properties (matplotlib.lines.Line2D.set): those a line drawn here
 # takes, and the rest, which are not supported
 _LINE2D_PROPS = {"agg_filter", "alpha", "animated", "antialiased", "aa", "clip_box", "clip_on", "clip_path", "color", "c",
@@ -466,6 +470,108 @@ def _same_limits(lo, hi, axis):
                       % axis, UserWarning, stacklevel=4)
 
 
+def _snapshot(p):
+    """a copy of the primitive p with its options as they are now: what a legend draws its swatch from"""
+    import copy
+    q = copy.copy(p)
+    q.options = type(p.options)(p.options)
+    return q
+
+
+def _handle_artist(p):
+    """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line, a Rectangle
+    with the shape's face, edge, fill and alpha for a patch, as matplotlib's legend handles"""
+    if p.kind == "line":
+        return Line2D(p)
+    if p.kind == "polygon":
+        from matplotlib.patches import Rectangle as _PRect
+        o = p.options
+        # (the colors as the patch was given them (an RGBA tuple kept exactly), else as drawn, a drawn 'rgba(...)' read
+        # back as RGBA)
+        face = o.get("face_given") if o.get("face_given") is not None else _css_rgba(o.get("color"))
+        edge = o.get("edge_given") if o.get("edge_given") is not None else _css_rgba(o.get("edgecolor"))
+        r = _PRect((0, 0), 1, 1, fill=o.get("fill", True),
+                   alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
+                   label=o.get("label_given", o.get("label")))
+        # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
+        r._face, r._edge = face, edge
+        r._prim = p
+        return r
+    if p.kind == "axline":
+        return _AxLine2D(p)
+    return _Artist(p, "patches.Rectangle")
+
+
+def _css_rgba(c):
+    """a drawn CSS color 'rgba(r, g, b, a)' as an RGBA tuple; another as it is"""
+    if isinstance(c, str) and c.startswith("rgba(") and c.endswith(")"):
+        try:
+            r, g, b, a = (float(v) for v in c[5:-1].split(","))
+        except ValueError:
+            return c
+        return (r / 255, g / 255, b / 255, a)
+    return c
+
+
+def _given_rgba(c, alpha=None):
+    """a color a patch was given, as RGBA when it was set, as matplotlib stores it: a list changed later, or a 'C0'
+    under another color cycle, doesn't change it; None stays None (one it can't read, as it is)"""
+    from numbers import Real as _Real
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real) and isinstance(c[0], str) \
+            and c[0].lower() == "none":
+        c = c[0]  # (a ('none', alpha) pair is 'none', transparent under any alpha)
+    if c is None or (isinstance(c, str) and c.lower() == "none"):
+        # ('none' stays 'none': transparent under any alpha, as matplotlib's to_rgba('none', alpha))
+        return c
+    if alpha is None and type(c).__name__ == "_Resolved":
+        return tuple(c)  # (a color matplotlib's to_rgba already read when it was set, kept as it is)
+    from matplotlib.colors import to_rgba as _rgba
+    try:
+        return _rgba(c, alpha)
+    except (ValueError, TypeError, NotImplementedError):
+        return c
+
+
+def _patch_prim(p, face_default):
+    """the filled polygon a matplotlib.patches shape draws, as add_patch draws it: its face (face_default without
+    one), no edge unless one is given or it isn't filled (then black)"""
+    from matplotlib.patches import Rectangle as _PRect
+    vs = p.get_verts()
+    def css(c):
+        # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
+        # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
+        if p._alpha is not None and not isinstance(c, str):
+            from numbers import Real as _Real
+            if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real) and not isinstance(c[0], _Real):
+                c = c[0]
+                if isinstance(c, str) and c.lower() != "none":
+                    # (a name read as matplotlib reads it, 'C0' from the current color cycle)
+                    c = _to_rgba(c)[:3]
+            else:
+                if hasattr(c, "tolist"):
+                    c = c.tolist()
+                if isinstance(c, list) and len(c) == 1 and isinstance(c[0], list):
+                    c = c[0]
+                if hasattr(c, "__len__") and len(c) == 4:
+                    c = tuple(c[i] for i in range(3))
+        return to_color(c)
+    face = css(p._face) if p._face is not None else face_default
+    edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
+    lab = p._label
+    # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
+    opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
+            "linewidth": p._lw, "face_given": _given_rgba(p._face), "edge_given": _given_rgba(p._edge),
+            "label": None if lab is None or str(lab).startswith("_") else str(lab),
+            # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
+            "box_patch": isinstance(p, _PRect)}
+    if edge is not None:
+        opts["edgecolor"] = edge
+        opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
+        if p._alpha is not None:
+            opts["edge_alpha"] = p._alpha
+    return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
+
+
 def _lim_args(axis, lo, hi, kw):
     """set_xlim/set_ylim's arguments as matplotlib's: (lo, hi) as one pair, the aliases xmin/xmax (ymin/ymax), emit,
     auto (default False), any other keyword a TypeError; a NaN or infinite limit refused.  Returns (lo, hi, auto,
@@ -516,10 +622,13 @@ def _lim_result(log, given, kept, view):
 
 
 def _handle_prim(h):
-    """The primitive a legend handle (what plot, bar, axhline... returned) draws"""
+    """The primitive a legend handle (what plot, bar, axhline... returned) draws; a patch not added to an Axes the
+    shape it would draw, as matplotlib's legend takes it"""
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
     p = getattr(h, "_prim", None)
+    if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
+        p = _patch_prim(h, "#1f77b4")
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p
@@ -1068,6 +1177,13 @@ class Axes:
         col = self._color(color if color is not None else kw.get("facecolor"), True)
         p = Polygon([q[0] for q in pts], [q[1] for q in pts], color=col if alpha is None else _opaque(col),
                     alpha=alpha, label=label)
+        # (the color as given, for a legend handle's getters: exact, not read back from its CSS)
+        given = color if color is not None else kw.get("facecolor")
+        if given is not None:
+            import numpy as np
+            g = _given_rgba(given)
+            # (numpy floats, as a collection's facecolors are an array)
+            p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
         return _Artist(self._add(p), "collections.PolyCollection")
 
     def add_patch(self, p):
@@ -1086,14 +1202,8 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
-        vs = p.get_verts()
-        face = to_color(p._face) if p._face is not None else self._cycle()[0]
-        edge = to_color(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
-        opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label": p._label}
-        if edge is not None:
-            opts["edgecolor"] = edge
-            opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
-        self._add(Polygon([v[0] for v in vs], [v[1] for v in vs], **opts))
+        p._face_default = self._cycle()[0]
+        p._prim = self._add(_patch_prim(p, p._face_default))
         p.axes = self
         return p
 
@@ -1936,7 +2046,8 @@ class Axes:
     def legend(self, *args, loc=None, **kw):
         """A legend of the labelled artists (labels starting with _ left out),
         or legend(labels), legend(handles, labels), legend(handles=...),
-        as matplotlib's; its entries are those of the moment it is called."""
+        as matplotlib's; its entries are those of the moment it is called,
+        each artist as it is then.  Returns the Legend (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
             labels = args[0]
@@ -1959,26 +2070,20 @@ class Axes:
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
+        # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
         if anchor is not None:
             # (bbox_to_anchor: a point (x, y) or a box (x, y, width, height), in axes fractions)
-            a = [float(v) for v in (anchor.bounds if hasattr(anchor, "bounds") else anchor)]
-            if len(a) not in (2, 4):
-                raise ValueError("Invalid bbox: %r" % (anchor,))
-            self._opts["legend_anchor"] = tuple(a)
-        else:
-            self._opts.pop("legend_anchor", None)
-        if pad is not None:
-            self._opts["legend_pad"] = float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
-        else:
-            self._opts.pop("legend_pad", None)
-        if title is not None:
-            self._opts["legend_title"] = str(title)
-        else:
-            self._opts.pop("legend_title", None)
-        self._opts["legend"] = True
-        self._opts["legend_entries"] = entries
+            anchor = [float(v) for v in (anchor.bounds if hasattr(anchor, "bounds") else anchor)]
+            if len(anchor) not in (2, 4):
+                # (matplotlib's Bbox.from_bounds(x0, y0, width, height) of what was given)
+                if len(anchor) > 4:
+                    raise TypeError("Bbox.from_bounds() takes 4 positional arguments but %d were given" % len(anchor))
+                miss = ["'%s'" % n for n in ("x0", "y0", "width", "height")[len(anchor):]]
+                names = miss[0] if len(miss) == 1 else " and ".join(miss) if len(miss) == 2 else ", ".join(miss[:-1]) + ", and " + miss[-1]
+                raise TypeError("Bbox.from_bounds() missing %d required positional argument%s: %s"
+                                % (len(miss), "" if len(miss) == 1 else "s", names))
         if loc is not None:
-            # (as matplotlib checks it; "best" is drawn upper right)
+            # (as matplotlib checks it; "best" placed where it covers the least data)
             if isinstance(loc, str):
                 if loc not in _LEGEND_LOCS:
                     raise ValueError("%r is not a valid value for loc." % loc)
@@ -1988,7 +2093,19 @@ class Axes:
                 loc = _LEGEND_LOCS[loc]
             else:
                 raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
-            self._opts["legend_loc"] = loc if loc != "best" else "upper right"
+        # (every value made before the Axes changes: a title whose str() fails leaves the legend there was)
+        title = None if title is None else str(title)
+        pad = None if pad is None else float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
+        # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
+        from matplotlib.legend import Legend
+        leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
+                     None if anchor is None else tuple(anchor), pad)
+        self.__dict__["_legend_obj"] = leg
+        return leg
+
+    def get_legend(self):
+        """The Legend legend() made, or None."""
+        return self.__dict__.get("_legend_obj")
 
     def set_aspect(self, aspect, **kw):
         """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'."""
@@ -2028,6 +2145,7 @@ class Axes:
 
     def cla(self):
         self._prims, self._opts, self._ci, self._pi = [], {}, 0, 0
+        self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: an Axes that
         # joined another takes that one's view again; the one the others
         # joined puts the view of them all back to (0, 1), autoscaled again
@@ -2191,6 +2309,9 @@ class Axes:
         for k, v in self._style.items():
             if not k.startswith("_"):
                 o.setdefault(k, v)
+        leg = self.__dict__.get("_legend_obj")
+        if leg is not None:
+            o.update(leg._options())
         if o.get("legend") is None:
             o["legend"] = False  # matplotlib shows a legend only when asked
         prims = [p for p in self._prims if not p.options.get("hidden")]
@@ -2349,10 +2470,46 @@ class Figure:
         from matplotlib._axes_geometry import FigureCanvas
         return FigureCanvas(self)
 
-    def set_size_inches(self, w, h=None):
+    def set_size_inches(self, w, h=None, forward=True):
+        # (as matplotlib's: the pair made an array, which must be finite and not negative; a zero size is allowed)
+        import numpy as np
         if h is None:
             w, h = w
-        self._size = (float(w), float(h))
+        if w is None or h is None:
+            raise ValueError("Figure.set_size_inches does not accept None; provide both width and height explicitly")
+        size = np.array([w, h])
+        from decimal import Decimal
+        from fractions import Fraction
+        # (NumPy makes a Decimal or a Fraction an object array, which isfinite refuses)
+        if size.dtype.kind in "USO" or isinstance(w, (Decimal, Fraction)) or isinstance(h, (Decimal, Fraction)):
+            raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        if not np.isfinite(size).all():
+            raise ValueError(f'figure size must be positive finite not {size}')
+        if size.dtype.kind == "c":
+            raise NotImplementedError("Figure.set_size_inches: a complex width or height is not supported in Sagebrush")
+        if (size < 0).any():
+            raise ValueError(f'figure size must be positive finite not {size}')
+        if size.shape != (2,):
+            raise ValueError("could not broadcast input array from shape %s into shape (2,)"
+                             % ("(" + ",".join(str(d) for d in size.shape) + ")"))
+        self._size = (float(size[0]), float(size[1]))
+
+    def get_size_inches(self):
+        import numpy as np
+        return np.array(self._size)
+
+    def get_figwidth(self):
+        return self.get_size_inches()[0]
+
+    def get_figheight(self):
+        return self.get_size_inches()[1]
+
+    def set_figwidth(self, val, forward=True):
+        self.set_size_inches(val, self.get_figheight(), forward=forward)
+
+    def set_figheight(self, val, forward=True):
+        self.set_size_inches(self.get_figwidth(), val, forward=forward)
 
     def _panels(self):
         for ax in self.axes:
@@ -2470,6 +2627,9 @@ class Figure:
             else:
                 text[k] = v
         import _png
+        # (a figure less than a pixel wide or high, a zero size included: matplotlib's Agg error)
+        if dpi > 0 and math.isfinite(dpi) and (int(min(self._size[0] * dpi, 1.0)) == 0 or int(min(self._size[1] * dpi, 1.0)) == 0):
+            raise ValueError("cannot write empty image")
         png = _png.figure_png(svg, self._size[0], self._size[1], dpi, None if background == "none" else background, list(text.items()))
         _write(fname, png)
 

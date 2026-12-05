@@ -315,7 +315,7 @@ jobs:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
-          mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
+          files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
           # the long tier; scripts/quarantine.mjs)
           node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/2 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
@@ -374,7 +374,7 @@ jobs:
           SAGEBRUSH_TIME_SCALE: "2"
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
+          files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
           # (master has Sprig suites: none found means the build or the pattern broke)
           if [ "${#files[@]}" -eq 0 ]; then echo "no Sprig suites: the build or the pattern is wrong"; exit 1; fi
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
@@ -1804,10 +1804,12 @@ jobs:
       - name: install cargo-nextest
         run: |
           v=0.9.152
-          case "$(uname -m)" in
-            x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
-            aarch64 | arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
-            *) echo "::error::no pinned cargo-nextest for $(uname -m)"; exit 1 ;;
+          # (by OS and machine: macOS has one universal build, as make test runs this on a Mac)
+          case "$(uname -s)/$(uname -m)" in
+            Linux/x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
+            Linux/aarch64 | Linux/arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
+            Darwin/*) t=universal-apple-darwin; sum=2fadf57df4243e691f088ee3bff4f4ab9af16da0c95a1db84b5cb1685e098a76 ;;
+            *) echo "::error::no pinned cargo-nextest for $(uname -s)/$(uname -m)"; exit 1 ;;
           esac
           f=cargo-nextest-$v-$t.tar.gz
           td=$(cd engine && cargo metadata --format-version 1 --no-deps | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
@@ -1815,7 +1817,8 @@ jobs:
           d="$td/cargo-nextest-$v"
           mkdir -p "$d"
           curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
-          echo "$sum  $d/$f" | sha256sum -c -
+          # (sha256sum is GNU coreutils; macOS has shasum, which reads the same lines)
+          if command -v sha256sum > /dev/null; then echo "$sum  $d/$f" | sha256sum -c -; else echo "$sum  $d/$f" | shasum -a 256 -c -; fi
           tar xzf "$d/$f" -C "$d" cargo-nextest
           "$d/cargo-nextest" nextest --version
           echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
@@ -1825,7 +1828,8 @@ jobs:
         run: |
           # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
           node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
-          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
+          # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
+          skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"
           "$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
@@ -2485,7 +2489,7 @@ jobs:
           else echo "setup-python's pythonLocation is unset"; exit 1; fi
           export PYO3_PYTHON
           # (each identity producer keeps its own status: under bash -eo pipefail a failed one fails the step)
-          v_rustc=$(rustc -V); v_cargo=$(cargo -V); v_clippy=$(cargo clippy -V); v_py=$("$PYO3_PYTHON" -V 2>&1); v_lock=$(sha256sum < Cargo.lock)
+          v_rustc=$(rustc -V); v_cargo=$(cargo -V); v_clippy=$(cargo clippy -V); v_py=$("$PYO3_PYTHON" -V 2>&1); v_lock=$( (command -v sha256sum > /dev/null && sha256sum || shasum -a 256) < Cargo.lock)
           echo "$v_rustc | $v_cargo | $v_clippy | PYO3_PYTHON $PYO3_PYTHON ($v_py) | Cargo.lock ${v_lock%% *}"
           bad=0
           for pass in default all; do

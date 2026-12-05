@@ -1,0 +1,309 @@
+[
+  {
+    "name": "numba.njit",
+    "kind": "function",
+    "signature": "(*args, **kws)",
+    "summary": "Decorator that marks a function for numba's compiler; here it returns the function itself, so numba programs run unchanged.",
+    "doc": "Bare (`@njit`), with options (`parallel`, `cache`, `fastmath`, `nogil`, `boundscheck`, `error_model`, `inline`, `locals`, ...), with a signature or a list of them, or called as `njit(f)`. Returns `f` itself, as numba does with its JIT disabled (`NUMBA_DISABLE_JIT=1`), so `f` has no `.py_func`. The options are checked as numba checks them then: `argtypes`/`restype` are its DeprecationError, a `nopython` that isn't a bool its AssertionError, `nopython=True` with `forceobj` its ValueError; other options, misspelled ones included, and the signatures are not looked at. A non-function raises TypeError, as in numba.",
+    "examples": [
+      {
+        "code": "from numba import njit\n@njit(parallel=True)\ndef total(xs):\n    s = 0.0\n    for x in xs:\n        s += x\n    return s\ntotal([1.0, 2.5]), njit(total) is total",
+        "expected": "(3.5, True)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Nothing is compiled or run in parallel (Sagebrush has no JIT compiler): the function runs as Python, as numba runs it with NUMBA_DISABLE_JIT=1.",
+      "A signature (\"f8(f8)\", float64(float64)) neither checks nor converts arguments or results, as with numba's JIT disabled.",
+      "_target= other than 'cpu' raises NotImplementedError.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numba.jit",
+      "numba.prange"
+    ],
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.jit",
+    "kind": "function",
+    "signature": "(signature_or_function=None, locals={}, cache=False, pipeline_class=None, boundscheck=None, **options)",
+    "summary": "numba's JIT decorator (nopython by default since numba 0.59); here it returns the function itself.",
+    "examples": [
+      {
+        "code": "from numba import jit, float64, int64\n@jit(float64(float64, int64), cache=True)\ndef scale(x, n):\n    return x * n\nscale(1.5, 4)",
+        "expected": "6.0\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Nothing is compiled or run in parallel (Sagebrush has no JIT compiler): the function runs as Python, as numba runs it with NUMBA_DISABLE_JIT=1.",
+      "A signature neither checks nor converts arguments or results, and the options are checked only as numba checks them with its JIT disabled (a misspelled option is accepted there too).",
+      "_target= other than 'cpu' raises NotImplementedError.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numba.njit"
+    ],
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.prange",
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "numba's parallel range for loops in @njit(parallel=True) functions; prange(*args) is range(*args), run in order.",
+    "examples": [
+      {
+        "code": "from numba import prange\nlist(prange(2, 11, 3))",
+        "expected": "[2, 5, 8]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "The iterations run one after another, in order, as with numba's JIT disabled.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numba.njit"
+    ],
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.vectorize",
+    "kind": "function",
+    "signature": "(ftylist_or_function=(), **kws)",
+    "summary": "numba's ufunc decorator: refused with NotImplementedError, as Sagebrush runs numba code without compiling it and can't reproduce its compiled ufuncs.",
+    "examples": [
+      {
+        "code": "import numba\ntry:\n    numba.vectorize(['float64(float64)'])\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Refused in every form (bare or with signatures, any target, as a decorator or called): numba compiles a ufunc even with its JIT disabled, and its loop selection, typing and casting are the compiled code's.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "Write the loop over the array's elements (or a NumPy expression) in a function decorated with @njit.",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.guvectorize",
+    "kind": "function",
+    "signature": "(signatures, layout, **kws)",
+    "summary": "numba's generalized-ufunc decorator: refused with NotImplementedError, as it can't be a no-op here.",
+    "examples": [
+      {
+        "code": "import numba\ntry:\n    numba.guvectorize(['void(float64[:], float64[:])'], '(n)->(n)')\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "Write the function on its core dimensions and loop over the leading ones in Python, or use NumPy operations.",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.cfunc",
+    "kind": "function",
+    "signature": "(sig, locals=None, cache=False, pipeline_class=None, **options)",
+    "summary": "numba's C-callback decorator: refused with NotImplementedError, as a C callback needs a compiled function.",
+    "examples": [
+      {
+        "code": "import numba\ntry:\n    numba.cfunc('float64(float64)')\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "Call the Python function directly.",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.set_num_threads",
+    "kind": "function",
+    "signature": "(n)",
+    "summary": "Sets the number of threads numba's parallel code uses; here only 1, the one thread there is.",
+    "examples": [
+      {
+        "code": "import numba\nnumba.set_num_threads(1)\nnumba.get_num_threads()",
+        "expected": "1\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Any n other than 1 raises ValueError, as numba does with one thread (NUMBA_NUM_THREADS=1); a NumPy bool is its TypeError, True is 1.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numba.get_num_threads"
+    ],
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.get_num_threads",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The number of threads numba's parallel code uses: 1 here.",
+    "examples": [
+      {
+        "code": "import numba\nnumba.get_num_threads()",
+        "expected": "1\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Always 1: Sagebrush's numba runs everything in one thread, and numba reads its thread count once, when it starts (setting numba.config.NUMBA_NUM_THREADS changes nothing).",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.typed.List",
+    "kind": "class",
+    "signature": "(*args, lsttype=None, meminfo=None, allocated=-1, **kwargs)",
+    "summary": "numba's typed list; with numba's JIT disabled (as here) a Python list, with List.empty_list(item_type).",
+    "examples": [
+      {
+        "code": "from numba import types\nfrom numba.typed import List\nxs = List.empty_list(types.int64)\nxs.append(4)\nxs.extend([5, 6])\nlist(xs)",
+        "expected": "[4, 5, 6]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "List(...) is list(...) and the item type is not checked, as with numba's JIT disabled.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.typed.Dict",
+    "kind": "class",
+    "signature": "(dcttype=None, meminfo=None, n_keys=0)",
+    "summary": "numba's typed dict; with numba's JIT disabled (as here) an empty Python dict, with Dict.empty(key_type, value_type).",
+    "examples": [
+      {
+        "code": "from numba import types\nfrom numba.typed import Dict\nd = Dict.empty(key_type=types.unicode_type, value_type=types.float64)\nd['a'] = 1.5\ndict(d)",
+        "expected": "{'a': 1.5}\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Dict() is a new empty dict and the key and value types are not checked, as with numba's JIT disabled.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.experimental.jitclass",
+    "kind": "function",
+    "signature": "(cls_or_spec=None, spec=None)",
+    "summary": "numba's class decorator with typed fields; here it returns the class itself.",
+    "examples": [
+      {
+        "code": "from numba import float64\nfrom numba.experimental import jitclass\n@jitclass([('x', float64)])\nclass Point:\n    def __init__(self, x):\n        self.x = x\nPoint(2.0).x",
+        "expected": "2.0\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "The spec (the fields' types) is not checked and the class is returned as it is, as with numba's JIT disabled.",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  },
+  {
+    "name": "numba.float64",
+    "kind": "constant",
+    "signature": "",
+    "summary": "numba's float64 type: float64[:] is a 1-d array type, float64(int64) a signature and float64(3) a conversion.",
+    "examples": [
+      {
+        "code": "from numba import float64, int64\nfloat64(float64[::1], int64), float64(3)",
+        "expected": "((Array(float64, 1, 'C', False, aligned=True), int64) -> float64, np.float64(3.0))\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "jit and njit don't look at the types (as numba with its JIT disabled). Its other scalar types (int64, f8, boolean, ...) are in numba and numba.types; numba.types has only the scalar and array types (and unicode_type).",
+      "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "numba 0.68.1",
+    "tags": [
+      "numba"
+    ]
+  }
+]
