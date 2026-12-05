@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import platform
 import subprocess
@@ -11,6 +12,11 @@ import sys
 from datetime import datetime, timezone
 import numpy as np
 from observe import observe
+
+def public_runtime_report(raw):
+    """Preserve runtime metadata while removing machine-specific paths and hostnames."""
+    redacted = re.sub(r"/(?:[A-Za-z0-9_.+~-]+/?)+", "<absolute-path>", raw)
+    return re.sub(r"node='[^']*'", "node='<host>'", redacted)
 
 root = Path(__file__).resolve().parent
 assert np.__version__ == '2.5.1', np.__version__
@@ -34,7 +40,10 @@ provenance = {
     'recorded_utc': datetime.now(timezone.utc).isoformat(), 'case_count': len(cases),
     'platform': platform.platform(), 'cpu': subprocess.check_output(['lscpu'], text=True),
     'environment': required, 'active_dispatch': active, 'raw_cpu_features': __cpu_features__,
-    'numpy_config_and_runtime': report.getvalue(),
+    'numpy_config_and_runtime': public_runtime_report(report.getvalue()),
+    'runtime_redaction': {'format': 'absolute-path-and-host-redacted-v1',
+        'raw_sha256': hashlib.sha256(report.getvalue().encode()).hexdigest(),
+        'note': 'Absolute paths and runtime hostname replaced; versions, CPU and numerical observations unchanged.'},
     'packages': subprocess.check_output([sys.executable, '-m', 'pip', 'freeze'], text=True),
     'recording_method': 'Explicit independently written setups/expressions executed in fresh scopes by real NumPy; observer shared unchanged with replay. No Sagebrush outputs used to obtain golden values.',
     'comparison': 'Dtype/shape/discrete values/warnings/errors exact. Floats exact except case-declared value field tolerances for inverse/eigenpair output. See each tolerance reason. NaN payloads canonicalized.',
