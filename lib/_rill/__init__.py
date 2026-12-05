@@ -179,6 +179,62 @@ def completions(prefix):
     return sorted(n for n in names if n.startswith(prefix) and name.match(n) and (prefix.startswith(".") or not n.startswith(".")))
 
 
+def quit_status(src):
+    """The status the prompt leaves with when src is a call of R's own q() or quit(), as R matches its arguments
+    (q(save = "default", status = 0, runLast = TRUE): q("no", 7) is status 7); None for anything else, which then
+    runs as R code: a q or quit the session binds (q <- function() 42L; q() is 42), a call that doesn't parse
+    (q(save = "no" status = 7) is R's syntax error), or arguments it doesn't take."""
+    from .parse import ParseError, parse
+    from .values import Lang, RVector, Sym
+    try:
+        exprs = parse(src)
+    except ParseError:
+        return None
+    if len(exprs) != 1:
+        return None
+    e = exprs[0]
+    if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("q", "quit")):
+        return None
+    if e.fn.name in session().globals:
+        return None
+    formals = ["save", "status", "runLast"]
+    got = {}
+    rest = []
+    for n, v in e.args:
+        if n is None:
+            rest.append(v)
+            continue
+        full = [f for f in formals if f == n] or [f for f in formals if f.startswith(n)]
+        if len(full) != 1 or full[0] in got:
+            return None
+        got[full[0]] = v
+    for v in rest:
+        left = [f for f in formals if f not in got]
+        if not left:
+            return None
+        got[left[0]] = v
+    save = got.get("save")
+    if save is not None and not (isinstance(save, RVector) and save.type == "character" and not save.attrs
+                                 and len(save.data) == 1 and save.data[0] in ("no", "yes", "ask", "default")):
+        return None
+    # (every argument a constant of the kind q takes, checked before any is acted on: runLast = stop("boom") is
+    # R's error, never ignored)
+    run_last = got.get("runLast")
+    if run_last is not None and not (isinstance(run_last, RVector) and run_last.type == "logical"
+                                     and not run_last.attrs and len(run_last.data) == 1
+                                     and run_last.data[0] is not None):
+        return None
+    status = got.get("status")
+    if status is None:
+        return 0
+    # (a whole number 0 to 255: Inf, NaN or a fraction is R's warning, not modelled, so the call runs as R code)
+    if not (isinstance(status, RVector) and status.type in ("integer", "double") and not status.attrs
+            and len(status.data) == 1 and status.data[0] is not None and 0 <= status.data[0] <= 255
+            and status.data[0] == int(status.data[0])):
+        return None
+    return int(status.data[0])
+
+
 def is_incomplete(src):
     """Whether src ends inside a statement."""
     from . import parse

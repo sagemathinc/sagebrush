@@ -83,6 +83,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] <NA> a   \nLevels: a\n[1] NA  1  3\n b  a \nNA  2 \n"
+  },
+  {
+   "id": "dup-vector-unchanged",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE FALSE  TRUE  TRUE\n[1] 3 1 2\n[1]  TRUE FALSE FALSE\n"
   }
  ],
  "file": "rill-tests/vec/test_9.R",
