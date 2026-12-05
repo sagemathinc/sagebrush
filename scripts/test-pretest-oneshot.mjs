@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as O from "../ci/pretest/oneshot.mjs";
 import * as T from "../ci/pretest/table.mjs";
+import * as W from "../ci/pretest/worker-run.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
@@ -40,6 +41,9 @@ try {
   mkdirSync(join(origin, "engine"), { recursive: true });
   copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
   writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
+  // (the build of M's modules: each one says what it was built from; an engine marked broken doesn't build)
+  writeFileSync(join(origin, "scripts", "build-engine.mjs"), 'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";\nconst e = readFileSync("engine/e.txt", "utf8");\nif (e.includes("broken")) { console.log("error[E0425]: the engine is broken"); process.exit(101); }\nmkdirSync("wasm", { recursive: true });\nfor (const m of ["sagebrush-engine.wasm", "sagebrush-mp.wasm"]) writeFileSync(`wasm/${m}`, `built from ${e}`);\nwriteFileSync("wasm/notes.txt", "not a module");\n');
+  writeFileSync(join(origin, "scripts", "check-fresh-wasm.mjs"), "\n");
   // (master's pins record its own engine source here; a master with pending pins is made below)
   writeFileSync(join(origin, "scripts", "wasm-pins.mjs"), 'console.log(process.argv.includes("--state") ? "current" : "")\n');
   writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
@@ -47,7 +51,8 @@ try {
     "  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: test -f a.txt && test -f b.txt\n" +
     "  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: \"false\"\n" +
     // (fails the first time anywhere on this machine, then passes: a clash between lanes, as the night run sees one)
-    "  shaky:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f \"$SHAKY_MARK\" || { touch \"$SHAKY_MARK\"; false; }\n" +
+    "  shaky:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$WASM_LOG\" || { echo \"shaky $(cat wasm/sagebrush-engine.wasm 2>/dev/null || echo none)\" >> \"$WASM_LOG\"; }\n      - run: test -f \"$SHAKY_MARK\" || { touch \"$SHAKY_MARK\"; false; }\n" +
+    "  sees:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$WASM_LOG\" || { echo \"sees $(cat wasm/sagebrush-engine.wasm 2>/dev/null || echo none) $(cat wasm/sagebrush-mp.wasm 2>/dev/null || echo none)\" >> \"$WASM_LOG\"; }\n" +
     "  mac:\n    runs-on: macos-15\n    steps:\n      - run: \"false\"\n" +
     // (rebuilt only when a PR changes engine/; here it fails, so a rebuild shows)
     "  engine-wasm:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n");
@@ -69,6 +74,7 @@ try {
   const plain = branch("plain", "b.txt", "pr\n");
   const conflicting = branch("conflicting", "c.txt", "theirs\n");
   const engine = branch("engine", "engine/e.txt", "changed\n");
+  const broken = branch("broken", "engine/e.txt", "broken\n");
   // (a PR whose workflow no longer has the good job: master's plan still does, so it comes back missing)
   const wf = join(origin, ".github", "workflows", "ci.yml");
   const drops = branch("drops", ".github/workflows/ci.yml", readFileSync(wf, "utf8").replace(/  good:\n(?:    .*\n|      .*\n)*/, ""));
@@ -115,7 +121,12 @@ try {
   ok(c.outcome === "conflict" && Object.keys(c.jobs).length === 0 && !existsSync(join(dir, "work-conflict", "lane-0")), "a conflicting PR is a conflict, and no lane is made");
 
   // a PR that changes engine/: the engine is rebuilt (its jobs together)
-  const e = await O.run(at("engine", 9, engine), Date.now, { SHAKY_MARK: join(marks, "shaky-e") });
+  const e = await O.run(at("engine", 9, engine), Date.now, { SHAKY_MARK: join(marks, "shaky-e"), WASM_LOG: join(marks, "wasm-e") });
+  const seen = readFileSync(join(marks, "wasm-e"), "utf8").trim().split("\n");
+  ok(seen.includes("sees built from changed built from changed"), `with the engine rebuilt, a job in another lane tests M's own modules, every one of them (${JSON.stringify(seen)})`);
+  ok(seen.filter((l) => l.startsWith("shaky ")).length === 2 && seen.filter((l) => l.startsWith("shaky ")).every((l) => l === "shaky built from changed"), "and so does a failed job's retry, alone: it runs again on M's engine");
+  ok(existsSync(join(dir, "work-engine", "engine-build", "wasm", "sagebrush-engine.wasm")) && !existsSync(join(dir, "work-engine", "lane-0", "wasm", "notes.txt")), "M's modules are built once, in a clone of their own; only the modules are laid into the lanes");
+  ok(e.jobs.shaky?.[0] === "flaky", "a job that failed then passed on the rebuilt engine is flaky (the retry isn't refused for an engine run)");
   // (engine-wasm is planned; here ci-local refuses its lane, as there are no pinned modules in this scratch repository,
   // so that lane never reaches its report: the run is infra, never a pass)
   ok(e.engine === "rebuilt" && "engine-wasm" in e.jobs && e.jobs["engine-wasm"][0] !== "pass" && e.outcome === "infra" && /^lane \d+: /.test(e.why ?? ""), `a PR that changes engine/ gets the engine rebuilt (engine-wasm is planned); its refused lane makes the run infra (${e.outcome}, ${e.why})`);
@@ -172,9 +183,15 @@ try {
   git(pend, "commit", "-q", "-am", "pins pending");
   const pendMaster = git(pend, "rev-parse", "HEAD");
   git(pend, "update-ref", "refs/heads/plain", plain);
-  const pp = await O.run({ ...at("pend", 7, plain), master: pendMaster, repo: pend, budgetMin: -1 }, Date.now, { SHAKY_MARK: join(marks, "shaky-pend") });
+  const pp = await O.run({ ...at("pend", 7, plain), master: pendMaster, repo: pend, budgetMin: -1 }, Date.now, { SHAKY_MARK: join(marks, "shaky-pend"), WASM_LOG: join(marks, "wasm-pend") });
+  ok(readFileSync(join(marks, "wasm-pend"), "utf8").includes("sees built from base"), "with master's pins pending, every job tests M's own build, not the pinned modules");
   ok(pp.engine === "rebuilt" && pp.pins === "pending" && "engine-wasm" in pp.jobs, `with master's pins pending, the run rebuilds the engine though the PR doesn't touch engine/ (${pp.engine}, pins ${pp.pins})`);
   ok(r.engine === "pinned" && r.pins === "current", "with master's pins current and engine/ untouched, the pinned engine is tested");
+  {
+    const b = await O.run(at("broken", 13, broken), Date.now, { SHAKY_MARK: join(marks, "shaky-b"), WASM_LOG: join(marks, "wasm-b") });
+    ok(b.outcome === "fail" && /didn't build/.test(b.why) && !existsSync(join(marks, "wasm-b")) && b.diag.some((l) => /E0425/.test(l)),
+      `a PR whose engine doesn't build fails, no job runs on a stale engine, and the build's own error is shown (${b.outcome}, ${b.why})`);
+  }
   ok(O.pinsState(join(dir, "nowhere")) === "unknown", "pins that can't be read are unknown, so the engine is rebuilt, never trusted");
   const o4 = await O.run({ ...at("old4", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "no<b>@all\"`'.py") });
   ok(o4.outcome === "infra" && /^ci-local: /.test(o4.why ?? "") && !/[<>@"'`]/.test(o4.why), `why is cut to plain characters, whatever the error said (${o4.why})`);
@@ -259,9 +276,18 @@ try {
   try { O.parseArgs(["--pr", "0", "--head", plain, "--master", master2, "--out", "x"]); } catch { bad0 = true; }
   ok(bad0, "--pr 0 with another head is refused");
   ok(O.NOT_ALONE.includes("examples-census"), "a job that reads another job's artifacts isn't planned");
-  ok(!O.retryable("node-tests", "rebuilt") && O.retryable("node-tests", "pinned") && O.retryable("web-sync", "rebuilt"), "with the engine rebuilt, an engine job that failed isn't run again alone (it would test the pinned engine)");
-  ok(O.retryList(["checks", "node-tests", "web-sync"], { checks: "pass", "node-tests": "fail", "web-sync": "fail" }, "rebuilt").join() === "web-sync" && O.retryList(["node-tests"], { "node-tests": "fail" }, "pinned").join() === "node-tests",
-    "the retry list: failed jobs only, never an engine job when the engine was rebuilt");
+  ok(O.retryWasm("engine-rust", "rebuilt", "/b") === "/b" && O.retryWasm("node-tests", "rebuilt", "/b") === "/b" && O.retryWasm("engine-wasm", "rebuilt", "/b") === null && O.retryWasm("node-tests", "pinned", "/b") === null,
+    "a retry on a rebuilt run lays in the run's build (every job but engine-wasm, which builds its own); a pinned run's, none");
+  {
+    const empty = join(dir, "no-modules");
+    mkdirSync(empty);
+    writeFileSync(join(empty, "notes.txt"), "x");
+    let threw = false;
+    try { W.layModules(empty, join(dir, "lay-to")); } catch { threw = true; }
+    ok(threw, "a build directory with no modules in it is refused, never laid in as nothing");
+  }
+  ok(O.retryList(["checks", "node-tests", "engine-rust", "web-sync"], { checks: "pass", "node-tests": "fail", "engine-rust": "fail", "web-sync": "fail" }).join() === "node-tests,engine-rust,web-sync",
+    "the retry list: every failed job, engine jobs included, in the plan's order");
   const cut2 = { v: 1, error: null, interrupted: "SIGTERM", unresolved: null, failed: true, jobs: [{ name: "mx", index: 0, ok: true, seconds: 1 }] };
   ok(O.retryState(cut2, "mx") === "missing" && O.retryState({ ...cut2, interrupted: null, failed: false }, "mx") === "pass", "a retry cut short (a TERM after one passing row) proves nothing: the failure stands, never flaky");
   const okLane = { v: 1, error: null, interrupted: null, unresolved: null, failed: false, jobs: [{ name: "a", ok: true }] };
