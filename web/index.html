@@ -860,6 +860,7 @@ import { codeBoot, codeHooks } from "./code/boot.ts";
 import { createPermissions, hostMade, canonicalScope } from "./notebook/permissions.js";
 import { covers, stateOf, meetTrees, sameTrees, EPOCH_MAX } from "./notebook/confine.js";
 import { renderFileMenu, fileMenuKey, menuGroup } from "./workspace/filemenu.ts";
+import { readOutline } from "./notebook/gradescope/outline.ts";
 import { recordOpened, recentOpened, recentLabel, openFilesDialog } from "./workspace/fileopen.ts";
 import { openGallery } from "./examples/open.ts";
 import { uploadFiles, openableAsFile, blobHead, convertCopy, pauseBoard, carryNotice, takeNotice } from "./workspace/upload.ts";
@@ -4086,11 +4087,12 @@ function openEntryHere(e, how) {
   else toBoard(url);
 }
 const toggleFileMenu = menuOf(fileBtn, fileMenu);
-// (File ▸ PDF for Gradescope…: shown only for a notebook with a Gradescope template in its metadata
-// (metadata.sagebrush.gradescope), checked each time the menu opens, so a template just saved shows it at once)
+// (File ▸ PDF for Gradescope…: shown only for a notebook with a Gradescope template in its metadata, as the
+// gradescope chunk reads it (readOutline: the one place that knows its key; a malformed one shows the entry too, so
+// its dialog says what's wrong), checked each time the menu opens, so a template just saved shows it at once)
 const gradescopeShown = () => {
   const b = fileMenu.querySelector('[data-f="gradescope"]');
-  if (b) b.hidden = !(nb.store && nb.snapshot().metadata?.sagebrush?.gradescope);
+  if (b) b.hidden = !nb.store || readOutline(nb.snapshot().metadata) === null;
 };
 new MutationObserver(() => { if (!fileMenu.hidden) gradescopeShown(); }).observe(fileMenu, { attributes: true, attributeFilter: ["hidden"] });
 // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys)
