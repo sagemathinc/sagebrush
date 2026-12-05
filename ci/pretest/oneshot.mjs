@@ -116,9 +116,11 @@ function lane(a, base, i, jobs, tree, extraEnv, wasmDir = null) {
 }
 
 // M's five modules, built once (CI's wasm-modules job, or its composite action on pending pins: build-engine, then
-// check-fresh-wasm) in a clone of M of their own: -> {ok, dir (its wasm/), log}
+// check-fresh-wasm) in a clone of M of their own, within engine-wasm's own time bound (each step in its own process
+// group, all of it killed at the bound): -> {ok, dir (its wasm/), log, why}
 export const BUILD_STEPS = [["scripts/build-engine.mjs"], ["scripts/check-fresh-wasm.mjs"]];
-export function buildModules(a, base, tree, steps = BUILD_STEPS) {
+export const BUILD_MINUTES = 60;
+export async function buildModules(a, base, tree, { steps = BUILD_STEPS, timeoutMs = BUILD_MINUTES * 60_000 } = {}) {
   const dir = join(a.work, "engine-build");
   const log = join(a.work, "engine-build.log");
   rmSync(dir, { recursive: true, force: true });
@@ -127,15 +129,31 @@ export function buildModules(a, base, tree, steps = BUILD_STEPS) {
   const commit = must(c, "commit-tree");
   must(git(dir, ["checkout", "-q", "--force", "--detach", commit]), "checkout");
   const fd = openSync(log, "w");
+  const end = Date.now() + timeoutMs;
   try {
     for (const s of steps) {
-      const x = spawnSync(process.execPath, s, { cwd: dir, env: { ...process.env, SAGEBRUSH_CPUS: String(a.cpus) }, stdio: ["ignore", fd, fd] });
-      if (x.status !== 0) return { ok: false, dir: null, log };
+      const left = end - Date.now();
+      const x = left > 0 ? await stepIn(s, { cwd: dir, env: { ...process.env, SAGEBRUSH_CPUS: String(a.cpus) }, fd, timeoutMs: left }) : { timedOut: true };
+      if (x.timedOut) {
+        writeFileSync(fd, `--- oneshot: the build passed its bound (${Math.round(timeoutMs / 60_000)} min) and was killed\n`);
+        return { ok: false, dir: null, log, why: "M's engine build timed out" };
+      }
+      if (x.code !== 0) return { ok: false, dir: null, log, why: "M's engine didn't build" };
     }
   } finally {
     closeSync(fd);
   }
   return { ok: true, dir: join(dir, "wasm"), log };
+}
+// One build step in a process group of its own, the whole group killed at the bound: -> {code, timedOut}
+function stepIn(args, { cwd, env, fd, timeoutMs }) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", fd, fd], detached: true });
+    let timedOut = false;
+    const t = setTimeout(() => { timedOut = true; try { process.kill(-child.pid, "SIGKILL"); } catch { /* (gone) */ } }, timeoutMs);
+    child.on("close", (code, sig) => { clearTimeout(t); done({ code: sig ?? code, timedOut }); });
+    child.on("error", () => { clearTimeout(t); done({ code: "error", timedOut }); });
+  });
 }
 
 // The modules a retry of job n lays in: the run's own build when it rebuilt the engine (engine-wasm builds its own)
@@ -194,19 +212,27 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     r.pins = pinsState(base);
     r.engine = touchesEngine(base, a.master, a.head) || r.pins !== "current" ? "rebuilt" : "pinned";
     const rebuilt = r.engine === "rebuilt";
-    const wasmJob = rebuilt && plan.jobs.some((j) => j.name === "engine-wasm");
+    const wasmPlan = plan.jobs.find((j) => j.name === "engine-wasm");
+    const wasmJob = rebuilt && !!wasmPlan;
     plan.jobs = plan.jobs.filter((j) => !NOT_ALONE.includes(j.name) && j.name !== "engine-wasm");
     // (engine-wasm's own lane, at once: it starts from the pins and builds the modules itself, as CI's does)
     const engineLane = wasmJob ? lane(a, base, "engine", ["engine-wasm"], m.tree, extraEnv) : null;
     let built = null;
     if (rebuilt) {
-      const b = buildModules(a, base, m.tree);
+      // (within engine-wasm's own bound, as CI's; a step that throws still waits for engine-wasm's lane to end)
+      let b;
+      try {
+        b = await buildModules(a, base, m.tree, { timeoutMs: (Number(wasmPlan?.timeout_minutes) > 0 ? Number(wasmPlan.timeout_minutes) : BUILD_MINUTES) * 60_000 });
+      } catch (e) {
+        if (engineLane) await engineLane;
+        throw e;
+      }
       if (!b.ok) {
         // (M's engine doesn't build: nothing else can test it; engine-wasm's own lane says why too)
         const x = engineLane ? await engineLane : null;
         if (x) r.jobs["engine-wasm"] = [statuses([x], ["engine-wasm"]).st["engine-wasm"] ?? "missing", 0];
         r.outcome = "fail";
-        r.why = "M's engine didn't build: no job ran on it";
+        r.why = `${b.why}: no job ran on it`;
         r.fail = r.jobs["engine-wasm"]?.[0] === "fail" ? ["engine-wasm"] : [];
         r.diag = tailOf(b.log, "engine-build").map((l) => `engine-build ${l}`);
         return done();

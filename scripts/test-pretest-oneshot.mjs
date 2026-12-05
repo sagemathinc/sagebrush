@@ -42,7 +42,7 @@ try {
   copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
   writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
   // (the build of M's modules: each one says what it was built from; an engine marked broken doesn't build)
-  writeFileSync(join(origin, "scripts", "build-engine.mjs"), 'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";\nconst e = readFileSync("engine/e.txt", "utf8");\nif (e.includes("broken")) { console.log("error[E0425]: the engine is broken"); process.exit(101); }\nmkdirSync("wasm", { recursive: true });\nfor (const m of ["sagebrush-engine.wasm", "sagebrush-mp.wasm"]) writeFileSync(`wasm/${m}`, `built from ${e}`);\nwriteFileSync("wasm/notes.txt", "not a module");\n');
+  writeFileSync(join(origin, "scripts", "build-engine.mjs"), 'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";\nconst e = readFileSync("engine/e.txt", "utf8");\nif (e.includes("broken")) { console.log("error[E0425]: the engine is broken"); process.exit(101); }\nif (e.includes("stall")) { const { spawn } = await import("node:child_process"); const k = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); writeFileSync(process.env.STALL_PID, String(k.pid)); setInterval(() => {}, 1000); }\nmkdirSync("wasm", { recursive: true });\nfor (const m of ["sagebrush-engine.wasm", "sagebrush-mp.wasm"]) writeFileSync(`wasm/${m}`, `built from ${e}`);\nwriteFileSync("wasm/notes.txt", "not a module");\n');
   writeFileSync(join(origin, "scripts", "check-fresh-wasm.mjs"), "\n");
   // (master's pins record its own engine source here; a master with pending pins is made below)
   writeFileSync(join(origin, "scripts", "wasm-pins.mjs"), 'console.log(process.argv.includes("--state") ? "current" : "")\n');
@@ -75,6 +75,7 @@ try {
   const conflicting = branch("conflicting", "c.txt", "theirs\n");
   const engine = branch("engine", "engine/e.txt", "changed\n");
   const broken = branch("broken", "engine/e.txt", "broken\n");
+  const stall = branch("stall", "engine/e.txt", "stall\n");
   // (a PR whose workflow no longer has the good job: master's plan still does, so it comes back missing)
   const wf = join(origin, ".github", "workflows", "ci.yml");
   const drops = branch("drops", ".github/workflows/ci.yml", readFileSync(wf, "utf8").replace(/  good:\n(?:    .*\n|      .*\n)*/, ""));
@@ -187,6 +188,25 @@ try {
   ok(readFileSync(join(marks, "wasm-pend"), "utf8").includes("sees built from base"), "with master's pins pending, every job tests M's own build, not the pinned modules");
   ok(pp.engine === "rebuilt" && pp.pins === "pending" && "engine-wasm" in pp.jobs, `with master's pins pending, the run rebuilds the engine though the PR doesn't touch engine/ (${pp.engine}, pins ${pp.pins})`);
   ok(r.engine === "pinned" && r.pins === "current", "with master's pins current and engine/ untouched, the pinned engine is tested");
+  ok(JSON.stringify(O.BUILD_STEPS) === JSON.stringify([["scripts/build-engine.mjs"], ["scripts/check-fresh-wasm.mjs"]]), "the build is CI's: build-engine, then check-fresh-wasm");
+  {
+    // (a build that stalls is killed at its bound, its whole process group with it, and says so)
+    const pidFile = join(marks, "stall-pid");
+    process.env.STALL_PID = pidFile;
+    const tree = git(origin, "merge-tree", "--write-tree", master2, stall).split("\n")[0];
+    const t0 = Date.now();
+    mkdirSync(join(dir, "work-stall"));
+    // (the row's own bound: a build that is never killed fails the row instead of hanging the suite)
+    const s = await Promise.race([O.buildModules({ work: join(dir, "work-stall"), master: master2, head: stall, cpus: 2 }, origin, tree, { timeoutMs: 1500 }),
+      new Promise((r) => setTimeout(() => r({ ok: true, why: "never killed", log: pidFile }), 20_000).unref())]);
+    delete process.env.STALL_PID;
+    const kid = Number(readFileSync(pidFile, "utf8"));
+    await new Promise((r) => setTimeout(r, 300));
+    let kidAlive = true;
+    try { process.kill(kid, 0); } catch { kidAlive = false; }
+    ok(!s.ok && /timed out/.test(s.why) && Date.now() - t0 < 15_000 && !kidAlive && /passed its bound/.test(readFileSync(s.log, "utf8")),
+      `a stalled engine build is killed at its bound, with everything it started, and says it timed out (${s.why}, ${Date.now() - t0} ms, child ${kidAlive ? "alive" : "gone"})`);
+  }
   {
     const b = await O.run(at("broken", 13, broken), Date.now, { SHAKY_MARK: join(marks, "shaky-b"), WASM_LOG: join(marks, "wasm-b") });
     ok(b.outcome === "fail" && /didn't build/.test(b.why) && !existsSync(join(marks, "wasm-b")) && b.diag.some((l) => /E0425/.test(l)),
