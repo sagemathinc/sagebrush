@@ -1,0 +1,32 @@
+{
+ "src/runtime/numpy_random.ts :: at :: for (let i = 0; i < n; i++) max = Math.max(max, at(i)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The largest concentration selects the Dirichlet sampling algorithm."
+ },
+ "src/runtime/numpy_random.ts :: at :: if (max < 0.1) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The largest concentration selects the Dirichlet sampling algorithm."
+ },
+ "src/runtime/numpy_random.ts :: at :: if (max === 0) return out; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The largest concentration selects the Dirichlet sampling algorithm."
+ },
+ "src/runtime/numpy_random.ts :: at :: let max = 0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The largest concentration selects the Dirichlet sampling algorithm."
+ },
+ "src/runtime/numpy_random.ts :: logWeight :: const limit = Math.min(bound, Math.floor(a + 16 * c)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The HRUA acceptance range is part of NumPy's sampling algorithm."
+ },
+ "src/runtime/numpy_random.ts :: logWeight :: if (!(x >= 0 && x < limit)) continue; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The HRUA acceptance range is part of NumPy's sampling algorithm."
+ }
+}
