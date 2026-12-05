@@ -5519,6 +5519,11 @@ def _scalar_via_0d(name, npos, kws):
         if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
             raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
                 type(self).__name__, name, "these arguments" if len(args) > npos else ", ".join(k + "=" for k in kwargs if k not in kws)))
+        if _builtins.any(v in ("raise", "call") for v in geterr().values()):
+            # (NumPy raises FloatingPointError, or calls the handler, on an overflow or invalid value here; the 0-d
+            # array's reductions don't follow np.errstate yet, so refused by name rather than a silent inf or nan)
+            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
+                                      % (type(self).__name__, name))
         pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
         dt = kwargs.get("dtype", args[1] if pos else None)
         if dt is not None:
