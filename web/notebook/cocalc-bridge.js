@@ -18,7 +18,7 @@
 
 export const BRIDGE = {
   option: "Run on my CoCalc project",
-  relayPath: "/bridge/cocalc.html",
+  relayPath: "/bridge/cocalc/",
   channelPrefix: "sb-bridge-",
   // (spec v2: the kernels the bridge allows, by the notebook's language)
   kernelOf: { python: "python3", sage: "sagemath", r: "ir" },
@@ -159,9 +159,10 @@ export function bridgeInterpreter(link, { language = "python" } = {}) {
  * the CoCalc window, or rejects with the reason (blocked, denied, closed).  `link` is bridgeInterpreter's; its
  * onmessage also gets {type: "closed"} when the relay ends.  `win`, `Channel`, `origin`: tests.
  */
-export function openRelay({ kernel = "python3", course, title, win = globalThis, Channel = globalThis.BroadcastChannel, origin = globalThis.location?.origin ?? "" } = {}) {
+export function openRelay({ kernel = "python3", course, title, cocalc, win = globalThis, Channel = globalThis.BroadcastChannel, origin = globalThis.location?.origin ?? "" } = {}) {
   const n = bridgeNonce();
-  const relay = win.open(`${origin}${BRIDGE.relayPath}#n=${n}`, `sb-relay-${n}`, "popup,width=520,height=420");
+  // (`cocalc`: tests only; the relay takes it on a loopback host only)
+  const relay = win.open(`${origin}${BRIDGE.relayPath}#n=${n}${cocalc ? `&cocalc=${encodeURIComponent(cocalc)}` : ""}`, `sb-relay-${n}`, "popup,width=520,height=420");
   if (!relay) return Promise.reject(new Error("the browser blocked the window: allow pop-ups for this site, then try again"));
   const ch = new Channel(BRIDGE.channelPrefix + n);
   const link = { onmessage: null, send: (msg) => ch.postMessage({ type: "to-bridge", msg }) };

@@ -15,7 +15,10 @@ const nonce = () => { const b = new Uint8Array(16); crypto.getRandomValues(b); r
 export function startRelay({ win = window, doc = document, origins = COCALC_ORIGINS } = {}) {
   const frag = new URLSearchParams(win.location.hash.slice(1));
   const relayNonce = frag.get("n") ?? "";
-  const cocalc = origins.includes(frag.get("cocalc") ?? "") ? frag.get("cocalc") : origins[0];
+  // (the CoCalc to open: the allowlisted one; on a loopback host only (tests), a loopback CoCalc the fragment names)
+  const asked = frag.get("cocalc") ?? "";
+  const loopback = /^(localhost|127\.0\.0\.1)$/.test(win.location.hostname) && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(asked);
+  const cocalc = origins.includes(asked) || loopback ? asked : origins[0];
   const say = (text) => { doc.querySelector("#status").textContent = text; };
   const button = doc.querySelector("#connect");
   const stop = doc.querySelector("#stop");
