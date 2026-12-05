@@ -1,0 +1,121 @@
+rgb PngImageFile PNG Portable network graphics RGB (13, 9) 13 9
+  info {}
+  array (9, 13, 3) uint8 crc=6b4d872c head=[60, 47, 35, 22, 9, 253] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B') pixel (60, 47, 35) (21, 9, 252) (60, 47, 35)
+rgba PngImageFile PNG Portable network graphics RGBA (8, 11) 8 11
+  info {}
+  array (11, 8, 4) uint8 crc=45252a05 head=[120, 108, 95, 83, 70, 57] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B', 'A') pixel (120, 108, 95, 83) (82, 69, 56, 44) (120, 108, 95, 83)
+l PngImageFile PNG Portable network graphics L (10, 7) 10 7
+  info {}
+  array (7, 10) uint8 crc=c6f0baf5 head=[181, 168, 156, 143, 130, 118] False
+  np.array uint8 True True
+  getbands ('L',) pixel 181 78 181
+la PngImageFile PNG Portable network graphics LA (5, 6) 5 6
+  info {}
+  array (6, 5, 2) uint8 crc=42967143 head=[241, 46, 229, 33, 216, 20] False
+  np.array uint8 True True
+  getbands ('L', 'A') pixel (241, 46) (131, 192) (241, 46)
+one PngImageFile PNG Portable network graphics 1 (11, 9) 11 9
+  info {}
+  array (9, 11) uint8 crc=4a563bd6 head=[0, 0, 0, 0, 0, 0] False
+  np.array bool True True
+  getbands ('1',) pixel 0 255 0
+p1 PngImageFile PNG Portable network graphics P (6, 5) 6 5
+  info {}
+  array (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1] False
+  np.array uint8 True True
+  getbands ('P',) pixel 0 0 0
+p4 PngImageFile PNG Portable network graphics P (9, 6) 9 6
+  info {}
+  array (6, 9) uint8 crc=d7f05176 head=[2, 3, 3, 4, 4, 0] False
+  np.array uint8 True True
+  getbands ('P',) pixel 2 1 2
+p8 PngImageFile PNG Portable network graphics P (8, 8) 8 8
+  info {}
+  array (8, 8) uint8 crc=95c55b3c head=[62, 2, 12, 24, 33, 42] False
+  np.array uint8 True True
+  getbands ('P',) pixel 62 13 62
+p_trns_index PngImageFile PNG Portable network graphics P (9, 6) 9 6
+  info {'transparency': 2}
+  array (6, 9) uint8 crc=d7f05176 head=[2, 3, 3, 4, 4, 0] False
+  np.array uint8 True True
+  getbands ('P',) pixel 2 1 2
+p_trns_bytes PngImageFile PNG Portable network graphics P (9, 6) 9 6
+  info {'transparency': b'\xff\x00\x80\xff('}
+  array (6, 9) uint8 crc=d7f05176 head=[2, 3, 3, 4, 4, 0] False
+  np.array uint8 True True
+  getbands ('P',) pixel 2 1 2
+l_trns PngImageFile PNG Portable network graphics L (6, 4) 6 4
+  info {'transparency': 17}
+  array (4, 6) uint8 crc=f66058c8 head=[92, 79, 67, 54, 41, 29] False
+  np.array uint8 True True
+  getbands ('L',) pixel 92 58 92
+rgb_trns PngImageFile PNG Portable network graphics RGB (6, 4) 6 4
+  info {'transparency': (1, 2, 3)}
+  array (4, 6, 3) uint8 crc=6bb12cab head=[152, 140, 127, 114, 102, 89] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B') pixel (152, 140, 127) (50, 37, 24) (152, 140, 127)
+l16 PngImageFile PNG Portable network graphics I;16 (4, 5) 4 5
+  info {}
+  array (5, 4) uint16 crc=bb0c0738 head=[54758, 51404, 48307, 45210, 41857, 38760] False
+  np.array uint16 True True
+  getbands ('I',) pixel 54758 58886 54758
+meta PngImageFile PNG Portable network graphics RGB (4, 3) 4 3
+  info {'Title': 'hello', 'Comment': 'compressed text', 'Author': 'Ünïcödé', 'dpi': (72.009, 96.012)}
+  array (3, 4, 3) uint8 crc=0d2b9169 head=[78, 65, 52, 40, 27, 14] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B') pixel (78, 65, 52) (173, 161, 148) (78, 65, 52)
+chunks PngImageFile PNG Portable network graphics RGB (13, 9) 13 9
+  info {'gamma': 0.45455, 'srgb': 0, 'chromaticity': (0.3127, 0.329, 0.64, 0.33, 0.3, 0.6, 0.15, 0.06), 'aspect': (2, 3)}
+  array (9, 13, 3) uint8 crc=6b4d872c head=[60, 47, 35, 22, 9, 253] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B') pixel (60, 47, 35) (21, 9, 252) (60, 47, 35)
+rgb16 PngImageFile PNG Portable network graphics RGB (2, 2) 2 2
+  info {}
+  array (2, 2, 3) uint8 crc=73eede3a head=[0, 2, 4, 6, 8, 10] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B') pixel (0, 2, 4) (18, 20, 22) (0, 2, 4)
+rgba16 PngImageFile PNG Portable network graphics RGBA (1, 2) 1 2
+  info {}
+  array (2, 1, 4) uint8 crc=89d94a9f head=[30, 32, 34, 36, 200, 202] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B', 'A') pixel (30, 32, 34, 36) (200, 202, 204, 206) (30, 32, 34, 36)
+la16 PngImageFile PNG Portable network graphics RGBA (2, 1) 2 1
+  info {}
+  array (1, 2, 4) uint8 crc=a2bce167 head=[1, 1, 1, 3, 250, 250] False
+  np.array uint8 True True
+  getbands ('R', 'G', 'B', 'A') pixel (1, 1, 1, 3) (250, 250, 250, 7) (1, 1, 1, 3)
+l2 PngImageFile PNG Portable network graphics L (4, 2) 4 2
+  info {}
+  array (2, 4) uint8 crc=ab0a9b2b head=[0, 85, 170, 255, 255, 170] False
+  np.array uint8 True True
+  getbands ('L',) pixel 0 0 0
+l4 PngImageFile PNG Portable network graphics L (3, 2) 3 2
+  info {}
+  array (2, 3) uint8 crc=e9cdb35b head=[0, 255, 136, 119, 170, 51] False
+  np.array uint8 True True
+  getbands ('L',) pixel 0 51 0
+p_dup P (3, 2) (10, 20, 30) [[[10, 20, 30, 255], [10, 20, 30, 255], [200, 100, 50, 255]], [[200, 100, 50, 255], [10, 20, 30, 255], [10, 20, 30, 255]]]
+fileobj RGB (13, 9) True (9, 13, 3) uint8 crc=6b4d872c head=[60, 47, 35, 22, 9, 253]
+bytesio LA (5, 6) (6, 5, 2) uint8 crc=42967143 head=[241, 46, 229, 33, 216, 20]
+path L data/l.png (7, 10) uint8 crc=c6f0baf5 head=[181, 168, 156, 143, 130, 118]
+is Image True
+with (9, 13, 3)
+after with (13, 9)
+(60, 47, 35)
+PixelAccess
+getpixel closed: !! ValueError: Operation on closed image
+asarray closed: !! ValueError: Operation on closed image
+convert closed: !! ValueError: Operation on closed image
+closed size (13, 9) RGB
+txt: !! UnidentifiedImageError: cannot identify image file 'data/notimg.txt'
+missing: !! FileNotFoundError: [Errno 2] No such file or directory: 'data/no-such-file.png'
+mode: !! ValueError: bad mode 'w'
+stringio: !! ValueError: StringIO cannot be used to open an image. Binary data must be used instead.
+formats: !! TypeError: formats must be a list or tuple
+UnidentifiedImageError is OSError True
+px (120, 108, 95, 83) (185, 173, 160, 148) (82, 69, 56, 44)
+px set (1, 2, 3, 4)
