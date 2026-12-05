@@ -1,8 +1,21 @@
 # odeint: an Adams/BDF integrator with automatic stiffness switching (spec)
 
-Status: spec for review, **revision 2** (Dec 5, 2026). Issue #4276; speed tracking #4220. Owner: the numeric lead.
+Status: spec for review, **revision 3** (Dec 5, 2026). Issue #4276; speed tracking #4220. Owner: the numeric lead.
 Per the coordinator's ruling, no code is written until this spec has been reviewed by one fresh Claude reviewer
 and by Codex.
+
+## Revision 3
+
+Revision 3 answers Codex's HOLD at c6229dae and the coordinator's re-baseline of the Lorenz-type lab.
+
+| item | what changed | where |
+|---|---|---|
+| Codex 1: the fallback's own checks | The fallback has its own switching rules (none: BDF throughout; F6, F7 and F11-F13 are checked for values and work only), its own step bound, and its own zero-padding rule (equal steps and Jacobians, with the $n$ calls per Jacobian accounted separately). The full solver's F9/F10 rule is restated the same way. | 3.2, 3.3, 5 |
+| Codex 2: pin every fixture input | F16's model in full (verified: medians 37 and 17). F3 and F18 have value ceilings. Value checks are defined on a stored point set that is verified to capture SciPy's whole-grid maximum error. The probe scripts are committed under `bench/odeint/`. | 3.0, 3.1, 8.2 |
+| Codex 3: cross-solver comparisons | Messages, warnings and defined-slot behaviour are compared directly. Rows are checked against the reference at each solver's **own** `tcur`. Section 3.5's `tcrit` claim is corrected: SciPy does clip at a `tcrit` between outputs. | 3.5, 3.6, 8.1 |
+| Codex 4: the order-increase test | It is now two local tests from a known exact history, not a global $10^{-12}$ check. | 4.4 |
+| Codex count checks and backlog | Both hosts' F4 and VODE counts are recorded, and the gates use live counts. Work counters must be positive and are cross-checked. The all-NaN norm is defined. | 3.0, 5, 6.1, 4.3, 8.1 |
+| coordinator: F18, the re-baseline | The course's Lorenz-type cell runs at tight tolerances (fixture F18: CPython 1.10-1.15 s and 521,029 calls; Sagebrush 43-54 s and 1,313,732 calls). It is call-bound, so steps 1-4 give about 5-24×, and only step 5 (tracing, on top of step 4's runtime step loop) crosses 2×. Step 5 is due **Dec 20, required**. Step 1 alone must not slow F18 down (a new release criterion). Section 10 is now required work, not a follow-on. | 3.0, 6.1, 6.2, 6.5, 9, 10 |
 
 ## Revision 2
 
@@ -138,21 +151,32 @@ literal expression: on F4, `3e7 * b ** 2` in place of `3e7 * b * b` gives 1,144 
 | F13 | a stiff bump: as F11 with `1.0 + 1e6 * math.exp(-((t - 3.0) / 0.5) ** 8)` | `[1.0]` | as F11 | `()` |
 | F14 | Prothero-Robinson: `return [-1e4 * (Y[0] - math.cos(t)) - math.sin(t)]` | `[1.0]` | `np.linspace(0, 10, 101)` | `()` |
 | F15 | harmonic oscillator: `return [Y[1], -Y[0]]` | `[0.0, 1.0]` | `np.linspace(0, 20, 201)` | `()` |
-| F16 | delay-equation driver (6.4): Mackey-Glass by the method of steps, one `odeint(rhs, y, [a, b], full_output=True)` per step of 1.0 or 0.1 over $[0, 300]$. The RHS reads $y(t-17)$ by `np.interp` from a history that grows after each solve. | `[1.2]` | | |
+| F16 | delay-equation driver (6.4), `bench/odeint/dde.py`: Mackey-Glass $y'(t) = \beta\, y_d/(1 + y_d^{p}) - \gamma\, y(t)$, $y_d = y(t - \tau)$, with $\beta = 0.2$, $\gamma = 0.1$, $p = 10$, $\tau = 17$. The prehistory is constant 1.2: the history starts as the two points `hist_t = [-18.0, 0.0]`, `hist_y = [1.2, 1.2]`. The RHS is `yd = float(np.interp(t - 17.0, hist_t, hist_y)); return [0.2 * yd / (1.0 + yd ** 10.0) - 0.1 * Y[0]]`. One `odeint(rhs, y, [a, b], full_output=True)` is run per step of 1.0 (300 solves) or 0.1 (3,000 solves) over $[0, 300]$, from the grid `np.arange(0.0, 300 + dt / 2, dt)`. After each solve, `(b, y(b))` is appended to the history. | `[1.2]` | | |
 | F17 | short solve: `odeint(lambda Y, t: [-Y[0]], [1.0], [0.0, 0.1])`, 2,000 times | | | |
+| F18 | **the Lorenz-type lab's tight-tolerance loop**: standard Lorenz with the state in the order $(z, x, y)$: `z, x, y = Y; return [x * y - b * z, s * (y - x), r * x - y - z * x]`, with `s = 10.0` and `b = 8 / 3` as globals, `rtol=1e-9`, `atol=1e-11`, `mxstep=5000`, `for r in (10, 23, 24, 25)` | `[0.01, 0.1, -6.0]` | as F1 | `(r,)` |
 
 F11-F13 have the exact solution $\cos t$, and F9 and F15 have exact solutions too. The time-control and failure
-fixtures are listed with their pinned outputs in sections 3.5 and 3.6. The probe scripts (oracle only) are
-committed with the PR under `bench/odeint/` and are named in each table.
+fixtures are listed with their pinned outputs in sections 3.5 and 3.6.
 
-**Sensitivity, and why the reviews' Robertson counts differed.** On F4's grid, returning an `np.array` or splitting
-the RHS into temporaries gives the same counts. `b ** 2` does not. On `np.linspace(0, 1e5, 201)`, the `b ** 2`
-literal gives 1,013 / 554 / 75, which is the numeric review's row. The `b * b` literal on the same grid gives
-1,087 / 557 / 85. Codex's 1,036 / 544 / 81 and 1,023 / 523 / 79 were not reproduced by any of 16 grid-and-literal
-variants. They may come from NumPy 2.5.1 (CI's) versus 2.5.5 (the oracle's), which is unverified. That is one
-reason the work bounds are checked against **live** SciPy counts in CI (8.1), not against these tables. On F5, 1,001
-and 3,001 points give the same 4,320 calls. With 301 points, SciPy stops with "excess work", because $mxstep = 500$
-applies per output interval.
+**The probe scripts are committed in this PR under `bench/odeint/`.** They are oracle-only unless marked. `fx.py`'s
+header indexes them by section. Each table names its script.
+
+**Sensitivity, and the reviews' Robertson counts.**
+- On F4's grid, returning an `np.array` or splitting the RHS into temporaries gives the same counts. `b ** 2` does
+  not.
+- On `np.linspace(0, 1e5, 201)`, the `b ** 2` literal gives 1,013 / 554 / 75, which is the numeric review's row. The
+  `b * b` literal on the same grid gives 1,087 / 557 / 85.
+- `[0] + np.logspace(-6, 5, 200)`, an ndarray addition (200 points from $10^{-6}$), gives 1,048 / 549 / 87.
+- **The literal F4 differs by host.** It gives 1,072 / 567 / 85 on this host, an AMD EPYC 7B13 without AVX512.
+  Forcing OpenBLAS's Prescott, Sandybridge, Haswell or Zen kernels and setting CI's `NPY_DISABLE_CPU_FEATURES` don't
+  change that. Codex's host gives **1,036 / 544 / 81** with SciPy 1.18.1 on both NumPy 2.5.1 and 2.5.5.
+- The cause is not established. A kernel this CPU can't run (OpenBLAS's SkylakeX) is the remaining candidate. Both
+  results are recorded.
+- This is why every work bound is checked against **live** SciPy counts on the CI host (8.1), never against these
+  tables.
+
+On F5, 1,001 and 3,001 points give the same 4,320 calls. With 301 points, SciPy stops with "excess work", because
+$mxstep = 500$ applies per output interval.
 
 ### 3.1 Values
 
@@ -170,11 +194,34 @@ the fixture's grid. It is accepted only if two checks agree with it: `solve_ivp(
 | F6 | 8.3e-12 | 5.2e-11 | 1.00e-6 ($t=19.57$) | **1e-5** |
 | F7, window $t \le 10$ | 1.8e-8 (to $t = 15$) | 9.0e-8 | 9.25e-5 | **1e-3** |
 | F9 | 4.0e-13 | 3.1e-12 | 2.83e-8 | **3e-7** |
+| F3 $r = 23$ | 1.3e-11 | 6.1e-11 | 4.71e-7 ($t=2.16$) | **5e-6** |
+| F3 $r = 24$ | 9.7e-12 | 5.2e-11 | 4.88e-7 ($t=1.18$) | **5e-6** |
+| F3 $r = 25$ | 1.1e-11 | 4.2e-11 | 6.04e-7 ($t=0.34$) | **7e-6** |
+| F18 $r = 10$ | 2.2e-11 | 9.8e-11 | 1.33e-7 ($t=8.1$) | **2e-6** |
+| F18 $r = 23$ | 5.6e-10 | 5.9e-9 | 1.79e-6 ($t=305$) | **2e-5** |
+| F18 $r = 24$ | 1.5e-9 | 1.4e-8 | 8.57e-6 ($t=58$) | **9e-5** |
+| F18 $r = 25$, window $t \le 20$ (chaotic: SciPy's error passes $10^{-4}$ at $t = 28.3$) | 3.8e-9 | 1.3e-8 | 9.54e-6 ($t=19.4$) | **1e-4** |
 
-Each ceiling is about 10× SciPy's own default-tolerance error, rounded up, and at least 100× the reference's own
-uncertainty. The test passes when $\max |y_{sb} - y_{ref}| \le$ ceiling, componentwise over the whole grid (F7: the
-outputs with $t \le 10$). Revision 1's single rule with $K = 100$ allowed an error of 1.09 at $t = 14.08$ on F7, where
-SciPy's own error is $1.09\times10^{-2}$. That rule is replaced.
+F3 with $r = 10$ is F2. F18's references use `rtol = 1e-13`, `atol = 1e-15` (`atol = 1e-15` in the $10^{-12}$ check
+as well), and its "default-tolerance" column is SciPy at F18's own `rtol=1e-9`, `atol=1e-11`. Script:
+`bench/odeint/r3_refs.py`.
+
+Each ceiling is about 10× SciPy's own error at the fixture's tolerances, rounded up, and at least 100× the
+reference's own uncertainty. Revision 1's single rule with $K = 100$ allowed an error of 1.09 at $t = 14.08$ on F7,
+where SciPy's own error is $1.09\times10^{-2}$. That rule is replaced.
+
+**Where the check is made: the stored points.** The test passes when $\max |y_{sb} - y_{ref}| \le$ ceiling,
+componentwise, over the fixture's **stored points**, inside its window where one is given.
+- **Grids of at most 3,001 points:** every output is stored.
+- **The 100,001-point grids (F1, F2, F3, F18):** every output with $t \le 10$, plus every 100th output (1,991 points).
+  The early transient is where the errors peak.
+- **Measured coverage:** on SciPy's own default-tolerance run, the maximum over the stored points is 100% of the
+  whole-grid maximum on F1, F2, F3 and F18 $r = 10$, and 96-99% on F18 $r = 23$, 24 and 25. F1's maximum, at
+  $t = 0.35$, is a stored point.
+- **The generator re-checks coverage** (8.2). It refuses to write a fixture whose stored-point maximum is below 90%
+  of SciPy's whole-grid maximum; such a fixture stores more points instead.
+- The whole grid is still used, and compared with SciPy as rows, for the time-control and failure checks (3.5,
+  3.6).
 
 **Chaotic Lorenz.**
 - The value comparison window is fixed at F7's outputs with $t \le 10$. There, SciPy's default-tolerance error grows
@@ -195,13 +242,28 @@ error: 3.4e-8 on F11, 1.6e-7 on F12, 1.0e-6 on F13. Switching is in 3.3.
 
 ### 3.2 Work
 
-**Full solver (stage 1 + 2): an upper bound of 2×.** On every pinned fixture (F1-F15; F8 on the full tier),
-Sagebrush's RHS call count must be ≤ 2× SciPy's `nfe`, and its steps ≤ 2× SciPy's `nst`. `nje` must be ≤ 3× SciPy's
-plus 2. The counts are compared against live SciPy in CI (8.1). Section 6.1 records them. The stage-1 fallback has
-its own bounds (section 5).
+**Full solver (stage 1 + 2): an upper bound of 2×.** On every pinned fixture (F1-F15 and F18; F8 and F18 on the
+full tier):
+- Sagebrush's RHS call count must be ≤ 2× SciPy's `nfe`, and its steps ≤ 2× SciPy's `nst`;
+- `nje` must be ≤ 3× SciPy's plus 2.
+The counts are compared against live SciPy in CI (8.1), and section 6.1 records them. The counters themselves are
+validated (8.1). The stage-1 fallback has its own bounds (section 5).
 
-**The error norm** (Codex 4): F9 and F10 must take **identical** call and step counts, as SciPy's do (143 / 69 on
-both). Today's RMS norm gives 278 against 188.
+**Zero padding: the error norm** (Codex 4). F9 and F10 differ only by 99 components that stay exactly zero, so a max
+norm sees the same error. They must take:
+- **identical `nst` and `nje`**;
+- identical counts of the calls that are **not** Jacobian columns, $nfe - n \cdot nje$ ($n = 1$ for F9, $n = 100$ for
+  F10).
+The $n$ calls of each finite-difference Jacobian are accounted separately, because they grow with $n$ by
+construction.
+- For the full solver, F9 and F10 stay on Adams ($nje = 0$ in SciPy), so this means identical totals, as SciPy's
+  (143 / 69 on both).
+- For the BDF-only fallback, $nje \ge 1$, so the totals differ by $99 \cdot nje$. For comparison, VODE's Newton BDF
+  gives 166 and 335.
+- Today's RMS norm gives 278 against 188.
+- F10 is on the inverse factor path ($n \ge 9$) and F9 on the Python LU (4.6). For a diagonal $M$ the two can round
+  differently in the last bit. If that ever changes a step decision, the PR shows the trace, and the test then
+  allows 1 step of difference. It allows none otherwise.
 
 **Short solves** (F16, F17): per-solve calls ≤ 2× SciPy's. Section 6.4 has the counts and the per-solve time budget.
 
@@ -221,9 +283,17 @@ and rejected steps, Jacobian refreshes, refactorizations and the factor path use
 | F11 | one A→B, at $t = 2.754$ (1.49-3.12 across tolerances $10^{-4}$-$10^{-10}$) | exactly one A→B, at $t \in [1, 4]$ |
 | F12 | A→B before the first output ($10^{-4}$), then B→A at $t = 5.22$ | **both directions**: A→B before $t = 0.01$, B→A at $t \in [4, 6]$, ending on Adams |
 | F13 | 6 transitions between $t = 2.367$ and $4.123$ (SciPy itself oscillates at the stiffness boundary) | BDF used inside $[2.5, 3.5]$, Adams at the end, at most 6 + 3 = 9 transitions |
+| F18 | at the outputs: $r = 10$ Adams then BDF (6 Jacobians); $r = 23$ Adams throughout; $r = 24$ A→B→A; $r = 25$ five changes (156 Jacobians) | $r = 10$ ends on BDF, $r = 23$ stays on Adams, and each solve has at most SciPy's output-level count + 3 internal transitions |
 
 The internal counts come from the hook, so both directions are tested even where every output shows one method.
 No oscillation means at most SciPy's count + 3 transitions on each case.
+
+**This table is for the full solver only.** The stage-1 fallback has no Adams, so section 5 replaces the whole
+table with its own switching check:
+- zero transitions in the hook;
+- `mused` 2 at every output;
+- `tsw` $= t_0$ at every output.
+F6, F7, F11, F12, F13 and F18 are still run against the fallback, but for its value and work bounds only.
 
 ### 3.4 `full_output` fields
 
@@ -271,17 +341,32 @@ behaviour.
   - SciPy overshoots. With `t` ending at 1.5 and a RHS that is NaN beyond 1.5, SciPy returns NaN in the last row,
     and with $y' = 1$ descending it evaluates `func` at $t = -2498.5$. Sagebrush returns finite values.
   - Only the last step and its snapshot (`tcur`, `hu`) differ; counts move by a few calls.
-- **`tcrit`.** Sagebrush never steps past any `tcrit` value lying ahead in the direction of integration. It stops
-  exactly on it (`tcur` = tcrit) and continues. Values behind $t_0$ or beyond `t[-1]` are ignored.
-  - SciPy honours a `tcrit` value only when it coincides with an output time. With `t = [0, 1, 1.5, 2]` and
-    `tcrit=[1.5]`, `tcur` = 1.5 and no evaluation beyond it. With `t = [0, 1.2, 1.6]` and `tcrit=[1.5]`, SciPy
-    steps past 1.5.
+- **`tcrit`.** Sagebrush never steps past any `tcrit` value lying ahead in the direction of integration. It stops on
+  it (`tcur` = tcrit) and continues. Values behind $t_0$ or beyond `t[-1]` are ignored.
+- **SciPy's black-box rule** (corrected in revision 3; `bench/odeint/o_tcrit2.py`). While integrating toward an
+  output time $t_{out}$, SciPy never steps past **the first `tcrit` value at or beyond $t_{out}$**. A `tcrit` that
+  lies behind the current output time no longer bounds the steps. So SciPy **does clip at a `tcrit` between
+  outputs**:
+  - With $y' = 1$, `t = [0, 1.2, 1.6]` and `tcrit=[1.5]`, SciPy's `tcur` is [1.4999999999999996, 2.06204]. Without
+    `tcrit` it is [1.87573, 1.87573]. The first stop is at the critical time, even though 1.5 is not an output.
+    The continuation toward 1.6 then passes 1.5 freely.
+  - With `t = [0, 1, 2]` and `tcrit=[0.5, 1.5]`, the first stop is at 1.5.
+  - With `t = [0, 1.6]` or `[0, 2]` and `tcrit=[1.5]`, the first output is already beyond 1.5, so SciPy doesn't stop
+    there.
+  - With decay and `t = [0, 1.2, 1.6]`, the steps toward 1.2 don't reach 1.5 (`tcur` 1.2259). The steps toward 1.6
+    cross it: `tcur` is 1.70998, and a RHS that is NaN beyond 1.5 gives NaN.
   - Some multi-value layouts fail in SciPy with "Illegal input": `t = [0, 1, 2]` with `tcrit=[1.0, 1.5]` or
     `[1.5, 1.7]`, and `t = [0, 2]` with `tcrit=[1.0, 1.5]`.
-  - **Deliberate difference:** Sagebrush honours every `tcrit` and never fails on a layout. This is the documented
-    meaning ("critical points where integration care should be taken") and today's Sagebrush behaviour.
-  - The tests pin the coinciding layouts against SciPy. For the others they check that no evaluation passes
-    `tcrit`, and that values agree with the reference.
+- **Deliberate difference:** wherever SciPy clips, Sagebrush clips at the same `tcrit`. Sagebrush also clips where
+  SciPy has dropped the bound, and never fails on a layout. This is the documented meaning ("critical points where
+  integration care should be taken") and today's Sagebrush behaviour.
+- **How it is tested** (no exact cross-solver rows; see 8.1):
+  - where SciPy clips, both solvers' `tcur` at that output must be within 4 ulp of the `tcrit` value (SciPy's is
+    1.4999999999999996, Sagebrush's 1.5);
+  - Sagebrush's counting RHS must never see a time beyond any `tcrit` ahead of it, or beyond `t[-1]`;
+  - each solver's rows must agree with the exact or reference solution at the **requested** times, within the
+    tolerance-derived ceiling;
+  - where SciPy fails ("Illegal input"), the test checks SciPy's message and Sagebrush's success separately.
 - **`hmax`** bounds $|h|$: with `hmax=0.01` SciPy's `hu` is 0.01. Sagebrush does the same.
 - **`hmin`** is accepted and validated (≥ 0) but has **no effect on the steps**. In SciPy, `hmin` = 0.001, 0.5 or 5.0
   on F9-like decay, and 0.1 or 1.0 on F14, give counts and outputs identical to `hmin=0`. Steps of 0.07-0.3 were
@@ -302,7 +387,17 @@ are errors" test is rewritten (8.1).
   $-2.1\times10^{9}$ in `nje`. Sagebrush fills them:
   - rows and the float info fields (`hu`, `tcur`, `tolsf`, `tsw`) with NaN;
   - the integer fields (`nst`, `nfe`, `nje`, `nqu`, `mused`) with 0.
-  The tests compare only defined slots with SciPy, and check the fill.
+- **How the failures are tested** (revision 3; no exact cross-solver rows). The two solvers stop at different
+  accepted steps, so the test compares three things directly, and each solver's numbers only against itself and the
+  reference:
+  1. **Exactly equal between the solvers:** `message`, the warning's category and text, which output index failed,
+     and which slots are defined. Undefined slots are never printed.
+  2. **Each solver's failing row against its own `tcur`:** the row must equal the exact or reference solution at
+     **that solver's** reported `tcur` for that slot, within the tolerance-derived ceiling. For `mxstep=1` decay,
+     that is $e^{-tcur}$: SciPy's `tcur` is $1.726337\times10^{-4}$, and Sagebrush's is whatever its first accepted
+     step reaches. Rows before the failure are checked at the requested times.
+  3. **Sagebrush's fill:** the NaN/0 fill of the undefined slots, in a Sagebrush-only node test.
+  Today Sagebrush raises on `mxstep=1`; the new solver must warn and return the partial row.
 
 | case (pinned probe) | SciPy's `message` (and warning) | partial result |
 |---|---|---|
@@ -318,8 +413,11 @@ are errors" test is rewritten (8.1).
 | the RHS raises | the exception propagates unchanged | |
 | the RHS returns the wrong length | `RuntimeError`: "The size of the array returned by func (2) does not match the size of y0 (1)." | |
 
-- **NaN and inf.** The weighted max norm (4.3) **skips NaN components**. That reproduces SciPy's NaN rows with
-  "Integration successful.", and it must be explicit, because Python's `max` with NaN depends on argument order.
+- **NaN and inf.** The weighted max norm (4.3) **skips NaN components**, and **a vector whose components are all
+  NaN has norm 0**, so its step is accepted. That reproduces SciPy's NaN rows with "Integration successful.", and it
+  must be explicit, because Python's `max` with NaN depends on argument order.
+  - All-NaN probe: `odeint(lambda y, t: [float("nan")], [1.0], [0, .25, .5, .75, 1])` gives SciPy's rows
+    `[1, nan, nan, nan, nan]`, "Integration successful.", and no warning. It is a pinned fixture.
   An `inf` in `f` or in the predicted `y` stops the integration with the "Illegal input" message, as in SciPy's
   `inf` probe.
 - **Excess accuracy** (black box, six probes, provenance `o_edge2.py`/`o_edge3.py`): the integration stops when
@@ -362,11 +460,11 @@ same convention as today's solver), to avoid creating 0-d arrays on every step. 
 - **Norm:** the weighted **max** norm $\|v\| = \max_i |v_i|/w_i$, with $w_i = rtol_i |y_i| + atol_i$ computed from
   the last accepted $y$. This is SciPy's documented error control, and LSODA's observed behaviour: the `tolsf` probe
   above, and F9/F10 taking the same counts.
-- NaN components are skipped (3.6).
+- NaN components are skipped, and an all-NaN vector has norm 0 (3.6).
 - The local error estimate is the error constant of the current method and order times $e_n$ (LSODE §2.5), in this
   norm.
-- **The test:** F9 and F10 must take identical steps (3.2). Any alternative norm would need a documented reason and
-  would fail this test, so none is planned.
+- **The test:** F9 and F10 must take identical steps and Jacobians, and identical counts of non-Jacobian calls
+  (3.2). Any alternative norm would need a documented reason and would fail this test, so none is planned.
 
 ### 4.4 Nordsieck mechanics
 
@@ -379,9 +477,23 @@ same convention as today's solver), to avoid creating 0-d arrays on every step. 
 - **Order increase** $q \to q+1$: the new row $z_{q+1}$ is initialized from the accepted correction vector $e_n$,
   scaled so that it estimates $h^{q+1} y^{(q+1)}/(q+1)!$, as derived from LSODE §2.7. The derivation is written in
   the code. An increase is considered only after $q+1$ steps at the current order.
-  - Test: $y' = 1 + 2t + 3t^2 + 4t^3$, whose solution $t + t^2 + t^3 + t^4$ is reproduced exactly once $q \ge 4$.
-    After the hook shows the order reached 4, outputs must agree with it to $10^{-12}$ relative. A wrongly
-    initialized new row shows up there.
+  - **Tests: local, from a known exact history** (revision 3).
+    - **Why not a global check:** revision 2's check, global accuracy of $10^{-12}$ after the order reaches 4,
+      also measured the error accumulated during startup. That error is constant on a time-only RHS and no order
+      removes it. SciPy itself is off by up to $5.41\times10^{-8}$ relative at outputs with order ≥ 4.
+    - **The RHS:** $y' = 1 + 2t + 3t^2 + 4t^3$, whose solution is $y = t + t^2 + t^3 + t^4$, so
+      $y^{(4)}/4! = 1$.
+    - **The hook:** two private test hooks, `scipy.integrate._odeint_step(func, t_n, z, h, q, method)` (one step from
+      a supplied history, returning the accepted state with $e_n$ and the error estimate) and
+      `_odeint_raise_order(state)`.
+    - **(a) The order change from a known history.** Build the exact Nordsieck history of order 3 at $t_n$:
+      $z_j = h^j y^{(j)}(t_n)/j!$ for $j \le 3$, with $h = 0.1$ and $t_n \in \{0.5, 1.0\}$. Take one step with
+      Adams and one with BDF, then raise the order. The new row must equal the exact $h^4\, y^{(4)}/4! = h^4$ to
+      $10^{-10}$ relative. For a solution of degree $q + 1$ the correction vector is exactly proportional to the
+      missing term, so the derivation in the code is checked directly.
+    - **(b) The local increment.** From the exact order-4 history at $t_n$, one step of size $h$ must give
+      $y(t_n + h)$ to $10^{-13}$ relative, with an error estimate below $10^{-10}$ of the tolerance. Adams-Moulton and
+      BDF of order 4 are exact for a quartic solution.
 - **Order decrease:** drop the last row.
 - **Rollback on a rejected step** (an error-test or corrector failure): discard the working copy and restore the
   accepted $z$ **bit for bit**, from the saved copy, not by an inverse Pascal multiplication, which isn't exact in
@@ -516,9 +628,21 @@ behind the same interface. It is not an Adams-only path.
 | F5 VdP $\mu=1000$ | 4,320 | **30,105,273 (6,969×)**; 30,122,117 to the end time only; finishes | **8,348 (1.93×)** | |
 | F6 VdP $\mu=1$ | 1,241 | 1,138 (0.92×) | 2,804 (2.26×) | |
 | F7 chaotic Lorenz, $t \le 15$ | 3,573 | 3,485 (0.98×) | 7,868 (2.20×) | |
+| F9 / F10 decay / padded | 143 / 143 | 166 / 335 (one Jacobian costs $n$ calls) | 244 / 380 (Codex) | |
+| F18 (4 solves, tight tolerances) | 521,029 | 566,700 (1.09×) | 1,499,051 (2.88×) | |
 
-Codex measured 1,947 VODE BDF calls on F1's grid. That was not reproduced: 1,195 with `with_jacobian=True` and
-34,514 without it.
+**Two hosts.** VODE's counts are host-dependent, like F4's (3.0):
+
+| fixture | this host (AMD EPYC 7B13) | Codex's host |
+|---|---|---|
+| F1, VODE BDF | 1,195 | 1,947 |
+| F3 $r = 23$, VODE BDF | 2,376 | 12,466 |
+| F4, LSODA | 1,072 / 567 / 85 | 1,036 / 544 / 81 |
+| F4 and F5, `solve_ivp` BDF over LSODA | 1.22×, 1.93× | 1.26×, 1.94× |
+
+On this host, `with_jacobian` left at its default, or VODE's default tolerances, give 34,514 or 34,169 on F1. Neither
+gives 1,947. Both hosts' numbers are recorded here. Every gate uses live counts on the CI host (8.1). The
+conclusions below hold on both hosts.
 
 **The basis for the stiff projection.**
 1. VODE is a black box whose step, order and Jacobian controller we can't inspect. Our BDF is our own design, with
@@ -532,17 +656,30 @@ Codex measured 1,947 VODE BDF calls on F1's grid. That was not reproduced: 1,195
    So a BDF with LSODA-quality step, order and Jacobian control should land near LSODA's counts on the stiff
    fixtures. Its extra work is BDF on the short non-stiff starts.
 3. **The claim, stated so that it can be falsified: the fallback beats VODE's BDF on F4 and F5.** Its ceilings below
-   (2,680 and 10,800 calls) are 4.4× and 2,800× under VODE's counts. The fixtures fail if it doesn't.
+   (2.5× live SciPy: about 2,590-2,680 and 10,800 calls) are 4.4× under VODE's F4 count on this host and 2,800× under
+   its F5 count. The fixtures fail if it doesn't.
 
-**Release criteria for the fallback alone.** Stage 1 ships alone only if it meets all three. Otherwise it doesn't
+**Release criteria for the fallback alone.** Stage 1 ships alone only if it meets all five. Otherwise it doesn't
 ship, and Sagebrush keeps today's solver until stage 2 is ready.
-1. **Accuracy:** every value ceiling, window, statistic and analytic check of 3.1, unchanged (the full tier for F8).
-2. **Work:** RHS calls ≤ **2.5×** SciPy's `nfe` on every fixture F1-F15. That covers the best black-box BDF-only
-   count on each (≤ 2.26×) with a margin. `nje` ≤ 3× plus 2. Section 3.2's 2× applies to the full solver.
-3. **Method reporting:** `mused` 2 at every output, `tsw` = $t_0$ (what SciPy reports when there was no switch),
-   `nqu` ≤ 5, and the docstring says "BDF only (stage 1 of #4276): `mused` is 2 throughout". The section 3.3
-   requirements that need Adams (F6 and F7 staying on Adams, F12 ending on Adams) are waived and listed as known
-   differences. All other sections apply unchanged.
+1. **Accuracy:** every value ceiling, window, statistic and analytic check of 3.1, unchanged. F8 and F18 are on the
+   full tier.
+2. **Work (calls):** RHS calls ≤ **2.5×** SciPy's live `nfe` on every fixture F1-F15. That covers the best black-box
+   BDF-only count on each (≤ 2.26×) with a margin.
+   - On F18 the bound is the same 2.5×. The best BDF-only black box there is VODE at 1.09×; `solve_ivp`'s BDF is at
+     2.88×.
+   - `nje` ≤ 3× plus 2.
+   - Section 3.2's 2× applies to the full solver.
+3. **Steps (the fallback's own step check):** `nst` ≤ 2.5× SciPy's live `nst` on the same fixtures. On every
+   nontrivial solve, `nst` and `nfe` are positive and agree with the hook's accepted steps and the counting RHS (8.1).
+4. **Zero padding (the fallback's own rule):** on F9 and F10, identical `nst` and `nje`, and identical
+   $nfe - n \cdot nje$ (3.2). The totals differ by exactly $99 \cdot nje$.
+5. **Switching and method reporting (the fallback's own check):**
+   - no transition in the hook, `mused` 2 at every output, `tsw` $= t_0$ at every output (what SciPy reports when
+     there was no switch), `nqu` ≤ 5;
+   - the docstring says "BDF only (stage 1 of #4276): `mused` is 2 throughout";
+   - **none of section 3.3's switching rows apply**, including F11's A→B and F13's final Adams. F6, F7, F11, F12, F13
+     and F18 are checked for values (1) and work (2, 3) only, and are listed as known differences.
+   All other sections (3.4-3.6, 4) apply unchanged.
 
 The work order is the same: (1) BDF with Newton (about 60% of the code); (2) Adams and switching on top.
 
@@ -558,7 +695,7 @@ SciPy 1.18.1, NumPy 2.5.5, CPython 3.14.4, with the section 3.0 fixtures. Counte
 | F1 **course system** $r=28$ | 692 | 338 | 6 | 7 | Adams, then BDF from $t = 6.849$ |
 | F2 course system $r=10$ | 514 | 252 | 5 | 7 | Adams, then BDF from $t = 8.981$ |
 | F3 course system $r = 23$ / 24 / 25 | 651 / 638 / 651 | 319 / 312 / 319 | 6 / 6 / 6 | | Adams, then BDF ($r=25$: from 7.212) |
-| F4 Robertson | 1,072 | 567 | 85 | 5 | Adams, then BDF from $t = 0.00552$ |
+| F4 Robertson | 1,072 (Codex's host: 1,036) | 567 (544) | 85 (81) | 5 | Adams, then BDF from $t = 0.00552$ |
 | F5 Van der Pol $\mu=1000$ | 4,320 | 2,334 | 225 | 5 | BDF at every output (7 internal transitions, 3.3) |
 | F6 Van der Pol $\mu=1$ | 1,241 | 581 | 0 | 6 | Adams |
 | F7 chaotic Lorenz, $t \le 15$ | 3,573 | 1,747 | 0 | 8 | Adams |
@@ -566,6 +703,11 @@ SciPy 1.18.1, NumPy 2.5.5, CPython 3.14.4, with the section 3.0 fixtures. Counte
 | F9 / F10 decay / padded | 143 / 143 | 69 / 69 | 0 | 7 | Adams |
 | F11 / F12 / F13 | 1,248 / 628 / 503 | 601 / 310 / 242 | 37 / 57 / 26 | | 3.3 |
 | F14 / F15 | 565 / 325 | 293 / 160 | 37 / 0 | | BDF / Adams |
+| F18 $r$ = 10 / 23 / 24 / 25 | 2,518 / 62,947 / 89,452 / 366,112 (**521,029**) | 1,250 / 31,440 / 44,668 / 178,026 (255,384) | 6 / 0 / 2 / 156 | | 3.3 |
+
+F18's loop takes **1.14-1.15 s** wall in CPython here (`bench/odeint/f18.py`, 3 runs), and 1.10 s on the
+coordinator's host (median of 3). It is mostly Adams. LSODA takes about 2 calls per step there: on a non-stiff problem
+at tight tolerance it is call-bound, not stability-bound.
 
 Revision 1 labelled F1's row "Lorenz $s=10$, $r=28$". It is the course system, not chaotic Lorenz.
 
@@ -589,6 +731,15 @@ process, including the JIT compiler and GC helper threads, so it can exceed wall
 | F6 | 2,078 | 310 | 0.09 s | 43 µs | 96-132 µs | correct |
 | F7 | 7,196 | 1,179 | 0.45 s | | | error 5.7e-3 to $t = 15$ (SciPy's 1.1e-2) |
 | F9 / F10 | 278 / 188 | 46 / 31 | | | | the RMS norm's mismatch (3.2) |
+| F18 (4 solves) | 1,313,732 (2.5× SciPy) | 214,811 (0.84× SciPy) | **49.7 s for the loop** (coordinator: 43-54 s, median of 3) | 37.8 µs | | correct |
+
+**F18 is the opposite of F1.**
+- Dormand-Prince takes **fewer** steps than LSODA there: 214,811 against 255,384. It makes 2.5× the calls only
+  because it takes 6-7 calls per step to LSODA's 2.
+- Today's cost is about 231 µs per step (37.8 µs × 6.1 calls). That covers both the RHS calls and the per-stage
+  Python.
+- So the Adams/BDF solver does not gain on F18 from counts. Its gain or loss there depends on its per-step Python
+  cost (6.5).
 
 **132 µs against 67-74 µs** (numeric review): both numbers were process CPU, on different solves.
 - #4276's 132 µs is chaotic-Lorenz-shaped code on $[0, 200]$ with 20,001 points (master 9e9b0afb + #4210). It is a
@@ -643,21 +794,45 @@ must come from per-call and per-solve costs (#4191 B, section 10). Requirements:
 Requested by the coordinator. All ratios are **estimates** and are cumulative. They are built from 6.2-6.4's
 per-component costs on the development host (wall time) and are confirmed only by paired runs (6.3).
 
-**The Lorenz lab** (the F3 loop: 4 solves of 100,001 points; CPython 0.077 s on this host)
+**The Lorenz-type lab.** Revision 3 re-baselines it on the coordinator's measurement. The course's cell is **F18**:
+tight tolerances (`rtol=1e-9`, `atol=1e-11`, `mxstep=5000`), standard Lorenz in a permuted state order, 4 solves of
+100,001 points.
+- CPython: 1.10 s (coordinator, median of 3) or 1.14-1.15 s (here), 521,029 calls.
+- Sagebrush: 43-54 s (coordinator) or 49.7 s (here), 1,313,732 calls.
+F3, #4276's generic repro at default tolerances, is kept as a second column. It is not what the lab runs.
 
-| step | per solve, est. | F3 loop vs CPython | date |
-|---|---|---|---|
-| today | 1.36-2.03 s | 76× | |
-| 1. Adams/BDF (this spec) | 0.13-0.31 s | 7-16× | PR Dec 9 |
-| 2. + #4191 B (`np.float64` arithmetic in the RHS: about 25 → 10 µs per call) | 0.12-0.29 s | 6-15× | Dec 6-7 |
-| 3. + output in the runtime (4.9's batches written by TypeScript: 0.08-0.13 s → about 2 ms) | 0.04-0.18 s | 2-9× | Dec 13 |
-| 4. + the step loop in the runtime, with the RHS still a Python call (section 10 stage 2 without tracing: per step 1-3 µs; per call the bridge and the RHS, 10-25 µs) | 0.01-0.04 s | **0.5-2×** | Dec 18 |
-| 5. + traced RHS (section 10 stage 1) | about 0.005 s | below 1× | after Dec 20 |
+**F18 is call-bound.** SciPy needs 521,029 calls and Dormand-Prince fewer steps (6.2), so the per-call cost decides.
+Per call, all-in, CPython spends about 2.1 µs.
 
-**Step 4 is the one that crosses 2×**, and only at the favourable end of its range. It is the TypeScript port of the
-Python core (about 900 lines with a differential test against the Python core, 10.4), so it is code that hasn't
-been written against a core that doesn't exist yet. With the PR on Dec 9 and Codex writing, Dec 18 is possible but
-**at risk**. Steps 3 and 4 are runtime changes and need size and Core API review.
+| step | F3: per solve, est. | F3 loop vs CPython (0.077 s) | **F18 loop, est.** | **F18 vs CPython (1.10 s)** | date |
+|---|---|---|---|---|---|
+| today | 1.36-2.03 s | 76× | 43-54 s | 39-49× | |
+| 1. Adams/BDF (this spec) | 0.13-0.31 s | 7-16× | 39-64 s at SciPy-level counts (255k steps × 100-200 µs, plus 521k calls × 25 µs); more at 2× counts | 35-58×: **no gain; a regression is possible** | PR Dec 9 |
+| 2. + #4191 B (`np.float64` arithmetic in the RHS: about 25 → 10 µs per call) | 0.12-0.29 s | 6-15× | 31-56 s | 28-51× | Dec 6-7 |
+| 3. + output in the runtime (4.9's batches written by TypeScript: 0.08-0.13 s → about 2 ms) | 0.04-0.18 s | 2-9× | 30-56 s (output is about 1% of F18) | 27-51× | Dec 13 |
+| 4. + the step loop in the runtime, with the RHS still a Python call (section 10 stage 2 without tracing: per step 1-3 µs; per call the bridge and the RHS, 10-25 µs) | 0.01-0.04 s | **0.5-2×** | **5.5-27 s** (521k-1.04M calls × 10-25 µs, plus 255k-511k steps × 1-3 µs) | **about 5-24×** | Dec 18 |
+| 5. + traced RHS (section 10 stage 1; per call ≤ 2-4 µs all-in) | about 0.005 s | below 1× | **1.0-4.2 s** (521k-1.04M calls × 2-4 µs) | **about 1-4×** | **Dec 20, required** |
+
+**For F18, only step 5 crosses 2×.** Steps 1-4 leave it at about 5-24×, because every one of its 521k or more calls
+still enters the interpreter.
+- Even with step 5, 2× needs calls × per-call ≤ about 2.2 s. That is SciPy-level counts (≤ about 1.1× SciPy's 521k)
+  at 4 µs per call, or up to 2.1× SciPy's counts at 2 µs.
+- So for F18, **the target is calls ≤ 1.1× SciPy's**, tighter than section 3.2's 2× gate.
+- Step 5 (section 10 stage 1, the tracer and the runtime evaluator) is therefore **required by Dec 20**, not a
+  follow-on after it. It can be built in parallel with steps 3-4, but it needs the Core API and size review.
+- The table is cumulative. The ≤ 2-4 µs per call all-in assumes step 4's step loop in the runtime as well. With the
+  solver's Python still running each step, a traced RHS leaves F18 near steps 1-2 (the solver Python dominates).
+  **F18's 2× by Dec 20 therefore needs steps 4 and 5 both**, and step 4 is at risk (below).
+
+**Step 1 must not slow F18 down.** At SciPy-level counts, today's F18 time leaves room for **≤ about 140 µs of solver
+Python per step**: (49.7 s − 521k × 25 µs) / 255k steps. A new release criterion follows for both stages: **F18's wall
+time ≤ master's** (paired medians, 6.3), with the measured per-step solver cost reported in the PR.
+
+For F3, step 4 is the one that crosses 2×, and only at the favourable end of its range.
+- Step 4 is the TypeScript port of the Python core: about 900 lines, with a differential test against the Python
+  core (10.4). It is code that hasn't been written, against a core that doesn't exist yet.
+- With the PR on Dec 9 and Codex writing, Dec 18 is possible but **at risk**.
+- Steps 3, 4 and 5 are runtime changes and need size and Core API review.
 
 **The delay-equation lab** (F16-shaped: about 3,000 short solves, an RHS that calls `np.interp` on a growing history;
 25-60× per cell today). Call counts don't improve (6.4), so steps 1 and 3 give it nothing. Step 2 and per-solve
@@ -696,39 +871,55 @@ development host. So most of that cell is not odeint, or the VM's build or host 
   - `CHECK` lines (`scipy-tests/_check.py`) are compared within $|y - x| \le atol + rtol\,|x|$;
   - each program has a 300 s timeout.
 - **New `scipy-tests/test_odeint_lsoda.py`** (F1-F7 and F9-F15, plus the time-control and failure probes):
-  - **values:** for each fixture, a line `"F1 within ceiling", err <= 2e-5`, where `err` is computed against the
-    committed reference (8.2). Both engines must print `True`.
+  - **values:** for each fixture, a line `"F1 within ceiling", err <= 2e-5`, where `err` is the maximum over the
+    fixture's **stored points** (3.1) against the committed reference (8.2). Both engines must print `True`.
   - **work:** `check("F1 nfe", [nfe], rtol=1.0)` against the **live** SciPy count, which means Sagebrush's count is
     ≤ 2× SciPy's (`rtol=1.5` for the fallback's 2.5×). The same for `nst`, and `rtol=2.0, atol=2` for `nje`. Live
-    counts absorb NumPy 2.5.1 against 2.5.5 differences.
-  - **F9 against F10:** the line `nfe9 == nfe10` must print `True`.
-  - **failures and time controls:** `message`, the warning category and text, and the defined rows and snapshot
-    slots, printed exactly. Undefined slots are not printed.
-  - **switching:** printed summaries of `mused`/`tsw` at outputs (booleans for the 3.3 windows).
+    counts absorb host and NumPy-version differences (3.0, 5).
+  - **The counters are validated** (a `CHECK` with `rtol=1.0` alone would accept `nfe = 0`). On every nontrivial
+    solve, each engine prints `nfe > 0 and nst > 0` and `nfe == calls` (the counting RHS). Both must print `True`.
+    The node test also checks `nst` against the hook's accepted steps and `nje` against its Jacobian refreshes.
+  - **F9 against F10:** the lines `nst9 == nst10`, `nje9 == nje10` and `nfe9 - nje9 == nfe10 - 100 * nje10` must
+    print `True` (3.2).
+  - **failures and time controls** (3.5, 3.6):
+    - printed exactly and compared between the engines: `message`, the warning category and text, the index of the
+      failing output, and which slots are defined. Undefined slots are never printed.
+    - **checked inside each engine, not across them:** each engine computes and prints booleans, such as "the
+      failing row matches the reference at my own `tcur`", "rows before it match at the requested times", "my
+      `tcur` is within 4 ulp of `tcrit` where SciPy clips", and "no RHS time beyond `tcrit` or `t[-1]`". Raw rows
+      and `tcur` values are never compared across solvers.
+  - **switching:** printed summaries of `mused`/`tsw` at outputs (booleans for the 3.3 windows; the fallback's own
+    booleans of section 5).
 - **New `scipy-tests/test_odeint_long.py`, full tier:** F8 (calls and attractor statistics), F5 on a 300,001-point
-  grid, and the F3 loop's counts.
+  grid, the F3 loop's counts and values, and **F18** (counts, values on the stored points and windows of 3.1, and
+  per-solve switching). Sagebrush's F18 takes about 50 s today, inside the 300 s timeout.
   - `run.py` skips `test_*_long.py` unless `SAGEBRUSH_FULL_TIER=1`.
   - ci.yml's `modes` job sets that variable on the full tier (master pushes, the nightly schedule, the `full-ci`
     label), from the `changes` job's tier output.
   - This is a small harness change in the same PR.
 - **`test/scipy-integrate.test.ts`** (node, Sagebrush only):
   - the rewritten "failures" test: warnings and partial results, and the NaN/0 fill of undefined slots (3.6);
-  - the private hook's internals: transition counts in both directions (3.3), the rollback checksum and the
-    order-increase test (4.4), the factor path at $n = 8, 9, 20, 50$ (4.6), and the refusals by name.
+  - the private hook's internals: transition counts in both directions (3.3), the fallback's zero transitions (5),
+    the rollback checksum, the two local order-increase tests from a known history (4.4), the factor path at
+    $n = 8, 9, 20, 50$ (4.6), the counter cross-checks, and the refusals by name.
 
 ### 8.2 References
 
 `scripts/gen-odeint-refs.py`, oracle only, in the manner of `scripts/gen-nd-lapack-fixtures.py`, writes
-`scipy-tests/data/odeint-refs.json`.
-- Contents: the `1e-13` references on each fixture's grid, every 100th point for the 100,001-point grids.
-- A header records the SciPy, NumPy and Python versions and each fixture's agreement with Radau $10^{-13}$ and with
-  odeint $10^{-12}$ (3.1).
-- The generator refuses to write a reference whose agreement exceeds 1% of the fixture's ceiling.
+`scipy-tests/data/odeint-refs.json`. It is built from `bench/odeint/r3_refs.py` and `o_values.py`.
+- **Contents: each fixture's stored points** (3.1). That is every output for grids of at most 3,001 points. For F1,
+  F2, F3 and F18 it is every output with $t \le 10$ plus every 100th output (1,991 points each). The file holds the
+  `1e-13` reference values (F18: `atol = 1e-15`) and the point indices.
+- **A header** records the SciPy, NumPy and Python versions; each fixture's agreement with Radau $10^{-13}$ and with
+  odeint $10^{-12}$; and the **coverage ratio**, the share of SciPy's whole-grid maximum error that the stored points
+  capture.
+- **The generator refuses** to write a reference whose agreement exceeds 1% of the fixture's ceiling, or whose
+  coverage ratio is below 90%. Such a fixture stores more points.
 
 ### 8.3 Coverage
 
 The suite covers:
-- the fixtures F1-F17;
+- the fixtures F1-F18, and the all-NaN probe of 3.6;
 - `tfirst=True`; `tcrit` in every layout of 3.5; `hmax`; `hmin` having no effect; `mxstep` exceeded and
   `mxstep=1`;
 - descending `t` with signed `h0`; repeated times, including a repeated first time; a single time;
@@ -748,16 +939,21 @@ These are regression guards. Wall-time claims come only from the paired runs of 
 
 ## 9. Plan and ETA
 
-1. This spec, revision 2: re-review by the numeric reviewer and by Codex (Dec 6).
+1. This spec, revision 3: re-review by Codex (Dec 6).
 2. Codex writes stage 1 (BDF with Newton, section 5), then stage 2 (Adams and switching), from this spec only.
    Claude (a fresh reviewer) reviews each, including the provenance table and the tuned-constant records (section 2).
 3. PR with stages 1 and 2 by **Dec 9**. If stage 2 slips, stage 1 ships alone only if it meets section 5's release
-   criteria.
+   criteria, and F18's no-regression criterion (6.5).
+4. Section 10 stage 1 (the tracer and the runtime evaluator) is **required by Dec 20** for F18 (6.5). It gets its
+   own spec, size review and Core API review, and starts in parallel with step 1. F18's 2× also needs section 10
+   stage 2's step loop in the runtime (6.5 step 4, Dec 18, at risk).
 
-## 10. Follow-on (design only, not in this PR): a traced-callback fast path
+## 10. A traced-callback fast path (design only; its own PR, required by Dec 20)
 
-Added at the coordinator's request, with William's "mini compiler" suggestion. This section changes neither the
-Adams/BDF PR's scope nor its Dec 9 date.
+Added at the coordinator's request, with William's "mini compiler" suggestion. It is not part of the Adams/BDF PR,
+and it doesn't change that PR's scope or its Dec 9 date. Since revision 3 it is no longer an optional follow-on.
+Section 6.5 shows that the tight-tolerance Lorenz-type lab (F18) crosses 2× only with stage 1 of this section, so
+stage 1 is **required by Dec 20**.
 
 **Idea.** Course right-hand sides are small, self-contained arithmetic on `y` and `t`. Call `f` once with tracer
 objects for `y`, `t` and the scalar `args`, record what it does as an expression DAG, compile the DAG, and let the
@@ -878,5 +1074,11 @@ of which about 37% is the RHS's Python arithmetic, about 14% the bridge, and abo
 - Stage 2's solver core and output in TypeScript: about 900 more lines.
 - No wasm change.
 
-**Order.** After the Adams/BDF PR lands and is measured on the spot VM with paired runs. Stage 1 first (a small,
-contained change), then stage 2 only if the course table still shows odeint above #4220's target.
+**Order (revision 3).**
+- **Stage 1** (the tracer, the runtime evaluator and the side-effect guard) is **required by Dec 20**. It can start
+  before the Adams/BDF PR lands, because it only changes how the RHS is called.
+- **Stage 2** (the step loop and output in the runtime; 6.5 steps 3-4) follows the Adams/BDF PR, and is also needed
+  by Dec 20 for F18.
+- F18's 2× needs **both**: per call ≤ 2-4 µs all-in, which assumes the step loop in the runtime, and F18 calls close
+  to SciPy's (6.5). Alone, stage 1 leaves the solver's per-step Python as the dominant cost.
+- Both are confirmed only by paired runs.
