@@ -42,6 +42,10 @@ def _exact_entry(base, x):
         return 0
     if isinstance(x, str):
         return base(x)
+    if base is _sa().QQ and _sa()._real_kind(x) is not None:
+        # (a real number as QQ converts it, the simplest rational rounding
+        # to it: matrix(QQ, [[0.1]]) is [1/10], not the double's value)
+        return base(x)
     return x
 
 
@@ -2393,6 +2397,11 @@ class Matrix:
             True
         """
         if self._base is _sa().QQ:
+            if self.nrows() == 1 and self.ncols() == 1:
+                # (Sage leaves a 1 x 1 matrix as it is: smith_form of [2/3]
+                # is ([2/3], [1], [1]))
+                K = self._base
+                return Matrix(K, [list(self._rows[0])], 1), Matrix(K, [[K(1)]], 1), Matrix(K, [[K(1)]], 1)
             return self._smith_field()
         return _smith_uv(self._integer_rows(), self._nc)
 
@@ -3502,6 +3511,10 @@ def vector(*args):
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
         return SeriesVector(ring, entries)
+    if ring is sa.QQ:
+        # (a real number as QQ converts it, the simplest rational rounding to
+        # it: vector(QQ, [0.1]) is (1/10), not the double's value)
+        entries = [ring(x) if sa._real_kind(x) is not None else x for x in entries]
     if any(isinstance(x, str) or x is None for x in entries):
         if ring is sa.QQ or ring is sa.ZZ:
             # (converted as QQ(s) and ZZ(s) do, None as 0, else Sage's
