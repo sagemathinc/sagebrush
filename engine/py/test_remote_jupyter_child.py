@@ -429,6 +429,56 @@ def test_a_child_killed_outright_is_swept_by_the_next():
         c.close()
 
 
+def test_the_sweep_leaves_live_sessions_and_unmarked_processes_alone():
+    """tests4's S4 and S3 on 3d0f5ce1: the sweep runs on shared accounts, so (1) a directory whose child is alive, and
+    its group, are left as they are; (2) in a dead child's group, a process whose environment doesn't name that child
+    (the group's id reused, say) survives, and only the marked one is killed."""
+    if not sys.platform.startswith("linux"):
+        return
+    import tempfile, shutil
+    from sagebrush.remote.jupyter_child import sweep_stale
+    root = tempfile.mkdtemp()
+    procs = []
+    try:
+        def group(marker):
+            # (a group leader without the marker, and a member of its group with the marker `marker`)
+            # (stdout and stderr not inherited: a leftover must never hold a test runner's pipe open)
+            quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            lead = subprocess.Popen(["sleep", "600"], process_group=0, env={k: v for k, v in os.environ.items() if k != "JPY_PARENT_PID"}, **quiet)
+            procs.append(lead)
+            member = subprocess.Popen(["sleep", "600"], process_group=lead.pid, env=dict(os.environ, JPY_PARENT_PID=str(marker)), **quiet)
+            procs.append(member)
+            return lead, member
+
+        def session_dir(child, pgid):
+            d = tempfile.mkdtemp(prefix="sagebrush-jupyter-", dir=root)
+            json.dump({"child": child, "pgid": pgid}, open(os.path.join(d, "owner.json"), "w"))
+            return d
+
+        # (1) a live child: its directory and group untouched
+        live = subprocess.Popen(["sleep", "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        procs.append(live)
+        lead1, member1 = group(live.pid)
+        d1 = session_dir(live.pid, lead1.pid)
+        # (2) a dead child: its marked process killed, an unmarked one in the same group kept, its directory removed
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        lead2, member2 = group(dead.pid)
+        d2 = session_dir(dead.pid, lead2.pid)
+        sweep_stale(roots=[root])
+        time.sleep(0.3)
+        assert os.path.isdir(d1) and member1.poll() is None and lead1.poll() is None, "a live session's directory and processes are left alone"
+        assert gone(member2.pid), "the dead child's marked process is killed"
+        assert lead2.poll() is None, "a process in that group that doesn't name the dead child survives"
+        assert not os.path.exists(d2), "the dead child's directory is removed"
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_sigterm_while_the_kernel_starts_leaves_nothing():
     """#3813 (3): SIGTERM while the kernel starts (before it is ready): start()'s cleanup takes the directory and the
     kernel away."""
