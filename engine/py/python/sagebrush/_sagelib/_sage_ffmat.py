@@ -1122,10 +1122,11 @@ class FFVector:
         ((1, 2, 3), (2, 4, 1), 4)
     """
 
-    __slots__ = ("_base", "_e", "_space")
+    __slots__ = ("_base", "_e", "_space", "_immutable")
 
     def __init__(self, base, entries):
         self._base = base
+        self._immutable = False
         self._space = None  # (an element of a subspace: that subspace, its parent)
         # Read and admit the entries within the heap budget before converting.
         self._e = [base(x) for x in _admitted_entries(base, entries)]
@@ -1148,7 +1149,17 @@ class FFVector:
         return self._e[i]
 
     def __setitem__(self, i, v):
+        if self._immutable:
+            raise ValueError("vector is immutable; please change a copy instead (use copy())")
         self._e[i] = self._base(v)
+
+    def set_immutable(self):
+        """Prevent changes to the entries of this vector."""
+        self._immutable = True
+
+    def is_immutable(self):
+        """Whether changes to this vector's entries are prohibited."""
+        return self._immutable
 
     def cross_product(self, other):
         """The cross product of vectors of length 3.

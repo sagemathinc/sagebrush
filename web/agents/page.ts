@@ -52,6 +52,7 @@ import { toIpynb } from "../notebook/ipynb.js";
 import { mountVersionStamp } from "../version";
 import { ATTACH_COPY, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
+import { inApp } from "../tauri-ipc";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -1903,7 +1904,7 @@ const runsSite = new URL("../", import.meta.url).href;
 const agentRuns = (ws: Workspace) => agentRunsFor(ws as any, {
   site: runsSite,
   kernels: () => import(/* @vite-ignore */ new URL("sagebrush-notebook.js", runsSite).href),
-  sandbox: globalThis.crossOriginIsolated === true && !!globalThis.navigator && !(window as any).__TAURI__ && !(window as any).__SAGEBRUSH_LOCAL__ ? "ok" : "none",
+  sandbox: globalThis.crossOriginIsolated === true && !!globalThis.navigator && !inApp() && !(window as any).__SAGEBRUSH_LOCAL__ ? "ok" : "none",
   perms: createPermissions(),
   chunks: { run: "sagebrush-agent-run.js", ...(__SB_LATEX__ ? { latex: ["sagebrush-latex.js", "sagebrush-latex-tools.js", "sagebrush-latex-run.js"] as [string, string, string] } : {}) },
   // (run_notebook in the pane's notebook: paneRun)

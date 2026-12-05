@@ -168,7 +168,10 @@ fn diff_fun(e: &Expr, f: &Fun, a: &[Expr], x: &str) -> Expr {
             }
         }
         Fun::Erf => mul(vec![int(2), exp(&neg(&u2)), pow(&pi(), &rat(-1, 2))]),
-        Fun::Sign | Fun::Floor | Fun::Ceil | Fun::Heaviside => zero(),
+        // (as Sage: the jumps are deltas, 2 delta for sign's jump of 2; floor and ceil keep a formal derivative,
+        // D[0](floor), not 0: integrate(diff(sign(x), x), x, -1, 1) is 2)
+        Fun::Sign => mul2(&int(2), &fun1(Fun::DiracDelta, u)),
+        Fun::Heaviside => fun1(Fun::DiracDelta, u),
         Fun::Gamma => mul2(e, &fun1(Fun::Psi, u)),
         Fun::Factorial => return mul2(&fun(Fun::Deriv(f.name().into(), vec![0]), vec![u.clone()]), &du),
         Fun::Conjugate | Fun::RealPart | Fun::ImagPart | Fun::Arg => return mul2(&fun(Fun::Deriv(f.name().into(), vec![0]), vec![u.clone()]), &du),
