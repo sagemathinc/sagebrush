@@ -88,12 +88,23 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     return decls.length === 1 && !assigned ? decls[0].n : null;
   };
   // (and the gate reads no module-level name declared after it: that name would be in its temporal dead zone, and the
-  // page would throw on start)
+  // page would throw on start; a destructured name or a class too)
+  const patternNames = (n) => {
+    if (!n) return [];
+    switch (n.type) {
+      case "Identifier": return [n.name];
+      case "ObjectPattern": return n.properties.flatMap((p) => patternNames(p.type === "RestElement" ? p.argument : p.value));
+      case "ArrayPattern": return n.elements.flatMap(patternNames);
+      case "AssignmentPattern": return patternNames(n.left);
+      case "RestElement": return patternNames(n.argument);
+      default: return [];
+    }
+  };
   const noLaterNames = (all, decl) => {
     if (!decl) return false;
     const parent = new Map(all.map(({ n, parent }) => [n, parent]));
     const inFunction = (n) => { for (let p = parent.get(n); p; p = parent.get(p)) if (/Function|ArrowFunction|ClassMethod|ObjectMethod/.test(p.type)) return true; return false; };
-    const later = new Set(all.filter(({ n }) => n.type === "VariableDeclarator" && n.id?.type === "Identifier" && n.start > decl.start && !inFunction(n)).map(({ n }) => n.id.name));
+    const later = new Set(all.filter(({ n }) => (n.type === "VariableDeclarator" || n.type === "ClassDeclaration") && n.start > decl.start && !inFunction(n)).flatMap(({ n }) => patternNames(n.id)));
     const used = all.filter(({ n, parent: p }) => n.type === "Identifier" && n.start >= decl.init.start && n.end <= decl.init.end && !(member(p) && p.property === n && !p.computed));
     return !used.some(({ n }) => later.has(n.name));
   };
@@ -143,6 +154,10 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const pRB = conj(pRunnerInit).find((x) => id(x, "RUNNER_BROWSER"));
   const pPick = at(pageSrc, false, (n) => n.type === "ConditionalExpression" && n.consequent?.type === "NewExpression" && id(n.consequent.callee, "RunnerWorker"), "the RunnerWorker conditional");
   const pRunnerInTest = conj(pPick.test).find((x) => id(x, "RUNNER"));
+  const pRunnerStmt = at(pageSrc, false, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, "RUNNER")), "RUNNER's statement");
+  const pSearch = at(pageSrc, false, (n) => n.type === "MemberExpression" && id(n.object, "location") && id(n.property, "search") && n.start >= pRunnerInit.start && n.end <= pRunnerInit.end, "location.search in RUNNER");
+  // (RUNNER reading a name declared just below it; the later edit made first, so the earlier node's offsets hold)
+  const laterBelow = (decl) => splice(after(pageSrc, pRunnerStmt, "\n" + decl), pSearch, "runnerSearch");
   // the board's nodes
   const bStmt = (name) => at(boardSrc, true, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, name)), name);
   const declOf = (stmt, name) => stmt.declarations.find((d) => id(d.id, name));
@@ -179,6 +194,8 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ["the notebook page's RunnerWorker also requiring Reflect.has(navigator, \"userAgentData\")", page.pick, P(after(pageSrc, pPick.test, ' && Reflect.has(navigator, "userAgentData")')), false],
     ["the notebook page's gate requiring Reflect.has(navigator, \"userAgentData\")", page.gate, P(after(pageSrc, pRunnerInit, ' && Reflect.has(navigator, "userAgentData")')), false],
     ["the board's gate requiring Object.hasOwn(navigator, \"userAgentData\")", board.gate, B(after(boardSrc, bHereInit, ' && Object.hasOwn(navigator, "userAgentData")')), false],
+    ["the notebook page's RUNNER reading runnerSearch, destructured after it (const { search: runnerSearch } = location)", page.gate, P(laterBelow("const { search: runnerSearch } = location;")), false],
+    ["the notebook page's RUNNER reading runnerSearch, array-destructured after it", page.gate, P(laterBelow("const [runnerSearch] = [location.search];")), false],
     ["the board's runnerHere in a declaration list after another name", board.gate, B(before(boardSrc, bHereDecl, "runnerFlag = 1, ")), true],
     ["the board writing runnerHere to a DOM dataset", board.gate, B(after(boardSrc, bHereStmt, "\ndocument.documentElement.dataset.runnerHere = String(runnerHere);")), true],
     ["the board logging a message naming userAgentData", board.gate, B(after(boardSrc, bHereStmt, '\nconsole.debug("The runner does not require userAgentData");')), true],
