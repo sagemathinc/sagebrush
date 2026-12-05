@@ -5523,11 +5523,10 @@ def _scalar_via_0d(name, npos, kws):
         dt = kwargs.get("dtype", args[1] if pos else None)
         if dt is not None:
             t = type(dt)
-            if not (t is str or t is dtype or (t is type and (
-                    dt in (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool) or
-                    (issubclass(dt, generic) and dt.__module__ == "numpy")))):
-                # (by exact type: anything else may carry a .dtype, which NumPy reads once or twice by the method
-                # (a str subclass's too, a class's through its metaclass): refused by name)
+            if not (t is str or t is dtype or _builtins.any(dt is k for k in _DTYPE_TYPES)):
+                # (a str or dtype by exact type, or one of the scalar types by identity: anything else may carry a
+                # .dtype, which NumPy reads once or twice by the method (a str subclass's, a class's through its
+                # metaclass, a user's scalar subclass's): refused by name)
                 raise NotImplementedError("numpy: %s.%s(dtype=) of a %s is not supported yet (a dtype, type or str "
                                           "is)" % (type(self).__name__, name, type(dt).__name__))
             # (resolved once and passed on resolved)
@@ -5560,6 +5559,8 @@ _SCALAR_METHODS = {
     "min": (1, ("axis", "keepdims")), "prod": (2, _RED), "round": (1, ("decimals",)), "std": (2, _RED + ("ddof",)),
     "sum": (2, _RED), "var": (2, _RED + ("ddof",))}
 _INT_SCALARS = tuple(_g[_n] for _n in _INT_NAMES)
+_DTYPE_TYPES = (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool, float64, float32, complex128,
+                complex64, bool_) + _INT_SCALARS
 for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
     for _m, (_npos, _kws) in _SCALAR_METHODS.items():
         if not hasattr(ndarray, _m):
