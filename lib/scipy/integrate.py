@@ -1178,7 +1178,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
 
     rtol and atol (default 1.49012e-8 each) bound each step's local error by
     rtol*|y| + atol, as LSODA's do; atol may be a vector.  h0 is the first
-    step, hmax and hmin bound the step size (0: no bound), mxstep (default 500)
+    step (signed, as LSODA's: the direction of the integration), hmax and hmin
+    bound the step size (0: no bound), mxstep (default 500)
     is the most steps between two output times, and tcrit lists times the
     integration must not step past.  full_output=True also returns an infodict
     with hu, tcur, nst, nfe, nje, nqu and message.
@@ -1230,8 +1231,24 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         out.extend([float(a)] * n if a.ndim == 0 else [float(x) for x in a.tolist()])
         if any(x < 0 for x in out):
             raise ValueError("odeint: %s must not be negative" % name)
-    if mxstep < 0 or hmin < 0 or hmax < 0 or h0 < 0:
-        raise ValueError("odeint: mxstep, h0, hmin and hmax must not be negative")
+    if mxstep < 0 or hmin < 0 or hmax < 0:
+        raise ValueError("odeint: mxstep, hmin and hmax must not be negative")
+    # (a real number as SciPy takes one: a Decimal or a NumPy scalar too, never a string)
+    if isinstance(h0, (str, bytes, bytearray)):
+        # (text is a number only through a __float__ of its own type, as SciPy reads one: a str subclass may define
+        # it; a plain str, or numpy.str_, is TypeError, named as CPython names the type)
+        t = type(h0)
+        numpy_text = (t.__module__ or "").split(".")[0] == "numpy"
+        f = None if numpy_text else getattr(t, "__float__", None)
+        if f is None:
+            # (named as CPython names it: numpy.str_ by its module, a class of one's own by its name alone)
+            raise TypeError("must be real number, not %s" % ("numpy." + t.__name__ if numpy_text else t.__name__))
+    h0 = float(h0)  # (float() calls a subclass's __float__ as CPython does: a static one, and its result checked)
+    if h0 and ts[-1] != ts[0] and (h0 < 0) != (ts[-1] < ts[0]):
+        # (h0 is signed, as LSODA's: the direction of the integration, so h0=-0.1 integrates t=[1, 0]; one against
+        # it is LSODA's illegal input, its rows past the first undefined)
+        raise ValueError("odeint: h0=%r is against the direction of integration (from t=%r to t=%r); give it the "
+                         "sign of t[-1] - t[0], or 0 for the automatic first step" % (h0, ts[0], ts[-1]))
     mxstep = int(mxstep) or 500
     hmax = float(hmax) or math.inf
     hmin = float(hmin)
@@ -1281,8 +1298,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
             if h_abs is None:
                 if not all(at[j] + abs(y[j]) * rt[j] for j in range(n)):
                     raise RuntimeError("odeint: the error weight rtol*|y| + atol is zero at t=%r; use atol > 0" % tc)
-                h_abs = float(h0) if h0 else _initial_step(F, tc, y, f, direction, tab["err_order"], rt, at,
-                                                           abs(tend - tc), hmax)
+                h_abs = abs(h0) if h0 else _initial_step(F, tc, y, f, direction, tab["err_order"], rt, at,
+                                                                abs(tend - tc), hmax)
                 h_abs = min(h_abs, hmax)
             min_step = 10 * abs(math.nextafter(tc, direction * math.inf) - tc)
             rejected = False

@@ -129,7 +129,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
- "src/runtime/numpy.ts :: consumes :: ents.push({ axis: d, kind: \"adv\", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)) }); #0": {
+ "src/runtime/numpy.ts :: consumes :: ents.push({ axis: d, kind: \"adv\", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)), scalar: true }); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
@@ -138,6 +138,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: if (fancy > MAX_DIMS - 1 && !ents.some((e) => e.kind === \"slice\")) raise(T.IndexError, `when no subspace is given, the number of index arrays cannot be above ${MAX_DIMS - 1}, but ${fancy} index arrays found`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS - 1, NumPy's limit on an advanced index's arrays when no axis is left to slice, with its IndexError; NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: consumes :: if (n > Number.MAX_SAFE_INTEGER) { #0": {
   "class": "none",
