@@ -5519,10 +5519,18 @@ def _scalar_via_0d(name, npos, kws):
         if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
             raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
                 type(self).__name__, name, "these arguments" if len(args) > npos else ", ".join(k + "=" for k in kwargs if k not in kws)))
-        dt = kwargs.get("dtype", args[1] if len(args) > 1 and name in ("mean", "prod", "std", "sum", "var") else None)
-        if dt is not None and dtype(dt).kind == "c":
-            # (a complex dtype: NumPy's complex product and sums of an infinity differ from a 0-d array's here)
-            raise NotImplementedError("numpy: %s.%s() with a complex dtype is not supported yet" % (type(self).__name__, name))
+        pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
+        dt = kwargs.get("dtype", args[1] if pos else None)
+        if dt is not None:
+            # (resolved once, as NumPy does, and the resolved dtype passed on)
+            dt = dtype(dt)
+            if dt.kind == "c":
+                # (a complex dtype: NumPy's complex product and sums of an infinity differ from a 0-d array's here)
+                raise NotImplementedError("numpy: %s.%s() with a complex dtype is not supported yet" % (type(self).__name__, name))
+            if "dtype" in kwargs:
+                kwargs["dtype"] = dt
+            else:
+                args = args[:1] + (dt,) + args[2:]
         r = getattr(array(self), name)(*args, **kwargs)
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
     f.__name__ = name
