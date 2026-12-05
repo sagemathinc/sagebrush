@@ -13,13 +13,19 @@
 // hour, and the controller measures it only if the PR still points at it.
 //
 // Which heads are done comes from the controller's own lines (--out): a head with a green, red or conflict line is
-// done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.  The PR list is read
+// done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.
+//
+// Each pass first measures the merge train's open requests, the train/* branches (ci/pretest/train.mjs), each only
+// while GitHub's rules restrict who can push it; a request that can't be run as asked (its trailers, its base, a job
+// name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
+import * as G from "./github.mjs";
+import * as T from "./train.mjs";
 
 export const SAME_REPO = "sagemathinc/sagebrush";
 export const API = `https://api.github.com/repos/${SAME_REPO}`;
@@ -34,16 +40,19 @@ export function eligible(p) {
     SHA.test(String(p.head?.sha ?? ""));
 }
 
-// "pr:head" -> { final, tries }, from the controller's lines
+// "pr:head" (a train's: "train:id:head") -> { final, tries }, from the controller's lines
 export function measured(text) {
   const m = new Map();
   for (const l of text.split("\n")) {
     let r;
     try { r = JSON.parse(l); } catch { continue; }
-    if (!r || !Number.isInteger(r.pr) || !SHA.test(String(r.head ?? ""))) continue;
-    const k = `${r.pr}:${r.head}`;
+    if (!r || !SHA.test(String(r.head ?? ""))) continue;
+    const train = typeof r.train === "string" && T.ID.test(r.train);
+    if (!train && !Number.isInteger(r.pr)) continue;
+    const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
     const e = m.get(k) ?? { final: false, tries: 0 };
-    if (FINAL.includes(r.outcome)) e.final = true;
+    // (a train's request that can't be run as asked won't run on a second try either)
+    if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
     else e.tries++;
     m.set(k, e);
   }
@@ -58,11 +67,16 @@ export function pick(pulls, done, max) {
     .slice(0, max);
 }
 
-export async function pass(a, { list, get, measure, log = console.log }) {
-  const done = measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
+const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
+
+export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, log = console.log }) {
+  const done = readDone(a);
+  if (trains) await passTrains(done, { trains, guard, measureTrain, log });
   const todo = pick(await list(), done, a.max);
   let ran = 0;
-  for (const p of todo) {
+  for (const [i, p] of todo.entries()) {
+    // (and again before each PR after the first: a PR's run can take an hour, and a train shouldn't wait it out)
+    if (trains && i > 0) await passTrains(readDone(a), { trains, guard, measureTrain, log });
     let now = null;
     try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
     if (!eligible(now) || now.head.sha !== p.head.sha) {
@@ -74,6 +88,21 @@ export async function pass(a, { list, get, measure, log = console.log }) {
   }
   log(`pass: ${todo.length} chosen, ${ran} measured`);
   return ran;
+}
+
+// The train requests not yet done, oldest id first; each run only while its branch is guarded
+export async function passTrains(done, { trains, guard, measureTrain, log }) {
+  const todo = (await trains()).filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
+    .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  for (const t of todo) {
+    let ok = false;
+    try { ok = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
+    if (!ok) {
+      log(`train ${t.id}: no active rule restricts who can create and update train/${t.id}: not run`);
+      continue;
+    }
+    await measureTrain(t);
+  }
 }
 
 // ---- the public API, anonymously
@@ -136,15 +165,34 @@ export async function serve(a, deps, { sleep, passes = Infinity, log = console.l
       log(`service: the pass failed: ${why}`);
       if (/refused a right/.test(why)) gap = RIGHTS_GAP_MS;
     }
-    if (i + 1 < passes) await sleep(gap);
+    if (i + 1 < passes) await gapWithTrains(a, deps, { sleep, gap, log });
+  }
+}
+// The gap between passes, with the train requests looked at every TRAIN_POLL_MS (git ls-remote; the API only for a
+// new request's rules), so a train waits minutes, not a pass
+export const TRAIN_POLL_MS = 2 * 60_000;
+export async function gapWithTrains(a, deps, { sleep, gap, log }) {
+  if (!deps.trains) return sleep(gap);
+  for (let left = gap; left > 0; left -= TRAIN_POLL_MS) {
+    await sleep(Math.min(left, TRAIN_POLL_MS));
+    try {
+      await passTrains(readDone(a), { ...deps, log });
+    } catch (e) {
+      log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
+      if (/refused a right/.test(String(e?.message ?? e))) return sleep(RIGHTS_GAP_MS);
+    }
   }
 }
 
 // The live dependencies: the API, and the controller measuring one PR at the head chosen
 export async function deps(a) {
-  const { vm, post } = await C.wire(a);
+  const { vm, post, check } = await C.wire(a);
   const measure = async (pr, head) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0;
-  return { list: () => listOpen(), get: (n) => getPull(n), measure };
+  return {
+    list: () => listOpen(), get: (n) => getPull(n), measure,
+    trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
+    measureTrain: (t) => T.measureTrain(a, vm, t, { check, text: G.trainCheck }),
+  };
 }
 
 // The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
