@@ -115,6 +115,15 @@ def _parse_fmt(fmt):
     return color, marker, ls
 
 
+def _first_dim_shape(v):
+    """the shape matplotlib's plot checks for x or y: the value as a NumPy array, at least 1-D (a scalar is (1,))"""
+    import numpy as np
+    try:
+        return tuple(np.shape(np.atleast_1d(np.asarray(v))))
+    except (TypeError, ValueError):
+        return (len(_list(v)),)
+
+
 def _list(v):
     if v is None:
         return None
@@ -1055,6 +1064,23 @@ class Axes:
 
     # ---------------------------------------------------------------- plots
     def plot(self, *args, **kw):
+        args = list(args)
+        groups = []
+        while args:
+            a = args.pop(0)
+            if args and not isinstance(args[0], str):
+                x, y = a, args.pop(0)
+            else:
+                x, y = None, a
+            fmt = args.pop(0) if args and isinstance(args[0], str) else ""
+            groups.append((x, y, fmt))
+        # (every x, y pair checked first, as matplotlib's _plot_args: a pair whose first dimensions differ is its
+        # ValueError before any line is added or any limit held)
+        for x, y, fmt in groups:
+            if x is not None:
+                sx, sy = _first_dim_shape(x), _first_dim_shape(y)
+                if sx[:1] != sy[:1]:
+                    raise ValueError("x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
         # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
         # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -1069,16 +1095,6 @@ class Axes:
                     if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                      and g._opts.get(a + "max") is None):
                         g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
-        args = list(args)
-        groups = []
-        while args:
-            a = args.pop(0)
-            if args and not isinstance(args[0], str):
-                x, y = a, args.pop(0)
-            else:
-                x, y = None, a
-            fmt = args.pop(0) if args and isinstance(args[0], str) else ""
-            groups.append((x, y, fmt))
         out = []
         for x, y, fmt in groups:
             ys = _list(y)
