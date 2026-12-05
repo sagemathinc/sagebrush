@@ -225,13 +225,21 @@ class FlatAlpha(ListedColormap):
 fig, ax = plt.subplots()
 ca = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap="gray", alpha=np.array([[0.25], [0.75]]))
 na = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap=FlatAlpha(["black", "white"]), alpha=[[0.25, 0.75]])
-buf = array.array("d", [0.25, 0.75])
-mb = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap="gray", alpha=memoryview(buf))
-buf[0] = 0.5
+
+
+class F32Lime(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        out = np.array(super().__call__(X, alpha=alpha, bytes=bytes), dtype=float)
+        if isinstance(alpha, np.ndarray) and alpha.dtype == np.float32:
+            out[0, :3] = (0.0, 1.0, 0.0)
+        return out
+
+
+fa = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap=F32Lime(["red", "white"]), alpha=np.array([0.25, 0.75], dtype=np.float32))
 # plotnonfinite with every position non-finite: the values still scale the norm
 pa = ax.scatter([float("nan"), float("nan")], [1, 2], c=[1, 2], cmap="gray", plotnonfinite=True)
 fig.canvas.draw()
 print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors()))
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
-print("alpha memoryview changed", rows(mb.get_facecolors()), rows(mb.get_edgecolors()))
+print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))

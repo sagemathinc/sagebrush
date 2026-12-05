@@ -745,13 +745,15 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     import numpy as np
     from matplotlib.colors import Colormap as _Colormap
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
-    # (an alpha array, or a memoryview, shares its memory with matplotlib's: read when the colors are, so a change
-    # before the drawing changes them; any other sequence read now; one value per point, flattened)
+    # (an alpha array is matplotlib's own: read when the colors are, so a change before the drawing changes them,
+    # its float type kept; any other sequence read now; one value per point, flattened)
     alpha_given = alpha
 
     def flat(a):
         if isinstance(a, memoryview):
             a = a.tolist()
+        if isinstance(a, np.ndarray) and a.dtype.kind == "f":
+            return a.ravel()
         try:
             return np.asarray(a, dtype=float).ravel()
         except (TypeError, ValueError):
@@ -761,12 +763,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         alpha = flat(alpha)
 
     def alpha_now():
-        if isinstance(alpha_given, (np.ndarray, memoryview)):
-            try:
-                return flat(alpha_given)
-            except (TypeError, ValueError):  # (a memoryview released: as it was)
-                return alpha
-        return alpha
+        return flat(alpha_given) if isinstance(alpha_given, np.ndarray) else alpha
     sizes = _scatter_sizes_given(s)
     unfilled = _unfilled(marker)
 
