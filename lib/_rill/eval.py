@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -38,7 +38,9 @@ UNCALLED_JUMP_CALLS = frozenset(("round", "signif", "rep"))
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
-FORMAL_ORDER = {"outer", "%o%"} | _T_F_DISTRIBUTIONS
+# (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
+# x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
+FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
 EMPTY_ARGS = {"[", "outer", "%o%", "list"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
@@ -1256,11 +1258,27 @@ class Session:
 
     def _apply(self, f, e, args):
         self.visible = True
+        name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
+        if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
+            if name in _ARRAY_OPS:
+                if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
+                        any(_is_plain_array(v) and v.type == "complex" for _, v in args):
+                    # (an operator on a classed value and a complex array gives a complex Date, which the Date
+                    # functions don't take yet; refused, never a host error)
+                    raise NotSupported("%s() of a classed value and an array" % name)
+            elif any(k != "na.rm" and (has_class(v, "Date") or has_class(v, "difftime")) for k, v in args):
+                # (max() and min() of a Date and an array give the day numbers, not a Date; refused.  A Date given
+                # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
+                raise NotSupported("%s() of a Date and an array" % name)
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e, v)
-                break
+            elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
+                    and "class" not in v.attrs:
+                # (every argument is checked: a table first doesn't let a later array through.  A classed value
+                # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
+                _array_checked(self, f, e)
         before = len(self.warnings)
         try:
             return f(self, e, args)
@@ -1440,6 +1458,26 @@ def _table_checked(sess, f, e, v):
         return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+_ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
+_ARRAY_GUARDED = _ARRAY_OPS
+
+
+def _is_plain_array(v):
+    """An array of one dimension or of three and more without a class."""
+    return (type(v) is RVector and bool(v.attrs) and "dim" in v.attrs and len(v.attrs["dim"].data) != 2
+            and "class" not in v.attrs)
+
+
+def _array_checked(sess, f, e):
+    """An array of one dimension or of three and more reaches only the builtins whose results on one have been
+    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
+    from .base import ARRAY_BUILTINS
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
+    if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
+        raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 
 def _dollar_name(a):

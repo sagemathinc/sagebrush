@@ -233,7 +233,9 @@ def as_vector(sess, call, args):
     if is_factor(x):
         with mem.reserve(n, "character"):
             return RVector("character", labels_of(x))
-    if x.attrs and set(x.attrs) != {"names"}:
+    if x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
+        # (a matrix's or array's dim and dimnames go with its names, R 4.5.3: as.vector(array(1:8, c(2, 2, 2))) is
+        # 1:8; a classed value keeps its refusal)
         raise NotSupported("as.vector() of a vector with these attributes")
     with mem.reserve(n, x.type):
         return RVector(x.type, list(x.data))

@@ -309,6 +309,68 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
+// slices; Rill refuses it rather than print every value
+test("an array of three and more extents past max.print is refused, not printed whole", () => {
+  for (const src of ["options(max.print = 3); print(array(1:8, c(2, 2, 2)))",
+                     "options(max.print = 3); array(1:4, c(2, 1, 2))",
+                     "options(max.print = 5); array(1:12, c(2, 3, 2))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support printing an array longer than max\.print yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
+// error when formatted; refused
+test("formatting a complex Date is refused", () => {
+  for (const src of ["as.Date(0) + 1i", "x <- 1; names(x) <- as.Date(0) + 1i; names(x)",
+                     "d <- as.Date(0) + array(1:2, 2L); as.character(d + c(1i, 2i))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support formatting a complex Date yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 0e75aac8, cx4's at fb33895a) a classed value and a complex array give a
+// complex Date, which the Date functions don't take: a host error before; refused
+test("an operator on a classed value and a complex array is refused", () => {
+  for (const src of ["d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)",
+                     'd <- as.Date(0) + table(c("a", "b", "b")); x <- d + array(c(1i, 2i), 2); as.character(x)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support \+\(\) of a classed value and an array yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at c73b4d8b) a function or a formula among a Date's max() values was a host
+// error; refused as on track/r
+test("max() or min() of a Date and a function or formula is refused, not a host error", () => {
+  for (const src of ["max(as.Date(integer(0)), mean)", "max(as.Date(integer(0)), ~x)", "min(as.Date(0), mean)"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support (max|min)\(\) of this kind of value yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
+// aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
+// value, which is refused, never the global function's value
+test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
+  for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
+                      'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
+    const src = "`array` <- sum; " + call;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+  }
+});
+
 // (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
 // group's values alone; one that needs another operand is refused, never a host error or a value, R 4.5.3 errors)
 test("aggregate() refuses an operator FUN that needs another operand", () => {
@@ -1034,6 +1096,10 @@ cases = {
   # of them is built (a number of breaks, and breaks given)
   "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
   "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
+  # (#3580's review) array: its whole peak in one reservation: each extent (an integer and its conversion, a
+  # double), the values, and the dimnames' strings made from numbers (here 50 of them)
+  "array(x, 50, list(x))": (32 + 64) + 50 * 32 + 50 * 136,
+  "array(x, c(5, 10))": 2 * (32 + 64) + 50 * 32,
   # (#3572's review) pretty: its 7 values only (0 to 60), x's range found in one pass in constant space;
   # .pretty: l, u and n; with bounds = FALSE ns, nu, unit and n; nclass.Sturges: its count
   "pretty(z)": 7 * 64,

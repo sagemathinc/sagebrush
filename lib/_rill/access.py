@@ -126,8 +126,8 @@ def index(sess, call, args):
         return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
                     picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
-        from .dates import bare, restore
-        return restore(index(sess, call, [(None, bare(x)), (None, i)]), x)
+        from .dates import bare, one_extent_kept, restore
+        return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -427,8 +427,8 @@ def _coercion(to):
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
-            from .dates import as_character
-            return as_character(v)
+            from .dates import text_of
+            return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
         from .factors import is_factor, labels_of

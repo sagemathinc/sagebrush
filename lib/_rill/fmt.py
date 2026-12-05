@@ -236,6 +236,9 @@ def print_value(v, write, opts=DEFAULT, quote=True):
         from .mat import dims, print_matrix
         if dims(v) is not None and set(v.attrs) <= {"dim", "dimnames"}:
             return print_matrix(v, write, opts)
+        if set(v.attrs) <= {"dim", "dimnames"}:
+            from .arrays import print_array
+            return print_array(v, write, opts, quote)
         return None
     if not isinstance(v, RVector) or (v.attrs and set(v.attrs) != {"names"}):
         return None

@@ -190,16 +190,6 @@
    "reason": "R's subscript out of bounds names its internal call .subset2(x, i, exact = exact), with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
    "sha256": "822787db9e6bb1488fe9f58c208d04ae91e2c1216350d5c50c59ed515ecae1c6"
   },
-  "rill-tests/df/test_8.R#dim-1d-array": {
-   "class": "not-implemented",
-   "reason": "array() (A3: arrays, after the matrices core)",
-   "sha256": "6967c2379a262acf7932fe33f94b369ca3563b1e2b25355a455c58c303c36c4b"
-  },
-  "rill-tests/df/test_8.R#dim-array": {
-   "class": "not-implemented",
-   "reason": "array() (A3: arrays, after the matrices core)",
-   "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
-  },
   "rill-tests/df/test_9.R#csv-doubles-r-inexact": {
    "class": "r-inexact",
    "reason": "R reads 0.00000491, 0.089687956026, -5.63635e-5, 7.966e-23 to a neighbouring double; Rill's read.csv rounds correctly, as its literals do (design/rill.md section 14)",

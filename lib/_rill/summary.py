@@ -570,11 +570,13 @@ def _better(cur, new, which, key):
 
 
 def min_(sess, call, args):
-    return _extreme(sess, call, args, "min")
+    from .dates import extreme, first_is_date
+    return extreme(sess, call, args, "min") if first_is_date(args) else _extreme(sess, call, args, "min")
 
 
 def max_(sess, call, args):
-    return _extreme(sess, call, args, "max")
+    from .dates import extreme, first_is_date
+    return extreme(sess, call, args, "max") if first_is_date(args) else _extreme(sess, call, args, "max")
 
 
 # ---------------------------------------------------------------- mean

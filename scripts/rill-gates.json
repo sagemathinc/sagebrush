@@ -850,6 +850,18 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:array": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dim<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.array": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:pretty": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
