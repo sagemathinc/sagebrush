@@ -1454,8 +1454,16 @@ class Axes:
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
-        data = [float(v) for v in _list(x) if v == v]
-        lo, hi = (min(data), max(data)) if range is None and data else (range or (0.0, 1.0))
+        # (a NaN is dropped with its weight, as matplotlib's: each value keeps its own weight; the values are read
+        # in place, no list of the kept ones, so a long sample needs no more memory than before)
+        data = _list(x)
+        ws = _list(weights) if weights is not None else None
+        lo = hi = None
+        for v in data:
+            if v == v:
+                lo = v if lo is None or v < lo else lo
+                hi = v if hi is None or v > hi else hi
+        lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
         if isinstance(bins, int):
@@ -1464,9 +1472,9 @@ class Axes:
             edges = [float(b) for b in bins]
         nb = len(edges) - 1
         counts = [0.0] * nb
-        ws = _list(weights) if weights is not None else None
         for i, v in enumerate(data):
-            if v < edges[0] or v > edges[-1]:
+            v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
+            if v != v or v < edges[0] or v > edges[-1]:
                 continue
             k = _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
