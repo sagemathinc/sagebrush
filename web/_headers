@@ -5,6 +5,13 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
+# the relay window of "Run on my CoCalc project" (web/notebook/cocalc-bridge.js): NOT isolated, so the CoCalc window
+# it opens (a cross-origin pop-up) stays its opener's and they can postMessage; it loads only its own script, and the
+# notebook reaches it over a BroadcastChannel (same origin), not as its opener
+/bridge/cocalc/*
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy
+  Cross-Origin-Opener-Policy: unsafe-none
 # the service worker and the page: always revalidated (a deploy shows up at once)
 /sw.js
   Cache-Control: no-cache

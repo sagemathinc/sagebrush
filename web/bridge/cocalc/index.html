@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sagebrush: run on my CoCalc project</title>
+<meta name="robots" content="noindex">
+<style>
+  body { margin: 0 auto; max-width: 480px; padding: 20px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #fbfaf7; color: #1f2421; }
+  button { font: inherit; padding: 6px 14px; margin-right: 8px; }
+  #status { margin: 14px 0; }
+</style>
+</head>
+<body>
+<h1>Run on my CoCalc project</h1>
+<p>Your notebook's cells run on a Jupyter kernel in one of your own CoCalc projects, through your CoCalc session in this browser. Sagebrush never sees your CoCalc password or keys.</p>
+<p id="status">Waiting for the notebook…</p>
+<p><button id="connect" disabled>Connect to CoCalc</button><button id="stop" disabled>Stop</button></p>
+<script type="module" src="./relay.js"></script>
+</body>
+</html>

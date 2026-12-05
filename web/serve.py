@@ -29,6 +29,9 @@ def rules():
         if not line[0].isspace():
             cur = (line.strip(), [])
             out.append(cur)
+        elif cur and line.strip().startswith("!"):
+            # (Cloudflare's detach: a header the rules before this path's gave it is taken away)
+            cur[1].append((line.strip()[1:].strip(), None))
         elif cur and ":" in line:
             k, v = line.strip().split(":", 1)
             cur[1].append((k.strip(), v.strip()))
@@ -44,10 +47,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # no spelling of a path, /%66rame/ say, escapes its rules; HARD-A75-4)
         raw = urllib.parse.unquote(self.path.split("?")[0].split("#")[0])
         path = posixpath.normpath(raw) + ("/" if raw.endswith("/") and raw != "/" else "")
+        sent = []
         for pattern, headers in rules():
             if path == pattern or (pattern.endswith("*") and path.startswith(pattern[:-1])):
                 for k, v in headers:
-                    self.send_header(k, v)
+                    if v is None:
+                        sent = [(a, b) for a, b in sent if a.lower() != k.lower()]
+                    else:
+                        sent.append((k, v))
+        for k, v in sent:
+            self.send_header(k, v)
         super().end_headers()
 
     def log_message(self, *a):

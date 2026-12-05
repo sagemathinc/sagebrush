@@ -738,6 +738,9 @@ if (hasSite) {
   mkdirSync(join(siteDir, "public", "shell"), { recursive: true });
   copyFileSync(join(here, "shell", "worker-boot.js"), join(siteDir, "public", "shell", "worker-boot.js"));
 }
+// the relay window of "Run on my CoCalc project" (web/bridge/cocalc; its headers, without isolation, in web/_headers)
+mkdirSync(join(here, "dist", "bridge", "cocalc"), { recursive: true });
+for (const f of ["index.html", "relay.js"]) copyFileSync(join(here, "bridge", "cocalc", f), join(here, "dist", "bridge", "cocalc", f));
 // the notebook component's demo page (web/embed)
 mkdirSync(join(here, "dist", "embed"), { recursive: true });
 copyFileSync(join(here, "embed", "index.html"), join(here, "dist", "embed", "index.html"));

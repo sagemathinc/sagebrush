@@ -151,3 +151,36 @@ export function bridgeInterpreter(link, { language = "python" } = {}) {
     },
   };
 }
+
+/**
+ * The relay window and its channel (web/bridge/cocalc/): call it in the click handler of "Run on my CoCalc project"
+ * (a pop-up opened from a click is allowed).  `kernel`: the spec's kernel name (BRIDGE.kernelOf); `course`, `title`:
+ * the hello's app fields.  Resolves to {link, kernel, project, close()} once the person has connected a project in
+ * the CoCalc window, or rejects with the reason (blocked, denied, closed).  `link` is bridgeInterpreter's; its
+ * onmessage also gets {type: "closed"} when the relay ends.  `win`, `Channel`, `origin`: tests.
+ */
+export function openRelay({ kernel = "python3", course, title, win = globalThis, Channel = globalThis.BroadcastChannel, origin = globalThis.location?.origin ?? "" } = {}) {
+  const n = bridgeNonce();
+  const relay = win.open(`${origin}${BRIDGE.relayPath}#n=${n}`, `sb-relay-${n}`, "popup,width=520,height=420");
+  if (!relay) return Promise.reject(new Error("the browser blocked the window: allow pop-ups for this site, then try again"));
+  const ch = new Channel(BRIDGE.channelPrefix + n);
+  const link = { onmessage: null, send: (msg) => ch.postMessage({ type: "to-bridge", msg }) };
+  let settle;
+  const result = new Promise((resolve, reject) => (settle = { resolve, reject }));
+  let connected = false;
+  ch.onmessage = (e) => {
+    const m = e.data;
+    if (!m || typeof m !== "object") return;
+    if (m.type === "relay-ready") ch.postMessage({ type: "hello-page", kernel, course, notebook_title: title });
+    else if (m.type === "connected" && !connected) {
+      connected = true;
+      settle.resolve({ link, kernel: m.kernel, project: m.project, close() { ch.postMessage({ type: "close" }); ch.close(); } });
+    } else if (m.type === "from-bridge") link.onmessage?.(m.msg);
+    else if (m.type === "closed") {
+      if (!connected) settle.reject(new Error(m.reason === "denied" ? "the connection was denied in CoCalc" : `the CoCalc window closed (${m.reason})`));
+      else link.onmessage?.({ type: "closed", reason: m.reason });
+      ch.close();
+    }
+  };
+  return result;
+}
