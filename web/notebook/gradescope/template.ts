@@ -19,6 +19,10 @@ dialog.gs-tpl { width: min(720px, 95vw); max-height: 92vh; }
 .gs-tpl label.paper { display: flex; gap: 8px; align-items: center; }
 `;
 let styled = false;
+// (per notebook, a Save or Remove outline still being written and why the last one wasn't: a dialog opened again in the
+// meantime says "Saving…" or "Not saved", not "Saved")
+const writing = new WeakMap<object, Promise<void>>();
+const failed = new WeakMap<object, string>();
 const same = (a: Outline | null, b: Outline | null) => (a && b ? outlineHash(a) === outlineHash(b) && JSON.stringify(a.exercises.map((e) => e.title)) === JSON.stringify(b.exercises.map((e) => e.title)) : a === b);
 
 export async function openTemplate(host: Host): Promise<void> {
@@ -53,7 +57,8 @@ export async function openTemplate(host: Host): Promise<void> {
   const advice = el("p", { className: "note", textContent: "Each exercise gets the pages the handout takes, plus one for the answer. Give an exercise whose answer prints long output or a figure two more." });
   const note = el("p", { className: "note" });
   // (why the last Save or Remove outline didn't save, shown in place of the saved note)
-  let problem: string | null = null;
+  let problem: string | null = failed.get(nb) ?? null;
+  let busy = false;
   const saveBtn = el("button", { type: "button", className: "primary", textContent: "Save outline" });
   const removeBtn = el("button", { type: "button", textContent: "Remove outline" });
   const pdfBtn = el("button", { type: "button", textContent: "Template PDF…" });
@@ -100,7 +105,9 @@ export async function openTemplate(host: Host): Promise<void> {
     });
     drawList();
     removeBtn.hidden = !saved;
-    saveBtn.disabled = pdfBtn.disabled = !o;
+    removeBtn.disabled = busy;
+    saveBtn.disabled = busy || !o;
+    pdfBtn.disabled = !o;
   }
   function drawStatus() {
     const total = 1 + rows.reduce((a, e) => a + e.pages, 0);
@@ -115,7 +122,7 @@ export async function openTemplate(host: Host): Promise<void> {
     const total = 1 + rows.reduce((a, e) => a + e.pages, 0);
     let at = 2;
     list.textContent = o ? ["Name: page 1", ...rows.map((e) => { const first = at; at += e.pages; return `${e.title}: ${e.pages === 1 ? `page ${first}` : `pages ${first}–${at - 1}`}`; })].join("\n") + `\n(${plural(total, "page")})` : "";
-    note.textContent = problem ?? (!o ? "" : same(o, saved) ? `Saved in this notebook (layout ${o.v}·${outlineHash(o)}): every copy made from it now has these pages.` : saved ? "Changed since it was saved: Save outline, then hand it out again. Copies made before keep the pages they had." : "Not saved yet: Save outline before you hand the notebook out, so every copy has these pages.");
+    note.textContent = busy ? "Saving…" : problem ?? (!o ? "" : same(o, saved) ? `Saved in this notebook (layout ${o.v}·${outlineHash(o)}): every copy made from it now has these pages.` : saved ? "Changed since it was saved: Save outline, then hand it out again. Copies made before keep the pages they had." : "Not saved yet: Save outline before you hand the notebook out, so every copy has these pages.");
   }
   async function redraw() {
     status.textContent = "Measuring the exercises…";
@@ -157,22 +164,30 @@ export async function openTemplate(host: Host): Promise<void> {
       draw();
       return false;
     }
-    problem = null;
+    failed.delete(nb);
     nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
-    saveBtn.disabled = removeBtn.disabled = true;
-    note.textContent = "Saving…";
-    try {
-      await nb.saved?.();
-      return true;
-    } catch (e) {
-      problem = `Not saved: ${(e as Error)?.message ?? e}`;
-      return false;
-    } finally {
-      saveBtn.disabled = removeBtn.disabled = false;
-      saved = savedNow();
-      draw();
-    }
+    const w = (async () => {
+      try {
+        await nb.saved?.();
+      } catch (e) {
+        failed.set(nb, `Not saved: ${(e as Error)?.message ?? e}`);
+      }
+    })();
+    writing.set(nb, w);
+    void w.then(() => { if (writing.get(nb) === w) writing.delete(nb); });
+    await follow(w);
+    return !failed.has(nb);
   };
+  // (a write under way: Saving… and the buttons held until it settles, then Saved or why not)
+  async function follow(w: Promise<void>) {
+    busy = true;
+    draw();
+    await w;
+    busy = false;
+    saved = savedNow();
+    problem = failed.get(nb) ?? null;
+    draw();
+  }
   saveBtn.addEventListener("click", async () => {
     const o = outline();
     if (o && (await store(o))) fresh = false;
@@ -195,5 +210,7 @@ export async function openTemplate(host: Host): Promise<void> {
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
   await redraw();
+  const pending = writing.get(nb);
+  if (pending) await follow(pending);
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
 }

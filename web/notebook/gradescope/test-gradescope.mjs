@@ -73,6 +73,8 @@ const renumbered = withOutline({ gradescope: two }, { v: 1, paper: "letter", exe
 ok(J(renumbered.gradescope.exercises.map((e) => [e.title, e.cell, e.points])) === J([["Subtract", "s", 20], ["Add", "a", 10]]), "an exercise's extra fields follow its first cell, not its id or its place: " + J(renumbered.gradescope.exercises));
 const moved2 = withOutline({ gradescope: two }, { v: 1, paper: "letter", exercises: [{ id: "exercise-2", title: "Subtract", cell: "s2", pages: 1 }] });
 ok(moved2.gradescope.exercises[0].points === 20, "...and its id when its first cell changed");
+const inserted = withOutline({ gradescope: { ...two, exercises: [two.exercises[0]] } }, { v: 1, paper: "letter", exercises: [{ id: "exercise-1", title: "Warm up", cell: "w", pages: 1 }, { id: "exercise-2", title: "Add", cell: "a", pages: 1 }] });
+ok(J(inserted.gradescope.exercises.map((e) => [e.title, e.points])) === J([["Warm up", undefined], ["Add", 10]]), "...but not the id of an exercise still there: one inserted above doesn't take the next one's fields: " + J(inserted.gradescope.exercises));
 ok(outlineFor({ cells: nb, metadata: { gradescope: good } }).source === "saved" && outlineFor({ cells: nb, metadata: { sagebrush: { gradescope: good } } }).source === "saved", "a saved outline is used, under either key");
 const det = outlineFor({ cells: nb, metadata: { gradescope: { v: 9 } } });
 ok(det.source === "detected" && det.outline.paper === "letter" && det.outline.exercises.length === 3 && /unknown version/.test(det.error), "a broken saved outline: detected instead, and the reason kept to show");

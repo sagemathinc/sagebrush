@@ -108,9 +108,11 @@ export function withOutline(metadata: Record<string, unknown> | undefined, outli
   }
   const extra = (o: unknown, known: string[]) => (plain(o) ? Object.fromEntries(Object.entries(o).filter(([k]) => !known.includes(k))) : {});
   // (an exercise's own extra fields follow its first cell, which stays with the question when headings are renumbered and
-  // the outline found again; else its id)
+  // the outline found again; else its id, but only an exercise whose first cell no exercise starts at now: a new exercise
+  // inserted above takes the next one's id, not its fields)
   const olds = (plain(before) && Array.isArray(before.exercises) ? before.exercises : []).filter(plain);
-  const byCell = new Map(olds.map((e) => [e.cell, e])), byId = new Map(olds.map((e) => [e.id, e]));
+  const starts = new Set(outline.exercises.map((e) => e.cell));
+  const byCell = new Map(olds.map((e) => [e.cell, e])), byId = new Map(olds.filter((e) => !starts.has(e.cell as string)).map((e) => [e.id, e]));
   md.gradescope = { ...extra(before, FIELDS), ...outline, exercises: outline.exercises.map((e) => ({ ...extra(byCell.get(e.cell) ?? byId.get(e.id), EXERCISE_FIELDS), ...e })) };
   return md;
 }

@@ -309,9 +309,15 @@ try {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsSaved = nb.saved; nb.saved = () => Promise.reject(new Error("the store refused it")); return 1; })()`);
     await click("Save outline");
     ok(await until(`/Not saved: the store refused it/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "a save that fails says why, not \"Saved\"");
+    await openT();
+    ok(await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && /Not saved: the store refused it/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000), "...and so does the template opened again, not \"Saved\"");
     await ev(`(() => { const nb = sagebrush.notebook; nb.saved = () => new Promise((r) => { window.__gsDone = r; }); return 1; })()`);
     await click("Save outline");
     ok((await noteT()).includes("Saving…") && (await ev(`[...document.querySelectorAll("dialog.gs-tpl button")].find((b) => b.textContent === "Save outline").disabled`)), "while the store writes it: Saving…, the buttons held");
+    await click("Find from headings again");
+    ok(await until(`!/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000) && (await noteT()).includes("Saving…") && (await ev(`[...document.querySelectorAll("dialog.gs-tpl button")].find((b) => b.textContent === "Save outline").disabled`)), "...also when the exercises are found again meanwhile");
+    await openT();
+    ok(await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000) && (await noteT()).includes("Saving…") && !/Saved in this notebook/.test(await noteT()) && (await ev(`[...document.querySelectorAll("dialog.gs-tpl button")].find((b) => b.textContent === "Save outline").disabled`)), "...and in the template opened again while it is written: Saving…, not \"Saved\"");
     await ev(`(window.__gsDone(), 1)`);
     ok(await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "...then Saved, once written");
     await ev(`(() => { sagebrush.notebook.saved = window.__gsSaved; return 1; })()`);
