@@ -708,6 +708,18 @@ _ACTION_OPS = (_op.mul, _op.truediv, _op.pow)
 _SEQUENCES = (str, bytes, list, tuple)
 
 
+def _bound(y, name):
+    """y's special method name as Python binds it: the type's attribute, through its descriptor
+    (a function, a staticmethod or a classmethod), never y's own instance attribute."""
+    T = type(y)
+    for k in T.__mro__:
+        if name in k.__dict__:
+            d = k.__dict__[name]
+            get = getattr(type(d), "__get__", None)
+            return d if get is None else get(d, y, T)
+    raise AttributeError(name)
+
+
 class CoercionModel:
     """Discovery of coercions, actions and pushouts, and the operations
     between elements of different parents (sections 4 to 6)."""
@@ -716,7 +728,8 @@ class CoercionModel:
         self.search_depth = 4      # a composite's length, through declared sources
         self.max_depth = 64        # nested entries (a hook that calls back in)
         self._depth = 0
-        self._active = set()       # (type, type, op) of the hooks running
+        self._active = set()       # (id(type), id(type), op) of the hooks running (ids: a type's own
+                                   # __hash__ may raise, and the types are alive while it runs)
         self.debug = False         # check composites against each other (tests)
 
     # ---- the entry guard
@@ -949,7 +962,7 @@ class CoercionModel:
         arrays, a user's class); NotImplemented if it gives up.  A re-entry
         for the same types and operator gives up at once, never recursing."""
         # (reflected: x's own method already gave up, Python said so)
-        key = (type(x), type(y), op)
+        key = (id(type(x)), id(type(y)), op)
         if reflected or key in self._active:
             return NotImplemented
         self._check_frozen(P, Q)
@@ -959,12 +972,8 @@ class CoercionModel:
             f = getattr(y, _REFLECTED[op], None)
             return NotImplemented if f is None else f(x)
         finally:
-            # (the depth is given back even when the key can't be hashed any more: a type whose
-            # metaclass __hash__ the hook made raise)
-            try:
-                self._active.discard(key)
-            finally:
-                self._leave()
+            self._active.discard(key)
+            self._leave()
 
     def richcmp(self, x, y, op):
         """x op y for a comparison: in a parent both coerce into; with none,
@@ -1002,7 +1011,7 @@ class CoercionModel:
                         # gets the element itself, as Sage gives it)
                         f = type(y).__rmul__
                         if f is not base.__rmul__:
-                            r = f(y, x)
+                            r = _bound(y, "__rmul__")(x)
                             if r is NotImplemented:
                                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'"
                                                 % (_name(R), _name(type(y))))
