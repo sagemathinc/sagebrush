@@ -32,3 +32,9 @@ python3 test/conformance/magma-001/record.py --magma magma
 `known.json` is a **separate Sagebrush baseline**, never an oracle or an expected-value source. At base `177d860e9153b515379ae1d466eeb804f10254e6`, 164 cases match and 20 are KNOWN: eight zero-polynomial parent losses and twelve finite-field resultant/discriminant refusal cases. Each KNOWN row pins the entire measured Sagebrush transcript. An unchanged discrepancy is a TODO/xfail; a different discrepancy fails. A complete fix passes and prints FIXED, so its obsolete KNOWN entry can be removed. The original Magma golden is always retained. Partial fixes must update the reviewed Sagebrush baseline; they cannot silently widen an expected failure.
 
 CLEAN-ROOM: no reference source read. The reference was used only as an executable oracle; no installed reference modules, source browser, inspection/getsource, web source or search snippets were consulted.
+
+## Safe re-recording
+
+The recorder runs both subprocesses and validates the version, stderr, complete ordered frames and absence of oracle errors before touching the prior recording. It then stages every replacement file in its own private directory on the same filesystem, flushes them, and promotes the validated files. A rejected run preserves every existing file byte for byte. This does not claim an atomic transaction across files if the operating system fails during promotion.
+
+The Node harness also runs `python3 test/conformance/magma-001/test-record.py`. It injects version and runtime failures, stderr, missing/duplicate/reordered frames, unframed output and oracle errors; each rejection must preserve all file hashes and leave no staging directory. A successful control verifies promotion. These recorder tests need Python 3 but no installed Magma.

@@ -72,3 +72,11 @@ test("Magma conformance: constant evaluation, finite-field invariants and repeat
     }
   });
 });
+
+test("Magma recorder preserves every prior artifact when a recording is rejected", () => {
+  const r = spawnSync("python3", [join(dir,"test-record.py")], {
+    encoding: "utf8", timeout: 60000, maxBuffer: 1024*1024,
+  });
+  assert.ifError(r.error); assert.equal(r.signal,null);
+  assert.equal(r.status,0,r.stdout+r.stderr);
+});
