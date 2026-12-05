@@ -112,7 +112,15 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(S.readApp(join(d2, "nope.json")) === null, "no ci/pretest/app.json: no App, so nothing is posted");
     writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, installation_id: 7 }));
     ok(S.readApp(join(d2, "app.json"))?.appId === "123456", "app.json names the App by its number");
-    for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })]]) {
+    ok(S.readApp(join(d2, "app.json")).installationId === "7" && S.readApp(join(d2, "app.json")).kmsKeyVersion === 1, "its installation's number is kept, and the key version is 1 when it names none");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, kms_key_version: 3 }));
+    ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 3 && S.readApp(join(d2, "app.json")).installationId === null, "a named key version is kept; no installation_id: none is checked");
+    // (the repository's own: the App, its installation, and the key version the controller signs with)
+    const mine = S.readApp();
+    ok(mine?.appId === "6050750" && mine.installationId === "188830525" && mine.kmsKeyVersion === 1, "ci/pretest/app.json names App 6050750, installation 188830525, key version 1");
+    for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
+      ["an installation_id that isn't a number", JSON.stringify({ app_id: 1, installation_id: "7 x" })],
+      ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })])]) {
       writeFileSync(join(d2, "bad.json"), body);
       ok(throws(() => S.readApp(join(d2, "bad.json"))), `an app.json that's ${what} stops the service rather than posting as something else`);
     }
@@ -120,7 +128,9 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(u.bare === "/var/lib/pretest-ctl/bare.git" && u.masterCheckout === "/var/lib/pretest-ctl/master" && u.out === "/var/lib/pretest-ctl/runs.jsonl" && u.ledger === "/var/lib/pretest-ctl/ledger.jsonl" && !u.post && u.max === 4,
       "the unit's paths are the controller VM's state directory, and with no App it doesn't post");
     const up = S.unitArgs({ appId: "123456" });
-    ok(up.post === true && up.appId === "123456", "with the App, it posts as it");
+    ok(up.post === true && up.appId === "123456" && up.kmsKeyVersion === "1" && up.installationId === undefined, "with the App, it posts as it, signing with key version 1");
+    const ui = S.unitArgs({ appId: "123456", installationId: "188830525", kmsKeyVersion: 2 });
+    ok(ui.installationId === "188830525" && ui.kmsKeyVersion === "2", "app.json's installation and key version reach the controller's arguments");
     const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
     S.ensureRepos(a2);
     S.ensureRepos(a2);

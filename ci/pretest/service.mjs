@@ -161,7 +161,8 @@ export async function listOpen(f = fetch, pages = 3) {
 export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
 
 // ---- the unit's mode: the controller VM's fixed paths, the App's number from ci/pretest/app.json (non-secret, in the
-// repository; absent: measured and written, never posted), and a pass every PASS_GAP_MS after the last one ended
+// repository; absent: measured and written, never posted) with, optionally, its installation's number (any other is
+// refused) and the KMS key's version (1 when absent), and a pass every PASS_GAP_MS after the last one ended
 export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
@@ -172,11 +173,14 @@ export function readApp(path = APP_FILE) {
   let j;
   try { j = JSON.parse(text); } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
   if (!/^[0-9]{1,12}$/.test(String(j?.app_id ?? ""))) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
-  return { appId: String(j.app_id) };
+  if (j.installation_id !== undefined && !/^[0-9]{1,12}$/.test(String(j.installation_id))) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
+  if (j.kms_key_version !== undefined && !(Number.isSafeInteger(j.kms_key_version) && j.kms_key_version >= 1 && j.kms_key_version <= 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
+  return { appId: String(j.app_id), installationId: j.installation_id === undefined ? null : String(j.installation_id), kmsKeyVersion: j.kms_key_version ?? 1 };
 }
 export function unitArgs(app, state = STATE) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
-    "--ledger", join(state, "ledger.jsonl"), ...(app ? ["--post", "--app-id", app.appId] : [])]);
+    "--ledger", join(state, "ledger.jsonl"),
+    ...(app ? ["--post", "--app-id", app.appId, "--kms-key-version", String(app.kmsKeyVersion ?? 1), ...(app.installationId ? ["--installation-id", app.installationId] : [])] : [])]);
 }
 // (the bare repository and master's checkout, made empty the first time: the controller fetches into both)
 export function ensureRepos(a) {
