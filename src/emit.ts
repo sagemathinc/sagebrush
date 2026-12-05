@@ -6,7 +6,7 @@ import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict } from "./scop
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
-const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert" };
+const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert", "sage~": "sageinvert" };
 // an __annotate__'s format parameter: a JS name no source name compiles to
 const ANNOT_FORMAT = "$afmt";
 
@@ -1489,7 +1489,7 @@ const RUNTIME_NAMES = [
   "add", "sub", "mul", "truediv", "floordiv", "mod", "pow", "lshift", "rshift", "and", "or", "xor", "matmul",
   "iadd", "isub", "imul", "itruediv", "ifloordiv", "imod", "ipow", "ilshift", "irshift", "iand", "ior", "ixor", "imatmul",
   "addT", "subT", "mulT", "truedivT",
-  "sagediv", "isagediv", "sagepow", "isagepow",
+  "sagediv", "isagediv", "sagepow", "isagepow", "sageinvert",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
   "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",

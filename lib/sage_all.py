@@ -811,6 +811,13 @@ class Rational(_Fraction):
     def __pos__(self):
         return self
 
+    def __invert__(self):
+        # (Sage's ~q is the inverse 1/q)
+        if not self._numerator:
+            raise ZeroDivisionError("rational division by zero")
+        n, d = self._numerator, self._denominator
+        return Rational._from_coprime_ints(d, n) if n > 0 else Rational._from_coprime_ints(-d, -n)
+
     def __abs__(self):
         return Rational._from_coprime_ints(abs(self._numerator), self._denominator)
 
@@ -2827,7 +2834,16 @@ def valuation(n, p):
 
         sage: valuation(48, 2), valuation(3/8, 2), valuation(50, 5)
         (4, -3, 2)
+        sage: valuation(0, 2)
+        +Infinity
     """
+    # (zero's valuation is infinite once p is an integer, of any size: Sage's)
+    if isinstance(n, (int, _Fraction, float)) and not isinstance(n, bool) and n == 0:
+        try:
+            _valuation_base(p)
+        except ValueError:
+            pass
+        return oo
     p = _valuation_base(p)
     if isinstance(n, _Fraction) and n.denominator != 1:
         return valuation(n.numerator, p) - valuation(n.denominator, p)
@@ -2848,14 +2864,22 @@ def digits(n, base=10, digits=None):
 
         sage: digits(1234), digits(255, 16), digits(10, 2)  # sagebrush only
         ([4, 3, 2, 1], [15, 15], [0, 1, 0, 1])
+        sage: digits(-123)  # sagebrush only
+        [-3, -2, -1]
         sage: 41943.digits(base=16, digits="0123456789ABCDEF")
         ['7', 'D', '3', 'A']
     """
-    n, out = abs(int(n)), []
-    while n:
-        n, d = divmod(n, base)
+    if base < 2:
+        raise ValueError("base must be >= 2")
+    n = int(n)
+    m, out = abs(n), []
+    while m:
+        m, d = divmod(m, base)
         out.append(d)
-    return out if digits is None else [digits[d] for d in out]
+    if digits is not None:
+        return [digits[d] for d in out]
+    # (a negative n's digits are those of -n, negated: Sage's signed digits)
+    return [-d for d in out] if n < 0 else out
 
 
 # ------------------------------------------------------------------ arithmetic
