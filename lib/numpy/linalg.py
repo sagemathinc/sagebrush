@@ -4,6 +4,7 @@ Stacks of matrices (..., M, N) are handled one matrix at a time.
 """
 
 import math as _math
+import operator as _operator
 import numpy as _np
 import _nplinalg as _L
 
@@ -201,6 +202,11 @@ def _inv(a):
 def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
+    # (as NumPy's: the exponent through operator.index, anything else its TypeError)
+    try:
+        n = _operator.index(n)
+    except TypeError as e:
+        raise TypeError("exponent must be an integer") from e
     if n == 0:
         return _np.broadcast_to(_np.eye(a.shape[-1], dtype=a.dtype), a.shape).copy()
     if n < 0:

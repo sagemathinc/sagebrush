@@ -198,6 +198,10 @@ for ax in ((-3, -3), (-1, -1), (0, -3), (1, 1), (5, 5), (0, 3), (-4, 0), (-3, -1
 for ax in ((0, 1, 2**31), (0, 1, 3), (0, 1, 2), (), (0, 0, 0), (-9, 1, 2, 0)):
     for p_ in (1, None, "fro"):
         show(f"norm axis={ax} ord={p_}", lambda: L.norm(np.ones((2, 3, 4), dtype=f4), p_, axis=ax))
+# matrix_power's exponent through operator.index: a float, string or None is NumPy's TypeError, after the square check
+for n_ in (1.5, 2.0, np.float64(2), np.float32(-1), "2", None, True, False, np.int8(2), np.int64(-1), np.uint8(3)):
+    show(f"matrix_power n={n_!r}", lambda: L.matrix_power(np.array([[1., 2.], [3., 4.]]), n_))
+show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.5))
 import time
 for n in (40_000, 200_000):
     s = "a" + "\0" * n + "b"
