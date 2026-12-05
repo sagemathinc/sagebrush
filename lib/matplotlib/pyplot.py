@@ -7,7 +7,7 @@
 Supported: figure, subplots, subplot, plot (format strings), scatter, bar,
 barh, hist, fill_between, fill, errorbar, step, axhline, axvline, text, annotate,
 title, xlabel, ylabel, xlim, ylim, xscale/yscale ('log'), semilogx, semilogy,
-loglog, xticks, yticks,
+loglog, xticks, yticks, arrow, table, sca,
 grid, legend, axis, suptitle, savefig (SVG), show, close, gcf, gca, clf;
 contourf and colorbar; GridSpec (matplotlib.gridspec) and add_axes; the shapes
 of matplotlib.patches (Rectangle, Circle, Ellipse, Polygon) by add_patch; rc and
@@ -18,6 +18,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 
 import math
 import os
+from collections.abc import Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
@@ -869,6 +870,25 @@ def _rgba_css(r):
                                    for v in r[:3]), a
 
 
+class _ArtistList(_Sequence):
+    """An Axes' artists of one kind (Axes.patches, Axes.tables): a read-only sequence, as matplotlib's."""
+
+    def __init__(self, items, kind):
+        self._items, self._kind = list(items), kind
+
+    def __len__(self):
+        return len(self._items)
+
+    def __getitem__(self, i):
+        return self._items[i]
+
+    def __repr__(self):
+        return "<Axes.ArtistList of %d %s>" % (len(self._items), self._kind)
+
+
+_ArtistList.__module__, _ArtistList.__qualname__, _ArtistList.__name__ = "matplotlib.axes._base", "_AxesBase.ArtistList", "ArtistList"
+
+
 class Axes:
     __sagebrush_missing__ = _missing("Axes")
 
@@ -1044,7 +1064,7 @@ class Axes:
             if not scale and not self._opts.get("_" + a + "fixed") and self._opts.get(a + "min") is None \
                     and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None \
                     and not self._has_data(a):
-                lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+                lo, hi = self._xlim() if a == "x" else self._ylim()
                 # (held on the Axes sharing the axis too, but not over a view one of them holds of its own, as one
                 # set_xlim(emit=False) gives it: matplotlib's views are each Axes')
                 for g in self._group(a):
@@ -1536,7 +1556,85 @@ class Axes:
         p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
         p.axes = self
+        self.__dict__.setdefault("_patch_objs", []).append(p)
         return p
+
+    def arrow(self, x, y, dx, dy, **kwargs):
+        """An arrow from (x, y) to (x + dx, y + dy): a matplotlib.patches.FancyArrow
+        (width, length_includes_head, head_width, head_length, shape, overhang,
+        head_starts_at_zero; color, facecolor, edgecolor, fill, alpha, linewidth,
+        label), added as add_patch adds it.  Returns it.
+
+        EXAMPLES::
+
+            sage: import matplotlib.pyplot as plt
+            sage: fig, ax = plt.subplots()
+            sage: a = ax.arrow(0, 0, 1, 1, width=0.05)
+            sage: a.get_path().codes.tolist()
+            [1, 2, 2, 2, 2, 2, 2, 79]
+        """
+        from matplotlib.patches import FancyArrow
+        return self.add_patch(FancyArrow(x, y, dx, dy, **kwargs))
+
+    def table(self, cellText=None, cellColours=None, cellLoc="right", colWidths=None, rowLabels=None, rowColours=None,
+              rowLoc="left", colLabels=None, colColours=None, colLoc="center", loc="bottom", bbox=None,
+              edges="closed", **kwargs):
+        """A table of cellText (or cellColours) rows on the Axes, placed by loc
+        or in bbox [xmin, ymin, width, height] (axes coordinates): a
+        matplotlib.table.Table, its cells table[row, col].  See
+        matplotlib.table.table.
+
+        EXAMPLES::
+
+            sage: import matplotlib.pyplot as plt
+            sage: fig, ax = plt.subplots()
+            sage: t = ax.table(cellText=[['1', '2']], colLabels=['a', 'b'], loc='center')
+            sage: sorted(t.get_celld())
+            [(0, 0), (0, 1), (1, 0), (1, 1)]
+        """
+        from matplotlib.table import table
+        return table(self, cellText, cellColours, cellLoc, colWidths, rowLabels, rowColours, rowLoc, colLabels,
+                     colColours, colLoc, loc, bbox, edges, **kwargs)
+
+    def add_table(self, tab):
+        """Add a matplotlib.table.Table (drawn in axes coordinates, not clipped).  Returns it."""
+        from matplotlib.table import _TablePrim
+        tab._axes = self
+        self._add(_TablePrim(tab))
+        return tab
+
+    @property
+    def patches(self):
+        """The patches added (add_patch, arrow, fill), as matplotlib's ArtistList."""
+        if any(isinstance(q, Rects) or q.options.get("wedge") for q in self._prims):
+            raise NotImplementedError("Axes.patches of bars, histograms or pie wedges is not in Sagebrush yet")
+        drawn = {id(p) for p in self._prims}
+        return _ArtistList([p for p in self.__dict__.get("_patch_objs", ()) if id(p._prim) in drawn], "patches")
+
+    @property
+    def tables(self):
+        """The tables added (Axes.table), as matplotlib's ArtistList."""
+        return _ArtistList([p.table for p in self._prims if p.kind == "table"], "tables")
+
+    @property
+    def transData(self):
+        """Data to display coordinates: only transData - transData is in Sagebrush."""
+        t = self.__dict__.get("_trans_data")
+        if t is None:
+            from matplotlib.transforms import CompositeGenericTransform
+            t = self.__dict__["_trans_data"] = CompositeGenericTransform()
+        return t
+
+    def get_autoscalex_on(self):
+        """Whether the x axis autoscales (set_xlim and autoscale(False) stop it)."""
+        return not self._opts.get("_xfixed")
+
+    def get_autoscaley_on(self):
+        """Whether the y axis autoscales (set_ylim and autoscale(False) stop it)."""
+        return not self._opts.get("_yfixed")
+
+    def get_autoscale_on(self):
+        return self.get_autoscalex_on() and self.get_autoscaley_on()
 
     def fill(self, *args, data=None, **kw):
         """Filled polygons: fill(x, y), fill(x, y, 'r'), fill(x1, y1, x2, y2, ...);
@@ -1688,10 +1786,10 @@ class Axes:
         # (matplotlib autoscales the line's axis only for a value outside its current bounds; inside them the view
         # stays until other data autoscales it, the line's value counted then)
         a = "x" if vertical else "y"
-        view = self.get_xlim() if vertical else self.get_ylim()
+        view = self._xlim() if vertical else self._ylim()
         inside = min(view) <= float(v) <= max(view)
         # (each sharing Axes' own view, before the line is added: one set with emit=False stays its own)
-        before = {id(ax): (ax.get_xlim() if vertical else ax.get_ylim()) for ax in self._group(a)}
+        before = {id(ax): (ax._xlim() if vertical else ax._ylim()) for ax in self._group(a)}
         # (outside, an infinite value too: autoscaling asked for, even without a finite value; NaN asks nothing)
         p.options["autoscale_request"] = not inside and not math.isnan(float(v))
         art = _AxLine2D(self._add(p, vertical, not vertical))
@@ -1749,7 +1847,7 @@ class Axes:
             pts = [(0.0, 0.0)] + [(math.cos(a + (b - a) * k / n), math.sin(a + (b - a) * k / n)) for k in builtin_range(n + 1)]
             c = to_color(colors[i]) if colors else self._color(None, True)
             self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
-                              label=labels[i] if labels else None, edgecolor="#ffffff"))
+                              label=labels[i] if labels else None, edgecolor="#ffffff", wedge=True))
             mid = (a + b) / 2
             if labels:
                 self._add(Text(labels[i], 1.15 * math.cos(mid), 1.15 * math.sin(mid), fontsize=11, no_bbox=True))
@@ -2052,11 +2150,11 @@ class Axes:
 
     def set_xlim(self, left=None, right=None, **kw):
         left, right, auto, emit = _lim_args("x", left, right, kw)
-        return _lim_result(self.get_xscale() == "log", (left, right), self._set_lim("x", left, right, auto, emit), self.get_xlim())
+        return _lim_result(self.get_xscale() == "log", (left, right), self._set_lim("x", left, right, auto, emit), self._xlim())
 
     def set_ylim(self, bottom=None, top=None, **kw):
         bottom, top, auto, emit = _lim_args("y", bottom, top, kw)
-        return _lim_result(self.get_yscale() == "log", (bottom, top), self._set_lim("y", bottom, top, auto, emit), self.get_ylim())
+        return _lim_result(self.get_yscale() == "log", (bottom, top), self._set_lim("y", bottom, top, auto, emit), self._ylim())
 
     def _set_lim(self, a, lo, hi, auto=False, emit=True):
         # (emit False: the Axes sharing the axis not told, as matplotlib's)
@@ -2066,7 +2164,7 @@ class Axes:
         if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \
                 and any(v is not None and v <= 0 for v in (lo, hi)):
             import warnings
-            view = self.get_xlim() if a == "x" else self.get_ylim()
+            view = self._xlim() if a == "x" else self._ylim()
             if lo is not None and lo <= 0:
                 warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
                 lo = view[0]
@@ -2075,7 +2173,7 @@ class Axes:
                 hi = view[1]
         # (a limit not given is the view's, before the identical-limits check, as matplotlib's)
         if (lo is None) != (hi is None):
-            view = self.get_xlim() if a == "x" else self.get_ylim()
+            view = self._xlim() if a == "x" else self._ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
         _same_limits(lo, hi, a)
@@ -2084,7 +2182,7 @@ class Axes:
         if auto is None:
             auto = not self._opts.get("_" + a + "fixed")
         if auto:
-            view = self.get_xlim() if a == "x" else self.get_ylim()
+            view = self._xlim() if a == "x" else self._ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
             for k in (a + "min", a + "max", "_" + a + "fixed", "_" + a + "view_auto"):
@@ -2095,12 +2193,12 @@ class Axes:
             return lo, hi
         if lo is None and hi is None:
             # (no limits and auto False: the axis stops autoscaling where it is, as matplotlib's set_xlim())
-            lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+            lo, hi = self._xlim() if a == "x" else self._ylim()
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)
         if self._opts.get(a + "invert") and (lo is not None or hi is not None):
-            view = self.get_xlim() if a == "x" else self.get_ylim()
+            view = self._xlim() if a == "x" else self._ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
             self._opts[a + "invert"] = False
@@ -2108,7 +2206,7 @@ class Axes:
             # (one limit given: the other is the view's now, the shared one's
             # for a shared axis, and stays as more data comes, as
             # matplotlib's, which stops autoscaling the axis)
-            view = self.get_xlim() if a == "x" else self.get_ylim()
+            view = self._xlim() if a == "x" else self._ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
         # (limits set: the axis no longer autoscales, as matplotlib's set_xlim (auto False, the default), nor do the
@@ -2154,15 +2252,25 @@ class Axes:
 
     def xaxis_inverted(self):
         """Whether the x axis is inverted (its left limit above its right)."""
-        lo, hi = self.get_xlim()
+        lo, hi = self._xlim()
         return bool(hi < lo)
 
     def yaxis_inverted(self):
         """Whether the y axis is inverted (its bottom limit above its top)."""
-        lo, hi = self.get_ylim()
+        lo, hi = self._ylim()
         return bool(hi < lo)
 
     def get_xlim(self):
+        """The x limits (left, right), numpy floats as matplotlib's."""
+        import numpy as np
+        return tuple(np.float64(v) for v in self._xlim())
+
+    def get_ylim(self):
+        """The y limits (bottom, top), numpy floats as matplotlib's."""
+        import numpy as np
+        return tuple(np.float64(v) for v in self._ylim())
+
+    def _xlim(self):
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -2170,7 +2278,7 @@ class Axes:
         r = p.ranges(500, 400)
         return (r[0], r[1])
 
-    def get_ylim(self):
+    def _ylim(self):
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -2322,7 +2430,7 @@ class Axes:
         if not minor:
             return [], []
         major = [t._v for t in self._ticklabels(a)]
-        lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+        lo, hi = self._xlim() if a == "x" else self._ylim()
         log = (self.get_xscale() if a == "x" else self.get_yscale()) == "log"
         keep = _minor_kept(minor, major, lo, hi, log)
         fmt = self._opts.get("_" + a + "minorfmt")
@@ -2502,7 +2610,7 @@ class Axes:
                     # draws them; emit= only for 'square', as matplotlib's)
                     if arg != "tight":
                         set_aspect(self, "equal", "box")
-                    (x0, x1), (y0, y1) = self.get_xlim(), self.get_ylim()
+                    (x0, x1), (y0, y1) = self._xlim(), self._ylim()
                     if arg == "square":
                         edge = max(x1 - x0, y1 - y0)
                         x1, y1 = x0 + edge, y0 + edge
@@ -2525,7 +2633,7 @@ class Axes:
                     (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
         if kw:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
-        return tuple(self.get_xlim()) + tuple(self.get_ylim())
+        return tuple(self._xlim()) + tuple(self._ylim())
 
     def set(self, **kw):
         for k, v in kw.items():
@@ -3185,13 +3293,7 @@ def axes(arg=None, **kw):
             raise NotImplementedError("plt.axes(%s=%r): Sagebrush draws rectilinear Axes only" % (k, kw[k]))
         kw.pop(k, None)
     if isinstance(arg, Axes):
-        fig = arg.figure
-        if fig not in _figs:
-            _figs.append(fig)
-        _cur[0] = fig
-        if arg not in fig.axes:
-            fig.axes.append(arg)
-        fig._ca = (arg, len(fig.axes))
+        sca(arg)
         ax = arg
     elif arg is None:
         fig = gcf()
@@ -3204,6 +3306,17 @@ def axes(arg=None, **kw):
         ax = gcf().add_axes(arg)
     ax.set(**kw)
     return ax
+
+
+def sca(ax):
+    """Make ax the current Axes, and its figure the current figure."""
+    fig = ax.figure
+    if fig not in _figs:
+        _figs.append(fig)
+    _cur[0] = fig
+    if ax not in fig.axes:
+        fig.axes.append(ax)
+    fig._ca = (ax, len(fig.axes))
 
 
 def close(fig=None):
@@ -3288,7 +3401,7 @@ def _forward(name):
 
 
 for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar", "step", "stem", "quiver",
-              "axhline", "axvline", "text", "annotate", "pie", "grid", "legend", "axis",
+              "axhline", "axvline", "text", "annotate", "pie", "grid", "legend", "axis", "arrow", "table",
               "semilogx", "semilogy", "loglog"):
     globals()[_name] = _forward(_name)
 

@@ -140,8 +140,8 @@ t("3d", lambda: plt.axes(projection="3d"))
   assert.deepEqual(out.trim().split("\n"), [
     "2 False True True",
     "2 True",
-    "(0.0, 10.0) (-2.0, 2.0) True",
-    "(0.0, 3.0) 1",
+    "(np.float64(0.0), np.float64(10.0)) (np.float64(-2.0), np.float64(2.0)) True",
+    "(np.float64(0.0), np.float64(3.0)) 1",
     "True",
     "bad kw AttributeError Axes.set() got an unexpected keyword argument 'foo'",
     "rect 3 TypeError plt.axes(rect): rect is [left, bottom, width, height], not (0.1, 0.1, 0.8)",

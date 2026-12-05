@@ -75,3 +75,27 @@ class Bbox:
 
     def __str__(self):
         return "Bbox(x0=%r, y0=%r, x1=%r, y1=%r)" % (self.x0, self.y0, self.x1, self.y1)
+
+
+class IdentityTransform:
+    """The transform that changes nothing: transform(values) is the values, as an array."""
+
+    def transform(self, values):
+        import numpy as np
+        return np.asarray(values)
+
+    def __repr__(self):
+        return "IdentityTransform()"
+
+
+class CompositeGenericTransform:
+    """An Axes' transData, data coordinates to the display's: only
+    transData - transData (the IdentityTransform) is in Sagebrush."""
+
+    def __sub__(self, other):
+        if other is self:
+            return IdentityTransform()
+        raise NotImplementedError("subtracting another transform from transData is not in Sagebrush yet")
+
+    def transform(self, values):
+        raise NotImplementedError("transData.transform (display coordinates) is not in Sagebrush yet")
