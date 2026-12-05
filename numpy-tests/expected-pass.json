@@ -7,6 +7,7 @@
   "test_axis_list_prod_where.py",
   "test_axis_normalize.py",
   "test_b112_cut.py",
+  "test_b112_eig.py",
   "test_b112_known.py",
   "test_b74_reduce.py",
   "test_b74_size_byteorder.py",

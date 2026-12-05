@@ -329,19 +329,29 @@ def eigvals(a):
     return eig(a)[0]
 
 
+def _uplo(UPLO):
+    # (NumPy's: either case, anything else a ValueError, checked before the array is looked at)
+    UPLO = UPLO.upper()
+    if UPLO not in ("L", "U"):
+        raise ValueError("UPLO argument must be 'L' or 'U'")
+    return UPLO
+
+
 def eigh(a, UPLO="L"):
     return _single_out(_eigh(a, UPLO), a)
 
 
-def _eigh(a, UPLO="L"):
+def _eigh(a, UPLO="L", _values=False):
+    UPLO = _uplo(UPLO)
     a = _float(a)
     _square(a)
-    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
+    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U", _values), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
     return EighResult(w, v)
 
 
 def eigvalsh(a, UPLO="L"):
-    return eigh(a, UPLO)[0]
+    # (the eigenvalues as eigh's, but for a 2 x 2 with a NaN or an Inf, where LAPACK's values-only path differs)
+    return _single_out(_eigh(a, UPLO, True)[0], a)
 
 
 def _svd1(m, full, uv):
@@ -352,11 +362,95 @@ def _svd1(m, full, uv):
     return u, _ldexp(s, -k), vh
 
 
+def _svd_hermitian(a, compute_uv=True):
+    """The SVD of the Hermitian (real symmetric) matrices a (..., N, N), as
+    NumPy's svd(a, hermitian=True): from eigh of the lower triangle (only it
+    is read), the singular values the eigenvalues' absolute values in
+    descending order, U the eigenvectors in that order and Vh = (U * sign)^T,
+    the signs (copysign(1, eigenvalue), as NumPy 2's) moved into Vh.
+    full_matrices plays no part. For pinv's and matrix_rank's
+    hermitian=True too."""
+    if not compute_uv:
+        s = _np.abs(_eigh(a, "L", True)[0])
+        return _np.sort(s, axis=-1)[..., ::-1]
+    s, u = _eigh(a)
+    sgn = _np.copysign(1.0, s)
+    s = _np.abs(s)
+    sidx = _np.argsort(s, axis=-1)[..., ::-1]
+    # (take_along_axis on the last axis, by rows of the flattened stack)
+    n = s.shape[-1]
+    if s.size == 0:
+        return SVDResult(u, s, _np.swapaxes(u, -1, -2))
+    rows = _np.arange(s.size // n)[:, None]
+    idx = sidx.reshape(-1, n)
+    sgn = sgn.reshape(-1, n)[rows, idx].reshape(s.shape)
+    s = s.reshape(-1, n)[rows, idx].reshape(s.shape)
+    ut = _np.swapaxes(u, -1, -2).reshape(-1, n, n)[rows, idx]
+    u = _np.swapaxes(ut.reshape(u.shape), -1, -2)
+    vt = _np.swapaxes(u * sgn[..., None, :], -1, -2)
+    return SVDResult(u, s, vt)
+
+
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
-    return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
+    return _single_out(_svd_checked(a, full_matrices, compute_uv, hermitian), a)
+
+
+def _svd_checked(a, full_matrices=True, compute_uv=True, hermitian=False):
+    """_svd with NumPy 2.5.1's nonfinite rules: svd's, and pinv's and matrix_rank's, which call svd in NumPy"""
+    if not hermitian:
+        f = _float(a)
+        if f.ndim >= 2 and not _L.allfinite(f):
+            return _svd_nonfinite(f, full_matrices, compute_uv)
+    else:
+        # (hermitian=True: NumPy's eigh of the lower triangle, where a NaN or an Inf makes LAPACK's iteration fail or
+        # pass NaNs (or, for a NaN on a 2 x 2's diagonal, finite numbers) through, as its iteration goes, with no rule
+        # in the input: computed as master computes it, the SVD of each whole matrix, its results and its errors
+        # (Codex reviews of 55d40b71 and 6c80e4eb), never a rank or a pseudo-inverse read from NaN eigenvalues. The
+        # lower triangle checked only when the input isn't all finite, and never for an empty one)
+        f = _float(a)
+        if f.ndim >= 2 and f.size and not _L.allfinite(f) and not _L.allfinite(_np.tril(f)):
+            return _svd_master(f, full_matrices, compute_uv)
+    return _svd(a, full_matrices, compute_uv, hermitian)
+
+
+def _svd_master(a, full_matrices, compute_uv):
+    """the svd of a Hermitian float64 stack with a NaN or an Inf in some lower triangle, matrix by matrix: master's
+    _svd1 for a matrix with one (as master computed every matrix), the eigh-based SVD for a finite one, as alone (a
+    NaN in one matrix leaves another's rank and pseudo-inverse as they are: Codex review of c08c8ba7)"""
+    def one(m, uv):
+        if m.shape[-1] == m.shape[-2] and _L.allfinite(_np.tril(m)):
+            return _svd_hermitian(m, uv)
+        return _svd1(m, full_matrices, uv)
+    if not compute_uv:
+        return _stacked(lambda m: one(m, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
+    def svd_empty(m, n, dt):
+        k = min(m, n)
+        return [((m, m) if full_matrices else (m, k), dt), ((k,), _np.float64), ((n, n) if full_matrices else (k, n), dt)]
+    u, s, vh = _stacked(lambda m: tuple(one(m, True)), a, empty=svd_empty)
+    return SVDResult(u, s, vh)
+
+
+def _svd_nonfinite(a, full_matrices, compute_uv):
+    """svd of a stack with a NaN or an Inf, as NumPy 2.5.1's: a NaN is
+    LinAlgError (dgesdd refuses it); a matrix with an Inf, _nplinalg's
+    svd_inf."""
+    if _np.isnan(a).any():
+        raise LinAlgError("SVD did not converge")
+
+    def one(m):
+        if _L.allfinite(m):
+            return _svd1(m, full_matrices, compute_uv)
+        return _L.svd_inf(m, full_matrices, compute_uv)
+    r = _stacked(one, a)
+    return r if not compute_uv else SVDResult(*r)
 
 
 def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    """svd in float64, a NaN or an Inf passed through to the results rather
+    than refused (MATLAB's norm, cond and svd, and Sage's, call this);
+    hermitian=True NumPy's eigh-based SVD"""
+    if hermitian:
+        return _svd_hermitian(a, compute_uv)
     a = _float(a)
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
@@ -450,7 +544,7 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
         m, n = a.shape[-2:]
         return _np.zeros(a.shape[:-2] + (n, m), dtype=a.dtype)
-    u, s, vt = _svd(a, False, True, hermitian)
+    u, s, vt = _svd_checked(a, False, True, hermitian)
     rt = _real_t(a)
     u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
     s0 = s
@@ -490,7 +584,7 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     A = _np.asarray(A)
     if A.ndim < 2:
         return int(not _np.all(A == 0))
-    S = _to(_svd(A, False, False, hermitian), _real_t(A))
+    S = _to(_svd_checked(A, False, False, hermitian), _real_t(A))
     if tol is None:
         if rtol is None:
             rtol = max(A.shape[-2:]) * _np.finfo(S.dtype).eps
@@ -693,7 +787,9 @@ def _cond(x, p=None):
     xr = x0 if _single(x0) else x
     if p is None or p in (2, -2):
         s = svd(xr, compute_uv=False)
-        r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
+        with _np.errstate(all="ignore"):
+            # (as NumPy's: a zero singular value's division warns nothing)
+            r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
     else:
         r = norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
     # (a NaN is inf unless the matrix itself has a NaN, as NumPy's: float32 singular values past its range are inf,

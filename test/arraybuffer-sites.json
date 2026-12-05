@@ -359,7 +359,9 @@
   "lib:lib.es2015.collection.d.ts :: WeakSet.add": {"class":"no-new-store","reason":"a plain Array, collection or Object operation: it may make a new Array, Map, Set or object, never an ArrayBuffer; any store it holds or returns is an existing one","returns":"existing-store-possible"},
   "lib:lib.es2015.collection.d.ts :: WeakSet.has": {"class":"no-new-store","reason":"every call's result type is store-free and opaque-free, and it takes no function: it makes no new JS store this realm can see (reviewed member by member)","returns":"no-store"},
   "lib:lib.es5.d.ts :: ReadonlyArray.every": {"class":"no-new-store","reason":"its callbacks receive the existing elements or values; it makes no ArrayBuffer (a callback's own body is part of the calling declaration, or a referenced one)","returns":"no-store"},
-  "lib:lib.es5.d.ts :: ReadonlyArray.slice": {"class":"no-new-store","reason":"a plain Array, collection or Object operation: it may make a new Array, Map, Set or object, never an ArrayBuffer; any store it holds or returns is an existing one","returns":"existing-store-possible"}
+  "lib:lib.es5.d.ts :: ReadonlyArray.slice": {"class":"no-new-store","reason":"a plain Array, collection or Object operation: it may make a new Array, Map, Set or object, never an ArrayBuffer; any store it holds or returns is an existing one","returns":"existing-store-possible"},
+  "lib:lib.es5.d.ts :: Float64Array.every": {"class":"no-new-store","reason":"reads the typed array in place, calling the predicate on each element, and returns a boolean: no new store","returns":"no-store"},
+  "lib:lib.es5.d.ts :: Math.cos": {"class":"no-new-store","reason":"every call's result type is store-free and opaque-free, and it takes no function: it makes no new JS store this realm can see (reviewed member by member)","returns":"no-store"}
  },
 "sites": {
   "pyparse/src/helpers.ts :: UnicodeNameTable.lookup :: require ( \"./unames.gen\" ) #0": {"producer":"2f23ec86bd2bed55","class":"no-new-store","text_reviewed":true,"reason":"loads pyparse/src/unames.gen.ts, a generated table of strings that the census scans (a constant relative require joins its roots); it makes no store"},

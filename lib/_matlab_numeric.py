@@ -374,7 +374,7 @@ def orth_(x):
     cls = _m._float_class(x)
     if A.size == 0:
         return _m._finish(np.zeros((0, A.shape[0])), cls)
-    U, s, _ = np.linalg.svd(A, full_matrices=False)
+    U, s, _ = np.linalg._svd(A, full_matrices=False)
     tol = max(A.shape) * _m._basis_spacing(s, cls)
     if cls == "single":
         s = _m._single_values(s)

@@ -7877,7 +7877,7 @@ def rank_(x, tol=None):
     M = _svd_finite(_mat(x), "rank")
     if M.size == 0:
         return 0.0
-    s = np.linalg.svd(M, compute_uv=False)
+    s = np.linalg._svd(M, compute_uv=False)
     t = _scalar(tol) if tol is not None else max(M.shape) * s[0] * 2.220446049250313e-16
     return float(np.sum(s > t))
 
@@ -7920,7 +7920,7 @@ def norm_(x, p=None):
     if M.size == 0:
         return 0.0
     if pv == 2:
-        return float(np.linalg.svd(M, compute_uv=False)[0])
+        return float(np.linalg._svd(M, compute_uv=False)[0])
     if pv == 1:
         return float(np.max(np.sum(np.abs(M), axis=0)))
     if pv == _math.inf:
@@ -7931,7 +7931,7 @@ def norm_(x, p=None):
 @_bs("cond")
 def cond_(x, p=None):
     M = _mat(x)
-    s = np.linalg.svd(M, compute_uv=False)
+    s = np.linalg._svd(M, compute_uv=False)
     return float(s[0] / s[-1]) if s[-1] != 0 else _math.inf
 
 
@@ -8078,9 +8078,9 @@ def svd_(nargout, x, *args):
     if not np.all(np.isfinite(M)):
         M, nan = np.zeros(M.shape, dtype=M.real.dtype), np.nan
     if nargout <= 1:
-        return _unmat(np.linalg.svd(M, compute_uv=False).reshape((-1, 1)) + nan)
+        return _unmat(np.linalg._svd(M, compute_uv=False).reshape((-1, 1)) + nan)
     econ = bool(args)
-    U, s, Vh = np.linalg.svd(M, full_matrices=not econ)
+    U, s, Vh = np.linalg._svd(M, full_matrices=not econ)
     U, s, Vh = U + nan, s + nan, Vh + nan
     S = np.zeros((U.shape[1], Vh.shape[0]))
     for k in range(s.size):
@@ -8247,7 +8247,7 @@ def chol_(nargout, x, *args):
 @_bs("null")
 def null_(x):
     M = _svd_finite(_mat(x), "null")
-    U, s, Vh = np.linalg.svd(M)
+    U, s, Vh = np.linalg._svd(M)
     cls = _float_class(x)
     tol = max(M.shape) * _basis_spacing(s, cls)
     if cls == "single":
@@ -13090,7 +13090,7 @@ def interp1_n(*args):
 def cond_n(x, p=None):
     if p is None or (not _istext(p) and _scalar(p) == 2):
         M = _mat(x)
-        s = np.linalg.svd(M, compute_uv=False)
+        s = np.linalg._svd(M, compute_uv=False)
         return float(s[0] / s[-1]) if s[-1] != 0 else _math.inf
     return norm_(x, p) * norm_(inv_(x), p)
 

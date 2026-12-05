@@ -110,7 +110,7 @@
   {
     "name": "numpy.linalg.svd",
     "kind": "function",
-    "signature": "(a, full_matrices=True, compute_uv=True)",
+    "signature": "(a, full_matrices=True, compute_uv=True, hermitian=False)",
     "summary": "The singular value decomposition u s vh.",
     "examples": [
       {
