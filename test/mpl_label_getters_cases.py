@@ -91,3 +91,18 @@ def bad_rc(ax):
 
 
 case("bad rc titlelocation", bad_rc)
+
+
+# a string-like rc value equal to a location is accepted, kept as a str
+def rc_userstring(ax):
+    import collections
+    with matplotlib.rc_context():
+        matplotlib.rcParams["axes.titlelocation"] = collections.UserString("right")
+        kept = type(matplotlib.rcParams["axes.titlelocation"]).__name__
+        matplotlib.rcParams["axes.titlelocation"] = np.str_("left")
+        kept2 = type(matplotlib.rcParams["axes.titlelocation"]).__name__
+        ax.set_title("T")
+        return (kept, kept2, labels(ax))
+
+
+case("rc string-like", rc_userstring)

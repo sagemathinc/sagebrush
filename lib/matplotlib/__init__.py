@@ -270,10 +270,10 @@ def _v_figsize(key, v):
 
 
 def _v_titleloc(key, v):
-    # (as matplotlib's validator: exactly one of the three, case and all)
-    if not (isinstance(v, str) and v in ("left", "center", "right")):
+    # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as a str)
+    if not any(v == loc for loc in ("left", "center", "right")):
         _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
-    return v
+    return str(v)
 
 
 class MatplotlibDeprecationWarning(DeprecationWarning):
@@ -291,7 +291,8 @@ _VALIDATE = {
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
-_DRAWN = frozenset(_VALIDATE) | {
+# (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi",
 }
