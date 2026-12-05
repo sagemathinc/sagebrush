@@ -1,16 +1,20 @@
 # MATLAB
 
 *October 13, 2026.* Sagebrush runs MATLAB programs: `sagebrush --matlab
-file.m`. Cambridge University Press, whose journals publish code with
-papers, asked for MATLAB language support. As with Magma (src/magma.ts),
+file.m`. A customer whose journals publish code with papers asked for
+MATLAB language support. As with Magma (src/magma.ts),
 the MATLAB source is translated to Python, which the usual pipeline compiles
 and runs on a runtime library with MATLAB's semantics:
 
 - **src/matlab.ts** parses MATLAB into a syntax tree and emits Python.
 - **lib/_matlab.py** holds MATLAB's values, operators, indexing, display and
   built-in functions, over Sagebrush's numpy.
-- **lib/_matlab_files.py** loads function files (`name.m` in the program's
-  folder).
+- **lib/_matlab_files.py** loads the files on the search path: function
+  files and scripts (`name.m`, `+ns/name.m` for `ns.name`), found in the
+  current folder, then the folders `addpath` added, then the program's
+  folder. It holds the search path's built-ins (addpath, rmpath, genpath,
+  path, import, which, run) and Octave's `pkg`, which loads nothing and
+  says so. It is loaded lazily (stubs in lib/_matlab.py import it).
 - More built-ins, registered in the same table:
   - **lib/_matlab_numeric.py**: special matrices, matrix functions,
     polynomials and interpolation, numgrid and delsq (numgrid's 'S' and
@@ -102,6 +106,11 @@ cases:
   never be followed by those. A `-` counts too for a few command names
   (`save f -ascii`).
 - Octave's `endif`, `endfor`, `!=` and `#` comments are accepted.
+- `assert(observed, expected[, tol])`, which MATLAB lacks, follows Octave 11.1
+  (lib/_matlab_assert.py, loaded when that form is used): class, size, then each
+  element, a negative `tol` relative; a mismatch is reported in an Octave-style
+  table. A number or logical first with text second stays
+  MATLAB's condition and message.
 
 **Name resolution** is static where MATLAB's is.
 
@@ -155,7 +164,18 @@ built so far.
 - `varargin` and `varargout` are cells, and `nargin` and `nargout` are
   numbers;
 - local functions anywhere in the file are defined before the script's
-  statements run.
+  statements run;
+- **nested functions** (in a file whose functions end with `end`) are Python
+  closures, defined first in their parent's body. A variable a nested
+  function uses is shared, as a `nonlocal`, when a function it is nested in
+  has it: as an argument or output, by assigning it, or by reading a name a
+  nested function assigns. Otherwise, as are its own arguments and outputs,
+  it is the nested function's own, and so is `ans` (a parent's `ans` is
+  unchanged by its nested functions' expression statements, and a nested
+  function can't read its parent's, as MATLAB R2026b's rows show). Handles
+  to nested functions keep the variables of the call that made them. A file
+  is read with nesting first; if that fails, as a file whose functions don't
+  end with `end`, where each `function` begins the next one.
 
 **Anonymous functions** capture copies of the variables they use when they
 are made (`@(x) x + a`), as MATLAB does. They print as MATLAB writes them
@@ -319,6 +339,61 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - the warnings are the same whether A, b or both are complex.
   - `inv` of a singular matrix is Inf throughout, with the warning.
 
+## Classes (classdef)
+
+Value classes are supported; the rest of MATLAB's classes come in stages,
+one PR each (value classes, object arrays, operator overloading, handle
+classes, inheritance, indexing overloads, property methods and validation,
+then enumerations, events and dynamic properties).
+
+- **Files:** a class is a classdef file found as a function is: `Name.m` in
+  the current folder or on the path, `@Name/Name.m` (whose other files are
+  its methods), or `+pkg/Name.m` and `+pkg/@Name/Name.m` (`pkg.Name`, or
+  through `import`). The translator (src/matlab.ts) turns the file into
+  Python after a first line `#class`: its methods under their own names
+  (never the file's local functions, so a method named like a built-in
+  doesn't take its calls), and its properties' defaults as functions;
+  lib/_matlab_classdef.py, loaded with the first class, defines the class.
+- **Objects:** an object is `_m.Obj`, its class and its properties' values;
+  an assignment copies it, as a struct is copied. Defaults are evaluated
+  once per class, when it is first used; a property without one is `[]`.
+- **Construction:** `Name(args)` makes an object with the defaults, then
+  runs the constructor with its output already that object. Without a
+  constructor, `Name()` gives the defaults and `Name(x)` is
+  `MATLAB:TooManyInputs`.
+- **Methods:** `obj.m(args)`, `m(obj, args)`, and `obj.m` (called with no
+  arguments) all call a method; static methods are `Name.m(args)` or
+  `obj.m(args)`, and `Constant` properties `Name.p`. A name that a loaded
+  class defines as a method resolves (in `fn`) to a dispatcher: the method
+  of the leftmost object among the arguments, the arguments in their order,
+  or else what the name is otherwise. A generation number, raised as each
+  class loads, makes function handles resolved before then resolve again.
+- **Access:** `Access`, `GetAccess` and `SetAccess` are checked: the class's
+  own methods are compiled with their class, and code elsewhere reading or
+  setting a property it may not gets `MATLAB:class:GetProhibited` or
+  `SetProhibited`.
+- **Display, and the built-ins on objects** (`class`, `isa`, `isobject`,
+  `isprop`, `properties`, `methods`, `fieldnames`, `struct`, `isequal`):
+  as MATLAB R2026b's rows show them (test/matlab-classdef.test.ts).
+- **A property and a method of one name:** the class file declaring both
+  is MATLAB's `MATLAB:class:PropertyInUse`, when the class is first used; a
+  method file of the @-folder may share the name (`obj.p` reads the
+  property, `p(obj)` calls the file).
+- **Refused when the class loads, with a clear error:** superclasses
+  (handle classes and inheritance), events, enumerations, property
+  validation, `Dependent` and `Abstract` members, property get and set
+  methods, and the class attributes `InferiorClasses` and
+  `AllowedSubclasses`.
+- **Arrays of objects** (`_m.ObjArr`, of one class; 1-by-1 is the object
+  itself): made by concatenation, `repmat`, `repelem`, `reshape` and
+  `Name.empty`, indexed, assigned and deleted as struct arrays are, and
+  grown as MATLAB grows them, the gap filled with copies of one object the
+  constructor makes with no arguments. `arr.p` is a comma-separated list,
+  and a method called with an array gets the array. Concatenating an object
+  with values of another class converts them with the leftmost object's
+  class's constructor, and is refused (`MATLAB:UnableToConvert`) only when
+  that constructor fails.
+
 ## Display
 
 The Command Window's format short with loose spacing, which is MATLAB's
@@ -383,6 +458,33 @@ both directions:
 
 Not supported: MATLAB 7.3 (HDF5) files and objects (strings are saved as
 char arrays, with a warning). Single sparse matrices are saved as double.
+
+## JSON
+
+`jsonencode` and `jsondecode` (lib/_matlab_json.py, loaded on their first
+call) follow MATLAB's documentation of them and are checked against Octave
+11.1's where the two agree (test_json):
+- **Encoding:** a vector becomes a flat array; a matrix or N-d array nested
+  arrays, its first dimension outermost. A cell array becomes a flat array in
+  column-major order; a struct array an array of objects, nested as a numeric
+  array is (Octave flattens it); a string array strings. Numbers are written
+  as integers where they are, else as the shortest text that reads back as
+  the double, as Octave writes them. `ConvertInfAndNaN` and `PrettyPrint`
+  are supported. Complex and sparse values are refused, as MATLAB refuses them;
+  so are object arrays, and MATLAB's tables, datetime, categorical,
+  containers.Map and enumerations, which Sagebrush lacks.
+- **Decoding:** arrays of numbers become column vectors (nulls NaN), arrays of
+  numeric (or of logical) arrays of one size an array of one more dimension,
+  arrays of objects with the same names in the same order struct arrays,
+  anything else cell arrays. Names are made
+  valid as `matlab.lang.makeValidName` makes them (Octave keeps a leading
+  `_`).
+- **Bounds:** the JSON text is untrusted input. Before it is parsed it is
+  refused over 2^22 characters, with more than 2^18 values (which bounds what
+  parsing builds), with a run of more than 1,000 consecutive digits, or
+  nested more than 200 levels deep (string and regular-expression scans, then
+  a loop over the brackets once their number is bounded). Integers are read as doubles, never as
+  arbitrary-precision integers.
 
 ## Graphics
 
@@ -621,8 +723,9 @@ A notebook cell, or a Jupyter cell, is translated in cell mode
   traceback (src/kernel.ts, `--mode matlab`). It fails that cell only:
   lib/_matlab.py's `report_cell` records it, and `cell_failed()` and
   `cell_error()` tell the host.
-- Function files (`name.m`) load through the same host operation as in the
-  CLI, where there is a file system.
+- Function files and scripts on the search path load through the same host
+  operation as in the CLI, where there is a file system; the path and the
+  workspace's imports last from cell to cell.
 - The search box finds MATLAB's built-ins (lib/_matlab_docsearch.py,
   docs-index-matlab.json), with a short example for the most used ones
   (lib/_matlab_examples.py): one to three lines written for Sagebrush,
@@ -827,9 +930,10 @@ The translated program is Python. Text from the program reaches the
 emitted code only as Python string literals (JSON) and as identifiers
 checked to be MATLAB names (a Python keyword becomes `_k_name`). So MATLAB
 code can do nothing Python code cannot (design/security.md, rule 6). The
-one host operation, `matlab_function_file`, takes text and returns text
-(the Python of a function file). There is no `eval` of MATLAB text at run
-time, and `str2func` of an anonymous function's text is not supported.
+host operation for files on the search path, `matlab_path_file`, takes text
+and returns text (the Python of a function file, or of a script, which runs
+in the caller's workspace). There is no `eval` of MATLAB text at run time,
+and `str2func` of an anonymous function's text is not supported.
 
 ## Not yet
 
@@ -859,7 +963,7 @@ The rest:
 - polar axes, lighting and apps (see Graphics);
 - MATLAB in the notebook's and the board's language menus (the session and the Jupyter kernel run it);
 - `eval`;
-- `classdef` and nested functions;
+- nested functions in `classdef` methods, and `classdef` beyond value classes (see Classes);
 - string arrays beyond the basics;
 - `containers.Map`, file I/O beyond `fprintf`, `input`;
 - `randperm(n, k)` with k < n giving MATLAB's numbers (`randperm(n)`

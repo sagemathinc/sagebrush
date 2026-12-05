@@ -54,7 +54,7 @@ def _is_empty(v):
 
 def _field(name):
     if not _istext(name) or _text(name).lower() not in _BY_LOWER:
-        raise _err("odeset: unrecognized property name%s." % (" '%s'" % _text(name) if _istext(name) else ""))
+        raise _err("odeset: unrecognized property name%s." % (" '%s'" % _text(name) if _istext(name) else ""), "MATLAB:odeset:InvalidPropName")
     return _BY_LOWER[_text(name).lower()]
 
 
@@ -71,10 +71,10 @@ def _check(name, v):
         v = _m.Char(_text(v))
     if name == "RelTol" or name in ("InitialStep", "MaxStep", "MinStep"):
         if not _real_vector(v) or _m._numel(v) != 1 or not _m._scalar(v) > 0:
-            raise _err("odeset: %s must be a positive scalar." % name)
+            raise _err("odeset: %s must be a positive scalar." % name, "MATLAB:odearguments:RelTolNotPosScalar" if name == "RelTol" else "")
     elif name == "AbsTol":
         if not _real_vector(v) or not np.all(np.array(_m._arr(v), dtype=float) > 0):
-            raise _err("odeset: AbsTol must be a positive scalar or vector.")
+            raise _err("odeset: AbsTol must be a positive scalar or vector.", "MATLAB:odearguments:AbsTolNotPos")
     elif name == "Refine":
         if not _real_vector(v) or _m._numel(v) != 1 or not _m._scalar(v) >= 1 or _m._scalar(v) != _math.floor(_m._scalar(v)):
             raise _err("odeset: Refine must be a positive integer.")
@@ -183,6 +183,10 @@ _QUARTIC = np.linalg.inv(np.array([[1.0, 1.0, 1.0], [2.0, 3.0, 4.0], [0.25, 0.12
 def _interp(solver, step, s):
     """the solution and its derivative at the fractions s of a step (an
     array), from the step's data (t0, h, y0, y1, k: the stages' slopes)"""
+    if solver in ("ode15s", "ode23s"):
+        # (the stiff solvers' interpolants, lib/_matlab_ode_stiff.py)
+        import _matlab_ode_stiff
+        return _matlab_ode_stiff.interp(solver, step, s)
     t0, h, y0, y1, k = step
     f0, f1 = k[:, 0], k[:, -1]
     s = np.asarray(s, dtype=float)
@@ -228,9 +232,12 @@ def _solve(solver, nargout, args):
         raise _err("%s: tspan must be a vector of at least two real times." % solver)
     if not np.all(np.isfinite(tspan)):
         raise _err("%s: tspan must be finite." % solver)
+    if tspan[0] == tspan[-1]:
+        raise _err("%s: the last entry of tspan must differ from the first." % solver, "MATLAB:odearguments:TspanEndpointsNotDistinct")
     d = np.diff(tspan)
     if not (np.all(d > 0) or np.all(d < 0)):
-        raise _err("%s: the entries of tspan must be strictly increasing or strictly decreasing." % solver)
+        raise _err("%s: the entries of tspan must be strictly increasing or strictly decreasing." % solver,
+                   "MATLAB:odearguments:TspanNotMonotonic")
     if not _m._isnumlike(args[2]) or type(args[2]) is _m.Char or np.iscomplexobj(_m._arr(args[2])):
         raise _err("%s: y0 must be a real vector." % solver)
     single = _m.class_(args[1]) == "single" or _m.class_(args[2]) == "single"
@@ -274,7 +281,7 @@ def _solve(solver, nargout, args):
         r = _m._call(f, [float(t), _m._unmat(y.reshape((-1, 1)))])
         nfev[0] += 1
         if not _m._isnumlike(r) or type(r) is _m.Char or _m._numel(r) != n:
-            raise _err("%s: the ODE function must return a vector of length %d (as y0)." % (solver, n))
+            raise _err("%s: the ODE function must return a vector of length %d (as y0)." % (solver, n), "MATLAB:odearguments:SizeIC")
         v = np.array(_m._arr(r)).reshape(-1)
         if np.iscomplexobj(v):
             if np.any(v.imag != 0):
@@ -449,13 +456,16 @@ def _solve(solver, nargout, args):
              "extdata": _m._struct1({"odefun": f, "options": opts if opts is not None else _empty(),
                                      "varargin": _m.Cell([], (1, 0))}),
              "x": num(np.array(steps_x).reshape((1, -1))),
-             "y": num(np.array(steps_y).T if steps_y else np.zeros((n, 0))),
-             "stats": _m._struct1({"nsteps": float(nsteps), "nfailed": float(nfailed), "nfevals": float(nfev[0])}),
-             "idata": _m._struct1({"_steps": _StepData(solver, steps_data, steps_x[-1])})}
+             "y": num(np.array(steps_y).T if steps_y else np.zeros((n, 0)))}
         if events is not None:
+            # (in MATLAB's order: xe, ye and ie after y, before stats and idata, as observed in MATLAB R2026b)
             d["xe"] = num(np.array(te).reshape((1, -1)))
             d["ye"] = num(np.array(ye).T if ye else np.zeros((n, 0)))
             d["ie"] = num(np.array(ie, dtype=float).reshape((1, -1)))
+        # (tfinal: where the solution ends, as MATLAB's stats give it)
+        d["stats"] = _m._struct1({"nsteps": float(nsteps), "nfailed": float(nfailed), "nfevals": float(nfev[0]),
+                                  "tfinal": float(steps_x[-1])})
+        d["idata"] = _m._struct1({"_steps": _StepData(solver, steps_data, steps_x[-1])})
         return _m._struct1(d)
     T = np.array(tout).reshape((-1, 1))
     Y = np.array(yout)
@@ -547,7 +557,7 @@ def deval_(nargout, *args):
     data = dd.get("idata")
     sd = data.a[0].get("_steps") if type(data) is _m.Struct else None
     if not isinstance(sd, _StepData):
-        raise _err("deval: the solution structure must come from ode45 or ode23 in Sagebrush.")
+        raise _err("deval: the solution structure must come from ode45, ode23, ode15s or ode23s in Sagebrush.")
     xs = np.array(_m._arr(x), dtype=float).reshape(-1)
     steps = sd.steps
     if not steps:

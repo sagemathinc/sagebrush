@@ -25,6 +25,7 @@ import secrets
 import signal
 import stat
 import sys
+import shutil
 import tempfile
 import time
 
@@ -63,6 +64,38 @@ class Clock:
         return int(time.time() * 1000) + self.off
 
 
+def read_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        return b""
+
+
+def complete_lines(path):
+    """The lines a fake has written in full so far, each without its newline. A line still being written (no newline
+    yet) is not one: read mid-write, it would be a partial payload, taken for a whole message with its last byte cut."""
+    try:
+        with open(path) as f:
+            text = f.read()
+    except FileNotFoundError:
+        return []
+    return text.split("\n")[:-1]
+
+
+
+def test_a_line_still_being_written_is_not_read():
+    # (a fake's log read mid-write: only whole lines count; the line without its newline yet is left for the next read)
+    d = tempfile.mkdtemp(dir=TMP)
+    path = os.path.join(d, "fake.log")
+    assert complete_lines(path) == []
+    with open(path, "w") as f:
+        f.write('READY\n{"n":1}\n{"f":"fff')
+    assert complete_lines(path) == ["READY", '{"n":1}']
+    with open(path, "a") as f:
+        f.write('f"}\n')
+    assert complete_lines(path) == ["READY", '{"n":1}', '{"f":"ffff"}']
+    shutil.rmtree(d)
 class Run:
     """A runner serving agent pages, against a fake relay, in this process."""
 
@@ -93,35 +126,19 @@ class Run:
         return self
 
     def fake_lines(self):
-        try:
-            with open(self.fake_log) as f:
-                return [line[:-1] for line in f if line != "READY\n" and not line.startswith("RELAY ")]
-        except FileNotFoundError:
-            return []
+        return [line for line in complete_lines(self.fake_log) if line != "READY" and not line.startswith("RELAY ")]
 
     def relay_lines(self):
         """The runner's own lines the child got, in order, parsed."""
-        try:
-            with open(self.fake_log) as f:
-                return [json.loads(line[6:]) for line in f if line.startswith("RELAY ")]
-        except FileNotFoundError:
-            return []
+        return [json.loads(line[6:]) for line in complete_lines(self.fake_log) if line.startswith("RELAY ")]
 
     def child_lines(self):
         """Everything the child got, in order: the runner's lines as dicts, the page's messages as text."""
-        try:
-            with open(self.fake_log) as f:
-                return [json.loads(line[6:-1]) if line.startswith("RELAY ") else line[:-1] for line in f if line != "READY\n"]
-        except FileNotFoundError:
-            return []
+        return [json.loads(line[6:]) if line.startswith("RELAY ") else line for line in complete_lines(self.fake_log) if line != "READY"]
 
     def kind_lines(self, name):
         """The page messages one kind's fake got, in order."""
-        try:
-            with open(self.kind_logs[name]) as f:
-                return [line[:-1] for line in f if line != "READY\n" and not line.startswith("RELAY ")]
-        except FileNotFoundError:
-            return []
+        return [line for line in complete_lines(self.kind_logs[name]) if line != "READY" and not line.startswith("RELAY ")]
 
     def kind_ready(self, name):
         try:
@@ -405,6 +422,9 @@ async def test_detach_reattach_takeover_and_refusals():
         p2 = AgentPage(run, sg)
         r = await p2.open()
         assert r["error"]["message"] == "The agent is already open in another page or tab. Close it there, then connect again here.", r
+        # (both said on the runner's terminal, too: the pairing by kind, and the refusal with its reason)
+        assert "An agent page is paired (default).\n" in run.said, run.said
+        assert "An agent page was refused: The agent is already open in another page or tab. Close it there, then connect again here.\n" in run.said, run.said
         # (a takeover with the secret, the old page's message in flight behind it: the old page told, the same
         # child, and the old message has no effect; the frames' order is forced by writing them together)
         p3 = AgentPage(run, sg)
@@ -698,8 +718,9 @@ def test_cli_arguments():
         True, [("claude", ["npx", "-y", "a", "--stdio"]), ("codex", ["b", "--x=1"]), ("default", ["c"])])
     four = [x for i in range(4) for x in ("--agent", "a%d=x" % i)]
     assert len(R.parse_args(["--serve-agents", *four])[1]) == R.AGENT_KINDS == 4
-    for bad, why in ((["--serve-agents"], "--serve-agents needs --agent-cmd or --agent"),
-                     (["--agent-cmd"], "--agent-cmd needs the agent's command"),
+    # (--serve-agents alone: the built-in agent (agent_runtime.py); no kinds here, main() makes its one)
+    assert R.parse_args(["--serve-agents"]) == (True, [])
+    for bad, why in ((["--agent-cmd"], "--agent-cmd needs the agent's command"),
                      (["--serve-agents", "--agent-cmd", "  "], "--agent-cmd needs the agent's command"),
                      (["--agent-cmd", "x"], "--agent-cmd and --agent need --serve-agents"),
                      (["--agent", "a=x"], "--agent-cmd and --agent need --serve-agents"),
@@ -835,15 +856,39 @@ async def test_line_split_across_writes_and_a_last_line_without_newline():
     sg = await signer()
     try:
         await AgentPage(run, sg).open()
+        before = []
         while True:
             m = await run.leg.json()
             if m.get("method") == "agent.ended":
                 break
-        await asyncio.sleep(0.2)
-        assert b"a last line with no newline was dropped" in open(run.log.path, "rb").read()
+            before.append(m)
+        # (the unterminated tail never reaches the page as a message. Whether the runner logs it is best effort: its
+        #  watcher, at the child's exit, cancels the pump, which logs the tail only if it reads EOF first. So it isn't
+        #  asserted here; the pump's own handling of a tail at EOF is the next test's)
+        assert not any("cut" in json.dumps(x) for x in before), before
     finally:
         sg.close()
         await run.end()
+
+
+@aio
+async def test_the_pump_delivers_whole_lines_and_logs_a_tail_without_newline_at_eof():
+    # (the pump alone, on a stream fed here: a whole line is delivered; at EOF the tail with no newline isn't, and is
+    #  logged with its length)
+    d = tempfile.mkdtemp(dir=TMP)
+    c = A.AgentChild([sys.executable, "-c", "pass"], log=A.AgentLog(os.path.join(d, "state")))
+    got = []
+
+    async def deliver(text, msg):
+        got.append(text)
+    c._deliver = deliver
+    c.stdout = asyncio.StreamReader()
+    c.stdout.feed_data(b'{"a":1}\n{"cut":')
+    c.stdout.feed_eof()
+    await asyncio.wait_for(c._pump(), 5)
+    assert got == ['{"a":1}'], got
+    assert b"[runner] a last line with no newline was dropped (7 bytes)\n" in read_bytes(c.log.path)
+    shutil.rmtree(d)
 
 
 @aio
@@ -915,11 +960,7 @@ def fake_child(*args, grace_ms=60_000):
 
 
 def lines(log):
-    try:
-        with open(log) as f:
-            return [x[:-1] for x in f]
-    except FileNotFoundError:
-        return []
+    return complete_lines(log)
 
 
 def pid_gone(pid):
@@ -1262,8 +1303,8 @@ async def test_cycles_ending_in_a_detach_leave_no_attached_line_behind():
 
 # ================= the reviewed sagebrush-agent, vendored: its version, and its clamp against the runner's frame
 
-VENDORED = os.path.join(HERE, "fixtures", "sagebrush-agent-0.5.0.tgz")
-VENDORED_SHA256 = "019b9020c12a0294705ac6c1ba76433b71dab8e89ef3be31e063cba54401016b"
+VENDORED = os.path.join(HERE, "fixtures", "sagebrush-agent-0.8.18.tgz")
+VENDORED_SHA256 = "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237"
 STUB_DEPS = os.path.join(HERE, "remote_agent_stub_deps.mjs")
 
 
@@ -1302,17 +1343,22 @@ def test_the_vendored_agents_page_verbs_are_this_pages():
         assert theirs[n] == ours[n], "%s: the vendored agent's copy differs from web/workspace/schema.json" % n
 
 
-def test_vendored_agent_is_the_version_usage_names():
+def test_vendored_agent_is_the_built_in_one():
+    # (the built-in agent (agent_runtime.py) pins exactly the reviewed tarball these tests vendor: its version, its
+    # SHA-256 and its URL; so what the runner fetches is what was reviewed and tested here)
+    from sagebrush.remote import agent_runtime as AR
     pkg = unpack_vendored()
     with open(os.path.join(pkg, "package.json")) as f:
         version = json.load(f)["version"]
-    assert "sagebrush-agent-%s.tgz" % version in R.USAGE, (version, R.USAGE)
+    assert AR.AGENT["version"] == version and AR.AGENT["sha256"] == VENDORED_SHA256, (AR.AGENT, version)
+    assert AR.AGENT["url"] == "https://agents.sagebrush.cloud/agents/sagebrush-agent-%s.tgz" % version, AR.AGENT
 
 
 
 def test_the_vendored_rows_stand_ins_fail_loudly_when_used():
-    """The two npm imports the vendored agent gets as stand-ins throw on any real use (ws constructed, a zod schema
-    validated or looked inside), so the clamp row passing shows neither does anything on the --stdio path."""
+    """The three npm imports the vendored agent gets as stand-ins throw on any real use (ws constructed, a zod schema
+    validated or looked inside, the Claude Agent SDK's settings resolver, model or MCP server called), so the clamp row
+    passing shows none does anything on the --stdio path with the fake model."""
     import shutil
     import subprocess
     probe = (
@@ -1324,11 +1370,14 @@ def test_the_vendored_rows_stand_ins_fail_loudly_when_used():
         'try { JSON.stringify(s); } catch { threw.push("JSON"); }'
         'const ws = await import("ws");'
         'try { new ws.WebSocketServer({}); } catch { threw.push("ws"); }'
+        'const sdk = await import("@anthropic-ai/claude-agent-sdk");'
+        'for (const k of ["resolveSettings", "filterEscalatingDefaultMode", "query", "deleteSession", "createSdkMcpServer", "tool"]) { try { sdk[k]({}); } catch { threw.push(k); } }'
         'console.log(threw.join(","));'
     )
     r = subprocess.run([shutil.which("node"), "--import", STUB_DEPS, "--input-type=module", "-e", probe],
                        capture_output=True, text=True, timeout=60)
-    assert r.stdout.strip() == "parse,safeParse,shape,_def,String,JSON,ws", (r.stdout, r.stderr[-500:])
+    assert r.stdout.strip() == ("parse,safeParse,shape,_def,String,JSON,ws,"
+                                "resolveSettings,filterEscalatingDefaultMode,query,deleteSession,createSdkMcpServer,tool"), (r.stdout, r.stderr[-500:])
 
 @aio
 async def test_vendored_agent_clamps_at_the_runner_frame():
@@ -1652,6 +1701,7 @@ async def test_kinds_a_failed_start_names_its_own_kinds_option():
     # for a named kind, --agent-cmd for "default"), and that kind holds no child or secret afterwards)
     missing = os.path.join(TMP, "no-such-agent-command")
     run = await Run().start(agent_cmds=[("default", [missing]), ("codex", [missing + "-2"])])
+    cmd_of = {"default": missing, "codex": missing + "-2"}
     sg = await signer()
     try:
         for kind, how in (("codex", "--agent codex=..."), ("default", "--agent-cmd")):
@@ -1662,7 +1712,13 @@ async def test_kinds_a_failed_start_names_its_own_kinds_option():
                 m = await run.leg.json()
                 if m.get("method") == "agent.ended":
                     break
-            assert m["params"]["text"] == "The agent couldn't start (FileNotFoundError). Check the runner's %s." % how, (kind, m)
+            # (plain words for that computer, naming the missing command and that kind's own option; never an
+            # exception's class name)
+            t = m["params"]["text"]
+            assert t.startswith("The agent couldn't start on that computer: `%s` isn't installed there." % os.path.basename(cmd_of[kind])), (kind, t)
+            assert ("without --agent-cmd" in t) if kind == "default" else ("--agent codex=..." in t), (kind, t)
+            assert "FileNotFoundError" not in t, t
+            assert any(("`%s` was not found on this computer" % cmd_of[kind]) in line for line in run.said), (kind, run.said[-3:])
             await until(lambda: pg.gen in closed_gens(run), what="the page's close")
             slot = run.runner.slots[kind]
             assert slot.child is None and slot.resume is None and slot.resume_jkt is None, kind

@@ -29,7 +29,8 @@ ws.onmessage = (ev) => {
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
 };
-const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+// (an answer that never comes, the page or the browser gone, fails by name instead of leaving node nothing to wait for)
+const send = (method, params = {}, ms = 60000) => new Promise((resolve, reject) => { const id = ++n, timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method}: no answer within ${ms / 1000} s`)); }, ms); waiting.set(id, (r) => { clearTimeout(timer); resolve(r); }); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result.value; };
 const until = async (expr, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
 const fails = [];
@@ -43,7 +44,7 @@ const settled = (ids) => until(`${B}.outputs().then((os) => ${JSON.stringify(ids
 try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
   // (a board of one language first: one interpreter)
-  await send("Page.navigate", { url: `${base}board/?runner=0&fresh=${Math.random()}` });
+  await send("Page.navigate", { url: `${base}board/?runner=0&gate=0&fresh=${Math.random()}` });
   if (!(await until(`${B}?.snapshot().items.length > 0`, 60000))) throw new Error("the board did not open");
   await ev(`${B}.load(${JSON.stringify({ title: "One", nodes: [{ id: "p", code: "1 + 1" }] })}).then(() => 1)`);
   check(await settled(["p"]), "(the one-language board ran)");
@@ -52,7 +53,7 @@ try {
   check(await until("[...document.querySelectorAll('.board-code-src')].length > 0 && [...document.querySelectorAll('.board-code-src')].every((e) => !!e.querySelector('span'))", 30000), "the code highlighted once its interpreter is ready: " + JSON.stringify(await ev("[...document.querySelectorAll('.board-code-src')].map((e) => e.innerHTML.slice(0, 80))")));
 
   // three languages: Python (the board's), Sage and MATLAB items
-  await send("Page.navigate", { url: `${base}board/?runner=0&fresh=${Math.random()}` });
+  await send("Page.navigate", { url: `${base}board/?runner=0&gate=0&fresh=${Math.random()}` });
   await until(`${B}?.snapshot().items.length > 0`, 60000);
   const DOC = { title: "Languages", nodes: [
     { id: "a", title: "myval in Python", code: "myval = 6" },

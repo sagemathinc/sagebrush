@@ -16,6 +16,13 @@ const INTR_FLUSH = 16, FLUSH_MS = 200;
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
 function hashInit() { return [0xdeadbeef, 0x41c6ce57]; }
+// (the legacy hash (outOld) is over the session's messages as they were cut before a run's value and error were said
+// apart (src/notebook-session.ts tagged): a message that `joins` was cut from the one before only by that, so here
+// it goes on in the hash, without its own head; every other cut, the run's own (a flush, a display), stays)
+function oldStream(r, key, text, joins) {
+  hashAdd(r.hOld, joins && r.oldLast === key ? text : `${key}:${text}`);
+  r.oldLast = key;
+}
 function hashAdd(h, s) {
   let [h1, h2] = h;
   for (let i = 0; i < s.length; i++) {
@@ -31,8 +38,40 @@ function hashEnd(h) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// (a display bundle with its keys in order)
-const canon = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
+// (a display or interact bundle's canonical text: keys sorted at every depth, arrays in order, so every value in it counts.
+//  The output hash had passed the top-level keys to JSON.stringify as a replacer list, which applies at every depth: it
+//  dropped every nested key, so {"application/json": {"answer": 1}} and {..."answer": 2} hashed alike and a replay that
+//  printed something else wasn't seen to diverge)
+const sortedDeep = (v) => {
+  if (v && typeof v.toJSON === "function") v = v.toJSON();
+  return Array.isArray(v) ? v.map(sortedDeep)
+    : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedDeep(v[k])])) : v;
+};
+const canon = (o) => JSON.stringify(sortedDeep(o));
+// (the run's output as a sequence of events, each written unambiguously: a stream's text as one event however the
+//  kernel's flushes cut it (consecutive messages of one stream and target are one run of text), a display with its
+//  metadata (a picture's size is shown); each event's header between \u0001 and \u0002, its text with \\ and \0 escaped,
+//  ended by \0, so no two different sequences make the same text. hashStream/hashClose: a stream's run of text)
+const hashEsc = (t) => t.replace(/[\\\0]/g, (c) => (c === "\\" ? "\\\\" : "\\0"));
+function hashClose(r) {
+  if (r.hOpen !== null) { hashAdd(r.h, "\0"); r.hOpen = null; }
+}
+function hashEvent(r, key, text = null) {
+  hashClose(r);
+  if (text === null) hashAdd(r.h, "\u0001" + key + "\u0002\0");
+  else hashAdd(r.h, "\u0001" + key + "\u0002" + hashEsc(text) + "\0");
+}
+// (an empty chunk is nothing written: whether a flush sends one is timing, not output)
+function hashStream(r, key, text) {
+  if (text === "") return;
+  if (r.hOpen !== key) { hashClose(r); hashAdd(r.h, "\u0001" + key + "\u0002"); r.hOpen = key; }
+  hashAdd(r.h, hashEsc(text));
+}
+/** The output hash's format: runs recorded with it say so (outv), so a replay knows which hash to compare. */
+export const OUT_HASH_VERSION = 2;
+// TODO(2026-11-29, one release): drop canonOld and outOld. They carry the old format's hash beside the new one, so the
+// runs journals recorded before OUT_HASH_VERSION 2 (no outv) still replay as they did.
+const canonOld = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
 
 // input(): the answer to a worker's {input, buffer} (web/worker.ts's stdin),
 // given at most once: reply(text) writes the line, reply(null) end of input.
@@ -169,7 +208,7 @@ export class WorkerKernel {
     this.started = Promise.resolve();
     this.startError = null;
     this.interruptFlag = null;
-    // id -> a sink {start(), out(text, isErr), display(bundle), interact(spec),
+    // id -> a sink {start(), out(text, isErr), display(bundle, metadata), interact(spec),
     // clear(), done(ms), stopped(message), skipped()} for running code, or
     // {reply(message)} for a question
     this.pending = new Map();
@@ -189,6 +228,12 @@ export class WorkerKernel {
     this.readyInfo = null; // the worker's ready message (seeded, startup clock)
     // input() questions shown and not yet answered: reply -> its run's id
     this.inputs = new Map();
+    // changes a run waits on (web/worker.ts fsAsk), each admitted here only as a request of the run in flight in the
+    // current worker: key -> {m, id, w, gen}; retired, answered no, at a Stop, the run's end or a new interpreter. The
+    // keys this interpreter has asked with (answered once, never again) and the last run a Stop reached
+    this.asks = new Map();
+    this.askKeys = new Set();
+    this.stoppedThrough = 0;
     // live data's admission (web/notebook/live-data.js): one for every worker this kernel starts
     this.live = live ?? NO_LIVE_DATA;
     // where output addressed to an @interact goes (set by the notebook)
@@ -257,6 +302,8 @@ export class WorkerKernel {
     });
     const handle = (ev) => {
       const m = ev.data;
+      // (a change a run waits on: admitted here, before the page sees it, or answered no)
+      if (m && m.fsAsk !== undefined) return this.takeAsk(m, w);
       if (this.onMessage?.(m, w)) return;
       if (m.initFailed !== undefined) {
         this.emit("status", `error: This engine's settings are invalid: ${String(m.initFailed).slice(0, 300)}; ask the site's administrator.`);
@@ -268,10 +315,19 @@ export class WorkerKernel {
         this.interruptFlag = m.interrupt ? new Int32Array(m.interrupt) : null;
         // (what is in flight is asked, every FLUSH_MS, for the output it has written: its compiled loops
         // and the engine's polls send it (src/runtime/interrupt.ts, INTR_FLUSH), so a long computation
-        // shows what it printed before it)
+        // shows what it printed before it.  This page's timer asks, whoever holds the word: a runner frame
+        // is asked by message (runner-worker.js flush), as its own timers are throttled while it is hidden;
+        // nothing is asked while nothing is in flight)
         clearInterval(this.flushTimer);
+        const frameFlush = this.interruptFlag ? undefined : w.flush;
         // (notified, as every producer of the word is: a time.sleep waiting on it wakes, sees no Ctrl-C, and waits on)
-        this.flushTimer = this.interruptFlag ? setInterval(() => { if (this.pending.size) { Atomics.or(this.interruptFlag, 0, INTR_FLUSH); Atomics.notify(this.interruptFlag, 0); } }, FLUSH_MS) : 0;
+        this.flushTimer = this.interruptFlag || frameFlush ? setInterval(() => {
+          if (!this.pending.size || w !== this.worker) return;
+          if (this.interruptFlag) {
+            Atomics.or(this.interruptFlag, 0, INTR_FLUSH);
+            Atomics.notify(this.interruptFlag, 0);
+          } else frameFlush();
+        }, FLUSH_MS) : 0;
         // (the epoch word of what this document may change, a plain worker's: setPolicy stores it at once; a runner's
         // stays in its frame, which stores it as the policy passes through)
         this.epochWord = m.epoch ? new Int32Array(m.epoch) : null;
@@ -324,10 +380,11 @@ export class WorkerKernel {
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
         const at = m.target != null ? "@" + m.target : "";
-        if (m.stream) hashAdd(r.h, `${at}${m.stream}:${m.text}`);
-        if (m.display) hashAdd(r.h, `${at}display:${canon(m.display)}`);
-        if (m.interact) hashAdd(r.h, `${at}interact:${canon(m.interact)}`);
-        if (m.clear) hashAdd(r.h, `${at}clear`);
+        if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.joins); }
+        else if (m.display || m.interact || m.clear) r.oldLast = null;
+        if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
+        if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
+        if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
       }
       if (m.start) p.start?.();
       // output of an @interact's function goes to that interact's area
@@ -344,20 +401,24 @@ export class WorkerKernel {
         else reply(null);
       }
       if (dest) {
-        if (m.stream) dest.out(m.text, m.stream === "stderr");
-        if (m.display) dest.display(m.display);
+        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible;
+        //  and what it is, when it is the run's error or value (src/notebook-session.ts): a sink that keeps outputs
+        //  keeps it as Jupyter's error or execute_result; the output hash above is the same either way)
+        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr", m.exception ? { exception: m.exception, mark: m.mark } : m.result ? { result: true, mark: m.mark } : undefined);
+        if (m.display) dest.display(m.display, m.metadata, !!m.result);
         if (m.interact) dest.interact(m.interact);
         if (m.clear) dest.clear();
       }
       if (m.done) {
         this.retireInputs(m.id);
+        this.retireAsks((e) => e.id === m.id);
         this.live.abort((c) => c.id === m.id);
         this.pending.delete(m.id);
         // (Stop: it ended with the KeyboardInterrupt it was sent)
         const interrupted = this.interrupted.has(m.id) && !!m.error;
         if (r) this.finishRun(m, r);
         else this.interrupted.delete(m.id);
-        p.done(m.ms, { error: !!m.error, ...(interrupted ? { interrupted: true } : {}), ...(m.exited === true ? { exited: true } : {}), ...(m.files ? { files: m.files } : {}), ...(m.names ? { names: m.names } : {}), ...(typeof m.evaluated === "string" ? { evaluated: m.evaluated } : {}) });
+        p.done(m.ms, { error: !!m.error, ...(interrupted ? { interrupted: true } : {}), ...(m.exited === true ? { exited: true } : {}), ...(m.files ? { files: m.files } : {}), ...(m.names ? { names: m.names } : {}), ...(typeof m.evaluated === "string" ? { evaluated: m.evaluated } : {}), ...(typeof m.shown === "boolean" ? { shown: m.shown } : {}) });
       }
     };
     // (while a hold is pending, holdMessages, this worker's messages wait behind it, in order: a run's
@@ -393,14 +454,14 @@ export class WorkerKernel {
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}) };
-    const run = { kind: "code", code, mode: opts.mode, ...(opts.repl ? { repl: true } : {}), ...(opts.cell ? { cell: opts.cell } : {}), ...forget };
+    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}) };
+    const run = { kind: "code", code, mode: opts.mode, ...(opts.repl ? { repl: true } : {}), ...(opts.cell ? { cell: opts.cell } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget };
     // (what the run is, and the document version its code is from, are taken
     // now ("execute"); it goes to the worker once the start is done, and into
     // the journal when it is done ("run"))
     this.track(id, run);
     this.claim(id, opts.mode);
-    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...forget }));
+    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget }));
   }
 
   // after the start, in the order asked, if this is still pending in the same worker
@@ -425,14 +486,15 @@ export class WorkerKernel {
   // The journal (TimeTravel): "execute" as a run is asked for (the page
   // saves the document's version then), "run" when it is done.
   track(id, run) {
-    const r = { ...run, gen: this.generation, h: hashInit(), t: 0, t0: 0 };
+    const r = { ...run, gen: this.generation, h: hashInit(), hOpen: null, hOld: hashInit(), t: 0, t0: 0 };
     this.runs.set(id, r);
     this.emit("execute", r);
   }
   finishRun(m, r) {
     this.runs.delete(m.id);
-    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h) };
-    delete rec.h; delete rec.t0;
+    hashClose(r);
+    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
+    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;
@@ -502,8 +564,8 @@ export class WorkerKernel {
     this.pending.set(id, sink);
     // (a copy: the journal's document freezes what it is given, and the
     // notebook keeps changing its own values object)
-    this.track(id, { kind: "interact", iid, values: JSON.parse(JSON.stringify(values)) });
-    this.whenStarted(id, sink, () => this.worker.postMessage({ id, interact: iid, values, ...(opts.clock ? { clock: opts.clock } : {}) }));
+    this.track(id, { kind: "interact", iid, values: JSON.parse(JSON.stringify(values)), ...(opts.figures ? { figures: opts.figures } : {}) });
+    this.whenStarted(id, sink, () => this.worker.postMessage({ id, interact: iid, values, ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}) }));
   }
 
   /**
@@ -556,6 +618,58 @@ export class WorkerKernel {
     if (this.epochWord) Atomics.store(this.epochWord, 0, p.epoch);
     this.post({ fsWrite: p });
   }
+  /** The answer to a worker's {fsAsk, buffer} (web/worker.ts: a change it waits on): `policy` ({epoch, state, trees})
+   * allows it, null doesn't. A plain worker's buffer is here: the epoch stored in this page's word FIRST, then the
+   * answer written, and only for the current worker; a runner's or the engine's buffer is with its holder, which does
+   * the same on {runnerAsk} (web/runner/index.html, app/engine/serve.mjs). Answered once per request. */
+  answerAsk(m, w, policy) {
+    const key = m?.fsAsk?.key, e = typeof key === "string" ? this.asks.get(key) : undefined;
+    if (!e || e.m !== m || e.w !== w) return;
+    const live = this.askLive(m);
+    this.asks.delete(key);
+    this.answerRaw(m, w, live ? policy : null);
+  }
+  /** Whether `m`, an {fsAsk} this kernel admitted, is still a request of the run in flight in the current worker: not
+   * answered, not retired, its run neither stopped nor over, the same interpreter. The page asks it when the request
+   * arrives and again before it grants or widens anything for it. */
+  askLive(m) {
+    const key = m?.fsAsk?.key, e = typeof key === "string" ? this.asks.get(key) : undefined;
+    return !!e && e.m === m && e.w === this.worker && e.gen === this.generation && e.id > this.stoppedThrough && !!this.pending.get(e.id) && !this.pending.get(e.id).reply;
+  }
+  // (an {fsAsk} arriving: its fields checked and bounded, then admitted only as the one open request of the run in
+  // flight in the current worker, one no Stop reached and with a key never seen; anything else, and one the page
+  // doesn't take, answered no at once)
+  takeAsk(m, w) {
+    const a = m.fsAsk;
+    const valid = !!a && typeof a === "object" && typeof a.key === "string" && a.key.length >= 1 && a.key.length <= 64 && Number.isInteger(a.id) && a.id >= 1
+      && typeof a.path === "string" && a.path.length <= 4096 && (a.what === undefined || (typeof a.what === "string" && a.what.length <= 32))
+      && Number.isInteger(a.epoch) && a.epoch >= 1 && a.epoch <= 2 ** 31 - 2;
+    const fresh = valid && w === this.worker && !this.askKeys.has(a.key) && this.askKeys.size < 1 << 20;
+    if (fresh) this.askKeys.add(a.key);
+    const p = fresh ? this.pending.get(a.id) : undefined;
+    if (!p || p.reply || a.id <= this.stoppedThrough || this.asks.size) return this.answerRaw(m, w, null);
+    this.asks.set(a.key, { m, id: a.id, w, gen: this.generation });
+    if (!this.onMessage?.(m, w)) this.retireAsks((e) => e.m === m);
+  }
+  // (requests waiting, those `which` picks or all: retired, answered no; the page's prompt for one closes)
+  retireAsks(which = () => true) {
+    for (const [key, e] of [...this.asks]) {
+      if (!which(e)) continue;
+      this.asks.delete(key);
+      this.answerRaw(e.m, e.w, null);
+      this.emit("ask-retired", key);
+    }
+  }
+  answerRaw(m, w, policy) {
+    const key = m?.fsAsk?.key;
+    if (typeof key !== "string") { if (typeof SharedArrayBuffer === "function" && m?.buffer instanceof SharedArrayBuffer) answerInput(m.buffer, () => {})(null); return; }
+    const answer = policy ? JSON.stringify({ key, policy }) : null;
+    if (typeof SharedArrayBuffer === "function" && m.buffer instanceof SharedArrayBuffer) {
+      const allow = !!answer && w === this.worker && !!this.epochWord;
+      if (allow) Atomics.store(this.epochWord, 0, policy.epoch);
+      answerInput(m.buffer, () => {})(allow ? answer : null);
+    } else w?.postMessage({ runnerAsk: key, epoch: policy ? policy.epoch : null, answer });
+  }
   /** Whether a run in flight sees a new epoch at once (a word shared with this page, or with the runner's frame); false
    * without SharedArrayBuffer, where only ending the interpreter stops a run's changes at once. */
   get sharesEpoch() { return !!this.epochShared; }
@@ -574,6 +688,9 @@ export class WorkerKernel {
     this.retireInputs();
     // (live data asked for before the Stop: aborted, never answered)
     this.live.abort();
+    // (a change asked about by a run the Stop reaches, now or arriving later: answered no)
+    this.stoppedThrough = Math.max(this.stoppedThrough, this.nextId - 1);
+    this.retireAsks();
     if ((!this.interruptFlag && !this.worker.interrupt) || this.pending.size === 0) return this.restart(message);
     const waiting = [...this.pending.keys()];
     for (const id of waiting) if (this.runs.has(id)) this.interrupted.add(id); // (the journal: not exactly replayable)
@@ -610,6 +727,8 @@ export class WorkerKernel {
     this.live.abort();
     this.worker?.terminate();
     this.retireInputs();
+    this.retireAsks();
+    this.askKeys.clear();
     const pending = [...this.pending.values()];
     this.pending.clear();
     this.runs.clear();
@@ -626,6 +745,8 @@ export class WorkerKernel {
     this.worker?.terminate();
     this.worker = null;
     this.retireInputs();
+    this.retireAsks();
+    this.askKeys.clear();
     pkgPins.delete(this.uid);
     const pending = [...this.pending.values()];
     this.pending.clear();
