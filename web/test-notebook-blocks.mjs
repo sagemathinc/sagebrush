@@ -184,7 +184,14 @@ try {
   // block too, which the page's first-child margin had moved down)
   const HEADS = "# Welcome to Sagebrush\n\n## Second heading gjpq\n\n### Third heading gjpq\n\nA paragraph.";
   const fits = `(() => { const ta = document.activeElement, box = ta.closest('.mb-edit'), pre = box.querySelector('pre');
-    const rg = document.createRange(); rg.selectNodeContents(pre); const t = rg.getBoundingClientRect(), f = ta.getBoundingClientRect(), p = pre.getBoundingClientRect();
+    // (the text's extent is its LINE boxes, set by the CSS line-height, not the font's content area: a range's rect
+    //  takes the content area, whose ascent and descent differ by font (Noto's is taller than DejaVu's, macOS's than
+    //  both), so measuring it made this check depend on which system fonts are installed; William, Dec 4)
+    const ps = getComputedStyle(pre), lh = parseFloat(ps.lineHeight), f = ta.getBoundingClientRect(), p = pre.getBoundingClientRect();
+    const top0 = p.top + parseFloat(ps.borderTopWidth) + parseFloat(ps.paddingTop), inner = p.bottom - parseFloat(ps.borderBottomWidth) - parseFloat(ps.paddingBottom) - top0;
+    // (a "normal" line-height has no number: then the range's rect, as before)
+    const rg = document.createRange(); rg.selectNodeContents(pre);
+    const lines = Math.max(1, Math.round(inner / lh)), t = Number.isFinite(lh) && lh > 0 ? { top: top0, bottom: top0 + lines * lh } : rg.getBoundingClientRect();
     let top = -Infinity, bottom = Infinity;
     for (let e = pre; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const r = e.getBoundingClientRect(); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); } }
     const m = { kind: box.className, scroll: ta.scrollHeight, client: ta.clientHeight, text: [t.top, t.bottom].map(Math.round), clip: [top, bottom].map(Math.round), field: Math.round(f.top), copy: Math.round(p.top) };
