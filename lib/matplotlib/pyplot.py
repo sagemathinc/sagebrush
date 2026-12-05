@@ -648,12 +648,45 @@ class _Artist:
         pts = [tuple(p) for p in (xy.tolist() if hasattr(xy, "tolist") else xy)]
         self._prim.xs = [float(p[0]) for p in pts]
         self._prim.ys = [float(p[1]) for p in pts]
+        if hasattr(self, "_offsets"):
+            # (what get_offsets reads back, as matplotlib's)
+            import numpy as np
+            self._offsets = np.array(pts, dtype=float).reshape(-1, 2)
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
+
+
+def _scatter_getters(art, xy, s, values, face, col, alpha, edgecolors):
+    """matplotlib's PathCollection getters on what scatter returns: the offsets as given (float, n x 2), the sizes
+    as given (36.0 by default), the mapped values (None when the colors were given), and the face and edge colors as
+    RGBA rows, one for a single color, as matplotlib reports them once drawn"""
+    import numpy as np
+    from numbers import Real as _Real
+    offsets = np.array(xy, dtype=float).reshape(-1, 2)
+    sizes = np.array([36.0]) if s is None else np.atleast_1d(np.asarray(s)).ravel()
+    if face is None:
+        # (the color as given (a name, 'g' (0, 0.5, 0), not its drawn byte value), or the cycle's)
+        rgba = _css_rgba(col)
+        face = np.array([rgba if isinstance(rgba, tuple) and isinstance(col, str) else _to_rgba(col)], dtype=float)
+    if isinstance(alpha, _Real):
+        face = face.copy()
+        face[:, 3] = float(alpha)
+    if edgecolors in (None, "face"):
+        edge = face
+    elif isinstance(edgecolors, str) and edgecolors.lower() == "none":
+        edge = np.zeros((0, 4))
+    else:
+        edge = np.array([_to_rgba(edgecolors, alpha if isinstance(alpha, _Real) else None)], dtype=float)
+    art._offsets = offsets
+    art.get_offsets = lambda: art._offsets.copy()
+    art.get_sizes = lambda: sizes.copy()
+    art.get_array = lambda: None if values is None else values.copy()
+    art.get_facecolors = art.get_facecolor = lambda: face.copy()
+    art.get_edgecolors = art.get_edgecolor = lambda: edge.copy()
 
 
 class ErrorbarContainer(tuple):
@@ -964,6 +997,8 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         xs, ys = _list(x), _list(y)
         n = len(xs)
+        # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
+        given_xy, given_s, face_rgba, value_array = list(zip(xs, ys)), s, None, None
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
@@ -1013,12 +1048,18 @@ class Axes:
                 # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
                 t = nrm(vals)
                 colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
+                value_array = np.asarray(carr, dtype=float).ravel()
+                face_rgba = np.array(_cmap_object(cmap or _default_cmap())(np.asarray(t if vals.size else vals)),
+                                     dtype=float).reshape(-1, 4)
+                if alpha is not None:
+                    face_rgba[:, 3] = np.asarray(alpha, dtype=float).ravel() if per_point else float(alpha)
                 if per_point:
                     alpha = None
                 clim = (nrm.vmin, nrm.vmax)
             else:
                 colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
                           for v in carr]
+                face_rgba = np.array([_to_rgba(v) for v in carr], dtype=float).reshape(-1, 4)
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)
@@ -1038,6 +1079,8 @@ class Axes:
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None)
         art = _Artist(self._add(p), "collections.PathCollection")
+        spec = color if color is not None else (c if isinstance(c, (str, tuple)) else None)
+        _scatter_getters(art, given_xy, given_s, value_array, face_rgba, col if spec is None else spec, alpha, edgecolors)
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
