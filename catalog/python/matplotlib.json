@@ -538,6 +538,60 @@
     "upstream_version": "Matplotlib 3.11.2"
   },
   {
+    "name": "matplotlib.axes.Axes.get_title",
+    "kind": "method",
+    "signature": "(self, loc='center')",
+    "summary": "The title text at a location ('left', 'center' or 'right'), or '' when none was set there.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_title('Left', loc='left')\nax.set_title('Center')\nprint(ax.get_title(), ax.get_title('left'), repr(ax.get_title('right')))",
+        "expected": "Center Left ''\n[figure 1: Plot: \"Center\"; empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_xlabel",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The x-axis label text, or '' when none was set.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xlabel('time (s)')\nprint(repr(ax.get_xlabel()))",
+        "expected": "'time (s)'\n[figure 1: Plot: empty; x (time (s)) from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_ylabel",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The y-axis label text, or '' when none was set.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(repr(ax.get_ylabel()))\nax.set_ylabel('volts')\nprint(repr(ax.get_ylabel()))",
+        "expected": "''\n'volts'\n[figure 1: Plot: empty; x from 0 to 1, y (volts) from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
     "name": "matplotlib.figure.Figure.set_figheight",
     "kind": "method",
     "signature": "(self, val, forward=True)",
