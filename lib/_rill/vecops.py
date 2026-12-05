@@ -239,11 +239,9 @@ def _cumulative(sess, call, args, op):
     x = _vec(x, op)
     from .factors import is_factor
     if is_factor(x):
-        # (R's cumulative functions dispatch to Math.factor, whose call is the argument as written, R 4.5.3)
-        from .values import Lang, sym
-        err = RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
-        err.frames = ["Math.factor"]
-        raise err
+        # (R's cumulative functions dispatch to Math.factor: its error, in sumfactor (rill-more))
+        from .sumfactor import math_error
+        raise math_error(op, call)
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
