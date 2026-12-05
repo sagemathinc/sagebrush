@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { devtoolsPort } from "../../web/test-port.mjs";
+import { startChrome } from "../../web/test-port.mjs";
 import { fidelity } from "./fidelity.mjs";
 
 const here = new URL(".", import.meta.url).pathname, root = join(here, "..", "..");
@@ -50,7 +50,7 @@ async function pinned(id, url, want) {
   return b;
 }
 // The document's folder and its main file. Forms (corpus.json): url (one file), files (several, each pinned), archive
-// (a .tar.gz, pinned; arXiv's sources), example (one of web/latex/examples.ts's), gen; and `write`, files written into
+// (a .tar.gz, pinned; arXiv's sources), example (one of scripts/latex-examples.mjs's, the corpus's), gen; and `write`, files written into
 // the folder (a wrapper). transcode "latin1": the main file as UTF-8, its inputenc option too, for every part alike
 // (the editor opens only UTF-8).
 async function source(d) {
@@ -73,10 +73,7 @@ async function source(d) {
     if (x.status !== 0) fail(`${d.id}: tar: ${x.stderr}`);
   }
   if (d.example) {
-    // (as a .mts copy: node strips its types, and loads it as an ES module whatever the nearest package.json says)
-    const mts = join(CACHE, "examples.mts");
-    copyFileSync(join(root, "web", "latex", "examples.ts"), mts);
-    const { EXAMPLES } = await import(mts);
+    const { EXAMPLES } = await import(join(root, "scripts", "latex-examples.mjs"));
     const ex = EXAMPLES.find((e) => e.id === d.example) ?? fail(`${d.id}: no example ${d.example}`);
     for (const [name, text, b64] of ex.files) put(name, b64 ? Buffer.from(text, "base64") : text);
     main = ex.files[0][0];
@@ -171,9 +168,15 @@ async function serve() {
 async function browser(d, src, i) {
   const base = await serve();
   const profile = mkdtempSync(join(tmpdir(), "sb-latex-bench-chrome-"));
-  const chrome = spawn(CHROME, ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1400,900", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  // (each attempt's Chrome in a process group of its own, detached: the end kills those groups, ours alone, helpers too)
+  const groups = [];
   try {
-    const port = await devtoolsPort(profile, 60_000, { child: chrome });
+    // (a Chrome that doesn't say its DevTools port within 20 s is killed and started once more: startChrome)
+    const { port } = await startChrome(profile, () => {
+      const c = spawn(CHROME, ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1400,900", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+      if (c.pid) groups.push(c.pid);
+      return c;
+    }, 20_000);
     let targets;
     for (let k = 0; k < 300 && !targets; k++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(100); } }
     const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
@@ -243,7 +246,7 @@ async function browser(d, src, i) {
     step("close"); await send("Browser.close").catch(() => {});
     return { first_ms: first.paint, ...(first.partial !== null ? { partial_ms: first.partial } : {}), mount_to_paint_ms: first.paint - first.mount, read_ms: first.read, edit_ms: edit, ...(d.run ? { run_ms, run_status } : {}), status: status.slice(0, 200), errors };
   } finally {
-    chrome.kill();
+    for (const g of groups) try { process.kill(-g, "SIGKILL"); } catch {}
     await sleep(200);
     rmSync(profile, { recursive: true, force: true });
   }

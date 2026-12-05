@@ -1,0 +1,125 @@
+{
+ "lib/_sage_mpoly.py ::  :: _MAX_CONVERT_ENTRIES = 1 << 20 #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py ::  :: _VARIETY_MAX_ELIMINANT = 4096 #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py ::  :: _VARIETY_MAX_POINTS = 100 #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py ::  :: _VARIETY_MAX_TRIES = 32 #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: except NotImplementedError: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)): #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: if (n - 1) * D * (D - 1) // 2 + 1 > _VARIETY_MAX_TRIES: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: if g.degree(R2.gen(i)) > _VARIETY_MAX_ELIMINANT: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: if h.degree(R2.gen(i)) > _VARIETY_MAX_POINTS: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(\"variety over %r: no separating linear form among the first %d tried\" % (ring, _VARIETY_MAX_TRIES)) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(refuse) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(refuse) #1": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(refuse) from None #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: refuse = \"variety over %r of an ideal with more than %d points is not available in sagebrush yet\" % (ring, _VARIETY_MAX_POINTS) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis.rec :: if _limit is not None and len(out) > _limit: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis.rec :: raise NotImplementedError(\"more than %d standard monomials\" % _limit) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _admit_conversion :: if R._n > n0 and nterms * R._n > _MAX_CONVERT_ENTRIES: #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _admit_conversion :: raise NotImplementedError(\"converting %d terms into a ring of %d generators exceeds sagebrush's limit of %d exponent entries\" % (nterms, R._n, _MAX_CONVERT_ENTRIES)) #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Selects another engine route after a packing refusal."
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: combine = max if op == \"lcmp\" else min #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ }
+}

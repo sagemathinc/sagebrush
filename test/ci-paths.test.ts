@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { prSample, SLOW, sampleSkip, slowSkip } from "./slow-tests";
 
 // scripts/ci-paths.mjs, replayed on file lists (CI_PATHS_FILES): which suites
 // a pull request's changes select.
 const script = join(__dirname, "..", "..", "scripts", "ci-paths.mjs");
+// (the refs of the run these tests are in never reach the script: a pull request into a track/* branch would make
+// every replay build the modules, scripts/pin-policy.mjs)
+for (const name of ["GITHUB_BASE_REF", "GITHUB_HEAD_REF", "GITHUB_REF_NAME"]) delete process.env[name];
 const dir = mkdtempSync(join(tmpdir(), "ci-paths-"));
 
 function classify(files: string[], labels = "", env: Record<string, string> = {}): Record<string, string> {
@@ -16,13 +19,15 @@ function classify(files: string[], labels = "", env: Record<string, string> = {}
   writeFileSync(list, files.join("\n") + "\n");
   const r = spawnSync(process.execPath, [script], {
     encoding: "utf8",
-    env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/1/merge", CI_PR_LABELS: labels, ...env },
+    env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/1/merge", CI_PR_LABELS: labels, CI_PATHS_PINS: "current", ...env },
   });
   assert.equal(r.status, 0, r.stderr);
   return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
 }
 
 const suites = (o: Record<string, string>) => ({ node: o.node, web: o.web, modes: o.modes, engine_smoke: o.engine_smoke, docs_only: o.docs_only });
+// (the DEV deploy's gate: the web-sync shards the cloud's deploy planner requires green on a master push, its REQUIRED_JOBS)
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
 
 // PR #46 (92fed5d2...1cdb39ce): Rust, the rebuilt engine artifacts and two
 // fixture directories; before this change it ran no node or web suite
@@ -69,6 +74,58 @@ test("Rust-only engine changes and prose stay narrow", () => {
   assert.deepEqual(suites(classify(["design/notes.md", "README.md"])), { node: "false", web: "false", modes: "false", engine_smoke: "false", docs_only: "true" });
 });
 
+// (the CI capacity ruling, Nov 22 2026, item 2: prose no code reads is docs-only, and the site's articles and blog are
+// web's, not the unknown-path fallback that ran the engine's jobs too)
+const prose = ["DEVELOPMENT.md", "DOCTESTS.md", "NUMPY.md", "PLAN.md", "PLOTTING.md", "PRODUCT.md", "SECURITY-MODEL.md"];
+test("prose no code reads is docs-only: the other top-level pages, docs/'s pages, the friction notes", () => {
+  const docs = { node: "false", web: "false", modes: "false", engine_smoke: "false", docs_only: "true" };
+  for (const f of [...prose, "docs/agent-readable-code.md", "notes/friction/2026-11-19-cli-markov.md", "notes/friction/x/evidence.json", "notes/friction/x/a.tar.gz"])
+    assert.deepEqual(suites(classify([f])), docs, f);
+  assert.deepEqual(suites(classify(["SECURITY-MODEL.md", "notes/friction/x/REPORT.md", "design/a.md"])), docs);
+  assert.equal(classify(["notes/friction/x.md"]).wasm_build, "false");
+  // (unless the pins are pending: they record another source than the merge's, so the published modules aren't its
+  // engine, and the run builds them: design/wasm-artifacts.md section 13)
+  assert.equal(classify(["notes/friction/x.md"], "", { CI_PATHS_PINS: "pending" }).wasm_build, "true");
+  // (and what code reads is not: NOTICE.md (the notices' and imports' scripts, the packages), docs/schemas/
+  // (lib/sagebrush/records.py, test/records.test.ts), a file under docs/ that isn't a page, a new top-level page)
+  for (const f of ["NOTICE.md", "docs/schemas/record.json", "docs/schemas/a.md", "docs/x.json", "NEW.md"])
+    assert.equal(classify([f]).docs_only, "false", f);
+  assert.equal(classify(["docs/schemas/record.json"]).node, "true");
+  // (prose beside code is code's)
+  assert.equal(classify(["PLAN.md", "src/emit.ts"]).docs_only, "false");
+  assert.equal(classify(["PLAN.md", "src/emit.ts"]).node, "true");
+});
+
+test("prose classified docs-only is read by no code: no tracked file names one as a path", () => {
+  const root = join(__dirname, "..", "..");
+  // The public-text baseline lists prose paths as hygiene debt, not as build or runtime inputs.
+  const grep = (pattern: string) => {
+    const r = spawnSync("git", ["grep", "-nIE", pattern, "--", ":!design/", ":!notes/", ":!docs/*.md", ":!*.md", ":!test/ci-paths.test.ts", ":!scripts/public-text-allowlist.json"], { cwd: root, encoding: "utf8" });
+    assert.ok(r.status === 0 || r.status === 1, r.stderr);
+    return r.stdout.trim();
+  };
+  // (a page's name as a string, as reading it would need: `join(root, "PLAN.md")`, `"../NUMPY.md"`)
+  const names = prose.map((f) => f.replace(".", "\\.")).join("|");
+  assert.equal(grep(`["'\`/](${names})["'\`]`), "", "a top-level page named as a path");
+  // (docs/'s pages by name; the folder itself only as web/docs/, the site's, whose build reads its own)
+  const pages = spawnSync("git", ["ls-files", "docs/*.md"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter((f) => /^docs\/[^/]+\.md$/.test(f));
+  assert.ok(pages.length > 0);
+  assert.equal(grep(`(${pages.map((f) => f.replace(/[.]/g, "\\.")).join("|")})`), "", "a docs/ page named as a path");
+  // (the notes: by their folder, or the repository's notes/ joined)
+  assert.equal(grep(`["'\`](\\.\\./)*notes/friction|join\\((root|ROOT|repo|repoRoot)[^)]*["'\`]notes["'\`]`), "", "the notes named as a path");
+  // (the control: NOTICE.md, which scripts read, is found)
+  assert.notEqual(grep(`["'\`/]NOTICE\\.md["'\`]`), "");
+});
+
+test("the site's articles and blog are web's core: the web jobs and checks, not the engine's", () => {
+  for (const f of ["articles/architecture/index.md", "articles/groebner/a.board.json", "blog/sagebrush.md", "blog/sagebrush.png"]) {
+    const o = classify([f]);
+    assert.deepEqual(suites(o), { node: "true", web: "true", modes: "false", engine_smoke: "false", docs_only: "false" }, f);
+    assert.deepEqual([o.wasm_build, o.engine_full, o.engine_cpython, o.unsafe_sweep], ["false", "false", "false", "false"], f);
+    assert.deepEqual(JSON.parse(o.web_groups).length, 10, f);
+  }
+});
+
 test("an unknown path triggers the fast suite even beside known ones", () => {
   assert.deepEqual(suites(classify(["engine/poly/src/lib.rs", "somewhere/new.txt"])), { node: "true", web: "true", modes: "true", engine_smoke: "true", docs_only: "false" });
   assert.deepEqual(suites(classify(["design/notes.md", "somewhere/new.txt"])), { node: "true", web: "true", modes: "true", engine_smoke: "true", docs_only: "false" });
@@ -84,8 +141,14 @@ test("optional packages alone select no default suite; with a core change they d
   assert.equal(suites(classify(["optional/hello/sagebrush.json", "src/pkgset.ts"])).node, "true");
 });
 
-test("the growth gate's own inputs are never docs-only (plan-growth-budget-r5 §1.5)", () => {
-  for (const f of ["budgets.json", ".growth/2026-10-24-x.json", ".github/workflows/optional.yml", "scripts/size-measure.mjs", "heap-budget.json", "core-api-surface.json", "pnpm-lock.yaml"]) {
+test("NumPy and SciPy corpus changes select the Node conformance suite", () => {
+  for (const f of ["numpy-tests/expected-pass.json", "scipy-tests/test_special.py"]) {
+    assert.deepEqual(suites(classify([f])), { node: "true", web: "false", modes: "false", engine_smoke: "false", docs_only: "false" });
+  }
+});
+
+test("the size comparison's own inputs are never docs-only", () => {
+  for (const f of [".github/workflows/optional.yml", "scripts/size-measure.mjs", "heap-budget.json", "core-api-surface.json", "pnpm-lock.yaml"]) {
     assert.equal(classify([f]).size_inputs, "true", f);
   }
   assert.equal(classify(["design/board.md", "README.md"]).size_inputs, "false");
@@ -111,11 +174,57 @@ test("the CPython package's own Python selects engine-cpython, not the engine's 
   assert.equal(classify(["engine/modsym/examples/gen.py"]).engine_smoke, "true");
   // (and the full tier still runs everything)
   assert.equal(classify(["engine/py/python/sagebrush/cli.py"], "full-ci").engine_smoke, "true");
+  // (no module is built from it, and the CLI the examples run doesn't run it: no modules' build, no examples; the CI
+  // capacity ruling, Nov 22 2026, item 2.  Its pyo3 crate's Rust, engine/py/src/, still builds them)
+  for (const f of ["engine/py/python/sagebrush/mcp_server.py", "engine/py/test_mcp.py"]) {
+    const r = classify([f]);
+    assert.deepEqual([r.wasm_build, r.examples_matrix], ["false", "[]"], f);
+  }
+  assert.equal(classify(["engine/py/src/lib.rs"]).wasm_build, "true");
+  assert.notEqual(classify(["engine/py/src/lib.rs"]).examples_matrix, "[]");
+  assert.equal(classify(["engine/py/python/sagebrush/cli.py"], "full-ci").examples_matrix === "[]", false);
+});
+
+test("Python tests invoked by checks select node, derived from this checkout's workflow", () => {
+  const root = mkdtempSync(join(dir, "python-checks-"));
+  mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+  const workflow = join(root, ".github", "workflows", "ci.yml");
+  writeFileSync(workflow, `jobs:
+  checks:
+    steps:
+      - run: |
+          node dist/src/cli.js engine/py/test_matrix_checks.py
+          python3 engine/py/test_other_checks.py
+          timeout 600 node dist/src/cli.js engine/py/test_a.py
+          uv run python engine/py/test_b.py
+          node dist/src/cli.js \\
+            engine/py/test_continued.py
+          # node dist/src/cli.js engine/py/test_commented.py
+          echo engine/py/test_mentioned.py
+          printf '%s' engine/py/test_printed.py
+  engine-cpython:
+    steps:
+      - run: python3 engine/py/test_remote_pair.py
+`);
+  const env = { CI_PATHS_ROOT: root };
+  for (const path of ["engine/py/test_matrix_checks.py", "engine/py/test_other_checks.py", "engine/py/test_a.py", "engine/py/test_b.py", "engine/py/test_continued.py"]) {
+    const result = classify([path], "", env);
+    assert.equal(result.node, "true", path);
+    assert.equal(result.engine_cpython, "true", path);
+    assert.equal(result.engine_smoke, "false", path);
+    assert.equal(result.web, "false", path);
+  }
+  for (const path of ["engine/py/test_remote_pair.py", "engine/py/test_commented.py", "engine/py/test_mentioned.py", "engine/py/test_printed.py", "engine/py/test_matrix_checks.py.bak"])
+    assert.equal(classify([path], "", env).node, "false", path);
+  // A new command needs no matching classifier edit or hard-coded filename.
+  writeFileSync(workflow, `jobs:\n  checks:\n    steps:\n      - run: node dist/src/cli.js engine/py/test_future.py\n  other:\n    steps: []\n`);
+  assert.equal(classify(["engine/py/test_future.py"], "", env).node, "true");
+  assert.equal(classify(["engine/py/test_matrix_checks.py"], "", env).node, "false");
 });
 
 test("engine-cpython runs on pull requests that touch the CPython package's inputs (#113 -> #132)", () => {
   const cp = (files: string[]) => classify(files).engine_cpython;
-  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites.json", "scripts/sync-python-package.sh", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
+  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites/lib/_sage_nf.py.json", "test/limit-sites.json", "scripts/sync-python-package.sh", "scripts/docs-index-lines.mjs", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
     assert.equal(cp([f]), "true", f);
   // every other file the job runs or its tests read, each of which is a
   // known path that would otherwise select false (#133's review: astra2
@@ -126,6 +235,9 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   // the page's modules the remote tests run under bun (test-pair-runner.mjs, remote_terminal_page.mjs), and what
   // they import
   for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/remote-terminal.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
+    assert.equal(cp([f]), "true", f);
+  // bench/core's tests (test_expected_inputs.py against the engine wheel, test_runner.py) run in this job
+  for (const f of ["bench/core/run.py", "bench/core/expected_inputs.py", "bench/core/drivers/sagebrush_case.py", "bench/core/items.json"])
     assert.equal(cp([f]), "true", f);
   for (const f of ["scripts/ci-cpus.sh", "scripts/clippy/clippy-summary.py", "scripts/clippy/fixtures/expected.tsv", "web/workspace/schema.json", "web/workspace/paths.ts", "engine/modsym/examples/sage/eisenstein_new_dims.jsonl", "Cargo.lock", "Cargo.toml"])
     assert.equal(cp([f]), "true", f);
@@ -200,14 +312,14 @@ test("a rename is classified by both of its names, from a real git history", () 
 // push, and always the nightly schedule and a dispatch, which have no file list.
 test("the WebKit job: its inputs on pull requests, never master pushes, always nightly and dispatch", () => {
   const wk = (files: string[]) => classify(files).webkit;
-  for (const f of ["src/compile.ts", "src/runtime/object.ts", "src/runtime/js-engine.ts", "lib/_sage_padic_lseries.py", "lib/_capacity.py", "lib/_limits.py", "lib/fractions.py", "lib/sage_all.py", "lib/sagebrush/progress.py", "lib/json/__init__.py", "wasm/sagebrush-engine.wasm", "web/worker.ts", "web/build.ts", "web/lib-lazy.ts", "web/lib-chunks.mts", "web/runner/index.html", "web/test-kedlaya-worker.mjs", "web/test-port.mjs", "test/kedlaya.test.ts", "scripts/build-cli.mjs", "scripts/sandbox-env.mjs", "scripts/ci-paths.mjs", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".github/workflows/ci.yml", "web/shell/panel.ts", "web/shell/panel.css", "web/shell/test-panel-pages-copy.mjs", "an/unknown/path.txt"])
+  for (const f of ["src/compile.ts", "web/latex/editor.ts", "web/latex/style.ts", "web/latex/test-latex-webkit-wrap.mjs", "src/runtime/object.ts", "src/runtime/js-engine.ts", "lib/_sage_padic_lseries.py", "lib/_capacity.py", "lib/_limits.py", "lib/fractions.py", "lib/sage_all.py", "lib/sagebrush/progress.py", "lib/json/__init__.py", "wasm/sagebrush-engine.wasm", "web/worker.ts", "web/build.ts", "web/lib-lazy.ts", "web/lib-chunks.mts", "web/runner/index.html", "web/test-kedlaya-worker.mjs", "web/test-port.mjs", "test/kedlaya.test.ts", "scripts/build-cli.mjs", "scripts/sandbox-env.mjs", "scripts/ci-paths.mjs", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".github/workflows/ci.yml", "web/shell/panel.ts", "web/shell/panel.css", "web/shell/test-panel-pages-copy.mjs", "an/unknown/path.txt"])
     assert.equal(wk([f]), "true", f);
-  for (const f of ["README.md", "design/runner.md", "web/board/test-merge.mjs", "web/shell/panel-render.ts", "web/shell/test-panel-page.mjs", "engine/classgroup/src/api.rs", "app/src/main.ts", "sage-tests/test_numberfield.sage", ".github/workflows/optional.yml"])
+  for (const f of ["README.md", "web/latex/test-latex-page.mjs", "design/runner.md", "web/board/test-merge.mjs", "web/shell/panel-render.ts", "web/shell/test-panel-page.mjs", "engine/classgroup/src/api.rs", "app/src/main.ts", "sage-tests/test_numberfield.sage", ".github/workflows/optional.yml"])
     assert.equal(wk([f]), "false", f);
   const run = (event: string, ref: string, files: string) => {
     const list = join(dir, "files.txt");
     writeFileSync(list, files);
-    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref } });
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_PATHS_PINS: "current" } });
     assert.equal(r.status, 0, r.stderr);
     return /^webkit=(\w+)$/m.exec(r.stdout)?.[1];
   };
@@ -216,24 +328,158 @@ test("the WebKit job: its inputs on pull requests, never master pushes, always n
   assert.equal(run("workflow_dispatch", "refs/heads/master", ""), "true");
 });
 
-test("the engine's full tier: a pull request touching src/runtime/ selects it (and engine-wasm, its need); other paths don't; master, nightly and dispatch always", () => {
-  for (const f of ["src/runtime/ops.ts", "src/runtime/object.ts"]) {
+test("the engine's full passes: master and track pushes, a pull request that rebuilds the engine, and the long tier; not another pull request, a label or a plain dispatch", () => {
+  // (a pull request whose changes rebuild the engine (wasm_build): its fresh engine may differ from the published pin)
+  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", ".github/actions/wasm-modules/action.yml", ".github/workflows/ci.yml"]) {
     const o = classify([f]);
+    assert.equal(o.wasm_build, "true", f);
     assert.equal(o.engine_full, "true", f);
     assert.equal(o.engine_smoke, "true", f);
   }
-  for (const f of ["src/compile.ts", "web/x.ts", "lib/fractions.py", "engine/poly/src/lib.rs", "README.md"])
+  // (the engine's runtime: engine-wasm's smoke test still, but its fresh engine is the pin's bytes: no full pass)
+  for (const f of ["src/runtime/ops.ts", "src/runtime/object.ts"]) {
+    const o = classify([f]);
+    assert.equal(o.engine_full, "false", f);
+    assert.equal(o.engine_smoke, "true", f);
+  }
+  for (const f of ["src/compile.ts", "web/x.ts", "lib/fractions.py", "README.md", "web/sync/doc.ts"])
     assert.equal(classify([f]).engine_full, "false", f);
-  const run = (event: string, ref: string, files: string) => {
+  // (wasm_build without engine-wasm, which the passes need: the modules' fetcher)
+  for (const f of ["scripts/wasm-fetch.mjs"]) {
+    const o = classify([f]);
+    assert.deepEqual([o.wasm_build, o.engine_smoke, o.engine_full], ["true", "false", "false"], f);
+  }
+  // (and neither: the CPython package's own Python, in no module (the CI capacity ruling, Nov 22 2026, item 2))
+  for (const f of ["engine/py/python/sagebrush/cli.py", "engine/py/test_mcp.py"]) {
+    const o = classify([f]);
+    assert.deepEqual([o.wasm_build, o.engine_smoke, o.engine_full], ["false", "false", "false"], f);
+  }
+  // (the full-ci label: the full tier, not the engine's passes)
+  const labelled = classify(["lib/_matlab.py"], "full-ci");
+  assert.equal(labelled.full, "true");
+  assert.equal(labelled.engine_full, "false");
+  const run = (event: string, ref: string, files: string, env: Record<string, string> = {}) => {
     const list = join(dir, "files.txt");
     writeFileSync(list, files);
-    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref } });
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_LONG: "", ...env } });
     assert.equal(r.status, 0, r.stderr);
-    return /^engine_full=(\w+)$/m.exec(r.stdout)?.[1];
+    return Object.fromEntries(r.stdout.trim().split("\n").map((line) => line.split("=") as [string, string]));
   };
-  assert.equal(run("push", "refs/heads/master", "README.md\n"), "true");
-  assert.equal(run("schedule", "refs/heads/master", ""), "true");
-  assert.equal(run("workflow_dispatch", "refs/heads/master", ""), "true");
+  assert.equal(run("push", "refs/heads/master", "README.md\n").engine_full, "true");
+  const trackEngine = run("push", "refs/heads/track/math", "engine/poly/src/lib.rs\n");
+  assert.equal(trackEngine.full, "true");
+  assert.equal(trackEngine.engine_full, "true");
+  assert.equal(run("schedule", "refs/heads/master", "").engine_full, "true");
+  assert.equal(run("workflow_dispatch", "refs/heads/master", "", { CI_LONG: "true" }).engine_full, "true");
+  assert.equal(run("workflow_dispatch", "refs/heads/master", "").engine_full, "false");
+  assert.equal(run("workflow_dispatch", "refs/heads/master", "", { CI_LONG: "false" }).engine_full, "false");
+});
+
+test("track pushes have master integration parity, including after a superseded engine push", () => {
+  const run = (ref: string, files: string) => {
+    const list = join(dir, "files.txt");
+    writeFileSync(list, files);
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: {
+      ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: "push", GITHUB_REF: ref, CI_LONG: "",
+    } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((line) => line.split("=") as [string, string]));
+  };
+  for (const files of ["engine/poly/src/lib.rs\n", "README.md\n", "src/runtime/ops.ts\n"]) {
+    const master = run("refs/heads/master", files);
+    const track = run("refs/heads/track/math", files);
+    for (const key of ["full", "engine_full", "web_runner", "wasm_build", "docs_only", "long"])
+      assert.equal(track[key], master[key], `${files.trim()}: ${key}`);
+    // (the one difference: on a track an engine source moves the shipped bytes, so it is a size input there)
+    assert.equal(track.size_inputs, files.startsWith("engine/") ? "true" : master.size_inputs, `${files.trim()}: size_inputs`);
+    assert.equal(track.full, "true", files.trim());
+    assert.equal(track.engine_full, "true", files.trim());
+    assert.equal(track.long, "false", files.trim());
+  }
+  // Replay only the current, docs-only follow-up after an engine push whose queued run was superseded. It must not
+  // need the earlier path list: all non-PR runs build wasm, and track integration remains master-like and full.
+  const followup = run("refs/heads/track/math", "design/tracks.md\n");
+  assert.equal(followup.full, "true");
+  assert.equal(followup.engine_full, "true");
+  assert.equal(followup.size_inputs, "false");
+  assert.equal(followup.web_runner, "true");
+  assert.equal(followup.wasm_build, "true");
+  assert.equal(followup.docs_only, "false");
+  assert.equal(followup.long, "false");
+});
+
+test("the long tier: the nightly schedule and a dispatch with long set; never a pull request (any label or path), a master push or a plain dispatch", () => {
+  const run = (event: string, ref: string, files: string, env: Record<string, string> = {}) => {
+    const list = join(dir, "files.txt");
+    writeFileSync(list, files);
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_PR_LABELS: "", CI_LONG: "", ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  const longRuns = [run("schedule", "refs/heads/master", ""), run("workflow_dispatch", "refs/heads/master", "", { CI_LONG: "true" })];
+  const notLong = [
+    run("workflow_dispatch", "refs/heads/master", ""),
+    run("workflow_dispatch", "refs/heads/master", "", { CI_LONG: "false" }),
+    run("push", "refs/heads/master", "README.md\n"),
+    run("pull_request", "refs/pull/1/merge", "web/sync/doc.ts\n", { CI_PR_LABELS: "full-ci" }),
+    // (a pull request touching what a slow test or a long job tests: still not long)
+    run("pull_request", "refs/pull/1/merge", "test/kedlaya.test.ts\nbench/mpmath/suite.py\nscripts/test-numbl-corpus.mjs\nweb/share/test-share-dialog.mjs\n", { CI_LONG: "true" }),
+  ];
+  for (const o of longRuns) {
+    assert.equal(o.long, "true");
+    assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush", "python"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "share-dialog-2"]);
+    assert.equal(o.slow_tests, "true");
+    assert.equal(o.slow_scope, "1");
+  }
+  for (const o of notLong) {
+    assert.equal(o.long, "false", JSON.stringify(o));
+    assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable"]);
+    assert.equal(o.slow_tests, "false");
+    assert.equal(o.slow_scope, "");
+  }
+});
+
+test("ci.yml: the long tier's jobs and steps run only where the changes job says long", () => {
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  // (the dispatch's input, and the changes job reading it)
+  assert.match(yml, /^ {2}workflow_dispatch:\n {4}inputs:\n {6}long:\n(?: {8}.*\n)*? {8}type: boolean\n {8}default: false$/m);
+  assert.match(yml, /^ {10}CI_LONG: \$\{\{ inputs\.long \}\}$/m);
+  for (const o of ["long", "mpmath_backends", "web_sync_shards"])
+    assert.match(yml, new RegExp(`^ {6}${o}: \\$\\{\\{ steps\\.paths\\.outputs\\.${o} \\}\\}$`, "m"), o);
+  // (the matrices read from the changes job)
+  assert.match(yml, /^ {8}backend: \$\{\{ fromJSON\(needs\.changes\.outputs\.mpmath_backends\) \}\}$/m);
+  assert.match(yml, /^ {8}shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.web_sync_shards\) \}\}$/m);
+  // (the long steps: the Numbl corpus, and the artifacts' LaTeX-off and LaTeX-test builds)
+  const step = (name: string) => {
+    const at = yml.indexOf(`- name: ${name}\n`);
+    assert.ok(at > 0, name);
+    // (to the next step, or the comment before it)
+    const ends = ["\n      - ", "\n      # "].map((x) => yml.indexOf(x, at + 1)).filter((x) => x > 0);
+    return yml.slice(at, ends.length ? Math.min(...ends) : undefined);
+  };
+  const numbl = step("the Numbl corpus");
+  assert.match(numbl, /if: needs\.changes\.outputs\.long == 'true'/);
+  assert.match(numbl, /web-tests\.mjs run web-runner-sync\.2/);
+  const art = step("the agents chat's artifacts, without LaTeX and with its test build");
+  assert.match(art, /if: needs\.changes\.outputs\.long == 'true'/);
+  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=0 bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.3\n/);
+  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=test bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.2/);
+  // (the ordinary artifacts step: the default build and .1 only)
+  const plain = step("the agents chat's artifacts");
+  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW/);
+  assert.match(step("the documents' sync"), /web-tests\.mjs run web-runner-sync\.1(?![0-9])/);
+  assert.doesNotMatch(step("the documents' sync"), /web-runner-sync\.2|web-tests\.mjs run web-runner-sync(?![.])/);
+  // (the controls: long-only jobs the final gate waits for; nightly.yml is gone, so they never run twice)
+  for (const job of ["export-controls", "lookalike-controls"]) {
+    const at = yml.indexOf(`\n  ${job}:\n`);
+    assert.ok(at > 0, job);
+    const head = yml.slice(at, yml.indexOf("steps:", at));
+    assert.match(head, /needs\.changes\.outputs\.long == 'true'/, job);
+    assert.match(yml, new RegExp(`\\$\\{\\{ needs\\.${job}\\.result \\}\\}`), job);
+  }
+  assert.equal(existsSync(join(__dirname, "..", "..", ".github", "workflows", "nightly.yml")), false);
 });
 
 test("the limits census runs on engine-only, lib and src changes even when the node suites are skipped (#155 -> #156)", () => {
@@ -243,8 +489,8 @@ test("the limits census runs on engine-only, lib and src changes even when the n
   const o = classify(pr155);
   assert.equal(o.node, "false");
   assert.equal(o.census, "true");
-  for (const f of ["lib/_magma.py", "src/runtime/ops.ts", "web/workspace/sync-ledger.ts", "test/limit-sites.json", "test/limit-sites-baseline.txt", "test/limit_sites.py", "test/limits.test.ts",
-    "test/limit-sweep/manifest.json", "test/limit-sweep/batches.json", "test/limit_sweep.py", "test/limit_sweep_cases.py"])
+  for (const f of ["lib/_magma.py", "src/runtime/ops.ts", "web/workspace/sync-ledger.ts", "test/limit-sites/lib/_magma.py.json", "test/limit-sites.json", "test/limit-registry.ts", "test/limit-sites-baseline.txt", "test/limit_sites.py", "test/limits.test.ts",
+    "test/limit-sweep/manifest.json", "test/limit-sweep/done/B1.json", "test/limit_sweep.py", "test/limit_sweep_cases.py"])
     assert.equal(classify([f]).census, "true", f);
   // the unsafe boundary's inputs select it too (scripts/unsafe-inventory.mjs runs in the census job)
   for (const f of ["scripts/unsafe-inventory.mjs", "test/unsafe-allow-inventory.json", ".cargo/config.toml", "engine/.cargo/config.toml", ".github/workflows/pypi.yml", "web/package.json"])
@@ -252,8 +498,9 @@ test("the limits census runs on engine-only, lib and src changes even when the n
   // the temp-dir census's tool and suite too (scripts/test-temp-dirs.mjs runs in the census job)
   for (const f of ["scripts/temp-dirs.mjs", "scripts/test-temp-dirs.mjs"]) assert.equal(classify([f]).census, "true", f);
   // and not for files the census does not read
+  // (on a push to a branch: a pull request runs the census whatever it changes, @sagebrush, Dec 3 2026)
   for (const f of ["design/plan.md", "app/src/main.ts", "optional/x/README.md"])
-    assert.equal(classify([f]).census, "false", f);
+    assert.equal(classify([f], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/feature", GITHUB_EVENT_BEFORE: "" }).census, "false", f);
 });
 
 test("the app's engine subprocess (app/engine/) selects the checks job, where its suite runs, and no browser group", () => {
@@ -318,6 +565,9 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/workspace/doc-sync.ts", "web/notebook/sync-rows.js", "web/notebook/db-merge3.ts", "web/board/syncdb.ts",
     "web/share/files.ts", "web/share-client/upload.ts", "web/csp.ts", "web/csp-policy.mts", "web/safe-html.ts",
     "web/cloud/share/server.ts", "web/cloud/share/migrations/0009_remotes.sql", "web/cloud/remote/relay.ts",
+    "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts", "web/cloud/portable/cli.ts", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "web/cloud/ci-portable.sh",
+    "web/cloud/keys/allow.ts", "web/cloud/fleet/person.ts",
+    "web/workspace/agent-chat/mirror-format.ts",
     "web/workspace/export/run.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/workspace/migrate.ts", "web/board/export.ts",
     "web/latex/save.ts", "scripts/check-export-size.mjs",
     // (the LaTeX group's inputs: its ceiling is checked only in the full tier's web-artifacts)
@@ -334,7 +584,9 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
   ]) {
     const o = classify([f]);
     assert.equal(o.full, "true", f);
-    assert.deepEqual([o.node, o.web, o.modes, o.webkit, o.engine_full], ["true", "true", "true", "true", "true"], f);
+    assert.deepEqual([o.node, o.web, o.modes, o.webkit], ["true", "true", "true", "true"], f);
+    // (the engine's full passes: a pull request's only when it rebuilds the engine, never for the full tier alone)
+    assert.equal(o.engine_full, o.wasm_build, f);
   }
   // the label alone, beside other labels, even on a prose-only change
   const labelled = classify(["README.md"], "documentation,full-ci");
@@ -348,7 +600,7 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
 });
 
 test("the web jobs by area (CI speed plan option 7): a change inside one area runs that area's suites", () => {
-  const ALL = ["notebook", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview"];
+  const ALL = ["notebook", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview", "space"];
   const pick = (files: string[]) => {
     const o = classify(files);
     return { groups: JSON.parse(o.web_groups), runner: o.web_runner, export: o.web_export, lookalike: o.web_lookalike };
@@ -361,6 +613,10 @@ test("the web jobs by area (CI speed plan option 7): a change inside one area ru
   for (const f of ["examples/notebook/welcome/main.ipynb", "examples/latex/article/article.tex"]) assert.deepEqual(pick([f]).groups, ALL, f);
   // the terminal panel: its group alone
   assert.deepEqual(pick(["web/shell/panel.ts"]), { groups: ["terminal"], runner: "false", export: "false", lookalike: "false" });
+  // a space in 3D (web/space): its group alone (its page loads nothing of the others')
+  for (const f of ["web/space/src/main.js", "web/space/test-walk.mjs", "web/space/examples/intro.space.json"]) {
+    assert.deepEqual(pick([f]), { groups: ["space"], runner: "false", export: "false", lookalike: "false" }, f);
+  }
   // the workspace: web-runner, the export and lookalike jobs, and board-unit (the export's measure and reminder units)
   assert.deepEqual(pick(["web/workspace/browser.ts"]), { groups: ["board-unit"], runner: "true", export: "true", lookalike: "true" });
   // two areas: their union
@@ -388,15 +644,15 @@ test("examples: a change selects its examples; the engines select notebooks, boa
     });
     assert.equal(r.status, 0, r.stderr);
     const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-    return { ids: JSON.parse(o.examples_ids), matrix: JSON.parse(o.examples_matrix), tiers: [o.modes, o.engine_smoke, o.census, o.full] };
+    return { ids: JSON.parse(o.examples_ids), matrix: JSON.parse(o.examples_matrix), tiers: [o.modes, o.engine_smoke, o.full] };
   };
-  assert.deepEqual(run(["README.md"]), { ids: [], matrix: [], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["README.md"]), { ids: [], matrix: [], tiers: ["false", "false", "false"] });
   // (the fixture corpus is a known path too: none of the corpus's examples, and not the fallback's engine smoke and census)
-  assert.deepEqual(run(["test/fixtures/examples/notebook/hello-python/main.ipynb"]), { ids: [], matrix: [], tiers: ["true", "false", "false", "false"] }, "the fixtures are not the corpus's paths");
-  assert.deepEqual(run(["examples/latex/article/main.tex"]), { ids: ["latex/article"], matrix: [1], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["test/fixtures/examples/notebook/hello-python/main.ipynb"]), { ids: [], matrix: [], tiers: ["true", "false", "false"] }, "the fixtures are not the corpus's paths");
+  assert.deepEqual(run(["examples/latex/article/main.tex"]), { ids: ["latex/article"], matrix: [1], tiers: ["false", "false", "false"] });
   // (an examples-only change is a known path: that example alone, and not the unknown-path fallback's every job, which
   // would turn on modes, the engine smoke and the census; examples/ is a web path on master, so node and web run)
-  assert.deepEqual(run(["examples/notebook/hello-python/main.ipynb"]), { ids: ["notebook/hello-python"], matrix: [1], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["examples/notebook/hello-python/main.ipynb"]), { ids: ["notebook/hello-python"], matrix: [1], tiers: ["false", "false", "false"] });
   assert.deepEqual(run(["src/compile.ts"]).ids, ["board/hello", "notebook/hello-python", "notebook/sage-basics"]);
   // (a LaTeX suite selects the latex examples; a web/latex source is a full-tier change on master, so every example)
   assert.deepEqual(run(["web/latex/test-latex-page.mjs"]).ids, ["latex/article"]);
@@ -409,11 +665,11 @@ test("examples: a change selects its examples; the engines select notebooks, boa
 test("examples: ci-paths finds the corpus beside it in a checkout whose path has a space", () => {
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "build-inputs.mjs", "web-tests.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "build-inputs.mjs", "web-tests.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");
-  const env: NodeJS.ProcessEnv = { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/1/merge", CI_PR_LABELS: "" };
+  const env: NodeJS.ProcessEnv = { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/1/merge", CI_PR_LABELS: "", CI_PATHS_PINS: "current" };
   delete env.CI_EXAMPLES_ROOT;
   const r = spawnSync(process.execPath, [join(top, "scripts", "ci-paths.mjs")], { encoding: "utf8", env });
   assert.equal(r.status, 0, r.stderr);
@@ -458,10 +714,29 @@ test("a changed suite runs on its own pull request: its `// ci:` job, and the fu
   // a source another area's suite tests: the board's page selects latex (test-latex-page's newLatexHere, #566)
   assert.deepEqual(JSON.parse(classify(["web/board/page.ts"]).web_groups), ["latex", "board-a", "board-b", "board-c", "board-unit"]);
   assert.deepEqual(JSON.parse(classify(["web/board/frame.ts"]).web_groups), ["board-a", "board-b", "board-c", "board-unit"]);
+  // (the web-browser jobs: every selected group in exactly one of six jobs (the CI capacity ruling, Nov 22 2026; board
+  // and remote-terminal each in two since Dec 1 2026); latex alone, on its own build; notebook alone, the longest
+  // group; terminal last in its job, since it rebuilds web/dist)
   const matrix = JSON.parse(classify(["web/index.html"]).web_matrix);
-  assert.deepEqual(matrix.filter((x: { group: string }) => x.group === "notebook").map((x: { shard: number }) => x.shard), [1, 2, 3]);
-  assert.deepEqual(matrix.filter((x: { group: string }) => x.group === "remote-preview").map((x: { shard: number }) => x.shard), [1, 2]);
-  assert.equal(matrix.filter((x: { group: string }) => !["notebook", "remote-preview"].includes(x.group)).length, 7);
+  assert.deepEqual(matrix, [
+    { name: "board", groups: "board-a board-c" },
+    { name: "board-b", groups: "board-b board-unit preload" },
+    { name: "notebook", groups: "notebook" },
+    { name: "remote-preview", groups: "remote-preview" },
+    { name: "terminal", groups: "space terminal" },
+    { name: "latex", groups: "latex" },
+  ]);
+  const all = JSON.parse(classify(["web/index.html"]).web_groups);
+  assert.deepEqual(matrix.flatMap((x: { groups: string }) => x.groups.split(" ")).sort(), [...all].sort(), "every selected group in exactly one job");
+  // (a change that selects some groups runs only the jobs that hold them, each with only those)
+  assert.deepEqual(JSON.parse(classify(["web/board/frame.ts"]).web_matrix), [{ name: "board", groups: "board-a board-c" }, { name: "board-b", groups: "board-b board-unit" }]);
+  assert.deepEqual(JSON.parse(classify(["web/shell/test-cross.mjs"], "", at).web_matrix), [{ name: "notebook", groups: "notebook" }, { name: "terminal", groups: "terminal" }]);
+  assert.deepEqual(JSON.parse(classify(["web/board/page.ts"]).web_matrix).map((x: { name: string }) => x.name), ["board", "board-b", "latex"]);
+  // (ci.yml runs each job's groups in a loop that keeps going after a failure, and fails the step if any failed)
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  const browser = yml.slice(yml.indexOf("\n  web-browser:\n"), yml.indexOf("\n  conformance:\n"));
+  assert.ok(browser.includes("for GROUP in $WEB_GROUPS; do") && !/^ +GROUPS:/m.test(browser) && browser.includes('[ -z "$failed" ] || { echo "::error::failed groups:$failed"; exit 1; }'));
+  assert.ok(!/--shard "\$\{\{ matrix\.shard \}\}/.test(browser), "no group is sharded any more");
   // a deleted suite (not in the checkout) runs nowhere
   assert.equal(classify(["web/gone/test-gone.mjs"], "", at).full, "false");
 });
@@ -481,10 +756,12 @@ test("the full-tier-only jobs ci-paths promotes for are the jobs ci.yml gates on
 });
 
 test("web_share: the share dialog's shard runs on a pull request that changes sharing or has the full-ci label, and always on master, the schedule and a dispatch", () => {
-  for (const f of ["web/share/files.ts", "web/share/test-share-dialog.mjs", "web/share-client/upload.ts", "web/cloud/share/server.ts", "web/cloud/share/test-share-dialog.mjs"]) assert.equal(classify([f]).web_share, "true", f);
+  for (const f of ["web/share/files.ts", "web/share/test-share-dialog.mjs", "web/share-client/upload.ts", "web/cloud/share/server.ts", "web/cloud/share/test-share-dialog.mjs", "web/workspace/account.ts"]) assert.equal(classify([f]).web_share, "true", f);
   // (the hosted remotes: the full tier, but no share dialog)
   assert.equal(classify(["web/cloud/remote/relay.ts"]).full, "true");
   assert.equal(classify(["web/cloud/remote/relay.ts"]).web_share, "false");
+  assert.equal(classify(["web/cloud/support/test-support.mjs"]).full, "true");
+  assert.equal(classify(["web/cloud/support/test-support.mjs"]).web_share, "false");
   // (the licence files alone: neither)
   assert.equal(classify(["web/cloud/README.md"]).web_share, "false");
   // (the full tier for another reason: no share dialog on the pull request)
@@ -498,54 +775,27 @@ test("web_share: the share dialog's shard runs on a pull request that changes sh
   for (const [event, ref] of [["push", "refs/heads/master"], ["schedule", "refs/heads/master"], ["workflow_dispatch", "refs/heads/x"]]) {
     const list = join(mkdtempSync(join(tmpdir(), "ci-paths-")), "files");
     writeFileSync(list, "README.md\n");
-    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref } });
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_PATHS_PINS: "current" } });
     assert.match(r.stdout, /^web_share=true$/m, event);
   }
 });
 
-test("slow_tests: the slow node tests (test/slow-tests.ts) run for the full-ci label, a dispatch, the schedule and the paths they test, not on a master push or another change", () => {
-  for (const f of ["tsconfig.json", "package.json", "pnpm-lock.yaml", "scripts/arraybuffer-sites.mjs", "scripts/arraybuffer-sites-parity.mjs",
-    "test/arraybuffer-sites.json", "test/arraybuffer-sites-parity.test.ts", "test/arraybuffer-sites.test.ts",
-    "lib/_sage_padic_lseries.py", "test/kedlaya_cases.py", "test/kedlaya.test.ts", "src/local-gateway.ts", "test/local-gateway.test.ts",
-    "wasm/sagebrush-engine.wasm", "engine/web/src/nmod_ops.rs", "engine/arith/src/nmod_mat.rs", "engine/bigint/src/nmod.rs", "test/nmod-fp-wasm.test.ts",
-    "lib/zoneinfo/_zoneinfo.py", "lib/_zoneinfo.py", "lib/_tzrules.py", "lib/tzdata/__init__.py", "tzdata/zoneinfo/Europe/London",
-    "test/zoneinfo_sweep_cases.py", "test/stdlib-zoneinfo.test.ts", "test/slow-tests.ts",
-    "lib/_magma_docsearch.py", "test/magma-examples.json", "test/magma-examples.test.ts", "catalog/magma/integers.json", "test/magma-catalog.test.ts",
-    "test/ff-limits.test.ts", "test/limits.test.ts"])
-    assert.equal(classify([f]).slow_tests, "true", f);
-  for (const f of ["src/runtime/numpy.ts", "lib/_matlab.py", "web/index.html", "README.md", "test/kernels.test.ts", "engine/web/src/lib.rs",
-    "src/magma.ts", "lib/_magma.py", "catalog/python/bisect.json", "test/magma-compare.test.ts"])
-    assert.equal(classify([f]).slow_tests, "false", f);
-  assert.equal(classify(["lib/_matlab.py"], "full-ci").slow_tests, "true");
-  assert.equal(classify(["lib/_matlab.py"], "", { GITHUB_EVENT_NAME: "schedule" }).slow_tests, "true");
-  assert.equal(classify(["lib/_matlab.py"], "", { GITHUB_EVENT_NAME: "workflow_dispatch" }).slow_tests, "true");
-  // (a master push runs the full tier, but not the slow tests: the nightly run is their master check)
+test("slow_tests and slow_scope: the slow node tests (test/slow-tests.ts) run in the long tier only; no pull request (label or paths) and no master push turns them on", () => {
+  for (const f of ["tsconfig.json", "package.json", "test/kedlaya.test.ts", "test/local-gateway.test.ts", "wasm/sagebrush-engine.wasm",
+    "lib/_zoneinfo.py", "test/magma-examples.test.ts", "catalog/magma/integers.json", "test/ff-limits.test.ts", "test/limits.test.ts",
+    "test/slow-tests.ts", "scripts/arraybuffer-sites.mjs", "test/arraybuffer-sites.json", "test/arraybuffer-sites-parity.test.ts",
+    "test/ffmat-echelon-admission.test.ts", "lib/_matlab.py"]) {
+    const o = classify([f]);
+    assert.equal(o.slow_tests, "false", f);
+    assert.equal(o.slow_scope, "", f);
+  }
+  assert.equal(classify(["test/kedlaya.test.ts"], "full-ci").slow_tests, "false");
   const push = classify(["lib/_sage_padic_lseries.py"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" });
   assert.equal(push.full, "true");
   assert.equal(push.slow_tests, "false");
-});
-
-test("slow_scope: the census's scripts and tables turn on the arraybuffer slow tests alone; every other slow trigger, all of them", () => {
-  for (const f of ["scripts/arraybuffer-sites.mjs", "scripts/arraybuffer-sites-parity.mjs", "scripts/arraybuffer-sites-check.mjs",
-    "test/arraybuffer-sites.json", "test/arraybuffer-sites.base.json", "test/arraybuffer-sites-parity.test.ts", "test/arraybuffer-sites.test.ts"]) {
-    const o = classify([f]);
-    assert.equal(o.slow_tests, "true", f);
-    assert.equal(o.slow_scope, "arraybuffer", f);
-  }
-  // (the compiler and its options reach every slow test: all of them, as before)
-  for (const f of ["tsconfig.json", "package.json", "pnpm-lock.yaml", "test/slow-tests.ts", "test/kedlaya.test.ts", "lib/_zoneinfo.py"])
-    assert.equal(classify([f]).slow_scope, "1", f);
-  // (an arraybuffer path with another slow trigger: all of them)
-  assert.equal(classify(["test/arraybuffer-sites.json", "test/kedlaya.test.ts"]).slow_scope, "1");
-  assert.equal(classify(["test/arraybuffer-sites.json", "src/runtime/ops.ts"]).slow_scope, "arraybuffer");
-  assert.equal(classify(["test/arraybuffer-sites.json"], "full-ci").slow_scope, "1");
-  assert.equal(classify(["lib/_matlab.py"], "", { GITHUB_EVENT_NAME: "schedule" }).slow_scope, "1");
-  assert.equal(classify(["lib/_matlab.py"], "", { GITHUB_EVENT_NAME: "workflow_dispatch" }).slow_scope, "1");
-  assert.equal(classify(["src/runtime/ops.ts"]).slow_scope, "");
-  // (a master push: none, as before)
-  const push = classify(["test/arraybuffer-sites.json"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" });
-  assert.equal(push.slow_tests, "false");
-  assert.equal(push.slow_scope, "");
+  assert.equal(classify([], "", { GITHUB_EVENT_NAME: "workflow_dispatch", CI_LONG: "" }).slow_tests, "false");
+  assert.equal(classify([], "", { GITHUB_EVENT_NAME: "workflow_dispatch", CI_LONG: "true" }).slow_scope, "1");
+  assert.equal(classify([], "", { GITHUB_EVENT_NAME: "schedule", CI_LONG: "" }).slow_scope, "1");
 });
 
 test("ci.yml: node-tests sets SAGEBRUSH_SLOW_TESTS to the changes job's slow_scope", () => {
@@ -593,8 +843,10 @@ test("slowSkip and sampleSkip: in every mode exactly one of a slow set and its s
     [{ GITHUB_EVENT_NAME: "pull_request" }, false],
     [{ SAGEBRUSH_SLOW_TESTS: "0" }, false],
     [{ SAGEBRUSH_SLOW_TESTS: "1" }, true],
-    [{ GITHUB_EVENT_NAME: "schedule" }, true],
-    [{ GITHUB_EVENT_NAME: "workflow_dispatch" }, true],
+    // (the event alone turns nothing on: CI's long tier sets SAGEBRUSH_SLOW_TESTS=1, and a plain dispatch isn't long)
+    [{ GITHUB_EVENT_NAME: "schedule" }, false],
+    [{ GITHUB_EVENT_NAME: "workflow_dispatch" }, false],
+    [{ GITHUB_EVENT_NAME: "schedule", SAGEBRUSH_SLOW_TESTS: "1" }, true],
     // (a group alone: not "slow tests on", so every other slow set is skipped and its sample runs)
     [{ SAGEBRUSH_SLOW_TESTS: "arraybuffer" }, false],
   ];
@@ -615,8 +867,8 @@ test("slowSkipFor: a group's slow tests run where every slow test does, and wher
     [{ SAGEBRUSH_SLOW_TESTS: "kedlaya" }, false],
     [{ SAGEBRUSH_SLOW_TESTS: "arraybuffer" }, true],
     [{ SAGEBRUSH_SLOW_TESTS: "1" }, true],
-    [{ GITHUB_EVENT_NAME: "schedule" }, true],
-    [{ GITHUB_EVENT_NAME: "workflow_dispatch" }, true],
+    [{ GITHUB_EVENT_NAME: "schedule" }, false],
+    [{ GITHUB_EVENT_NAME: "workflow_dispatch" }, false],
   ];
   for (const [extra, runs] of modes) {
     const env: Record<string, string | undefined> = { ...process.env, SAGEBRUSH_SLOW_TESTS: undefined, GITHUB_EVENT_NAME: undefined, ...extra };
@@ -627,16 +879,309 @@ test("slowSkipFor: a group's slow tests run where every slow test does, and wher
   }
 });
 
+test("the GF(p) echelon admission's memory cases follow the slow tests (the long tier), not a master push or the full tier", () => {
+  const src = readFileSync(join(__dirname, "..", "..", "test", "ffmat-echelon-admission.test.ts"), "utf8");
+  assert.match(src, /^import \{ SLOW \} from "\.\/slow-tests";$/m);
+  assert.match(src, /^const FULL = SLOW \|\| process\.env\.SAGEBRUSH_FULL === "1";$/m);
+  assert.doesNotMatch(src, /GITHUB_REF|GITHUB_EVENT_NAME/);
+});
+
+test("wasm_build: a pull request into a track always builds the modules; a track's pull into master builds only for its inputs", () => {
+  // (a track's pin lags its engine until its pull into master, scripts/pin-policy.mjs)
+  for (const files of [["README.md"], ["lib/sagebrush/linalg.py"], ["bench/core/run.py"]])
+    assert.equal(classify(files, "", { GITHUB_BASE_REF: "track/math", GITHUB_HEAD_REF: "r6" }).wasm_build, "true", files.join());
+  assert.equal(classify(["README.md"], "", { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "track/math" }).wasm_build, "false");
+  assert.equal(classify(["README.md"], "", { GITHUB_BASE_REF: "trackmath", GITHUB_HEAD_REF: "x" }).wasm_build, "false");
+});
+
+test("size_inputs: on a track an engine source is a gate input (the engine ships as built); elsewhere it is not", () => {
+  // (a track's pull request with only an engine change was once measured as docs-only: no base record, an empty gate)
+  const size = (files: string[], env: Record<string, string>) => classify(files, "", env).size_inputs;
+  const intoTrack = { GITHUB_BASE_REF: "track/math", GITHUB_HEAD_REF: "r6" };
+  for (const f of ["engine/arith/src/zmat.rs", "engine/poly/src/modp.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-engine.mjs"])
+    assert.equal(size([f], intoTrack), "true", f);
+  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math" }), "true");
+  for (const f of ["README.md", "bench/core/run.py", "lib/sagebrush/linalg.py"]) assert.equal(size([f], intoTrack), "false", f);
+  // (on master, and on a track's pull into master, an engine source moves no shipped bytes until its pin does)
+  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "x" }), "false");
+  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "track/math" }), "false");
+  assert.equal(size(["engine/arith/src/zmat.rs"], { GITHUB_BASE_REF: "trackmath", GITHUB_HEAD_REF: "x" }), "false");
+});
+
 test("wasm_build: what the modules are built from or handled by builds them on a pull request; every other event builds", () => {
   const build = (files: string[], env: Record<string, string> = {}) => classify(files, "", env).wasm_build;
-  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs",
+  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs", "scripts/build-skltree.mjs",
     "scripts/wasm-fetch.mjs", "scripts/wasm-artifact.mjs", "scripts/wasm-publish.mjs", ".github/actions/wasm-modules/action.yml",
     ".github/workflows/ci.yml"]) {
     assert.equal(build([f]), "true", f);
   }
   for (const f of ["lib/_sage_ffmat.py", "web/notebook/index.ts", "design/notes.md", "src/runtime/engine.ts"]) assert.equal(build([f]), "false", f);
-  // (a master push publishes its own build, and a push whose run was replaced can hide an engine change from the next)
+  // (a master or track push publishes its own build, and a push whose run was replaced can hide an engine change
+  // from the next)
   assert.equal(build(["lib/_sage_ffmat.py"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }), "true");
+  assert.equal(build(["lib/_sage_ffmat.py"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math" }), "true");
   assert.equal(build([], { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/master" }), "true");
   assert.equal(build([], { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }), "true");
+});
+
+test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test selection is off but the DEV deploy's gate; the modules' build stays", () => {
+  const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
+  for (const files of [["src/compile.ts"], ["web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"]]) {
+    const o = classify(files, "", { ...push, CI_QUEUE_TESTED: "true" });
+    assert.equal(o.queue_tested, "true");
+    // (the matrices' contents, read only by jobs now off, and the counts aren't selections; app_build is app.yml's,
+    // which a queue-tested push doesn't change; deploy_gate, below)
+    const kept = new Set(["wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
+    for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${files.join()}: ${k}=${v}`);
+    assert.equal(o.wasm_build, "true");
+    // (the DEV deploy's gate: web-sync's seven hosted and LTI shards, and only those)
+    assert.equal(o.deploy_gate, "true");
+    assert.deepEqual(JSON.parse(o.web_sync_shards), DEPLOY_GATE_SHARDS);
+    // (without it, or not "true", the same push runs the full tier)
+    for (const t of [undefined, "false", "1", "TRUE"]) {
+      const f = classify(files, "", t === undefined ? push : { ...push, CI_QUEUE_TESTED: t });
+      assert.deepEqual([f.queue_tested, f.full, f.node, f.engine_full], ["false", "true", "true", "true"], String(t));
+    }
+  }
+  // (only a master push: a track push, the queue's own run, a pull request ignore it)
+  assert.equal(classify(["src/x.ts"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math", CI_QUEUE_TESTED: "true" }).full, "true");
+  assert.equal(classify(["src/x.ts"], "", { CI_QUEUE_TESTED: "true" }).queue_tested, "false");
+});
+
+test("the DEV deploy's gate: only a master push whose web-sync is otherwise off; never a full-tier master push, a track push, a pull request, a queue group, the schedule or a dispatch", () => {
+  const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
+  // (a master push in the full tier already runs every shard, the gate's among them)
+  for (const files of [["web/sync/doc.ts"], ["README.md"], ["src/compile.ts"]]) {
+    const o = classify(files, "", push);
+    assert.deepEqual([o.full, o.web, o.deploy_gate], ["true", "true", "false"], files.join());
+    for (const s of DEPLOY_GATE_SHARDS) assert.ok(JSON.parse(o.web_sync_shards).includes(s), `${files.join()}: ${s}`);
+  }
+  const others: Record<string, string>[] = [{ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math", CI_QUEUE_TESTED: "true" }, { GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/1/merge" },
+    { GITHUB_EVENT_NAME: "merge_group" }, { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }, { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/master" }];
+  for (const env of others)
+    for (const files of [["src/compile.ts"], ["wasm/pins.json"]]) assert.equal(classify(files, "", env).deploy_gate, "false", `${files.join()} ${JSON.stringify(env)}`);
+  // (ci.yml: the changes job passes it on, and web-sync runs on it as well as on the full tier)
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  assert.match(yml, /^ {6}deploy_gate: \$\{\{ steps\.paths\.outputs\.deploy_gate \}\}$/m);
+  const webSync = yml.slice(yml.indexOf("\n  web-sync:\n"), yml.indexOf("\n  web-sync-ops:\n"));
+  assert.match(webSync, /\(\(needs\.changes\.outputs\.web == 'true' && needs\.changes\.outputs\.full == 'true'\) \|\| needs\.changes\.outputs\.deploy_gate == 'true'\)/);
+  // (and no other job: the rest of the full tier stays off on a gated push)
+  assert.equal(yml.split("needs.changes.outputs.deploy_gate").length - 1, 1);
+});
+
+test("master's pin commit (a push to master changing only wasm/pins.json): no test runs again; the modules' build stays", () => {
+  const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
+  const o = classify(["wasm/pins.json"], "", push);
+  assert.equal(o.pin_commit, "true");
+  const kept = new Set(["wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
+  for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([o.wasm_build, o.queue_tested], ["true", "false"]);
+  // (a master commit too: the DEV deploy's gate runs)
+  assert.equal(o.deploy_gate, "true");
+  assert.deepEqual(JSON.parse(o.web_sync_shards), DEPLOY_GATE_SHARDS);
+  // (anything besides the pins, a track push, a pull request: the usual selection)
+  for (const [files, env] of [[["wasm/pins.json", "src/x.ts"], push], [["wasm/pins.json"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math" }], [["wasm/pins.json"], {}]] as const) {
+    const f = classify([...files], "", { ...env });
+    assert.equal(f.pin_commit, "false", `${files.join()} ${JSON.stringify(env)}`);
+    assert.equal(f.engine_smoke, "true", `${files.join()} ${JSON.stringify(env)}`);
+  }
+});
+
+test("the pin's own merge queue group (its whole diff is wasm/pins.json): no test runs again; the modules' build and check stay", () => {
+  const group = { GITHUB_EVENT_NAME: "merge_group" };
+  const o = classify(["wasm/pins.json"], "", group);
+  assert.equal(o.pin_group, "true");
+  const kept = new Set(["wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([o.wasm_build, o.pin_commit], ["true", "false"]);
+  // (the pins and one other file, a group that deletes or renames them, a pull request or push of the pins: the usual
+  // selection, a merge group's full tier included)
+  for (const [files, env, full] of [
+    [["wasm/pins.json", "src/x.ts"], group, "true"],
+    [["wasm/pins.json", "README.md"], group, "true"],
+    [["wasm/pins.json", "wasm/pins.old.json"], group, "true"],
+    [["wasm/pins.json"], {}, undefined],
+    [["wasm/pins.json"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }, undefined],
+  ] as const) {
+    const f = classify([...files], "", { ...env });
+    assert.equal(f.pin_group, "false", `${files.join()} ${JSON.stringify(env)}`);
+    if (full) assert.equal(f.full, full, `${files.join()} ${JSON.stringify(env)}`);
+  }
+  // (stacked: the pin's own diff from base_sha is wasm/pins.json, but the entries below it change source, so its whole
+  // diff from master doesn't: the full tier and the census run, since a green head merges every entry under it)
+  const target = join(dir, "target.txt");
+  writeFileSync(target, "engine/poly/src/lib.rs\nwasm/pins.json\n");
+  const stacked = classify(["wasm/pins.json"], "", { ...group, CI_PATHS_TARGET_FILES: target });
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census, stacked.engine_full], ["false", "true", "true", "true"]);
+});
+
+test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const commit = (path: string, text: string) => {
+    mkdirSync(join(repo, path, ".."), { recursive: true });
+    writeFileSync(join(repo, path), text);
+    g("add", path);
+    g("commit", "-q", "-m", `add ${JSON.stringify(path)}`);
+    return g("rev-parse", "HEAD");
+  };
+  g("init", "-q");
+  const master = commit("README.md", "a\n");
+  const below = commit("engine/poly/src/lib.rs", "// a queued entry's source change\n");
+  const pins = commit("wasm/pins.json", "{}\n");
+  const run = (masterTip: string | null, baseRef: string | null = "refs/heads/master") => {
+    if (masterTip) g("update-ref", "refs/remotes/origin/master", masterTip);
+    else g("update-ref", "-d", "refs/remotes/origin/master");
+    const event = join(dirname(repo), `${basename(repo)}-event.json`);
+    const group: Record<string, string> = { base_sha: below, head_sha: pins };
+    if (baseRef) group.base_ref = baseRef;
+    writeFileSync(event, JSON.stringify({ merge_group: group }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-2-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  // (stacked on an entry that master doesn't have yet: the whole tier)
+  const stacked = run(master);
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census], ["false", "true", "true"]);
+  // (the entry below landed, so master is the group's base: the pins alone, the fast path)
+  const alone = run(below);
+  assert.deepEqual([alone.pin_group, alone.census], ["true", "false"]);
+  // (a queued entry below that adds only a file named one space: its name is read whole, so the group is stacked)
+  const spaced = (() => {
+    g("checkout", "-q", "-b", "spaced", master);
+    const spaceEntry = commit(" ", "x\n");
+    const spacePins = commit("wasm/pins.json", "{}\n");
+    g("checkout", "-q", "-");
+    return { spaceEntry, spacePins };
+  })();
+  {
+    g("update-ref", "refs/remotes/origin/master", master);
+    const event = join(dirname(repo), `${basename(repo)}-space-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: spaced.spaceEntry, head_sha: spaced.spacePins, base_ref: "refs/heads/master" } }));
+    g("checkout", "-q", spaced.spacePins);
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: spaced.spacePins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-3-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    g("checkout", "-q", pins);
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a whitespace-only name below the pins");
+  }
+  // (a tag named like the target can't stand in for it: a tag origin/master at the queued entry, master below it)
+  g("tag", "origin/master", below);
+  const shadowed = run(master);
+  g("tag", "-d", "origin/master");
+  assert.deepEqual([shadowed.pin_group, shadowed.full, shadowed.census], ["false", "true", "true"], "a tag named origin/master");
+  // (nor can a tag spelled like the full ref, refs/tags/refs/remotes/origin/master, when the target ref is missing:
+  // only the exact ref counts, so there is no fast path)
+  g("update-ref", "-d", "refs/remotes/origin/master");
+  g("tag", "refs/remotes/origin/master", below);
+  {
+    const event = join(dirname(repo), `${basename(repo)}-tag-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-4-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a tag spelled refs/remotes/origin/master");
+  }
+  g("tag", "-d", "refs/remotes/origin/master");
+  // (fails closed: with no origin/master to take a merge-base from, or no base_ref in the event, no fast path, even
+  // where the group's own diff from base_sha is the pins alone)
+  for (const [tip, baseRef] of [[null, "refs/heads/master"], [below, null]] as const) {
+    const unread = run(tip, baseRef);
+    assert.deepEqual([unread.pin_group, unread.full, unread.census], ["false", "true", "true"], `${tip} ${baseRef}`);
+  }
+});
+
+test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-artifacts, light or not; nothing else does", () => {
+  for (const files of [["web/latex/split.ts"], ["scripts/latex-group.mjs"], ["web/workspace/paths.ts"], ["web/build.ts"]]) {
+    assert.equal(classify(files).latex_budget, "true", files.join());
+    assert.equal(classify(files, "", { CI_PR_LIGHT: "true" }).latex_budget, "true", files.join());
+  }
+  for (const files of [["web/latex/test-latex-units.mjs"], ["web/board/x.ts"], ["design/x.md"]]) assert.equal(classify(files).latex_budget, "false", files.join());
+  assert.equal(classify(["web/latex/split.ts"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).latex_budget, "false");
+});
+
+test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only checks' and the size gate's inputs and the modules' build", () => {
+  const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"];
+  const off = classify(files);
+  const on = classify(files, "", { CI_PR_LIGHT: "true" });
+  assert.equal(on.pr_light, "true");
+  assert.equal(off.pr_light, "false");
+  // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
+  // (node_tests: every pull request, light or not; William, Dec 2 2026)
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
+  // (off: unset, "false", "1" or "TRUE" are no switch)
+  for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(classify(files, "", { CI_PR_LIGHT: v }), off, String(v));
+  // (a full-ci label, a queue group or a push ignores it)
+  assert.equal(classify(files, "full-ci", { CI_PR_LIGHT: "true" }).full, "true");
+  assert.equal(classify(files, "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).full, "true");
+  // (a docs-only change runs no checks either way)
+  assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);
+});
+
+test("app_build: a light pull request builds the desktop app only when it changes app/, the pins or app.yml; everything else always", () => {
+  assert.equal(classify(["web/index.html"], "", { CI_PR_LIGHT: "true" }).app_build, "false");
+  assert.equal(classify(["app/src-tauri/src/lib.rs"], "", { CI_PR_LIGHT: "true" }).app_build, "true");
+  assert.equal(classify(["web/index.html"]).app_build, "true");
+  assert.equal(classify(["web/index.html"], "full-ci", { CI_PR_LIGHT: "true" }).app_build, "true");
+  assert.equal(classify(["web/index.html"], "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).app_build, "true");
+});
+
+test("node-tests (with the former engine-node) runs on every pull request (William, Dec 2 2026), light or not, docs-only too; elsewhere it follows node and engine_full", () => {
+  const run = (event: string, ref: string, files: string, env: Record<string, string> = {}) => {
+    const list = join(dir, "files.txt");
+    writeFileSync(list, files);
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_PR_LABELS: "", CI_LONG: "", CI_PR_LIGHT: "", CI_QUEUE_TESTED: "", CI_PATHS_PINS: "current", ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  for (const [files, env] of [
+    ["README.md\ndesign/notes.md\n", {}],
+    ["engine/poly/src/lib.rs\n", {}],
+    ["web/board/board.ts\n", {}],
+    ["lib/_sage_ffmat.py\n", { CI_PR_LIGHT: "true" }],
+  ] as const) {
+    const o = run("pull_request", "refs/pull/1/merge", files, env);
+    assert.equal(o.node_tests, "true", files);
+  }
+  // (the census job too, on every pull request, light or not, docs-only included; @sagebrush, Dec 3 2026)
+  for (const [files, env] of [["README.md\n", {}], ["web/workspace/test-x.mjs\n", { CI_PR_LIGHT: "true" }], ["engine/arith/tests/x_alloc.rs\n", { CI_PR_LIGHT: "true" }]] as const)
+    assert.equal(run("pull_request", "refs/pull/1/merge", files, env).census, "true", files);
+  // (elsewhere it follows its paths: a docs-only push to a branch doesn't run it)
+  assert.equal(run("push", "refs/heads/feature", "README.md\n", { GITHUB_EVENT_BEFORE: "" }).census, "false");
+  // (a docs-only pull request still selects no other suite)
+  const docs = run("pull_request", "refs/pull/1/merge", "README.md\n");
+  assert.equal(docs.node, "false");
+  assert.equal(docs.engine_full, "false");
+  // (a master push of the queue-tested commit, and the pin's own group: neither, as node and engine_full)
+  for (const o of [
+    run("push", "refs/heads/master", "lib/_sage_ffmat.py\n", { CI_QUEUE_TESTED: "true" }),
+    run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "wasm/pins.json\n"),
+  ]) {
+    assert.equal(o.node_tests, String(o.node === "true" || o.engine_full === "true"));
+  }
+  // (a plain master push follows node and engine_full)
+  const push = run("push", "refs/heads/master", "README.md\n");
+  assert.equal(push.node_tests, String(push.node === "true" || push.engine_full === "true"));
+  // (a merge group with an engine change: engine_full alone selects it, as the former engine-node)
+  const engine = run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "engine/poly/src/lib.rs\n");
+  assert.equal(engine.engine_full, "true");
+  assert.equal(engine.node_tests, "true");
 });

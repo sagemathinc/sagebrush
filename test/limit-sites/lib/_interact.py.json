@@ -1,0 +1,7 @@
+{
+ "lib/_interact.py :: _control :: c.default = min(max(initial, c.vmin), c.vmax) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ }
+}

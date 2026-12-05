@@ -5,7 +5,7 @@
 #
 #   scripts/build-all.sh             # everything
 #   scripts/build-all.sh --no-app    # without the Tauri app (no Tauri CLI or WebKitGTK needed)
-#   scripts/build-all.sh --no-engine # fetch the four WebAssembly modules by their pins instead (no Rust needed for them)
+#   scripts/build-all.sh --no-engine # fetch the five WebAssembly modules by their pins instead (no Rust needed for them)
 #
 # The prerequisites and their versions are DEVELOPMENT.md's. This script checks them first and stops on a
 # missing one, and on a bun older than CI's pin (an older Bun.build gives the build no metafile); another
@@ -63,8 +63,8 @@ if [ "$ENGINE" = 0 ]; then
 fi
 if [ "$ENGINE" = 1 ]; then
   # (rustup installs engine/rust-toolchain.toml's toolchain and wasm32 target on first use. The modules embed the
-  # crate registry's paths; mapped to CI's, a fresh build matches wasm/pins.json: README)
-  step "the engine as WebAssembly (wasm/sagebrush-engine.wasm)" env RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/home/runner/.cargo${RUSTFLAGS:+ $RUSTFLAGS}" node scripts/build-engine.mjs
+  # crate registry's paths; build-engine.mjs maps them to CI's, so a fresh build matches wasm/pins.json: README)
+  step "the engine as WebAssembly (wasm/sagebrush-engine.wasm)" node scripts/build-engine.mjs
 fi
 step "TypeScript (dist/)" pnpm run build
 step "the CLI (build/cli/pyjs.cjs)" node scripts/build-cli.mjs
@@ -86,6 +86,7 @@ step "the CLI again, with the page" node scripts/build-cli.mjs
 step "the board package (packages/sagebrush-board)" bash -c 'cd packages/sagebrush-board && bun build.mjs'
 step "the Node addon (engine/node/sagebrush.node)" engine/node/build.sh
 step "Python 3.14 and maturin (engine/.venv)" bash -c '[ -x engine/.venv/bin/python ] || uv venv --seed --python 3.14 engine/.venv; uv pip install --python engine/.venv/bin/python maturin'
+step "the Python package's documentation indexes (from the CLI)" scripts/sync-python-package.sh
 step "the Python wheel (engine/py/dist)" bash -c 'cd engine/py && ../.venv/bin/maturin build --release -i ../.venv/bin/python --out dist'
 step "the MCP package (engine/py-mcp/dist)" uv build engine/py-mcp --out-dir engine/py-mcp/dist
 if [ "$APP" = 1 ]; then

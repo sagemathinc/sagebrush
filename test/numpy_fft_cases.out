@@ -1,0 +1,183 @@
+1 [1.0, 1.0] [0.5, 0.5] [3.0, 3.0]
+2 True [[2.0], [0.0]] [[0.0], [0.0]]
+2 True [[2.0], [0.0]]
+2 ValueError
+3 True float64 [1.0] [123.0]
+3 True float64 [1.0] [123.0]
+4 [1]
+4 [1]
+5 [1.0, 1.0] [0.0, 0.0]
+5 [1.0, 0.0, -1.0] [0.0, -1.0, 0.0]
+6 True
+6 True
+6 True
+6 True True
+7 [inf, -inf]
+7 [inf, -inf]
+7 [inf, 0.0, -inf, 0.0]
+8 [inf, inf] True True
+8 [inf, inf] True True
+8 True
+8 [inf, -inf] [0.0, -inf]
+9 [True, True]
+9 [True, True]
+10 complex64 [1.0, 1.0]
+10 complex64 [0.5, 0.5]
+10 complex64 [1.0, 1.0]
+10 float32 [0.5, 0.5]
+10 float32 [1.0, 1.0]
+10 complex64 [0.5, 0.5]
+10 True True True
+10 True True True
+10 True True True
+11 UFuncTypeError [123, 123]
+11 UFuncTypeError
+12 True True False
+12 True True False
+12 True True False
+13 [3.0, -1.0] [3.0, -1.0] [1.6666666666666665, -0.3333333333333333, -0.3333333333333333]
+13 [1.0, 1.0]
+14 ValueError Shape and axes have different lengths.
+14 ValueError Shape and axes have different lengths.
+14 ValueError Shape and axes have different lengths.
+14 ValueError Shape and axes have different lengths.
+15 TypeError
+15 TypeError
+16 TypeError DTypePromotionError
+16 TypeError DTypePromotionError
+16 TypeError DTypePromotionError
+17 rfft ['Override'] 1 []
+17 [37]
+17 rfft ['Override'] 0 ['a', 'n', 'norm']
+17 [37]
+17 rfft ['ndarray', 'Override'] 1 ['out']
+17 [37]
+17 rfft2 ['Override'] 1 []
+17 fftshift ['Override'] 1 []
+17 [37] [37]
+17 TypeError
+19 True [1.0]
+19 True [1.0]
+19 True
+20 TypeError 'float' object cannot be interpreted as an integer
+20 [1.0]
+20 TypeError 'float' object cannot be interpreted as an integer
+20 [1.0]
+20 TypeError 'float' object cannot be interpreted as an integer
+20 [1.0]
+20 TypeError 'float' object cannot be interpreted as an integer
+20 [1.0]
+20 TypeError 'float' object cannot be interpreted as an integer
+20 [1.0]
+21 ValueError Invalid number of FFT data points (0) specified.
+21 ValueError Invalid number of FFT data points (-2) specified.
+22 FloatingPointError overflow encountered in irfft
+22 [inf, 0.0]
+22 [inf, 0.0]
+23 ValueError not enough values to unpack (expected 2, got 0)
+23 ValueError not enough values to unpack (expected 2, got 0)
+23 ValueError not enough values to unpack (expected 2, got 0)
+23 ValueError not enough values to unpack (expected 2, got 0)
+24 fft ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 ifft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 rfft ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 irfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 hfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 ihfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 fft2 ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 ifft2 ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 rfft2 ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 irfft2 ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 fftn ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 ifftn ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 rfftn ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 irfftn ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+25 returned
+25 [6.805646932770577e+38, 0.0]
+25 FloatingPointError overflow encountered in rfft_n_even
+25 [(123+0j), (123+0j)]
+25 fft forward FloatingPointError overflow encountered in fft
+25 fft None FloatingPointError overflow encountered in cast
+25 ifft None FloatingPointError overflow encountered in ifft
+25 ifft forward FloatingPointError overflow encountered in cast
+25 irfft None FloatingPointError overflow encountered in irfft
+25 irfft forward FloatingPointError overflow encountered in cast
+25 rfft None FloatingPointError overflow encountered in cast
+25 rfft ortho FloatingPointError overflow encountered in rfft_n_even
+25 UFuncTypeError Cannot cast ufunc 'irfft' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+26 [[4, 3], [2, 1]] [[4, 3], [2, 1]]
+26 [1, 2, 3, 4] [[2, 1], [4, 3]] TypeError
+26 [1, 2, 3, 4] [[2, 1], [4, 3]] TypeError
+27 [(1+0j)] [(1-0j)]
+27 fft TypeError '<' not supported between instances of 'Length' and 'int'
+27 fft ValueError Invalid number of FFT data points (False) specified.
+27 ifft TypeError '<' not supported between instances of 'Length' and 'int'
+27 ifft ValueError Invalid number of FFT data points (False) specified.
+27 irfft TypeError '<' not supported between instances of 'Length' and 'int'
+27 irfft ValueError Invalid number of FFT data points (False) specified.
+27 hfft TypeError '<' not supported between instances of 'Length' and 'int'
+27 hfft ValueError Invalid number of FFT data points (False) specified.
+27 rfft TypeError '<' not supported between instances of 'Length' and 'int'
+27 rfft ValueError Invalid number of FFT data points (False) specified.
+27 ihfft TypeError '<' not supported between instances of 'Length' and 'int'
+27 ihfft ValueError Invalid number of FFT data points (False) specified.
+27 TypeError an integer is required
+27 TypeError only integer scalar arrays can be converted to a scalar index
+27 [1.0, 1.0]
+27 ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+27 DTypePromotionError The DType <class 'numpy.dtypes.StrDType'> could not be promoted by <class 'numpy.dtypes._PyFloatDType'>. This means that no common DType exists for the given inputs. For example they cannot be stored in a single array unless the dtype is `object`. The full list of DTypes is: (<class 'numpy.dtypes.StrDType'>, <class 'numpy.dtypes._PyFloatDType'>)
+28 FloatingPointError overflow encountered in cast
+28 [(inf+0j), (inf+0j)]
+28 FloatingPointError overflow encountered in cast
+28 [inf, inf]
+28 FloatingPointError overflow encountered in cast
+29 True [(1-0j), (-1-0j)] ['complex', 'complex']
+30 True True True True
+30 True True
+30 True True True
+31 hfft IndexError tuple index out of range
+31 hfft IndexError tuple index out of range
+31 hfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+31 ihfft IndexError tuple index out of range
+31 ihfft IndexError tuple index out of range
+31 ihfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+32 .0.0.0 False
+32 8 .0.0.1.0.0 .0.0.1.0.0
+32 12 .0.0.0.0.0.0.0 .0.0.0.0.0.0.0
+32 16 .0.0.1.0.0.0.0.0.0 .0.0.1.0.0.0.0.0.0
+32 24 .0.0.0.0.0.0.1.0.0.0.0.0.0 .0.0.0.0.0.0.1.0.0.0.0.0.0
+32 32 .0.0.1.0.0.0.0.0.1.0.0.0.0.0.0.0.0 .0.0.1.0.0.0.0.0.1.0.0.0.0.0.0.0.0
+32 .0000000000000 .1.1.0.1.1.1.1.1.1 .1.1.1.1.1.1.1
+33 None 1000 1101
+33 ortho 1000 1101
+33 forward 1000 1101
+33 1000 1000
+33 100000 1000010000 1101000101
+33 0010 0010
+33 478 False 60 7776
+33 67 0 0 0
+33 202 36 50 5050
+33 1018 224 254 129286
+34 478 rfft (16,) True (240,) (3840, 16) True (480,) (32, 16) True (480,)
+34 478 ihfft (16,) True (240,) (3840, 16) True (480,) (32, 16) True (480,)
+34 478 irfft (8,) True (954,) (7632, 8) True (1908,) (16, 8) True (1908,)
+34 8 rfft (16,) True (5,) (80, 16) True (10,) (32, 16) True (10,)
+34 8 ihfft (16,) True (5,) (80, 16) True (10,) (32, 16) True (10,)
+34 8 irfft (8,) True (14,) (112, 8) True (28,) (16, 8) True (28,)
+34 7 rfft (16,) True (4,) (64, 16) True (8,) (32, 16) True (8,)
+34 7 ihfft (16,) True (4,) (64, 16) True (8,) (32, 16) True (8,)
+34 7 irfft (8,) True (12,) (96, 8) True (24,) (16, 8) True (24,)
+34 F rfft (16, 80) True (10,) (16, 128) True (16,) (128, 16) True (16,)
+34 F fft (16, 128) True (16,) (16, 128) True (16,) (128, 16) True (16,)
+34 F ihfft (16, 80) True (10,) (16, 128) True (16,) (128, 16) True (16,)
+34 F irfft (8, 112) True (28,) (8, 64) True (16,) (64, 8) True (16,)
+34 F hfft (8, 112) True (28,) (8, 64) True (16,) (64, 8) True (16,)
+34 F ifft (16, 128) True (16,) (16, 128) True (16,) (128, 16) True (16,)
+34 P [(80, 240, 16), (80, 320, 16), (48, 192, 16), (80, 320, 16), (80, 320, 16), (80, 320, 16), (40, 240, 8), (40, 160, 8), (64, 256, 8)]
+35 [1e+308, 5e-324, -1e+308, 5e-324] 5e-324j
+35 [(5e+307-5e+307j), -5e-324j]
+35 5e-324j [inf, 5e-324, -inf, 5e-324] [(inf+0j), -5e-324j, (inf+0j)] -5e-324j
+36 rfft (0, 2147490089450942) complex128
+36 ihfft (0, 2147490089450942) complex128
+36 fft (0, 4294980178901882) complex128
+36 irfft (0, 8589960357803762) float64

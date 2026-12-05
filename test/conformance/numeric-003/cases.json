@@ -1,0 +1,482 @@
+[
+  {
+    "id": "PD310-construct-001",
+    "family": "construct",
+    "setup": "s=pd.Series([1,2,3],dtype='int64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-002",
+    "family": "construct",
+    "setup": "s=pd.Series([],dtype='int64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-003",
+    "family": "construct",
+    "setup": "s=pd.Series([True,False],dtype='int64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-004",
+    "family": "construct",
+    "setup": "s=pd.Series([1,None],dtype='int64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-005",
+    "family": "construct",
+    "setup": "s=pd.Series([1,2,3],dtype='float64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-006",
+    "family": "construct",
+    "setup": "s=pd.Series([],dtype='float64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-007",
+    "family": "construct",
+    "setup": "s=pd.Series([None,1.5],dtype='float64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-008",
+    "family": "construct",
+    "setup": "s=pd.Series([float(\"nan\"),-0.0],dtype='float64')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-009",
+    "family": "construct",
+    "setup": "s=pd.Series([True,False],dtype='bool')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-010",
+    "family": "construct",
+    "setup": "s=pd.Series([],dtype='bool')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-011",
+    "family": "construct",
+    "setup": "s=pd.Series([0,2],dtype='bool')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-012",
+    "family": "construct",
+    "setup": "s=pd.Series([None,1],dtype='bool')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-013",
+    "family": "construct",
+    "setup": "s=pd.Series([\"a\",\"b\"],dtype='str')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-014",
+    "family": "construct",
+    "setup": "s=pd.Series([],dtype='str')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-015",
+    "family": "construct",
+    "setup": "s=pd.Series([\"a\",None],dtype='str')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-construct-016",
+    "family": "construct",
+    "setup": "s=pd.Series([1,2],dtype='str')",
+    "expr": "(str(s.dtype),s.tolist(),s.index.tolist())"
+  },
+  {
+    "id": "PD310-iloc-001",
+    "family": "iloc",
+    "setup": "s=pd.Series([1,2,3],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[0]"
+  },
+  {
+    "id": "PD310-iloc-002",
+    "family": "iloc",
+    "setup": "s=pd.Series([1,2,3],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[-1]"
+  },
+  {
+    "id": "PD310-iloc-003",
+    "family": "iloc",
+    "setup": "s=pd.Series([1,2,3],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[slice(0,2)]"
+  },
+  {
+    "id": "PD310-iloc-004",
+    "family": "iloc",
+    "setup": "s=pd.Series([1,2,3],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[[2,0]]"
+  },
+  {
+    "id": "PD310-iloc-005",
+    "family": "iloc",
+    "setup": "s=pd.Series([1,2,3],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[[True,False,True]]"
+  },
+  {
+    "id": "PD310-iloc-006",
+    "family": "iloc",
+    "setup": "s=pd.Series([1,2,3],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[3]"
+  },
+  {
+    "id": "PD310-iloc-007",
+    "family": "iloc",
+    "setup": "s=pd.Series([10.0,None,30.0],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[0]"
+  },
+  {
+    "id": "PD310-iloc-008",
+    "family": "iloc",
+    "setup": "s=pd.Series([10.0,None,30.0],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[-1]"
+  },
+  {
+    "id": "PD310-iloc-009",
+    "family": "iloc",
+    "setup": "s=pd.Series([10.0,None,30.0],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[slice(0,2)]"
+  },
+  {
+    "id": "PD310-iloc-010",
+    "family": "iloc",
+    "setup": "s=pd.Series([10.0,None,30.0],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[[2,0]]"
+  },
+  {
+    "id": "PD310-iloc-011",
+    "family": "iloc",
+    "setup": "s=pd.Series([10.0,None,30.0],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[[True,False,True]]"
+  },
+  {
+    "id": "PD310-iloc-012",
+    "family": "iloc",
+    "setup": "s=pd.Series([10.0,None,30.0],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[3]"
+  },
+  {
+    "id": "PD310-iloc-013",
+    "family": "iloc",
+    "setup": "s=pd.Series([\"a\",\"b\",\"c\"],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[0]"
+  },
+  {
+    "id": "PD310-iloc-014",
+    "family": "iloc",
+    "setup": "s=pd.Series([\"a\",\"b\",\"c\"],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[-1]"
+  },
+  {
+    "id": "PD310-iloc-015",
+    "family": "iloc",
+    "setup": "s=pd.Series([\"a\",\"b\",\"c\"],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[slice(0,2)]"
+  },
+  {
+    "id": "PD310-iloc-016",
+    "family": "iloc",
+    "setup": "s=pd.Series([\"a\",\"b\",\"c\"],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[[2,0]]"
+  },
+  {
+    "id": "PD310-iloc-017",
+    "family": "iloc",
+    "setup": "s=pd.Series([\"a\",\"b\",\"c\"],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[[True,False,True]]"
+  },
+  {
+    "id": "PD310-iloc-018",
+    "family": "iloc",
+    "setup": "s=pd.Series([\"a\",\"b\",\"c\"],index=[\"x\",\"y\",\"z\"]);v=None",
+    "expr": "s.iloc[3]"
+  },
+  {
+    "id": "PD310-loc-001",
+    "family": "loc",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.loc[\"x\"]"
+  },
+  {
+    "id": "PD310-loc-002",
+    "family": "loc",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.loc[\"missing\"]"
+  },
+  {
+    "id": "PD310-loc-003",
+    "family": "loc",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.loc[[\"z\",\"x\"]]"
+  },
+  {
+    "id": "PD310-loc-004",
+    "family": "loc",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.loc[slice(\"x\",\"y\")]"
+  },
+  {
+    "id": "PD310-loc-005",
+    "family": "loc",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.loc[[\"x\",\"missing\"]]"
+  },
+  {
+    "id": "PD310-loc-006",
+    "family": "loc",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.loc[[True,False,True]]"
+  },
+  {
+    "id": "PD310-reduce-001",
+    "family": "reduce",
+    "setup": "s=pd.Series([3,1,2],dtype='int64')",
+    "expr": "s.sum()"
+  },
+  {
+    "id": "PD310-reduce-002",
+    "family": "reduce",
+    "setup": "s=pd.Series([3,1,2],dtype='int64')",
+    "expr": "s.min()"
+  },
+  {
+    "id": "PD310-reduce-003",
+    "family": "reduce",
+    "setup": "s=pd.Series([3,1,2],dtype='int64')",
+    "expr": "s.max()"
+  },
+  {
+    "id": "PD310-reduce-004",
+    "family": "reduce",
+    "setup": "s=pd.Series([3,1,2],dtype='int64')",
+    "expr": "s.count()"
+  },
+  {
+    "id": "PD310-reduce-005",
+    "family": "reduce",
+    "setup": "s=pd.Series([3,1,2],dtype='int64')",
+    "expr": "s.any()"
+  },
+  {
+    "id": "PD310-reduce-006",
+    "family": "reduce",
+    "setup": "s=pd.Series([3,1,2],dtype='int64')",
+    "expr": "s.all()"
+  },
+  {
+    "id": "PD310-reduce-007",
+    "family": "reduce",
+    "setup": "s=pd.Series([3.0,None,1.0],dtype='float64')",
+    "expr": "s.sum()"
+  },
+  {
+    "id": "PD310-reduce-008",
+    "family": "reduce",
+    "setup": "s=pd.Series([3.0,None,1.0],dtype='float64')",
+    "expr": "s.min()"
+  },
+  {
+    "id": "PD310-reduce-009",
+    "family": "reduce",
+    "setup": "s=pd.Series([3.0,None,1.0],dtype='float64')",
+    "expr": "s.max()"
+  },
+  {
+    "id": "PD310-reduce-010",
+    "family": "reduce",
+    "setup": "s=pd.Series([3.0,None,1.0],dtype='float64')",
+    "expr": "s.count()"
+  },
+  {
+    "id": "PD310-reduce-011",
+    "family": "reduce",
+    "setup": "s=pd.Series([3.0,None,1.0],dtype='float64')",
+    "expr": "s.any()"
+  },
+  {
+    "id": "PD310-reduce-012",
+    "family": "reduce",
+    "setup": "s=pd.Series([3.0,None,1.0],dtype='float64')",
+    "expr": "s.all()"
+  },
+  {
+    "id": "PD310-reduce-013",
+    "family": "reduce",
+    "setup": "s=pd.Series([True,False,True],dtype='bool')",
+    "expr": "s.sum()"
+  },
+  {
+    "id": "PD310-reduce-014",
+    "family": "reduce",
+    "setup": "s=pd.Series([True,False,True],dtype='bool')",
+    "expr": "s.min()"
+  },
+  {
+    "id": "PD310-reduce-015",
+    "family": "reduce",
+    "setup": "s=pd.Series([True,False,True],dtype='bool')",
+    "expr": "s.max()"
+  },
+  {
+    "id": "PD310-reduce-016",
+    "family": "reduce",
+    "setup": "s=pd.Series([True,False,True],dtype='bool')",
+    "expr": "s.count()"
+  },
+  {
+    "id": "PD310-reduce-017",
+    "family": "reduce",
+    "setup": "s=pd.Series([True,False,True],dtype='bool')",
+    "expr": "s.any()"
+  },
+  {
+    "id": "PD310-reduce-018",
+    "family": "reduce",
+    "setup": "s=pd.Series([True,False,True],dtype='bool')",
+    "expr": "s.all()"
+  },
+  {
+    "id": "PD310-take-001",
+    "family": "take",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.take([2,0])"
+  },
+  {
+    "id": "PD310-take-002",
+    "family": "take",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.take([-1,0])"
+  },
+  {
+    "id": "PD310-take-003",
+    "family": "take",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.take([])"
+  },
+  {
+    "id": "PD310-take-004",
+    "family": "take",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.take([3])"
+  },
+  {
+    "id": "PD310-take-005",
+    "family": "take",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.take([True])"
+  },
+  {
+    "id": "PD310-take-006",
+    "family": "take",
+    "setup": "s=pd.Series([10,20,30],index=[\"x\",\"y\",\"z\"])",
+    "expr": "s.take(1)"
+  },
+  {
+    "id": "PD310-frame-001",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f[\"a\"].to_dict()"
+  },
+  {
+    "id": "PD310-frame-002",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f[\"missing\"].to_dict()"
+  },
+  {
+    "id": "PD310-frame-003",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f[[\"b\",\"a\"]].to_dict()"
+  },
+  {
+    "id": "PD310-frame-004",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f[[\"a\",\"missing\"]].to_dict()"
+  },
+  {
+    "id": "PD310-frame-005",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "(f.shape,f.columns.tolist(),f.index.tolist())"
+  },
+  {
+    "id": "PD310-frame-006",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f.iloc[0]"
+  },
+  {
+    "id": "PD310-frame-007",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f.iloc[:,0]"
+  },
+  {
+    "id": "PD310-frame-008",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f.loc[0,\"b\"]"
+  },
+  {
+    "id": "PD310-frame-009",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f.to_dict(\"list\")"
+  },
+  {
+    "id": "PD310-frame-010",
+    "family": "frame",
+    "setup": "f=pd.DataFrame({\"a\":[1,2],\"b\":[3,4]})",
+    "expr": "f.to_numpy().tolist()"
+  },
+  {
+    "id": "PD310-copy-001",
+    "family": "copy",
+    "setup": "s=pd.Series([1,2,3]);t=s.copy(deep=True);t.iloc[0]=99",
+    "expr": "(s.tolist(),t.tolist())"
+  },
+  {
+    "id": "PD310-copy-002",
+    "family": "copy",
+    "setup": "s=pd.Series([1,2,3]);t=s.copy(deep=False);t.iloc[0]=99",
+    "expr": "(s.tolist(),t.tolist())"
+  },
+  {
+    "id": "PD310-attrs-001",
+    "family": "attrs",
+    "setup": "s=pd.Series([1,2]);s.attrs={\"tag\":\"original\"};t=s.copy();t.attrs[\"tag\"]=\"copy\"",
+    "expr": "s.tolist()"
+  },
+  {
+    "id": "PD310-attrs-002",
+    "family": "attrs",
+    "setup": "s=pd.Series([1,2]);s.attrs={\"tag\":\"original\"};t=s.copy();t.attrs[\"tag\"]=\"copy\"",
+    "expr": "t.tolist()"
+  },
+  {
+    "id": "PD310-attrs-003",
+    "family": "attrs",
+    "setup": "s=pd.Series([1,2]);s.attrs={\"tag\":\"original\"};t=s.copy();t.attrs[\"tag\"]=\"copy\"",
+    "expr": "s.attrs"
+  },
+  {
+    "id": "PD310-attrs-004",
+    "family": "attrs",
+    "setup": "s=pd.Series([1,2]);s.attrs={\"tag\":\"original\"};t=s.copy();t.attrs[\"tag\"]=\"copy\"",
+    "expr": "t.attrs"
+  }
+]
