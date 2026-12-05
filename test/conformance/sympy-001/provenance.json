@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "base_sha": "c97b34dc634a453e67e22159b7240f4ef0cac194",
+  "base_sha": "6a9e963ecfe12d135966d344581e429275a30a52",
   "case_count": 72,
-  "recorded_utc": "2026-12-05T07:44:21.546594+00:00",
+  "recorded_utc": "2026-12-05T18:15:11.209286+00:00",
   "oracle": {
     "implementation": "CPython",
     "machine": "x86_64",
@@ -17,8 +17,9 @@
   "reference_metadata_url": "https://pypi.org/pypi/sympy/json",
   "reference_metadata_sha256": "b47dac456ac338c82df91d4e65909dc37c02e31ae940e542fef3bdf9c37a811d",
   "cases_sha256": "e6b4ea50fef69f736e71fec5c0bd16cd62ff2bbc2413127add16ce2c23b2f8d7",
-  "recorder_sha256": "182cecc09ce1aa58afb2e8edaf7714e89716ffb27cae487a88d7353e9c4afffc",
-  "golden_sha256": "c6bae7eff4b10580eb23c6537b1688872a8727f67e1ca857f500f119504592d2",
+  "recorder_sha256": "7e3c05d9044df2898b771dbdbd20a6f9c2119cfa16f69f758ea6b9c3691d5204",
+  "golden_sha256": "0e0ecc75870b3cd8699d60be2ddf28822667528942aaa2ffaabdf6ac0a2bdb9e",
   "repeat_reference_identical": true,
-  "recording_method": "Two real reference process runs with exact version assertions; public srepr serialization only, no mathematical equality/simplification checker."
+  "recording_method": "Two real reference process runs with exact version assertions; public srepr serialization only, no mathematical equality/simplification checker.",
+  "prior_value_observations_preserved": 72
 }

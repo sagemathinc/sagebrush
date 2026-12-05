@@ -37,7 +37,7 @@ def observe(cases):
             value = eval(case['expression'], {'sp': sp, 'u': u, 'v': v})
             if case['ordering'] == 'solution-set':
                 # Finite solution sets are unordered; sort serialized entries and retain every entry, including duplicates.
-                value = {'solutions': sorted([encode(x) for x in value], key=lambda x: json.dumps(x, sort_keys=True))}
+                value = {'container_type': type(value).__name__, 'solutions': sorted([encode(x) for x in value], key=lambda x: json.dumps(x, sort_keys=True))}
             else:
                 value = encode(value)
             row = {'id': case['id'], 'value': value}
