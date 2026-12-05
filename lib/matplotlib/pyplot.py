@@ -667,26 +667,30 @@ def _scatter_sizes(s):
     if s is None:
         return np.array([36.0])
     a = np.atleast_1d(np.asarray(s))
-    if a.dtype == object and hasattr(s, "tolist"):
-        # (an array.array or memoryview: its items, in its item type where numpy here has it, as numpy reads the
-        # buffer)
-        fmt = getattr(s, "typecode", None) or getattr(s, "format", "")
-        dt = {"f": np.float32, "d": np.float64, "b": np.int8, "h": np.int16, "i": np.int32,
-              "B": np.uint8, "H": np.uint16, "I": np.uint32}.get(fmt)
-        try:
-            a = np.array(s.tolist(), dtype=dt)
-        except (TypeError, ValueError, NotImplementedError, OverflowError):
-            a = np.array(s.tolist())
     return a.ravel()
 
 
-# (markers drawn as lines only: matplotlib gives their edge the face color, whatever edgecolors says)
-_UNFILLED = frozenset("+x1234|_") | frozenset(range(12))
+def _scatter_sizes_given(s):
+    """scatter's s as read when the points are made (a list changed later, or a buffer released, doesn't change
+    what get_sizes says): the sizes as given, an array.array's or memoryview's items in its item type"""
+    import numpy as np
+    if s is None or not (hasattr(s, "tolist") and hasattr(s, "itemsize")) or isinstance(s, np.ndarray):
+        try:
+            a = _scatter_sizes(s)
+            return lambda: a.copy()
+        except Exception:  # (refused as numpy refuses it, when asked)
+            return lambda: _scatter_sizes(s)
+    fmt = getattr(s, "typecode", None) or getattr(s, "format", "")
+    dt = {"f": np.float32, "d": np.float64, "b": np.int8, "h": np.int16, "i": np.int32, "l": np.int64,
+          "q": np.int64, "B": np.uint8, "H": np.uint16, "I": np.uint32, "L": np.uint64, "Q": np.uint64}.get(fmt)
+    items = s.tolist()
+    # (64-bit integers beyond 2**53, which numpy here doesn't hold yet: its NotImplementedError when read)
+    return lambda: np.atleast_1d(np.array(items, dtype=dt)).ravel()
 
 
 def _scatter_rows(spec, alpha):
-    """the RGBA rows of a color or sequence of colors, as matplotlib's to_rgba_array: 'none' alone no rows, a 'none'
-    entry transparent; alpha (one, or one per point) replacing each color's alpha but a 'none' entry's"""
+    """the RGBA rows of a color or sequence of colors, as matplotlib's scatter keeps them: 'none' alone no rows, a
+    'none' entry transparent black; alpha (one, or one per point) then replacing every row's alpha"""
     import numpy as np
     from numbers import Real as _Real
     if isinstance(spec, str) and spec.lower() == "none":
@@ -694,21 +698,33 @@ def _scatter_rows(spec, alpha):
     rows = np.array(_rgba_list(spec), dtype=float).reshape(-1, 4)
     if alpha is None:
         return rows
-    nones = [isinstance(v, str) and v.lower() == "none" for v in
-             (spec if isinstance(spec, (list, tuple)) and spec and not isinstance(spec[0], _Real) else [spec])]
     a = float(alpha) if isinstance(alpha, _Real) else np.asarray(alpha, dtype=float).ravel()
     if not isinstance(a, float) and len(rows) == 1 and a.size != 1:
-        rows, nones = np.repeat(rows, a.size, axis=0), nones * a.size
+        rows = np.repeat(rows, a.size, axis=0)
     rows = rows.copy()
-    keep = ~np.array(nones + [False] * (len(rows) - len(nones)), dtype=bool)[:len(rows)]
-    if isinstance(a, float):
-        rows[keep, 3] = a
-    elif a.size == len(rows):
-        rows[keep, 3] = a[keep]
+    if isinstance(a, float) or a.size == len(rows):
+        rows[:, 3] = a
     return rows
 
 
-def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker):
+_FILLED = frozenset(".,o v^<>8spPhHDdX*".replace(" ", ""))
+
+
+def _unfilled(marker):
+    """whether matplotlib's MarkerStyle(marker).is_filled() is false: the line-only markers (x, +, 1-4, |, _, the
+    integer ones, an asterisk tuple (n, 2, angle)) and no marker"""
+    if isinstance(marker, bool):
+        return False
+    if isinstance(marker, str):
+        return not (marker in _FILLED or (len(marker) > 1 and marker.startswith("$") and marker.endswith("$")))
+    if isinstance(marker, int):
+        return True
+    if isinstance(marker, tuple) and len(marker) >= 2:
+        return marker[1] == 2
+    return False
+
+
+def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False):
     """matplotlib's PathCollection getters on what scatter returns (as matplotlib reports them once drawn): the
     offsets as given (float, n x 2), the sizes as given (36.0 by default), the mapped values (None when colors were
     given), and the face and edge colors as RGBA rows (one for a single color, none for 'none'). Colors given are read
@@ -719,15 +735,23 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     import math
     import numpy as np
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
-    alpha = copy.copy(alpha)
-    unfilled = marker in _UNFILLED if isinstance(marker, (str, int)) else False
+    if alpha is not None and not isinstance(alpha, (int, float)):
+        try:
+            alpha = np.array([float(v) for v in alpha], dtype=float)
+        except (TypeError, ValueError):
+            pass
+    sizes = _scatter_sizes_given(s)
+    unfilled = _unfilled(marker)
 
     def given(c):
         # (read now; a color only the drawing understands, 'currentColor', read when asked, its error then)
         try:
             return _scatter_rows(c, alpha)
         except (ValueError, TypeError):
-            frozen = copy.deepcopy(c)
+            try:
+                frozen = copy.deepcopy(c)
+            except Exception:
+                frozen = c
             return lambda: _scatter_rows(frozen, alpha)
 
     face_now = None if mapped is not None else given(spec)
@@ -736,9 +760,10 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
         sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)
-        dropped = np.array([not (math.isfinite(float(x)) and math.isfinite(float(y))) for x, y in xy] +
+        dropped = np.array([not plotnonfinite and not (math.isfinite(float(x)) and math.isfinite(float(y)))
+                            for x, y in xy] +
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
-        if sz is not None:
+        if sz is not None and not plotnonfinite:
             dropped |= np.array([not math.isfinite(float(v)) for v in sz], dtype=bool)
 
     def face():
@@ -747,9 +772,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             vals = vals0
             t = np.asarray(nrm(vals), dtype=float).reshape(vals.shape) if vals.size else vals
             bad = ~np.isfinite(vals) | np.isnan(t) | dropped
-            rows = np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha), dtype=float).reshape(-1, 4)
-            rows[bad] = 0.0
-            return rows
+            # (a value left out masked, as matplotlib's: the colormap's "bad" color, its own call deciding)
+            return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha), dtype=float).reshape(-1, 4)
         return (face_now() if callable(face_now) else face_now).copy()
 
     def edge():
@@ -758,7 +782,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         return (edge_now() if callable(edge_now) else edge_now).copy()
 
     art.get_offsets = lambda: art._offsets.copy()
-    art.get_sizes = lambda: _scatter_sizes(s)
+    art.get_sizes = sizes
     art.get_array = lambda: None if values is None else np.asarray(values, dtype=float).ravel().copy()
     art.get_facecolors = art.get_facecolor = face
     art.get_edgecolors = art.get_edgecolor = edge
@@ -1070,12 +1094,21 @@ class Axes:
             out.append(Line2D(self._add(p, scalex, scaley)))
         return out
 
-    def scatter(self, x, y, s=None, c=None, marker="o", cmap=None, alpha=None, label=None,
+    def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         xs, ys = _list(x), _list(y)
         n = len(xs)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
+        if marker is None:
+            marker = rcParams["scatter.marker"]
+        if edgecolors is not None and _unfilled(marker):
+            # (as matplotlib's: a marker of lines only takes the face color as its edge)
+            import warnings
+            warnings.warn("You passed an edgecolor/edgecolors (%r) for an unfilled marker (%r).  Matplotlib is ignoring "
+                          "the edgecolor in favor of the facecolor.  This behavior may change in the future."
+                          % (edgecolors, marker), UserWarning, stacklevel=2)
+            edgecolors = "face"
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
@@ -1160,7 +1193,8 @@ class Axes:
         else:
             specs = self._style.get("_cycle_specs")
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
-        _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker)
+        _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
+                         bool(kw.get("plotnonfinite", False)))
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self

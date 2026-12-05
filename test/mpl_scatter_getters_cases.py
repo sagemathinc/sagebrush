@@ -123,3 +123,67 @@ with warnings.catch_warnings():
     show("marker x edgecolors", ax.scatter([1], [2], color="red", marker="x", edgecolors="blue"))
     show("marker + edgecolors none", ax.scatter([1], [2], color="red", marker="+", edgecolors="none"))
 show("marker o edgecolors", ax.scatter([1], [2], color="red", marker="o", edgecolors="blue"))
+# a colormap that reads alpha in its __call__: the mapped colors are cmap(values, alpha=alpha), not alpha set after
+import numpy as np
+
+
+class AlphaZero(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        if alpha is not None:
+            X = np.zeros_like(np.asarray(X, dtype=float))
+        return super().__call__(X, alpha=alpha, bytes=bytes)
+
+
+fig, ax = plt.subplots()
+az = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap=AlphaZero(["red", "blue"]), alpha=0.4)
+fig.canvas.draw()
+print("alpha-aware colormap", rows(az.get_facecolors()), rows(az.get_edgecolors()))
+# sizes read when the points are made: a list changed after, a buffer released after; a 64-bit buffer's type kept
+fig, ax = plt.subplots()
+sl = [5, 7]
+ms = ax.scatter([1, 2], [3, 4], s=sl)
+sl[0] = 99
+mv = memoryview(array.array("d", [5.0, 7.0]))
+mr = ax.scatter([1, 2], [3, 4], s=mv)
+mv.release()
+mq = ax.scatter([1, 2], [3, 4], s=memoryview(array.array("Q", [5, 7])))
+print("sizes kept", ms.get_sizes().tolist(), mr.get_sizes().tolist(), str(mq.get_sizes().dtype), mq.get_sizes().tolist())
+# a 'none' among colors given as a list: transparent black, the alpha given on it too
+show("c none in list alpha", ax.scatter([1, 2], [3, 4], c=["none", "#00000000"], alpha=0.5))
+# line-only markers: an asterisk tuple, the rc marker, edge colors per point
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    show("marker asterisk tuple", ax.scatter([1], [2], color="red", marker=(5, 2, 0), edgecolors="none"))
+    with matplotlib.rc_context({"scatter.marker": "x"}):
+        show("rc scatter.marker x", ax.scatter([1], [2], color="red", edgecolors="none"))
+    show("marker x edgecolors list", ax.scatter([1], [2], color="red", marker="x", edgecolors=["blue", "green"]))
+show("marker star tuple", ax.scatter([1], [2], color="red", marker=(5, 1, 0), edgecolors="blue"))
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    ax.scatter([1], [2], color="red", marker="+", edgecolors="blue")
+print("unfilled warning", [str(w.message) for w in caught])
+# plotnonfinite: a point at a non-finite position kept, its color mapped; a colormap's own call on a left-out value
+
+
+class Green(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return np.tile([0.0, 1.0, 0.0, 1.0], (np.size(X), 1))
+
+
+fig, ax = plt.subplots()
+pn = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap="gray", plotnonfinite=True)
+gr = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap=Green(["g"]))
+fig.canvas.draw()
+print("plotnonfinite", rows(pn.get_facecolors()))
+print("colormap own call on left out", rows(gr.get_facecolors()))
+# alpha per point given as a list subclass that can't be copied, or a memoryview
+
+
+class NoCopy(list):
+    def __copy__(self):
+        raise TypeError("no copy")
+
+
+fig, ax = plt.subplots()
+show("alpha list subclass", ax.scatter([1, 2], [3, 4], color="red", alpha=NoCopy([0.25, 0.75])))
+show("alpha memoryview", ax.scatter([1, 2], [3, 4], color="red", alpha=memoryview(array.array("d", [0.25, 0.75]))))
