@@ -150,7 +150,8 @@ out("linregress positional alternative", lambda: st.linregress([1, 2, 3, 5], [1,
 F32 = np.array([0, 1e10, 2e10], dtype=np.float32)
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
-    out("linregress float32 overflow", lambda: st.linregress(F32, F32))
+    # (its values depend on how the machine's float32 sums round, so only the result types are compared)
+    print("linregress float32 overflow types", [type(v).__name__ for v in st.linregress(F32, F32)])
 A32, B32 = np.array([1, 2, 3, 4], dtype=np.float32), np.array([2, 4, 5, 4], dtype=np.float32)
 for alt in ("two-sided", "less", "greater"):
     out("linregress float32 %s" % alt, lambda: st.linregress(A32, B32, alternative=alt))
@@ -170,6 +171,7 @@ print("linregress _asdict", list(lr4._asdict()), lr4._asdict()["intercept_stderr
 print("linregress _fields", lr4._fields, lr4._extra_fields)
 try:
     lr4.slope = 3
+    print("linregress set slope", "no error")
 except AttributeError as e:
     print("linregress set slope", type(e).__name__, e)
 out("pearsonr n=2", lambda: st.pearsonr([1.0, 2.0], [1.0, 3.0]))
