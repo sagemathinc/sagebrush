@@ -514,7 +514,7 @@ mod tests {
         ];
         for f in [shifted(0, 24, -5), shifted(7, 24, -5)] {
             let (o, _) = maximal_order(&f).unwrap();
-            let dk = o.disc();
+            let dk = o.disc().unwrap();
             for &(p, want) in cases {
                 let mut got: Vec<(u32, u32)> = decompose(&o, &dk, p).unwrap().iter().map(|q| (q.e, q.f)).collect();
                 got.sort();
