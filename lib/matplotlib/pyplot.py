@@ -506,13 +506,17 @@ def _lw_each(v):
     if v is None or isinstance(v, str) or _scalar_lw(v) is not None:
         return None
     try:
-        return [_PATCH_LW if w is None else float(w) for w in v]
+        return [_patch_lw() if w is None else float(w) for w in v]
     except (TypeError, ValueError):
         return None
 
 
-# (matplotlib's rcParams["patch.linewidth"] default: a None entry of a per-bar linewidth sequence)
-_PATCH_LW = 1.0
+def _patch_lw():
+    # (a None entry of a per-bar linewidth sequence: rcParams["patch.linewidth"] as it is set now)
+    try:
+        return float(rcParams["patch.linewidth"])
+    except (KeyError, TypeError, ValueError, NameError):
+        return 1.0
 
 class Axes:
     __sagebrush_missing__ = _missing("Axes")

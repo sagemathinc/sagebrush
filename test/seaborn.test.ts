@@ -74,6 +74,12 @@ print("bar widths list", re.findall(r'<rect[^>]*stroke="red" stroke-width="([^"]
 fig, ax = plt.subplots()
 ax.bar([0, 1], [2, 3], edgecolor="red", linewidth=[None, 3])
 print("bar widths with None", re.findall(r'<rect[^>]*stroke="red" stroke-width="([^"]+)"', svg(fig)))
+for plw in (4.25, 0):
+    plt.rcParams["patch.linewidth"] = plw
+    fig, ax = plt.subplots()
+    ax.bar([0, 1], [2, 3], edgecolor="red", linewidth=[None, 3])
+    print("bar None at patch.linewidth", plw, re.findall(r'<rect[^>]*stroke="red" stroke-width="([^"]+)"', svg(fig)))
+plt.rcParams["patch.linewidth"] = 1.0
 fig, ax = plt.subplots()
 ax.bar([0, 1], [2, 3], edgecolor="red", linewidth="3")
 print("bar width string", re.findall(r'<rect[^>]*stroke="red" stroke-width="([^"]+)"', svg(fig)))
@@ -103,6 +109,8 @@ print("violin outline closed", len(outline) == 1 and outline[0][0] == outline[0]
     "strip edge 5 ['5']",
     "bar widths list ['1', '3']",
     "bar widths with None ['1', '3']",
+    "bar None at patch.linewidth 4.25 ['4.25', '3']",
+    "bar None at patch.linewidth 0 ['3']",
     "bar width string ['3', '3']",
     "width ranges drawn True",
     "wide order skips text [[1.0, 2.0]]",
