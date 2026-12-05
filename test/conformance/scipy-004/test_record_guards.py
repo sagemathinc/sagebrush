@@ -66,8 +66,9 @@ def child(directory, scenario):
         os.environ[scenario[4:]] = 'invalid'
     if scenario == 'source-missing':
         del os.environ['SAGEBRUSH_SOURCE_COMMIT']
-    if scenario == 'python-pin':
-        sys.version_info = (0, 0, 0)
+    # This is a public-API simulation, including the interpreter pin input.
+    # The real recorder's required version and all other guards stay intact.
+    sys.version_info = (0, 0, 0) if scenario == 'python-pin' else (3, 14, 10)
     sys.argv = ['record.py', '--out', str(directory / 'saved.json'), '--raw', str(directory / 'raw.json')]
     runpy.run_path(str(directory / 'record.py'), run_name='__main__')
 
@@ -95,12 +96,16 @@ class RecorderGuards(unittest.TestCase):
         modes = [('normal', [], None), ('-O', ['-O'], None),
                  ('PYTHONOPTIMIZE=1', [], '1'), ('PYTHONOPTIMIZE=2', [], '2')]
         records = []
+        runs = [(scenario, None) for scenario in [*invalid, 'valid-control']]
+        # Exercise the simulation boundary even when CI itself has the pin.
+        runs += [('valid-control', '3.12.3'), ('python-pin', '3.12.3')]
         # tempfile cleanup is confined to the exact private child it created.
         with tempfile.TemporaryDirectory(prefix='recorder-guards-', dir=ROOT) as private:
             for mode, flags, optimize in modes:
-                for scenario in [*invalid, 'valid-control']:
-                    with self.subTest(mode=mode, scenario=scenario):
-                        directory = Path(private) / mode / scenario
+                for scenario, host_input in runs:
+                    with self.subTest(mode=mode, scenario=scenario, host_input=host_input):
+                        name = scenario if host_input is None else scenario + '-host-probe'
+                        directory = Path(private) / mode / name
                         directory.mkdir(parents=True)
                         for name in ['record.py', 'observe.py', 'cases.json']:
                             shutil.copyfile(ROOT / name, directory / name)
@@ -121,11 +126,12 @@ class RecorderGuards(unittest.TestCase):
                         if optimize is not None:
                             env['PYTHONOPTIMIZE'] = optimize
                         result = subprocess.run([sys.executable, *flags, str(Path(__file__).resolve()),
-                                                 '--child', str(directory), scenario],
+                                                 '--child', str(directory), scenario] +
+                                                ([] if host_input is None else [host_input]),
                                                 env=env, text=True, capture_output=True, timeout=10)
                         after = {name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
                                  for name in sentinels}
-                        records.append(dict(mode=mode, scenario=scenario, exit=result.returncode,
+                        records.append(dict(mode=mode, scenario=scenario, host_input=host_input, exit=result.returncode,
                                             before_sha256=before, after_sha256=after))
                         if scenario != 'valid-control':
                             self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -149,6 +155,10 @@ class RecorderGuards(unittest.TestCase):
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == '--child':
+        if len(sys.argv) > 4:
+            # Controlled starting-host input; child() must replace it with its
+            # deliberate valid/wrong CPython stub before executing record.py.
+            sys.version_info = tuple(int(part) for part in sys.argv[4].split('.'))
         child(Path(sys.argv[2]), sys.argv[3])
     else:
         unittest.main()
