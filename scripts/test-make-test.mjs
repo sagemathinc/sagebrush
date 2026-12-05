@@ -6,7 +6,7 @@
 //   node scripts/test-make-test.mjs
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "./test.mjs";
@@ -195,7 +195,16 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       writeFileSync(join(dir, "22006"), "999999999"); writeFileSync(join(dir, "22006.takeover"), String(process.ppid));
       const c2 = three();
       ok(c2 === 22007 && readFileSync(join(dir, "22006"), "utf8") === "999999999", `a stale claim under another run's takeover is skipped (${c2})`);
-      ok(/if \(owner !== null && !alive\(owner\) && take\(`\$\{f\}\.takeover`\)\) \{\n\s*try \{ if \(readOwner\(f\) === owner\)/.test(src), "a takeover is exclusive and re-checks the claim's owner while held");
+      // (a takeover its run died holding: cleared once older than any takeover lasts, then the port is had; a young one
+      //  is left to its run)
+      writeFileSync(join(dir, "22008"), "999999999"); writeFileSync(join(dir, "22008.takeover"), "999999998");
+      writeFileSync(join(dir, "22009"), "999999999"); writeFileSync(join(dir, "22009.takeover"), "999999998");
+      const old = (Date.now() - T.STALE_TAKEOVER_MS - 5000) / 1000;
+      utimesSync(join(dir, "22008.takeover"), old, old);
+      const four = T.portClaimer(dir, 22008, { pid: process.pid, free: () => true });
+      const c3 = [four(), four()];
+      ok(c3.join() === "22008,22010" && !existsSync(join(dir, "22008.takeover")) && existsSync(join(dir, "22009.takeover")), `a dead run's old takeover is cleared and its port had; a young one is left (${c3})`);
+      ok(/if \(owner !== null && !alive\(owner\) && take\(t\)\) \{\n\s*try \{ if \(readOwner\(f\) === owner\)/.test(src), "a takeover is exclusive and re-checks the claim's owner while held");
       // (the directory is this account's own and private: a link, or another account's, is refused)
       const target = mkdtempSync(join(tmpdir(), "ports-target-")), link = join(tmpdir(), `ports-link-${process.pid}`);
       rmSync(link, { force: true }); symlinkSync(target, link);
@@ -205,7 +214,7 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       const loose = mkdtempSync(join(tmpdir(), "ports-loose-")); chmodSync(loose, 0o755);
       T.portClaimer(loose, 22000, { free: () => true });
       ok((statSync(loose).mode & 0o077) === 0, "the ports directory is made private (0700)");
-      ok(T.PORTS.endsWith(`/sagebrush-make-test-ports-${process.getuid?.() ?? "user"}`), `the ports directory is per account (${T.PORTS})`);
+      ok(T.PORTS === `/tmp/sagebrush-make-test-ports-${process.getuid?.() ?? "user"}` && !/TMPDIR|XDG_RUNTIME_DIR|tmpdir\(\)/.test(src.slice(src.indexOf("export const PORTS"), src.indexOf("\n", src.indexOf("export const PORTS")))), `the ports directory is per account (${T.PORTS})`);
       for (const d of [target, theirs, loose]) rmSync(d, { recursive: true, force: true });
       rmSync(link, { force: true });
       rmSync(dir, { recursive: true, force: true });
