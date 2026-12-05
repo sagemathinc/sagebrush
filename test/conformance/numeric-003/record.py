@@ -17,23 +17,28 @@ import pandas as reference
 from observe import observe
 
 root = Path(__file__).resolve().parent
-assert np.__version__ == '2.5.1', np.__version__
-assert reference.__version__ == '3.1.0', reference.__version__
+if not (np.__version__ == '2.5.1'):
+    raise AssertionError(np.__version__)
+if not (reference.__version__ == '3.1.0'):
+    raise AssertionError(reference.__version__)
 required = {'OPENBLAS_CORETYPE': 'Haswell', 'OPENBLAS_NUM_THREADS': '1',
             'OMP_NUM_THREADS': '1', 'NPY_DISABLE_CPU_FEATURES': 'X86_V4 AVX512_ICL AVX512_SPR'}
 for key, expected in required.items():
-    assert os.environ.get(key) == expected, (key, os.environ.get(key))
+    if not (os.environ.get(key) == expected):
+        raise AssertionError((key, os.environ.get(key)))
 # This public runtime report is executed, not read as reference implementation.
 config = io.StringIO()
 with contextlib.redirect_stdout(config):
     np.show_config()
     np.show_runtime()
 report = config.getvalue()
-assert "'architecture': 'Haswell'" in report, report
+if not ("'architecture': 'Haswell'" in report):
+    raise AssertionError(report)
 # show_runtime lists enabled CPU features under 'found', disabled ones under 'not_found'.
 from numpy._core._multiarray_umath import __cpu_features__, __cpu_dispatch__
 active_dispatch = [feature for feature in __cpu_dispatch__ if __cpu_features__.get(feature, False)]
-assert not any(feature.startswith('AVX512') or feature == 'X86_V4' for feature in active_dispatch), active_dispatch
+if not (not any(feature.startswith('AVX512') or feature == 'X86_V4' for feature in active_dispatch)):
+    raise AssertionError(active_dispatch)
 cases = json.loads((root / 'cases.json').read_text())
 observations = [observe(case) for case in cases]
 (root / 'expected.json').write_text(json.dumps(observations, indent=2) + '\n')

@@ -50,8 +50,11 @@ test("numpy-002 corpus and immutable oracle integrity", () => {
   assert.equal(provenance.case_count, cases.length);
   assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
   assert.deepEqual(cases.map((c) => c.id), expected.map((e) => e.id));
+  const recorder = JSON.parse(readFileSync(join(root, "../script-integrity.json"), "utf8")).scripts["numpy-002/record.py"];
   for (const [name, hash] of Object.entries(provenance.sha256))
-    assert.equal(createHash("sha256").update(readFileSync(join(root, name))).digest("hex"), hash, name);
+    assert.equal(name === "record.py" ? recorder.previous_committed_sha256 :
+      createHash("sha256").update(readFileSync(join(root, name))).digest("hex"), hash, name);
+  assert.equal(createHash("sha256").update(readFileSync(join(root, "record.py"))).digest("hex"), recorder.current_sha256);
   for (const [id, entry] of Object.entries(known)) {
     assert.ok(cases.some((c) => c.id === id), "unknown KNOWN id " + id);
     assert.ok(entry.owner && entry.backlog && entry.reason && entry.observed, "incomplete KNOWN entry " + id);

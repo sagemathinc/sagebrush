@@ -12,5 +12,6 @@ for label,ring in rings:
  for i,(m,n,a) in enumerate(kernels):cases.append({'id':f'S002-kernel-{label}-{i}','family':'kernel-bases','ring':ring,'shape':[m,n],'entries':a,'operation':'kernels'})
  for i,(m,n,a) in enumerate(solves):cases.append({'id':f'S002-solve-{label}-{i}','family':'consistent-solves','ring':ring,'shape':[m,n],'entries':a,'operation':'solve'})
  for i,(m,n,a,b) in enumerate(bad):cases.append({'id':f'S002-inconsistent-{label}-{i}','family':'inconsistent-solves','ring':ring,'shape':[m,n],'entries':a,'rhs':b,'operation':'inconsistent'})
-assert len(cases)==150 and len({c['id'] for c in cases})==150
+if not (len(cases)==150 and len({c['id'] for c in cases})==150):
+    raise AssertionError
 (p/'cases.json').write_text(json.dumps(cases,indent=2)+'\n');print(len(cases))
