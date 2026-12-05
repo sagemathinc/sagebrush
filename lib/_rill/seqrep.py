@@ -527,7 +527,9 @@ def rev(sess, call, args):
         out = RVector(x.type, x.data[::-1])
         names = RVector("character", nm.data[::-1]) if nm is not None else None
         out = _keep_factor(out, x, names, ("levels", "class"))
+        # (an array of one extent stays one, as x[length(x):1] does, R 4.5.3; one of three and more doesn't)
+        from .dates import one_extent_kept, restore
+        out = one_extent_kept(out, x)
         if has_class(x, "Date") or has_class(x, "difftime"):
-            from .dates import one_extent_kept, restore
-            return restore(one_extent_kept(out, x), x)
+            return restore(out, x)
         return out
