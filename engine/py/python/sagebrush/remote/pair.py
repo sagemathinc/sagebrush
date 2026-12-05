@@ -739,7 +739,7 @@ async def run_loopback(port=0, dev_origin=None, out=None, err=None, cwd=None):
     return 0
 
 
-USAGE = ("usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
+USAGE = ("usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND]\n"
          "       sagebrush remote login [--origin URL] [--name NAME] [--force]\n"
          "       sagebrush remote --loopback [--port N]\n"
          "       sagebrush remote --relay-fd N\n"
@@ -748,7 +748,8 @@ USAGE = ("usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
          "   page's runner, over 127.0.0.1; --serve-agents: pages can also chat with your own agent, which\n"
          "   --agent-cmd starts: its command, split like a shell's words, never run through a shell;\n"
          "   --relay-fd: the host daemon's runner, over the connected Unix socket it passed down as fd N,\n"
-         "   with no other option)\n")
+         "   with no other option; --jupyter: notebooks run on this computer's Jupyter kernel KERNEL,\n"
+         "   python3 when not given, with its packages and magics)\n")
 
 
 def _relay_fd_option(argv):

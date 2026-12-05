@@ -1,0 +1,607 @@
+{
+ "cases": [
+  {
+   "id": "fh-000-webr-demo",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                   mpg cyl disp  hp drat    wt  qsec vs am gear carb\nMazda RX4         21.0   6  160 110 3.90 2.620 16.46  0  1    4    4\nMazda RX4 Wag     21.0   6  160 110 3.90 2.875 17.02  0  1    4    4\nDatsun 710        22.8   4  108  93 3.85 2.320 18.61  1  1    4    1\nHornet 4 Drive    21.4   6  258 110 3.08 3.215 19.44  1  0    3    1\nHornet Sportabout 18.7   8  360 175 3.15 3.440 17.02  0  0    3    2\nValiant           18.1   6  225 105 2.76 3.460 20.22  1  0    3    1\n      mpg             cyl             disp             hp       \n Min.   :10.40   Min.   :4.000   Min.   : 71.1   Min.   : 52.0  \n 1st Qu.:15.43   1st Qu.:4.000   1st Qu.:120.8   1st Qu.: 96.5  \n Median :19.20   Median :6.000   Median :196.3   Median :123.0  \n Mean   :20.09   Mean   :6.188   Mean   :230.7   Mean   :146.7  \n 3rd Qu.:22.80   3rd Qu.:8.000   3rd Qu.:326.0   3rd Qu.:180.0  \n Max.   :33.90   Max.   :8.000   Max.   :472.0   Max.   :335.0  \n      drat             wt             qsec             vs        \n Min.   :2.760   Min.   :1.513   Min.   :14.50   Min.   :0.0000  \n 1st Qu.:3.080   1st Qu.:2.581   1st Qu.:16.89   1st Qu.:0.0000  \n Median :3.695   Median :3.325   Median :17.71   Median :0.0000  \n Mean   :3.597   Mean   :3.217   Mean   :17.85   Mean   :0.4375  \n 3rd Qu.:3.920   3rd Qu.:3.610   3rd Qu.:18.90   3rd Qu.:1.0000  \n Max.   :4.930   Max.   :5.424   Max.   :22.90   Max.   :1.0000  \n       am              gear            carb      \n Min.   :0.0000   Min.   :3.000   Min.   :1.000  \n 1st Qu.:0.0000   1st Qu.:3.000   1st Qu.:2.000  \n Median :0.0000   Median :4.000   Median :2.000  \n Mean   :0.4062   Mean   :3.688   Mean   :2.812  \n 3rd Qu.:1.0000   3rd Qu.:4.000   3rd Qu.:4.000  \n Max.   :1.0000   Max.   :5.000   Max.   :8.000  \n[1] -0.8676594\n\nCall:\nlm(formula = mpg ~ wt + hp + cyl, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-3.9290 -1.5598 -0.5311  1.1850  5.8986 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept) 38.75179    1.78686  21.687  < 2e-16 ***\nwt          -3.16697    0.74058  -4.276 0.000199 ***\nhp          -0.01804    0.01188  -1.519 0.140015    \ncyl         -0.94162    0.55092  -1.709 0.098480 .  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 2.512 on 28 degrees of freedom\nMultiple R-squared:  0.8431,\tAdjusted R-squared:  0.8263 \nF-statistic: 50.17 on 3 and 28 DF,  p-value: 2.184e-11\n\n"
+  },
+  {
+   "id": "fh-001-arithmetic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3.5\n[1] 3\n[1] 1\n[1] 1024\n"
+  },
+  {
+   "id": "fh-002-precedence",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 14\n[1] 20\n[1] -4\n"
+  },
+  {
+   "id": "fh-003-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 15\n"
+  },
+  {
+   "id": "fh-004-print-and-cat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.14159\nx is 3.14159 \n"
+  },
+  {
+   "id": "fh-005-math-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 2.718282\n[1] 4.60517\n[1] 3\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "fh-006-rounding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.14\n[1] 120000\n[1] 2\n[1] 3\n[1] -2\n"
+  },
+  {
+   "id": "fh-007-c-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1 4 1 5 9\n[1] 6\n"
+  },
+  {
+   "id": "fh-008-vector-arithmetic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 6\n[1] 11 22 33\n[1] 1 4 9\n"
+  },
+  {
+   "id": "fh-009-sum-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 23\n[1] 3.833333\n[1] 3.5\n"
+  },
+  {
+   "id": "fh-010-min-max-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 9\n[1] 1 9\n"
+  },
+  {
+   "id": "fh-011-sd-var",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.13809\n[1] 4.571429\n"
+  },
+  {
+   "id": "fh-012-summary-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.000   1.750   3.500   3.875   5.250   9.000 \n"
+  },
+  {
+   "id": "fh-013-quantile",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n1.00 1.75 3.50 5.25 9.00 \n"
+  },
+  {
+   "id": "fh-014-colon-seq",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  1  2  3  4  5  6  7  8  9 10\n [1] 10  9  8  7  6  5  4  3  2  1\n[1] 0.00 0.25 0.50 0.75 1.00\n[1]  1  4  7 10\n"
+  },
+  {
+   "id": "fh-015-rep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1 1\n[1] 1 2 1 2 1 2\n[1] 1 1 2 2\n"
+  },
+  {
+   "id": "fh-016-index-positive",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 20\n[1] 10 30\n[1] 20 30 40\n"
+  },
+  {
+   "id": "fh-017-index-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 20 30 40 50\n[1] 30 40 50\n"
+  },
+  {
+   "id": "fh-018-index-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 30 40 50\n[1] FALSE FALSE  TRUE  TRUE  TRUE\n[1] 3 4 5\n"
+  },
+  {
+   "id": "fh-019-assign-into",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 99 30\n[1] 10 99 30 NA  1\n"
+  },
+  {
+   "id": "fh-020-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n1 2 3 \n[1] \"a\" \"b\" \"c\"\nb \n2 \n"
+  },
+  {
+   "id": "fh-021-sort-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 3 4 5\n[1] 5 4 3 1 1\n[1] 2 4 1 3 5\n[1] 5 1 4 1 3\n"
+  },
+  {
+   "id": "fh-022-unique-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\nv\na b c \n3 1 1 \n"
+  },
+  {
+   "id": "fh-023-cumulative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1  3  6 10 15\n[1]   1   2   6  24 120\n[1] 3 5 7\n"
+  },
+  {
+   "id": "fh-024-logical-ops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] FALSE\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "fh-025-comparison",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "fh-026-any-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] 2\n"
+  },
+  {
+   "id": "fh-027-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE FALSE\n[1] NA\n[1] 2\n"
+  },
+  {
+   "id": "fh-028-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n[1] \"integer\"\n[1] \"character\"\n[1] \"logical\"\n[1] \"double\"\n"
+  },
+  {
+   "id": "fh-029-conversion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.5\n[1] \"42\"\n[1] 3\n[1] TRUE\n"
+  },
+  {
+   "id": "fh-030-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n[1] \"HELLO, WORLD\"\n[1] \"hello, world\"\n[1] \"Hello\"\n"
+  },
+  {
+   "id": "fh-031-paste",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\"\n[1] \"x1\" \"x2\" \"x3\"\n[1] \"a-b\"\n[1] \"a+b\"\n"
+  },
+  {
+   "id": "fh-032-sprintf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"3.14\"\n[1] \"5 items\"\n[1] \"   ab|\"\n"
+  },
+  {
+   "id": "fh-033-strsplit-grepl",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\" \"c\"\n\n[1]  TRUE FALSE\n[1] \"bAnana\"\n[1] \"bAnAnA\"\n"
+  },
+  {
+   "id": "fh-034-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] low    high   low    medium\nLevels: high low medium\n[1] \"high\"   \"low\"    \"medium\"\nf\n  high    low medium \n     1      2      1 \n"
+  },
+  {
+   "id": "fh-035-factor-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] low  high low \nLevels: low medium high\n[1] 1 3 1\n[1] 3\n"
+  },
+  {
+   "id": "fh-036-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$name\n[1] \"Ann\"\n\n$age\n[1] 30\n\n$scores\n[1] 90 85\n\n[1] \"Ann\"\n[1] 90 85\n"
+  },
+  {
+   "id": "fh-037-list-modify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n[1] 3\nList of 3\n $ a: num 1\n $ b: chr \"x\"\n $ c: logi TRUE\n"
+  },
+  {
+   "id": "fh-038-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n[1] 2 3\n     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n[3,]    5    6\n"
+  },
+  {
+   "id": "fh-039-matrix-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5\n[1] 3 4\n[1] 6\n"
+  },
+  {
+   "id": "fh-040-matrix-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n     [,1] [,2]\n[1,]    7   15\n[2,]   10   22\n"
+  },
+  {
+   "id": "fh-041-cbind-rbind",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    4\n[2,]    2    5\n[3,]    3    6\n  [,1] [,2]\na    1    2\nb    3    4\n"
+  },
+  {
+   "id": "fh-042-solve-det",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n     [,1] [,2]\n[1,]  0.6 -0.2\n[2,] -0.2  0.4\n"
+  },
+  {
+   "id": "fh-043-apply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  9 12\n[1] 1.5 3.5 5.5\n[1]  9 12\n[1] 1.5 3.5 5.5\n"
+  },
+  {
+   "id": "fh-044-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  name age\n1  Ann  28\n2  Bob  35\n3   Cy  42\n[1] 3\n[1] 2\n[1] \"name\" \"age\" \n"
+  },
+  {
+   "id": "fh-045-df-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 28 35 42\n[1] \"Ann\" \"Bob\" \"Cy\" \n[1] 35\n"
+  },
+  {
+   "id": "fh-046-df-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  name age\n2  Bob  35\n  name age\n2  Bob  35\n3   Cy  42\n  name age\n3   Cy  42\n2  Bob  35\n1  Ann  28\n"
+  },
+  {
+   "id": "fh-047-df-new-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 1 1\n2 2 4\n3 3 9\n"
+  },
+  {
+   "id": "fh-048-str-summary-df",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ x: num  1.5 2.5 3.5\n $ g: Factor w/ 2 levels \"a\",\"b\": 1 2 1\n       x       g    \n Min.   :1.5   a:2  \n 1st Qu.:2.0   b:1  \n Median :2.5        \n Mean   :2.5        \n 3rd Qu.:3.0        \n Max.   :3.5        \n"
+  },
+  {
+   "id": "fh-049-head-tail",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5 6\n[1] 18 19 20\n"
+  },
+  {
+   "id": "fh-050-iris",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Sepal.Length Sepal.Width Petal.Length Petal.Width Species\n1          5.1         3.5          1.4         0.2  setosa\n2          4.9         3.0          1.4         0.2  setosa\n3          4.7         3.2          1.3         0.2  setosa\n4          4.6         3.1          1.5         0.2  setosa\n5          5.0         3.6          1.4         0.2  setosa\n6          5.4         3.9          1.7         0.4  setosa\n[1] 150   5\n\n    setosa versicolor  virginica \n        50         50         50 \n"
+  },
+  {
+   "id": "fh-051-mtcars-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                mpg  hp\nDatsun 710     22.8  93\nMerc 240D      24.4  62\nMerc 230       22.8  95\nFiat 128       32.4  66\nHonda Civic    30.4  52\nToyota Corolla 33.9  65\nToyota Corona  21.5  97\nFiat X1-9      27.3  66\nPorsche 914-2  26.0  91\nLotus Europa   30.4 113\nVolvo 142E     21.4 109\n"
+  },
+  {
+   "id": "fh-052-tapply-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       4        6        8 \n26.66364 19.74286 15.10000 \n  cyl      mpg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n"
+  },
+  {
+   "id": "fh-053-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 24.39231\n"
+  },
+  {
+   "id": "fh-054-if-else",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"big\"\n"
+  },
+  {
+   "id": "fh-055-ifelse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"  \"yes\" \"yes\"\n"
+  },
+  {
+   "id": "fh-056-for",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 4\n[1] 9\n"
+  },
+  {
+   "id": "fh-057-for-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "fh-058-while",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 32\n"
+  },
+  {
+   "id": "fh-059-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16\n[1] 1 4 9\n"
+  },
+  {
+   "id": "fh-060-function-defaults",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Hello Ann\"\n[1] \"Hi Bob\"\n"
+  },
+  {
+   "id": "fh-061-function-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"negative\"\n[1] \"non-negative\"\n"
+  },
+  {
+   "id": "fh-062-sapply-lapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 20 30 40\n[[1]]\n[1] 1.5\n\n[[2]]\n[1] 2.5\n\n"
+  },
+  {
+   "id": "fh-063-vapply-map",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[[1]]\n[1] 4\n\n[[2]]\n[1] 6\n\n"
+  },
+  {
+   "id": "fh-064-switch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"apple\"\n[1] \"other\"\n"
+  },
+  {
+   "id": "fh-065-seq-along",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 x \n2 y \n3 z \n"
+  },
+  {
+   "id": "fh-066-repeat-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "fh-067-stop-trycatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"boom\"\n"
+  },
+  {
+   "id": "fh-068-warning",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "fh-069-error",
+   "status": 1,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\nError in sqrt(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "fh-070-set-seed-runif",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.9148060 0.9370754 0.2861395\n"
+  },
+  {
+   "id": "fh-071-rnorm-sample",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.6264538  0.1836433 -0.8356286\n[1] 7 2 3\n"
+  },
+  {
+   "id": "fh-072-distributions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3989423\n[1] 0.9750021\n[1] 1.959964\n[1] 0.171875\n[1] 0.2240418\n"
+  },
+  {
+   "id": "fh-073-t-test",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n\tWelch Two Sample t-test\n\ndata:  mtcars$mpg[mtcars$am == 0] and mtcars$mpg[mtcars$am == 1]\nt = -3.7671, df = 18.332, p-value = 0.001374\nalternative hypothesis: true difference in means is not equal to 0\n95 percent confidence interval:\n -11.280194  -3.209684\nsample estimates:\nmean of x mean of y \n 17.14737  24.39231 \n\n"
+  },
+  {
+   "id": "fh-074-cor-cov",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.7761684\n[1] 5\n"
+  },
+  {
+   "id": "fh-075-lm-simple",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n     37.285       -5.344  \n\n(Intercept)          wt \n  37.285126   -5.344472 \n"
+  },
+  {
+   "id": "fh-076-lm-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ am, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-9.3923 -3.0923 -0.2974  3.2439  9.5077 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)   17.147      1.125  15.247 1.13e-15 ***\nam             7.245      1.764   4.106 0.000285 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 4.902 on 30 degrees of freedom\nMultiple R-squared:  0.3598,\tAdjusted R-squared:  0.3385 \nF-statistic: 16.86 on 1 and 30 DF,  p-value: 0.000285\n\n"
+  },
+  {
+   "id": "fh-077-predict",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       1        2 \n23.92395 18.57948 \n"
+  },
+  {
+   "id": "fh-078-residuals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        1         2         3         4         5         6 \n 3.849460 11.849460 -5.947766 12.052234  2.119825 -7.812584 \n        1         2         3         4         5         6 \n-1.849460 -1.849460  9.947766  9.947766 13.880175 17.812584 \n"
+  },
+  {
+   "id": "fh-079-anova",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Analysis of Variance Table\n\nResponse: weight\n          Df  Sum Sq Mean Sq F value  Pr(>F)  \ngroup      2  3.7663  1.8832  4.8461 0.01591 *\nResiduals 27 10.4921  0.3886                  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n"
+  },
+  {
+   "id": "fh-080-chisq",
+   "status": 0,
+   "stderr": "Warning message:\nIn chisq.test(table(mtcars$cyl, mtcars$am)) :\n  Chi-squared approximation may be incorrect\n",
+   "stdout": "\n\tPearson's Chi-squared test\n\ndata:  table(mtcars$cyl, mtcars$am)\nX-squared = 8.7407, df = 2, p-value = 0.01265\n\n"
+  },
+  {
+   "id": "fh-081-cut",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] (0,3]  (3,6]  (6,10]\nLevels: (0,3] (3,6] (6,10]\n"
+  },
+  {
+   "id": "fh-082-round-trip-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3333333\n[1] 1e+05\n[1] 1e-05\n[1] 123456789\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "fh-083-integer-overflow-big",
+   "status": 0,
+   "stderr": "Warning message:\nIn 2147483647L + 1L : NAs produced by integer overflow\n",
+   "stdout": "[1] 2147483647\n[1] NA\n"
+  },
+  {
+   "id": "fh-084-special-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] -Inf\n[1] NaN\n[1] TRUE\n"
+  },
+  {
+   "id": "fh-085-ls-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n[1] FALSE\n"
+  },
+  {
+   "id": "fh-086-nchar-rev-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"olleh\"\n"
+  },
+  {
+   "id": "fh-087-which-max",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "fh-088-percent-in",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1]  2 NA\n"
+  },
+  {
+   "id": "fh-089-seq-len-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n[1] 0 0 0\n[1] \"\" \"\"\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "fh-090-matrix-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   c1 c2\nr1  1  3\nr2  2  4\n[1] 2\n"
+  },
+  {
+   "id": "fh-091-outer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    2    4    6\n[3,]    3    6    9\n"
+  },
+  {
+   "id": "fh-092-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "fh-093-mapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 1 1\n\n[[2]]\n[1] 2 2\n\n[[3]]\n[1] 3\n\n"
+  },
+  {
+   "id": "fh-094-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"3.14159\"\n[1] \"1,234,568\"\n[1] \"TRUE\"\n"
+  },
+  {
+   "id": "fh-095-round-print-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.14\n[1] 3.142\n"
+  },
+  {
+   "id": "fh-096-dates",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-03-15\"\n[1] \"2024-04-14\"\n[1] \"15/03/2024\"\n"
+  },
+  {
+   "id": "fh-097-read-csv-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 x\n2 2 y\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \"x\" \"y\"\n"
+  },
+  {
+   "id": "fh-098-table-two-way",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n     3  4  5\n  4  1  8  2\n  6  2  4  1\n  8 12  0  2\n"
+  },
+  {
+   "id": "fh-099-boxplot-hist",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  6 12  8  2  4\n     [,1]  [,2] [,3]\n[1,] 21.4 17.80 13.3\n[2,] 22.8 18.65 14.3\n[3,] 26.0 19.70 15.2\n[4,] 30.4 21.00 16.4\n[5,] 33.9 21.40 19.2\n"
+  }
+ ],
+ "file": "rill-tests/first-hour/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

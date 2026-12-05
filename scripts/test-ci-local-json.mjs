@@ -6,7 +6,7 @@
 // workflow there: ci-local.py removes generated directories under its own root before each job, so it never runs in
 // this checkout here.
 //   node scripts/test-ci-local-json.mjs
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -26,6 +26,7 @@ const run = (cwd, script, args, env = {}) =>
   ok(r.status === 0 && plan && Array.isArray(plan.jobs) && Array.isArray(plan.skipped), `--list-json prints the plan as JSON (exit ${r.status}${r.stderr ? ", " + r.stderr.split("\n").slice(-2).join(" ") : ""})`);
   const jobs = plan?.jobs ?? [];
   ok(jobs.length > 0 && jobs.every((j) => typeof j.name === "string" && Number.isInteger(j.runs) && j.runs >= 1 && Number.isFinite(j.timeout_minutes)), "every planned job has a name, its runs and its timeout");
+  ok(plan?.units === true, "the plan says this ci-local takes job#i units (a scheduler splits a job's combinations only then)");
   // (web-browser's matrix is `include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}`: its runs are the full tier's buckets)
   const cp = spawnSync("node", [join(root, "scripts", "ci-paths.mjs")], { cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "workflow_dispatch", CI_LONG: "" } });
   const line = cp.stdout.split("\n").find((l) => l.startsWith("web_matrix="));
@@ -67,7 +68,7 @@ try {
   ok(rep?.v === 1 && rep.sha === head && rep.failed === true && rep.interrupted === null && rep.unresolved === null, "the report names its version, the commit run and the overall outcome");
   const byName = Object.fromEntries((rep?.jobs ?? []).map((j) => [j.name, j]));
   ok(byName.good?.ok === true && byName.bad?.ok === false && rep.jobs.length === 2, "each job run is in the report with its own result");
-  ok(rep?.jobs.every((j) => typeof j.seconds === "number" && j.seconds >= 0 && j.combo === null), "each job run has its seconds, and no combination without a matrix");
+  ok(rep?.jobs.every((j) => typeof j.seconds === "number" && j.seconds >= 0 && j.combo === null && j.index === 0), "each job run has its seconds, and no combination without a matrix (its number is 0)");
   ok(!existsSync(out + ".tmp"), "the report is written whole and renamed: no temporary file is left");
   // (an include that is a literal list, and an exclude, are still refused, not guessed at)
   const lit = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include: [{a: 1}]\n    steps:\n      - run: echo ${{ matrix.a }}\n");
@@ -151,6 +152,74 @@ print(json.dumps(res))`);
   ok(byName2.outs?.ok === true, `a later step reads an earlier step's output and the matrix total, under an expression timeout, and writes the step summary in the workspace; each step gets fresh summary and output files (exit ${lr2.status}${lr2.stderr ? ", " + lr2.stderr.split("\n").slice(-2).join(" ") : ""})`);
   ok(byName2.token?.ok === false && !existsSync(join(live, "leaked.txt")), "a script that reads CI's own token isn't run");
   ok(readFileSync(liveOut + ".tmp", "utf8") === "another file's bytes", "the report's temporary file is its own: a file named like it is left alone");
+
+  // ---- a matrix from the resolver (ci-paths.mjs) is resolved once per job, however many combinations it has
+  {
+    const rv = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        x: ${{ fromJSON(needs.changes.outputs.mx) }}\n    steps:\n      - run: echo ${{ matrix.x }}\n");
+    writeFileSync(join(rv, "scripts", "ci-paths.mjs"), 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.CALLS, "x\\n");\nconsole.log("mx=" + JSON.stringify(["a", "b", "c", "d", "e"]));\n');
+    const calls = join(rv, "calls.txt");
+    const count = () => { try { return readFileSync(calls, "utf8").split("\n").filter(Boolean).length; } catch { return 0; } };
+    const counts = [];
+    for (const args of [["--list"], ["--list-json"], ["--dry-run"], ["--only", "m#1+", "--list-json"]]) {
+      rmSync(calls, { force: true });
+      const r = run(rv, join(rv, "scripts", "ci-local.py"), args, { CALLS: calls });
+      counts.push(`${args.join(" ")}:${r.status}:${count()}`);
+    }
+    ok(counts.every((c) => /:0:1$/.test(c)), `a resolver matrix of 5 is resolved once for --list, --list-json, --dry-run and a unit pick (${counts.join(", ")})`);
+  }
+  // ---- --only job#i: one matrix combination, with its own index and the job's total, so a scheduler can spread them
+  const mx = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        x: [a, b, c]\n    steps:\n      - run: echo \"${{ matrix.x }} ${{ strategy.job-index }} ${{ strategy.job-total }}\" >> ran.txt\n  n:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo n >> ran.txt\n");
+  const mxOut = join(mx, "m.json");
+  const m1 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#1,m#2", "--report-json", mxOut]);
+  const ran = existsSync(join(mx, "ran.txt")) ? readFileSync(join(mx, "ran.txt"), "utf8").trim().split("\n") : [];
+  let mrep = null;
+  try { mrep = JSON.parse(readFileSync(mxOut, "utf8")); } catch { /* checked below */ }
+  ok(m1.status === 0 && ran.join("|") === "b 1 3|c 2 3", `--only m#1,m#2 runs only those combinations, each with its own index and the job's total (${ran.join("|")})`);
+  ok(mrep?.jobs.length === 2 && mrep.jobs.every((j) => j.name === "m") && mrep.jobs.map((j) => j.combo?.x).join() === "b,c" && mrep.jobs.map((j) => j.index).join() === "1,2", "the report has just those runs, under the job's name, with their combinations and their numbers (as job#i names them)");
+  const m2 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m,m#0", "--dry-run"]);
+  ok(m2.status === 0 && (m2.stdout.match(/^--- m /gm) ?? []).length === 3, "a job named whole, too, runs all its combinations");
+  const m4 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#x", "--dry-run"]);
+  const m5 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "nope#0", "--dry-run"]);
+  ok(m4.status !== 0 && /a number from 0/.test(m4.stderr) && m5.status !== 0 && /no such job: nope/.test(m5.stderr), "a combination that isn't a number, or a job that isn't there, is refused before anything runs");
+  // (a scheduler plans from master's matrix, and a PR may change it: a combination this workflow doesn't have is
+  //  skipped and said, and the last unit, #i+, also runs every combination the PR added)
+  const mxOut3 = join(mx, "m3.json");
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const m3 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#5,n", "--report-json", mxOut3]);
+  let m3rep = null;
+  try { m3rep = JSON.parse(readFileSync(mxOut3, "utf8")); } catch { /* checked below */ }
+  ok(m3.status === 0 && m3rep?.jobs.map((j) => j.name).join() === "n" && m3rep.skipped.some((x) => x.name === "m#5" && /3 matrix combination/.test(x.why)), "a combination past the job's last is skipped and named in the report, the other jobs still run");
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const m6 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#0,m#1+"]);
+  const ran6 = existsSync(join(mx, "ran.txt")) ? readFileSync(join(mx, "ran.txt"), "utf8").trim().split("\n") : [];
+  ok(m6.status === 0 && ran6.join("|") === "a 0 3|b 1 3|c 2 3", `m#1+ runs the 2nd combination and every one after it (${ran6.join("|")})`);
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const m7 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#3+"]);
+  ok(m7.status === 0 && !existsSync(join(mx, "ran.txt")), "m#3+ past the last runs nothing, and isn't a failure");
+  // (a malformed unit is refused before anything runs; a job named whole runs whole)
+  for (const bad of ["m#", "m#+", "m#1x", "m#-1"]) {
+    rmSync(join(mx, "ran.txt"), { force: true });
+    const rb = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", bad]);
+    ok(rb.status !== 0 && /a number from 0/.test(rb.stderr) && !existsSync(join(mx, "ran.txt")), `--only ${bad} is refused before anything runs`);
+  }
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const mw = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#9,m"]);
+  ok(mw.status === 0 && readFileSync(join(mx, "ran.txt"), "utf8").trim().split("\n").length === 3, "a job named whole runs whole, whatever units of it are named too");
+  // (the plan says what this run runs: the chosen combinations only)
+  const lj = (only) => { try { return JSON.parse(run(mx, join(mx, "scripts", "ci-local.py"), ["--list-json", "--only", only]).stdout).jobs.find((j) => j.name === "m")?.runs; } catch { return null; } };
+  const lt = run(mx, join(mx, "scripts", "ci-local.py"), ["--list", "--only", "m#1"]).stdout;
+  ok(lj("m#1") === 1 && lj("m#1+") === 2 && lj("m#9") === 0 && lj("m") === 3 && /^m: 1 run\(s\)/m.test(lt), `--list-json and --list count the combinations chosen (m#1: ${lj("m#1")}, m#1+: ${lj("m#1+")}, m#9: ${lj("m#9")}, m: ${lj("m")})`);
+  // (a TERM after one combination finished: the JSON report still has that combination, with its number)
+  const slow = scratch("name: t\non: push\njobs:\n  s:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        x: [a, b]\n    steps:\n      - run: test \"${{ matrix.x }}\" = a || sleep 30\n");
+  const sOut = join(slow, "s.json");
+  const sp = spawn("python3", [join(slow, "scripts", "ci-local.py"), "--report-json", sOut], { cwd: slow, stdio: ["ignore", "pipe", "pipe"] });
+  let seenB = false;
+  sp.stdout.on("data", (d) => { if (!seenB && /--- s \{'x': 'b'\}/.test(String(d))) { seenB = true; setTimeout(() => sp.kill("SIGTERM"), 500); } });
+  await new Promise((res) => sp.on("close", res));
+  let srep = null;
+  try { srep = JSON.parse(readFileSync(sOut, "utf8")); } catch { /* checked below */ }
+  ok(seenB && srep?.interrupted === "SIGTERM" && srep.jobs.length === 1 && srep.jobs[0].index === 0 && srep.jobs[0].ok === true, `a TERM after the first combination: the JSON report keeps it, with its number (${JSON.stringify(srep?.jobs)})`);
+
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

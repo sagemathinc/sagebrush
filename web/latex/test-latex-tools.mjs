@@ -283,7 +283,8 @@ ${"many words ".repeat(14000)}
   await mk("/refs.bib", BIB);
   const bfid2 = await mk("/bibpaper.tex", "\\documentclass{article}\n\\begin{document}\nA \\cite{lamport94,knuth84}. B \\cite{nosuch}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
   await send("Page.navigate", { url: base + "?tex=" + bfid2 + "&latex=1" });
-  const PV = `(document.querySelector(".tex-preview")?.textContent ?? "").replace(/\\s+/g, " ")`;
+  // (the shown groups' text only: a replaced group stays in the page, hidden, until it is removed a frame or more later)
+  const PV = `[...document.querySelectorAll(".tex-preview > .ch:not([hidden])")].map((c) => c.textContent).join(" ").replace(/\\s+/g, " ")`;
   const bibOk = await until(`/Literate programming/.test(${PV})`, 60000);
   const pv = await ev(PV);
   check(bibOk && /A \[2, 1\]\. B \[\?\]\./.test(pv) && /Donald E\. Knuth\. Literate programming\. The Computer Journal, 27\(2\):97–111, 1984\./.test(pv) && !/BibTeX is not run/.test(pv),

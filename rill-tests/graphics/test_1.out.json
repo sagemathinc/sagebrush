@@ -1,0 +1,181 @@
+{
+ "cases": [
+  {
+   "id": "plot-returns-null-invisibly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "low-level-return-null-invisibly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "demo-scatter-and-fit-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.8676594\n"
+  },
+  {
+   "id": "plot-types-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-options-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-missing-values-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "abline-forms-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "points-before-plot-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: points -> points.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lines-before-plot-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: lines -> lines.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abline-before-plot-error",
+   "status": 1,
+   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  plot.new has not been called yet\nCalls: abline -> int_abline\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abline-before-plot-in-print-error",
+   "status": 1,
+   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  plot.new has not been called yet\nCalls: print -> abline -> int_abline\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-lengths-differ-error",
+   "status": 1,
+   "stderr": "Error in xy.coords(x, y, xlabel, ylabel, log) : \n  'x' and 'y' lengths differ\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "points-lengths-differ-error",
+   "status": 1,
+   "stderr": "Error in xy.coords(x, y) : 'x' and 'y' lengths differ\nCalls: points -> points.default -> plot.xy -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lines-lengths-differ-error",
+   "status": 1,
+   "stderr": "Error in xy.coords(x, y) : 'x' and 'y' lengths differ\nCalls: lines -> lines.default -> plot.xy -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-invalid-type-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type 'q'\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "points-invalid-type-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  invalid plot type 'z'\nCalls: points -> points.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-invalid-color-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : invalid color name 'nosuchcolor'\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abline-invalid-color-error",
+   "status": 1,
+   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  invalid color name 'nosuchcolor'\nCalls: abline -> int_abline\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "output-before-error-kept",
+   "status": 1,
+   "stderr": "Error in xy.coords(x, y) : 'x' and 'y' lengths differ\nCalls: lines -> lines.default -> plot.xy -> xy.coords\nExecution halted\n",
+   "stdout": "[1] \"drawn\"\n"
+  },
+  {
+   "id": "abline-nonfinite-coefficients-error",
+   "status": 1,
+   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  'a' and 'b' must be finite\nCalls: abline -> int_abline\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abline-nonfinite-pair-error",
+   "status": 1,
+   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  'a' and 'b' must be finite\nCalls: abline -> int_abline\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abline-three-coefficients-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn abline(lm(y ~ x + z)) :\n  only using the first two of 3 regression coefficients\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-nonfinite-xlim-error",
+   "status": 1,
+   "stderr": "Error in plot.window(...) : need finite 'xlim' values\nCalls: plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-missing-ylim-error",
+   "status": 1,
+   "stderr": "Error in plot.window(...) : need finite 'ylim' values\nCalls: plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-empty-type-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-negative-color-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : \n  numerical color values must be >= 0, found -1\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-color-names-as-r-reads-them",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-literal-dollar-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-zero-cex-and-lwd-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/graphics/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

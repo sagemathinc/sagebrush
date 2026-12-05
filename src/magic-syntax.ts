@@ -34,6 +34,9 @@ import { preparse } from "./sagepre";
 const LINE_MAGIC = /^(\s*)%([A-Za-z_][\w.]*)(.*)$/;
 const CELL_MAGIC = /^%%([A-Za-z_][\w.]*)(.*)$/;
 const SHELL = /^(\s*)!(.*)$/;
+// (IPython's automagic, for pip only: `pip install X` at a statement's start is %pip, never Python, where two names
+// can't stand side by side)
+const PIP = /^(\s*)(pip3?)\s+((?:install|uninstall)\b.*)$/;
 // Sage mode's `time STATEMENT` at the start of a statement, as Sage's `%time`: only when what follows `time`
 // starts a statement (a name, a number or a string), never a use of the name `time` that is valid Python
 // (`time = 3`, `time(...)`, `time.x`, `time[0]`, `time - 1`, `time in s`, `time if c else d`, ...)
@@ -220,7 +223,8 @@ export function splitTimeit(args: string): [string, string] {
 }
 
 export function magicSyntax(src: string, sage = false): string {
-  if (!src.includes("%") && !src.includes("!") && !(sage && src.includes("time"))) return src;
+  if (!src.includes("%") && !src.includes("!") && !(sage && src.includes("time")) &&
+    !/^\s*pip3?\s+(install|uninstall)\b/m.test(src)) return src;
   const lines = src.split("\n");
   const first = lines.findIndex((l) => l.trim() !== "");
   const before = lines.slice(0, Math.max(first, 0));
@@ -253,6 +257,8 @@ function lineMagics(lines: string[], sage = false): string[] {
       if (m) { out.push(`${m[1]}__pyjs_magic__("time", ${lit(m[2].trim())})`); continue; }
       m = SHELL.exec(line);
       if (m && !m[2].startsWith("=")) { out.push(`${m[1]}__pyjs_magic__("system", ${lit(m[2].trim())})`); continue; }
+      m = PIP.exec(line);
+      if (m) { out.push(`${m[1]}__pyjs_magic__("pip", ${lit(m[3].trim())})`); continue; }
     }
     lex.line(line);
     out.push(line);

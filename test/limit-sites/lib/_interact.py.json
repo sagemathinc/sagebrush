@@ -79,6 +79,16 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
+ "lib/_interact.py :: _ipy_control :: c.default = min(max(initial, c.vmin), c.vmax) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
+ "lib/_interact.py :: _ipy_control :: raise NotImplementedError(\"interact: a float slider's NaN default %r is not supported in Sagebrush\" % (initial,)) #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a case of ipywidgets' interact Sagebrush doesn't implement (a float slider's NaN Decimal default, which ipywidgets passes through as nan): raised at setup, never another starting value; not a cap"
+ },
  "lib/_interact.py :: range_slider :: \"\"\"range_slider(vmin, vmax, step_size=None, default=None, label=None), as #0": {
   "class": "none",
   "owner": "interact (Sage layer)",

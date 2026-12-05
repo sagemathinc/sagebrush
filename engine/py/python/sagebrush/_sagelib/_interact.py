@@ -360,9 +360,28 @@ def _ipy_control(name, default, initial=None):
     control was given separately (interact(f, n=(0, 10)) with def f(n=3)).
     A slider starts there only if it is a number: a parameter whose default is
     the abbreviation itself (def f(n=(0, 10))) starts in the middle."""
+    import numbers
+    from decimal import Decimal
     c = _ipy_abbreviate(default)
-    if isinstance(initial, (int, float)) and not isinstance(initial, bool) and isinstance(c, _Slider) and c.values is None:
-        c.default = initial
+    # (as ipywidgets: a parameter's own default sets the slider's value only when it is a number, held within
+    # the slider's range; any other default, a tuple or a string, leaves the slider at its own starting value)
+    number = isinstance(initial, (int, float)) and not isinstance(initial, bool)
+    # (another kind of real number, a Decimal or a Fraction: made the slider's type first, as ipywidgets' CInt and
+    # CFloat, int() truncating; one int() can't take, NaN or an infinity, leaves an int slider at its start)
+    other = not number and not isinstance(initial, bool) and isinstance(initial, (numbers.Real, Decimal))
+    if other and isinstance(c, _Slider) and c.values is None:
+        if c.ints:
+            try:
+                initial = int(initial)
+            except (ValueError, OverflowError):
+                return c
+        else:
+            if float(initial) != float(initial):
+                raise NotImplementedError("interact: a float slider's NaN default %r is not supported in Sagebrush" % (initial,))
+            initial = float(initial)
+        number = True
+    if number and isinstance(c, _Slider) and c.values is None:
+        c.default = min(max(initial, c.vmin), c.vmax)
     elif initial is not None and isinstance(c, _Selector) and initial in c.values:
         c.default = c.values.index(initial)
     return c
@@ -621,6 +640,21 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         return lambda g: interact(g, layout=layout, _abbrev=_abbrev, **controls)
     make = _abbrev or _sage_control
     names, defaults = _signature_defaults(f)
+    positional, required = _binding(f)
+    if _abbrev is not None and positional:
+        # (as ipywidgets: a positional-only parameter gets no control and is not passed, so the function runs with
+        # its own default; a control given for one is passed by keyword only to a function taking **kwargs)
+        import inspect
+        try:
+            varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(f).parameters.values())
+        except (TypeError, ValueError):
+            varkw = False
+        names = [n for n in names if n not in positional]
+        defaults = {n: d for n, d in defaults.items() if n not in positional}
+        if not varkw:
+            controls = {n: d for n, d in controls.items() if n not in positional}
+        required = [n for n in required if n not in positional]
+        positional = []
     ctrls = {}
     for name in names:
         if name in controls:
@@ -635,7 +669,6 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     for name, d in defaults.items():
         if name not in ctrls:
             ctrls[name] = make(name, d, None)
-    positional, required = _binding(f)
     for name in required:
         # (as Sage's, at setup: an argument with neither a default nor a control)
         if name not in ctrls:
