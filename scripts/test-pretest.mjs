@@ -350,6 +350,19 @@ try {
     const ls = readFileSync(out2, "utf8").trim().split("\n");
     ok(stopped && ls.length === 1 && JSON.parse(ls[0]).outcome === "rights", "a refusal of rights is recorded, and the controller stops before the next PR");
   }
+  {
+    const out3 = join(dir, "runs-moved.jsonl");
+    const mv = localVm();
+    const posted = [];
+    await C.main({ ...args, prs: [7], out: out3, expect: new Map([[7, "0".repeat(40)]]) }, mv, () => {}, Date.now, undefined, () => true, async (l) => posted.push(l));
+    ok(!existsSync(out3) && mv.calls.length === 0 && posted.length === 0, "a head the service chose that the PR no longer points at: nothing run, written or posted");
+    const out4 = join(dir, "runs-nofetch.jsonl");
+    const posted4 = [];
+    const wrote = await C.main({ ...args, prs: [99], out: out4, expect: new Map([[99, "9".repeat(40)]]) }, localVm(), () => {}, Date.now, undefined, () => true, async (l) => posted4.push(l));
+    const l4 = JSON.parse(readFileSync(out4, "utf8").trim());
+    ok(wrote === 1 && l4.outcome === "error" && l4.head === "9".repeat(40) && l4.chosen === true && posted4.length === 0,
+      "a chosen head whose fetch failed is written with that head (so the try counts against its limit), never posted");
+  }
   const lines = readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const l7 = lines[0];
   ok(lines.length === 2 && l7.pr === 7 && l7.master === master && l7.head === head && l7.tree === m.tree, "a line per PR, with the master and head it chose and the tree it merged");
@@ -395,6 +408,41 @@ try {
   ok(bj.status === 2, "a worker given a job list that isn't names refuses");
 } finally {
   rmSync(dir, { recursive: true, force: true });
+}
+
+// the image builder boots ONE named base image (pretest-base-*), never the family: a family is chosen freely when an
+// image is made and IAM conditions see only names (sec2's C1 on pretest-ops-setup.sh)
+{
+  const b = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ci", "pretest", "image", "build.sh"), "utf8");
+  ok(!/--image-family/.test(b) && /--image="\$BASE_IMAGE"/.test(b) && b.includes("^pretest-base-[a-z0-9-]+$") && b.indexOf("BASE_IMAGE=") < b.indexOf("compute instances create"),
+    "build.sh: the builder boots --image=<a pretest-base-* name>, resolved and checked before the create, never --image-family");
+}
+// ...and by behavior (Codex on #3791): build.sh against a stub gcloud that logs every call. A family whose newest
+// image isn't pretest-base-* stops the bake before ANY create or delete; a pretest-base-* one is the create's --image
+{
+  const here = dirname(fileURLToPath(import.meta.url));
+  const d = mkdtempSync(join(tmpdir(), "pretest-build-"));
+  const log = join(d, "calls.log");
+  const stub = join(d, "gcloud");
+  // (the log's path reaches the stub through the environment, never pasted into its source: a TMPDIR holding "$" or a
+//  quote must not change what the stub runs; Codex on #3791)
+  writeFileSync(stub, '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$STUB_LOG"\ncase "$*" in *describe-from-family*) printf \'%s\\n\' "$BASE";; *"instances create"*) exit 1;; esac\nexit 0\n', { mode: 0o755 });
+  const run = (base) => {
+    writeFileSync(log, "");
+    const r = spawnSync("bash", [join(here, "..", "ci", "pretest", "image", "build.sh"), "a".repeat(40)], {
+      env: { ...process.env, PATH: `${d}:${process.env.PATH}`, STUB_LOG: log, BASE: base, PROJECT_ID: "p", DRY_RUN: "0", BAKE_MINUTES: "0" }, encoding: "utf8", timeout: 20000 });
+    return { status: r.status, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
+  };
+  for (const evil of ["pretest-img-example", "", "Pretest-base-x", "pretest-base-x;rm"]) {
+    const r = run(evil);
+    ok(r.status === 1 && r.calls.length === 1 && /describe-from-family pretest-base/.test(r.calls[0]),
+      `build.sh: a family resolving to '${evil}' stops after the lookup, with no create and no delete`);
+  }
+  const good = run("pretest-base-20261204");
+  const create = good.calls.find((c) => /instances create/.test(c)) ?? "";
+  ok(/--image=pretest-base-20261204 /.test(create) && !/--image-family/.test(create) && good.calls.indexOf(create) === 1,
+    "build.sh: a pretest-base-* image is the create's --image, right after the lookup");
+  rmSync(d, { recursive: true, force: true });
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
