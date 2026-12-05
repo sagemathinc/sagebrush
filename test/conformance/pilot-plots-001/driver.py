@@ -50,6 +50,13 @@ def observe(c):
     return out
 
 
+def public_cpu_metadata(raw):
+    """Keep CPU model/topology metadata; omit the instruction flag list."""
+    info=json.loads(raw)
+    info['lscpu']=[entry for entry in info['lscpu'] if entry.get('field','').strip().rstrip(':').lower()!='flags']
+    return json.dumps(info,sort_keys=True,indent=2)+'\n'
+
+
 if __name__=='__main__':
     path=sys.argv[1]
     with open(path) as f: cases=json.load(f)['cases']
@@ -64,5 +71,5 @@ if __name__=='__main__':
         import hashlib,os,platform,datetime,subprocess
         def sha(p):
             with open(p,'rb') as f:return hashlib.sha256(f.read()).hexdigest()
-        result['oracle']={'system':'Matplotlib','version':matplotlib.__version__,'numpy':np.__version__,'python':platform.python_version(),'platform':platform.platform(),'libc':list(platform.libc_ver()),'backend':matplotlib.get_backend(),'cpu':subprocess.check_output(['lscpu','-J'],text=True),'environment':{k:os.environ.get(k) for k in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS']},'cases_sha256':sha(path),'driver_sha256':sha(__file__),'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'clean_room':'CLEAN-ROOM: no reference source read.','method':'Public API execution on real version-asserted packages; independent synthetic inputs; artist coordinates/counts/labels/limits and exact errors/warnings; no pixels.','reference_basis':'catalog/python/matplotlib.json pins Matplotlib 3.11.1; catalog/python/numpy.json pins NumPy 2.5.1.'}
+        result['oracle']={'system':'Matplotlib','version':matplotlib.__version__,'numpy':np.__version__,'python':platform.python_version(),'platform':platform.platform(),'libc':list(platform.libc_ver()),'backend':matplotlib.get_backend(),'cpu':public_cpu_metadata(subprocess.check_output(['lscpu','-J'],text=True)),'cpu_metadata_omits':['Flags'],'environment':{k:os.environ.get(k) for k in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS']},'cases_sha256':sha(path),'driver_sha256':sha(__file__),'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'clean_room':'CLEAN-ROOM: no reference source read.','method':'Public API execution on real version-asserted packages; independent synthetic inputs; artist coordinates/counts/labels/limits and exact errors/warnings; no pixels.','reference_basis':'catalog/python/matplotlib.json pins Matplotlib 3.11.1; catalog/python/numpy.json pins NumPy 2.5.1.'}
     print(json.dumps(result,sort_keys=True,indent=2))
