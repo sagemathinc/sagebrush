@@ -298,3 +298,28 @@ class ObjBody:
 for f in [lambda: np.array(ObjBody()), lambda: np.array(ObjBody(), dtype=object), lambda: np.asarray(ObjBody(), dtype=object)]:
     r = f()
     print(r.shape, r.dtype, r.tolist())
+# an explicit object dtype looks __array__ up once; with another dtype, an object array the method returns is
+# refused as before (Codex review of bdd8a0f9)
+class _CountedLookup:
+    n = 0
+
+    @property
+    def __array__(self):
+        type(self).n += 1
+        k = type(self).n
+        return lambda dtype=None, copy=None: np.array([k])
+
+
+print("object dtype lookups", np.array(_CountedLookup(), dtype=object).tolist(), _CountedLookup.n)
+
+
+class _ObjReturn:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1], dtype=object)
+
+
+for kw in ({"dtype": int, "copy": False},):
+    try:
+        print("object return cast", np.array(_ObjReturn(), **kw).tolist())
+    except ValueError as e:
+        print("object return cast ValueError")

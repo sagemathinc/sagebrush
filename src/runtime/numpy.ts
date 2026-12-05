@@ -1182,7 +1182,8 @@ function isArrayLike(v: any): boolean {
   return v instanceof NDArray || Array.isArray(v) || hasArrayProtocol(v);
 }
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
-function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false): any {
+// (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
+function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined): any {
   if (isSeq(x) && !protocolSeq(x)) {
     const items = seqItems(x);
     let changed = false;
@@ -1193,7 +1194,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false):
     });
     return changed ? out : x;
   }
-  const m = arrayMethod(x);
+  const m = method !== undefined ? method : arrayMethod(x);
   if (m === undefined) return x;
   const pos = dt === null ? [] : [dt];
   let r: any;
@@ -1236,10 +1237,11 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   if (x instanceof ObjArray) objRefuse();
   // (an object dtype for an object with the protocol, at the top: its array, the dtype passed to the method as
   // NumPy's, as an object array; sympy's Matrix([X, 1]) gives a (2, 1) one, not itself as one element)
-  if (given && objSpec(dtype) && strOK && arrayMethod(x) !== undefined && (!isSeq(x) || protocolSeq(x))) {
+  const am = given && objSpec(dtype) && strOK ? arrayMethod(x) : undefined;
+  if (am !== undefined && (!isSeq(x) || (Obj.typeOf(x) !== T.list && Obj.typeOf(x) !== T.tuple))) {
     let y: any;
     try {
-      y = viaArrayProtocol(x, OBJ_DT as any, copyKw, true);
+      y = viaArrayProtocol(x, OBJ_DT as any, copyKw, true, am);
     } catch (e) {
       if (e !== STRS) throw e;
     }
@@ -1274,14 +1276,15 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     if (e !== PROTOCOL) throw e;
     let y: any;
     try {
-      y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw, strOK);
+      // (an object array from the method is taken only without a dtype: with one, it is refused as before)
+      y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw, strOK && !given);
     } catch (e2) {
       if (e2 === STRS) return strs();
       if (e2 === OBJS) return objs();
       throw e2;
     }
-    // (an object array from the method, for a caller that takes one: kept, or cast to the dtype given)
-    if (y instanceof ObjArray) return (given ? objAstype(y, dtype) : y) as any;
+    // (an object array from the method, for a caller that takes one and gave no dtype: kept)
+    if (y instanceof ObjArray) return y as any;
     if (y instanceof NDArray) return asarray(y, dtype);
     return fromPy(y, dtype, undefined, strOK);
   }
