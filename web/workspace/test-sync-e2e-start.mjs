@@ -130,6 +130,10 @@ for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an e
   const kit = r.e2e?.kit ?? {};
   ok(r.kind === "sealed" && r.e2e.keys === keys && ["sealOps", "sopsItem", "envHashOf", "verifyRow", "PULL_START", "SealedHalt", "sealFile", "openFile", "sealedSize"].every((k) => kit[k] !== undefined) && r.recoveryUnconfirmed === false,
     "a chain and this browser's device: sealed sync, with the device's keys and the whole sealing kit", Object.keys(kit));
+  let resumed = 0;
+  const e = await run(server(200, entries), chunk({ keys: { ...keys, resumeEnrollments: async () => { resumed++; throw new Error("offline"); } } }));
+  await new Promise((r) => setTimeout(r, 0));
+  ok(e.kind === "sealed" && resumed === 1, "sealed: this device's approvals that reached their append are finished in the background, once (and their failure doesn't stop sync)", { kind: e.kind, resumed });
   const u = await run(server(200, entries), chunk({ keys: { ...keys, recoveryUnconfirmed: true } }));
   ok(u.kind === "sealed" && u.recoveryUnconfirmed === true, "a device whose recovery code may never have been shown says so to the page");
 }
@@ -144,6 +148,12 @@ for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an e
   }
   const nd = await run(server(200, entries), chunk({ code: "no_device" }));
   ok(nd.kind === "blocked" && nd.reason === S.NO_DEVICE && nd.retry === false, "this device no longer in the chain: no sync, set it up again", nd);
+}
+
+// ---- blocked for now, tried again: this browser's setup from another device is finishing
+{
+  const r = await run(server(200, entries), chunk({ code: "enroll_pending" }));
+  ok(r.kind === "blocked" && r.reason === S.SETUP_PENDING && r.retry === true, "a setup from another device past its last step: no sync yet, the reason, tried again (each load reconciles it)", r);
 }
 
 // ---- blocked for now, tried again: the answer couldn't be read

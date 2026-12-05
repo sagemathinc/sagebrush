@@ -1,0 +1,271 @@
+// The pretest service (own CI, step 1, row 3; the shadow): passes over the repository's open PRs, measuring each new
+// head with the controller and posting its neutral `pretest` check.
+//
+//   node ci/pretest/controller.mjs      (no arguments: the controller VM's unit, as installed) passes forever, one at a
+//       time, PASS_GAP_MS apart, in /var/lib/pretest-ctl ($PRETEST_CTL_STATE instead, for a trial run); it posts only
+//       when ci/pretest/app.json names the App
+//   node ci/pretest/service.mjs --bare DIR --master-checkout DIR --out runs.jsonl [--max N] [the controller's other
+//       arguments: --shards K, --post --app-id N, --ledger FILE, ...]      one pass, by hand
+//
+// A PR is measured only when it is open, not a draft, against master, and its head is in this repository: a fork's
+// head never reaches our VMs (GitHub serves fork commits by SHA through refs/pull, so this is checked here, from the
+// PR, never from the commit).  Each head is checked again just before its run, since an earlier PR's run can take an
+// hour, and the controller measures it only if the PR still points at it.
+//
+// Which heads are done comes from the controller's own lines (--out): a head with a green, red or conflict line is
+// done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.
+//
+// Each pass first measures the merge train's open requests, the train/* branches (ci/pretest/train.mjs), each only
+// while GitHub's rules restrict who can push it; a request that can't be run as asked (its trailers, its base, a job
+// name) is done with its one infra line.  The PR list is read
+// anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import * as C from "./controller.mjs";
+import * as G from "./github.mjs";
+import * as T from "./train.mjs";
+
+export const SAME_REPO = "sagemathinc/sagebrush";
+export const API = `https://api.github.com/repos/${SAME_REPO}`;
+export const MAX_TRIES = 2;
+const SHA = /^[0-9a-f]{40}$/;
+const FINAL = ["green", "red", "conflict"];
+
+// A PR the service may measure, from the API's own fields
+export function eligible(p) {
+  return Boolean(p) && p.state === "open" && p.draft === false && Number.isInteger(p.number) && p.number > 0 &&
+    p.base?.ref === "master" && p.base?.repo?.full_name === SAME_REPO && p.head?.repo?.full_name === SAME_REPO &&
+    SHA.test(String(p.head?.sha ?? ""));
+}
+
+// "pr:head" (a train's: "train:id:head") -> { final, tries }, from the controller's lines
+export function measured(text) {
+  const m = new Map();
+  for (const l of text.split("\n")) {
+    let r;
+    try { r = JSON.parse(l); } catch { continue; }
+    if (!r || !SHA.test(String(r.head ?? ""))) continue;
+    const train = typeof r.train === "string" && T.ID.test(r.train);
+    if (!train && !Number.isInteger(r.pr)) continue;
+    const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
+    const e = m.get(k) ?? { final: false, tries: 0 };
+    // (a train's request that can't be run as asked won't run on a second try either)
+    // (a train whose check run GitHub never took isn't done: it's measured again, to complete one)
+    if (train && r.posted === false) e.tries++;
+    else if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
+    else e.tries++;
+    m.set(k, e);
+  }
+  return m;
+}
+
+// This pass's PRs: eligible, with a head not yet done, the most recently updated first, at most max
+export function pick(pulls, done, max) {
+  return pulls.filter(eligible)
+    .filter((p) => { const e = done.get(`${p.number}:${p.head.sha}`); return !e || (!e.final && e.tries < MAX_TRIES); })
+    .sort((x, y) => String(y.updated_at ?? "").localeCompare(String(x.updated_at ?? "")))
+    .slice(0, max);
+}
+
+const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
+
+export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, log = console.log }) {
+  const done = readDone(a);
+  // (a failure looking at the trains is logged, never the end of the PRs' pass)
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  if (trains) await trainsLook(done);
+  const todo = pick(await list(), done, a.max);
+  let ran = 0;
+  for (const [i, p] of todo.entries()) {
+    // (and again before each PR after the first: a PR's run can take an hour, and a train shouldn't wait it out)
+    if (trains && i > 0) await trainsLook(readDone(a));
+    let now = null;
+    try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
+    if (!eligible(now) || now.head.sha !== p.head.sha) {
+      log(`PR ${p.number}: changed since this pass listed it: skipped`);
+      continue;
+    }
+    // (measured: the controller wrote a line for it; a head that moved again before its fetch is skipped there)
+    if (await measure(p.number, p.head.sha)) ran++;
+  }
+  log(`pass: ${todo.length} chosen, ${ran} measured`);
+  return ran;
+}
+
+// The train requests not yet done, in their turn for the rules budget below (turn), then by id; each run only while its
+// branch is guarded
+// (a train found unguarded isn't asked about again for UNGUARDED_TTL_MS: the anonymous API's 60 calls an hour are
+//  shared with the PR list. A guarded one is always asked again, just before it runs)
+export const UNGUARDED_TTL_MS = 30 * 60_000;
+const unguarded = new Map();
+// (when each train branch was first seen: a train's turn for the budget is the time it was last asked about, or first
+//  seen if never, oldest first, so new branches never starve an older one and an older one never starves a new one)
+const firstSeen = new Map();
+// (and the rules API is asked at most RULES_PER_HOUR times in any hour, however many train branches there are: a
+//  train over the budget waits for a later look)
+export const RULES_PER_HOUR = 10;
+const asks = [];
+// (the unguarded cache and the budget, emptied: a test's own clock starts fresh)
+export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
+// (a branch never asked about is a moment ahead of one asked when it was first seen)
+const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
+export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now }) {
+  const listed = await trains();
+  // (branches gone since are forgotten)
+  for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
+  const todo = listed.filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
+    .map((t) => (firstSeen.has(t.id) || firstSeen.set(t.id, now()), t))
+    .sort((x, y) => turn(x.id) - turn(y.id) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  for (const t of todo) {
+    const seen = unguarded.get(t.id);
+    if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;
+    while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
+    if (asks.length >= RULES_PER_HOUR) {
+      log(`train ${t.id}: the rules API's hourly budget is spent: looked at later`);
+      continue;
+    }
+    asks.push(now());
+    let ok = false;
+    try { ok = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
+    if (!ok) {
+      unguarded.set(t.id, now());
+      log(`train ${t.id}: no active rule restricts who can create and update train/${t.id}: not run`);
+      continue;
+    }
+    unguarded.delete(t.id);
+    await measureTrain(t);
+  }
+}
+
+// ---- the public API, anonymously
+async function getJson(url, f = fetch) {
+  const r = await f(url, { headers: { accept: "application/vnd.github+json", "user-agent": "sagebrush-pretest" } });
+  if (!r.ok) throw new Error(`GitHub API ${r.status}`);
+  return r.json();
+}
+export async function listOpen(f = fetch, pages = 3) {
+  const out = [];
+  for (let page = 1; page <= pages; page++) {
+    // (most recently updated first, as a pass picks: past the last page, only the least recently updated are left out)
+    const got = await getJson(`${API}/pulls?state=open&base=master&sort=updated&direction=desc&per_page=100&page=${page}`, f);
+    if (!Array.isArray(got)) throw new Error("GitHub API: not a list");
+    out.push(...got);
+    if (got.length < 100) break;
+  }
+  // (a PR updated between two page reads can be on both: once)
+  const seen = new Set();
+  return out.filter((p) => !seen.has(p?.number) && seen.add(p?.number));
+}
+export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
+
+// ---- the unit's mode: the controller VM's fixed paths, the App's number from ci/pretest/app.json (non-secret, in the
+// repository; absent: measured and written, never posted), and a pass every PASS_GAP_MS after the last one ended
+export const STATE = "/var/lib/pretest-ctl";
+export const PASS_GAP_MS = 10 * 60_000;
+export const RIGHTS_GAP_MS = 60 * 60_000;
+export const APP_FILE = new URL("./app.json", import.meta.url);
+export function readApp(path = APP_FILE) {
+  let text;
+  try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
+  if (!/^[0-9]{1,12}$/.test(String(j?.app_id ?? ""))) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
+  return { appId: String(j.app_id) };
+}
+export function unitArgs(app, state = STATE) {
+  return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
+    "--ledger", join(state, "ledger.jsonl"), ...(app ? ["--post", "--app-id", app.appId] : [])]);
+}
+// (the bare repository and master's checkout, made empty the first time: the controller fetches into both)
+export function ensureRepos(a) {
+  for (const [dir, bare] of [[a.bare, true], [a.masterCheckout, false]]) {
+    if (existsSync(join(dir, bare ? "HEAD" : ".git"))) continue;
+    mkdirSync(dir, { recursive: true });
+    const r = spawnSync("git", ["init", "-q", ...(bare ? ["--bare"] : []), dir], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git init ${dir} failed`);
+  }
+}
+// Passes, one at a time: a failed pass is logged and the next one comes as usual, except after GCP refused the
+// controller a right (the project isn't as set up), when the next waits RIGHTS_GAP_MS for a person to look
+export async function serve(a, deps, { sleep, passes = Infinity, log = console.log }) {
+  for (let i = 0; i < passes; i++) {
+    let gap = PASS_GAP_MS;
+    try {
+      await pass(a, { ...deps, log });
+    } catch (e) {
+      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+      log(`service: the pass failed: ${why}`);
+      if (/refused a right/.test(why)) gap = RIGHTS_GAP_MS;
+    }
+    if (i + 1 < passes) await gapWithTrains(a, deps, { sleep, gap, log });
+  }
+}
+// The gap between passes, with the train requests looked at every TRAIN_POLL_MS (git ls-remote; the API only for a
+// new request's rules), so a train waits minutes, not a pass
+export const TRAIN_POLL_MS = 2 * 60_000;
+export async function gapWithTrains(a, deps, { sleep, gap, log }) {
+  // (no trains in the rights cooldown: nothing starts until a person has looked)
+  if (!deps.trains || gap >= RIGHTS_GAP_MS) return sleep(gap);
+  for (let left = gap; left > 0; left -= TRAIN_POLL_MS) {
+    await sleep(Math.min(left, TRAIN_POLL_MS));
+    try {
+      await passTrains(readDone(a), { ...deps, log });
+    } catch (e) {
+      log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
+      if (/refused a right/.test(String(e?.message ?? e))) return sleep(RIGHTS_GAP_MS);
+    }
+  }
+}
+
+// The live dependencies: the API, and the controller measuring one PR at the head chosen
+export async function deps(a) {
+  const { vm, post, check } = await C.wire(a);
+  const measure = async (pr, head) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0;
+  return {
+    list: () => listOpen(), get: (n) => getPull(n), measure,
+    trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
+    measureTrain: (t) => T.measureTrain(a, vm, t, { check, text: G.trainCheck }),
+  };
+}
+
+// The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
+// (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
+export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log } = {}) {
+  const a = unitArgs(app(), resolve(state));
+  log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
+  ensureRepos(a);
+  await run(a, await makeDeps(a), { sleep, log });
+}
+
+export function parseArgs(argv) {
+  let max = 4;
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--max" && i + 1 < argv.length) max = Number(argv[++i]);
+    else if (argv[i] === "--prs") throw new Error("--prs is the service's to choose");
+    else rest.push(argv[i]);
+  }
+  if (!Number.isInteger(max) || max < 1 || max > 50) throw new Error("--max is 1 to 50");
+  const a = C.parseArgs([...rest, "--prs", "1"]);
+  delete a.prs;
+  return { ...a, max };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  let a;
+  try {
+    a = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`service: ${e.message}`);
+    process.exit(2);
+  }
+  try {
+    ensureRepos(a);
+    await pass(a, await deps(a));
+  } catch (e) {
+    console.error(`service: ${e.message}`);
+    process.exit(1);
+  }
+}
