@@ -29,3 +29,7 @@ x <- c(a = 1i, b = 0i, c = 0i, d = 0i, e = 0i, f = 0i, g = 0i, h = 0i, i = 0i); 
 which(matrix(FALSE, dimnames = list("a", NULL)), arr.ind = TRUE)
 #-- sort-na-first
 sort(factor(c(NA, "a")), na.last = FALSE); sort(c(3, NA, 1), na.last = FALSE); sort(c(b = NA, a = 2), na.last = FALSE)
+#-- dup-vector-unchanged
+duplicated(c(1, 1, 2, 2, 1))
+unique(c(3, 3, 1, 2, 1))
+duplicated(c("a", "b", "a"), fromLast = TRUE)
