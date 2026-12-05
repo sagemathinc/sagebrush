@@ -6,7 +6,9 @@
 //
 //   node scripts/test.mjs [--tier fast|full] [--lanes N] [--only a,b] [--work DIR] [--no-retry] [--keep]
 //
-// --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job.
+// --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job, as ci-local --long
+//         plans them (the long tier's own jobs and its matrix values).
+// One run at a time in a work directory (its lock file): a second is refused, never let delete the first's lanes.
 // --lanes: jobs at once, each in its own local clone (default: one per 3 CPUs, at most 12: the browser jobs use
 //         well under their share of CPU).
 // --work: where the lanes' clones, logs and the report go (default: ~/.cache/sagebrush/test-<this checkout's hash>,
@@ -46,6 +48,38 @@ export function ownWorkDir(dir) {
   if ((lstatSync(dir).mode & 0o077) !== 0) throw new Error(`--work ${dir} can't be made private (0700)`);
   return dir;
 }
+
+// The work directory's lock: one run at a time in it (another run's clean would delete this one's live lanes). Taken
+// with an exclusive create holding this pid; a lock whose pid is gone is a dead run's, and taken over. -> release()
+export function lockWork(dir, pid = process.pid) {
+  const lock = join(dir, "lock");
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      writeFileSync(lock, `${pid}\n`, { flag: "wx", mode: 0o600 });
+      return () => { try { if (readFileSync(lock, "utf8").trim() === String(pid)) rmSync(lock, { force: true }); } catch { /* (gone) */ } };
+    } catch (e) {
+      if (e?.code !== "EEXIST") throw e;
+    }
+    const held = Number(readFileSync(lock, "utf8").trim());
+    if (Number.isInteger(held) && held > 0 && alive(held)) throw new Error(`another make test (pid ${held}) is running in ${dir}: wait for it, or give this one its own --work`);
+    rmSync(lock, { force: true });
+  }
+  throw new Error(`${dir}'s lock couldn't be taken`);
+}
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
+
+// A job's rows from its ci-local report and exit: a job passes only when its run ended whole (exit 0, ci-local's own
+// failed flag false, nothing interrupted or left behind); a run that didn't, with every row passing (one shard passed,
+// the next killed), gets a failing row of its own
+export function jobRows(job, rep, code) {
+  const rows = Array.isArray(rep?.jobs) ? rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 })) : [];
+  const whole = code === 0 && rep?.failed === false && rep?.interrupted == null && rep?.unresolved == null;
+  if (rows.length && !whole && rows.every((r) => r.ok)) rows.push({ name: job, ok: false, seconds: 0 });
+  return rows;
+}
+// ci-local's arguments: the full tier is ci-local's --long (the long tier's own jobs and its matrix values)
+export const listArgs = (tier) => ["scripts/ci-local.py", "--list-json", ...(tier === "full" ? ["--long"] : [])];
+export const jobArgs = (tier, job, report) => ["scripts/ci-local.py", "--only", job, "--keep-going", "--report-json", report, ...(tier === "full" ? ["--long"] : [])];
 
 export function parseArgs(argv, cpus = availableParallelism()) {
   const a = { tier: "fast", lanes: Math.max(1, Math.min(12, Math.floor(cpus / 3))), only: null, work: null, retry: true, keep: false, cpus };
@@ -179,17 +213,18 @@ async function lane(a, key, jobs, commit, port) {
       // (a job with setup-python gets its fresh venv first on PATH; one without gets the tools' Python, as a CI job
       //  without it gets the runner image's python3, PyYAML and all)
       const jenv = a.setupPython?.has(job) ? env : { ...env, VIRTUAL_ENV: process.env.VIRTUAL_ENV ?? "", PATH: process.env.PATH };
-      await new Promise((done) => {
+      const code = await new Promise((done) => {
         // (ci-local itself on the tools' Python, which has its PyYAML)
-        const child = spawn(TOOLS_PY, ["scripts/ci-local.py", "--only", job, "--keep-going", "--report-json", report], { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
-        child.on("close", done);
-        child.on("error", done);
+        const child = spawn(TOOLS_PY, jobArgs(a.tier, job, report), { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
+        child.on("close", (c, sig) => done(sig ?? c));
+        child.on("error", () => done("error"));
       });
       closeSync(jfd);
-      try {
-        const rep = JSON.parse(readFileSync(report, "utf8"));
-        if (Array.isArray(rep?.jobs)) out.push(...rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 })));
-      } catch { /* (no report: the job is missing) */ }
+      let rep = null;
+      try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { /* (no report: the job is missing) */ }
+      const rows = jobRows(job, rep, code);
+      if (rows.length > (Array.isArray(rep?.jobs) ? rep.jobs.length : 0)) say(`--- make test: job ${job}: its run didn't end whole (exit ${code}${rep?.interrupted ? `, interrupted: ${rep.interrupted}` : ""}): failed`);
+      out.push(...rows);
     }
   } catch (e) {
     try { closeSync(fd); } catch { /* (closed) */ }
@@ -255,6 +290,15 @@ export async function main(a, now = Date.now) {
   const t0 = now();
   a.work ??= join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "sagebrush", `test-${createHash("sha256").update(ROOT).digest("hex").slice(0, 12)}`);
   ownWorkDir(a.work);
+  const release = lockWork(a.work);
+  try {
+    return await run(a, now, t0);
+  } finally {
+    release();
+  }
+}
+
+async function run(a, now, t0) {
   // (CI's umask, whatever this shell's is: a test checks the modes of the files it writes)
   process.umask(0o022);
   // (--tmp: where the jobs' TMPDIRs go, default the system's temp; browser tests' profiles live there, and Chrome's
@@ -269,7 +313,7 @@ export async function main(a, now = Date.now) {
   //  source and the tree doesn't change engine/; with pending pins, the pinned modules are an older engine's)
   const pinsState = spawnSync("node", ["scripts/wasm-pins.mjs", "--state"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
   const engine = touchesEngine(ROOT, snap.commit) || pinsState !== "current" ? "rebuilt" : "pinned";
-  const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: ROOT, encoding: "utf8" });
+  const pl = spawnSync("python3", listArgs(a.tier), { cwd: ROOT, encoding: "utf8" });
   if (pl.status !== 0) throw new Error(`ci-local.py --list-json: ${String(pl.stderr).trim().split("\n").pop()}`);
   const tiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
   const on = spawnSync("python3", ["-I", "-c", RUNS_ON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });

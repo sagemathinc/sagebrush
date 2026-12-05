@@ -6,7 +6,7 @@
 //   node scripts/test-make-test.mjs
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "./test.mjs";
@@ -50,6 +50,54 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
   const read = spawnSync("git", ["grep", "-lE", `process\\.env\\.(${T.CASE_FILTERS.join("|")})\\b`, "--", "web", "test"], { cwd: ROOT, encoding: "utf8" }).stdout;
   ok(read.includes("web/workspace/test-workspace-sync-old.mjs"), "the filters scrubbed are ones the tests read");
   ok(!/\.\.\.process\.env, TMPDIR: tmp/.test(readFileSync(join(ROOT, "scripts/test.mjs"), "utf8")) && /\.\.\.withoutCaseFilters\(process\.env\), TMPDIR: tmp/.test(readFileSync(join(ROOT, "scripts/test.mjs"), "utf8")), "a lane's job env is built without them");
+}
+{
+  // (one run at a time per work directory: a second would clean the first's live lanes)
+  const w = mkdtempSync(join(tmpdir(), "make-test-lock-"));
+  try {
+    const release = T.lockWork(w, process.pid);
+    ok(throws(() => T.lockWork(w, process.pid + 1)), "a second run in a work directory a live run holds is refused");
+    release();
+    const again = T.lockWork(w, 4242);
+    ok(existsSync(join(w, "lock")), "once the first releases it, the lock is taken again");
+    again();
+    // (a dead run's lock: its pid is gone, so it's taken over)
+    const dead = spawnSync(process.execPath, ["-e", "console.log(process.pid)"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(join(w, "lock"), `${dead}\n`);
+    const over = T.lockWork(w, process.pid);
+    ok(readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid), "a lock whose run is gone is taken over");
+    over();
+    ok(!existsSync(join(w, "lock")), "release removes the lock");
+    const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+    ok(/ownWorkDir\(a\.work\);\n  const release = lockWork\(a\.work\);\n  try \{\n    return await run\(a, now, t0\);\n  \} finally \{\n    release\(\);/.test(src), "main takes the lock before anything in the work directory, and releases it at the end");
+  } finally {
+    rmSync(w, { recursive: true, force: true });
+  }
+}
+{
+  // (a job passes only when its run ended whole: an interrupted matrix with its first shard passed is a failure)
+  const pass = { failed: false, interrupted: null, unresolved: null, jobs: [{ name: "web-sync", ok: true, seconds: 60 }] };
+  ok(T.jobRows("web-sync", pass, 0).every((r) => r.ok) && T.jobRows("web-sync", pass, 0).length === 1, "a whole run's passing rows pass");
+  const cut = { failed: true, interrupted: "SIGTERM", unresolved: null, jobs: [{ name: "web-sync", ok: true, seconds: 60 }] };
+  ok(T.jobRows("web-sync", cut, 1).some((r) => !r.ok), "shard 1 passed, shard 2 interrupted (SIGTERM): the job fails");
+  ok(T.jobRows("web-sync", { ...pass, interrupted: "SIGTERM" }, 0).some((r) => !r.ok), "interrupted, even with exit 0: fails");
+  ok(T.jobRows("web-sync", { ...pass, unresolved: "1 left" }, 0).some((r) => !r.ok), "processes left behind: fails");
+  ok(T.jobRows("web-sync", { ...pass, failed: true }, 0).some((r) => !r.ok) && T.jobRows("web-sync", pass, "SIGKILL").some((r) => !r.ok) && T.jobRows("web-sync", { ...pass, failed: undefined }, 0).some((r) => !r.ok),
+    "ci-local's own failed flag (true, or absent), or a killed ci-local: fails");
+  ok(T.jobRows("web-sync", null, 1).length === 0 && T.jobRows("web-sync", { jobs: [] }, 1).length === 0, "no report, or no rows: nothing (the job is missing, so the run fails)");
+  ok(T.jobRows("web-sync", { ...cut, jobs: [{ name: "web-sync", ok: false, seconds: 5 }] }, 1).length === 1, "a run that already has a failed row gets no extra one");
+}
+{
+  // (the full tier is ci-local's --long, for the plan and for each job's run; the fast one never is)
+  ok(T.listArgs("full").includes("--long") && !T.listArgs("fast").includes("--long"), "the full tier's plan is ci-local --list-json --long");
+  ok(T.jobArgs("full", "web-sync", "/r.json").includes("--long") && !T.jobArgs("fast", "web-sync", "/r.json").includes("--long"), "and each of its jobs runs with --long (the long tier's matrix values)");
+  const longPlan = spawnSync("python3", T.listArgs("full"), { cwd: ROOT, encoding: "utf8" });
+  const shortPlan = spawnSync("python3", T.listArgs("fast"), { cwd: ROOT, encoding: "utf8" });
+  const names = (r) => JSON.parse(r.stdout).jobs.map((j) => j.name);
+  ok(names(longPlan).includes("export-controls") && names(longPlan).includes("lookalike-controls") && !names(shortPlan).includes("export-controls"),
+    "this repository's full plan has the long tier's own jobs; the fast one doesn't");
+  const runs = (r, n) => JSON.parse(r.stdout).jobs.find((j) => j.name === n)?.runs;
+  ok(runs(longPlan, "web-sync") > runs(shortPlan, "web-sync") || runs(longPlan, "mpmath-suite") > runs(shortPlan, "mpmath-suite"), "and the long tier's matrix values (more web-sync or mpmath-suite runs)");
 }
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
