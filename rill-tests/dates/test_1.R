@@ -430,3 +430,27 @@ m2
 d <- as.Date(0:3) + matrix(0, 2, 2)
 names(d) <- letters[1:4]
 names(julian(d))
+#-- date-strings-dispatch
+d <- as.Date(c(0, NA, 1)); names(d) <- c("a", "b", "c")
+paste(d); paste0("x", d); paste(d, collapse = "+"); toupper(d); substr(d, 1, 4); substring(d, 6); trimws(d)
+sprintf("%s|", d); sprintf("%d", as.Date(1:2)); nchar(d); paste(d - as.Date(0))
+x <- as.Date(0) + table(c("a", "b", "b")); paste(x); toupper(x); substr(x, 6, 7)
+#-- range-use-names-plain
+range(1, 5, use.names = FALSE)
+range(2, (as.Date(3) - as.Date(1)), as.Date(4), use.names = FALSE)
+range(2, as.Date(4), use.names = TRUE)
+x <- range(use.names = NA, as.Date(4), na.rm = TRUE); class(x); x + 1
+range(as.Date(4), use.names = NA)
+#-- range-difftime-date-refused
+range(as.Date(3) - as.Date(1), as.Date(4))
+#-- range-finite-first-date
+range(finite = TRUE, as.Date(c(0, NA, 3, Inf)))
+range(finite = FALSE, as.Date(c(0, NA, 3, Inf)), na.rm = TRUE)
+range(finite = FALSE, as.Date(c(0, NA, 3)))
+range(finite = TRUE, as.Date(c(0, 3)), as.Date(c(NA, 10, Inf)))
+range(finite = c(yes = TRUE), as.Date(c(0, NA, 3)), na.rm = matrix(FALSE))
+tryCatch(range(finite = TRUE, as.Date(0), "invalid date"), error = function(e) 99L)
+#-- format-date-table-names
+x <- as.Date(0) + table(c("a", "b", "b")); format(x)
+#-- range-use-names-twice-refused
+range(1, 5, use.names = TRUE, use.names = FALSE)

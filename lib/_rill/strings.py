@@ -36,6 +36,11 @@ def _as_chars(v, what):
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data
+    if what != "nchar()" and has_class(v, "Date"):
+        # (as.character() dispatches: a Date's text, R 4.5.3, paste(as.Date(0)) is "1970-01-01"; nchar() counts the
+        # days' digits, nchar(as.Date(0)) is 1)
+        from .dates import as_character
+        return as_character(v).data
     from .factors import is_factor, labels_of
     if is_factor(v):
         # (a factor's labels, not its codes: R 4.5.3, substring(factor("abc"), 2) is "bc")
@@ -586,6 +591,9 @@ class _Arg:
             elif self.labels is not None:
                 # (a factor's %s is its label, its %d its code: R 4.5.3, sprintf("%s", factor("b")) is "b")
                 s = None if e is None else self.labels[e - 1]
+            elif has_class(self.v, "Date"):
+                # (a Date's %s is its text, its %d its day number: R 4.5.3)
+                s = _as_chars(RVector(self.v.type, [e], {"class": self.v.attrs["class"]}), "sprintf()")[0]
             else:
                 s = _as_chars(RVector(self.v.type, [e]), "sprintf()")[0]
             return _str_pieces("NA" if s is None else s, flags, width, prec)

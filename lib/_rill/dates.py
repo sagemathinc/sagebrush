@@ -385,6 +385,12 @@ def _field_width(width):
 
 def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
     nm = fmt.names_of(x) if names else None
+    if names and nm is None and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        # (a one-dimensional array's dimnames are its names, as names() reads them: format(as.Date(0) +
+        # table(c("a", "b"))) is named a and b, R 4.5.3)
+        from .access import names_or_1d
+        one = names_or_1d(x)
+        nm = one if isinstance(one, RVector) and one.type == "character" else None
     if not x.data:
         return chr_([], {"names": nm} if nm is not None else None)
     n = max(len(x.data), len(patterns))

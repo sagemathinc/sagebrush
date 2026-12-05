@@ -156,12 +156,49 @@ def range_(sess, call, args):
     strings (R 4.5.3)."""
     from .base import combine
     from .summary import factor_summaries, max_, min_
+    from .factors import is_factor
+
+    def classed(v):
+        return has_class(v, "Date") or has_class(v, "difftime") or is_factor(v)
+    data = [v for name, v in args if name not in ("na.rm", "finite")]
+    values = [v for name, v in args if name not in ("na.rm", "finite", "use.names")]
+    if not any(is_factor(v) for _, v in args):
+        if any(name == "use.names" for name, _ in args) and not values:
+            # (use.names alone is no value: R 4.5.3 ranges nothing, with two warnings)
+            raise NotSupported("range() with nothing to compare")
+        if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or classed(values[0])):
+            # (range.default, a plain value first, hands its values to c(), whose use.names is no value: R 4.5.3,
+            # range(1, 5, use.names = FALSE) is 1 5. Where taking it out would put a Date first, which changes the
+            # method, or a Date's method sees it, it stays a value)
+            if sum(name == "use.names" for name, _ in args) > 1:
+                raise NotSupported("range() with use.names = given twice")
+            args = [(name, v) for name, v in args if name != "use.names"]
+            data = values
+        elif any(name == "use.names" for name, _ in args) and data and (has_class(data[0], "Date") or
+                                                                        has_class(data[0], "difftime")):
+            # (range.Date's values, use.names among them, R 4.5.3: range(as.Date(4), use.names = NA) is NA NA)
+            args = [(None if name == "use.names" else name, v) for name, v in args]
+        if data and has_class(data[0], "difftime") and any(has_class(v, "Date") for v in data):
+            # (Summary.difftime rejects Dates among the differences, R 4.5.3; refused rather than ranged as days)
+            raise NotSupported("range() of time differences and Dates together")
     if any(_is_factor_value(v) for _, v in args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
         from . import dates
+        if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
+            # (finite = written before the Dates: their NAs are dropped when finite or na.rm is TRUE and infinite
+            # days kept, R 4.5.3: range(finite = TRUE, as.Date(c(0, NA, Inf))) is 0 and Inf)
+            fin, nr = _arg(args, "finite"), _arg(args, "na.rm")
+
+            def flag(v):
+                return isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None
+            rest = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
+            if has_class(rest[0][1], "Date") and flag(fin) and (nr is None or flag(nr)) and any(
+                    e is not None and e == e for _, v in rest if isinstance(v, RVector) for e in v.data):
+                drop = fin.data[0] or (nr is not None and nr.data[0])
+                return dates.range_(sess, call, rest + [("na.rm", RVector("logical", [bool(drop)]))])
         return dates.range_(sess, call, args)
     na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
