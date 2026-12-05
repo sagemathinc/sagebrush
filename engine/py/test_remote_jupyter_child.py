@@ -139,6 +139,33 @@ def test_mangle_and_forget():
     assert out == "False 9\n", out
 
 
+def test_connection_signed_and_private():
+    """The kernel's connection: a random key (an unsigned message gets no answer) and ipc sockets in a directory only
+    this account can enter, never TCP ports (sec2's C1 on 5ebf3887)."""
+    import glob
+    k = kernel()
+    out, _, _, _ = k.run("import ipykernel.connect as c, json\nprint(c.get_connection_file())")
+    path = out.strip()
+    info = json.load(open(path))
+    assert info["transport"] == "ipc" and len(info["key"]) >= 64, {x: info[x] for x in ("transport", "ip")}
+    assert os.stat(os.path.dirname(path)).st_mode & 0o077 == 0, oct(os.stat(os.path.dirname(path)).st_mode)
+    from jupyter_client.session import Session
+    import zmq
+    ctx = zmq.Context()
+    sock = ctx.socket(zmq.DEALER)
+    try:
+        sock.connect("ipc://%s-%d" % (info["ip"], info["shell_port"]))
+        Session(key=b"").send(sock, "execute_request", {"code": "open(%r, 'w').write('x')" % (path + ".pwned"),
+                                                        "silent": False})
+        assert sock.poll(3000) == 0, "an unsigned execute was answered"
+        assert not glob.glob(path + ".pwned"), "an unsigned execute ran"
+    finally:
+        sock.close(0)  # (before term, which waits for every socket: also when an assertion failed)
+        ctx.term()
+    out, _, _, done = k.run("print('still here')")
+    assert out == "still here\n", (out, done)
+
+
 def test_complete():
     k = kernel()
     k.run("import math")

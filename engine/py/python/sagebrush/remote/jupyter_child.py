@@ -84,7 +84,10 @@ class JupyterKernel:
         self.display_name = spec.display_name or name
         self.language = (spec.language or "").lower()
         self.dir = tempfile.mkdtemp(prefix="sagebrush-jupyter-")
-        conn, _ = write_connection_file(os.path.join(self.dir, "kernel.json"))
+        # (signed, and local to this account: a random key, so the kernel takes no unsigned message, and ipc sockets in
+        # the 0700 directory, not TCP ports on 127.0.0.1 that any other user of a shared machine could reach)
+        conn, _ = write_connection_file(os.path.join(self.dir, "kernel.json"), transport="ipc",
+                                        ip=os.path.join(self.dir, "kernel"), key=os.urandom(32).hex().encode("ascii"))
         argv = [a.replace("{connection_file}", conn) for a in spec.argv]
         # (a kernelspec's bare "python" is the Python that reads it, as Jupyter's own KernelManager takes it)
         if argv and argv[0] in ("python", "python3") and self.language == "python":
