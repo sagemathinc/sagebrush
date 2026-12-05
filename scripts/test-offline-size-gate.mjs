@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { CAPS, METHOD, NORMALIZED, TOPOLOGIES, assertRuntime, gzip9, measure, normalizeSw, readCeilings } from "./offline-size-gate.mjs";
+import { CAPS, HASHES, METHOD, NORMALIZED, TOPOLOGIES, assertRuntime, gzip9, measure, normalizeSw, readCeilings } from "./offline-size-gate.mjs";
 
 let failures = 0;
 const ok = (c, name) => (console.log((c ? "ok   " : "FAIL ") + name), c || failures++);
@@ -39,10 +39,12 @@ function sized({ prefix, suffix, raw, gz, norm = (b) => b }) {
   throw new Error("no padding gives gzip " + gz);
 }
 const sha = (b) => createHash("sha256").update(b).digest("hex");
-// (commit: what a build's commit changes, the docs index's source links, and so the inventory and VERSION)
-function dist({ files = 3, stored = 300, maxEntry = 200, transfer = 100, invRaw, invGz, swRaw, swGz, commit = "c0ffee" }) {
+// (commit: what a build's commit changes, the docs index's source links, and so the inventory and VERSION; build: what
+//  a rebuilt engine or another toolchain changes, the content hashes in SHELL, LAZY and DIGESTS)
+function dist({ files = 3, stored = 300, maxEntry = 200, transfer = 100, invRaw, invGz, swRaw, swGz, commit = "c0ffee", build = null }) {
   const d = mkdtempSync(join(tmpdir(), "offline-gate-"));
-  const lazy = Array.from({ length: files }, (_, i) => `lib/g${i}.src.${String(i).padStart(16, "0")}.json`);
+  const h = (s, n) => sha(`${build}:${s}`).slice(0, n);
+  const lazy = Array.from({ length: files }, (_, i) => `lib/g${i}.src.${build == null ? String(i).padStart(16, "0") : h(i, 16)}.json`);
   const sizes = Array.from({ length: files }, () => 0);
   sizes[0] = maxEntry;
   let rest = stored - maxEntry;
@@ -53,8 +55,10 @@ function dist({ files = 3, stored = 300, maxEntry = 200, transfer = 100, invRaw,
   const inv = `{"format":"sagebrush-offline-1","items":[],"totals":{"files":${files},"stored":${stored},"transfer":${transfer},"maxEntry":${maxEntry}},"c":"${commit}"`;
   writeFileSync(join(d, "offline-inventory.json"), sized({ prefix: inv + ',"pad":"', suffix: '"}\n', raw: invRaw ?? inv.length + 20, gz: invGz }));
   const digests = { "docs-index-python.json": { sha256: sha(docs), size: docs.length, headers: {} }, "offline-inventory.json": { sha256: sha(readFileSync(join(d, "offline-inventory.json"))), size: 1, headers: {} },
-    ...Object.fromEntries(lazy.map((p, i) => [p, { sha256: "0".repeat(64), size: sizes[i], headers: {} }])) };
-  const swHead = `const VERSION = "${sha(commit).slice(0, 16)}";\nconst SHELL = [];\nconst LAZY = ${JSON.stringify(lazy)};\nconst DIGESTS = ${JSON.stringify(digests)};\nconst CACHE = "sagebrush-" + VERSION;\n//`;
+    ...Object.fromEntries(lazy.map((p, i) => [p, { sha256: build == null ? "0".repeat(64) : h(`s${i}`, 64), size: sizes[i], headers: {} }])),
+    ...(build == null ? {} : { "./": { sha256: h(".", 64), size: 10, headers: { "Content-Security-Policy": `script-src 'self' 'sha256-${createHash("sha256").update(build).digest("base64")}'` } } }) };
+  const shell = build == null ? [] : ["./", `sagebrush-engine.wasm?h=${h("w", 16)}`];
+  const swHead = `const VERSION = "${sha(commit).slice(0, 16)}";\nconst SHELL = ${JSON.stringify(shell)};\nconst LAZY = ${JSON.stringify(lazy)};\nconst DIGESTS = ${JSON.stringify(digests)};\nconst CACHE = "sagebrush-" + VERSION;\n//`;
   const read = (n) => readFileSync(join(d, n));
   writeFileSync(join(d, "sw.js"), sized({ prefix: swHead, suffix: "\n", raw: swRaw ?? swHead.length + 10, gz: swGz, norm: (b) => normalizeSw(b, read) }));
   return d;
@@ -122,13 +126,33 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
   const rd = (d) => (n) => readFileSync(join(d, n)), swOf = (d) => readFileSync(join(d, "sw.js"));
   const na = normalizeSw(swOf(a), rd(a)), nb = normalizeSw(swOf(b), rd(b));
   ok(!swOf(a).equals(swOf(b)) && na.equals(nb) && rowsOf(a)["sw.js gzip-9 (normalized, inventory-3span)"].value === rowsOf(b)["sw.js gzip-9 (normalized, inventory-3span)"].value, "the same tree built at two commits: different sw.js, the same normalized bytes and gzip");
-  // (exactly three spans, 144 bytes, are touched: every differing byte lies in them, and their lengths are 16 + 64 + 64)
+  // (the three spans, 144 bytes, are zeroed; every other differing byte is a content hash in the SHELL, LAZY or
+  //  DIGESTS line (Rule A-2), and nothing outside those lines and VERSION changes)
   const sw = swOf(a), t = sw.toString("utf8");
   const spans = [[t.indexOf('const VERSION = "') + 17, 16], [t.indexOf('"docs-index-python.json":{"sha256":"') + 36, 64], [t.indexOf('"offline-inventory.json":{"sha256":"') + 36, 64]];
   const inSpan = (i) => spans.some(([s0, n]) => i >= s0 && i < s0 + n);
+  const hashAt = new Set();
+  for (const re of HASHES) for (const m of t.matchAll(re)) for (let k = 0; k < m[2].length; k++) hashAt.add(m.index + m[1].length + k);
   let outside = 0, zeroed = 0;
-  for (let i = 0; i < sw.length; i++) { if (sw[i] !== na[i] && !inSpan(i)) outside++; if (inSpan(i) && na[i] === 0x30) zeroed++; }
-  ok(outside === 0 && zeroed === 144 && na.length === sw.length, `only the three spans (144 bytes) are zeroed; every other byte (DIGESTS, sizes, headers, inventory, code) untouched: ${outside} outside, ${zeroed} zeroed`);
+  for (let i = 0; i < sw.length; i++) { if (sw[i] !== na[i] && !inSpan(i) && !hashAt.has(i)) outside++; if (inSpan(i) && na[i] === 0x30) zeroed++; }
+  ok(outside === 0 && zeroed === 144 && na.length === sw.length, `the three spans (144 bytes) are zeroed, and otherwise only content hashes; sizes, headers, names, inventory and code untouched: ${outside} outside, ${zeroed} zeroed`);
+  // (Rule A-2: the same code built twice with different content hashes measures the same; a size, a name or a header
+  //  that changes still counts)
+  {
+    const p = dist({ build: "one" }), q = dist({ build: "two" });
+    const np = normalizeSw(swOf(p), rd(p)), sp = swOf(p).toString("utf8");
+    ok(!swOf(p).equals(swOf(q)) && np.equals(normalizeSw(swOf(q), rd(q))), "two builds of the same code (chunk names, ?h=, DIGESTS sha256 and CSP hashes all differ): the same normalized bytes");
+    const n = np.toString("utf8");
+    ok(/"sagebrush-engine\.wasm\?h=0{16}"/.test(n) && /\.src\.0{16}\.json"/.test(n) && !/"sha256":"(?!0{64})/.test(n) && /'sha256-0{43}='/.test(n), "each content hash form is zeroed: ?h=, .src. names, DIGESTS sha256, the CSP's sha256 source");
+    const still = (name, f) => ok(!normalizeSw(Buffer.from(f(sp)), rd(p)).equals(np), "survives the normalization: " + name);
+    still("a LAZY file's size", (s) => s.replace('"size":200', '"size":201'));
+    still("a chunk's name", (s) => s.replace("lib/g1.src.", "lib/h1.src."));
+    still("a header", (s) => s.replace("script-src 'self'", "script-src 'none'"));
+    still("a hash's length (a ?h= of 15 hex is not a hash form)", (s) => s.replace(/(\?h=)[0-9a-f]/, "$1"));
+    ok(refuses(() => normalizeSw(Buffer.from(sp + `const LAZY = [];\n`), rd(p)), /2 LAZY lines/), "refused: a second LAZY line");
+    ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^const SHELL = .*;$/m, "")), rd(p)), /0 SHELL lines/), "refused: no SHELL line");
+    rmSync(p, { recursive: true }); rmSync(q, { recursive: true });
+  }
   // (a byte changed outside the spans survives; a constructed growth moves the gzip and exceeds a cap)
   const m = Buffer.from(sw); m[m.length - 2] ^= 1;
   ok(!normalizeSw(m, rd(a)).equals(na), "a byte changed outside the spans survives the normalization");
@@ -143,12 +167,14 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
   bad("no canonical cache-name derivation", (s) => s.replace('const CACHE = "sagebrush-" + VERSION;', 'const CACHE = "sagebrush-x";'), /0 canonical cache-name derivations/);
   bad("two canonical cache-name derivations", (s) => s + 'const CACHE = "sagebrush-" + VERSION;\n', /2 canonical cache-name derivations/);
   ok(!refuses(() => normalizeSw(Buffer.from(t + "self.v = VERSION; self.w = VERSION;\n"), rd(a)), /./), "VERSION's other uses are not restricted");
-  // (no other 16-hex literal changes: every 16-hex run outside VERSION's declaration is byte-identical, in place)
+  // (no 16-hex literal outside the three lines changes: every such run besides VERSION's declaration is byte-identical,
+  //  in place, a ?h= in code included)
   {
     const withHex = Buffer.from(t + "//a1b2c3d4e5f60718 ?h=0f1e2d3c4b5a6978\n"), nn = normalizeSw(withHex, rd(a)).toString("latin1"), ww = withHex.toString("latin1");
     const vAt = ww.indexOf('const VERSION = "') + 17;
     const dSpans = ["docs-index-python.json", "offline-inventory.json"].map((n) => ww.indexOf(`"${n}":{"sha256":"`) + n.length + 14);
-    const others = [...ww.matchAll(/[0-9a-f]{16}/g)].filter((m) => m.index !== vAt && !dSpans.some((d) => m.index >= d && m.index < d + 64));
+    const inLines = (i) => ["SHELL", "LAZY", "DIGESTS"].some((n) => { const s0 = ww.indexOf(`\nconst ${n} = `); return i > s0 && i < ww.indexOf("\n", s0 + 1); });
+    const others = [...ww.matchAll(/[0-9a-f]{16}/g)].filter((m) => m.index !== vAt && !dSpans.some((d) => m.index >= d && m.index < d + 64) && !inLines(m.index));
     ok(others.length >= 2 && others.every((m) => nn.slice(m.index, m.index + 16) === m[0]) && nn.slice(vAt, vAt + 16) === "0".repeat(16), `every other 16-hex literal is unchanged (${others.length} checked), only VERSION's 16 bytes are zeroed`);
   }
   for (const n of ["docs-index-python.json", "offline-inventory.json"]) {
