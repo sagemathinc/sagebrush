@@ -27,7 +27,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { availableParallelism, homedir, tmpdir } from "node:os";
-import { chmodSync, closeSync, copyFileSync, lstatSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planShards } from "../ci/pretest/controller.mjs";
@@ -55,13 +55,21 @@ export function ownWorkDir(dir) {
 // run's: so two runs that both found it stale never both take it. -> release()
 export function lockWork(dir, pid = process.pid, { onStale = () => {} } = {}) {
   const lock = join(dir, "lock"), takeover = join(dir, "lock.takeover");
-  const create = (f) => { try { writeFileSync(f, `${pid}\n`, { flag: "wx", mode: 0o600 }); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } };
+  // (a lock appears whole, its pid in it: written to a file of this run's own, then linked into place, which fails if
+  //  the name is taken. An exclusive create alone has a moment with the file there and empty, read as no holder)
+  const create = (f) => {
+    const tmp = `${f}.${pid}.tmp`;
+    writeFileSync(tmp, `${pid}\n`, { mode: 0o600 });
+    try { linkSync(tmp, f); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } finally { rmSync(tmp, { force: true }); }
+  };
   const holder = () => { try { return Number(readFileSync(lock, "utf8").trim()); } catch { return null; } };
   const refuse = (held) => new Error(`another make test (pid ${held}) is running in ${dir}: wait for it, or give this one its own --work`);
   const release = () => { if (holder() === pid) rmSync(lock, { force: true }); };
   if (create(lock)) return release;
   const seen = holder();
-  if (seen !== null && seen > 0 && alive(seen)) throw refuse(seen);
+  // (a holder that isn't a pid (not written by a run of this script) is never taken for dead)
+  if (seen !== null && !(Number.isInteger(seen) && seen > 0)) throw refuse(seen);
+  if (seen !== null && alive(seen)) throw refuse(seen);
   onStale(seen);
   if (!create(takeover)) throw new Error(`another make test is taking over ${dir}'s stale lock (or one died doing so: remove ${takeover})`);
   try {

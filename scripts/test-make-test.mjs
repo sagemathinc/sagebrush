@@ -6,7 +6,7 @@
 //   node scripts/test-make-test.mjs
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "./test.mjs";
@@ -91,6 +91,17 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     let msg = "";
     try { T.lockWork(w, process.pid); } catch (e) { msg = e.message; }
     ok(/lock\.takeover/.test(msg), "a takeover in progress (or left by a dead run) is refused, naming its file");
+    rmSync(join(w, "lock.takeover"));
+    rmSync(join(w, "lock"));
+    // (a lock read before its pid is in it, or one that isn't a pid: never taken for a dead run's)
+    writeFileSync(join(w, "lock"), "");
+    ok(throws(() => T.lockWork(w, process.pid)) && readFileSync(join(w, "lock"), "utf8") === "", "an empty lock (a run between creating it and writing its pid) is held, never taken over");
+    writeFileSync(join(w, "lock"), "garbage\n");
+    ok(throws(() => T.lockWork(w, process.pid)), "a lock that isn't a pid is never taken over");
+    rmSync(join(w, "lock"));
+    const whole = T.lockWork(w, process.pid);
+    ok(readFileSync(join(w, "lock"), "utf8") === `${process.pid}\n` && readdirSync(w).every((n) => !n.endsWith(".tmp")), "a lock appears with its pid already in it, and leaves no temporary file");
+    whole();
     const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
     ok(/ownWorkDir\(a\.work\);\n  const release = lockWork\(a\.work\);\n  try \{\n    return await run\(a, now, t0\);\n  \} finally \{\n    release\(\);/.test(src), "main takes the lock before anything in the work directory, and releases it at the end");
   } finally {
