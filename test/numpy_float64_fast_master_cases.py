@@ -9,3 +9,18 @@ np.float64.__ne__ = lambda s, _: bool(x / s)
 print(repr(x / np.float64(2.0)), repr(6.0 / np.float64(3.0)), repr(np.float64(1.5) * 2), repr(-np.float64(1.5)))
 np.float64.__mul__ = lambda s, o: "patched"
 print(np.float64(1.5) * 2, repr(np.float64(1.5) + 2), repr(np.float64(1.5) < 2))
+np.float64.__float__ = lambda self: 1.0
+print(repr(x / np.float64(0.0)), repr(x.__truediv__(other=np.float64(0.0))))
+np.float64.__float__ = lambda self: float(x / self)
+print(repr(x / np.float64(2.0)))
+
+
+class Safe(str):
+    def __eq__(self, o):
+        if str.__eq__(o, "same_kind"):
+            raise RuntimeError("compared")
+        return str.__eq__(self, o)
+    __hash__ = str.__hash__
+
+
+print(repr(np.exp(4.0, casting=Safe("safe"))))

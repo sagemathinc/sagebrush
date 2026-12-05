@@ -244,7 +244,15 @@ class float64(float, floating):
 # nonzero, and a non-finite result takes the ufunc too (NumPy's inf or nan and its warning come from it); //, %, **
 # and the rest keep the ufunc.)
 _F = float
+_FMAX = 1.7976931348623157e308
 _f64new = float.__new__
+_fabs, _fle = _F.__abs__, _F.__le__
+
+
+def _fin(v):
+    # (finite, tested without making a NaN or an infinity: none is computed on this path, as a NaN made here can
+    # change the bits a later NaN result gets)
+    return _fle(_fabs(v), _FMAX)
 
 
 def _f64_fast(op, rop):
@@ -253,17 +261,19 @@ def _f64_fast(op, rop):
 
     def f(self, other):
         t = type(other)
-        if t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992):
+        if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                _fin(self) and (t is int or _fin(other)):
             v = fwd(self, other)
-            if v - v == 0.0:
+            if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
         return slow(self, other)
 
     def r(self, other):
         t = type(other)
-        if t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992):
+        if (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__eq__(self, self) and \
+                (t is int or _F.__eq__(other, other)):
             v = fwd(_F(other), self)
-            if v - v == 0.0:
+            if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
         return rslow(self, other)
     f.__name__, r.__name__ = op, rop
@@ -282,17 +292,19 @@ def _f64_truediv_fast():
 
     def f(self, other):
         t = type(other)
-        if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__ne__(_F(other), 0.0):
+        if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                (other != 0 if t is int else _F.__ne__(other, 0.0) and _fin(other)) and _fin(self):
             v = div(self, other)
-            if v - v == 0.0:
+            if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
         return slow(self, other)
 
     def r(self, other):
         t = type(other)
-        if (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__ne__(self, 0.0):
+        if (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__ne__(self, 0.0) and \
+                _fin(self) and (t is int or _fin(other)):
             v = div(_F(other), self)
-            if v - v == 0.0:
+            if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
         return rslow(self, other)
     f.__name__, r.__name__ = "__truediv__", "__rtruediv__"
@@ -1192,7 +1204,8 @@ class ufunc:
         return "<ufunc '%s'>" % self.__name__
 
     def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
-        if (out is None and dtype is None and where is True and casting == "same_kind" and not kw and self._plain
+        if (out is None and dtype is None and where is True and type(casting) is str and str.__eq__(casting, "same_kind")
+                and not kw and self._plain
                 and len(args) == self.nin):
             return self._apply(args)
         if len(args) != self.nin:
