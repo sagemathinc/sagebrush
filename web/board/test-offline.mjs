@@ -63,9 +63,13 @@ ws.onmessage = (ev) => {
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   if (m.method === "Network.requestWillBeSent" && !/^(data|blob|file|about):/.test(m.params.request.url)) requests.push(m.params.request.url);
 };
-const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+// (an answer that never comes, the page or the browser gone, fails by name instead of leaving node nothing to wait for)
+const send = (method, params = {}, ms = 60000) => new Promise((resolve, reject) => { const id = ++n, timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method}: no answer within ${ms / 1000} s`)); }, ms); waiting.set(id, (r) => { clearTimeout(timer); resolve(r); }); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result.value; };
 const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
+// (a file and its export again are compared without the day of export its generator line names: a run that crosses
+// midnight UTC exports them on two days, and nothing else may differ)
+const undated = (html) => html.replace(/(<meta name="generator" content="[^"]*, exported )\d{4}-\d{2}-\d{2}"/, '$1(day)"');
 const fails = [];
 let checks = 0;
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
@@ -92,7 +96,7 @@ try {
   for (const m of ["Page.enable", "Runtime.enable", "Network.enable"]) await send(m);
   await send("Network.setCacheDisabled", { cacheDisabled: true });
   await online(true);
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/live.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/live.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   await ev("localStorage.clear(), 1");
   // Download as HTML, for a board with code: the two choices first
@@ -123,7 +127,7 @@ try {
   check(!errors.length, "...without errors: " + errors.slice(0, 3).join(" | "));
   check(await ev("(() => { const f = [...document.querySelectorAll('iframe')]; return f.length === 1 && f[0].getAttribute('sandbox') === 'allow-scripts' && f[0].hasAttribute('srcdoc'); })()"), "...Python running in the runner's sandboxed frame (allow-scripts only), not in the file's page");
   // exported again from that file, with Python: the same file
-  check((await ev("window.sagebrush.board.exportHtml({ python: true })")) === withPy, "exported again from the file with Python: the same file");
+  check(undated((await ev("window.sagebrush.board.exportHtml({ python: true })"))) === undated(withPy), "exported again from the file with Python: the same file");
   // offline, its board made a Sage board and the page reloaded: its code
   // runs, in Sage, from what the file carries (William's report); and a
   // module no mode's start loads (heapq: its chunk read when it is imported,
@@ -162,7 +166,7 @@ try {
 
   // a Sage board with Python: the Sage library in the file too; Sage runs
   // offline, and 3D, its viewer from the file
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/polynomials.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/polynomials.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   const sageHtml = await ev("window.sagebrush.board.exportHtml({ python: true })");
   check(libSage.every((f) => parts(sageHtml).includes(f)), "a Sage board's file with Python carries Sage's compiled modules: " + parts(sageHtml).join());
@@ -192,7 +196,7 @@ try {
   overrides.clear();
 
   // the latest: another engine, if its api is the file's; else its own
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/live.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/live.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   // (in View, the choice is this download's only: the board is left as it is, View writes nothing, web/doc-mode.ts)
   await ev("document.querySelector('[data-sbb=html]').click(), 1");
@@ -239,7 +243,7 @@ try {
   // Outputs carried (design/outputs.md, section 3): a board's slow items'
   // outputs go in the file; opened, it shows them at once, marked as the
   // file's, and runs the rest; exported again, it carries them again
-  await send("Page.navigate", { url: `${site}board/?runner=0&doc=${encodeURIComponent("examples/live.board.json")}` });
+  await send("Page.navigate", { url: `${site}board/?runner=0&gate=0&doc=${encodeURIComponent("examples/live.board.json")}` });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   await ev("localStorage.clear(), 1");
   const slowStamp = "import time, os\nt0 = time.time()\nwhile time.time() - t0 < 2.3:\n    pass\nstamp = os.urandom(8).hex()\nprint('s ran:', stamp)";

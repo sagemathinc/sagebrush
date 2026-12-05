@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { slowSkip } from "./slow-tests";
-import { execFileSync, spawnSync } from "node:child_process";
+import { sampleSkip, slowSkip } from "./slow-tests";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,11 +36,37 @@ test("the planner, the ledger's digit count and L = p: the same under python3 an
   assert.equal(sb(TEST + "kedlaya_cases.py", "planner", "ledger", "digits"), want);
 });
 
-// (193 s on master: a slow test, test/slow-tests.ts)
-test("the offset-add reduction gives the padded one's forms, G and matrix (python3; the whole grid: kedlaya_cases.py full)", { skip: slowSkip }, () => {
-  const out = py3(TEST + "kedlaya_cases.py", "equivalence");
-  assert.doesNotMatch(out, /DIFFERENT/);
-  assert.match(out, /^equivalence: \d+ reductions compared$/m);
+// (a slow test, test/slow-tests.ts.  The grid's five curves run at once, one python3 each: 196 to 290 s as one
+// process on CI's shard 8)
+const PARTS = [78, 78, 102, 102, 102]; // (the reductions each curve compares, by its index in kedlaya_cases.py's CURVES)
+// (`signal`: the test's own, so a test that times out or is cancelled kills its python3 processes with it)
+function py3Async(signal: AbortSignal, ...args: string[]): Promise<{ code: number | null; signal: string | null; stdout: string; stderr: string; ms: number }> {
+  const t0 = performance.now();
+  return new Promise((resolve, reject) => {
+    const ch = spawn("python3", ["-I", ...args], { stdio: ["ignore", "pipe", "pipe"], signal });
+    let stdout = "", stderr = "";
+    ch.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    ch.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    ch.on("error", reject);
+    ch.on("close", (code, signal) => resolve({ code, signal, stdout, stderr, ms: performance.now() - t0 }));
+  });
+}
+test("the offset-add reduction gives the padded one's forms, G and matrix (python3; the small grid: kedlaya_cases.py equivalence, 5 curves, 462 checks)", { timeout: 900_000, skip: slowSkip }, async (t) => {
+  // (one part for each curve of the grid: a curve added there and not here fails)
+  assert.equal(Number(/^curves: (\d+)$/m.exec(String(py3(TEST + "kedlaya_cases.py", "curves")))?.[1]), PARTS.length, "a part for every curve of the grid");
+  const parts = await Promise.all(PARTS.map((_, i) => py3Async(t.signal, TEST + "kedlaya_cases.py", `equivalence:${i}`)));
+  assert.equal(parts.length, PARTS.length, "every curve's part ran");
+  let n = 0;
+  parts.forEach((r, i) => {
+    assert.deepEqual([r.code, r.signal, r.stderr], [0, null, ""], `curve ${i}: exit 0, no signal, nothing on stderr`);
+    assert.doesNotMatch(r.stdout, /DIFFERENT/);
+    assert.match(r.stdout, /^equivalence: \d+ reductions compared$/m);
+    const got = Number(/^equivalence: (\d+) reductions compared$/m.exec(r.stdout)![1]);
+    assert.equal(got, PARTS[i], `curve ${i}: its own count`);
+    n += got;
+    t.diagnostic(`curve ${i}: ${got} reductions, wall ${(r.ms / 1000).toFixed(1)} s, ${/^part: (.*)$/m.exec(r.stdout)?.[1] ?? "no part line"}`);
+  });
+  assert.equal(n, 462, "the parts sum to the small grid's 462");
 });
 
 test("the preflight: the necessary minimum, the finite limit, the budget at 4U, the engines without a table, D1's memory error at the smallest totals (python3 = Sagebrush)", () => {
@@ -90,9 +116,8 @@ test("frobenius() itself: no default limit, a finite one refuses as the old defa
   assert.match(big, /NODE_OPTIONS=--max-old-space-size/, big);
 });
 
-test("the CPython object sizes: high-water, per-term and lifetime checks with their mutants, layout steps (python3)", () => {
-  const peaks = py3(TEST + "kedlaya_peaks.py", "peaks");
-  for (const l of peaks.trim().split("\n")) assert.match(l, /U >= peak: True/, peaks);
+/** kedlaya_peaks.py's terms (with their mutants) and layouts, a few seconds: in the CPython test and its sample. */
+function termsAndLayouts() {
   const terms = py3(TEST + "kedlaya_peaks.py", "terms");
   assert.match(terms, /^terms dense: \d+ checks at 7 hook calls, failing: none$/m, terms);
   assert.match(terms, /^terms sparse: \d+ checks at 7 hook calls, failing: none$/m, terms);
@@ -100,9 +125,25 @@ test("the CPython object sizes: high-water, per-term and lifetime checks with th
   assert.match(terms, /^terms sparse: 9 mutants \(one term dropped each\), each failing its own check: True$/m, terms);
   assert.match(terms, /the check call within its own terms and sizes: True; the mutant charging it as \(K, W\) fails at: bits of cur, entries of cur, entries of forms$/m, terms);
   assert.equal(py3(TEST + "kedlaya_peaks.py", "layouts"), "layouts: all within\n");
+}
+
+// (the object-size tests, about 65 s (CPython), 115 s (V8) and 100 s (JavaScriptCore) on CI, run in the long tier
+// (test/slow-tests.ts); elsewhere, wherever this file runs, each one's sample: the layouts and p = 5 to precision 50)
+test("the CPython object sizes: high-water, per-term and lifetime checks with their mutants, layout steps (python3)", { skip: slowSkip }, () => {
+  const peaks = py3(TEST + "kedlaya_peaks.py", "peaks");
+  for (const l of peaks.trim().split("\n")) assert.match(l, /U >= peak: True/, peaks);
+  termsAndLayouts();
 });
 
-test("the V8 object sizes: layout steps from the live heap, and the heap limit a call completes in (Node)", () => {
+test("the CPython object sizes, a sample: high-water at p = 5 to precision 50, per-term and lifetime checks, layout steps (python3)", { skip: sampleSkip }, () => {
+  const peaks = py3(TEST + "kedlaya_peaks.py", "peaks", "sample");
+  const lines = peaks.trim().split("\n");
+  assert.equal(lines.length, 2, peaks);
+  for (const l of lines) assert.match(l, /^peak (dense|sparse) p = 5 prec 50: U >= peak: True/, peaks);
+  termsAndLayouts();
+});
+
+test("the V8 object sizes: layout steps from the live heap, and the heap limit a call completes in (Node)", { skip: slowSkip }, () => {
   const lay = sb(TEST + "kedlaya_v8.py", "layouts");
   assert.match(lay, /^v8 layouts: all within;/, lay);
   // the smallest --max-old-space-size (MiB) a call completes in, by
@@ -130,7 +171,7 @@ test("the V8 object sizes: layout steps from the live heap, and the heap limit a
   }
 });
 
-test("the JavaScriptCore object sizes, under Bun: layout steps, and the live heap at the call's peaks", () => {
+test("the JavaScriptCore object sizes, under Bun: layout steps, and the live heap at the call's peaks", { skip: slowSkip }, () => {
   const lay = JSON.parse(execFileSync("bun", [TEST + "kedlaya_jsc.mjs", DIST, "layouts"], opts));
   assert.deepEqual(lay.bad, [], JSON.stringify(lay));
   for (const [p, prec, curve] of [["101", "2", "dense"], ["5", "50", "sparse"]]) {
@@ -138,6 +179,30 @@ test("the JavaScriptCore object sizes, under Bun: layout steps, and the live hea
     console.log(`jsc p = ${p} prec ${prec} ${curve}: the live heap's largest growth at the ${r.hooks} peaks ${r.most}, U ${r.U}`);
     assert.ok(r.hooks > 0 && r.most <= r.U, JSON.stringify(r));
   }
+});
+
+test("the V8 object sizes, a sample: layout steps, and p = 5 to precision 50 completes in its baseline + U + 1 MiB (Node)", { skip: sampleSkip }, () => {
+  const lay = sb(TEST + "kedlaya_v8.py", "layouts");
+  assert.match(lay, /^v8 layouts: all within;/, lay);
+  // (the long tier's bound, hi MiB - baseline <= U + 1 MiB at the smallest hi a call completes in, checked at the
+  // largest heap that meets it instead of by bisection)
+  const MiB = 1 << 20;
+  const run = (heap: number) =>
+    spawnSync(process.execPath, [`--max-old-space-size=${heap}`, "--max-semi-space-size=1", CLI, TEST + "kedlaya_v8.py", "peak", "5", "50", "sparse"], { ...opts, timeout: 300000 });
+  const first = run(4096);
+  const m = /^baseline (\d+) U (\d+)$/m.exec(first.stdout);
+  assert.ok(m && first.stdout.includes("done"), first.stdout + first.stderr);
+  const [base, U] = [Number(m[1]), Number(m[2])];
+  const heap = Math.floor((base + U + MiB) / MiB);
+  const r = run(heap);
+  assert.ok(r.stdout.includes("done"), `not completed in ${heap} MiB (baseline ${base}, U ${U}): ${r.stdout}${r.stderr}`.slice(-2000));
+});
+
+test("the JavaScriptCore object sizes under Bun, a sample: layout steps, and the live heap at p = 5 to precision 50's peaks", { skip: sampleSkip }, () => {
+  const lay = JSON.parse(execFileSync("bun", [TEST + "kedlaya_jsc.mjs", DIST, "layouts"], opts));
+  assert.deepEqual(lay.bad, [], JSON.stringify(lay));
+  const r = JSON.parse(execFileSync("bun", [TEST + "kedlaya_jsc.mjs", DIST, "peak", "5", "50", "sparse"], opts));
+  assert.ok(r.hooks > 0 && r.most <= r.U, JSON.stringify(r));
 });
 
 // ---- the engine
@@ -263,7 +328,9 @@ for (const [what, p, prec, stage] of [
   ["reduce dx/y", 2003, 1, 4],
   ["check: setup Q^p", 2003, 1, 6],
 ] as [string, number, number, number][]) {
-  test(`Stop during stage ${stage} (${what}), p = ${p}, prec ${prec}: KeyboardInterrupt within 1 s, the slot released, a later call right`, async () => {
+  // (p = 2003's stages 4 and 6, about 50 to 100 s each on CI, run in the long tier; stages 1 and 3 run
+  // wherever this file does)
+  test(`Stop during stage ${stage} (${what}), p = ${p}, prec ${prec}: KeyboardInterrupt within 1 s, the slot released, a later call right`, { skip: p === 2003 && slowSkip }, async () => {
     const r = await stopAt(p, prec, stage);
     assert.equal(r.done[0], "interrupted", JSON.stringify(r));
     assert.ok(r.sent > 0, `interrupted, but Stop was never sent: ${JSON.stringify(r)}`);

@@ -6,7 +6,7 @@
 //   // ci: web-runner order=120 runner=bun chrome
 //   // ci: web-browser/board-a order=30 env=NO_EDIT=1 -- examples/primes.board.json
 //   // ci: none (needs a signed-in DEV account)
-//   // ci: inline (nightly.yml's export controls)
+//   // ci: inline (ci.yml's export controls)
 //
 // A target is a job's name, with /GROUP for a matrix group and .N when the
 // job runs its suites in more than one place.  The options: order=N (the
@@ -211,8 +211,12 @@ export function check(all, workflows) {
 // suite has its own temporary site, Chromium profile and DevTools port
 // (0, as CDP_PORT is unset), so concurrent suites share only the step's
 // read-only site server. web-browser/latex runs test-latex-page in two
-// parts at once (LATEX_PAGE_PART).
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2 };
+// parts at once (LATEX_PAGE_PART). web-runner-sync.1 runs test-doc-sync in two parts at once
+// (DOC_SYNC_PART): one at a time it took the whole job, about 8 minutes. web-sync.1 and web-sync.2 (core's and
+// pwa's long lists of independent suites, each with its own Miniflare or
+// reference server, port 0 and temporary profiles) run three at a time: one
+// at a time they took 9.4 and 6.8 minutes, the longest of their shards.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;

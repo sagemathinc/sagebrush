@@ -60,7 +60,8 @@ test("in brackets, whitespace separates elements", () => {
   assert.equal(elems("[1 -2 + 3]"), "1.0, _m.plus((-2.0), 3.0)");
   assert.equal(elems("[a' b']").match(/_m\.ctranspose\(/g)?.length, 2);
   assert.match(elems("[f (1)]"), /^_m\.val\(.*\), 1\.0$/);
-  assert.match(elems("[f(1)]"), /^_m\.paren\(/);
+  // (a named function's call: its arguments evaluated first, _m.paren_r)
+  assert.match(elems("[f(1)]"), /^_m\.paren(_r)?\(/);
 });
 
 test("command syntax: format long, hold on", () => {
@@ -227,7 +228,13 @@ test("3-D figures: the interactive view's scene (MATLAB's axes, colors and view)
   // (view(v): [x y z] toward the camera, as the documented example's angles; [caz, cel] = view(...); view(ax, 2);
   // one output, not the documented [caz, cel], refused)
   assert.equal(msgs.filter((m) => m.id === 10 && m.stream).map((m) => m.text).join(""), "135.0000 35.2644\n-68.1986 42.8760\n0 90\n" + "view: one output is not supported; use [caz, cel] = view.\n".repeat(2));
-  for (const id of [4, 5, 6, 7, 8, 9, 10]) {
+  // (cells 6 and 9, too big for the view, have SVGs over 1 MB: shown as a PNG instead, said under it,
+  // lib/_graphics.py figures' "auto")
+  for (const id of [6, 9]) {
+    assert.ok(shown(id)["image/png"] && !shown(id)["image/svg+xml"] && !scene(id), "cell " + id + ": a PNG, its SVG being over 1 MB");
+    assert.match(msgs.filter((m) => m.id === id && m.stream).map((m) => m.text).join(""), /^Shown as a PNG: its SVG would be [\d.]+ MB\./);
+  }
+  for (const id of [4, 5, 7, 8, 10]) {
     assert.ok(shown(id)["image/svg+xml"] && !scene(id), "cell " + id + ": the SVG only");
   }
   // (the figure's Color behind the SVG; MATLAB's dark gray, not the page's color)
@@ -239,7 +246,7 @@ test("3-D figures: the interactive view's scene (MATLAB's axes, colors and view)
   assert.match(shown(8)["image/svg+xml"], /aria-label="[^"]*currentColor label/);
 });
 
-test("reactive notebook: a MATLAB cell's definitions and references (src/dataflow.ts); no renaming", () => {
+test("reactive notebook: a MATLAB cell's definitions and references (src/dataflow.ts); renaming in MATLAB's tokens", () => {
   const { analyzeCell } = require("../src/dataflow");
   const { renameInCell, forwardRefers } = require("../src/rename");
   const names = (src: string) => {
@@ -254,7 +261,8 @@ test("reactive notebook: a MATLAB cell's definitions and references (src/dataflo
   assert.deepEqual(names("f(y)\n3 + 4\nans"), [[], ["f", "y"]]);
   assert.deepEqual(names("for k = 1:n\n  s = s + k;\nend"), [["k", "s"], ["n", "s"]]);
   assert.throws(() => analyzeCell("x = [1 2", "c", { mode: "matlab" }), MatlabSyntaxError);
-  assert.equal(renameInCell("x = 1", "x", "x_2", { mode: "matlab" }), null);
+  // (page-order scoping: test/matlab-page-order.test.ts)
+  assert.equal(renameInCell("x = 1", "x", "x_2", { mode: "matlab" }), "x_2 = 1");
   assert.equal(forwardRefers("x = 1", "x", "matlab"), false);
 });
 
@@ -424,7 +432,7 @@ test("what is not implemented is refused, never answered approximately: linsolve
     "interp2([1 3 2], 1:3, magic(3), 2, 2)",
     "interp2(magic(3), 2, 2, 'makima')",
     "median([1 2], 'foo')", "sum([1 2], 'foo')", "mode([1 2], 'omitnan')", "any([1 0], 'omitnan')", "max([1 2], [], 'foo')",
-    "diff([1 2 4], 1, 'foo')", "sort([1 2], 'foo')", "sort([3 NaN 1], 'MissingPlacement', 'first')",
+    "diff([1 2 4], 1, 'foo')", "sort([1 2], 'foo')", "sort([3 NaN 1], 'MissingPlacement', 'middle')",
     "histcounts([1 2 3], 'foo')", "histcounts([1 2 3], 'BinMethod', 'nosuchmethod')",
   ];
   // (funm's @exp is the local exp below, not the built-in)
@@ -809,7 +817,8 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('Display', 'off');",
     "[x,f,e] = fzero(@(x) sqrt(x) - 10, 1, o); disp(mat2str([x f e]));",
-    "[x,f,e] = fzero(@(x) 1./x + 1, 0, o); disp(mat2str([x f e]));",
+    // (an Inf or NaN value at the starting guess is MATLAB's error, as R2026b records it: MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite)
+    "try, fzero(@(x) 1./x + 1, 0, o), catch err, disp([err.identifier ' ' err.message]), end",
     "[x,f,e] = fzero(@(x) x.^2 + 1, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@(x) 1 + 0*x, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@tan, [1 2], o); disp(mat2str([abs(x - pi/2) < 1e-15 abs(f) > 1e14 e]));",
@@ -827,7 +836,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "[NaN NaN -3]", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
+    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",
@@ -1668,7 +1677,7 @@ test("statistics as documented: moving windows padded by 'Endpoints', quantile i
     "f = {@movmean, @movmedian, @movmax, @movsum, @movprod, @movvar, @movstd};",
     "for k = 1:numel(f), y = f{k}(x, 3, 'Endpoints', 2); fprintf('%.6g %.6g|', y(1), y(end)); end; fprintf('\\n');",
     "y = movmin(x, 3, 'Endpoints', 99); fprintf('%g %g\\n', y(1), y(end));",
-    "fprintf('%.6g ', movmean(x, 3, 'Endpoints', 'fill'), movmean(x, 3, 'Endpoints', 'fill', 'omitnan')); fprintf('\\n');",
+    "fprintf('%.6g ', movmean(x, 3, 'Endpoints', 'fill'), movmean(x, 3, 'omitnan', 'Endpoints', 'fill')); fprintf('\\n');",
     "fprintf('%g ', movsum([1 2; 3 4; 5 6], 2, 'Endpoints', true)); fprintf('\\n');",
     "fprintf('%d %d|', size(quantile([2 4 8], [0.25; 0.75])), size(quantile([2; 4; 8], [0.25 0.75])), size(prctile([2 4 8], [25; 75])), size(prctile([2; 4; 8], [25 75])), size(quantile(9, [0 0.5 1]))); fprintf('\\n');",
     "fprintf('%g ', quantile([1 2; 3 4; 5 6], [0.25 0.75])); fprintf('\\n');",
@@ -1693,7 +1702,7 @@ test("moving statistics with a fill take the window's outside positions as the f
   const t0 = Date.now();
   // (one 1 and 10000 filled zeros: the mean 1/10001; the sum 1; the max 1; with a NaN fill and omitnan, 1)
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c",
-    "fprintf('%.12g %.12g %.12g %.12g\\n', movmean(1, [5000 5000], 'Endpoints', 0), movsum(2, [5000 5000], 'Endpoints', 0), movmax(-1, [5000 5000], 'Endpoints', 0), movmean(1, [5000 5000], 'Endpoints', 'fill', 'omitnan'))"],
+    "fprintf('%.12g %.12g %.12g %.12g\\n', movmean(1, [5000 5000], 'Endpoints', 0), movsum(2, [5000 5000], 'Endpoints', 0), movmax(-1, [5000 5000], 'Endpoints', 0), movmean(1, [5000 5000], 'omitnan', 'Endpoints', 'fill'))"],
     { encoding: "utf8", timeout: 60000 });
   const ms = Date.now() - t0;
   assert.equal(out.trim(), "9.99900009999e-05 2 0 1");
@@ -2262,7 +2271,7 @@ test("repmat refuses a result past its limits (8 MiB numeric, 200,000 objects), 
     { encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""), [
-    "refused: repmat: a result of 1000000000", "refused: repmat: a result of 4002000 el", "refused: repmat: a result of 1000000000", "refused: repmat: a result of 100000000", "refused: repmat: a result of 1000000 el", "refused: repmat: a result of 16000000 e", "refused: repmat: a result of 200001 ele", "refused: repmat: a result of 250000 ele", "refused: repmat: a result of 4000000000", "1000000", "200000", "0",
+    "refused: repmat: a result of 1000000000", "refused: repmat: a result of 4002000 el", "refused: repmat: a result of 1000000000", "refused: repmat: a result of 100000000", "refused: repmat: a result of 1000000 el", "refused: repmat: a result of 16000000 e", "refused: repmat: a result of 200001 ele", "refused: repmat: a result of 250000 ele", "refused: Requested array exceeds the ma", "1000000", "200000", "0",
     "524288", "refused: repmat: a result of 524289 ele", "1048576", "refused: repmat: a result of 1048577 el"]);
 });
 
@@ -2271,10 +2280,11 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trim()).filter((s: string) => s !== "");
   const msg = (e: string) => `try, ${e}; disp('ran'), catch err, disp(err.message), end`;
-  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("m = containers.Map()"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
+  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = datenum(2026, 11, 21)"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
   assert.match(out[0], /^Unrecognized function or variable 'sym'\. sym is not in Sagebrush; instead: Sage mode .*rat\(X\)/);
   assert.match(out[1], /^Unrecognized function or variable 'graph'\. graph is not in Sagebrush; instead: Sage mode's Graph/);
-  assert.match(out[2], /^Unrecognized function or variable 'containers'\. containers\.Map is not in Sagebrush; instead: A struct with dynamic field names/);
+  // (containers.Map was the example of a dotted name; Sagebrush has it now)
+  assert.match(out[2], /^Unrecognized function or variable 'datenum'\. datenum is not in Sagebrush; instead: No serial dates/);
   assert.match(out[3], /^Unrecognized function or variable 'rats'\. rats is not in Sagebrush; instead: \[N, D\] = rat\(X\)/);
   assert.equal(out[4], "Unrecognized function or variable 'not_a_function_at_all'.");
   const show = (e: string) => `x = ${e}; disp([class(x) ' ' mat2str(x, 6)])`;
@@ -2305,14 +2315,14 @@ test("perms and xcorr are made within their limits, and refused past them", () =
   const { spawnSync } = require("node:child_process");
   const tryIt = (e: string) => `try, x = ${e}; disp(mat2str(size(x))), catch err, m = err.message; disp(['refused: ' m(1:min(numel(m), 24))]), end`;
   const code = [
-    tryIt("perms(1:8)"), tryIt("perms(int8(1:9))"), tryIt("perms('abcdefghi')"), tryIt("perms(1:9)"), tryIt("perms(1:1e6)"),
+    tryIt("perms(1:8)"), tryIt("perms(int8(1:9))"), tryIt("perms('abcdefghi')"), tryIt("perms(1:9)"), tryIt("perms(1:1e5)"),
     tryIt("xcorr([1 2], 499999)"), tryIt("xcorr([1 2], 500000)"), tryIt("xcorr([], [], 1e9)"), tryIt("xcorr(ones(1, 3000))"), tryIt("xcorr(ones(1, 4000))"),
   ].join("\n");
   const r = spawnSync(process.execPath, [MATLAB_HEAP, require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""), [
-    "[40320 8]", "[362880 9]", "refused: perms of 9 elements is n", "refused: perms of 9 elements is n", "refused: perms of 1000000 element",
+    "[40320 8]", "[362880 9]", "refused: perms of 9 elements is n", "refused: perms of 9 elements is n", "refused: perms of 100000 elements",
     "[1 999999]", "refused: xcorr at 1000001 lags is", "refused: xcorr of empty vectors i", "[1 5999]", "refused: xcorr of vectors of 4000"]);
 });
 
@@ -2400,10 +2410,12 @@ test("edge values from the catalog probe: rem(x, 0), prod of complex, polyval wi
     tryIt("interp1([1 2 3], [10 20 30], 1 + 2i)"), tryIt("cumsum([1 2; 3 4], 'all')"), tryIt("sum([1 2; 3 4], [])"),
     tryIt("mod(5, Inf)"), tryIt("mod([1 2], [Inf 1])"),
   ].join("\n")), [
-    "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
+    // (rem(5, Inf), mod(5, Inf) and mod([1 2], [Inf 1]) run: MATLAB gives their values, observed MATLAB R2026b,
+    // 2026-11-21; test/matlab-elementwise-corpus.test.ts pins them)
+    "ran", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
     "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
     "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "ran",
-    "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
+    "refused", "refused", "refused", "refused", "refused", "refused", "refused", "ran", "ran",
   ]);
   assert.deepEqual(run([
     "disp(isfield(5, 'a'))", "disp(isfield(struct('a', 1), 5))", show("sprintf('%d', 1 + 2i)"), show("sprintf('')"), show("linspace(0, 1, NaN)"),
@@ -2582,7 +2594,7 @@ test("spline and interp1's spline solve their tridiagonal system in its band, wi
     "interp1's 'spline' method with 100001 sample points for 2 columns of values is not supported in Sagebrush: too much work.", "[2.5 7]"]);
 });
 
-test("atan2 at signed zeros as MathWorks documents (0 for (0,-0) and (-0,-0), unlike IEEE and Octave); deconv and gamma(-Inf) refused in words", () => {
+test("atan2 at signed zeros as MATLAB gives them (0 for every pair of zeros, unlike IEEE and Octave; observed MATLAB R2026b, 2026-11-21, for (-0, 0)); deconv refused in words; gamma(-Inf) is Inf", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "disp([atan2(0, -0), atan2(-0, -0), 1 / atan2(0, -0), 1 / atan2(-0, -0)])",
@@ -2591,13 +2603,13 @@ test("atan2 at signed zeros as MathWorks documents (0 for (0,-0) and (-0,-0), un
     "try, [q, r] = deconv([Inf 2 3], [1 2]); catch e, disp(e.message), end",
     "try, q = deconv([1 2 3], [NaN 2]); catch e, disp(e.message), end",
     "[q, r] = deconv([1 2 3], [1 2]); disp(mat2str([q r]))",
-    "try, y = gamma([1 -Inf]); catch e, disp(e.message), end",
+    "y = gamma([1 -Inf]); disp(y)",
     "disp([gamma(Inf), 1 / gamma(0)])",
   ].join("\n")], { encoding: "utf8" });
   const refused = "deconv of values that include Inf or NaN is not supported in Sagebrush: its result for them is not certified. Divide finite values.";
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""), [
-    "0     0   Inf   Inf", "0      -Inf    1.5708   -1.5708", "single", "0", refused, refused, "[1 0 0 0 3]",
-    "gamma of -Inf is not supported in Sagebrush: it has no limit there.", "Inf     0"]);
+    "0     0   Inf   Inf", "0       Inf    1.5708   -1.5708", "single", "0", refused, refused, "[1 0 0 0 3]",
+    "1   Inf", "Inf     0"]);
 });
 
 test("trapz with a scalar spacing X is X*trapz(Y), as MathWorks documents, where X/2 or half a pair sum is subnormal (Octave departs there)", () => {
@@ -2899,4 +2911,114 @@ test("x = save, x = clear and x = clearvars refuse before they run: no matlab.ma
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("assert(observed, expected[, tol]), Octave's form, which MATLAB lacks: compared as Octave 11.1 compares, its error table as Octave prints it", () => {
+  const { execFileSync } = require("node:child_process");
+  const cli = require("node:path").join(__dirname, "..", "src", "cli.js");
+  // (each case's message as octave-cli 11.1 printed it; Octave's header quotes the call's own text, which Sagebrush gives
+  // as its generic "cond,expected,tol")
+  const oracle: [string, string][] = [
+    [
+      "assert([1 2 3 4], [0 2 0 4])",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n    (1)           1            0         Abs err 1 exceeds tol 0 by 1\n    (3)           3            0         Abs err 3 exceeds tol 0 by 3"
+    ],
+    [
+      "assert(1/3, 0.3, 0.01)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()        0.33333        0.3        Abs err 0.033333 exceeds tol 0.01 by 0.02"
+    ],
+    [
+      "assert(1, 1.2, -0.1)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()           1           1.2        Rel err 0.16667 exceeds tol 0.1 by 0.07"
+    ],
+    [
+      "assert(1, 0, -0.1)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()           1            0         Abs err 1 exceeds tol 0.1 by 0.9"
+    ],
+    [
+      "assert([1 2 3], [1 2])",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     .          O(1x3)       E(1x2)      Dimensions don't match"
+    ],
+    [
+      "assert('ab', 'abc')",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     []          'ab'        'abc'       Strings don't match"
+    ],
+    [
+      "assert(int8(1), 1)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()           O            E         Class int8 != double"
+    ],
+    [
+      "assert([NaN 1 2 Inf], [1 1 3 5])",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n    (1)          NaN           1         'NaN' mismatch\n    (4)          Inf           5         'Inf' mismatch\n    (3)           2            3         Abs err 1 exceeds tol 0 by 1"
+    ],
+    [
+      "assert([1 2; 3 4], [1 2; 3 5])",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n   (2,2)          4            5         Abs err 1 exceeds tol 0 by 1"
+    ],
+    [
+      "assert(ones(2,1,2), zeros(2,1,2))",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n  (1,1,1)         1            0         Abs err 1 exceeds tol 0 by 1\n  (2,1,1)         1            0         Abs err 1 exceeds tol 0 by 1\n  (1,1,2)         1            0         Abs err 1 exceeds tol 0 by 1\n  (2,1,2)         1            0         Abs err 1 exceeds tol 0 by 1"
+    ],
+    [
+      "assert({1, 'a'}, {1, 'b'})",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     []          'a'          'b'        Strings don't match"
+    ],
+    [
+      "assert(struct('a', 1), struct('b', 1))",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     .            O            E         Structure fieldname mismatch"
+    ],
+    [
+      "assert(uint8(3), uint8(4))",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()           3            4         Abs err 0 exceeds tol 0 by 0"
+    ],
+    [
+      "assert(1+1i, 2+1i)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()          1+1i         2+1i       Abs err 1 exceeds tol 0 by 1"
+    ],
+    [
+      "assert(-0.000123456, 1)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()      -0.00012346       1         Abs err 1.0001 exceeds tol 0 by 1"
+    ],
+    [
+      "assert(complex(NaN,1),complex(NaN,2))",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()         NaN+1i       NaN+2i      Abs err 1 exceeds tol 0 by 1"
+    ],
+    [
+      "assert(complex(1,NaN),complex(2,NaN),-0.1)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()         1+NaNi       2+NaNi      Rel err 0.5 exceeds tol 0.1 by 0.4"
+    ],
+    [
+      "assert(complex(NaN,1),complex(1,NaN))",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()         NaN+1i       1+NaNi      'NaN' mismatch"
+    ],
+    [
+      "assert(complex(NaN,Inf),complex(NaN,1))",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()        NaN+Infi      NaN+1i      'Inf' mismatch"
+    ],
+    [
+      "assert(complex(NaN,1),NaN)",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()           O            E         complex != real"
+    ],
+    [
+      "assert(1,complex(1,2))",
+      "ASSERT errors for:  assert (cond,expected,tol)\n\n  Location  |  Observed  |  Expected  |  Reason\n     ()           O            E         real != complex"
+    ]
+  ];
+  const code = oracle.map(([c]) => `try, ${c}, disp('PASS'), catch e, disp(e.message), end, disp('@@')`).join("\n");
+  const got = execFileSync(process.execPath, [cli, "--matlab", "-c", code], { encoding: "utf8" }).split("@@\n");
+  oracle.forEach(([c, want], k) => assert.equal(got[k].replace(/\n$/, ""), want, c));
+  // (within tolerance, NaN in the same places, equal text, cells and structs: no error)
+  const pass = ["assert(1, 1.05, 0.1)", "assert(100, 105, -0.1)", "assert([1 NaN], [1 NaN])", "assert('abc', 'abc')",
+    "assert({1, 'a'}, {1, 'a'})", "assert(struct('a', 1), struct('a', 1))", "assert(1+2i, 1+2.1i, 0.2)", "assert(0, 0, -0.1)",
+    "assert(complex(NaN, 1), complex(NaN, 1))", "assert(complex(NaN, NaN), complex(NaN, NaN))", "assert(complex(1, Inf), complex(1, Inf))"];
+  const p = execFileSync(process.execPath, [cli, "--matlab", "-c", pass.map((c) => `${c}; disp('ok')`).join("\n")], { encoding: "utf8" });
+  assert.equal(p, "ok\n".repeat(pass.length));
+  // MATLAB's own forms are kept: a condition with a message (text second argument), and a condition alone
+  const m = (c: string) => execFileSync(process.execPath, [cli, "--matlab", "-c", `try, ${c}, disp('PASS'), catch e, disp([e.identifier '|' e.message]), end`], { encoding: "utf8" }).trim();
+  assert.equal(m("assert(false)"), "MATLAB:assertion:failed|Assertion failed.");
+  assert.equal(m("assert(false, 'id:x', 'msg %s', 'q')"), "id:x|msg q");
+  // (where the readings differ, a numeric first argument with a text second is MATLAB's condition and message:
+  // Octave would compare 1 with 'a' and fail)
+  assert.equal(m("assert(1, 'a')"), "PASS");
+  assert.equal(m("assert(1, 1, 0.1, 4)"), "|assert(observed, expected, tol) takes at most three inputs.");
 });

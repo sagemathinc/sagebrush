@@ -47,14 +47,20 @@ const fake = { keys: [jwk(k1, "k1")], jwksDown: false, jwksGate: null, jwksHuge:
   // (an exact refresh answer, a revoke held at the fake or answered 404 like a route that doesn't exist)
   refreshStatus: null, revokeGate: null, revokeEntered: null, revoke404: false,
   // (a refresh answered without a usable refresh token, or with an access token signed by a key WorkOS doesn't publish)
-  refreshNoRt: null, refreshSignWith: null };
+  refreshNoRt: null, refreshSignWith: null,
+  // (the user a refresh answers with: null, WorkOS's usual { id } of the session's own user; a function of that
+  // session's { subject, sid } gives another, or undefined for an answer with no user at all)
+  refreshUser: null,
+  // (one session's refresh held after its answer is decided (the user as it is when asked), released by the test)
+  refreshHold: null };
 const nowS = () => Math.floor(Date.now() / 1000);
 function sign(claims, { kid = "k1", key = k1.privateKey, alg = "RS256" } = {}) {
   const h = b64url(JSON.stringify({ alg, kid, typ: "JWT" })), p = b64url(JSON.stringify(claims));
   const s = alg === "RS256" ? createSign("RSA-SHA256").update(`${h}.${p}`).sign(key).toString("base64url") : "";
   return `${h}.${p}.${s}`;
 }
-const claimsFor = (subject, sid, extra = {}) => ({ iss: ISSUER, sub: subject, sid, client_id: CLIENT, iat: nowS(), exp: nowS() + 300, ...extra });
+// (auth_time: AuthKit's time of the last active sign-in, on every access token it issues)
+const claimsFor = (subject, sid, extra = {}) => ({ iss: ISSUER, sub: subject, sid, client_id: CLIENT, iat: nowS(), exp: nowS() + 300, auth_time: nowS(), ...extra });
 
 async function outbound(req) {
   const u = new URL(req.url);
@@ -84,6 +90,12 @@ async function outbound(req) {
     if (b.grant_type === "refresh_token") {
       fake.refreshCalls++;
       if (b.client_id !== CLIENT || b.client_secret !== API_KEY) return Response.json({ error: "invalid_client" }, { status: 401 });
+      const asked = fake.rts.get(b.refresh_token);
+      const heldUser = asked && fake.refreshHold?.sid === asked.sid ? (fake.refreshUser ? fake.refreshUser(asked) : { id: asked.subject }) : undefined;
+      if (heldUser !== undefined) {
+        fake.refreshHold.entered();
+        await fake.refreshHold.p;
+      }
       if (fake.refreshGate) await fake.refreshGate;
       if (fake.refreshDown) return new Response("down", { status: 503 });
       if (fake.refreshStatus) return new Response(fake.refreshStatus.body ?? "", { status: fake.refreshStatus.status, headers: { "content-type": "application/json" } });
@@ -94,9 +106,10 @@ async function outbound(req) {
       fake.rts.set(next, r);
       const as = fake.refreshAs ?? r;
       const access = fake.refreshSignWith ? sign(claimsFor(as.subject, as.sid), { key: fake.refreshSignWith }) : sign(claimsFor(as.subject, as.sid));
-      if (fake.refreshNoRt === "missing") return Response.json({ access_token: access, user: { id: r.subject } });
-      if (fake.refreshNoRt === "empty") return Response.json({ access_token: access, refresh_token: "", user: { id: r.subject } });
-      return Response.json({ access_token: access, refresh_token: next, user: { id: r.subject } });
+      const user = heldUser !== undefined ? heldUser : fake.refreshUser ? fake.refreshUser(r) : { id: r.subject };
+      if (fake.refreshNoRt === "missing") return Response.json({ access_token: access, user });
+      if (fake.refreshNoRt === "empty") return Response.json({ access_token: access, refresh_token: "", user });
+      return Response.json({ access_token: access, refresh_token: next, user });
     }
     // (held before answering at all, even a refusal)
     if (c?.gateFirst) await c.gate;
@@ -111,7 +124,7 @@ async function outbound(req) {
     if (c.failAfter) return new Response("bad gateway", { status: c.failAfter });
     const rt = "rt_" + randomBytes(9).toString("hex");
     fake.rts.set(rt, { subject: c.subject, sid: c.sid });
-    return Response.json({ access_token: c.token ?? sign(claimsFor(c.subject, c.sid)), ...(c.noRefresh ? {} : { refresh_token: rt }), authentication_method: "MagicAuth", user: { id: c.subject, email: "someone@example.com" } });
+    return Response.json({ access_token: c.token ?? sign(claimsFor(c.subject, c.sid)), ...(c.noRefresh ? {} : { refresh_token: rt }), authentication_method: "MagicAuth", user: "user" in c ? c.user : { id: c.subject, email: "someone@example.test" } });
   }
   if (u.pathname === "/user_management/sessions/revoke" && req.method === "POST") {
     fake.revokeCalls++;
@@ -122,6 +135,11 @@ async function outbound(req) {
     }
     if (fake.revokeDown) return new Response("down", { status: 503 });
     if (fake.revoke404) return new Response("<html>Not Found</html>", { status: 404, headers: { "content-type": "text/html" } });
+    // (a session already ended at WorkOS: a second revoke of it is answered 404, as WorkOS does)
+    if (fake.revokeRepeat404) {
+      const id = (await req.clone().json()).session_id;
+      if (fake.revoked.includes(id)) return new Response("not found", { status: 404 });
+    }
     if (req.headers.get("authorization") !== `Bearer ${API_KEY}`) {
       fake.revokeAuthBad++;
       return new Response("no", { status: 401 });
@@ -450,7 +468,8 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
 {
   const legacyBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test" };
   const seed = async (d, kind, opts = {}) => {
-    const token = "tok-" + kind + "-" + Math.random().toString(36).slice(2);
+    // (a session token as the site makes it: 32 random bytes, base64url, 43 characters; any other shape is no session)
+    const token = randomBytes(32).toString("base64url");
     const acct = crypto.randomUUID();
     await d.prepare("INSERT INTO accounts (account_id, created, disabled) VALUES (?1, 1, ?2)").bind(acct, opts.disabled ? 1 : null).run();
     await d.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?3)").bind(createHash("sha256").update(token).digest("hex"), acct, nowS(), nowS() + 3600, kind, opts.abs ?? (kind === "workos" ? nowS() + 30 * 86400 : null)).run();
@@ -963,6 +982,66 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     ok(r.status === 503 && /be checked right now/.test(text) && !/Sign in to connect/.test(text), `Y4 a remote page past the grace with WorkOS down: 503, can't be checked, no sign-in prompt (${r.status})`);
   }
 
+  // a refresh WorkOS answered, rotating the token, whose access token can't be verified (WorkOS's keys unreachable):
+  // the replacement is kept, nothing else moves, and past the retry interval the session recovers with it.  The kept
+  // token is still checked (another subject's answer ends the session), and only under the refresh fence
+  {
+    const keysDown = async (down) => {
+      fake.jwksDown = down;
+      await verify("a.b.c", { fresh: true });
+    };
+    const emailAt = async (row) => (await db.prepare("SELECT email_at FROM identities WHERE identity_id = ?1").bind(row.identity_id).first()).email_at;
+    const outboxed = async (sid) => (await db.prepare("SELECT reason FROM revoke_outbox WHERE sid = ?1").bind(sid).all()).results.map((q) => q.reason);
+    // (a session past its hour whose refresh is answered while the keys are down)
+    const rotatedUnverified = async (subject, sid) => {
+      const s = await signIn(subject, sid);
+      await pastHour(sid);
+      const before = await sess(sid);
+      const e0 = await emailAt(before);
+      await keysDown(true);
+      const r = await me(s.session);
+      const mid = await sess(sid);
+      const e1 = await emailAt(before);
+      await keysDown(false);
+      return { s, before, mid, r, emailKept: e1 === e0 };
+    };
+    const pastRetry = (sid) => db.prepare("UPDATE sessions SET refresh_failed = ?2 WHERE provider_sid = ?1").bind(sid, nowS() - 61).run();
+
+    const k = await rotatedUnverified("user_01KEYSDOWN", "session_01KD");
+    const live = [...fake.rts.values()].filter((x) => x.sid === "session_01KD").length;
+    ok(k.r.status === 200 && k.mid.refresh_ct !== k.before.refresh_ct && live === 1, `Y5 keys unreachable after WorkOS rotated the token: served in grace, the replacement kept (${k.r.status}, ${live} live)`);
+    ok(k.mid.validated === k.before.validated && k.mid.refresh_failed !== null && k.mid.expires === Math.min(k.before.validated + 24 * 3600, k.mid.abs_expires) && k.emailKept, `Y5 and as an outage: validated and the email don't move, expiry is the grace end (${JSON.stringify({ v: k.mid.validated, e: k.mid.expires })})`);
+    await pastRetry("session_01KD");
+    const back = await me(k.s.session);
+    const kr = await sess("session_01KD");
+    ok(back.status === 200 && kr && kr.validated > k.before.validated && kr.refresh_failed === null && kr.refresh_ct !== k.mid.refresh_ct && (await outboxed("session_01KD")).length === 0, `Y5 past the retry interval with the keys back: the kept token refreshes, validated moves, nothing ends (${back.status})`);
+
+    // the kept token's next answer is checked as any: another subject's ends the session
+    const m = await rotatedUnverified("user_01KEYSMIS", "session_01KM");
+    await pastRetry("session_01KM");
+    fake.refreshAs = { subject: "user_01SOMEONE", sid: "session_01KM" };
+    const mis = await me(m.s.session);
+    fake.refreshAs = null;
+    const mq = await outboxed("session_01KM");
+    ok(m.r.status === 200 && mis.status === 401 && !(await sess("session_01KM")) && (mq.includes("refresh-mismatch") || fake.revoked.includes("session_01KM")), `Y6 the kept token's next refresh answered for another subject: the session ends, its revoke queued (${m.r.status}, ${mis.status})`);
+
+    // another isolate's refresh wins while this one is in flight: the fence holds, the winner's token isn't overwritten
+    const f = await signIn("user_01KEYSFEN", "session_01KF");
+    await pastHour("session_01KF");
+    let open;
+    fake.refreshGate = new Promise((r) => (open = r));
+    await keysDown(true);
+    const inFlight = me(f.session);
+    await new Promise((r) => setTimeout(r, 250));
+    await db.prepare("UPDATE sessions SET refresh_ct = 'rotated-elsewhere', validated = ?2, expires = ?3 WHERE provider_sid = ?1").bind("session_01KF", nowS(), nowS() + 3600).run();
+    open();
+    fake.refreshGate = null;
+    const fst = (await inFlight).status;
+    await keysDown(false);
+    const f1 = await sess("session_01KF");
+    ok(fst === 200 && f1?.refresh_ct === "rotated-elsewhere" && f1.refresh_failed === null, `Y7 another refresh won while an unverifiable one was in flight: the fence holds, the winner's token stands (${fst}, ${JSON.stringify({ row: !!f1, ct: f1?.refresh_ct === "rotated-elsewhere", failed: f1?.refresh_failed })})`);
+  }
+
   // a refresh-token key of 16 bytes (AES-128) is refused: no sealing possible, so sign-in is unavailable before WorkOS
   {
     const short = worker({ ...bindings, REFRESH_KEYS: `v1:${randomBytes(16).toString("base64")}` });
@@ -998,6 +1077,538 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     const bad = await db.prepare("SELECT COUNT(*) n FROM revoke_outbox WHERE sid = 'session_bad sid!'").first();
     ok(s.cb.status === 401 && bad.n === 0 && (await counts()).unknown === u0 + 1, `Y6 a refused token with a malformed session id queues sid-unknown, never the string (${s.cb.status}, ${bad.n})`);
   }
+}
+
+// ---- 13. an identity's verified email: only WorkOS's own answer for the token's subject, only when verified, exact
+// (trimmed, lowercased), written in the sign-in's batch and at each refresh, cleared by anything else; nothing else sets it
+{
+  const emailOf = async (subject) => await db.prepare("SELECT email, email_at FROM identities WHERE subject = ?1").bind(subject).first();
+  const pastHour = (sid) => db.prepare("UPDATE sessions SET validated = ?2, expires = ?2 + 3600, refresh_failed = NULL WHERE provider_sid = ?1").bind(sid, nowS() - 3700).run();
+  const refreshNow = async (sid, session) => {
+    await pastHour(sid);
+    return me(session);
+  };
+  const u = (id, email, email_verified) => ({ id, ...(email === undefined ? {} : { email }), ...(email_verified === undefined ? {} : { email_verified }) });
+
+  const a = await signIn("user_01EMAIL1", "session_01EM1", { user: u("user_01EMAIL1", "  Alice.Smith@Example.TEST ", true) });
+  const ea = await emailOf("user_01EMAIL1");
+  ok(a.cb.status === 302 && ea?.email === "alice.smith@example.test" && Number.isSafeInteger(ea.email_at) && Math.abs(ea.email_at - nowS()) < 30, `E1 a verified address at sign-in: stored trimmed and lowercased, with its time (${a.cb.status}, ${JSON.stringify(ea)})`);
+  for (const [k, user, what] of [
+    ["E2", u("user_01EMAIL2", "bob@example.test", false), "email_verified false"],
+    ["E3", u("user_01EMAIL3", "carl@example.test"), "email_verified missing"],
+    ["E4", u("user_01EMAIL4", "dora@example.test", "true"), "email_verified the string \"true\""],
+    ["E5", u("user_01SOMEONEELSE", "eve@example.test", true), "another user's verified address (user.id isn't the token's subject)"],
+    ["E6", null, "no user in WorkOS's answer"],
+  ]) {
+    const subject = k === "E5" ? "user_01EMAIL5" : k === "E6" ? "user_01EMAIL6" : user.id;
+    const r = await signIn(subject, `session_${k}`, { user });
+    const e = await emailOf(subject);
+    ok(r.cb.status === 302 && e && e.email === null, `${k} ${what}: the sign-in stands, no address stored (${r.cb.status}, ${JSON.stringify(e)})`);
+  }
+  for (const [i, bad] of ["a b@example.test", "no-at.example.test", "a@b@example.test", "@example.test", "a@", "tab\t@example.test", "x".repeat(310) + "@example.test"].entries()) {
+    const subject = `user_01BADEMAIL${i}`;
+    await signIn(subject, `session_01BE${i}`, { user: u(subject, bad, true) });
+    ok((await emailOf(subject))?.email === null, `E7 a malformed verified address is never stored (${JSON.stringify(bad.slice(0, 24))})`);
+  }
+
+  // a later sign-in replaces it, a later unverified one clears it
+  const a2 = await signIn("user_01EMAIL1", "session_01EM1b", { user: u("user_01EMAIL1", "alice.new@example.test", true) });
+  ok(a2.cb.status === 302 && (await emailOf("user_01EMAIL1")).email === "alice.new@example.test", "E8 a later sign-in with another verified address replaces it");
+  // (the account menu: /api/share/me says who is signed in, from the identity's verified address)
+  const meA2 = await (await me(a2.session)).json();
+  ok(meA2.email === "alice.new@example.test", `E8 /api/share/me names the signed-in account by its verified address (${JSON.stringify(meA2.email)})`);
+  const a3 = await signIn("user_01EMAIL1", "session_01EM1c", { user: u("user_01EMAIL1", "alice.new@example.test", false) });
+  ok(a3.cb.status === 302 && (await emailOf("user_01EMAIL1")).email === null, "E8 a later sign-in whose address is no longer verified clears it");
+  ok((await (await me(a3.session)).json()).email == null, "E8 ...and /api/share/me then names no address: never an unverified one");
+
+  // a refresh: WorkOS's answer for the same user sets, changes or clears it; an outage changes nothing
+  const r = await signIn("user_01EMAILR", "session_01EMR", { user: u("user_01EMAILR", "rita@example.test", true) });
+  const t0 = (await emailOf("user_01EMAILR")).email_at;
+  await db.prepare("UPDATE identities SET email_at = email_at - 100 WHERE subject = 'user_01EMAILR'").run();
+  fake.refreshUser = (x) => u(x.subject, "Rita.Changed@Example.TEST", true);
+  const r1 = await refreshNow("session_01EMR", r.session);
+  const e1 = await emailOf("user_01EMAILR");
+  ok(r1.status === 200 && e1.email === "rita.changed@example.test" && e1.email_at >= t0, `E9 a refresh with a changed verified address: stored, its time moved (${r1.status}, ${JSON.stringify(e1)})`);
+  for (const [k, f, what] of [
+    ["E10", (x) => u(x.subject, "rita.changed@example.test", false), "no longer verified"],
+    ["E11", (x) => u("user_01SOMEONEELSE", "rita.changed@example.test", true), "another user's"],
+    ["E12", () => undefined, "no user in the answer"],
+  ]) {
+    await db.prepare("UPDATE identities SET email = 'rita.changed@example.test' WHERE subject = 'user_01EMAILR'").run();
+    fake.refreshUser = f;
+    const rr = await refreshNow("session_01EMR", r.session);
+    ok(rr.status === 200 && (await emailOf("user_01EMAILR")).email === null, `${k} a refresh whose answer is ${what}: the stored address is cleared (${rr.status})`);
+  }
+  await db.prepare("UPDATE identities SET email = 'rita.changed@example.test', email_at = 7 WHERE subject = 'user_01EMAILR'").run();
+  fake.refreshUser = (x) => u(x.subject, "someone.else@example.test", true);
+  fake.refreshDown = true;
+  const rd = await refreshNow("session_01EMR", r.session);
+  fake.refreshDown = false;
+  const ed = await emailOf("user_01EMAILR");
+  ok(rd.status === 200 && ed.email === "rita.changed@example.test" && ed.email_at === 7, `E13 a refresh WorkOS can't answer (the session in its grace): the address and its time unchanged (${rd.status}, ${JSON.stringify(ed)})`);
+  fake.refreshUser = null;
+
+  // a refused sign-in writes nothing: the account disabled, a new verified address in WorkOS's answer
+  await db.prepare("UPDATE identities SET email = 'before@example.test' WHERE subject = 'user_01EMAIL1'").run();
+  const acct = (await db.prepare("SELECT account_id FROM identities WHERE subject = 'user_01EMAIL1'").first()).account_id;
+  await db.prepare("UPDATE accounts SET disabled = 1 WHERE account_id = ?1").bind(acct).run();
+  const refused = await signIn("user_01EMAIL1", "session_01EM1d", { user: u("user_01EMAIL1", "after@example.test", true) });
+  await db.prepare("UPDATE accounts SET disabled = NULL WHERE account_id = ?1").bind(acct).run();
+  ok(refused.cb.status === 403 && (await emailOf("user_01EMAIL1")).email === "before@example.test", `E14 a refused sign-in (account disabled) writes no address: the batch that would have rolled back (${refused.cb.status})`);
+
+  // nothing but WorkOS's answer sets it: /auth/dev, /api/share/me and a session of the account change no identity
+  const snap = async () => JSON.stringify((await db.prepare("SELECT identity_id, email, email_at FROM identities ORDER BY identity_id").all()).results);
+  const s0 = await snap();
+  const dev = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: acct }) });
+  const devCookie = cookieOf(dev, "__Host-sb_session");
+  await me(devCookie);
+  await me(a2.session);
+  ok(dev.status === 200 && (await snap()) === s0, `E15 /auth/dev on an account with an identity, and /api/share/me with dev and WorkOS sessions: no identity's address or time changed (${dev.status})`);
+
+  // a successful WorkOS answer for a refresh that lost its session's fence meanwhile (another refresh rotated the
+  // session first) writes no address: the identity keeps what the winner wrote
+  {
+    const subject = "user_01LOSTFENCE", sid = "session_01LOSTFENCE";
+    const s = await signIn(subject, sid, { user: u(subject, "before@example.test", true) });
+    await pastHour(sid);
+    let release;
+    fake.refreshGate = new Promise((r) => (release = r));
+    fake.refreshUser = () => u(subject, "stale@example.test", true);
+    const calls = fake.refreshCalls;
+    const pending = me(s.session);
+    for (let i = 0; i < 100 && fake.refreshCalls === calls; i++) await new Promise((r) => setTimeout(r, 10));
+    ok(fake.refreshCalls === calls + 1, "E16 the refresh is held at WorkOS");
+    const t = nowS();
+    await db.batch([
+      db.prepare("UPDATE sessions SET refresh_ct = 'winner-elsewhere', validated = ?2, expires = ?2 + 3600 WHERE provider_sid = ?1").bind(sid, t),
+      db.prepare("UPDATE identities SET email = 'winner@example.test', email_at = 17 WHERE subject = ?1").bind(subject),
+    ]);
+    release();
+    fake.refreshGate = null;
+    const response = await pending;
+    fake.refreshUser = null;
+    const e = await emailOf(subject);
+    ok(response.status === 200 && e.email === "winner@example.test" && e.email_at === 17, `E17 a successful answer after the session's fence was lost leaves the winner's address untouched (${response.status}, ${JSON.stringify(e)})`);
+  }
+
+  // ---- the answers' order: an older answer still in flight never overwrites a newer one written meanwhile
+  const obsOf = async (subject) => await db.prepare("SELECT email, email_at, email_obs FROM identities WHERE subject = ?1").bind(subject).first();
+  const gate = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const hold = (sid) => {
+    let open, entered;
+    const p = new Promise((r) => (open = r)), e = new Promise((r) => (entered = r));
+    fake.refreshHold = { sid, p, entered };
+    return { open, entered: e };
+  };
+  // F1: two sessions of one identity; A (session 1's refresh, verified old address) held, B (session 2's, no longer
+  // verified) written, A released
+  {
+    const s1 = await signIn("user_01FENCE1", "session_01F1a", { user: u("user_01FENCE1", "old@example.test", true) });
+    const s2 = await signIn("user_01FENCE1", "session_01F1b", { user: u("user_01FENCE1", "old@example.test", true) });
+    await pastHour("session_01F1a");
+    await pastHour("session_01F1b");
+    fake.refreshUser = (x) => u(x.subject, "old@example.test", true);
+    const h = hold("session_01F1a");
+    const pa = me(s1.session);
+    await h.entered;
+    fake.refreshUser = (x) => u(x.subject, "old@example.test", false);
+    const rb = await me(s2.session);
+    const afterB = await obsOf("user_01FENCE1");
+    h.open();
+    const ra = await pa;
+    fake.refreshHold = null;
+    fake.refreshUser = null;
+    const afterA = await obsOf("user_01FENCE1");
+    ok(rb.status === 200 && afterB.email === null && ra.status === 200 && JSON.stringify(afterA) === JSON.stringify(afterB), `F1 two sessions: the older verified answer, released after the newer unverified one was written, restores nothing and moves nothing (B ${rb.status} ${JSON.stringify(afterB)}, A ${ra.status} ${JSON.stringify(afterA)})`);
+  }
+  // F2: a sign-in's answer A (verified old address) held at the exchange; a refresh's B (a changed address) written; A
+  // released: its session stands, B's address stays
+  {
+    const s = await signIn("user_01FENCE2", "session_01F2a", { user: u("user_01FENCE2", "old2@example.test", true) });
+    await pastHour("session_01F2a");
+    const g = gate();
+    const calls = fake.authCalls;
+    const b = await begin();
+    const pa = finish(b, "user_01FENCE2", "session_01F2b", { user: u("user_01FENCE2", "old2@example.test", true), gate: g.p });
+    while (fake.authCalls === calls) await new Promise((r) => setTimeout(r, 20));
+    fake.refreshUser = (x) => u(x.subject, "new2@example.test", true);
+    const rb = await me(s.session);
+    fake.refreshUser = null;
+    const afterB = await obsOf("user_01FENCE2");
+    g.open();
+    const ra = await pa;
+    const afterA = await obsOf("user_01FENCE2");
+    ok(rb.status === 200 && afterB.email === "new2@example.test" && ra.status === 302 && JSON.stringify(afterA) === JSON.stringify(afterB), `F2 a sign-in's older answer released after a refresh wrote a newer one: the sign-in stands, the newer address stays (${ra.status}, ${JSON.stringify(afterA)})`);
+  }
+  // F3: a refresh's answer A (verified old address) held; a new sign-in's B (no longer verified) written; A released
+  {
+    const s = await signIn("user_01FENCE3", "session_01F3a", { user: u("user_01FENCE3", "old3@example.test", true) });
+    await pastHour("session_01F3a");
+    fake.refreshUser = (x) => u(x.subject, "old3@example.test", true);
+    const h = hold("session_01F3a");
+    const pa = me(s.session);
+    await h.entered;
+    const sb = await signIn("user_01FENCE3", "session_01F3b", { user: u("user_01FENCE3", "old3@example.test", false) });
+    const afterB = await obsOf("user_01FENCE3");
+    h.open();
+    const ra = await pa;
+    fake.refreshHold = null;
+    fake.refreshUser = null;
+    const afterA = await obsOf("user_01FENCE3");
+    ok(sb.cb.status === 302 && afterB.email === null && ra.status === 200 && JSON.stringify(afterA) === JSON.stringify(afterB), `F3 a refresh's older answer released after a sign-in wrote a newer one: nothing restored or moved (${ra.status}, ${JSON.stringify(afterA)})`);
+  }
+  // F4: no ticket to be had (the clock's row gone): a sign-in is refused before WorkOS is asked; a refresh is an outage,
+  // its session in its grace and the stored address unchanged
+  {
+    const s = await signIn("user_01FENCE4", "session_01F4a", { user: u("user_01FENCE4", "four@example.test", true) });
+    await pastHour("session_01F4a");
+    const before = await obsOf("user_01FENCE4");
+    await db.prepare("DELETE FROM identity_email_clock").run();
+    const calls = fake.authCalls;
+    const sb = await signIn("user_01FENCE4", "session_01F4b", { user: u("user_01FENCE4", "other@example.test", true) });
+    const asked = fake.authCalls - calls;
+    fake.refreshUser = (x) => u(x.subject, "other@example.test", true);
+    const rr = await me(s.session);
+    fake.refreshUser = null;
+    const row = await db.prepare("SELECT refresh_failed FROM sessions WHERE provider_sid = 'session_01F4a'").first();
+    const after = await obsOf("user_01FENCE4");
+    await db.prepare("INSERT INTO identity_email_clock (id, n) VALUES (1, 1000000)").run();
+    ok(sb.cb.status === 503 && asked === 0 && rr.status === 200 && row.refresh_failed !== null && JSON.stringify(after) === JSON.stringify(before), `F4 without a ticket: sign-in 503 before WorkOS is asked (${sb.cb.status}, ${asked} asks), a refresh an outage (${rr.status}, refresh_failed set), the address unchanged (${JSON.stringify(after)})`);
+  }
+}
+
+// ---- 9. re-authentication (sessions.reauth_ms; re-auth d2 §1, §3; T4, T5, C1-C3)
+{
+  const tok = (c) => c.slice(c.indexOf("=") + 1);
+  const rowOf = (c) => db.prepare("SELECT reauth_ms, validated, created FROM sessions WHERE token_hash = ?1").bind(createHash("sha256").update(tok(c)).digest("hex")).first();
+  const stateOf = (b) => JSON.parse(Buffer.from(tok(b.oauth).split(".")[0], "base64url").toString());
+  /** a sign-in state signed as workosLogin signs one (the test holds SESSION_KEY), as the OAuth cookie */
+  const signed = (st) => {
+    const payload = b64url(JSON.stringify(st));
+    return `__Host-sb_oauth=${payload}.${createHmac("sha256", "session-key").update("workos-oauth\n" + payload).digest("hex")}`;
+  };
+  /** a sign-in's start, /auth/login?return=/x plus `q` */
+  const login = async (q) => {
+    const r = await fetchSite(mf, `/auth/login?return=%2Fx${q}`);
+    const loc = r.headers.get("location");
+    return { r, to: loc ? new URL(loc) : null, oauth: cookieOf(r, "__Host-sb_oauth") };
+  };
+  /** the callback for `b`, with its own cookie (or `oauth`), the code's options, an extra cookie and query */
+  const callback = (b, subject, sid, { oauth = b.oauth, cookie, query = "", ...opts } = {}) => {
+    const code = b64url(Buffer.from(Math.random().toString()));
+    fake.codes.set(code, { subject, sid, challenge: b.to.searchParams.get("code_challenge"), ...opts });
+    return fetchSite(mf, `/auth/callback?code=${code}&state=${b.to.searchParams.get("state")}${query}`, { headers: { cookie: cookie ? `${oauth}; ${cookie}` : oauth } });
+  };
+  const within = (v, t0, t1) => Number.isSafeInteger(v) && v >= t0 - 1000 && v <= t1 + 1000;
+
+  // T5: the authorize URL with reauth=1 is the default's plus max_age=0, once; the signed state carries reauth: true
+  const params = (b) => [...b.to.searchParams].filter(([k]) => k !== "state" && k !== "code_challenge").map(([k, v]) => `${k}=${v}`).sort();
+  const dflt = await login(""), re = await login("&reauth=1");
+  const extra = params(re).filter((p) => !params(dflt).includes(p));
+  ok(re.r.status === 302 && JSON.stringify(extra) === JSON.stringify(["max_age=0"]) && params(dflt).every((p) => params(re).includes(p)), `RA1 reauth=1 adds exactly max_age=0 to the authorize URL (${extra})`);
+  ok(re.to.searchParams.getAll("max_age").length === 1 && re.to.searchParams.getAll("provider").join() === "authkit" && dflt.to.searchParams.getAll("provider").join() === "authkit", "RA1 max_age once; provider=authkit once, in both");
+  ok(re.to.searchParams.get("state")?.length === dflt.to.searchParams.get("state")?.length && re.to.searchParams.get("code_challenge_method") === "S256" && re.to.searchParams.get("redirect_uri") === `${SITE}/auth/callback`, "RA1 state, PKCE and redirect_uri as the default's");
+  ok(stateOf(re).reauth === true && !("reauth" in stateOf(dflt)), "RA1 the signed state carries reauth: true only for reauth=1");
+  for (const q of ["&reauth=0", "&reauth=", "&reauth=true", "&reauth=11", ""]) {
+    const b = await login(q);
+    ok(!b.to.searchParams.has("max_age") && !("reauth" in stateOf(b)), `RA2 ${q || "no reauth"}: the default login`);
+  }
+  for (const ret of ["//evil.test/x", "https://evil.test/x"]) {
+    const r = await fetchSite(mf, `/auth/login?return=${encodeURIComponent(ret)}&reauth=1`);
+    const st = JSON.parse(Buffer.from(tok(cookieOf(r, "__Host-sb_oauth")).split(".")[0], "base64url").toString());
+    ok(r.status === 302 && st.reauth === true && st.ret === "/", `RA3 reauth=1 keeps the return check: ${ret} becomes / (${st.ret})`);
+  }
+
+  // T4: only a callback whose SIGNED state carries reauth sets reauth_ms; it is D1's clock when the session is made
+  const t0 = Date.now();
+  const ra = await callback(await login("&reauth=1"), "user_01REAUTH", "session_01RA1");
+  const t1 = Date.now();
+  const sa = cookieOf(ra, "__Host-sb_session");
+  const rowA = await rowOf(sa);
+  ok(ra.status === 302 && within(rowA?.reauth_ms, t0, t1), `RA4 a re-authentication's session: reauth_ms now (${rowA?.reauth_ms}, ${t0}..${t1})`);
+  const plain = cookieOf(await callback(await login(""), "user_01REAUTH", "session_01RA2"), "__Host-sb_session");
+  ok((await rowOf(plain))?.reauth_ms === null, "RA4 an ordinary sign-in's session: NULL");
+  const viaUrl = cookieOf(await callback(await login(""), "user_01REAUTH", "session_01RA3", { query: "&reauth=1&max_age=0" }), "__Host-sb_session");
+  ok(viaUrl && (await rowOf(viaUrl))?.reauth_ms === null, "RA4 reauth=1 on the callback URL with a state without it: NULL");
+  // (a refresh moves validated and never reauth_ms)
+  await db.prepare("UPDATE sessions SET validated = ?2, expires = ?3, refresh_failed = NULL WHERE provider_sid = ?1").bind("session_01RA1", nowS() - 3700, nowS() - 1).run();
+  const calls = fake.refreshCalls;
+  ok((await me(sa)).status === 200 && fake.refreshCalls === calls + 1, "RA5 the re-authenticated session is refreshed past its hour");
+  const rowA2 = await rowOf(sa);
+  ok(rowA2.validated > rowA.validated - 3700 + 1 && rowA2.reauth_ms === rowA.reauth_ms, `RA5 the refresh moved validated, not reauth_ms (${rowA2.reauth_ms})`);
+  // (the session a re-authentication replaces is ended, its WorkOS session queued; an ordinary sign-in replaces nothing)
+  const outbox = (sid) => db.prepare("SELECT COUNT(*) n FROM revoke_outbox WHERE sid = ?1 AND reason = 'replaced'").bind(sid).first().then((r) => r.n);
+  const prior = cookieOf(await callback(await login(""), "user_01REAUTH", "session_01RA4"), "__Host-sb_session");
+  const kept = await callback(await login(""), "user_01REAUTH", "session_01RA5", { cookie: prior });
+  ok(kept.status === 302 && (await me(prior)).status === 200 && (await outbox("session_01RA4")) === 0, "RA6 an ordinary sign-in leaves the browser's earlier session as it was");
+  const rb = await callback(await login("&reauth=1"), "user_01REAUTH", "session_01RA6", { cookie: prior });
+  const sb = cookieOf(rb, "__Host-sb_session");
+  const parts = { status: rb.status, me: (await me(prior)).status, row: !!(await rowOf(prior)), outbox: await outbox("session_01RA4"), revoked: fake.revoked.includes("session_01RA4") };
+  ok(parts.status === 302 && parts.me === 401 && !parts.row && (parts.outbox === 1 || parts.revoked), `RA6 a re-authentication ends the session it replaces (401 after), its WorkOS session queued or already revoked (${JSON.stringify(parts)})`);
+  ok((await me(sb)).status === 200 && (await rowOf(sb))?.reauth_ms !== null, "RA6 and its own session stands, re-authenticated");
+  const same = cookieOf(await callback(await login(""), "user_01REAUTH", "session_01RA7"), "__Host-sb_session");
+  const rs = await callback(await login("&reauth=1"), "user_01REAUTH", "session_01RA7", { cookie: same });
+  await fetchSite(mf, "/__drain", { method: "POST" });
+  ok(rs.status === 302 && !(await rowOf(same)) && (await outbox("session_01RA7")) === 0 && !fake.revoked.includes("session_01RA7") && (await me(cookieOf(rs, "__Host-sb_session"))).status === 200, "RA6 a replaced session sharing the new session's WorkOS sid: ended, that sid never queued nor revoked, the new session stands");
+
+  // C1: the state's life, its signature, its single use
+  const base = await login("");
+  const st0 = stateOf(base);
+  const life = async (startedAgo, label, want) => {
+    const b = await login("");
+    const st = { ...stateOf(b), reauth: true, started: Date.now() - startedAgo };
+    const r = await callback(b, "user_01REAUTH", `session_01C1${label}`, { oauth: signed(st) });
+    const v = (await rowOf(cookieOf(r, "__Host-sb_session") ?? "x=x"))?.reauth_ms;
+    ok(r.status === 302 && (want ? v !== null : v === null), `C1 a re-authentication state that started ${startedAgo} ms ago: ${want ? "set" : "NULL"} (${v})`);
+  };
+  await life(600_000 + 500, "a", false);
+  await life(600_000 - 30_000, "b", true);
+  const until = 1_800_000_000_000;
+  const at = async (now, u) => (await (await fetchSite(mf, "/__reauthAt", { method: "POST", body: JSON.stringify({ now, until: u }) })).json()).v;
+  const edge = [await at(until, until), await at(until + 1, until), await at(until - 1, until), await at(until, null)];
+  ok(JSON.stringify(edge) === JSON.stringify([until, null, until - 1, null]), `C1 the window at the millisecond: its last moment set, one past NULL, none without a state's (${edge})`);
+  const forged = { ...st0, reauth: true };
+  const bad = signed(forged).replace(/.$/, (c) => (c === "a" ? "b" : "a"));
+  const nBefore = (await db.prepare("SELECT COUNT(*) n FROM sessions").first()).n;
+  const rbad = await callback(base, "user_01REAUTH", "session_01C1c", { oauth: bad });
+  ok(rbad.status === 400 && !cookieOf(rbad, "__Host-sb_session") && (await db.prepare("SELECT COUNT(*) n FROM sessions").first()).n === nBefore, `C1 a state claiming reauth under a bad signature: refused, no session (${rbad.status})`);
+  const used = await login("&reauth=1");
+  await callback(used, "user_01REAUTH", "session_01C1d");
+  const again = await callback(used, "user_01REAUTH", "session_01C1e");
+  ok(again.status === 400 && !cookieOf(again, "__Host-sb_session"), `C1 a re-authentication state used again: refused, nothing set again (${again.status})`);
+
+  // C2: the sign-in's time is the access token's auth_time, against the state's started; iat (this exchange's own) proves none
+  const timed = async (claims, label) => {
+    const b = await login("&reauth=1");
+    const S = Math.floor(stateOf(b).started / 1000);
+    const c = claimsFor("user_01REAUTH", `session_01C2${label}`, claims(S));
+    for (const k of Object.keys(c)) if (c[k] === undefined) delete c[k];
+    const r = await callback(b, "user_01REAUTH", `session_01C2${label}`, { token: sign(c) });
+    return { status: r.status, v: (await rowOf(cookieOf(r, "__Host-sb_session") ?? "x=x"))?.reauth_ms };
+  };
+  const c2 = {
+    iatNow: await timed(() => ({ auth_time: undefined }), "a"),
+    iatSame: await timed((S) => ({ auth_time: undefined, iat: S }), "b"),
+    authBefore: await timed((S) => ({ auth_time: S - 1 }), "c"),
+    authSame: await timed((S) => ({ auth_time: S, iat: S - 1 }), "d"),
+    authFraction: await timed((S) => ({ auth_time: S + 0.5 }), "e"),
+    authText: await timed((S) => ({ auth_time: String(S) }), "f"),
+  };
+  ok(c2.iatNow.status === 302 && c2.iatNow.v === null, `C2 a token without auth_time, its iat now: NULL (${JSON.stringify(c2.iatNow)})`);
+  ok(c2.iatSame.status === 302 && c2.iatSame.v === null, `C2 a token without auth_time, its iat in the attempt's second: NULL (${JSON.stringify(c2.iatSame)})`);
+  ok(c2.authBefore.status === 302 && c2.authBefore.v === null, `C2 auth_time before the attempt started, iat now: NULL (${JSON.stringify(c2.authBefore)})`);
+  ok(c2.authSame.status === 302 && c2.authSame.v !== null, `C2 auth_time in that second, iat before it: set, auth_time is the one read (${JSON.stringify(c2.authSame)})`);
+  ok(c2.authFraction.status === 302 && c2.authFraction.v === null && c2.authText.status === 302 && c2.authText.v === null, `C2 an auth_time that isn't whole seconds, or isn't a number: NULL (${JSON.stringify([c2.authFraction, c2.authText])})`);
+
+  // C3: the migration: rows from before it read NULL; the CHECK; the column
+  const m2 = worker(bindings);
+  const d2 = await m2.getD1Database("SHARE_DB");
+  for (const { name, path: m } of migrations()) {
+    if (name === "0018_session_reauth.sql") await d2.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES ('a', 1, 1)").run().then(() => d2.prepare("INSERT INTO sessions (token_hash, account_id, created, expires) VALUES ('h', 'a', 1, 2)").run());
+    for (const q of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((x) => x.trim()).filter(Boolean)) await d2.prepare(q).run();
+  }
+  ok((await d2.prepare("SELECT reauth_ms FROM sessions WHERE token_hash = 'h'").first()).reauth_ms === null, "C3 a session from before the migration reads NULL");
+  const col = (await d2.prepare("PRAGMA table_info(sessions)").all()).results.find((c) => c.name === "reauth_ms");
+  ok(col && col.type === "INTEGER" && col.notnull === 0 && col.dflt_value === null, `C3 the column: INTEGER, nullable, no default (${JSON.stringify(col)})`);
+  const put = (v) => d2.prepare("UPDATE sessions SET reauth_ms = ?1 WHERE token_hash = 'h'").bind(v).run().then(() => "ok", () => "refused");
+  const ck = [await put(0), await put(9007199254740991), await put(-1), await put(9007199254740992), await put(null)];
+  ok(JSON.stringify(ck) === JSON.stringify(["ok", "ok", "refused", "refused", "ok"]), `C3 the CHECK: 0 to 2^53 - 1, or NULL (${ck})`);
+  await m2.dispose();
+
+  // /auth/dev (DEV only) sets it to now; D3 above refuses /auth/dev where DEV's gates aren't bound
+  const d0 = Date.now();
+  const dv = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "55555555-5555-4555-8555-555555555555" }) });
+  ok(dv.status === 200 && within((await rowOf(cookieOf(dv, "__Host-sb_session")))?.reauth_ms, d0, Date.now()), "RA7 /auth/dev's session is re-authenticated now");
+}
+
+// ---- the bulk-end hooks (onSessionsEnded): the sessions each bulk end deleted go to `ended`, exactly; a disable runs
+// `ending` first, and refuses with nothing changed when it fails; a failing `ended` never fails the sign-out
+{
+  const hooks = async (b) => (await fetchSite(mf, "/__hooks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).json();
+  const postJ = (path, session, body = {}) => fetchSite(mf, path, { method: "POST", headers: { "content-type": "application/json", origin: SITE, ...(session ? { cookie: session } : {}) }, body: JSON.stringify(body) });
+  const hashOf = (cookie) => createHash("sha256").update(cookie.split("=")[1]).digest("hex");
+  const acctOf = async (sid) => (await db.prepare("SELECT account_id FROM sessions WHERE provider_sid = ?1").bind(sid).first())?.account_id;
+  const ends = (rows) => Object.fromEntries(rows.map((r) => [r.token_hash, Math.max(r.expires, r.abs_expires ?? 0)]));
+
+  // sign-out everywhere: two signed-in sessions, plus one made just before the delete (as a sign-in finishing between
+  // the sync service's last read and this delete would): all three, with their ends
+  const a = await signIn("user_01HOOKA", "session_01HA1");
+  await signIn("user_01HOOKA", "session_01HA2");
+  const acct = await acctOf("session_01HA1");
+  await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated) VALUES ('late-session-hash', ?1, ?2, ?3, 'workos', ?4, ?2)").bind(acct, nowS(), nowS() + 3600, nowS() + 86400).run();
+  const before = ends((await db.prepare("SELECT token_hash, expires, abs_expires FROM sessions WHERE account_id = ?1").bind(acct).all()).results);
+  await hooks({ on: true });
+  const r = await postJ("/auth/logout-everywhere", a.session);
+  const { calls } = await hooks({});
+  const got = calls.find((c) => c.hook === "ended");
+  const gotEnds = Object.fromEntries((got?.sessions ?? []).map((s) => [s.session, s.ends]));
+  ok(r.status === 200 && calls.length === 2 && calls[0].hook === "ending" && calls[0].live === 3 && got.before === calls[0].mark && got.account === acct && Object.keys(before).length === 3 && JSON.stringify(Object.keys(gotEnds).sort()) === JSON.stringify(Object.keys(before).sort()) && Object.keys(before).every((h) => gotEnds[h] === before[h]) && "late-session-hash" in gotEnds && hashOf(a.session) in gotEnds, `H1 sign-out everywhere runs the ending hook first (all three sessions there), then hands exactly the sessions it deleted to ended, each with its latest end, the one made just before included, and with ending's own value (${r.status}, ${JSON.stringify(calls.map((c) => [c.hook, c.sessions?.length]))})`);
+
+  // a failing ended hook: the sign-out still answers 200 and every session is gone
+  const f = await signIn("user_01HOOKF", "session_01HF1");
+  const fAcct = await acctOf("session_01HF1");
+  await hooks({ on: true, failEnded: true });
+  const fr = await postJ("/auth/logout-everywhere", f.session);
+  await hooks({});
+  const fLeft = (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(fAcct).first()).n;
+  ok(fr.status === 200 && fLeft === 0, `H2 an ended hook that throws doesn't fail sign-out everywhere: 200, every session gone (${fr.status}, ${fLeft} left)`);
+
+  // a disable: ending runs first, with every session still there; then ended gets them all
+  await signIn("user_01HOOKD", "session_01HD1");
+  await signIn("user_01HOOKD", "session_01HD2");
+  const dAcct = await acctOf("session_01HD1");
+  await hooks({ on: true });
+  const dr = await postJ("/__disable", null, { account: dAcct });
+  const dc = (await hooks({})).calls;
+  ok(dr.status === 200 && dc.length === 2 && dc[0].hook === "ending" && dc[0].live === 2 && dc[1].hook === "ended" && dc[1].sessions.length === 2 && dc[1].before === dc[0].mark, `H3 a disable runs the ending hook first (both sessions still there), then hands both deleted sessions to ended (${JSON.stringify(dc.map((c) => [c.hook, c.live ?? c.sessions?.length]))})`);
+
+  // sign-out everywhere whose ending hook fails: 503, nothing changed (every session kept), no ended call
+  {
+    const e1 = await signIn("user_01HOOKE", "session_01HE1");
+    await signIn("user_01HOOKE", "session_01HE2");
+    const eAcct = await acctOf("session_01HE1");
+    await hooks({ on: true, failEnding: true });
+    const er = await postJ("/auth/logout-everywhere", e1.session);
+    const ec = (await hooks({})).calls;
+    const eLeft = (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(eAcct).first()).n;
+    ok(er.status === 503 && ec.length === 1 && ec[0].hook === "ending" && eLeft === 2, `H5 sign-out everywhere whose ending hook fails: 503, both sessions kept, no ended call (${er.status}, ${eLeft}, ${JSON.stringify(ec.map((c) => c.hook))})`);
+  }
+
+  // two bulk ends at once, for two accounts: each ended call gets its own ending's value, never the other's
+  {
+    const p1 = await signIn("user_01HOOKP", "session_01HP1"), q1 = await signIn("user_01HOOKQ", "session_01HQ1");
+    await hooks({ on: true });
+    const [pr, qr] = await Promise.all([postJ("/auth/logout-everywhere", p1.session), postJ("/auth/logout-everywhere", q1.session)]);
+    const pc = (await hooks({})).calls;
+    const marks = Object.fromEntries(pc.filter((c) => c.hook === "ending").map((c) => [c.account, c.mark]));
+    const ended2 = pc.filter((c) => c.hook === "ended");
+    ok(pr.status === 200 && qr.status === 200 && ended2.length === 2 && ended2.every((c) => c.before === marks[c.account]) && new Set(ended2.map((c) => c.before)).size === 2, `H6 two sign-outs everywhere at once: each ended call gets its own request's ending value (${JSON.stringify(pc.map((c) => [c.hook, c.mark ?? c.before]))})`);
+  }
+
+  // a disable whose ending hook fails still happens: disabled, every session gone, ended still called (with no value)
+  await signIn("user_01HOOKX", "session_01HX1");
+  const xAcct = await acctOf("session_01HX1");
+  const x0 = await db.prepare("SELECT generation FROM accounts WHERE account_id = ?1").bind(xAcct).first();
+  await hooks({ on: true, failEnding: true });
+  const xr = await postJ("/__disable", null, { account: xAcct });
+  const xc = (await hooks({})).calls;
+  const x1 = await db.prepare("SELECT generation, disabled, (SELECT COUNT(*) FROM sessions WHERE account_id = ?1) AS n FROM accounts WHERE account_id = ?1").bind(xAcct).first();
+  ok(xr.status === 200 && xc.length === 2 && xc[0].hook === "ending" && xc[1].hook === "ended" && xc[1].sessions.length === 1 && xc[1].before === undefined && x1.n === 0 && x1.disabled !== null && x1.generation === x0.generation + 1, `H4 a disable whose ending hook fails still happens: disabled, its session gone, ended still called (${xr.status}, ${JSON.stringify(x1)}, ${JSON.stringify(xc.map((c) => c.hook))})`);
+}
+
+// ---- one WorkOS session held by several local sessions: ending one of them (sign-out, cap eviction) doesn't revoke the
+// WorkOS session the others still hold; the last one to end does
+{
+  const post = (path, session) => fetchSite(mf, path, { method: "POST", headers: { "content-type": "application/json", origin: SITE, ...(session ? { cookie: session } : {}) }, body: "{}" });
+  const drain = async () => (await post("/__drain")).json();
+  const queuedFor = async (sid) => (await db.prepare("SELECT COUNT(*) AS n FROM revoke_outbox WHERE sid = ?1").bind(sid).first()).n;
+  const rowsFor = async (sid) => (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE provider_sid = ?1").bind(sid).first()).n;
+  await drain();
+
+  const a = await signIn("user_01SHAREA", "session_01SHAREDA");
+  const b = await signIn("user_01SHAREA", "session_01SHAREDA");
+  fake.revoked = [];
+  const lo = await post("/auth/logout", a.session);
+  const d1 = await drain();
+  ok(lo.status === 200 && (await me(b.session)).status === 200 && (await rowsFor("session_01SHAREDA")) === 1 && !fake.revoked.includes("session_01SHAREDA") && (await queuedFor("session_01SHAREDA")) === 0, `V1 signing out one of two local sessions sharing a WorkOS session doesn't revoke it: the other is still served, nothing stays queued (${JSON.stringify(d1)}, ${fake.revoked})`);
+  await post("/auth/logout", b.session);
+  await drain();
+  ok(fake.revoked.includes("session_01SHAREDA") && (await rowsFor("session_01SHAREDA")) === 0, `V1 the last one's sign-out revokes it (${fake.revoked})`);
+
+  // the 21st sign-in with one WorkOS session evicts the oldest local row; the 20 left still hold it, so it isn't revoked
+  fake.revoked = [];
+  let last;
+  for (let i = 0; i < 21; i++) last = await signIn("user_01SHAREC", "session_01SHAREDC");
+  const d2 = await drain();
+  ok((await rowsFor("session_01SHAREDC")) === 20 && (await me(last.session)).status === 200 && !fake.revoked.includes("session_01SHAREDC") && (await queuedFor("session_01SHAREDC")) === 0, `V2 a cap eviction of one of 21 local sessions sharing a WorkOS session doesn't revoke it (${JSON.stringify(d2)}, ${fake.revoked})`);
+
+  // sign-out everywhere with two local sessions sharing one sid queues it twice; one delivery meets both, so nothing
+  // is left to be answered 404 and retried until exhausted
+  {
+    const e1 = await signIn("user_01SHAREE", "session_01SHAREDE");
+    await signIn("user_01SHAREE", "session_01SHAREDE");
+    fake.revoked = [];
+    fake.revokeRepeat404 = true;
+    const all = await post("/auth/logout-everywhere", e1.session);
+    await drain();
+    await drain();
+    fake.revokeRepeat404 = false;
+    const left = await db.prepare("SELECT COUNT(*) AS n, COALESCE(MAX(attempts), 0) AS attempts FROM revoke_outbox WHERE sid = 'session_01SHAREDE'").first();
+    ok(all.status === 200 && fake.revoked.filter((x) => x === "session_01SHAREDE").length === 1 && left.n === 0, `V4 sign-out everywhere of two local sessions sharing a sid revokes it once, and no duplicate is left queued or retried (${JSON.stringify(left)}, ${fake.revoked})`);
+  }
+
+  // and it queues one row, not one per local session (seen with WorkOS down, so nothing is delivered meanwhile)
+  {
+    const h1 = await signIn("user_01SHAREH", "session_01SHAREDH");
+    await signIn("user_01SHAREH", "session_01SHAREDH");
+    fake.revokeDown = true;
+    await post("/auth/logout-everywhere", h1.session);
+    await drain();
+    fake.revokeDown = false;
+    const queuedH = (await db.prepare("SELECT COUNT(*) AS n FROM revoke_outbox WHERE sid = 'session_01SHAREDH'").first()).n;
+    ok(queuedH === 1, `V4b sign-out everywhere of two local sessions sharing a sid queues it once (${queuedH} rows)`);
+    await db.prepare("UPDATE revoke_outbox SET next_at = 0 WHERE sid = 'session_01SHAREDH'").run();
+    await drain();
+  }
+
+  // a row queued earlier and still waiting to be retried (WorkOS was down), then the same sid queued again by a later
+  // end: the delivery of the later one retires the earlier, which would otherwise be answered 404 and retried to
+  // exhaustion
+  {
+    const f1 = await signIn("user_01SHAREF", "session_01SHAREDF");
+    fake.revokeDown = true;
+    await post("/auth/logout", f1.session);
+    await drain();
+    fake.revokeDown = false;
+    const waiting = await db.prepare("SELECT COUNT(*) AS n, MAX(attempts) AS a FROM revoke_outbox WHERE sid = 'session_01SHAREDF'").first();
+    const f2 = await signIn("user_01SHAREF", "session_01SHAREDF");
+    fake.revoked = [];
+    fake.revokeRepeat404 = true;
+    await post("/auth/logout-everywhere", f2.session);
+    await drain();
+    fake.revokeRepeat404 = false;
+    const left = (await db.prepare("SELECT COUNT(*) AS n FROM revoke_outbox WHERE sid = 'session_01SHAREDF'").first()).n;
+    ok(waiting.n === 1 && waiting.a >= 1 && fake.revoked.filter((x) => x === "session_01SHAREDF").length === 1 && left === 0, `V5 an earlier queued revoke of a sid, still waiting to be retried, is retired by the later delivery of the same sid (${JSON.stringify(waiting)}, ${left} left)`);
+  }
+
+  // two drains at once, with two rows due for one account's sid: one drain owns the sid, so it's sent once, and its
+  // delivery retires the other row; nothing is answered 404 and left retrying
+  {
+    const g = await signIn("user_01SHAREG", "session_01SHAREDG");
+    const gAcct = (await db.prepare("SELECT account_id FROM sessions WHERE provider_sid = 'session_01SHAREDG'").first()).account_id;
+    await post("/auth/logout", g.session);
+    await drain();
+    for (let i = 0; i < 2; i++) await db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) VALUES ('session_01SHAREDG', ?1, 'test', 0, 0)").bind(gAcct).run();
+    fake.revoked = [];
+    fake.revokeRepeat404 = true;
+    let release, entered;
+    const entry = new Promise((r) => (entered = r));
+    fake.revokeEntered = entered;
+    fake.revokeGate = new Promise((r) => (release = r));
+    const first = drain();
+    await entry;
+    const second = drain();
+    await new Promise((r) => setTimeout(r, 300));
+    fake.revokeGate = null;
+    fake.revokeEntered = null;
+    release();
+    await Promise.all([first, second]);
+    await drain();
+    fake.revokeRepeat404 = false;
+    const left = (await db.prepare("SELECT COUNT(*) AS n FROM revoke_outbox WHERE sid = 'session_01SHAREDG'").first()).n;
+    ok(fake.revoked.filter((x) => x === "session_01SHAREDG").length === 1 && left === 0, `V6 two drains at once with two rows for one sid: it's sent once, and nothing is left retrying (${fake.revoked}, ${left} left)`);
+  }
+
+  // a sid no local session holds is still revoked as before
+  const c = await signIn("user_01SHARED", "session_01SHAREDD");
+  fake.revoked = [];
+  await post("/auth/logout", c.session);
+  await drain();
+  ok(fake.revoked.includes("session_01SHAREDD"), `V3 a sign-out of the only local session holding a WorkOS session revokes it (${fake.revoked})`);
 }
 
 await mf.dispose();
