@@ -56,6 +56,39 @@ check(everything.versions === 5 && everything.from === all[0].ms, "with no range
 const none = await publishedHistory(h, { since: Date.now() + 60e3 });
 check(none.versions === 0 && none.from === null && none.to === null, "a range with no versions in it: none, no times");
 
+// ---- no outputs or plots, ever (William, Dec 5: "NO output or plots should ever be in the history"): a notebook whose
+// cells carry large outputs and an image records, and embeds, exactly what the same notebook without them does
+{
+  const PNG = "iVBORw0KGgo" + "A".repeat(200_000); // (a 150 KB plot, base64)
+  const TEXT = "OUTPUT-MARKER ".repeat(20_000);     // (a long printed output)
+  const withOut = (cells) => cells.map((c) => ({ ...c, outputs: [{ output_type: "display_data", data: { "image/png": PNG, "text/plain": ["<Figure>"] } }, { output_type: "stream", name: "stdout", text: [TEXT] }], execution_count: 3, ms: 12 }));
+  const twin = async (decorate) => {
+    const st = new MemoryPatchStore();
+    st.clear = async () => {};
+    const hh = new NotebookHistory(st);
+    await hh.init();
+    let prev = NO_VERSIONS;
+    for (const cells of [[{ id: "p1", code: "plot(x)" }], [{ id: "p1", code: "plot(x, y)" }, { id: "p2", code: "print(s)" }]]) {
+      const d = { mode: "python", cells: decorate(cells) };
+      hh.record(d, prev);
+      prev = d;
+      await sleep(5);
+    }
+    return { ...(await publishedHistory(hh)), raw: (await st.loadInitial()).patches };
+  };
+  const plain = await twin((cells) => cells), heavy = await twin(withOut);
+  const rawText = J(heavy.raw);
+  check(!rawText.includes("iVBORw0KGgo") && !rawText.includes("OUTPUT-MARKER") && !/"outputs"|image\/png|display_data/.test(rawText), "nor in the history as TimeTravel records it, before publishing (what a cell's record keeps: history.js cellRecord)");
+  const heavyText = J(heavy.envs);
+  check(!heavyText.includes("iVBORw0KGgo") && !heavyText.includes("OUTPUT-MARKER") && !/"outputs"|image\/png|display_data|execution_count/.test(heavyText), "a notebook's outputs and plots are nowhere in its history");
+  const strip = (envs) => J(envs.map(({ time: _t, wall: _w, parents: _p, ...e }) => e));
+  check(strip(heavy.envs) === strip(plain.envs), "its history is the same as the notebook's without outputs (only ids and times differ)");
+  const nbOf = (h) => ipynbObject({ mode: "python", cells: [{ id: "p1", code: "plot(x, y)" }, { id: "p2", code: "print(s)" }] });
+  const rHeavy = await historyRecord(nbOf(), { envs: heavy.envs, versions: heavy.versions, from: heavy.from, to: heavy.to });
+  const rPlain = await historyRecord(nbOf(), { envs: plain.envs, versions: plain.versions, from: plain.from, to: plain.to });
+  check(Math.abs(rHeavy.gz_b64.length - rPlain.gz_b64.length) < 64 && rHeavy.gz_b64.length < 2000, `so the embedded history's size doesn't depend on the outputs: ${rHeavy.gz_b64.length} vs ${rPlain.gz_b64.length} bytes`);
+}
+
 // ---- written into an .ipynb and read back
 const nb = { mode: "python", cells: docs.at(-1).cells.map((c) => ({ ...c, outputs: [] })) };
 const ipynb = ipynbObject(nb);
