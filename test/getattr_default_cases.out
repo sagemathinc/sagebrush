@@ -70,6 +70,36 @@ slot not declared hasattr -> False
 slot not declared getattr -> <default>
 slot class hasattr -> True
 slot class getattr -> <member_descriptor>
+slot unset plain getattr -> raises AttributeError 'Slotted' object has no attribute 'b'
+slot unset __getstate__ -> "(None, {'a': 1})"
+slots set __getstate__ -> "(None, {'a': 1, 'b': 2})"
+slot after del hasattr -> False
+slot after del getattr -> <default>
+slot after del __getstate__ -> "(None, {'b': 2})"
+slot unset, __getattr__ raising hasattr -> False
+slot unset, __getattr__ raising getattr -> <default>
+slot unset, __getattr__ answering hasattr -> True
+slot unset, __getattr__ answering getattr -> 'hook b'
+class pattern, slots unset -> 'neither'
+class pattern, x set -> 'x'
+class pattern, x and y set -> 'x and y'
+class pattern, x deleted -> 'neither'
+slot x deleted hasattr -> False
+slot x deleted getattr -> <default>
+property() without getter hasattr -> False
+property() without getter getattr -> <default>
+property() without getter plain getattr -> raises AttributeError property 'x' of 'NoGetter' object has no getter
+property without getter, named by __set_name__ hasattr -> False
+property without getter, named by __set_name__ getattr -> <default>
+property without getter, named, plain getattr -> raises AttributeError property 'named' of 'NoGetter' object has no getter
+property without getter, __getattr__ hasattr -> True
+property without getter, __getattr__ getattr -> 'hook x'
+property subclass without getter hasattr -> False
+property subclass without getter getattr -> <default>
+property getter raising AttributeError hasattr -> False
+property getter raising AttributeError getattr -> <default>
+property without getter on the class hasattr -> True
+property without getter on the class getattr -> <property>
 metaclass own hasattr -> True
 metaclass own getattr -> 'own'
 metaclass attr hasattr -> True

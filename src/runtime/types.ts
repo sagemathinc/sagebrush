@@ -10,7 +10,7 @@ import {
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
-  dunderFn, dunderOf, setSlotMemberProto,
+  dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
@@ -371,11 +371,13 @@ const memberOf = (d: PyMember, o: any) => {
   const v = o[d.key];
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
-method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
+const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
   if (o === undefined) raise(T.TypeError, "__get__ expected at least 1 argument, got 0");
   if (o === null) return t === null ? raise(T.TypeError, "__get__(None, None) is invalid") : d;
   return memberOf(d, o);
 });
+// (getattr with a default: an unset slot of a right receiver is absent, no AttributeError built)
+setDescrMissProbe(memberGet, (d: PyMember, o: any) => isinstance(o, d.owner) && o[d.key] === undefined);
 method(memberType, "__set__", (d: PyMember, o: any, v: any) => {
   descrReceiver(d, o);
   Object.defineProperty(o, d.key, { value: v, writable: true, configurable: true, enumerable: false });
@@ -430,11 +432,13 @@ const noAccessor = (p: PyProperty, o: any, what: string): never => {
   const n = propName(p), t = `'${typeOf(o).$qualname ?? typeName(o)}'`;
   return raise(T.AttributeError, n !== null && n !== undefined ? `property ${repr(n)} of ${t} object has no ${what}` : `property of ${t} object has no ${what}`);
 };
-method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
+const propertyGet = method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
   if (o === null) return p;
   if (p.fget === null) noAccessor(p, o, "getter");
   return callObj(p.fget, [o]);
 });
+// (getattr with a default: a property without a getter is absent, no AttributeError built)
+setDescrMissProbe(propertyGet, (p: PyProperty, o: any) => o !== null && p.fget === null);
 method(property, "__set__", (p: PyProperty, o: any, v: any) => {
   if (p.fset === null) noAccessor(p, o, "setter");
   callObj(p.fset, [o, v]);

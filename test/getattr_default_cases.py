@@ -197,6 +197,95 @@ probe("slot set", s, "a")
 probe("slot unset", s, "b")
 probe("slot not declared", s, "c")
 probe("slot class", Slotted, "b")
+show("slot unset plain getattr", lambda: getattr(Slotted(), "b"))
+show("slot unset __getstate__", lambda: repr(Slotted().__getstate__()))
+s2 = Slotted()
+s2.b = 2
+show("slots set __getstate__", lambda: repr(s2.__getstate__()))
+del s2.a
+probe("slot after del", s2, "a")
+show("slot after del __getstate__", lambda: repr(s2.__getstate__()))
+
+
+class SlottedHook:
+    __slots__ = ("a",)
+
+    def __getattr__(self, name):
+        if name == "a":
+            raise AttributeError("hook " + name)
+        return "hook " + name
+
+
+class SlottedHookHit(SlottedHook):
+    __slots__ = ("b",)
+
+
+probe("slot unset, __getattr__ raising", SlottedHook(), "a")
+probe("slot unset, __getattr__ answering", SlottedHookHit(), "b")
+
+
+class SlotPattern:
+    __slots__ = ("x", "y")
+    __match_args__ = ("x",)
+
+
+def slot_match(o):
+    match o:
+        case SlotPattern(x=_, y=_):
+            return "x and y"
+        case SlotPattern(x=_):
+            return "x"
+        case SlotPattern(_):
+            return "positional x"
+        case SlotPattern():
+            return "neither"
+
+
+sp = SlotPattern()
+show("class pattern, slots unset", lambda: slot_match(sp))
+sp.x = 1
+show("class pattern, x set", lambda: slot_match(sp))
+sp.y = 2
+show("class pattern, x and y set", lambda: slot_match(sp))
+del sp.x
+show("class pattern, x deleted", lambda: slot_match(sp))
+probe("slot x deleted", sp, "x")
+
+
+class NoGetter:
+    x = property()
+    named = property(None, lambda self, v: None)
+
+
+class NoGetterSub(property):
+    pass
+
+
+class NoGetterHook:
+    x = property()
+
+    def __getattr__(self, name):
+        return "hook " + name
+
+
+class NoGetterSubclassed:
+    x = NoGetterSub()
+
+
+class GetterRaising:
+    @property
+    def x(self):
+        raise AttributeError("from the getter")
+
+
+probe("property() without getter", NoGetter(), "x")
+show("property() without getter plain getattr", lambda: getattr(NoGetter(), "x"))
+probe("property without getter, named by __set_name__", NoGetter(), "named")
+show("property without getter, named, plain getattr", lambda: getattr(NoGetter(), "named"))
+probe("property without getter, __getattr__", NoGetterHook(), "x")
+probe("property subclass without getter", NoGetterSubclassed(), "x")
+probe("property getter raising AttributeError", GetterRaising(), "x")
+probe("property without getter on the class", NoGetter, "x")
 
 
 class Meta(type):

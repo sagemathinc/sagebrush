@@ -781,7 +781,8 @@ export function getattr(o: any, name: string, dflt?: any): any {
 
 // What getattr(o, name) gives, or NO_ATTR where it would raise AttributeError: hasattr(), getattr() with a
 // default and the runtime's own probes.  getattr's default path answers a plain miss (nothing on the type, the
-// instance, a class's __getattr__ or a module's PEP 562 one) without building an AttributeError and its traceback;
+// instance, a class's __getattr__ or a module's PEP 562 one; an unset __slots__ slot; a property without a getter)
+// without building an AttributeError and its traceback;
 // an AttributeError that user code raises (a property's getter, a __getattr__, a __getattribute__ override) is
 // still built, and only it, of the AttributeError family, means absent.  Any other exception propagates.
 // (NO_ATTR never reaches Python: getattr only hands its default back.)
@@ -804,7 +805,15 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
   const d = lookupType(t, name);
   const ownDict = isType(o) ? o.$dict.has(name) : hasInstanceDict(o) && ownAttr(o, name);
   // A data descriptor without __get__ yields to the instance dict.
-  if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || !ownDict)) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
+  if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || !ownDict)) {
+    // (with a default, a builtin descriptor's own miss, an unset slot or a property without a getter, answered
+    // without building its AttributeError: then __getattr__, as CPython's slot_tp_getattr_hook)
+    if (dflt !== undefined && descrMisses(d, o)) {
+      const gf = hook ? lookupType(t, "__getattr__") : undefined;
+      return gf !== undefined ? callGetattrHook(gf, o, name, dflt) : dflt;
+    }
+    return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
+  }
   if (ownDict) return isType(o) ? o.$dict.get(name) : o[name];
   if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
   if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
@@ -836,6 +845,20 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
   }
   if (dflt !== undefined) return dflt;
   raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${missingHint(lookupType(t, "__sagebrush_missing__"), name)}`);
+}
+
+// A builtin descriptor's __get__ -> whether its get of o would raise its own AttributeError (types.ts: a
+// member_descriptor's unset slot, a property with no getter), so a lookup with a default skips building it.  A
+// probe is false wherever __get__ would do anything else (a wrong receiver's TypeError, a getter to call).
+const descrMissProbes = new Map<any, (d: any, o: any) => boolean>();
+export function setDescrMissProbe(get: any, probe: (d: any, o: any) => boolean): void {
+  descrMissProbes.set(get, probe);
+}
+function descrMisses(d: any, o: any): boolean {
+  if (d === null || typeof d !== "object") return false;
+  const g = lookupType(typeOf(d), "__get__");
+  const p = g === undefined ? undefined : descrMissProbes.get(g);
+  return p !== undefined && p(d, o);
 }
 
 // What a library class or module of Sagebrush's adds to the AttributeError
