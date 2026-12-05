@@ -6,7 +6,7 @@
 //    a full run.
 // 2. ci.yml's own job conditions, evaluated on ci-paths' outputs (as GitHub does: a job whose `if` has no status
 //    function is skipped when a job it needs didn't succeed): a queue-tested push runs exactly the jobs a push alone
-//    needs; an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
+//    needs, plus web-sync narrowed to the DEV deploy's seven required shards (deploy_gate); an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
 //    the same commit runs too (bar wasm-publish, a push's own), with every output at least as wide, so the skipped
 //    push repeats nothing the queue didn't already run.
 import assert from "node:assert/strict";
@@ -145,7 +145,9 @@ function paths(event, files, env = {}) {
 }
 const github = (event_name) => ({ event_name, ref: event_name === "merge_group" ? "refs/heads/gh-readonly-queue/master/pr-1-x" : "refs/heads/master", repository: REPO });
 const PUSH_ONLY = new Set(["wasm-publish"]);
-const LIGHT = ["changes", "ci", "size-gate", "wasm-modules", "wasm-publish"];
+// (web-sync: the deploy gate's seven shards only, the ones the DEV deploy requires of master's own run)
+const LIGHT = ["changes", "ci", "size-gate", "wasm-modules", "wasm-publish", "web-sync"];
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
 // (sample pushes: the runtime, web, the engine, a mode suite, prose, the CPython package's Python, a mix)
 for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/src/lib.rs"], ["magma-tests/x.m"], ["design/x.md"],
   ["engine/py/python/sagebrush/cli.py"], ["src/a.ts", "web/board/b.ts", "engine/mp/src/c.rs", "examples/board/hello/main.board.json"]]) {
@@ -154,6 +156,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   assert.equal(tested.queue_tested, "true", files.join());
   assert.equal(untested.queue_tested, "false", files.join());
   assert.deepEqual([...runSet(tested, github("push"))].sort(), LIGHT, `${files.join()}: a queue-tested push runs only what a push alone needs`);
+  assert.deepEqual([tested.deploy_gate, JSON.parse(tested.web_sync_shards)], ["true", DEPLOY_GATE_SHARDS], `${files.join()}: and web-sync only for the deploy gate's shards`);
   const full = runSet(untested, github("push"));
   assert.deepEqual([...full].sort(), [...runSet(before, github("push"))].sort(), `${files.join()}: an untested push runs what it ran before`);
   assert.ok(full.size > 30, `${files.join()}: an untested push runs the full set (${full.size})`);
@@ -168,23 +171,25 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
       for (const x of a) assert.ok(b.has(x), `${files.join()}: ${k} ${x} on a push, not in the merge_group run`);
     }
   }
-  n += 6;
+  n += 7;
 }
 // ---- PR CI light (CI_PR_LIGHT, the checked-in switch .github/pr-ci-light): a pull request runs only checks, the size gate
 // with its size-base, and the modules' build when it needs one; queue groups, pushes and a full-ci label are untouched
 {
   const pr = (files, env = {}) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge", ...env });
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
-  const LIGHT = ["changes", "checks", "ci", "size-base", "size-gate"];
+  // (records: source scans only, the generated records gate; every pull request has it, Dec 1 2026)
+  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate"];
   for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["src/a.ts", "web/board/b.ts", "magma-tests/x.m"], ["engine/poly/src/lib.rs"], ["engine/mp/src/c.rs", "src/x.ts"]]) {
     const off = pr(files), on = pr(files, { CI_PR_LIGHT: "true" });
     assert.equal(on.pr_light, "true", files.join());
     // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't: its
     // engine suites are left to the merge_group run, like every other suite)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
-    // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026)
-    const want = [...(checks ? LIGHT : ["changes", "ci", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
-      "node-tests"].sort();
+    // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
+    // census job, in seconds with no build, the same way: @sagebrush, Dec 3 2026)
+    const want = [...(checks ? LIGHT : ["changes", "ci", "records", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
+      "node-tests", "census"].sort();
     assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs only checks, the size gate, the modules' build and the node suites`);
     assert.ok(runSet(off, PR).size > want.length, `${files.join()}: off, the full PR set`);
     // (the switch off, unset or anything but "true": exactly the outputs of no switch)

@@ -779,16 +779,18 @@ const RETURNS: Record<string, [any[], string]> = {
   // (and a JSON text, as this library's IPython.display.JSON gives)
   "application/json": [[T.list, T.dict, T.str], "(<class 'list'>, <class 'dict'>)"],
 };
-// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it))
-function formatterWarning(text: string): void {
+// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it). Its text,
+//  made in IPython.core.formatters as IPython's is, names the object by IPython's _safe_repr, so a "default" filter
+//  tells two objects' warnings apart)
+function formatterWarning(mime: string, r: any, said: string, v: any): void {
   B.stdout.flush();
-  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [text]);
+  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [mime, r, said, v]);
   B.stderr.flush();
 }
-function returnOk(mime: string, r: any): boolean {
+function returnOk(mime: string, r: any, v: any): boolean {
   const [types, said] = RETURNS[mime] ?? [[], ""];
   if (r === null || types.some((t: any) => Obj.isinstance(r, t))) return true;
-  formatterWarning(`${mime} formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected ${said})`);
+  formatterWarning(mime, r, said, v);
   return false;
 }
 function base64(b: Uint8Array): string {
@@ -870,7 +872,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
     if (r instanceof Obj.PyDict) {
       for (const k of O.toArray(r)) put(String(k), O.getitem(r, k));
     } else if (r !== FAILED && r !== null) {
-      formatterWarning(`application/x-mimebundle formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected (<class 'dict'>, <class 'tuple'>))`);
+      formatterWarning("application/x-mimebundle", r, "(<class 'dict'>, <class 'tuple'>)", v);
     }
   }
   // (what _repr_mimebundle_ gave, even text/plain alone, is a display: BUNDLED)
@@ -896,7 +898,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
       m = metadataOf(md);
       r = data;
     }
-    if (!returnOk(mime, r)) continue;
+    if (!returnOk(mime, r, v)) continue;
     if (m) meta[mime] = m;
     put(mime, r);
   }
@@ -1146,6 +1148,8 @@ export interface ScriptInfo {
   // its code and its functions' $globals hold it strongly; once none is left
   // it may be collected, as a dead exec's or cell's namespace should be)
   globals?: WeakRef<any>;
+  // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
+  module?: boolean;
 }
 export const scripts = new Map<string, ScriptInfo>();
 
@@ -1160,6 +1164,7 @@ interface Frame {
   // a def or lambda)
   kind?: string;
   info: ScriptInfo;
+  first?: number; // (the def's line: its function's header, where V8 gives the enclosing position)
 }
 
 // The frames an exception was raised through, outermost first, and whether
@@ -1217,7 +1222,7 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info });
+    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at] });
   }
   return frames.reverse();
 }
@@ -1346,8 +1351,14 @@ function incomplete(fn: string, n: number): never {
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));
-  const c = withSites((s) => (isCallSites(s) ? readFrames(s) : null), true);
-  if (c === null) return raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return frameIn(fn, capture(fn), d);
+}
+// (the frames here, where they can be verified)
+function capture(fn: string): Capture {
+  if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+}
+function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
   return incomplete(fn, c.frames.length);
@@ -1433,6 +1444,41 @@ frames is a RuntimeError rather than None (see sys._getframe).`;
 for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
+// The frame a warning starts from: its caller's, with the frames of Python functions standing for C ones
+// (M.cFunctions: warnings.warn's own, lib/_operator.py's, functools.partial's __call__, lib/numpy's types' methods
+// and the functions of NumPy's C extension) dropped from the chain,
+// f_back too, as CPython's stacklevel counts Python frames and a C function has none. A frame is one by its
+// function's identity: its module's own code (never an exec's or another module's, whatever its filename), in
+// that module's namespace, at the def line. Keep the warning path independent of the replaceable sys._getframe
+// attribute.
+// In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
+// its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
+// code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+const ownModule = (f: Frame): any => {
+  const ns = f.info.module ? f.info.globals?.deref() : undefined;
+  return ns === undefined ? undefined : M.ownNamespace(ns);
+};
+M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
+  const c = capture("_getframe");
+  const keep: boolean[] = new Array(c.frames.length);
+  // (the modules of the C function being run, outermost frame first: c.frames is innermost first)
+  let inside = new Set<any>();
+  for (let i = c.frames.length - 1; i >= 0; i--) {
+    const f = c.frames[i], ns = ownModule(f);
+    if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
+      if (M.cHelperModules.has(ns)) inside.add(ns);
+      keep[i] = false;
+    } else if (ns !== undefined && inside.has(ns)) {
+      keep[i] = false;
+    } else {
+      keep[i] = true;
+      inside = new Set();
+    }
+  }
+  const python: Capture = { frames: c.frames.filter((_, i) => keep[i]), globals: c.globals.filter((_, i) => keep[i]), complete: c.complete, made: [] };
+  // (the helper's own caller, warnings.warn, is the first frame: dropped as standing for C, or else skipped here)
+  return frameIn("_getframe", python, keep[0] ? 1 : 0);
+}, "_sagebrush_warning_frame");
 
 // The frames of a handled exception's traceback, as CPython's: from the
 // frame that caught it (excEnter records which function that was) to where

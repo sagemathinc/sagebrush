@@ -1,4 +1,9 @@
 {
+ "lib/_matlab.py ::  :: @_bi(\"cummax\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
  "lib/_matlab.py ::  :: _UNMEASURED_MAX_BYTES = 1 << 31 #0": {
   "class": "2",
   "disposition": {
@@ -89,6 +94,31 @@
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
  },
+ "lib/_matlab.py :: cummax_ :: def cummax_(nargout, x, *args): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py :: cummax_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py :: cummin_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py :: rehash_ :: \"the search path again.\" % opt, \"Sagebrush:rehash:UnsupportedOption\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "rehash's toolbox options, a feature Sagebrush doesn't have (no toolboxes), refused by name"
+ },
+ "lib/_matlab.py :: rehash_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: MATLAB's own output-arity error (MATLAB:maxlhs) for rehash, which has no outputs"
+ },
  "lib/_matlab.py :: repmat_ :: raise _err(\"repmat: a result of %d elements (%d bytes) is not supported in Sagebrush: at most %d bytes.\" % (total, total * size, _REPMAT_BYTES_MAX), \"MATLAB:array:SizeLimitExceeded\") #0": {
   "class": "2",
   "disposition": {
@@ -108,6 +138,26 @@
   },
   "owner": "matlab",
   "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedClasses\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: \"supported yet.\", \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
  },
  "lib/_matlab.py :: ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
   "class": "none",
