@@ -80,3 +80,25 @@ False
 True
 == argument-refusal
 (True, False)
+== Series.not-yet
+(True, "'Series' object has no attribute 'no_such_name': pandas.Series.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)")
+== Series.private
+('AttributeError', "'Series' object has no attribute '_no_such_name'")
+== DataFrame.not-yet
+(True, "'DataFrame' object has no attribute 'no_such_name': pandas.DataFrame.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)")
+== DataFrame.private
+('AttributeError', "'DataFrame' object has no attribute '_no_such_name'")
+== Index.not-yet
+(True, "'Index' object has no attribute 'no_such_name': pandas.Index.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)")
+== Index.private
+('AttributeError', "'Index' object has no attribute '_no_such_name'")
+== module.not-yet
+(True, "module 'pandas' has no attribute 'no_such_name': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)")
+== module.private
+('AttributeError', "module 'pandas' has no attribute '_no_such_name'")
+== errors.not-yet
+(True, "module 'pandas.errors' has no attribute 'no_such_name': pandas.errors.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)")
+== errors.private
+('AttributeError', "module 'pandas.errors' has no attribute '_no_such_name'")
+== module.from-import-not-yet
+('ImportError', "cannot import name 'no_such_name' from 'pandas': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)")

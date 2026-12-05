@@ -1183,3 +1183,6 @@ class _Printer(object):
 
 
 from sympy.matrices import Matrix  # noqa: E402
+
+
+__import__("_not_yet").install(__name__, "abc")

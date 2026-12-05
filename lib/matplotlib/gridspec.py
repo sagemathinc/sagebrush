@@ -93,3 +93,6 @@ class GridSpecFromSubplotSpec(GridSpec):
         l, t, w, h = subplot_spec.get_position()
         super().__init__(nrows, ncols, left=l, right=l + w, bottom=1 - t - h, top=1 - t, wspace=wspace, hspace=hspace,
                          width_ratios=width_ratios, height_ratios=height_ratios)
+
+
+__import__("_not_yet").install(__name__)

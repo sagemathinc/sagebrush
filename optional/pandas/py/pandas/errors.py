@@ -1,6 +1,8 @@
 """pandas.errors: the exceptions Sagebrush's pandas raises (pandas 3.1.0's
 names and bases)."""
 
+from ._pd_errors import hint as _hint
+
 __all__ = ["OptionError", "ParserError", "EmptyDataError", "IndexingError", "IntCastingNaNError", "InvalidIndexError", "PandasChangeWarning", "PandasDeprecationWarning", "Pandas4Warning", "DtypeWarning", "ParserWarning"]
 
 
@@ -61,3 +63,7 @@ def inplace_given(inplace, owner):
                   "See https://pandas.pydata.org/docs/dev/whatsnew/v3.1.0.html#deprecation-inplace for more details." % owner,
                   Pandas4Warning, stacklevel=3)
     return bool(inplace)
+
+
+# (a public name it lacks: an AttributeError that says it is not in Sagebrush yet)
+__sagebrush_missing__ = _hint("pandas.errors")

@@ -815,21 +815,29 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
       if (v !== lazy) return v;
     }
     if (dflt !== undefined) return dflt;
-    const own = Object.prototype.hasOwnProperty.call(o, "__sagebrush_missing__") ? o.__sagebrush_missing__ : undefined;
-    raise(T.AttributeError, `module '${o.__name__}' has no attribute '${name}'${missingHint(own, name)}`);
+    raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name);
   }
   if (dflt !== undefined) return dflt;
-  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${missingHint(lookupType(t, "__sagebrush_missing__"), name)}`);
+  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`, t.$dict.get("__sagebrush_missing__"), name);
 }
 
-// What a library class or module of Sagebrush's adds to the AttributeError
-// for a name it lacks: its __sagebrush_missing__(name), a plain function
-// (lib/matplotlib/pyplot.py: a name of matplotlib's that Sagebrush does not
-// have yet, and where to search for what it has), or "".
-function missingHint(h: any, name: string): string {
-  if (h === undefined || name.startsWith("_")) return "";
-  const r = callObj(h, [name]);
-  return typeof r === "string" ? r : "";
+// What a library class or module of Sagebrush's that lacks a public name
+// raises: its __sagebrush_missing__'s `error`, whose str() adds the hook's
+// hint, where to search for what Sagebrush has (the _not_yet module,
+// modules.ts: a name of numpy's, matplotlib's, ... not in Sagebrush yet).
+function ownMissing(m: any): any {
+  return Object.prototype.hasOwnProperty.call(m, "__sagebrush_missing__") ? m.__sagebrush_missing__ : undefined;
+}
+// (the AttributeError of the hook's own type, its `error`, which adds the hint
+// only when it is shown, from its name and hook: a miss that hasattr() catches
+// costs no more than a plain one)
+function raiseMissing(msg: string, h: any, name: string): never {
+  if (h === undefined || name.startsWith("_")) raise(T.AttributeError, msg);
+  const e = newException(getattr(h, "error", T.AttributeError), [msg]);
+  e.name = name;
+  e._hint = h;
+  if (handledExceptions.length !== 0) setContext(e);
+  throw e;
 }
 
 // An AttributeError from a descriptor's __get__ falls back to __getattr__.

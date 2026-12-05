@@ -747,3 +747,6 @@ def tensorinv(a, ind=2):
     for s in oshape:
         n *= s
     return inv(a.reshape(n, -1)).reshape(ishape + oshape)
+
+
+__import__("_not_yet").install(__name__)

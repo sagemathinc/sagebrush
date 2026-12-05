@@ -401,3 +401,6 @@ def fftshift(x, axes=None):
 @_npfft.dispatch
 def ifftshift(x, axes=None):
     return _shift(x, axes, -1)
+
+
+__import__("_not_yet").install(__name__)

@@ -128,3 +128,6 @@ def _context(style, after_reset):
     finally:
         dict.clear(_mpl.rcParams)
         dict.update(_mpl.rcParams, orig)
+
+
+__import__("_not_yet").install(__name__)

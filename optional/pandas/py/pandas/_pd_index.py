@@ -9,7 +9,7 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
-from ._pd_errors import unsupported_name
+from ._pd_errors import unsupported_name, NotInSagebrushYet
 from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing, infer
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
@@ -221,7 +221,13 @@ class Index(object):
         from ._pd_names import INDEX
         if not name.startswith("_") and name in INDEX:
             raise unsupported_name("%s.%s" % (type(self).__name__, name))
-        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+        if name.startswith("_"):
+            raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+        # (missing()'s error, made here: a hasattr() probe pays no call for it)
+        e = NotInSagebrushYet("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+        e.name = name
+        e._pd_hint = type(self).__name__
+        raise e
 
     __str__ = __repr__
 

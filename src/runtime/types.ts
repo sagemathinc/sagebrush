@@ -1205,7 +1205,20 @@ exc("KeyError", LookupError, (c) => {
   method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
-exc("AttributeError", Exception);
+const AttributeError = exc("AttributeError", Exception);
+// The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
+// have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint
+// of its hook, _hint (where to search for what Sagebrush has), made only when it is shown: a miss that hasattr()
+// catches costs what a plain one does. The `_not_yet` module makes them (modules.ts), as does the runtime for a
+// module or class with a __sagebrush_missing__ hook (object.ts raiseMissing).
+export const NotYetError = objectType("AttributeError", [AttributeError], new Map(), "builtins");
+const notYetStr = method(NotYetError, "__str__", (self: any) => {
+  const s = BaseException.$dict.get("__str__")(self);
+  const h = self._hint;
+  const r = h === undefined || h === null ? "" : callObj(h, [self.name]);
+  return typeof r === "string" ? s + r : s;
+});
+method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(self))})`);
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and

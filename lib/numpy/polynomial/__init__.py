@@ -31,3 +31,6 @@ def set_default_printstyle(style):
     ABCPolyBase._use_unicode = _use_unicode
 
 
+
+
+__import__("_not_yet").install(__name__)

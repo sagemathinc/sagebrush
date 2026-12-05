@@ -1,0 +1,190 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+// A public name of numpy, scipy, sympy, matplotlib or plotly that Sagebrush
+// lacks (the _not_yet module, src/runtime/modules.ts): the AttributeError, a
+// subclass of the builtin, says it is not in Sagebrush yet and where to search;
+// hasattr() and getattr() with a default are CPython's; `from m import name`'s
+// ImportError carries the hint; a private name keeps CPython's plain message.
+// Every module of those libraries is walked, from the library's files (lib/,
+// packages/*/py/): a new module is checked without being listed here, and a
+// new top-level library must be placed in FACADES or OTHER before this passes.
+// (pandas, an optional package, is optional/pandas/tests/test_name_errors.py's.)
+const ROOT = join(__dirname, "../..");
+const run = (code: string) => execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+
+const FACADES = ["matplotlib", "numpy", "plotly", "scipy", "sympy"];
+const OTHER: Record<string, string[]> = {
+  // (CPython's standard library, written or kept for Sagebrush: not a library it stands in for)
+  stdlib: ["abc", "base64", "bisect", "calendar", "codecs", "collections", "colorsys", "contextlib", "copy", "copyreg", "csv", "ctypes",
+    "datetime", "decimal", "difflib", "encodings", "enum", "errno", "fnmatch", "fractions", "functools", "genericpath", "glob", "hashlib",
+    "heapq", "hmac", "html", "importlib", "inspect", "io", "ipaddress", "itertools", "json", "locale", "logging", "ntpath", "numbers",
+    "operator", "pathlib", "pickle", "platform", "posixpath", "pprint", "pyexpat", "random", "reprlib", "shutil", "ssl", "stat",
+    "statistics", "string", "tempfile", "textwrap", "threading", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zoneinfo"],
+  // (Sagebrush's own modules, and the notebook's display and widgets)
+  sagebrush: ["sagebrush", "sage_all", "sage_permgroup", "sage_plot", "sage_plot3d", "sage_plot_fields", "board_checks", "IPython", "ipywidgets", "k3d", "marimo"],
+  // (the live-data clients, which refuse by design, and data)
+  data: ["fredapi", "yfinance", "tzdata"],
+  // (PyPI packages vendored as their authors wrote them)
+  vendored: ["mpmath", "sortedcontainers", "tabulate"],
+};
+
+// the library's roots: lib/ and each package's Python files
+const roots = [join(ROOT, "lib"), ...readdirSync(join(ROOT, "packages")).map((d) => join(ROOT, "packages", d, "py")).filter((d) => existsSync(d))];
+const isPkg = (d: string) => existsSync(join(d, "__init__.py"));
+
+// every public module under `dir` (the package `name`), dotted
+function walk(dir: string, name: string, out: Set<string>): void {
+  out.add(name);
+  for (const f of readdirSync(dir).sort()) {
+    if (f.startsWith("_")) continue;
+    const p = join(dir, f);
+    if (f.endsWith(".py")) out.add(`${name}.${f.slice(0, -3)}`);
+    else if (statSync(p).isDirectory() && isPkg(p)) walk(p, `${name}.${f}`, out);
+  }
+}
+
+function facadeModules(): string[] {
+  const out = new Set<string>();
+  const unplaced: string[] = [];
+  const other = new Set(Object.values(OTHER).flat());
+  for (const r of roots) {
+    for (const f of readdirSync(r)) {
+      const p = join(r, f);
+      if (f.startsWith("_") || !(f.endsWith(".py") || (statSync(p).isDirectory() && isPkg(p)))) continue;
+      const top = f.replace(/\.py$/, "");
+      if (!FACADES.includes(top)) {
+        if (!other.has(top)) unplaced.push(top);
+        continue;
+      }
+      if (f.endsWith(".py")) out.add(top);
+      else walk(p, top, out);
+    }
+    // (a package's subpackage kept apart, as scipy.io in packages/scipy-io/py/scipy/io/)
+    for (const top of FACADES) {
+      const d = join(r, top);
+      if (existsSync(d) && statSync(d).isDirectory() && !isPkg(d)) {
+        for (const f of readdirSync(d)) if (!f.startsWith("_") && isPkg(join(d, f))) walk(join(d, f), `${top}.${f}`, out);
+      }
+    }
+  }
+  assert.deepEqual(unplaced, [], "a top-level module of the library that is neither a facade (FACADES) nor placed in OTHER");
+  return [...out].sort();
+}
+
+const MODULES = facadeModules();
+
+test("the walk finds each library's modules, scipy.io's package among them", () => {
+  for (const m of ["numpy", "numpy.linalg", "numpy.polynomial.chebyshev", "scipy", "scipy.stats", "scipy.io", "scipy.io.matlab", "sympy", "sympy.abc",
+    "matplotlib", "matplotlib.pyplot", "matplotlib.style", "plotly", "plotly.express"]) assert.ok(MODULES.includes(m), m);
+});
+
+test("each facade module: a missing public name says it is not in Sagebrush yet; hasattr, getattr's default, from-import and private names as CPython's", () => {
+  const out = run(`
+import builtins, importlib
+N = "sagebrush_no_such_name"
+for mod in ${JSON.stringify(MODULES)}:
+    m = importlib.import_module(mod)
+    hint = "%s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python, or the search box)" % (mod, N, N)
+    try:
+        getattr(m, N)
+        print(mod, "has", N)
+    except AttributeError as e:
+        if not (type(e) is not builtins.AttributeError and str(e) == "module '%s' has no attribute '%s': %s" % (mod, N, hint)
+                and repr(e) == "AttributeError(%r)" % str(e)):
+            print(mod, "attribute:", type(e), repr(str(e)))
+    if hasattr(m, N) or getattr(m, N, "d") != "d":
+        print(mod, "hasattr/getattr default")
+    try:
+        exec("from %s import %s" % (mod, N), {})
+        print(mod, "from-import worked")
+    except ImportError as e:
+        if str(e) != "cannot import name '%s' from '%s': %s" % (N, mod, hint):
+            print(mod, "from-import:", repr(str(e)))
+    try:
+        getattr(m, "_" + N)
+    except AttributeError as e:
+        if type(e) is not builtins.AttributeError or str(e) != "module '%s' has no attribute '_%s'" % (mod, N):
+            print(mod, "private:", type(e), repr(str(e)))
+    if hasattr(m, "_" + N) or getattr(m, "_" + N, "d") != "d":
+        print(mod, "private hasattr/getattr default")
+print("done", len(${JSON.stringify(MODULES)}))
+`);
+  assert.equal(out, `done ${MODULES.length}\n`);
+});
+
+test("a package's submodule it doesn't import itself, not imported yet: CPython's plain AttributeError, then the module", () => {
+  const out = run(`
+import builtins
+import matplotlib, plotly, sympy
+for m, sub in ((matplotlib, "animation"), (plotly, "express"), (sympy, "abc")):
+    try:
+        getattr(m, sub)
+        print("found", sub)
+    except AttributeError as e:
+        print(type(e) is builtins.AttributeError or "not in Sagebrush" not in str(e), e)
+import matplotlib.animation
+print(matplotlib.animation.__name__)
+`);
+  assert.equal(out, ["True module 'matplotlib' has no attribute 'animation'", "True module 'plotly' has no attribute 'express'",
+    "True module 'sympy' has no attribute 'abc'", "matplotlib.animation", ""].join("\n"));
+});
+
+test("the classes: a missing public method says it is not in Sagebrush yet; private names, duck typing and a user's subclass as CPython's", () => {
+  const out = run(`
+import builtins
+import numpy as np
+import sympy
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+x = sympy.Symbol("x")
+N = "sagebrush_no_such_name"
+for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), ("numpy.float64", np.float64(1.5)),
+                  ("numpy.bool", np.True_), ("numpy.complex128", np.complex128(1j)),
+                  ("matplotlib.axes.Axes", ax), ("matplotlib.figure.Figure", fig),
+                  ("sympy.Symbol", x), ("sympy.Expr", x + 1), ("sympy.matrices.Matrix", sympy.Matrix([[1]]))):
+    t = type(obj).__name__
+    try:
+        getattr(obj, N)
+        print(path, "has", N)
+    except AttributeError as e:
+        want = "'%s' object has no attribute '%s': %s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python, or the search box)" % (t, N, path, N, N)
+        if type(e) is builtins.AttributeError or str(e) != want:
+            print(path, type(e), repr(str(e)))
+    if hasattr(obj, N) or getattr(obj, N, 0) != 0:
+        print(path, "hasattr/getattr default")
+    try:
+        getattr(obj, "_" + N)
+    except AttributeError as e:
+        if type(e) is not builtins.AttributeError or str(e) != "'%s' object has no attribute '_%s'" % (t, N):
+            print(path, "private:", type(e), repr(str(e)))
+    # (the protocols the stack probes for, by hasattr: as before, never the hint)
+    for probe in ("__array_priority__", "_repr_html_", "__wrapped__", "_ipython_display_"):
+        try:
+            getattr(obj, probe)
+        except AttributeError as e:
+            if type(e) is not builtins.AttributeError or "not in Sagebrush" in str(e):
+                print(path, probe, repr(str(e)))
+print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).sum if hasattr(np.int64(3), "sum") else "no sum")
+class Mine(sympy.Symbol):
+    pass
+try:
+    Mine("y").sagebrush_no_such_name
+except AttributeError as e:
+    print(type(e) is builtins.AttributeError, e)
+`);
+  assert.equal(out, ["True True True no sum", "True 'Mine' object has no attribute 'sagebrush_no_such_name'", ""].join("\n"));
+});
+
+test("the error shown: a traceback reads AttributeError, with the hint", () => {
+  let err = "";
+  try {
+    run("import numpy as np\nnp.fill_diagonal");
+  } catch (e: any) {
+    err = String(e.stderr);
+  }
+  assert.match(err, /\nAttributeError: module 'numpy' has no attribute 'fill_diagonal': numpy\.fill_diagonal is not in Sagebrush yet \(to find what is: sagebrush --search fill_diagonal --mode python, or the search box\)\n$/);
+});

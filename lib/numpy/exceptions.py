@@ -59,3 +59,6 @@ class AxisError(ValueError, IndexError):
         if self._msg is not None:
             msg = f"{self._msg}: {msg}"
         return msg
+
+
+__import__("_not_yet").install(__name__)

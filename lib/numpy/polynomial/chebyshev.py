@@ -512,3 +512,6 @@ class Chebyshev(ABCPolyBase):
     domain = np.array(chebdomain)
     window = np.array(chebdomain)
     basis_name = 'T'
+
+
+__import__("_not_yet").install(__name__)

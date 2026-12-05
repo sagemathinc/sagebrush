@@ -792,3 +792,6 @@ class SeedSequence:
 
 def MT19937(seed=None):
     return RandomState(seed)
+
+
+__import__("_not_yet").install(__name__)

@@ -377,3 +377,6 @@ class Laguerre(ABCPolyBase):
     domain = np.array(lagdomain)
     window = np.array(lagdomain)
     basis_name = 'L'
+
+
+__import__("_not_yet").install(__name__)

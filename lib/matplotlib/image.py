@@ -8,3 +8,6 @@ def imread(fname, format=None):
     NotImplementedError."""
     import _png
     return _png.read(fname, format)
+
+
+__import__("_not_yet").install(__name__)
