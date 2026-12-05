@@ -29,7 +29,7 @@ import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
 x = [0.5] * 500_000
 x[250_000] = float("nan")
-print(ax.hist(x, bins=[0, 1], weights=[2.0] * len(x))[0].tolist(), ax.hist(x, bins=[0, 1])[0].tolist())`], { encoding: "utf8", timeout: 300000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1) });
+print([float(v) for v in ax.hist(x, bins=[0, 1], weights=[2.0] * len(x))[0]], [float(v) for v in ax.hist(x, bins=[0, 1])[0]])`], { encoding: "utf8", timeout: 300000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1) });
   assert.equal(r.status, 0, r.stderr);
   // (Matplotlib 3.11.1: [999998.0] and [499999.0])
   assert.equal(r.stdout, "[999998.0] [499999.0]\n");
