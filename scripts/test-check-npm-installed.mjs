@@ -103,6 +103,7 @@ try {
     ok(pkg({}) === "ok", "a package naming no entry point passes");
     ok(pkg({ main: "./dist/index.js" }, ["index.js"]) === "ok", "a main that's absent with a root index.js passes, as Node's require falls back to it (Codex review, final round)");
     ok(/entry point/.test(pkg({ exports: "./dist/index.js" }, ["index.js"])), "but with exports there's no index.js fallback: still fails");
+    ok(/entry point entry\.js missing/.test(pkg({ main: "entry.js" }, ["index.js.js"])), "an index.js.js is not the index.js fallback (Codex review)");
   }
   {
     // (Codex review, claim 2: an optional native binding for THIS machine, which npm installs here, gone: Rolldown
@@ -123,6 +124,17 @@ try {
       const rootWants = lock(here, { version: "1.2.3" });
       rootWants.packages[""] = { ...rootWants.packages[""], optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
       ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: rootWants }))), "one the project itself lists as optional fails when missing");
+    }
+    {
+      // (Codex review: two optional packages of one name; each request resolved from its own parent, as Node does)
+      const two = lock(here, { version: "1.2.3" });
+      two.packages[""] = { ...two.packages[""], optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      two.packages["node_modules/darwin-only"] = { version: "1.0.0", optional: true, os: [process.platform === "darwin" ? "win32" : "darwin"], optionalDependencies: { "@rolldown/binding-here": "2.0.0" } };
+      two.packages["node_modules/darwin-only/node_modules/@rolldown/binding-here"] = { version: "2.0.0", optional: true, ...here };
+      ok(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: two })) === "ok", "the project's binding v1 installed, a skipped other-os parent's nested v2 absent: passes");
+      const nested = lock(here, { version: "1.2.3", optionalDependencies: { "@rolldown/binding-here": "2.0.0" } });
+      nested.packages["node_modules/@scope/tool/node_modules/@rolldown/binding-here"] = { version: "2.0.0", optional: true, ...here };
+      ok(/@scope\/tool\/node_modules\/@rolldown\/binding-here: missing \(optional, but for this machine/.test(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: nested }))), "an installed parent's own nested binding missing fails, though a same-named one is hoisted");
     }
     ok(first(install(FULL, { lock: lock({ ...here, hasInstallScript: true }) })) === "ok", "a missing optional package for this machine with an install script passes (npm removes one whose script failed)");
     const linux = { os: "linux", cpu: "x64", libc: "glibc" };

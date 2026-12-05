@@ -27,11 +27,16 @@ export function check(dir) {
   if (!existsSync(lockPath)) return [`${lockPath}: no lockfile`];
   const lock = JSON.parse(readFileSync(lockPath, "utf8"));
   if (!(lock.lockfileVersion >= 2) || typeof lock.packages !== "object") return [`${lockPath}: lockfileVersion ${lock.lockfileVersion}, not 2 or 3 (no "packages")`];
-  // (the names installed packages, the project itself among them, list as optionalDependencies)
+  // (the lockfile entries installed packages, the project itself among them, ask for as optionalDependencies: each
+  //  name resolved from its parent as Node does, its own node_modules first, then each one above it; so a same-named
+  //  package nested under a skipped parent isn't the one the project asks for: Codex review)
   const wanted = new Set();
   for (const [key, entry] of Object.entries(lock.packages)) {
     if (key !== "" && !existsSync(join(dir, key, "package.json"))) continue;
-    for (const name of Object.keys(entry?.optionalDependencies ?? {})) wanted.add(name);
+    for (const name of Object.keys(entry?.optionalDependencies ?? {})) {
+      const hit = resolveKey(lock.packages, key, name);
+      if (hit !== null) wanted.add(hit);
+    }
   }
   const problems = [];
   for (const [key, entry] of Object.entries(lock.packages)) {
@@ -48,7 +53,7 @@ export function check(dir) {
       // (an optional package npm skipped has no directory at all; one with a directory but no package.json was cut short)
       // (existsSync follows a link: npm's linked strategy installs a package as a symlink, so a dangling one counts too)
       if (!entry.optional) problems.push(`${key}: ${isLink(at) && !existsSync(at) ? "a dangling link" : "missing"}`);
-      else if (!existsSync(at) && !isLink(at) && forThisMachine(entry) && !entry.hasInstallScript && wanted.has(key.slice(key.lastIndexOf("node_modules/") + 13))) problems.push(`${key}: missing (optional, but for this machine: ${[entry.os, entry.cpu, entry.libc].filter(Boolean).flat().join(" ")})`);
+      else if (!existsSync(at) && !isLink(at) && forThisMachine(entry) && !entry.hasInstallScript && wanted.has(key)) problems.push(`${key}: missing (optional, but for this machine: ${[entry.os, entry.cpu, entry.libc].filter(Boolean).flat().join(" ")})`);
       else if (existsSync(at) || isLink(at)) problems.push(`${key}: no package.json (an optional package installed partly${existsSync(at) ? "" : ", a dangling link"})`);
       continue;
     }
@@ -64,7 +69,7 @@ export function check(dir) {
     //  isn't an install cut short)
     const entries = entryFiles(meta);
     // (without exports, Node's require of a package whose main is absent falls back to its index.js: Codex review)
-    const fallback = !exportsDot(meta) && ["index.js", "index.json", "index.node"].some((f) => fileThere(at, f));
+    const fallback = !exportsDot(meta) && ["index.js", "index.json", "index.node"].some((f) => isFile(join(at, f)));
     if (entries.length && !fallback && !entries.some((f) => fileThere(at, f))) problems.push(`${key}: entry point ${entries[0]} missing`);
   }
   return problems;
@@ -99,6 +104,20 @@ function entryFiles(meta) {
   };
   walk(dot);
   return out;
+}
+// (the lockfile key a package at `from` ("" for the project) loads as `name`: from/node_modules/name, then up)
+function resolveKey(packages, from, name) {
+  for (let base = from; ; ) {
+    const key = (base ? base + "/" : "") + "node_modules/" + name;
+    if (key in packages) return key;
+    if (!base) return null;
+    const i = base.lastIndexOf("/node_modules/");
+    base = i < 0 ? "" : base.slice(0, i);
+  }
+}
+// (exactly this file, or a link to one)
+function isFile(p) {
+  try { return lstatSync(p).isFile() || (lstatSync(p).isSymbolicLink() && existsSync(p)); } catch { return false; }
 }
 // (the "." of a package.json's exports, or undefined)
 function exportsDot(meta) {
