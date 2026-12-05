@@ -474,6 +474,12 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("beamer-furniture-sage-shown", !hiddenNote(longF) && !hiddenNote(shortF) && /slide-foot[\s\S]*42/.test(frameOf(longF.chunks.join(""), 1)) && /slide-foot[\s\S]*Short[\s\S]*42/.test(frameOf(shortF.chunks.join(""), 1))
     && longF.sageItems.every((x) => x.err !== "hidden") && shortF.sageItems.every((x) => x.err !== "hidden") && hiddenNote(unused) && unused.sageItems.every((x) => x.err === "hidden"),
     { long: [hiddenNote(longF), longF.sageItems.map((x) => x.err)], short: [hiddenNote(shortF), shortF.sageItems.map((x) => x.err)], unused: [hiddenNote(unused), unused.sageItems.map((x) => x.err)] });
+  // (acmart's and IEEEtran's \\maketitle print no date, but a valid \\sage in it never blocks the body's: both items are
+  //  given to the run, as before, and each gets its result (a hidden item would stop the runners, issue #3594))
+  const { runnable, statesOf } = await import("./run-core.mjs");
+  const dateDoc = (cls) => "\\documentclass{" + cls + "}\n\\usepackage{sagetex}\n\\title{T}\\author{A}\\date{Computed $\\sage{2+3}$}\n\\begin{document}\n\\maketitle\nBody value $\\sage{2+3}$.\n\\end{document}\n";
+  const dRun = (cls) => { const its = new Engine().update(dateDoc(cls)).sageItems.map((x, k) => ({ ...x, key: "k" + k })); const q = runnable(its); return q.length + ":" + statesOf(its, q.map(() => ({ s: "ok", latex: "5" })), "").map((x) => x.s).join(); };
+  check("title-date-sage-never-blocks-body", ["acmart", "IEEEtran", "article"].every((c) => dRun(c) === "2:ok,ok") && !/Computed/.test(new Engine().update(dateDoc("acmart")).chunks.join("")), ["acmart", "IEEEtran", "article"].map(dRun));
   // (the frame number is beamer's counter, which [noframenumbering] doesn't step (daybreak3, FURN644-FRAME-NO-1): TeX's
   //  1/2, 1/2, 2/2; a plain frame steps it, unless [noframenumbering] too; data-frame stays the frame's index)
   const nums = (src) => [...html(src).matchAll(/<span class="fno">([^<]*)<\/span>/g)].map((m) => m[1]);
