@@ -644,6 +644,9 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
 
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
     a = _np.linspace(start, stop, num, endpoint, dtype)
+    if axis != 0:
+        # (as NumPy's: the samples' axis moved to `axis`, an AxisError when that is past the result's dimensions)
+        a = moveaxis(a, 0, axis)
     if retstep:
         div = (num - 1) if endpoint else num
         return a, ((stop - start) / div if div > 0 else nan)

@@ -65,6 +65,11 @@ show("linspace float num", lambda: np.linspace(0, 1, 2.5))
 # num as a NumPy scalar: an integer one taken, the others refused by their NumPy names (astra's CORR-PR55-1)
 for v in (np.float32(5), np.float64(5), np.complex64(5), np.complex128(5), np.bool_(True), np.int8(5), np.int64(5), np.uint16(5), True):
     show("linspace num %s" % type(v).__name__, lambda: np.linspace(0, 1, v))
+# axis: the samples' axis moved there (scalar endpoints: 0 and -1 the same, any other an AxisError, retstep too)
+for ax in (0, -1, 1, -2, 2):
+    show("linspace axis %d" % ax, lambda: np.linspace(0, 1, 3, axis=ax))
+show("linspace retstep axis -1", lambda: np.linspace(0, 1, 3, retstep=True, axis=-1))
+show("linspace retstep axis 1", lambda: np.linspace(0, 1, 3, retstep=True, axis=1))
 
 # many float progressions, every element to the bit
 rng = random.Random(20261023)
