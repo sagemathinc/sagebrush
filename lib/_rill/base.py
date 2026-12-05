@@ -13,7 +13,7 @@ import math
 
 from . import collate, factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .frames import data_frame, dim_, dollar_assign, head, ncol, nrow, tail
+from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -1848,6 +1848,7 @@ FORMALS = {
     "nrow": Closure("x"),
     "ncol": Closure("x"),
     "dim": Primitive("x"),
+    "dimnames": Primitive("x"),
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
     "str": Closure("object", DOTS),
@@ -2085,6 +2086,7 @@ BUILTINS["data.frame"] = data_frame
 BUILTINS["nrow"] = nrow
 BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
+BUILTINS["dimnames"] = dimnames_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
 # A5: base graphics (graphics.py, rill-more)
@@ -2238,7 +2240,7 @@ BUILTINS["rank"] = rank
 TABLE_BUILTINS = frozenset((
     "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
-    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim",
+    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
     "invisible", "is.character", "is.complex", "is.double", "is.factor", "is.integer", "is.list", "is.logical",
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
