@@ -272,6 +272,13 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
     r = await s.run(line);
     assert.match(r.err, /NotImplementedError: pip in Sagebrush: \$name, \{expression\}/, line);
   }
+  // (what IPython leaves as it is stays a plain comment: a $ not before a name, a lone {, and {{escaped}} braces)
+  for (const line of ["%pip install numpy # price in $", "!pip install numpy # a lone {", "%pip install numpy # {{literal}}", "!pip install numpy # $$note"]) {
+    r = await s.run(line + "\nprint('continued')");
+    assert.match(r.out.replace(/continued\n$/, ""), sat("numpy"), line);
+    assert.match(r.out, /\ncontinued\n$/, line);
+    assert.equal(r.err, "", line);
+  }
   assert.equal((await s.run("%pip install numpy x#y")).err, "ERROR: Invalid requirement: 'x#y'\n");
   // (7) pip's errors, as pip 26.3 says them (its first line), before any requirement is answered; the cell goes on
   for (const [line, err] of [

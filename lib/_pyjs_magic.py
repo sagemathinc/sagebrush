@@ -568,21 +568,40 @@ class _PipError(Exception):
 
 def _sh_words(line):
     """A pip line's words as the shell gives them to pip: POSIX quoting (quotes, backslashes), a # at a word's start
-    begins a comment.  Anything else the shell would do (a second command, a redirection, a variable) is refused,
-    in a comment too: IPython expands $name and {expression} in a %pip or !pip line before the shell sees its comment."""
+    begins a comment.  What IPython or the shell would expand is refused rather than read unexpanded: IPython's
+    {expression} and $name anywhere in the line, the comment included (it expands them before the shell sees the
+    line, and leaves a line it can't format, a lone { say, as it is), and the shell's $ and `command` before the
+    comment."""
     import re
+    import string
 
-    def expanded(text):
-        if re.search(r"[$`{}]", text):
-            raise NotImplementedError("pip in Sagebrush: $name, {expression} and `command` in a pip line are not "
-                                      "expanded, as IPython and the shell would: %s" % line.strip())
+    def refuse():
+        raise NotImplementedError("pip in Sagebrush: $name, {expression} and `command` in a pip line are not "
+                                  "expanded, as IPython and the shell would: %s" % line.strip())
+
+    def ipython_expands(text):
+        # (IPython's DollarFormatter: {fields} as str.format reads them, and $name / $a.b outside single quotes;
+        # $$name is a literal $name; a line str.format can't parse is left alone)
+        try:
+            parts = list(string.Formatter().parse(text))
+        except ValueError:
+            return False
+        for literal, field, _spec, _conv in parts:
+            if field is not None:
+                return True
+            for m in re.finditer(r"(.*?)\$(\$?[\w\.]+)(?=([^']*'[^']*')*[^']*$)", literal):
+                if not m.group(2).startswith("$"):
+                    return True
+        return False
 
     try:
         words, end = _sh_split(line)
     except (_PipError, UsageError):
-        expanded(line)
+        if ipython_expands(line) or re.search(r"[$`]", line):
+            refuse()
         raise
-    expanded(line)
+    if ipython_expands(line) or re.search(r"[$`]", line[:end]):
+        refuse()
     return words
 
 
