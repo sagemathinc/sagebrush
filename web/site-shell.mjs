@@ -19,11 +19,14 @@ export function swShell(sw) {
 }
 
 // node web/site-shell.mjs <sw.js> <site public dir>: exit 1 naming what the site lacks
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const { readFileSync, existsSync } = await import("node:fs");
+// (run as a script whatever its path: pathToFileURL encodes a space or any other character as import.meta.url does)
+const { pathToFileURL } = await import("node:url");
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { readFileSync, statSync } = await import("node:fs");
   const { join } = await import("node:path");
   const [sw, dir] = process.argv.slice(2);
-  const miss = missingShell(swShell(readFileSync(sw, "utf8")), (f) => existsSync(join(dir, f)));
+  const isFile = (f) => statSync(join(dir, f), { throwIfNoEntry: false })?.isFile() === true;
+  const miss = missingShell(swShell(readFileSync(sw, "utf8")), isFile);
   if (miss.length) {
     console.error(`the site doesn't serve ${miss.length} of the service worker's SHELL files: ${miss.slice(0, 10).join(", ")}${miss.length > 10 ? ", ..." : ""}`);
     process.exit(1);

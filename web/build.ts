@@ -962,7 +962,8 @@ for (const f of SITE_FILES) {
 // (every file the service worker precaches is one the site serves: web/site-shell.mjs)
 if (hasSite) {
   const { missingShell } = await import("./site-shell.mjs");
-  const miss = missingShell(SHELL, (f) => existsSync(join(siteDir, "public", f)));
+  // (a regular file each: a directory in its place is a 404 to a static GET)
+  const miss = missingShell(SHELL, (f) => statSync(join(siteDir, "public", f), { throwIfNoEntry: false })?.isFile() === true);
   if (miss.length) throw new Error(`web/build.ts: the site would not serve the service worker's SHELL files ${miss.join(", ")}`);
 }
 // (the LaTeX editor's files, in a LaTeX build only; a stale copy from an earlier one is removed either way)
