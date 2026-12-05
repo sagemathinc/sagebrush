@@ -29,3 +29,25 @@ except ValueError as e:
   // (SciPy 1.18.0 gives LSODA's illegal-input warning and undefined rows there; Sagebrush refuses it)
   assert.equal(lines[3], "ValueError True");
 });
+
+test("odeint: h0 is the first step taken (tcur), a Decimal h0 is taken as SciPy takes it, and a tiny h0 against the direction is still refused", () => {
+  const out = run(`
+from scipy.integrate import odeint
+from decimal import Decimal
+import numpy as np
+f = lambda y, t: -y
+r = odeint(lambda y, t: [0.], 1., [1., .99, 0.], h0=-.125, full_output=True)
+print(float(r[1]["tcur"][0]))
+print(float(odeint(f, 1., [0., 1.], h0=Decimal("0.1"))[-1, 0]), float(odeint(f, 1., [1., 0.], h0=Decimal("-0.1"))[-1, 0]))
+try:
+    odeint(lambda y, t: [1.], 0., [0., 1e-20], h0=np.float32(-1e-30))
+except ValueError as e:
+    print("ValueError", "against the direction" in str(e))`);
+  const lines = out.trim().split("\n");
+  // (SciPy 1.18.0: the first output time is reached by the step of h0 = -0.125, at 0.875)
+  assert.equal(lines[0], "0.875");
+  const [a, b] = lines[1].split(" ").map(Number);
+  assert.ok(Math.abs(a - 0.3678794626703617) <= 1e-6 && Math.abs(b - 2.7182820364323015) <= 1e-6 * 3, lines[1]);
+  // (SciPy 1.18.0 gives LSODA's illegal-input warning there; Sagebrush refuses it)
+  assert.equal(lines[2], "ValueError True");
+});

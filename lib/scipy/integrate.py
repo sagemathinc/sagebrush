@@ -1233,7 +1233,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
             raise ValueError("odeint: %s must not be negative" % name)
     if mxstep < 0 or hmin < 0 or hmax < 0:
         raise ValueError("odeint: mxstep, hmin and hmax must not be negative")
-    if h0 and (ts[-1] - ts[0]) * h0 < 0:
+    h0 = float(h0)  # (a Decimal or a NumPy scalar too, as SciPy takes them)
+    if h0 and ts[-1] != ts[0] and (h0 < 0) != (ts[-1] < ts[0]):
         # (h0 is signed, as LSODA's: the direction of the integration, so h0=-0.1 integrates t=[1, 0]; one against
         # it is LSODA's illegal input, its rows past the first undefined)
         raise ValueError("odeint: h0=%r is against the direction of integration (from t=%r to t=%r); give it the "
@@ -1287,7 +1288,7 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
             if h_abs is None:
                 if not all(at[j] + abs(y[j]) * rt[j] for j in range(n)):
                     raise RuntimeError("odeint: the error weight rtol*|y| + atol is zero at t=%r; use atol > 0" % tc)
-                h_abs = abs(float(h0)) if h0 else _initial_step(F, tc, y, f, direction, tab["err_order"], rt, at,
+                h_abs = abs(h0) if h0 else _initial_step(F, tc, y, f, direction, tab["err_order"], rt, at,
                                                                 abs(tend - tc), hmax)
                 h_abs = min(h_abs, hmax)
             min_step = 10 * abs(math.nextafter(tc, direction * math.inf) - tc)
