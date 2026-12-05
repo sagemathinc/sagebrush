@@ -117,6 +117,14 @@ def _list(v):
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
 
 
+def _given_data(given, drawn):
+    """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
+    number (a column of lists), as before"""
+    if all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)) for v in given):
+        return [None if v is None else float(v) for v in given]
+    return list(drawn)
+
+
 class Line2D:
     def __init__(self, prim):
         self._prim = prim
@@ -139,11 +147,11 @@ class Line2D:
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
         # the drawn ones skip them)
         p = self._prim
-        return [None if v is None else float(v) for v in getattr(p, "_xgiven", getattr(p, "_xdata", p.xs))]
+        return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
 
     def get_ydata(self):
         p = self._prim
-        return [None if v is None else float(v) for v in getattr(p, "_ygiven", getattr(p, "_ydata", p.ys))]
+        return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]

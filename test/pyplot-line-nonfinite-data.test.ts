@@ -36,3 +36,13 @@ print([float(v) for v in x])`);
   // (Matplotlib 3.11.1)
   assert.equal(out, "(-0.5, 10.5)\nfloat64\n[nan, 1.0]\n");
 });
+
+test("Line2D get_xdata of a one-column x (a list of lists) still returns, as before", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+line, = ax.plot([[None], [None]], [3, 4])
+print(list(line.get_xdata()))`);
+  // (Matplotlib 3.11.1: [None, None])
+  assert.equal(out, "[None, None]\n");
+});
