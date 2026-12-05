@@ -1236,6 +1236,18 @@ def filled_cast(col, dtype, na_value, what):
     from ._pd_category import CategoricalDtype
     missing = col.isna()
     if col.is_list:
+        if isinstance(na_value, np.generic) and missing.any():
+            # (a NumPy scalar in an object array is cast as numpy casts it there: unchecked into an unsigned, float,
+            # complex or bool dtype (np.float32(-1.5) into uint8 is 255), checked into a signed one (NaN, 300 into
+            # int8 raise))
+            vals = [0 if m else v for v, m in zip(col.tolist(), missing.tolist())]
+            a = export_as([Column("object", vals)], dtype, what)[:, 0].copy()
+            if a.dtype.kind == "i":
+                fill = np.array([na_value], dtype=object).astype(a.dtype)[0]
+            else:
+                fill = np.array(na_value).astype(a.dtype)[()]
+            a[missing] = fill
+            return a
         vals = [na_value if m else v for v, m in zip(col.tolist(), missing.tolist())]
         return export_as([Column("object", vals)], dtype, what)[:, 0]
     a = export_as([col], dtype, what)[:, 0].copy()

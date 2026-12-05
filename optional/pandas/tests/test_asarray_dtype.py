@@ -188,3 +188,9 @@ for nv in [np.float32(-1.5), np.float64(np.nan), np.int64(300), "bad", -1.5, 300
             {"a": C2([9007199254740991, None])}).to_numpy(dtype=dt, na_value=nv)))
         case("nv-assign-category-complete.%s-%r" % (dt, nv), lambda dt=dt, nv=nv: valued(lambda: C2([1, 2]).to_numpy(dtype=dt, na_value=nv)))
         case("nv-assign-float-complete.%s-%r" % (dt, nv), lambda dt=dt, nv=nv: valued(lambda: pd.DataFrame({"a": [1.5, 2.5]}).to_numpy(dtype=dt, na_value=nv)))
+# (a NumPy-scalar na_value on an object or str column, filled first: cast as numpy casts it in an object array,
+# unchecked into an unsigned or float dtype, checked into a signed one)
+for mk_name, mk in [("object", lambda: pd.Series([1, None], dtype=object)), ("str", lambda: pd.Series(["1", None]))]:
+    for nv in [np.float32(-1.5), np.float64(300.0), np.int64(-1), np.float32("nan")]:
+        for dt in ["uint8", "int8", "float32", bool]:
+            case("nv-scalar-%s.%s-%r" % (mk_name, getattr(dt, "__name__", dt), nv), lambda mk=mk, dt=dt, nv=nv: valued(lambda: mk().to_numpy(dtype=dt, na_value=nv)))
