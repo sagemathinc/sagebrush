@@ -29,8 +29,10 @@ attempt() {
   if kill -0 -- "-$pid" 2>/dev/null; then echo "::warning title=npm ci::$dir: attempt's process group still alive after SIGKILL"; return 1; fi
   return "$rc"
 }
+# (an attempt counts only if every locked package is then on disk at its version: npm ci can exit 0 with node_modules
+# incomplete, scripts/check-npm-installed.mjs; so an incomplete install gets the retry too)
 for n in 1 2; do
-  if attempt; then exit 0; fi
-  echo "::warning title=npm ci::$dir: npm ci failed or timed out (attempt $n of 2)"
+  if attempt && node "$(dirname "$0")/check-npm-installed.mjs" "$dir"; then exit 0; fi
+  echo "::warning title=npm ci::$dir: npm ci failed, timed out, or left node_modules incomplete (attempt $n of 2)"
 done
 exit 1
