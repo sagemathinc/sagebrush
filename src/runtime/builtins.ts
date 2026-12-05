@@ -51,10 +51,12 @@ export const sysRef: { m: any } = { m: null };
 export const stderr = new StdStream(2, "<stderr>");
 const streamType = builtinType("TextIOWrapper", [T.object], () => raise(T.TypeError, "cannot create 'TextIOWrapper' instances"), "_io");
 Ty.bindClass(StdStream, streamType);
+// (a str subclass's value, as CPython's TextIOWrapper.write takes any str: none of its own methods called)
 Ty.method(streamType, "write", (s: StdStream, x: any) => {
-  if (typeof x !== "string") raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
-  s.write(x);
-  return x.length;
+  if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
+  const t: string = typeof x === "string" ? x : unbox(x);
+  s.write(t);
+  return t.length;
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
@@ -146,36 +148,38 @@ function print(...args: any[]) {
 function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
   if (sep === null) sep = " ";
   if (end === null) end = "\n";
-  if (typeof sep !== "string") raise(T.TypeError, `sep must be None or a string, not ${typeName(sep)}`);
-  if (typeof end !== "string") raise(T.TypeError, `end must be None or a string, not ${typeName(end)}`);
-  let s = "";
-  for (let i = 0; i < args.length; i++) {
-    if (i) s += sep;
-    const a = args[i];
-    s += typeof a === "string" ? a : str(a);
-  }
-  s += end;
+  // (a str subclass is a string here too, str()'d at each use as CPython's PyFile_WriteObject does, like the values)
+  if (typeof sep !== "string" && !isinstance(sep, T.str)) raise(T.TypeError, `sep must be None or a string, not ${typeName(sep)}`);
+  if (typeof end !== "string" && !isinstance(end, T.str)) raise(T.TypeError, `end must be None or a string, not ${typeName(end)}`);
+  const text = (a: any): string => (typeof a === "string" ? a : str(a));
   if (file === null) {
     // (sys.stdout as it is now; None: print writes nothing, as in CPython)
     const cur = sysRef.m === null ? stdout : sysRef.m.stdout;
     if (cur === null) return null;
     file = cur === undefined ? stdout : cur;
   }
-  if (file === stdout) {
-    stdout.write(s);
-    if (O.truth(flush)) stdout.flush();
-  } else if (file instanceof StdStream) {
-    file.write(s);
-  } else {
+  if (!(file instanceof StdStream)) {
     // Other files get each piece written separately, as CPython does.
     const w = getattr(file, "write");
     for (let i = 0; i < args.length; i++) {
-      if (i) callObj(w, [sep]);
-      const a = args[i];
-      callObj(w, [typeof a === "string" ? a : str(a)]);
+      if (i) callObj(w, [text(sep)]);
+      callObj(w, [text(args[i])]);
     }
-    callObj(w, [end]);
+    callObj(w, [text(end)]);
     if (O.truth(flush)) callObj(getattr(file, "flush"), []);
+    return null;
+  }
+  let s = "";
+  for (let i = 0; i < args.length; i++) {
+    if (i) s += text(sep);
+    s += text(args[i]);
+  }
+  s += text(end);
+  if (file === stdout) {
+    stdout.write(s);
+    if (O.truth(flush)) stdout.flush();
+  } else {
+    file.write(s);
   }
   return null;
 }

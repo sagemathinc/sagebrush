@@ -536,3 +536,87 @@ for (const [what, lines, want, calls] of [
     sameUnderBun(code, ran);
   });
 }
+
+// ---- the stream's write takes a str subclass, as CPython's TextIOWrapper.write; atexit's report passes what CPython's
+// passes (str(exc) as it is; __module__ and __qualname__ str()'d), so a program's own sys.stderr sees the same objects
+test("atexit: a custom sys.stderr is given the same str-subclass object str(exc) returned, under Node and Bun", () => {
+  const code = [
+    "import atexit, sys",
+    "class Message(str): pass",
+    "M = []",
+    "class E(Exception):",
+    "    def __str__(self):",
+    "        m = Message('hello'); M.append(m); return m",
+    "class W:",
+    "    def write(self, s):",
+    "        if isinstance(s, Message): sys.__stdout__.write('%s %s\\n' % (type(s).__name__, s is M[0]))",
+    "    def flush(self): pass",
+    "def bad(): raise E()",
+    "def setup(): sys.stderr = W()",
+    "atexit.register(bad)",
+    "atexit.register(setup)",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.equal(ran.out, "Message True\n");
+  sameUnderBun(code, ran);
+});
+
+test("atexit: a str-subclass __module__ and __qualname__ are str()'d once each, their own __str__ called, under Node and Bun", () => {
+  const code = [
+    "import atexit, sys",
+    "n = [0]",
+    "class Disp(str):",
+    "    def __str__(self):",
+    "        n[0] += 1",
+    "        return 'display_' + str.__str__(self)",
+    "class E(Exception): pass",
+    "E.__module__ = Disp('module')",
+    "E.__qualname__ = Disp('name')",
+    "class W:",
+    "    def write(self, s):",
+    "        t = str(s)",
+    "        if 'display_' in t: sys.__stdout__.write(t + '\\n')",
+    "    def flush(self): pass",
+    "def report(): print('calls', n[0])",
+    "def bad(): raise E('m')",
+    "def setup(): sys.stderr = W()",
+    "atexit.register(report)",
+    "atexit.register(bad)",
+    "atexit.register(setup)",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.equal(ran.out, "display_module\ndisplay_name\ncalls 2\n");
+  sameUnderBun(code, ran);
+});
+
+test("print and sys.stdout/sys.stderr.write take a str subclass (sep and end str()'d at each use), as CPython, under Node and Bun", () => {
+  const code = [
+    "import sys",
+    "n = [0]",
+    "class C(str):",
+    "    def __str__(self):",
+    "        n[0] += 1",
+    "        return '<%d>' % n[0]",
+    "    def __len__(self): return 99",
+    "class P(str): pass",
+    "class W:",
+    "    def write(self, s): sys.__stdout__.write('%s:%r\\n' % (type(s).__name__, s))",
+    "print(C('abc'), P('def'))",
+    "print('a', 'b', 'c', sep=C('-'), end=C('!'))",
+    "print()",
+    "print(P('x'), end=P('!\\n'), sep=P('-'))",
+    "print('a', 'b', sep=C('-'), end=P('.\\n'), file=W())",
+    "print(sys.stdout.write(C('wr\\n')), sys.stdout.write(P('pl\\n')), n[0])",
+    "print(sys.stderr.write(C('err\\n')))",
+    "for bad in (b'x', 3):",
+    "    try: sys.stdout.write(bad)",
+    "    except TypeError as e: print(e)",
+    "try: print('a', sep=3)",
+    "except TypeError as e: print(e)",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.match(ran.out, /^a<2>b<3>c<4>$/m);
+  assert.match(ran.out, /^wr\npl\n3 3 5$/m);
+  assert.match(ran.out, /^err$/m);
+  sameUnderBun(code, ran);
+});

@@ -140,7 +140,9 @@ def _report(func, exc):
             for item in frames:
                 file.write(item)
         # (the type as write_unraisable_exc_file writes it: its __module__ when that is a str other than "builtins"
-        # and "__main__", compared as str, not with its own __eq__; "<unknown>" when it isn't a str or can't be read)
+        # and "__main__", compared as str, not with its own __eq__; "<unknown>" when it isn't a str or can't be read;
+        # the module and the qualname each str()'d, as PyFile_WriteObject(..., Py_PRINT_RAW) does, so a str
+        # subclass's own __str__ is called, and that result passed to write as it is)
         tp = type(exc)
         try:
             mod = tp.__module__
@@ -149,14 +151,15 @@ def _report(func, exc):
         if not isinstance(mod, str):
             file.write("<unknown>")
         elif not str.__eq__(mod, "builtins") and not str.__eq__(mod, "__main__"):
-            file.write(_plain(mod))
+            file.write(str(mod))
             file.write(".")
-        file.write(_plain(tp.__qualname__))
+        file.write(str(tp.__qualname__))
         file.write(": ")
         # (str(exc), once, as PyFile_WriteObject(exc, Py_PRINT_RAW): a SyntaxError's too, its str() and not
-        # format_exception_only's lines; nothing before this has called it)
+        # format_exception_only's lines; nothing before this has called it; its result passed to write as it is,
+        # a str subclass too)
         try:
-            text = _plain(str(exc))
+            text = str(exc)
         except BaseException:
             text = "<exception str() failed>"
         file.write(text)
@@ -164,12 +167,6 @@ def _report(func, exc):
         file.flush()
     except BaseException:
         pass
-
-
-def _plain(s):
-    """A str subclass's text as a str (its own __str__, __len__ or other methods not called), as CPython writes it
-    (the stream's write takes its characters); a str as it is."""
-    return s if type(s) is str else str.__str__(s)
 
 
 def _frames(exc):
