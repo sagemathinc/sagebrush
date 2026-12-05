@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { CAPS, HASHES, METHOD, NORMALIZED, TOPOLOGIES, assertRuntime, gzip9, measure, normalizeSw, readCeilings } from "./offline-size-gate.mjs";
+import { CAPS, HASHES, METHOD, literalEnd, NORMALIZED, TOPOLOGIES, assertRuntime, gzip9, measure, normalizeSw, readCeilings } from "./offline-size-gate.mjs";
 
 let failures = 0;
 const ok = (c, name) => (console.log((c ? "ok   " : "FAIL ") + name), c || failures++);
@@ -159,6 +159,10 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
     }
     ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^(const LAZY = \[.*\]);$/m, "$1 ;")), rd(p)), /LAZY is not a one-line JSON literal followed by ;/), "refused: a literal not followed by ;");
     ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^const SHELL = \[/m, "const SHELL = [\n")), rd(p)), /SHELL is not a one-line JSON literal/), "refused: a literal over two lines");
+    // (the literal's end: brackets inside strings, escaped quotes included, don't count)
+    const lit = '["a]b", "c\\"]d", {"e": "}"}]';
+    ok(literalEnd(lit + "; x = [1];", 0) === lit.length && literalEnd('"[]"', 0) === -1 && literalEnd("[1, [2]", 0) === -1, "literalEnd: a string's brackets and escaped quotes don't end the literal; an unclosed one is -1");
+    ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^const LAZY = \[/m, "const LAZY = [,")), rd(p)), /LAZY's literal is not JSON/), "refused: a bracketed literal that isn't JSON");
     const still = (name, f) => ok(!normalizeSw(Buffer.from(f(sp)), rd(p)).equals(np), "survives the normalization: " + name);
     still("a LAZY file's size", (s) => s.replace('"size":200', '"size":201'));
     still("a chunk's name", (s) => s.replace("lib/g1.src.", "lib/h1.src."));
