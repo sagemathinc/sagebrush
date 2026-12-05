@@ -151,6 +151,9 @@ def _fun_name(sess, path, v):
         raise _error('argument "FUN" is missing, with no default', path.head, path.frames("match.fun"))
     from .values import RBuiltin, RClosure
     val = force_arg(sess, v)
+    if isinstance(val, RVector) and val.type == "character" and val.data == ["eigen"]:
+        # ("eigen" by name is refused where track/r, which lacked it, refused it; _fun's error is for eigen itself)
+        raise NotSupported('aggregate(FUN = "eigen")')
     if isinstance(val, RClosure):
         # (a function written in R: aggregate() doesn't call one yet)
         raise NotSupported("aggregate(FUN =) of a function written in R")
