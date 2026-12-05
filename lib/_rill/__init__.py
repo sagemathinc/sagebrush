@@ -217,16 +217,19 @@ def quit_status(src):
     if save is not None and not (isinstance(save, RVector) and save.type == "character" and not save.attrs
                                  and len(save.data) == 1 and save.data[0] in ("no", "yes", "ask", "default")):
         return None
+    # (every argument a constant of the kind q takes, checked before any is acted on: runLast = stop("boom") is
+    # R's error, never ignored)
+    run_last = got.get("runLast")
+    if run_last is not None and not (isinstance(run_last, RVector) and run_last.type == "logical"
+                                     and not run_last.attrs and len(run_last.data) == 1
+                                     and run_last.data[0] is not None):
+        return None
     status = got.get("status")
     if status is None:
         return 0
     if not (isinstance(status, RVector) and status.type in ("integer", "double") and not status.attrs
             and len(status.data) == 1 and status.data[0] is not None and status.data[0] == int(status.data[0])
             and 0 <= status.data[0] <= 255):
-        return None
-    run_last = got.get("runLast")
-    if run_last is not None and not (isinstance(run_last, RVector) and run_last.type == "logical"
-                                     and len(run_last.data) == 1 and run_last.data[0] is not None):
         return None
     return int(status.data[0])
 
