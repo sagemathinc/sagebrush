@@ -55,13 +55,13 @@ def ts_call(n):
 def lorenz(Y, t, s=10.0, r=28.0, b=8/3):
     x, y, z = Y
     return [s*(y-x), x*(r-z)-y, x*y-b*z]
-def nurse(state, t, r, s=10, b=8/3):
+def course_rhs(state, t, r, s=10, b=8/3):
     R, J, N = state
     return [J*N-b*R, s*(N-J), r*J-N-R*J]
 def rhs_only(n):
     for _ in range(n): lorenz(Y, 0.0)
-def nurse_only(n):
-    for _ in range(n): nurse(Y, 0.0, 28)
+def course_only(n):
+    for _ in range(n): course_rhs(Y, 0.0, 28)
 def rhs_lists(n):
     L = [1.0, 2.0, 3.0]
     for _ in range(n): lorenz(L, 0.0)
@@ -69,7 +69,7 @@ def bridge(n):
     L = [1.0, 2.0, 3.0]
     for _ in range(n):
         ya = np.array(L, dtype=float)
-        r = nurse(ya, 0.0, 28)
+        r = course_rhs(ya, 0.0, 28)
         [float(v) for v in r]
 
 bench("empty loop iteration", loop_empty)
@@ -88,6 +88,6 @@ bench("np.array(list of 3)", mkarray, 20000)
 bench("ndarray.tolist() (3)", tolist, 50000)
 bench("builtin TS call math.hypot(1.0, 2.0)", ts_call)
 bench("Lorenz RHS, y ndarray (float args)", rhs_only, 20000)
-bench("course Lorenz RHS (int r, int s), ndarray", nurse_only, 20000)
+bench("course Lorenz RHS (int r, int s), ndarray", course_only, 20000)
 bench("Lorenz RHS, y a list of floats", rhs_lists)
 bench("bridge: np.array + course RHS + floats", bridge, 20000)
