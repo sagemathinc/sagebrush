@@ -9,7 +9,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, UNWIRED, expired, nextestArgs, plan, problems, read } from "./quarantine.mjs";
+import { readFileSync } from "node:fs";
+import { LIST, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
@@ -71,8 +72,8 @@ n += 4;
 // never reaches another file, whatever its tests are called; real node --test runs
 const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`;
 {
-  // (the plan: the rest together first, then each entry's file alone; a shard is every Nth file from the Kth, so the
-  // shards together run each file exactly once; no run is empty)
+  // (the plan: the rest together first, then each entry's file alone; with no weights a shard is every Nth file from
+  // the Kth, so the shards together run each file exactly once; no run is empty)
   const files = ["a", "b", "q1", "c", "q2"].map((x) => `dist/test/${x}.test.js`);
   const list = [{ ...node, file: files[2] }, { ...node, name: "other", file: files[2] }, { ...node, file: files[4] }];
   assert.deepEqual(plan(list, files), [
@@ -89,6 +90,32 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   assert.deepEqual(plan([], files), [{ files, skips: [] }], "nothing quarantined: one run, as before");
   assert.deepEqual(plan(list, ["./dist/test/q1.test.js"]), [{ files: ["./dist/test/q1.test.js"], skips: [skipOf(node.name), skipOf("other")] }], "paths compared as the run names them");
   n += 8;
+}
+
+// ---- the shards packed by recorded seconds (test/node-test-weights.json): each file once, heaviest first into the
+// lightest shard, a file without a weight counting the median, the given order kept within a shard
+{
+  const f = (x) => `dist/test/${x}.test.js`;
+  const files = ["a", "b", "c", "d", "e", "f"].map(f);
+  const weights = { [f("a")]: 10, [f("b")]: 1, [f("c")]: 9, [f("d")]: 2, [f("e")]: 5 };
+  // (greedy: a 10 -> 1; c 9 -> 2; e 5 -> 2 (9 < 10); f, the median 5 -> 1 (10 < 14); d 2 -> 2 (14 < 15); b 1 -> 1 (15 < 16))
+  assert.deepEqual(shardFiles(files, [1, 2], weights), [f("a"), f("b"), f("f")], "shard 1 of 2, packed");
+  assert.deepEqual(shardFiles(files, [2, 2], weights), [f("c"), f("d"), f("e")], "shard 2 of 2, packed");
+  for (const n of [1, 2, 3, 4, 7]) {
+    const seen = [];
+    for (let k = 1; k <= n; k++) seen.push(...shardFiles(files, [k, n], weights));
+    assert.deepEqual(seen.sort(), [...files].sort(), `${n} packed shards: each file once`);
+  }
+  assert.deepEqual(shardFiles(files, [2, 3]), [f("b"), f("e")], "no weights: every Nth file from the Kth, as before");
+  assert.deepEqual(shardFiles(["./dist/test/a.test.js", f("c")], [1, 2], weights), ["./dist/test/a.test.js"], "paths compared as the run names them");
+  // (the committed weights: test files' paths and seconds, and 4 shards of them within 10% of each other)
+  const recorded = JSON.parse(readFileSync(WEIGHTS, "utf8"));
+  const names = Object.keys(recorded);
+  assert.ok(names.length > 100 && names.every((x) => /^(dist\/test|target)\/[a-z0-9_.-]+\.test\.js$/.test(x)), "weights: test files' paths");
+  assert.ok(Object.values(recorded).every((v) => Number.isFinite(v) && v >= 0), "weights: seconds");
+  const loads = [1, 2, 3, 4].map((k) => shardFiles(names, [k, 4], recorded).reduce((t, x) => t + recorded[x], 0));
+  assert.ok(Math.max(...loads) <= 1.1 * Math.min(...loads), `weights: 4 shards within 10% (${loads.map(Math.round).join(", ")} s)`);
+  n += 12;
 }
 {
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));
@@ -236,7 +263,7 @@ n += 3;
       assert.match(lines[runs[0]], /"\$\{skip\[@\]\}"$/, `${job}: the skips passed`);
     } else {
       // (every node --test in the step is the wrapper's command, with --files last and nothing after the files)
-      for (const i of runs) assert.match(lines[i], /^(SAGEBRUSH_HARDENED=0 )?node scripts\/quarantine\.mjs run (--shard \$\{\{ matrix\.shard \}\}\/[1-9][0-9]* )?-- node --test [^]*--files ("\$\{files\[@\]\}"|(dist\/test\/[a-z0-9-]+\.test\.js ?)+)$/, `${job}: node --test only through the wrapper: ${lines[i]}`);
+      for (const i of runs) assert.match(lines[i], /^(SAGEBRUSH_HARDENED=0 )?node scripts\/quarantine\.mjs run (--shard \$\{\{ matrix\.shard \}\}\/([1-9][0-9]*|\$\{\{ strategy\.job-total \}\}) )?-- node --test [^]*--files ("\$\{files\[@\]\}"|(dist\/test\/[a-z0-9-]+\.test\.js ?)+)$/, `${job}: node --test only through the wrapper: ${lines[i]}`);
       assert.ok(runs.length >= 1);
       // (node's own sharding would split the wrapper's runs again: the wrapper shards)
       for (const i of runs) assert.doesNotMatch(lines[i], /--test-shard/, `${job}: the wrapper shards, not node`);
