@@ -282,3 +282,59 @@ tw("legacy copy False, the method not run again", lambda: counted(False))
 tw("legacy default copy, the method run once", lambda: counted(True))
 tw("legacy copy False, a raising body", lambda: np.array(RaiseBody(), copy=False))
 tw("legacy copy False, a body returning a list", lambda: np.array(ListBody(), copy=False))
+
+
+# an object array from the method: kept, with dtype=object too (the method given the object dtype), its shape the
+# method's (sympy's Matrix gives a 2-D object array; it was a 0-d array of the object itself)
+class ObjBody:
+    def __array__(self, dtype=None, copy=None):
+        print("called with", dtype)
+        a = np.empty((2, 1), dtype=object)
+        a[0, 0] = "x"
+        a[1, 0] = 1
+        return a
+
+
+for f in [lambda: np.array(ObjBody()), lambda: np.array(ObjBody(), dtype=object), lambda: np.asarray(ObjBody(), dtype=object)]:
+    r = f()
+    print(r.shape, r.dtype, r.tolist())
+# an explicit object dtype looks __array__ up once; with another dtype, an object array the method returns is
+# refused as before (Codex review of bdd8a0f9)
+class _CountedLookup:
+    n = 0
+
+    @property
+    def __array__(self):
+        type(self).n += 1
+        k = type(self).n
+        return lambda dtype=None, copy=None: np.array([k])
+
+
+print("object dtype lookups", np.array(_CountedLookup(), dtype=object).tolist(), _CountedLookup.n)
+
+
+class _ObjReturn:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1], dtype=object)
+
+
+for kw in ({"dtype": int, "copy": False},):
+    try:
+        print("object return cast", np.array(_ObjReturn(), **kw).tolist())
+    except ValueError as e:
+        print("object return cast ValueError")
+
+
+# a list or tuple subclass with the protocol, an explicit object dtype: __array__ looked up once
+for _base in (list, tuple):
+    class _SeqOnce(_base):
+        n = 0
+
+        @property
+        def __array__(self):
+            type(self).n += 1
+            if type(self).n > 1:
+                raise AttributeError("__array__ looked up twice")
+            return lambda dtype=None, copy=None: np.array([1])
+
+    print("sequence subclass lookups", _base.__name__, np.array(_SeqOnce([1]), dtype=object).tolist(), _SeqOnce.n)
