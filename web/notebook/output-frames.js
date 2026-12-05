@@ -46,8 +46,9 @@ export const COMMIT_MS = FRAME_LIMITS.commitMs;
 export const INITIAL_PX = FRAME_LIMITS.initialPx;
 export const DEFAULT_CAP = FRAME_LIMITS.cap;
 export const HEIGHT_HZ = FRAME_LIMITS.heightHz;
-// (the packaged shell page, web/output-shell/build.mts: every bundle's __SB_OUTPUT_SHELL__, web/build.ts)
-export const PACKAGED_SHELL = typeof __SB_OUTPUT_SHELL__ === "string" ? __SB_OUTPUT_SHELL__ : "";
+// (the packaged shell page, web/output-shell/build.mts: every bundle's __SB_OUTPUT_SHELL__, web/build.ts, packed by
+// packShell so no script tag is in a bundle: each NUL before "script" or "/script" its "<" again)
+export const PACKAGED_SHELL = typeof __SB_OUTPUT_SHELL__ === "string" ? __SB_OUTPUT_SHELL__.replace(/\u0000(\/?script)/gi, "<$1") : "";
 
 /**
  * `srcdoc`: the packaged shell page (or null); `url`: the hosted shell's pinned URL (or null): exactly one.

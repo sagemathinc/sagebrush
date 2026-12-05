@@ -1,0 +1,1075 @@
+{
+ "cases": [
+  {
+   "id": "date-iso",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1969-12-31\" \"2000-02-29\"\n"
+  },
+  {
+   "id": "date-slash",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-09\" \"2024-12-31\"\n"
+  },
+  {
+   "id": "date-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA           \"2024-01-01\" NA           NA          \n"
+  },
+  {
+   "id": "date-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Date of length 0\n"
+  },
+  {
+   "id": "date-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "date-na-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "date-invalid-default",
+   "status": 1,
+   "stderr": "Error in charToDate(x) : \n  character string is not in a standard unambiguous format\nCalls: as.Date -> as.Date.character -> charToDate\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-invalid-leap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29\" NA           NA           NA          \n"
+  },
+  {
+   "id": "date-year-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1-01-01\"    \"99-02-03\"   \"1000-12-31\"\n"
+  },
+  {
+   "id": "date-trailing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29\" \"2024-03-01\"\n"
+  },
+  {
+   "id": "date-custom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-02-28\" \"2020-02-29\" \"2020-03-01\"\n"
+  },
+  {
+   "id": "date-custom-locale",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1999-12-13\" \"2000-01-01\" NA          \n"
+  },
+  {
+   "id": "date-custom-year",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2068-01-02\" \"1969-01-02\"\n"
+  },
+  {
+   "id": "date-custom-yearday",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-02-29\" \"2019-03-01\"\n"
+  },
+  {
+   "id": "date-custom-recycle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29\" \"2024-03-01\" \"2024-03-02\"\n"
+  },
+  {
+   "id": "date-custom-incomplete",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "date-custom-tryformats",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-03-01\" \"2024-03-02\"\n"
+  },
+  {
+   "id": "date-optional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "date-origin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2000-02-28\" \"2000-02-29\" \"2000-03-01\" NA          \n"
+  },
+  {
+   "id": "date-origin-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2000-03-01\"\n"
+  },
+  {
+   "id": "date-origin-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1969-12-30\" \"1970-01-01\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "date-origin-invalid",
+   "status": 1,
+   "stderr": "Error in charToDate(x) : \n  character string is not in a standard unambiguous format\nCalls: as.Date ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-fractional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1969-12-30\" \"1969-12-31\" \"1970-01-01\" \"1970-01-02\"\n[1] -1.9 -0.1  0.9  1.9\n"
+  },
+  {
+   "id": "date-nonfinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA     \"NaN\"  \"Inf\"  \"-Inf\"\n"
+  },
+  {
+   "id": "date-identity",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-02\"\n"
+  },
+  {
+   "id": "date-input-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b \n\"2024-02-29\"           NA \n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "date-print-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        leap      missing \n\"2024-02-29\"           NA \n"
+  },
+  {
+   "id": "date-print-wrap",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-04\" \"1970-01-05\"\n [6] \"1970-01-06\" \"1970-01-07\" \"1970-01-08\" \"1970-01-09\" \"1970-01-10\"\n[11] \"1970-01-11\" \"1970-01-12\" \"1970-01-13\" NA          \n"
+  },
+  {
+   "id": "date-format-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-02-29\" NA          \n"
+  },
+  {
+   "id": "date-format-positional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"29/02/20\"\n"
+  },
+  {
+   "id": "date-format-codes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Tue Tuesday Feb February Feb 20 29 29 2000-02-29 060 02 2 2 00 2000 %\"\n"
+  },
+  {
+   "id": "date-format-week",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2015 15 53 00 00\" \"2016 16 52 01 00\" \"2020 20 53 52 52\" \"2020 20 53 00 00\"\n"
+  },
+  {
+   "id": "date-format-composites",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Thu Feb 29 00:00:00 2024 | 02/29/24 | 00:00:00 | 02/29/24 | 12:00:00 AM | 00:00:00 | 00:00 | AM | am\"\n"
+  },
+  {
+   "id": "date-format-zone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1709164800 UTC +0000 00 12 00 00\"\n"
+  },
+  {
+   "id": "date-format-recycle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Thursday\" \"01\"       \"Saturday\"\n"
+  },
+  {
+   "id": "date-format-longer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024\" \"02\"   \"29\"  \n"
+  },
+  {
+   "id": "date-format-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "date-format-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b \n\"2024-02-29\"           NA \n"
+  },
+  {
+   "id": "date-format-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-W09\"\n"
+  },
+  {
+   "id": "date-strftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01 00:00:00 +0000 UTC 0\"     \n[2] \"1969-12-31 00:00:00 +0000 UTC -86400\"\n[3] NA                                    \n"
+  },
+  {
+   "id": "date-strftime-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29\"\n"
+  },
+  {
+   "id": "date-strftime-zone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29 00:00:00 America/New_York\"\n"
+  },
+  {
+   "id": "date-add",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2000-02-28\" \"2000-02-29\" NA           \"2000-03-01\"\n"
+  },
+  {
+   "id": "date-add-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2000-01-02\"\n"
+  },
+  {
+   "id": "date-sub-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2000-02-29\" \"2000-02-28\"\n"
+  },
+  {
+   "id": "date-minus-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1]  1 NA -1\n"
+  },
+  {
+   "id": "date-difftime-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"days\"\n"
+  },
+  {
+   "id": "date-difftime-units-hours",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 24 hours\n[1] \"hours\"\n"
+  },
+  {
+   "id": "date-difftime-auto",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n[1]      0 172800\n"
+  },
+  {
+   "id": "date-difftime-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "difftime of length 0\n"
+  },
+  {
+   "id": "date-add-date",
+   "status": 1,
+   "stderr": "Error in `+.Date`(as.Date(0), as.Date(1)) : \n  binary + is not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-sub-reversed",
+   "status": 1,
+   "stderr": "Error in `-.Date`(0, as.Date(1)) : can only subtract from \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-recycling",
+   "status": 0,
+   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "date-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE    NA FALSE\n"
+  },
+  {
+   "id": "date-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29\" NA          \n"
+  },
+  {
+   "id": "date-seq-day",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-28\" \"2024-02-29\" \"2024-03-01\" \"2024-03-02\"\n"
+  },
+  {
+   "id": "date-seq-week",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01\" \"2024-01-15\" \"2024-01-29\"\n"
+  },
+  {
+   "id": "date-seq-reverse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-03-02\" \"2024-02-29\"\n"
+  },
+  {
+   "id": "date-seq-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-03\" \"1970-01-06\" \"1970-01-08\"\n"
+  },
+  {
+   "id": "date-seq-month",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-31\" \"2024-03-02\" \"2024-03-31\" \"2024-05-01\" \"2024-05-31\"\n"
+  },
+  {
+   "id": "date-seq-month-to",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-31\" \"2024-03-02\" \"2024-03-31\"\n"
+  },
+  {
+   "id": "date-seq-year",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-02-29\" \"2021-03-01\" \"2022-03-01\" \"2023-03-01\" \"2024-02-29\"\n[6] \"2025-03-01\"\n"
+  },
+  {
+   "id": "date-seq-negative-year",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29\" \"2023-03-01\" \"2022-03-01\" \"2021-03-01\" \"2020-02-29\"\n"
+  },
+  {
+   "id": "date-seq-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\" \"1970-01-04\" \"1970-01-06\"\n"
+  },
+  {
+   "id": "date-seq-length-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\"\n"
+  },
+  {
+   "id": "date-seq-length-ceil",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-03\" \"1970-01-05\"\n"
+  },
+  {
+   "id": "date-seq-length-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "date-seq-end-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1969-12-30\" \"1969-12-31\" \"1970-01-01\"\n"
+  },
+  {
+   "id": "date-seq-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Date of length 0\n"
+  },
+  {
+   "id": "date-seq-sign",
+   "status": 1,
+   "stderr": "Error in seq.int(from = unclass(from), to = unclass(to), by = by) : \n  wrong sign in 'by' argument\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-seq-invalid-unit",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(0), as.Date(3), by = \"hour\") : \n  invalid string for 'by'\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-weekdays",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Thursday\" \"Sunday\"   NA        \n"
+  },
+  {
+   "id": "date-weekdays-abbrev",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Thu\" \"Fri\" \"Sat\" \"Sun\" \"Mon\" \"Tue\" \"Wed\"\n"
+  },
+  {
+   "id": "date-months",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"February\" \"March\"    NA        \n"
+  },
+  {
+   "id": "date-months-abbrev",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Feb\" \"Mar\"\n"
+  },
+  {
+   "id": "date-julian",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    -1     0 10957    NA\nattr(,\"origin\")\n[1] \"1970-01-01\"\n"
+  },
+  {
+   "id": "date-julian-origin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\nattr(,\"origin\")\n[1] \"2024-02-28\"\n"
+  },
+  {
+   "id": "date-diff",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1]  1  3 NA NA\n"
+  },
+  {
+   "id": "date-diff-lag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 8 days\n"
+  },
+  {
+   "id": "date-diff-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "difftime of length 0\n"
+  },
+  {
+   "id": "date-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "date-range-na-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1969-12-31\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "date-range-empty",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In min.default(numeric(0), na.rm = FALSE) :\n  no non-missing arguments to min; returning Inf\n2: In max.default(numeric(0), na.rm = FALSE) :\n  no non-missing arguments to max; returning -Inf\n",
+   "stdout": "[1] \"Inf\"  \"-Inf\"\n"
+  },
+  {
+   "id": "date-rev",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" NA           \"1970-01-03\"\n"
+  },
+  {
+   "id": "date-sort",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "date-sort-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-03\" \"1970-01-02\" \"1970-01-01\" NA          \n"
+  },
+  {
+   "id": "date-sort-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA           \"1970-01-01\" \"1970-01-02\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "date-order-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        zero      missing          two \n\"1970-01-01\"           NA \"1970-01-03\" \n        zero          two \n\"1970-01-01\" \"1970-01-03\" \n"
+  },
+  {
+   "id": "date-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-03\" \"1970-01-01\" NA          \n"
+  },
+  {
+   "id": "date-combine",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       first                           \n\"1970-01-01\" \"1970-01-02\"           NA \n"
+  },
+  {
+   "id": "date-clock-day",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "date-clock-time",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "date-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Date of length 0\n"
+  },
+  {
+   "id": "date-storage",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "date-storage-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "date-format-flags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1|1-02-03|1| 3|3|03|0001|0001|FEBRUARY|SATURDAY|Sat Feb  3 00:00:00 1|03\"\n"
+  },
+  {
+   "id": "date-format-fractional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1969-12-31 00:00:00.000 -86400\" \"1970-01-01 00:00:00.000 0\"     \n[3] \"1970-01-02 00:00:00.000 86400\" \n"
+  },
+  {
+   "id": "date-format-blank",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"02\"        \n"
+  },
+  {
+   "id": "date-format-recycled-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a      b      a \n  \"01\"   \"01\" \"1970\" \n"
+  },
+  {
+   "id": "date-format-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"literal % %q %\"\n"
+  },
+  {
+   "id": "date-parse-unknown-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01\"\n"
+  },
+  {
+   "id": "date-parse-missing-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA           \"2024-03-01\"\n"
+  },
+  {
+   "id": "date-parse-time",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-31\" \"2024-02-01\" NA          \n"
+  },
+  {
+   "id": "date-parse-offset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-31\" \"2024-01-30\"\n"
+  },
+  {
+   "id": "date-parse-weekday",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-29\" \"2024-02-29\"\n"
+  },
+  {
+   "id": "date-parse-yearday-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn strptime(x, format, tz = \"GMT\") :\n  day-of-year 366 in year 1900 is invalid\n",
+   "stdout": "[1] NA           \"2000-12-31\" NA          \n"
+  },
+  {
+   "id": "date-seq-implicit-fractions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0000000 0.6666667 1.3333333 2.0000000\n"
+  },
+  {
+   "id": "date-seq-explicit-fractions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.1  0.9  1.9\n"
+  },
+  {
+   "id": "date-seq-calendar-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2023-12-31\" \"2024-01-31\" \"2024-03-02\" \"2024-03-31\"\n"
+  },
+  {
+   "id": "date-seq-calendar-descending",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-03-31\" \"2024-03-02\" \"2024-01-31\" \"2023-12-31\"\n"
+  },
+  {
+   "id": "date-seq-calendar-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1 30 61\n"
+  },
+  {
+   "id": "date-seq-default-both",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-03\" \"1970-01-02\" \"1970-01-01\"\n"
+  },
+  {
+   "id": "date-seq-alone",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(0)) : \n  without 'by', when one of 'to', 'from' is missing, 'length.out' / 'along.with' must be specified\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-difftime-fractional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 0.9 days\n"
+  },
+  {
+   "id": "date-difftime-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "date-difftime-unit-prefix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 48 hours\n"
+  },
+  {
+   "id": "date-range-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\"\n"
+  },
+  {
+   "id": "date-range-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\" \"NaN\"\n"
+  },
+  {
+   "id": "date-strftime-nonfinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA     \"NaN\"  \"Inf\"  \"-Inf\"\n"
+  },
+  {
+   "id": "date-mixed-combine-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\" \"1970-01-03\" NA          \n"
+  },
+  {
+   "id": "date-mixed-combine-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 0\n"
+  },
+  {
+   "id": "date-mixed-range-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\"\n"
+  },
+  {
+   "id": "date-mixed-range-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2\n"
+  },
+  {
+   "id": "date-print-unquoted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1970-01-01 <NA>      \n"
+  },
+  {
+   "id": "date-year-bounds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA               NA               \"27381040-01-27\"\n"
+  },
+  {
+   "id": "date-diff-storage",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n"
+  },
+  {
+   "id": "date-julian-storage",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "date-difftime-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 mins\nTime difference of 1 secs\n[1] 0\nTime difference of 12 hours\nTime difference of 1 hours\n"
+  },
+  {
+   "id": "date-diff-doubles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of -2147483648 days\n[1] 0\n"
+  },
+  {
+   "id": "date-julian-origin-length",
+   "status": 1,
+   "stderr": "Error in julian.Date(as.Date(0:2), origin = as.Date(0:1)) : \n  'origin' must be of length 1\nCalls: julian -> julian.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-seq-month-descending",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-03-31\"\n[1] \"2024-05-31\" \"2024-05-01\" \"2024-03-31\" \"2024-03-02\" \"2024-01-31\"\n[1] \"2024-01-31\" \"2024-03-02\" \"2024-03-31\" \"2024-05-01\"\n"
+  },
+  {
+   "id": "date-seq-fractional-step",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 2 3\n[1]  0 14 28\n[1]  0 -1 -2\n[1] \"1970-01-01\" \"1970-01-01\" \"1970-01-01\"\n[1] \"1970-01-01\" \"1970-02-01\" \"1970-03-01\"\n"
+  },
+  {
+   "id": "date-format-text-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"   %\"  \"   %\"  \"   %\"  \"000%\"  \"   %\"  \"   %\"  \"%\"     \"%\"     \"a  %b\"\n[1] \"  Thu\"    \"  Jan\"    \"  Thu\"    \"00Thu\"    \"   AM\"    \"  UTC\"    \"Thursday\"\n"
+  },
+  {
+   "id": "date-is-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE  TRUE FALSE\n"
+  },
+  {
+   "id": "date-seq-step-past-integer",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(0), by = b, length.out = 3) : 'by' is NA\nCalls: seq -> seq.Date\nIn addition: Warning message:\nIn seq.Date(as.Date(0), by = b, length.out = 3) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-seq-step-past-integer-weeks",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(0), by = \"3000000000 weeks\", length.out = 2) : \n  'by' is NA\nCalls: seq -> seq.Date\nIn addition: Warning message:\nIn seq.Date(as.Date(0), by = \"3000000000 weeks\", length.out = 2) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-seq-weeks-overflow",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(0), by = \"306783379 weeks\", length.out = 2) : \n  'by' is NA\nCalls: seq -> seq.Date\nIn addition: Warning message:\nIn by * as.integer(by2[1L]) : NAs produced by integer overflow\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-seq-weeks-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\"    \"5881580-07-10\"\n"
+  },
+  {
+   "id": "date-c-use-names-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "date-matrix-ops-keep-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n      [,1] [,2]\n[1,] FALSE TRUE\n[2,]  TRUE TRUE\n"
+  },
+  {
+   "id": "date-matrix-dimnames-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-03\" \"1970-01-05\" \"1970-01-07\" \"1970-01-09\"\nTime differences in days\n  [,1] [,2]\na   -1   -3\nb   -2   -4\n"
+  },
+  {
+   "id": "difftime-matrix-prints-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n     [,1] [,2]\n[1,]    0    4\n[2,]    2    6\n"
+  },
+  {
+   "id": "date-compare-non-conformable",
+   "status": 1,
+   "stderr": "Error in `!=.default`(d, matrix(1:6, 3)) : non-conformable arrays\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-compare-dims-error",
+   "status": 1,
+   "stderr": "Error in NextMethod(.Generic) : \n  dims [product 1] do not match the length of object [2]\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-compare-dims-error-right",
+   "status": 1,
+   "stderr": "Error in NextMethod(.Generic) : \n  dims [product 1] do not match the length of object [2]\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-compare-recycling-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn `<.default`(as.Date(0:2), 1:2) :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn `==.default`(as.Date(0:2), as.Date(0:1)) :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "[1]  TRUE  TRUE FALSE\n[1]  TRUE  TRUE FALSE\n"
+  },
+  {
+   "id": "date-arith-recycling-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn unclass(as.Date(e1)) - e2 :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "[1] \"1969-12-31\" \"1969-12-31\" \"1970-01-02\"\n[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-04\"\nTime differences in days\n[1] 0 0 2\n"
+  },
+  {
+   "id": "date-minus-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(as.Date(e1)) - e2 : non-conformable arrays\nCalls: -.Date -> .Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-plus-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(e1) + unclass(e2) : non-conformable arrays\nCalls: +.Date -> .Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-plus-dims-error",
+   "status": 1,
+   "stderr": "Error in .Date(unclass(e1) + unclass(e2)) : \n  dims [product 2] do not match the length of object [3]\nCalls: +.Date -> .Date\nIn addition: Warning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-minus-dims-error",
+   "status": 1,
+   "stderr": "Error in .Date(unclass(as.Date(e1)) - e2) : \n  dims [product 2] do not match the length of object [3]\nCalls: -.Date -> .Date\nIn addition: Warning message:\nIn unclass(as.Date(e1)) - e2 :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-difference-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(time1) - unclass(time2) : non-conformable arrays\nCalls: -.Date -> difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-difference-dims-error",
+   "status": 1,
+   "stderr": "Error in difftime(e1, e2, units = \"days\") : \n  dims [product 2] do not match the length of object [3]\nCalls: -.Date -> difftime\nIn addition: Warning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(time1) - unclass(time2) : non-conformable arrays\nCalls: difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-dims-error",
+   "status": 1,
+   "stderr": "Error in difftime(as.Date(0:2), as.Date(0) + matrix(1:2)) : \n  dims [product 2] do not match the length of object [3]\nIn addition: Warning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-times-error",
+   "status": 1,
+   "stderr": "Error in Ops.Date(as.Date(0), 2) : * not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-times-error-left",
+   "status": 1,
+   "stderr": "Error in Ops.Date(2, as.Date(0)) : * not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-intdiv-error",
+   "status": 1,
+   "stderr": "Error in Ops.Date(as.Date(0), 2) : %/% not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-unary-plus",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\"\n[1] 2 2\n"
+  },
+  {
+   "id": "format-asis-date-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\"\n"
+  },
+  {
+   "id": "difftime-one-cell-matrix-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n     [,1]\n[1,]    1\nTime difference of 1 days\n"
+  },
+  {
+   "id": "date-recycled-cell-no-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nNULL\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "date-recycled-cell-complex-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\nNULL\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "date-minus-table-error",
+   "status": 1,
+   "stderr": "Error in `-.Date`(as.Date(0), t) : \n  can only subtract numbers from \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-minus-asis-error",
+   "status": 1,
+   "stderr": "Error in `-.Date`(as.Date(0:1), I(1)) : \n  can only subtract numbers from \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-plus-table-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b \n\"1970-01-02\" \"1970-01-03\" \n           a            b \n\"1970-01-02\" \"1970-01-03\" \n           a            b \n\"1970-01-02\" \"1970-01-04\" \n"
+  },
+  {
+   "id": "date-factor-arith-refused",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"-.Date\", \"Ops.factor\") for \"-\" \n",
+   "stdout": "[1] \"1969-12-31\"\n"
+  },
+  {
+   "id": "pretty-date-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2021-01-01\" \"2022-01-01\" \"2023-01-01\" \"2024-01-01\"\n"
+  },
+  {
+   "id": "pretty-difftime-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0 0.2 0.4 0.6 0.8 1.0\n[1] \"numeric\"\n"
+  },
+  {
+   "id": "ifelse-date-test-error",
+   "status": 1,
+   "stderr": "Error in Ops.Date(test) : unary ! not defined for \"Date\" objects\nCalls: ifelse -> which -> Ops.Date\nExecution halted\n",
+   "stdout": "[1] \"unary ! not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "date-print-max-fits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\"\nTime differences in days\n[1] 0 1\n"
+  },
+  {
+   "id": "date-print-max-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 3 entries ]\n"
+  },
+  {
+   "id": "plot-date-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-julian-print-max-one-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 0 1 2\n[1] 0 1 2\nattr(,\"origin\")\n[1] \"1970-01-01\"\n"
+  },
+  {
+   "id": "ifelse-julian-test",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\nattr(,\"origin\")\n[1] \"1970-01-01\"\n[1] \"b\" \"a\"\nattr(,\"origin\")\n[1] \"1970-01-01\"\n"
+  },
+  {
+   "id": "julian-matrix-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n     [,1] [,2]\n[1,]    0    2\n[2,]    1    3\nattr(,\"origin\")\n[1] \"1970-01-01\"\n     [,1] [,2]\n[1,]    0    1\n[2,]    1    1\nattr(,\"origin\")\n[1] \"1970-01-01\"\n[1] 2 2\na b \n0 1 \nattr(,\"origin\")\n[1] \"1970-01-01\"\n  u v\nr 0 2\ns 1 3\nattr(,\"origin\")\n[1] \"1970-01-01\"\n"
+  },
+  {
+   "id": "matrix-labels-escaped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               A\\tB C\nline 1\\nline 2    0 0\nsingle            0 0\n               A\\tB C\nline 1\\nline 2    0 2\nsingle            1 3\nattr(,\"origin\")\n[1] \"1970-01-01\"\n     x <NA>\na\"b  1    3\nc\\\\d 2    4\n"
+  },
+  {
+   "id": "date-named-array-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n"
+  }
+ ],
+ "file": "rill-tests/dates/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

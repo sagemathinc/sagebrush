@@ -116,6 +116,46 @@ export async function installationToken({ jwt, fetch: f = fetch }) {
   return token;
 }
 
+// ---- a train's check run (ci/pretest/train.mjs): in progress from its start, updated as each lane finishes, then
+// completed, neutral, with the controller's whole line as raw JSON in output.text for the train's lander.  The line is
+// the controller's own (C4): its plan's names, its outcomes, counts, SHAs and times; nothing a worker wrote.
+export const TEXT_MAX = 60_000;
+export function trainCheck(id, line, { done = null, of = null } = {}) {
+  const tid = String(id).replace(/[^A-Za-z0-9._-]/g, "?").slice(0, 100);
+  if (done != null) {
+    return { title: `train ${tid}: running, ${done} of ${of} lanes done`.slice(0, 200), summary: `Train ${tid}: in progress (${done} of ${of} lanes done).` };
+  }
+  const { title, summary } = checkText(line);
+  let text = JSON.stringify(line);
+  // (too long for the field: the jobs' map is dropped, never the outcome; the summary still counts every job)
+  if (text.length > TEXT_MAX) text = JSON.stringify({ ...line, jobs: {}, seconds: {}, truncated: true });
+  if (text.length > TEXT_MAX) text = JSON.stringify({ v: line.v, train: line.train, head: line.head, master: line.master, outcome: line.outcome, partial: line.partial !== false, truncated: true });
+  const part = line.partial === true ? " (partial: Train-Jobs only)" : "";
+  return { title: `train ${tid}${part}: ${title}`.slice(0, 200), summary: `Train ${tid}${part}.\n${summary}`, text };
+}
+
+// One write to a check run: a new one (id null: POST, -> its id) or an update (PATCH, -> the id), or null with only a
+// status logged when GitHub didn't take it
+export async function checkRun(id, body, { appId, sign, fetch: f = fetch, now = Date.now, log = console.log, what = "check" }) {
+  try {
+    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f });
+    const r = id == null
+      ? await gh(f, "POST", `/repos/${OWNER}/${REPO}/check-runs`, `token ${token}`, { name: "pretest", ...body })
+      : await gh(f, "PATCH", `/repos/${OWNER}/${REPO}/check-runs/${Number(id)}`, `token ${token}`, body);
+    if (r.status !== (id == null ? 201 : 200)) {
+      log(`pretest ${what}: not posted (HTTP ${Number(r.status)})`);
+      return null;
+    }
+    if (id != null) return id;
+    const got = (await json(r, "check run"))?.id;
+    if (!Number.isSafeInteger(got)) throw new PostError("check run: no id");
+    return got;
+  } catch (e) {
+    log(`pretest ${what}: not posted (${failWhy(e)})`);
+    return null;
+  }
+}
+
 // One neutral check run on the measured head.  -> true when GitHub took it; false (with only a status logged) when not
 export async function postNeutral(line, { appId, sign, fetch: f = fetch, now = Date.now, log = console.log }) {
   if (!SHA.test(String(line?.head))) return false;

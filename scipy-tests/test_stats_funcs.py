@@ -93,6 +93,102 @@ out("spearmanr fields", lambda: (s.statistic, s.pvalue, s.correlation))
 print("spearmanr repr ok", repr(s).startswith("SignificanceResult(statistic=np.float64("))
 out("pearsonr(X,Y).ci(0.9)", lambda: r.confidence_interval(0.9))
 out("pearsonr n=3", lambda: st.pearsonr([1.0, 2.0, 3.0], [1.0, 2.0, 4.0]))
+
+# (linregress: the line, r, the slope's p-value in each tail, both standard errors; the result's fields; the edges)
+for alt in ("two-sided", "greater", "less"):
+    out("linregress(X, Y, %s)" % alt, lambda: st.linregress(X, Y, alternative=alt))
+    out("linregress(X, -Y, %s)" % alt, lambda: st.linregress(X, -Y, alternative=alt))
+lr = st.linregress(X, Y)
+out("linregress fields", lambda: (lr.slope, lr.intercept, lr.rvalue, lr.pvalue, lr.stderr, lr.intercept_stderr))
+print("linregress unpacks to", len(tuple(lr)), "and repr ok", repr(lr).startswith("LinregressResult(slope=np.float64(") and "intercept_stderr=np.float64(" in repr(lr))
+out("linregress exact line", lambda: st.linregress([1.0, 2.0, 3.0, 4.0], [3.0, 5.0, 7.0, 9.0]))
+out("linregress n=2", lambda: st.linregress([1.0, 2.0], [3.0, 5.0]))
+out("linregress n=1", lambda: st.linregress([1.0], [2.0]))
+out("linregress constant x", lambda: st.linregress([2.0, 2.0, 2.0], [1.0, 2.0, 3.0]))
+out("linregress constant y", lambda: st.linregress([1.0, 2.0, 3.0], [5.0, 5.0, 5.0]))
+out("linregress nan", lambda: st.linregress([1.0, 2.0, float("nan")], [1.0, 2.0, 3.0]))
+out("linregress ints", lambda: st.linregress([1, 2, 3, 4, 5], [2, 4, 5, 4, 5]))
+out("linregress lengths", lambda: st.linregress([1.0, 2.0, 3.0], [1.0, 2.0]))
+out("linregress bad alternative", lambda: st.linregress(X, Y, alternative="bogus"))
+# (a NaN with a constant other sample: every field NaN, not r = 0 and p = 1)
+out("linregress nan, constant x", lambda: st.linregress([2.0, 2.0, 2.0], [1.0, 2.0, float("nan")]))
+out("linregress nan, constant y", lambda: st.linregress([1.0, 2.0, float("nan")], [5.0, 5.0, 5.0]))
+out("linregress nan both", lambda: st.linregress([1.0, float("nan"), 3.0, 4.0], [2.0, 3.0, float("nan"), 4.0]))
+out("linregress nan, bad alternative", lambda: st.linregress([1.0, float("nan"), 3.0], [1.0, 2.0, 3.0], alternative="bogus"))
+# (the samples broadcast against each other: one of length 1, or a scalar)
+out("linregress y of length 1", lambda: st.linregress([1, 2, 3], [4]))
+out("linregress x of length 1", lambda: st.linregress([4], [1, 2, 3]))
+out("linregress scalar y", lambda: st.linregress([1, 2, 3], 4))
+out("linregress lengths with a None", lambda: st.linregress([1, 2, None], [1, 2]))
+# (a None: the mean's TypeError; a Decimal: SciPy's dtype check's AttributeError; a complex sample: stdtr's TypeError)
+out("linregress None", lambda: st.linregress([1, None, 3], [2, 4, 8]))
+out("linregress None in y", lambda: st.linregress([1, 2, 3], [None, 2, 3]))
+from decimal import Decimal
+out("linregress Decimal", lambda: st.linregress([Decimal(1), Decimal(2), Decimal(4)], [1, 2, 3]))
+out("linregress complex", lambda: st.linregress([1 + 1j, 2, 3], [1, 2, 3]))
+out("linregress numeric strings", lambda: st.linregress(["1", "2", "4"], [1, 2, 3]))
+# (too small a sample: SciPy's SmallSampleWarning and NaNs)
+import warnings
+for lbl, args, kw in [("n=1", ([1.0], [2.0]), {}), ("n=0", ([], []), {}), ("scalars", (3, 4), {}),
+                      ("nan, n=1", ([float("nan")], [1.0]), {}),
+                      ("omit to n=1", ([1.0, float("nan"), 3.0], [1.0, 2.0, float("nan")]), {"nan_policy": "omit"}),
+                      ("n=2", ([1.0, 2.0], [3.0, 5.0]), {})]:
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        out("linregress %s" % lbl, lambda: st.linregress(*args, **kw))
+    small = [str(w.message) for w in ws if w.category.__name__ == "SmallSampleWarning"]
+    print("linregress %s warns" % lbl, small)
+# (nan_policy and keepdims for 1-d samples, axis's checks)
+# (its intercept is 0 up to rounding, SciPy's exactly 0.0: compared within an absolute tolerance, not by its sign)
+lro = st.linregress([1.0, 2.0, float("nan"), 4.0], [1.0, 3.0, 2.0, 5.0], nan_policy="omit")
+print("linregress omit", type(lro).__name__, len(lro), [type(v).__name__ for v in lro])
+check("linregress omit", list(lro) + [lro.intercept_stderr], RTOL, atol=1e-12)
+out("linregress raise", lambda: st.linregress([1.0, 2.0, float("nan"), 4.0], [1.0, 3.0, 2.0, 5.0], nan_policy="raise"))
+out("linregress bad nan_policy", lambda: st.linregress(X, Y, nan_policy="bogus"), message=False)
+out("linregress keepdims", lambda: st.linregress([1, 2, 3, 4], [1, 3, 2, 5], keepdims=True))
+# (axis=None: each sample raveled on its own; keepdims keeps one dimension per dimension of the larger sample, and
+# samples of different sizes, one of them a single element, are too small a sample)
+out("linregress axis None keepdims 2-d", lambda: st.linregress([[1, 2], [3, 4]], [[2, 4], [7, 8]], axis=None, keepdims=True))
+out("linregress axis None keepdims 1-d with 2-d", lambda: st.linregress([1, 2, 3], [[4, 5, 7]], axis=None, keepdims=True))
+for lbl, args, kw in [("sizes 3 and 1", ([1, 2, 3], [4]), {}), ("sizes 3 and 0", ([1, 2, 3], []), {}),
+                      ("sizes 3 and 1 keepdims", ([[1, 2, 3]], [4]), {"keepdims": True}),
+                      ("sizes 3 and 1 nan", ([float("nan"), 2, 3], [4]), {}),
+                      ("sizes 3 and 1 nan raise", ([float("nan"), 2, 3], [4]), {"nan_policy": "raise"})]:
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        out("linregress axis None %s" % lbl, lambda: st.linregress(*args, axis=None, **kw))
+    print("linregress axis None %s warns" % lbl, [str(w.message) for w in ws if w.category.__name__ == "SmallSampleWarning"])
+out("linregress axis None", lambda: st.linregress([[1, 2], [3, 5]], [[1, 3], [2, 5]], axis=None))
+out("linregress axis 1 of 1-d", lambda: st.linregress([1, 2, 3, 4], [1, 3, 2, 5], axis=1))
+out("linregress positional alternative", lambda: st.linregress([1, 2, 3, 5], [1, 3, 2, 5], "greater"))
+# (float32 samples: float32 results, computed in float32, 1e10's squares' product overflowing to r = 0)
+F32 = np.array([0, 1e10, 2e10], dtype=np.float32)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    # (its values depend on how the machine's float32 sums round, so only the result types are compared)
+    print("linregress float32 overflow types", [type(v).__name__ for v in st.linregress(F32, F32)])
+A32, B32 = np.array([1, 2, 3, 4], dtype=np.float32), np.array([2, 4, 5, 4], dtype=np.float32)
+for alt in ("two-sided", "less", "greater"):
+    out("linregress float32 %s" % alt, lambda: st.linregress(A32, B32, alternative=alt))
+out("linregress float32 exact", lambda: st.linregress(A32, np.array([3, 5, 7, 9], dtype=np.float32)))
+out("linregress float32 n=2", lambda: st.linregress(A32[:2], B32[:2]))
+out("linregress float32 with float64", lambda: st.linregress(A32, [2.0, 4.0, 5.0, 4.0]))
+out("linregress float32 with ints", lambda: st.linregress(A32, np.array([2, 4, 5, 4])))
+out("linregress float32 nan", lambda: st.linregress(np.array([1, np.nan, 3], dtype=np.float32), A32[:3]))
+out("linregress bools", lambda: st.linregress([True, False, True, True], [1, 2, 3, 4]))
+# (the result: a tuple bunch, copied, pickled and made a dict with intercept_stderr; its fields read-only)
+import copy, pickle
+lr4 = st.linregress([0, 1, 2, 4], [1, 5, 3, 7])
+for how, g in [("copy", copy.copy), ("deepcopy", copy.deepcopy), ("pickle", lambda r: pickle.loads(pickle.dumps(r)))]:
+    c = g(lr4)
+    print("linregress %s" % how, type(c).__name__, tuple(c) == tuple(lr4), c.intercept_stderr == lr4.intercept_stderr)
+print("linregress _asdict", list(lr4._asdict()), lr4._asdict()["intercept_stderr"] == lr4.intercept_stderr)
+print("linregress _fields", lr4._fields, lr4._extra_fields)
+try:
+    lr4.slope = 3
+    print("linregress set slope", "no error")
+except AttributeError as e:
+    print("linregress set slope", type(e).__name__, e)
 out("pearsonr n=2", lambda: st.pearsonr([1.0, 2.0], [1.0, 3.0]))
 out("pearsonr const", lambda: st.pearsonr(np.ones(5), X[:5]))
 out("pearsonr perfect", lambda: st.pearsonr(X[:10], 2 * X[:10] + 1))

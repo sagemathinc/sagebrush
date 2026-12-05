@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "dim-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "dim-matrix-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 3\n[1] 0\n[1] 3\n"
+  },
+  {
+   "id": "dim-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "dim-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "dim-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "dim-1d-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] NA\n"
+  },
+  {
+   "id": "dim-df",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] 2\nNULL\nNULL\n"
+  },
+  {
+   "id": "dim-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n"
+  }
+ ],
+ "file": "rill-tests/df/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

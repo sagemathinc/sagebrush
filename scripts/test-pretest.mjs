@@ -48,6 +48,8 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   let oddThrew = null;
   try { C.planShards({ jobs: [...plan.jobs, { name: "unit_test", runs: 1, timeout_minutes: 5 }], skipped: [] }, 4); } catch (e) { oddThrew = e.message; }
   ok(oddThrew && /unit_test/.test(oddThrew), "a job id a worker can't be given (unit_test) is refused by name, never silently left out");
+  ok(["wasm-pins", "wasm-publish", "core-api-stamp"].every((n) => C.EXCLUDE.includes(n)) && C.planShards({ jobs: [{ name: "core-api-stamp", runs: 1, timeout_minutes: 5 }, { name: "checks", runs: 1, timeout_minutes: 5 }] }, 2).flatMap((s) => s.jobs).join() === "checks",
+    "master's own write jobs (pins, publishing, the Core API stamp) are never planned");
   // (the master checkout is cleaned before each plan, so the measurements can't live in it)
   const args = (out, bare = "/tmp/b.git") => ["--prs", "1", "--bare", bare, "--master-checkout", "/var/lib/pretest-ctl/master", "--out", out];
   const refused = (argv) => { try { C.parseArgs(argv); return false; } catch { return true; } };
@@ -347,6 +349,19 @@ try {
     try { await C.main({ ...args, prs: [7, 7], out: out2 }, rv, () => {}, Date.now, undefined, () => true); } catch { stopped = true; }
     const ls = readFileSync(out2, "utf8").trim().split("\n");
     ok(stopped && ls.length === 1 && JSON.parse(ls[0]).outcome === "rights", "a refusal of rights is recorded, and the controller stops before the next PR");
+  }
+  {
+    const out3 = join(dir, "runs-moved.jsonl");
+    const mv = localVm();
+    const posted = [];
+    await C.main({ ...args, prs: [7], out: out3, expect: new Map([[7, "0".repeat(40)]]) }, mv, () => {}, Date.now, undefined, () => true, async (l) => posted.push(l));
+    ok(!existsSync(out3) && mv.calls.length === 0 && posted.length === 0, "a head the service chose that the PR no longer points at: nothing run, written or posted");
+    const out4 = join(dir, "runs-nofetch.jsonl");
+    const posted4 = [];
+    const wrote = await C.main({ ...args, prs: [99], out: out4, expect: new Map([[99, "9".repeat(40)]]) }, localVm(), () => {}, Date.now, undefined, () => true, async (l) => posted4.push(l));
+    const l4 = JSON.parse(readFileSync(out4, "utf8").trim());
+    ok(wrote === 1 && l4.outcome === "error" && l4.head === "9".repeat(40) && l4.chosen === true && posted4.length === 0,
+      "a chosen head whose fetch failed is written with that head (so the try counts against its limit), never posted");
   }
   const lines = readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const l7 = lines[0];

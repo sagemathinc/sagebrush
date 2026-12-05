@@ -1,0 +1,13 @@
+{
+ "cases": [
+  {
+   "id": "cauchy-subnormal-density",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.1830988618377678e-311\n[1] 3.1830988618377678e-311\n"
+  }
+ ],
+ "file": "rill-tests/dist-boundaries/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}
