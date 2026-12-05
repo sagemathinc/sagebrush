@@ -599,9 +599,13 @@ class _LegendQuiver:
         self.options = ChainMap({"color": p.swatch}, p.options)
 
 
+_raster = [False]  # (True while savefig draws a PNG)
+
+
 def _rgba_css(r):
-    """an (r, g, b, a) as the SVG's (hex color, opacity)"""
-    return "#%02x%02x%02x" % tuple(round(float(v) * 255) for v in r[:3]), float(r[3])  # (as matplotlib's to_hex)
+    """an (r, g, b, a) as the SVG's (hex color, opacity): rounded as matplotlib's to_hex, or in a PNG as its Agg"""
+    return "#%02x%02x%02x" % tuple(int(float(v) * 255 + 0.5) if _raster[0] else round(float(v) * 255)
+                                   for v in r[:3]), float(r[3])
 
 
 class Axes:
@@ -1007,7 +1011,7 @@ class Axes:
                 p.swatch = _swatch(out[0] if out else None)
                 return out
         else:
-            fills = [_rgba_css(r) for r in fc]
+            fills = lambda: [_rgba_css(r) for r in fc]  # (at draw time: SVG or PNG rounding)
         # (each arrow: its tail, and its vector or None where masked)
         us = [None if (m and mask[i % m]) or not k else Uf[i % len(Uf)] for i in range(n)]
         vs = [None if (m and mask[i % m]) or not k else Vf[i % len(Vf)] for i in range(n)]
@@ -2506,9 +2510,11 @@ class Figure:
         dpi = float(dpi)
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
+        _raster[0] = True
         try:
             svg = self._svg(background=False, grow=False)
         finally:
+            _raster[0] = False
             if old is not None:
                 _pixel_size(old)
         if not transparent:

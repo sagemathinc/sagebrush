@@ -425,3 +425,19 @@ plt.close("all"); plt.figure(); plt.quiver([1, 1], [0, 0], [0., 1.], cmap=Listed
     "",
   ].join("\n"));
 });
+
+test("quiver: half-byte colors in SVG as to_hex rounds them, in a PNG as Agg does (review round 4)", () => {
+  // (matplotlib 3.11.1: #4c0000 and #00b200 in the SVG; (77, 0, 0) and (0, 179, 0) in the PNG)
+  const out = py(setup + `
+from matplotlib.colors import ListedColormap
+tup = [(.3, 0, 0), (0, .7, 0)]
+def png():
+    p = f[:-3] + "png"; plt.gcf().savefig(p)
+    return [k for k in [(77, 0, 0), (76, 0, 0), (0, 179, 0), (0, 178, 0)]
+            if (np.round(plt.imread(p)[..., :3] * 255) == k).all(axis=-1).sum() > 100]
+plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], [0., 1.], cmap=ListedColormap(tup), scale=2, width=.025); print(arrows(), png())
+plt.close("all"); plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], color=tup, scale=2, width=.025); print(arrows(), png())
+`);
+  const line = "[('#4c0000', '1', 1), ('#00b200', '1', 1)] [(77, 0, 0), (0, 179, 0)]";
+  assert.equal(out, line + "\n" + line + "\n");
+});
