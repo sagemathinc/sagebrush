@@ -1,0 +1,34 @@
+{
+ "recall": 0.5116,
+ "stray": 9,
+ "problems": 17,
+ "strayTokens": [
+  "comment\u00d71",
+  "endfor\u00d71",
+  "endif\u00d71",
+  "endwhile\u00d71",
+  "figure\u00d71",
+  "state\u00d74"
+ ],
+ "missingTokens": [
+  "10\u00d71",
+  "11\u00d71",
+  "12\u00d71",
+  "2\u00d71",
+  "3\u00d71",
+  "4\u00d71",
+  "5\u00d71",
+  "6\u00d71",
+  "7\u00d71",
+  "8\u00d71",
+  "9\u00d71",
+  "algorithm\u00d71",
+  "do\u00d72",
+  "end\u00d73",
+  "for\u00d71",
+  "if\u00d71",
+  "then\u00d71",
+  "while\u00d71"
+ ],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here"
+}
