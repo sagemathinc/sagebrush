@@ -1,0 +1,69 @@
+\begin{thebibliography}{10}
+
+\bibitem{pa}
+Ann Abel.
+\newblock Paper aleph.
+\newblock In Tan \cite{proc}, pages 3--4.
+
+\bibitem{pb}
+Bob Bell.
+\newblock Paper beth.
+\newblock In Tan \cite{proc}, pages 5--6.
+
+\bibitem{ic}
+Cy~Cole.
+\newblock Lone chapter.
+\newblock pages 7--9. Springer, 2001.
+
+\bibitem{short}
+Zed Cruz.
+\newblock {\em Same Title}.
+\newblock Pub, 2000.
+
+\bibitem{long}
+Ada Cruz~Baker.
+\newblock {\em Same Title}.
+\newblock Pub, 2000.
+
+\bibitem{ja}
+Dee Dunn.
+\newblock Issue paper one.
+\newblock In JoT \cite{issue}, pages 1--2.
+
+\bibitem{jb}
+Eve Egan.
+\newblock Issue paper two.
+\newblock In JoT \cite{issue}, pages 3--4.
+
+\bibitem{v1}
+Fay Ford.
+\newblock {\em Volume One}.
+\newblock Volume~1 of Hill et~al. \cite{set}, 2019.
+
+\bibitem{v2}
+Gus Grey.
+\newblock {\em Volume Two}.
+\newblock Volume~2 of Hill et~al. \cite{set}, 2019.
+
+\bibitem{set}
+Hal Hill, Ivy Iles, and Jo~Jett, editors.
+\newblock {\em The Set}.
+\newblock Sets. Pub, 2019.
+
+\bibitem{issue}
+{\em Journal of Things}, 3, 2021.
+
+\bibitem{at}
+Kim Kent.
+\newblock A title with a literal @marker in the middle, 2024.
+
+\bibitem{ipl1}
+Lee Lowe.
+\newblock Short note.
+\newblock {\em Information Processing Letters}, 2024.
+
+\bibitem{proc}
+Tara Tan, editor.
+\newblock {\em Big Proceedings}. Pub, 2020.
+
+\end{thebibliography}
