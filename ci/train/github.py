@@ -1,0 +1,132 @@
+"""The merge train's GitHub access (design: merge-train-step2.md, sections 7 and 12).
+
+The credential path, all on train-1 and never logged or stored:
+  1. train-lander's own access token, from the VM's metadata server (no JSON key exists);
+  2. an App JWT (RS256) signed by Cloud KMS asymmetricSign with the landing App's key, which never leaves KMS;
+  3. an installation token for this repository, minted when needed and kept in memory until shortly before it expires.
+Only this module talks to GitHub with a credential. Errors say a fixed text and a status, never a response body.
+"""
+import base64
+import hashlib
+import json
+import time
+
+import requests
+
+API = "https://api.github.com"
+KMS = "https://cloudkms.googleapis.com/v1"
+METADATA = "http://metadata.google.internal/computeMetadata/v1"
+
+
+class GitHubError(Exception):
+    pass
+
+
+def b64url(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def metadata_token(session=requests):
+    r = session.get(f"{METADATA}/instance/service-accounts/default/token", headers={"Metadata-Flavor": "Google"},
+                    timeout=10)
+    if r.status_code != 200:
+        raise GitHubError(f"metadata token: HTTP {r.status_code}")
+    return r.json()["access_token"]
+
+
+def kms_signer(key_version, session=requests, token=metadata_token):
+    """sign(digest bytes) -> signature bytes, by KMS asymmetricSign over a SHA-256 digest."""
+    def sign(digest):
+        r = session.post(f"{KMS}/{key_version}:asymmetricSign", timeout=20,
+                         headers={"Authorization": f"Bearer {token()}"},
+                         json={"digest": {"sha256": base64.b64encode(digest).decode()}})
+        if r.status_code != 200:
+            raise GitHubError(f"KMS sign: HTTP {r.status_code}")
+        return base64.b64decode(r.json()["signature"])
+    return sign
+
+
+def app_jwt(app_id, sign, now=time.time):
+    if not str(app_id).isdigit():
+        raise GitHubError("the App id is a number")
+    t = int(now())
+    head = b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    body = b64url(json.dumps({"iat": t - 60, "exp": t + 540, "iss": str(app_id)}, separators=(",", ":")).encode())
+    data = f"{head}.{body}"
+    return f"{data}.{b64url(sign(hashlib.sha256(data.encode()).digest()))}"
+
+
+class GitHub:
+    """Installation-token client for one repository. `token_source` is a callable returning (token, expires_epoch);
+    tests pass a fake one."""
+
+    def __init__(self, repo, token_source, session=None):
+        self.repo, self.token_source = repo, token_source
+        self.s = session or requests.Session()
+        self._tok, self._exp = None, 0
+
+    @classmethod
+    def for_app(cls, repo, app_id, installation_id, key_version):
+        sign = kms_signer(key_version)
+
+        def source():
+            jwt = app_jwt(app_id, sign)
+            r = requests.post(f"{API}/app/installations/{int(installation_id)}/access_tokens", timeout=20,
+                              headers={"Authorization": f"Bearer {jwt}", "Accept": "application/vnd.github+json"},
+                              json={"repositories": [repo.split("/")[1]],
+                                    "permissions": {"contents": "write", "pull_requests": "write"}})
+            if r.status_code != 201:
+                raise GitHubError(f"installation token: HTTP {r.status_code}")
+            j = r.json()
+            exp = time.mktime(time.strptime(j["expires_at"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+            return j["token"], exp
+        return cls(repo, source)
+
+    def token(self):
+        if not self._tok or time.time() > self._exp - 300:
+            self._tok, self._exp = self.token_source()
+        return self._tok
+
+    def _h(self):
+        return {"Authorization": f"token {self.token()}", "Accept": "application/vnd.github+json"}
+
+    def get(self, path, **params):
+        r = self.s.get(f"{API}{path}", headers=self._h(), params=params, timeout=30)
+        if r.status_code != 200:
+            raise GitHubError(f"GET {path.split('?')[0]}: HTTP {r.status_code}")
+        return r.json()
+
+    def graphql(self, query, **variables):
+        r = self.s.post(f"{API}/graphql", headers=self._h(), json={"query": query, "variables": variables}, timeout=30)
+        if r.status_code != 200 or "errors" in r.json():
+            raise GitHubError(f"graphql: HTTP {r.status_code}")
+        return r.json()["data"]
+
+    def queue_entries(self, first=20):
+        q = """query($o:String!,$n:String!,$k:Int!){repository(owner:$o,name:$n){mergeQueue(branch:"master"){
+               entries(first:$k){nodes{position state pullRequest{number headRefOid}}}}}}"""
+        o, n = self.repo.split("/")
+        nodes = self.graphql(q, o=o, n=n, k=first)["repository"]["mergeQueue"]["entries"]["nodes"]
+        return [(x["pullRequest"]["number"], x["pullRequest"]["headRefOid"], x["state"])
+                for x in sorted(nodes, key=lambda x: x["position"])]
+
+    def pr_files(self, number):
+        out, page = [], 1
+        while True:
+            batch = self.get(f"/repos/{self.repo}/pulls/{int(number)}/files", per_page=100, page=page)
+            out += [f["filename"] for f in batch] + [f["previous_filename"] for f in batch if f.get("previous_filename")]
+            if len(batch) < 100:
+                return out
+            page += 1
+
+    def check_run(self, sha, name="pretest"):
+        """The latest check run `name` on sha, or None."""
+        runs = self.get(f"/repos/{self.repo}/commits/{sha}/check-runs", check_name=name, per_page=20)["check_runs"]
+        return max(runs, key=lambda r: r.get("started_at") or "") if runs else None
+
+    def git_env(self):
+        """Environment for one `git push` with the installation token: carried in GIT_CONFIG_* (never in argv or a
+        URL), as an http.extraHeader for github.com only."""
+        basic = base64.b64encode(f"x-access-token:{self.token()}".encode()).decode()
+        return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+                "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}", "GIT_TERMINAL_PROMPT": "0"}
