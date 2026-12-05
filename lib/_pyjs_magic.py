@@ -568,8 +568,8 @@ class _PipError(Exception):
 
 def _sh_words(line):
     """A pip line's words as the shell gives them to pip: POSIX quoting (quotes, backslashes), a # at a word's start
-    begins a comment.  Anything else the shell would do (a second command, a redirection, a variable) is refused;
-    a comment is never read."""
+    begins a comment.  Anything else the shell would do (a second command, a redirection, a variable) is refused,
+    in a comment too: IPython expands $name and {expression} in a %pip or !pip line before the shell sees its comment."""
     import re
 
     def expanded(text):
@@ -582,7 +582,7 @@ def _sh_words(line):
     except (_PipError, UsageError):
         expanded(line)
         raise
-    expanded(line[:end])
+    expanded(line)
     return words
 
 
