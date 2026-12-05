@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { check } from "./check-npm-installed.mjs";
+import { check, forThisMachine } from "./check-npm-installed.mjs";
 
 let checks = 0;
 const fails = [];
@@ -82,6 +82,42 @@ try {
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
   const many = check(install([]));
   ok(many.length === 3 && many.every((p) => /missing/.test(p)), `an empty node_modules reports every non-optional package: ${JSON.stringify(many)}`);
+  {
+    // (Codex review, claim 1: a package.json kept with the files it names gone, as a cut-short install leaves it;
+    //  Node's import then fails ERR_MODULE_NOT_FOUND)
+    const ENTRY = { ...LOCK, packages: { "": LOCK.packages[""], "node_modules/miniflare": { version: "4.1.0", dev: true } } };
+    const pkg = (meta, files = []) => {
+      const dir = install([], { lock: ENTRY, links: [] });
+      mkdirSync(join(dir, "node_modules/miniflare/dist"), { recursive: true });
+      writeFileSync(join(dir, "node_modules/miniflare/package.json"), JSON.stringify({ version: "4.1.0", ...meta }));
+      for (const f of files) writeFileSync(join(dir, "node_modules/miniflare", f), "");
+      return first(dir);
+    };
+    ok(pkg({ main: "./dist/index.js" }, ["dist/index.js"]) === "ok", "a package whose main is there passes");
+    ok(/miniflare: entry point \.\/dist\/index\.js missing/.test(pkg({ main: "./dist/index.js" })), "a package whose main is gone fails, named (Codex review: Miniflare's entry point removed)");
+    ok(pkg({ main: "dist/index" }, ["dist/index.js"]) === "ok", "a main without its extension resolves as Node does");
+    ok(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs" } } }, ["dist/index.mjs"]) === "ok", "exports with one of its node/import/require/default files there passes");
+    ok(/entry point \.\/dist\/index\.mjs missing/.test(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs", types: "./dist/index.d.ts" } } }, ["dist/index.d.ts"])), "exports with none of them there fails (a types file alone doesn't count)");
+    ok(/entry point/.test(pkg({ exports: "./dist/index.js" })), "a string exports whose file is gone fails");
+    ok(pkg({ exports: { "./sub/*": "./dist/*.js" } }) === "ok", "exports with only subpath patterns names no entry point to check");
+    ok(pkg({}) === "ok", "a package naming no entry point passes");
+  }
+  {
+    // (Codex review, claim 2: an optional native binding for THIS machine, which npm installs here, gone: Rolldown
+    //  then can't find its native binding)
+    const here = { os: process.platform, cpu: process.arch };
+    const lock = (extra) => ({ ...LOCK, packages: { ...LOCK.packages, "node_modules/@rolldown/binding-here": { version: "1.0.0", optional: true, ...extra } } });
+    ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: lock(here) }))), "a missing optional package whose os and cpu are this machine's fails, named");
+    ok(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: lock(here) })) === "ok", "and passes when it's there");
+    ok(first(install(FULL, { lock: lock({ os: [process.platform === "aix" ? "sunos" : "aix"], cpu: [process.arch] }) })) === "ok", "a missing optional package for another os passes (npm skips it)");
+    ok(first(install(FULL, { lock: lock({ os: ["!" + process.platform] }) })) === "ok", "one excluding this os (\"!os\") passes when missing");
+    const linux = { os: "linux", cpu: "x64", libc: "glibc" };
+    ok(forThisMachine({ os: ["linux"], cpu: ["x64"], libc: ["glibc"] }, linux) === true, "linux x64 glibc fits a linux-x64-gnu binding");
+    ok(forThisMachine({ os: ["linux"], cpu: ["x64"], libc: ["musl"] }, linux) === false, "but not a musl one");
+    ok(forThisMachine({ os: ["linux"], cpu: ["arm64"] }, linux) === false, "nor another cpu");
+    ok(forThisMachine({ os: ["darwin"], libc: ["glibc"] }, { os: "darwin", cpu: "arm64", libc: null }) === false, "a libc-bound package doesn't fit a machine with no libc (not Linux)");
+    ok(forThisMachine({}, linux) === false, "an optional package with no os/cpu/libc isn't required (npm may skip it for other reasons)");
+  }
   // the command itself: its exit status and what it says (CI runs it, not check())
   const cli = (dir) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir], { encoding: "utf8" });
   const good = cli(install(FULL)), bad = cli(install(without("node_modules/@scope/tool")));
