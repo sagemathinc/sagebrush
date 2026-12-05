@@ -1,0 +1,157 @@
+// One cycle's decision (plan-auto-dev-deploy r2 §1.4, r3; since the hosted service moved into sagebrush, one
+// repository and no core.lock to bump), made with no secret: whether to deploy to DEV the newest commit C on master's
+// first-parent line whose own push run of ci is green (the candidate, below; C is master's head M when M's is).  Reads
+// only: the GitHub API (this repository) and git (a full clone of it).  Every list is read to its end or the cycle waits.
+//   planCycle({ gh, git, repo, checkoutHead, nOf, inputs }) -> decision: { repo, head, main, lock, enabled, candidate, deploy }
+//     (head: M; main: C, the commit checked, built, deployed and recorded; lock: C again, the commit the build checks
+//      out; candidate: how C was found; nOf(commit): its release n, release-id.mjs derive)
+//   node web/cloud/auto-dev/plan.mjs <clone> > decision.json
+//     (env GITHUB_TOKEN, REPO; CHECKOUT_HEAD: the commit these scripts are, which must be master's head)
+import { fileURLToPath } from "node:url";
+import { makeGitHub } from "./github.mjs";
+import { gitOps, SHA, SYNC_PATHS } from "./git.mjs";
+import { enabledAt } from "./flag.mjs";
+import { pinsStateAt } from "./pins.mjs";
+import { decideDeploy, baselineOf } from "../deploy/gates.mjs";
+import { readRecords } from "../deploy/records.mjs";
+import { derive } from "../deploy/release-id.mjs";
+
+// (master's push run of `ci` at M, and the jobs the hosted service needs in it)
+export const CI_WORKFLOW = "ci";
+export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)", "web-sync (hosted-ui)", "web-sync (hosted-tiered)", "web-sync (hosted-portable)", "web-sync (lti)", "web-sync (lti-b)"];
+
+// every `ci` run at M, read from the API: a push to master, its first attempt, completed green, and each required job
+// green: { green } | { wait } | { red }.  Nothing here comes from an event payload a pull request could set.
+export async function ciGreen(gh, repo, runs, main) {
+  const mine = runs.filter((r) => r.name === CI_WORKFLOW && r.event === "push" && r.head_branch === "master" && r.head_sha === main);
+  if (!mine.length) return { wait: true, reason: `no push run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
+  for (const r of mine) {
+    if (r.run_attempt !== 1) return { red: true, reason: `${CI_WORKFLOW} run ${r.id} was re-run (attempt ${r.run_attempt})` };
+    if (r.status !== "completed") return { wait: true, reason: `${CI_WORKFLOW} run ${r.id} is ${r.status}` };
+    if (r.conclusion !== "success") return { red: true, reason: `${CI_WORKFLOW} run ${r.id} concluded ${r.conclusion}` };
+    const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/1/jobs`, "jobs");
+    if (!complete) return { wait: true, reason: `run ${r.id}'s jobs weren't all read` };
+    for (const j of REQUIRED_JOBS) {
+      const js = jobs.filter((x) => x.name === j);
+      if (js.length !== 1 || js[0].conclusion !== "success") return { red: true, reason: `run ${r.id}: job ${j} ${js.length === 1 ? js[0].conclusion : `x${js.length}`}` };
+    }
+  }
+  return { green: true };
+}
+
+// A person's dispatch inputs, from the environment the workflow gives the plan step (never inside a run: script):
+// ACK, migrations_applied (JSON [{name, sha256}]); ACK_DRIFT, ack_drift (JSON [path]); ACK_SYNC, ack_sync (JSON [path]);
+// RESUME, "true" to clear a halt; EVENT, the run's event.
+export function inputsFrom(env) {
+  const json = (v) => { if (!(v ?? "").trim()) return null; try { return JSON.parse(v); } catch { return "unparseable"; } };
+  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true" };
+}
+
+// Whether master's history still holds the baseline: on M's first-parent line, and (unless it is the seed, whose n is
+// the frozen registry's) still deriving its recorded n.  { ok } | { ok: false, reason }
+export function historyOf(git, base, main, nOf) {
+  if (!base) return { ok: true };
+  if (!git.has(base.cloud)) return { ok: false, reason: `the baseline ${base.cloud.slice(0, 8)} isn't in the clone` };
+  if (!git.isFirstParentAncestor(base.cloud, main)) return { ok: false, reason: `the baseline ${base.cloud.slice(0, 8)} isn't on ${main.slice(0, 8)}'s first-parent line` };
+  if (base.seed) return { ok: true };
+  let n;
+  try { n = nOf(base.cloud); } catch (e) { return { ok: false, reason: `the baseline's n: ${e.message}` }; }
+  if (n !== base.n) return { ok: false, reason: `the baseline ${base.cloud.slice(0, 8)} recorded n ${base.n}, and derives ${n} now` };
+  return { ok: true };
+}
+
+// (how far back the candidate is looked for: master's push runs are one running and one pending, a newer push replacing
+// the pending one, so at the merge queue's rate M's own run is seldom finished when a cycle looks)
+export const CANDIDATE_DEPTH = 40;
+
+// One commit's readiness: its push runs of ci green (ciGreen), and its wasm pins its own source's build.
+async function readyAt(gh, git, repo, c) {
+  const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}&event=push&branch=master`, "workflow_runs");
+  const ci = runs.complete ? await ciGreen(gh, repo, runs.items, c) : { wait: true, reason: "master's runs weren't all read" };
+  if (!ci.green) return ci;
+  // (an engine whose wasm pins aren't its own source's build is never built: core-wasm.mjs --release refuses it)
+  const pins = pinsStateAt(git, c);
+  return pins.state === "current" ? ci : { wait: true, reason: `the wasm pins at ${c.slice(0, 8)} are ${pins.state}${pins.reason ? ` (${pins.reason})` : ""}` };
+}
+
+// (the tooling a deploy runs from the deployed commit's own checkout: the build checks out decision.main.  A commit
+// older than M whose tooling differs from M's isn't a candidate, so a fix to it at M protects the next deploy at once
+// rather than once a commit after it is green; SEC review A's N1.  With the post-deploy sync probes cloud-dev.yml runs
+// from that checkout, and the one module they import; and the npm packages the deploy installs there, the cf CLI that
+// runs with the deploy's credentials among them.  Of .github/workflows, cloud-dev.yml only: no other workflow takes
+// part in a deploy, and ci.yml changes with most merges, which passed every older commit over and left DEV waiting
+// for a head that was green with current pins at once, which the merge queue's rate almost never allows)
+export const TOOLING_PATHS = [
+  "web/cloud/deploy",
+  "web/cloud/auto-dev",
+  ".github/workflows/cloud-dev.yml",
+  "web/cloud/sync/dev-dbsize-probe.mjs",
+  "web/cloud/sync/dev-purge-canary.mjs",
+  "web/cloud/sync/size-fixture.mts",
+  "web/cloud/site/package.json",
+  "web/cloud/site/package-lock.json",
+];
+
+// The candidate C: the newest commit on M's first-parent line, M itself first, that readyAt finds ready and whose
+// tooling is M's; looked for back to, not including, the baseline's commit (nothing older is new to DEV), at most
+// CANDIDATE_DEPTH commits.  None ready: M itself with M's own answer, so the cycle says why M waits.
+//   -> { target, ci, skipped: [{ commit, reason }] }
+export async function candidateOf(gh, git, repo, head, base) {
+  const skipped = [];
+  for (const c of git.firstParents(head, CANDIDATE_DEPTH)) {
+    if (base && c === base.cloud) break;
+    // (git only, before any API call: an older commit with other tooling is never one, whatever its run)
+    const tooling = c === head ? [] : git.diffNames(c, head, TOOLING_PATHS);
+    if (tooling.length) { skipped.push({ commit: c, reason: `its deploy tooling differs from master's (${tooling.slice(0, 3).join(", ")}${tooling.length > 3 ? ", ..." : ""})` }); continue; }
+    const ci = await readyAt(gh, git, repo, c);
+    if (ci.green) return { target: c, ci, skipped };
+    skipped.push({ commit: c, reason: ci.reason });
+  }
+  return { target: head, ci: skipped[0]?.commit === head ? { wait: true, reason: skipped[0].reason } : await readyAt(gh, git, repo, head), skipped };
+}
+
+export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { event: "schedule", ack: null, ackDrift: null, ackSync: null, resume: false } }) {
+  const head = (await gh.get(`/repos/${repo}/branches/master`)).commit.sha;
+  // (the scripts deciding are master's own; if master moved after the checkout, the next cycle decides)
+  if (checkoutHead !== undefined && checkoutHead !== head) throw new Error(`the checkout is ${String(checkoutHead).slice(0, 8)}, master is ${head.slice(0, 8)}: master moved during this cycle, the next one decides`);
+  if (!git.has(head)) throw new Error(`master ${head.slice(0, 8)} isn't in the clone: fetch first`);
+  // (the switch, at M: off unless web/cloud/deploy/auto-dev.config.json says exactly {"enabled": true}, flag.mjs)
+  const enabled = enabledAt(git.show, head);
+  const out = { repo, head, main: head, lock: head, enabled };
+
+  const { records, complete } = await readRecords(gh, repo);
+  if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
+  const base = baselineOf(records);
+  // (from here, `main` is C: the commit checked, built, deployed and recorded)
+  const found = await candidateOf(gh, git, repo, head, base);
+  const main = found.target, ci = found.ci;
+  Object.assign(out, { main, lock: main, candidate: { behind: main === head ? 0 : found.skipped.length, skipped: found.skipped.slice(0, 5) } });
+  let n = null;
+  try { n = nOf(main); } catch (e) { out.nRefused = e.message; }
+  const facts = base ? {
+    migrations: git.migrations(main),
+    drift: git.has(base.cloud) ? git.diffNames(base.cloud, main, []) : ["(the baseline's commit is missing from the clone)"],
+    syncChanged: git.has(base.core) ? git.diffNames(base.core, main, SYNC_PATHS) : ["(the baseline's core commit is missing from the clone)"],
+  } : {};
+  // (whether M's site Worker answers /api/version: the post-deploy check needs the stamp only once it does)
+  let versionRoute = false;
+  try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(git.show(main, "web/cloud/site/src/index.ts")); } catch {}
+  const history = historyOf(git, base, main, nOf);
+  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null };
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [dir] = process.argv.slice(2);
+  try {
+    if (!dir || !process.env.REPO) throw new Error("usage: REPO=o/r CHECKOUT_HEAD=<sha> node web/cloud/auto-dev/plan.mjs <clone>");
+    // (required, so the checkout guard can't be skipped by a missing variable)
+    if (!SHA.test(process.env.CHECKOUT_HEAD ?? "")) throw new Error("CHECKOUT_HEAD must be the checkout's commit (40 hex digits): the plan decides only for the commit its scripts are");
+    const gh = makeGitHub({ token: process.env.GITHUB_TOKEN });
+    const d = await planCycle({ gh, git: gitOps(dir), repo: process.env.REPO, checkoutHead: process.env.CHECKOUT_HEAD, nOf: (m) => derive(dir, m), inputs: inputsFrom(process.env) });
+    process.stdout.write(JSON.stringify(d, null, 1) + "\n");
+  } catch (e) {
+    console.error(`FAILED: ${e.message}`);
+    process.exit(1);
+  }
+}

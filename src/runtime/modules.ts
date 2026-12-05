@@ -1,9 +1,11 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
+import * as UD from "./unicodedata";
+import { badArgument, strArg } from "./argconv";
 import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
 import * as Ty from "./types";
@@ -12,7 +14,7 @@ import * as FD from "./fdlibm";
 import * as CR from "./crmath";
 import * as PG from "./pygamma";
 import { floatRepr, intDigits } from "./format";
-import { heapLimit } from "./heap";
+import { admitHeap, heapLimit } from "./heap";
 
 export const sysModules = new PyDict();
 const factories: Record<string, (m: any) => void> = Object.create(null);
@@ -96,6 +98,49 @@ function checkModuleArity(m: any) {
     m[k] = w;
   }
 }
+
+newBuiltinModule("unicodedata", (m) => {
+  function character(name: string, value: any): number {
+    const s = unbox(value);
+    if (typeof s !== "string") return badArgument(name, "argument", "a unicode character", value);
+    const cp = s.codePointAt(0);
+    if (cp === undefined || s.length !== (cp > 0xffff ? 2 : 1)) {
+      raise(T.TypeError, `${name}(): argument must be a unicode character, not a string of length ${O.len(s)}`);
+    }
+    return cp;
+  }
+  m.unidata_version = "16.0.0";
+  // (CPython's own argument checks: METH_O for category and east_asian_width, a
+  // clinic positional-only pair for normalize, no keywords for any of them)
+  function define(name: string, count: number, f: (...a: any[]) => any) {
+    const arity = (n: number) => {
+      if (n !== count) raise(T.TypeError, count === 1 ? `unicodedata.${name}() takes exactly one argument (${n} given)` : `${name} expected ${count} arguments, got ${n}`);
+    };
+    const g = (...a: any[]) => {
+      arity(a.length);
+      return f(...a);
+    };
+    fn(m, name, g);
+    (g as any).$argRange = [count, count];
+    (g as any).$arity = arity;
+    (g as any).$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, `unicodedata.${name}() takes no keyword arguments`) : g(...pos));
+    (g as any).$kwPos = true;
+  }
+  define("category", 1, (s: any) => UD.category(character("category", s)));
+  define("east_asian_width", 1, (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
+  define("normalize", 2, (form: any, value: any) => {
+    const f = strArg("normalize", "argument 1", form);
+    const s = strArg("normalize", "argument 2", value);
+    if (s === "") return s;
+    switch (f) {
+      case "NFC": return UD.normalize(s, false, true);
+      case "NFD": return UD.normalize(s, false, false);
+      case "NFKC": return UD.normalize(s, true, true);
+      case "NFKD": return UD.normalize(s, true, false);
+      default: return raise(T.ValueError, "invalid normalization form");
+    }
+  });
+});
 
 // (None in sys.modules stops an import, as CPython's _find_and_load: a way
 // to make a module unimportable)
@@ -211,6 +256,10 @@ const hasAttr = (o: any, name: string): boolean => {
     throw e;
   }
 };
+// The name a module's submodules are imported under, where it isn't its __name__: the library's own sagebrush package,
+// named "sagebrush" but imported by the library as _sagebrush_lib (src/compile.ts libraryPackage)
+export const IMPORT_NAME = Symbol("the name a module's submodules are imported under");
+const childBase = (m: any): string => (typeof m?.[IMPORT_NAME] === "string" ? m[IMPORT_NAME] : unbox(getattr(m, "__name__")));
 // (a package's fromlist, as CPython's _handle_fromlist: each name it lacks
 // imported as its child; a child that does not exist is passed over, for
 // the from-import to report, unless it is None in sys.modules; '*' is its
@@ -229,7 +278,7 @@ function handleFromlist(m: any, fromlist: any, recursive: boolean): void {
     if (name === "*") {
       if (!recursive && hasAttr(m, "__all__")) handleFromlist(m, getattr(m, "__all__"), true);
     } else if (!hasAttr(m, name)) {
-      const from = `${unbox(getattr(m, "__name__"))}.${name}`;
+      const from = `${childBase(m)}.${name}`;
       try {
         importModule(from);
       } catch (e: any) {
@@ -306,10 +355,27 @@ export function builtinsObject(b: any): any {
   const d = b[NS_DICT];
   return d !== undefined ? d : instanceDict(b);
 }
-export function builtinName(b: any, k: string): any {
+// (G: the globals the load missed in; a lazy namespace's, NS_LAZY, may still supply the name: Sage mode's session
+// loads a domain on the first use of one of its names, lib/_sage_lazy.py)
+export function builtinName(b: any, k: string, G?: any): any {
   const v = b === builtins ? (Object.prototype.hasOwnProperty.call(b, k) ? b[k] : undefined) : b[k];
-  if (v === undefined) raise(T.NameError, `name '${k}' is not defined`);
+  if (v === undefined) {
+    const lazy = G === undefined ? undefined : G[NS_LAZY];
+    if (lazy !== undefined) {
+      const w = lazyName(lazy, k);
+      if (w !== undefined) return w;
+    }
+    raise(T.NameError, `name '${k}' is not defined`);
+  }
   return v;
+}
+// A lazy namespace's name k, loaded and bound there, or undefined when it has none (a KeyError from _miss); any other
+// error, a domain that fails to import, is the load's own
+// (the session itself back: not one of its names; any exception, a KeyError included, is the domain's own and
+// propagates)
+export function lazyName(lazy: any, k: string): any {
+  const v = callObj(getattr(lazy, "_miss"), [k]);
+  return v === lazy ? undefined : v;
 }
 // (the importing code's builtins' __import__, those it started with:
 // CPython's IMPORT_NAME, the frame's builtins)
@@ -361,6 +427,11 @@ export function importFrom(m: any, name: string): any {
   }
   const v = m[name];
   if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) return v;
+  // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
+  if (m[NS_LAZY] !== undefined) {
+    const lv = lazyName(m[NS_LAZY], name);
+    if (lv !== undefined) return lv;
+  }
   // an attribute from the module's __getattr__ (PEP 562, or a module
   // subclass) comes before a submodule, as in CPython
   if (typeOf(m) !== T.module || m.__getattr__ !== undefined) {
@@ -370,12 +441,21 @@ export function importFrom(m: any, name: string): any {
       if (!(e?.$cls !== undefined && isinstance(e, T.AttributeError))) throw e;
     }
   }
+  // only the submodule itself being missing becomes "cannot import name"; a
+  // module the submodule imports being missing, or a None in sys.modules,
+  // propagates, as CPython's _handle_fromlist does for a package (and
+  // handleFromlist above)
+  const sub = `${childBase(m)}.${name}`;
   try {
-    return importModule(`${m.__name__}.${name}`);
+    return importModule(sub);
   } catch (e: any) {
-    if (!(e?.$cls !== undefined && isinstance(e, T.ModuleNotFoundError))) throw e;
+    if (!(e?.$cls !== undefined && isinstance(e, T.ModuleNotFoundError) && e.name === sub && dictGet(sysModules, sub) !== null)) throw e;
   }
   const err = T.ImportError(`cannot import name '${name}' from '${m.__name__}'`);
+  // (as CPython's import_from: name the module's, path its file, name_from the name asked for; None where not a str)
+  err.name = typeof m.__name__ === "string" ? m.__name__ : null;
+  err.path = typeof m.__file__ === "string" ? m.__file__ : null;
+  err.name_from = name;
   throw err;
 }
 function hasattr(o: any, name: string): boolean {
@@ -412,6 +492,11 @@ export { heapLimit } from "./heap";
 export const sysExtras: Record<string, any> = Object.create(null);
 newBuiltinModule("sys", (m) => {
   m.argv = [];
+  let warningsEnv: string | undefined;
+  try {
+    if (typeof process !== "undefined" && !isConfined()) warningsEnv = process.env?.PYTHONWARNINGS;
+  } catch {} // (a host without environment access)
+  m._sagebrush_warnoptions = warningsEnv ? [...new Set(warningsEnv.split(",").filter((s) => s !== ""))] : [];
   m.version = "3.14.0 (pyjs-spike)";
   m.hash_info = Ty.structseq("sys.hash_info", ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"], [64, 2305843009213693951n, 314159, 0, 1000003, "siphash13", 64, 128, 0]);
   // (default_max_str_digits: Sagebrush's default, 0, where CPython's is
@@ -428,16 +513,18 @@ newBuiltinModule("sys", (m) => {
   // budgets that must scale with it (a matrix over a field is refused
   // before it is built, not by the heap running out): heapLimit()
   m._sagebrush_heap_limit = heapLimit();
-  // the live heap now, in bytes: V8's used_heap_size after a full
-  // collection (before one it counts garbage too, and varied by 25 MB from
-  // run to run), for a budget taken from what is free rather than from the
-  // whole limit (lib/_magma.py's comprehension limit, which calls it once).
-  // None where the host has no V8 heap statistics or can't collect (the
-  // browser, Bun, Deno)
+  // the live heap now, in bytes: V8's used_heap_size after two full
+  // collections (before one it counts garbage too, and varied by 25 MB from
+  // run to run; after one it still held 0.7 to 2.1 MB that a second frees,
+  // and its run-to-run spread was 1.3 MB against 0.3 MB after two, with
+  // rare 7-8 MB outliers: a load heap over its budget in CI), for a budget
+  // taken from what is free rather than from the whole limit (lib/_magma.py's
+  // comprehension limit, which calls it once).  None where the host has no
+  // V8 heap statistics or can't collect (the browser, Bun, Deno)
   m._sagebrush_heap_used = builtin(() => {
     try {
-      // (Node only, and only where the collection ran: gc.ts)
-      if (!fullGc()) return null;
+      // (Node only, and only where the collections ran: gc.ts)
+      if (!fullGc() || !fullGc()) return null;
       const v8 = (globalThis as any).process.getBuiltinModule("node:v8");
       const n = v8.getHeapStatistics().used_heap_size;
       return typeof n === "number" && n > 0 ? Math.floor(n) : null;
@@ -446,7 +533,7 @@ newBuiltinModule("sys", (m) => {
     }
   }, "_sagebrush_heap_used");
   // the external memory now (ArrayBuffer backing stores: bytes, typed arrays), in bytes, read
-  // without a collection of its own: right after _sagebrush_heap_used() (its full collection),
+  // without a collection of its own: right after _sagebrush_heap_used() (its full collections),
   // the two are the live total (the interrupt matrix's leak measure, web/test-interrupt-matrix.mjs).
   // None where the host has neither figure (the browser, Bun, Deno)
   m._sagebrush_heap_external = builtin(() => {
@@ -508,6 +595,18 @@ newBuiltinModule("sys", (m) => {
     return null;
   };
   fn(m, "set_int_max_str_digits", setDigits);
+  // (lib/_pydecimal.py's conversions, which the C decimal module makes without
+  // the digit limit: convert(value) with the limit lifted for that one call;
+  // sys.flags is left as it is, as no limit is set)
+  m._sagebrush_unlimited_digits = builtin((convert: any, value: any) => {
+    const saved = intDigits.max;
+    intDigits.max = 0;
+    try {
+      return callObj(convert, [value]);
+    } finally {
+      intDigits.max = saved;
+    }
+  }, "_sagebrush_unlimited_digits");
   m.set_int_max_str_digits.$kw = (pos: any[], names: string[], values: any[]) => {
     if (names.length !== 1 || names[0] !== "maxdigits" || pos.length !== 0)
       raise(T.TypeError, names.find((k) => k !== "maxdigits") !== undefined ? `set_int_max_str_digits() got an unexpected keyword argument '${names.find((k) => k !== "maxdigits")}'` : "set_int_max_str_digits() takes exactly one argument");
@@ -557,7 +656,13 @@ function asBuiltin(f: any, module: any): any {
 // builtins, as CPython's C functions are, binding to nothing as a class
 // attribute (logging's Formatter.converter = time.localtime)
 newBuiltinModule("time", (m) => {
-  const py = importModule("_pytime");
+  Ty.nativeSlotsOK.depth++;
+  let py: any;
+  try {
+    py = importModule("_pytime");
+  } finally {
+    Ty.nativeSlotsOK.depth--;
+  }
   for (const k of Object.keys(py)) {
     if (k.startsWith("_") && k !== "__doc__" && k !== "__getattr__") continue;
     m[k] = k !== "__getattr__" && typeOf(py[k]) === T.function ? asBuiltin(py[k], "time") : py[k];
@@ -754,7 +859,9 @@ newBuiltinModule("_time", (m) => {
   // SAGEBRUSH_TIME_PINNED_DIR in the tests of that way under Node)
   fn(m, "_pinned_zones", () => {
     const hook = (globalThis as any).__SAGEBRUSH_TZDATA_ZONES__;
-    const dir = typeof process !== "undefined" ? process.env?.SAGEBRUSH_TIME_PINNED_DIR : undefined;
+    // (a host test hook, read with raw fs: never while confined, `notebook run --confine`, whose program may use no
+    //  folder but its own)
+    const dir = typeof process !== "undefined" && !isConfined() ? process.env?.SAGEBRUSH_TIME_PINNED_DIR : undefined;
     try {
       if (typeof hook === "function") return tuple((hook() as string[]).map((z) => z));
       if (typeof dir === "string") {
@@ -785,7 +892,9 @@ newBuiltinModule("_time", (m) => {
   fn(m, "_pinned", (zone: any) => {
     const name = String(zone);
     const hook = (globalThis as any).__SAGEBRUSH_TZDATA__;
-    const dir = typeof process !== "undefined" ? process.env?.SAGEBRUSH_TIME_PINNED_DIR : undefined;
+    // (a host test hook, read with raw fs: never while confined, `notebook run --confine`, whose program may use no
+    //  folder but its own)
+    const dir = typeof process !== "undefined" && !isConfined() ? process.env?.SAGEBRUSH_TIME_PINNED_DIR : undefined;
     try {
       if (typeof hook === "function") {
         const b = hook(name);
@@ -971,11 +1080,11 @@ newBuiltinModule("math", (m) => {
   fn(m, "hypot", positionalArray((...xs: any[]) => hypotN(xs), hypotN));
   fn(m, "copysign", (x: any, y: any) => {
     // (through the bits: y's sign bit, a NaN's too, on x's magnitude)
-    const dv = new DataView(new ArrayBuffer(16));
-    dv.setFloat64(0, F(x));
-    dv.setFloat64(8, F(y));
-    dv.setUint8(0, (dv.getUint8(0) & 0x7f) | (dv.getUint8(8) & 0x80));
-    return O.mkfloat(dv.getFloat64(0));
+    const B = (v: any) => Ty.asDoubleBits(v) ?? raise(T.TypeError, `must be real number, not ${typeName(v)}`);
+    const xb = B(x), yb = B(y);
+    const mag = O.floatBits(xb, O.fv(xb)!) & 0x7fffffffffffffffn;
+    const sign = O.floatBits(yb, O.fv(yb)!) & 0x8000000000000000n;
+    return O.floatFromBits(mag | sign);
   });
   // (CPython's math_fmod_impl: JS's % is C's fmod; a nan from operands
   // that are not is outside the domain)
@@ -1665,6 +1774,40 @@ newBuiltinModule("math", (m) => {
 
 // ------------------------------------------------------------------ __future__
 
+// The Python functions standing for CPython's C functions (lib/_operator.py's, warnings.warn's, functools.partial's
+// __call__): CPython has no frames for them, so the frame a warning is attributed to skips theirs (index.ts,
+// sys._sagebrush_warning_frame).  Each is kept by its own identity, as a frame can know its function: the namespace
+// it was defined in (its module's, one object per module run) and its def line there; a frame matches only if it
+// runs that module's own code (ScriptInfo.module), so no other code, of whatever filename or line, is one
+export const cFunctions = new WeakMap<object, Set<number>>();
+// (the modules whose C functions run inside the module's own helpers, lib/numpy's: from such a function inward, the
+// frames of that module's code are inside the C function too.  Not functools': partial's __call__ calls back into a
+// Python function of functools, singledispatch's wrapper, whose frame CPython has)
+export const cHelperModules = new WeakSet<object>();
+export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
+function standsForC(f: any, helpers = false): void {
+  if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
+  const ns = ownNamespace(f.$globals);
+  if (helpers) cHelperModules.add(ns);
+  let lines = cFunctions.get(ns);
+  if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
+  lines.add(f.$line);
+}
+// (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
+// stands for C, as CPython's partial is _functools' C type.  Marked by the loader from that run's own namespace, so
+// each run of the file, a re-import too, marks its own class, and no file on sys.path, a _functools.py included,
+// takes part.  So are its lru_cache wrappers, as CPython's _functools._lru_cache_wrapper is a C type: one of each of
+// _lru_cache_wrapper's three (no cache, unbounded, bounded) is made and marked, by its def line)
+export function libraryModuleRan(m: any, path: string | null): void {
+  if (path !== "functools.py") return;
+  const own = (f: any): boolean => typeof f === "function" && f.$globals !== undefined && ownNamespace(f.$globals) === ownNamespace(m);
+  const cls = m.partial;
+  const call = isType(cls) ? lookupType(cls, "__call__") : undefined;
+  if (own(call)) standsForC(call);
+  const lru = m._lru_cache_wrapper;
+  if (own(lru)) for (const size of [0, null, 1]) standsForC(callObj(lru, [null, size, false, null]));
+}
+
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
@@ -1685,9 +1828,18 @@ newBuiltinModule("_pyjs_types", (m) => {
   // (a hook's int result checked as everywhere else, O.intResult: an int; a
   // strict subclass's value with the DeprecationWarning; else TypeError)
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
+  // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
+  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it)
+  m.stands_for_c = builtin((f: any, helpers: any = false) => {
+    standsForC(f, helpers === true);
+    return f;
+  }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
-  m.as_builtin = builtin((f: any, module: any) => asBuiltin(f, module), "as_builtin");
+  m.as_builtin = builtin((f: any, module: any) => {
+    standsForC(f);
+    return asBuiltin(f, module);
+  }, "as_builtin");
 });
 
 newBuiltinModule("types", (m) => {
@@ -1734,6 +1886,8 @@ newBuiltinModule("types", (m) => {
 
 // ------------------------------------------------------------------ _random: MT19937 exactly as CPython
 
+// (the ASCII codes of the 16 hex digits, for getrandbits's buffer)
+const HEX_DIGITS = Uint8Array.from([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]);
 export class MT {
   mt = new Uint32Array(624);
   mti = 625;
@@ -1807,8 +1961,9 @@ export class MT {
     // seed(None): 256 bits of os.urandom, as CPython (it was the clock)
     if (x === null || x === undefined) v = [...(require("crypto").randomBytes(32) as Uint8Array)].reduce((a, b) => (a << 8n) | BigInt(b), 0n);
     else if (O.isPyInt(x)) v = BigInt(typeof x === "boolean" ? +x : x);
-    else if (typeof x === "string") v = BigInt.asUintN(64, BigInt(O.hashAny(x)));
-    else v = BigInt.asUintN(64, BigInt(O.hashAny(x)));
+    // (anything else, a float say: its hash cast to unsigned, as CPython's random_seed; the exact hash, never a
+    // double's rounding of it: hash(1.5) is 2^60 + 1)
+    else v = BigInt.asUintN(64, BigInt(O.hashExact(x)));
     if (v < 0n) v = -v;
     const key: number[] = [];
     do {
@@ -1817,18 +1972,26 @@ export class MT {
     } while (v > 0n);
     this.initByArray(key);
   }
-  getrandbits(k: number): number | bigint {
+  getrandbits(k: number, shown: string = String(k)): number | bigint {
     if (k < 0) raise(T.ValueError, "number of bits must be non-negative");
     if (k === 0) return 0;
     if (k <= 32) return this.genrand() >>> (32 - k);
-    let r = 0n, shift = 0n;
-    for (let left = k; left > 0; left -= 32) {
+    // (CPython's words, least significant first, the last one's top bits; made one int at once from their hex, not
+    // OR-ed in one at a time, which copied the growing int at each word: k = 2^20 took 0.4 s. The hex digits go into
+    // one byte buffer, decoded once: no string per word)
+    const n = Math.ceil(k / 32);
+    // (the buffer, k/4 bytes; its one-byte string, k/4; the int, k/8: 5/8 of a byte per bit at the peak, measured at
+    // 0.9 with the buffer counted twice by node's accounting, so 1 byte per bit, admitted before any word is drawn)
+    admitHeap(k, `getrandbits(${shown})`);
+    const buf = new Uint8Array(2 + 8 * n);
+    buf[0] = 48;
+    buf[1] = 120;
+    for (let i = 0, left = k; i < n; i++, left -= 32) {
       let w = this.genrand();
       if (left < 32) w >>>= 32 - left;
-      r |= BigInt(w) << shift;
-      shift += 32n;
+      for (let j = 2 + 8 * (n - 1 - i) + 7, e = j - 8; j > e; j--, w >>>= 4) buf[j] = HEX_DIGITS[w & 15];
     }
-    return O.normBig(r);
+    return O.normBig(BigInt(new TextDecoder("latin1").decode(buf)));
   }
 }
 
@@ -1840,7 +2003,14 @@ newBuiltinModule("_random", (m) => {
   });
   Ty.method(RandomType, "seed", (r: MT, x: any = null) => (r.seed(x), null));
   Ty.method(RandomType, "random", (r: MT) => O.mkfloat(r.random()));
-  Ty.method(RandomType, "getrandbits", (r: MT, k: any) => r.getrandbits(Number(k)));
+  // (k an index, as CPython's uint64_t argument: a float or a str a TypeError, a negative one or one past 64 bits a
+  // ValueError or OverflowError in its words; a large one a MemoryError, getrandbits's admission)
+  Ty.method(RandomType, "getrandbits", (r: MT, k: any) => {
+    const i = O.index(k);
+    if (i < 0) raise(T.ValueError, "Cannot convert negative int");
+    if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, "Python int too large for C uint64_t");
+    return r.getrandbits(Number(i), String(i));
+  });
   Ty.method(RandomType, "getstate", (r: MT) => tuple([3, tuple([...r.mt, r.mti]), null]));
   Ty.method(RandomType, "setstate", (r: MT, st: any) => {
     const inner = O.toArray(st[1]);
@@ -1939,7 +2109,95 @@ newBuiltinModule("gc", (m) => {
 // resolve against.
 let virtualCwd: string | null = null;
 const cwd = (): string => virtualCwd ?? process.cwd();
-const at = (p: any): any => (virtualCwd !== null && typeof p === "string" && !p.startsWith("/") ? (p === "." || p === "" ? virtualCwd : virtualCwd.replace(/\/$/, "") + "/" + p) : p);
+const atCwd = (p: any): any => (virtualCwd !== null && typeof p === "string" && !p.startsWith("/") ? (p === "." || p === "" ? virtualCwd : virtualCwd.replace(/\/$/, "") + "/" + p) : p);
+const at = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
+
+// ------------------------------------------------------------------ confinement (`notebook run --confine`)
+// A run confined to its roots (an agent's Delegate task: its work folder and its run's temporary folder).  Every path
+// the program names (open(), os, the importer, file-once writes, zoneinfo's reads: all of them come through at()) is
+// walked one component at a time from "/", by lstat, before anything is opened, created or removed:
+//   - inside a root, a symbolic link anywhere in the path is refused (the program can't make one, so one there was
+//     planted), and so is a last component that is neither a directory nor a regular file (a FIFO, a device), or a
+//     regular file with more than one link (a hard link may be the same file as one outside);
+//   - outside the roots (the folders above them, as /var is a link on macOS) a link is followed, by realpath;
+//   - the path's end, existing or not, must lie within a root, compared by whole components (a root /a/work holds
+//     /a/work/x, never /a/work2).
+// A path that doesn't exist yet is checked against its deepest existing ancestor.  Refused: a PermissionError.  The
+// roots are set once, by the host, before any Python runs (setConfine: the first setting wins, and none can be
+// removed); with none set nothing here runs, as everywhere else.  While confined, the per-user compile cache is off
+// (src/compile.ts isConfined): it would be a module cache the program can write.
+let confineRoots: string[] | null = null;
+export function setConfine(roots: string[]): void {
+  if (confineRoots !== null) return; // (the first host setting wins)
+  const fs = require("fs");
+  // (a root that can't be resolved, or "/", confines to nothing: every path refused)
+  confineRoots = roots.flatMap((r) => { try { const q = fs.realpathSync(r); return q === "/" ? [] : [q.replace(/\/+$/, "")]; } catch { return []; } });
+}
+export const isConfined = (): boolean => confineRoots !== null;
+const refuse = (p: string): never => { throw Object.assign(new Error(`Requires access to "${p}", outside the folders this run may use`), { code: "ERR_ACCESS_DENIED" }); };
+// (the descriptors a confined program may use: the standard three, and those os.open opened here through a checked
+// path; one admission for every entry point that takes a descriptor (_fs, open(), os.read and the rest): any other
+// number the process holds, inherited or the runtime's own, is refused, and so is anything else that isn't a path)
+const checkedFds = new Set<number>();
+// (os.open's flags are Linux's numbers, as this os module names them (O_CREAT is 64), CPython's on Linux; a host
+// whose own numbers differ (on macOS O_CREAT is 0x200, and 64 is O_ASYNC there) gets its own number for each bit, and a
+// bit this module doesn't name is EINVAL, never passed on.  O_CLOEXEC has no number in node's table: node's descriptors
+// are close-on-exec already)
+const LINUX_OPEN_FLAGS: [number, string][] = [[1, "O_WRONLY"], [2, "O_RDWR"], [64, "O_CREAT"], [128, "O_EXCL"], [512, "O_TRUNC"], [1024, "O_APPEND"], [2048, "O_NONBLOCK"], [65536, "O_DIRECTORY"], [131072, "O_NOFOLLOW"], [524288, "O_CLOEXEC"]];
+export function hostOpenFlags(fl: number, c: Record<string, number | undefined>): number {
+  let out = 0, rest = fl;
+  for (const [bit, name] of LINUX_OPEN_FLAGS) {
+    if (!(fl & bit)) continue;
+    rest &= ~bit;
+    if (name === "O_CLOEXEC") continue;
+    const v = c[name];
+    if (typeof v !== "number") throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    out |= v;
+  }
+  if (rest) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+  return out;
+}
+export const fdAdmitted = (fd: number): boolean => Number.isInteger(fd) && fd >= 0 && (fd <= 2 || checkedFds.has(fd));
+function confined(p: any): any {
+  if (typeof p === "number") return fdAdmitted(p) ? p : refuse(`descriptor ${p}`);
+  if (typeof p !== "string") return refuse(String(p).slice(0, 80));
+  return confinedPath(confineRoots!, cwd(), p);
+}
+/** `p` (relative to `base`) as the path to use, or a refusal (an Error with code ERR_ACCESS_DENIED), under `roots`
+ * (real paths): the check above, also the host's own for the notebook file `notebook run --confine` reads and writes. */
+export function confinedPath(roots: string[], base: string, p: string): string {
+  const fs = require("fs"), path = require("path");
+  const inRoot = (x: string) => roots.some((r) => x === r || x.startsWith(r + "/"));
+  const comps = path.resolve(base, p).split("/").filter(Boolean);
+  let cur = "", follows = 0;
+  for (let i = 0; i < comps.length; i++) {
+    const next = cur + "/" + comps[i];
+    // (a folder above a root, on the root's own path: real by construction, a root being a realpath; not looked at,
+    // since a sandbox around this process may not let it be: Deno allows only the roots themselves)
+    if (roots.some((r) => r.startsWith(next + "/"))) { cur = next; continue; }
+    let st: any;
+    try { st = fs.lstatSync(next); } catch (e: any) {
+      if (e?.code !== "ENOENT") return refuse(p);
+      // (the rest doesn't exist: no link can be in it; its deepest existing ancestor, cur, was checked)
+      const end = [next, ...comps.slice(i + 1)].join("/");
+      return inRoot(end) ? end : refuse(p);
+    }
+    if (st.isSymbolicLink()) {
+      if (inRoot(next) || ++follows > 40) return refuse(p);
+      let real: string;
+      try { real = fs.realpathSync(next); } catch { return refuse(p); }
+      cur = real === "/" ? "" : real;
+      continue;
+    }
+    if (inRoot(next) && !st.isDirectory()) {
+      if (!st.isFile() || st.nlink > 1) return refuse(p);
+      if (i < comps.length - 1) return refuse(p); // (a file in the middle of a path)
+    }
+    cur = next;
+  }
+  const end = cur || "/";
+  return inRoot(end) ? end : refuse(p);
+}
 // (open(F, M).write(S)'s native step, file-once.ts, opens the path _fs would)
 export const hostPath = (p: string): string => at(p);
 // (a path as this working directory resolves it: the importer's too,
@@ -2311,8 +2569,10 @@ newBuiltinModule("os", (m) => {
   };
   // (a descriptor converted as a C int with the other arguments, in signature order, then their checks; a negative
   // one is EBADF only then, just before the host call, where the kernel's would be: CPython's order of errors)
+  // (confined, `notebook run --confine`: only the standard three and the descriptors os.open opened here, through a
+  // checked path; any other number the process has, inherited or the runtime's own, is EBADF, never reached)
   const fdOpen = (fd: number): number => {
-    if (fd < 0) throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
+    if (fd < 0 || (isConfined() && !fdAdmitted(fd))) throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
     return fd;
   };
   const cWide = (x: any, c: string): bigint => {
@@ -2334,8 +2594,9 @@ newBuiltinModule("os", (m) => {
         throw e;
       }
     }
-    const fd = fs.openSync(at(q), fl, md);
+    const fd = fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md);
     cliPos.set(fd, { pos: 0, append: (fl & 1024) !== 0 });
+    checkedFds.add(fd);
     return fd;
   });
   m.open.$sig = { args: ["path", "flags", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };
@@ -2343,6 +2604,7 @@ newBuiltinModule("os", (m) => {
     const n = cInt(fd);
     fs.closeSync(fdOpen(n));
     cliPos.delete(n);
+    checkedFds.delete(n);
     return null;
   }));
   fn(m, "read", (fd: any, n: any) => fdCall(() => {

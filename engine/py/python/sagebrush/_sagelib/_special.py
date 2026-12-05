@@ -3873,8 +3873,10 @@ def _assoc_legendre_p1(n, m, x):
     if not isinstance(x, complex) and _scalar(x) != _scalar(x):
         return _math.nan
     n, m = int(n), int(m)
-    if abs(m) > n:
+    if m > n:
         return 0.0  # (DLMF 14.7.16)
+    if m < -n:
+        return _ferrers_below(n, -m, x)
     if m >= 0:
         return legendre_all(n, x)[m]
     x = _scalar(x)
@@ -3893,6 +3895,47 @@ def _assoc_legendre_p1(n, m, x):
     if (y < 0) != (k % 2 == 1):
         r = -r
     return r
+
+
+def _ferrers_below(n, k, x):
+    """P_n^(-k)(x) for k > n, which is not 0: DLMF 14.3.1, ((1 - x)/(1 + x))^(k/2) F(n + 1, -n; 1 + k; (1 - x)/2)
+    / k!, the series ending after n + 1 terms. Exact in rationals (x is the double it is), the square root
+    correctly rounded: sqrt(A^2 R) with A = F / k! and R = ((1 - x)/(1 + x))^k. P_0^(-1)(0) = 1, P_0^(-1)(1/2) =
+    1/sqrt(3)."""
+    x = _scalar(x)
+    if isinstance(x, complex) or not -1 <= x <= 1:
+        raise NotCovered("assoc_legendre_p: Sagebrush covers real x in [-1, 1]")
+    X = _Fraction(x)
+    if X == 1:
+        return 0.0
+    if X == -1:
+        return _math.inf  # (F at 1 is (k - n)_n / (1 + k)_n > 0 (Chu-Vandermonde), the factor's power infinite)
+    t = (1 - X) / 2
+    term, F = _Fraction(1), _Fraction(1)
+    for j in range(n):
+        term = term * (n + 1 + j) * (j - n) / ((1 + k + j) * (j + 1)) * t
+        F += term
+    A = F / _math.factorial(k)
+    if A == 0:
+        return 0.0
+    W = A * A * ((1 - X) / (1 + X)) ** k
+    N, D = W.numerator, W.denominator
+    # (sqrt(N / D) = isqrt(N 2^(2s) / D) 2^-s to 70 bits, then correctly rounded: the double on each side of the
+    # true root found by exact squares, and the one nearer chosen by the exact square of their midpoint, ties to
+    # even)
+    s = max(0, (D.bit_length() - N.bit_length()) // 2 + 70)
+    v = _round_ratio(_math.isqrt((N << (2 * s)) // D), 1, -s)
+    if 0 < v < _math.inf:
+        lo = v if _Fraction(v) ** 2 <= W else _math.nextafter(v, 0.0)
+        while _Fraction(_math.nextafter(lo, _math.inf)) ** 2 <= W:
+            lo = _math.nextafter(lo, _math.inf)
+        hi = _math.nextafter(lo, _math.inf)
+        if hi < _math.inf:
+            mid = (_Fraction(lo) + _Fraction(hi)) / 2
+            if W > mid * mid or (W == mid * mid and _math.frexp(hi)[0] * 2 ** 53 % 2 == 0):
+                lo = hi
+        v = lo
+    return v if A > 0 else -v
 
 
 def _round_ratio(N, D, e):
@@ -3921,6 +3964,6 @@ def assoc_legendre_p(n, m, x):
     """the Ferrers function (associated Legendre function on the cut)
     P_n^m(x) = (-1)^m (1 - x^2)^(m/2) d^m P_n/dx^m, DLMF 14.7.8, with the
     Condon-Shortley phase (-1)^m, for integers n >= 0 and m (0 for
-    |m| > n; negative m by DLMF 14.9.3) and real x in [-1, 1]; from
-    legendre_all"""
+    m > n; negative m by DLMF 14.9.3, and m < -n by DLMF 14.3.1's
+    terminating series, not 0) and real x in [-1, 1]; from legendre_all"""
     return _elementwise(_assoc_legendre_p1, n, m, x)

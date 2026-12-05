@@ -26,7 +26,7 @@ let fail = 0;
 // (named by the page but deliberately not served by the CLI: the app
 // self-test's COI diagnosis, loaded by selftest() only under
 // SAGEBRUSH_APP_SELFTEST, web/notebook/selftest-diagnose.js)
-const APP_ONLY = ["sagebrush-selftest.js"];
+const APP_ONLY = ["sagebrush-selftest.js", "sagebrush-desktop.js"];
 // (and the site-only: the LaTeX editor's page module, which the page names but only fetches on the site's own hosts
 // (web/latex/boot.ts latexOn, web/build.ts: sagebrush.space, dev.sagebrush.space), never on the CLI's 127.0.0.1, where
 // the editor is off; the CLI doesn't carry it, so it must be 404 here, as an app-only file is)
@@ -35,7 +35,8 @@ const APP_ONLY = ["sagebrush-selftest.js"];
 // (and the notebook page's agent chunk, #919: fetched only by its Agent button, which the page never shows on the CLI's
 // page (window.__SAGEBRUSH_LOCAL__): a page on this computer, which the agent's program doesn't accept)
 // (and an agent's runs of code, chat plan PR 4a: fetched only by that chunk, at an agent's first run)
-const SITE_ONLY = ["sagebrush-latex.js", "sagebrush-remote-terminal.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js"];
+// (and the 3D view's hooks, fetched only on the hosts web/build.ts lists for them, never the CLI's 127.0.0.1)
+const SITE_ONLY = ["sagebrush-latex.js", "sagebrush-remote-terminal.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"];
 const verdict = (name, status) => (APP_ONLY.includes(name) || SITE_ONLY.includes(name) ? status === 404 : status === 200);
 // (the verdict's own control: an app-only file served, or a page file
 // missing, must fail)

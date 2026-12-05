@@ -1,8 +1,9 @@
 """matplotlib.colors: the colormap classes (enough to build one from colors),
 Normalize, and color conversions."""
+import itertools
 import re as _re
 from numbers import Real as _Real
-from _graphics import to_color, colormap as _colormap, TAB10 as _TAB10
+from _graphics import to_color, colormap as _colormap, TAB10 as _TAB10, CSS_COLORS as _CSS_COLORS
 
 
 class Colormap:
@@ -26,8 +27,10 @@ class Colormap:
     def __call__(self, x, alpha=None, bytes=False):
         import numpy as np
         tab = self._exact()
+        if tab is None:
+            tab = self._table()
         if tab is not None:
-            return _lookup(tab, x, alpha, bytes)
+            return _lookup(tab, x, alpha, bytes, self._empty_under())
         scalar = isinstance(x, (int, float))
         xs = [float(x)] if scalar else [float(v) for v in np.asarray(x).ravel().tolist()]
         out = []
@@ -40,115 +43,379 @@ class Colormap:
     def _color(self, t):
         return _colormap(t, self.name)
 
+    def _table(self):
+        """a custom colormap's table of N colors, RGBA (None: none)"""
+        return None
 
-def _lookup(tab, x, alpha, bytes):
-    """matplotlib's lookup in a table of N colors: an integer is an index, a
-    float t the entry floor(N t); below the range the first, above it the
-    last, NaN (0, 0, 0, 0); alpha (clipped to [0, 1]) for all but NaN;
-    bytes: each value times 255, truncated, as uint8"""
+    def _empty_under(self):
+        # (an empty table's "under" and "over" color, matplotlib's lut as its _init started it: zeros for a list)
+        return (0.0, 0.0, 0.0, 0.0)
+
+    def reversed(self, name=None):
+        # (one of matplotlib's own by name: its reversal, also its own, "_r", or its table reversed under the name
+        # given (viridis_r's "viridis_r_r"); a bare Colormap has none, as matplotlib's base class)
+        from _graphics import cmap_size, cmap_table
+        if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
+            raise NotImplementedError()
+        if name is None and cmap_size(self.name + "_r") is not None:
+            return Colormap(self.name + "_r")
+        return ListedColormap(list(reversed(cmap_table(self.name))), name=self.name + "_r" if name is None else name)
+
+    def resampled(self, lutsize):
+        from _graphics import cmap_size
+        if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
+            raise NotImplementedError()
+        raise NotImplementedError("Colormap.resampled: matplotlib's own colormaps resampled to another number of "
+                                  "colors are not supported in Sagebrush yet")
+
+    def _table_color(self, t):
+        # (a custom colormap's color at t for drawing: its table's entry, as a CSS color, each channel rounded to a
+        # byte, as _graphics.colormap draws a built-in one)
+        r, g, b, a = _lookup(self._table(), float(t), None, False)
+        v = (round(float(r) * 255), round(float(g) * 255), round(float(b) * 255))
+        # (an entry's alpha below 1 drawn too, as pyplot draws a color with alpha: "rgba(r, g, b, a)")
+        if float(a) < 1:
+            return "rgba(%d, %d, %d, %s)" % (v[0], v[1], v[2], ("%.6f" % float(a)).rstrip("0").rstrip(".") or "0")
+        return "#%02x%02x%02x" % v
+
+
+def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
+    """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha), as its
+    _get_rgba_and_mask: an integer is an index, a float t the entry floor(N t), N t computed in t's own dtype (1
+    itself the last entry); below the range the first, at or above N the last, both found before any cast to an
+    integer, so a uint64 past int64's range is above it, not wrapped; NaN (0, 0, 0, 0).  alpha (a number, or an
+    array of the input's shape) clipped to [0, 1], NaN kept, replaces every entry's but NaN's, else the table's;
+    bytes: each value times 255, truncated, as uint8; the result of the input's shape (a scalar's a tuple).  An
+    empty table (N 0) has only matplotlib's extremes: its "under" and "over" colors are the table's starting fill
+    (under), copied before the "bad" color is set, so every value but NaN takes it"""
     import numpy as np
     n = len(tab)
-    lut = np.zeros((n + 1, 4))
-    lut[:n, :3] = np.array(tab, dtype=float)
-    lut[:n, 3] = 1.0 if alpha is None else min(1.0, max(0.0, float(alpha)))
-    arr = np.asarray(x)
-    if arr.dtype.kind in "iub":
-        idx = np.clip(arr.astype(np.int64), 0, n - 1)
+    lut = np.zeros((max(n, 1) + 1, 4))
+    if n == 0:
+        lut[0] = under
     else:
-        f = arr.astype(float)
-        nan = np.isnan(f)
-        idx = np.where(nan, n, np.floor(np.clip(np.where(nan, 0.0, f) * n, 0, n - 1))).astype(np.int64)
+        t = np.array(tab, dtype=float)
+        lut[:n, :3] = t[:, :3]
+        lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
+    arr = np.asarray(x)
+    if arr.dtype.kind == "f":
+        xa = arr * arr.dtype.type(n)
+        bad = np.isnan(xa)
+        xa = np.where(xa == n, n - 1, np.where(bad, 0, xa))
+        top = xa >= n
+        low = xa < 0
+    elif arr.dtype.kind == "c":
+        # (complex values, as numpy orders them (the real part, then the imaginary one) against 0 and N, not
+        # scaled; NaN in either part bad; the index the real part truncated, as matplotlib's cast)
+        re_, im_ = np.real(arr).astype(float), np.imag(arr).astype(float)
+        bad = np.isnan(re_) | np.isnan(im_)
+        top = ~bad & ((re_ > n) | ((re_ == n) & (im_ >= 0)))
+        low = ~bad & ((re_ < 0) | ((re_ == 0) & (im_ < 0)))
+        xa = np.where(bad, 0, re_)
+    else:
+        bad = np.zeros(arr.shape, dtype=bool)
+        top = arr >= n
+        xa = np.where(top, 0, arr)
+        low = xa < 0
+    idx = np.where(low | top, 0, xa).astype(np.int64)
+    # (an index at N that isn't above the table (a complex value at N with a negative imaginary part): matplotlib's
+    # "under" color, entry N of its table, the first color)
+    idx = np.where(idx >= n, 0, idx)
+    idx = np.where(top, max(n - 1, 0), idx)
+    idx = np.where(bad, len(lut) - 1, idx)
     if bytes:
         lut = (lut * 255).astype(np.uint8)
     res = lut[idx]
+    if alpha is not None:
+        alpha = np.clip(alpha, 0, 1)
+        if bytes:
+            alpha = alpha * 255
+        if alpha.shape not in [(), idx.shape]:
+            raise ValueError(f"alpha is array-like but its shape {alpha.shape} does not match that of X {idx.shape}")
+        res[..., -1] = alpha
+        if arr.ndim == 0:
+            if bad:
+                res[:] = 0
+        else:
+            res[bad] = (0, 0, 0, 0)
     return tuple(res) if arr.ndim == 0 else res
 
 
 class ListedColormap(Colormap):
     """A colormap of a list of colors, each a band of equal width."""
 
-    def __init__(self, colors, name="from_list", N=None):
-        cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
-        self._colors = [to_color(c if isinstance(c, str) else tuple(c)) for c in cs]
-        super().__init__(name, len(self._colors))
+    def __init__(self, colors, name="unnamed", N=None):
+        if N is None:
+            if isinstance(colors, str):
+                # (one color string: matplotlib's N is its length, every entry that color)
+                cs = [colors] * len(colors)
+            else:
+                # (only the number of colors now: the colors are read at the first lookup; an iterator has no len,
+                # matplotlib's TypeError)
+                cs = [None] * len(colors)
+        elif isinstance(colors, str):
+            cs = [colors] * N
+        elif _iterable(colors):
+            # (N, matplotlib's deprecated argument: the colors cycled, or cut, to N)
+            cs = list(itertools.islice(itertools.cycle(colors), N))
+        else:
+            cs = [float(colors)] * N
+        # (the colors converted when the table is first used, as matplotlib's _init: a bad one raises there)
+        self._cs, self._rgba = cs, None
+        # (matplotlib keeps the colors as given, unless N cycled or cut them to a list)
+        self.colors = colors if N is None else cs
+        super().__init__(name, len(cs))
+
+    def _table(self):
+        if self._rgba is None:
+            # (the colors as they are now, as matplotlib's _init reads self.colors: a list changed, or colors replaced,
+            # before the first lookup is used so; a string or colors N cycled are the list made from them)
+            cs = self.colors
+            if isinstance(cs, str):
+                # (one color string: matplotlib's to_rgba_array of it, one color ('none' none at all), or its
+                # ValueError)
+                if cs.lower() == "none":
+                    cs = []
+                else:
+                    try:
+                        to_rgba(cs)
+                    except ValueError:
+                        raise ValueError("%r is not a valid color value." % cs) from None
+                    cs = [cs]
+            else:
+                pair = isinstance(cs, tuple) and len(cs) == 2 and isinstance(cs[1], _Real)
+                # (a boolean array is no color: its values numpy booleans, matplotlib's error for each)
+                bool_array = getattr(cs, "dtype", None) is not None and cs.dtype.kind == "b"
+                cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
+                # (one RGB or RGBA tuple (booleans numbers too), or such a 1-D array, or one (color, alpha) pair: one
+                # color, as matplotlib's to_rgba_array)
+                if pair:
+                    cs = [tuple(cs)]
+                elif bool_array and cs:
+                    # (an empty one is no colors at all, as matplotlib's)
+                    v = cs[0]
+                    # (as matplotlib's to_rgba takes each entry: a row of one row is that row; one of another length
+                    # than 3 or 4 its length error, else the entry refused as it was)
+                    w = v[0] if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) else v
+                    if isinstance(w, list) and len(w) not in (3, 4):
+                        raise ValueError("RGBA sequence should have length 3 or 4")
+
+                    def body(x):
+                        # (numpy's repr of a boolean array's values: each 5 wide, nested rows bracketed)
+                        return "[%s]" % ", ".join(body(e) if isinstance(e, list) else "%5s" % e for e in x)
+                    raise ValueError("Invalid RGBA argument: %s" % (
+                        "array(%s)" % body(v) if isinstance(v, list) else "np.%s_" % v))
+                elif len(cs) in (3, 4) and all(isinstance(v, _Real) for v in cs):
+                    cs = [tuple(cs)]
+            # (each color as it is: a list of two is no (color, alpha) pair, matplotlib's length error; another
+            # sequence (a UserList) its values as a list)
+            rgba = [to_rgba(c if isinstance(c, (str, tuple, list)) or hasattr(c, "tolist") or not _iterable(c) else list(c))
+                    for c in cs]
+            # (into the table of the N colors the map was made with: one color fills it (none of an empty one),
+            # another number is numpy's broadcasting error, as matplotlib's _init)
+            if len(rgba) == 1:
+                rgba = rgba * self.N
+            elif len(rgba) != self.N:
+                raise ValueError("could not broadcast input array from shape (%d,4) into shape (%d,4)" % (len(rgba), self.N))
+            self._rgba = rgba
+        return self._rgba
 
     def _color(self, t):
-        return self._colors[min(len(self._colors) - 1, int(t * len(self._colors)))]
+        return self._table_color(t)
+
+    def resampled(self, lutsize):
+        import numpy as np
+        return ListedColormap(self(np.linspace(0, 1, lutsize)), name=self.name)
+
+    def reversed(self, name=None):
+        if name is None:
+            name = self.name + "_r"
+        return ListedColormap(list(reversed(self.colors)), name=name)
+
+
+def _create_lookup_table(N, data, gamma=1.0):
+    """matplotlib's table of N values of one channel: from rows (x, y0, y1), x from 0 to 1 increasing, a value
+    between x[i-1] and x[i] interpolated linearly from y1[i-1] to y0[i], sampled at linspace(0, 1, N) ** gamma (N 1:
+    y0 at x 1); or a callable's values there; clipped to [0, 1]"""
+    import numpy as np
+    if callable(data):
+        xind = np.linspace(0, 1, N) ** gamma
+        return np.clip(np.array(data(xind), dtype=float), 0, 1)
+    try:
+        adata = np.array(data)
+    except Exception as err:
+        raise TypeError("data must be convertible to an array") from err
+    if adata.ndim != 2 or adata.shape[1] != 3:
+        raise ValueError("'data' must be 2D with shape (N, 3), but your input has shape %s" % (adata.shape,))
+    x, y0, y1 = adata[:, 0], adata[:, 1], adata[:, 2]
+    if x[0] != 0. or x[-1] != 1.0:
+        raise ValueError("data mapping points must start with x=0 and end with x=1")
+    if (np.diff(x) < 0).any():
+        raise ValueError("data mapping points must have x in increasing order")
+    if N == 1:
+        lut = np.array(y0[-1])
+    else:
+        x = x * (N - 1)
+        xind = (N - 1) * np.linspace(0, 1, N) ** gamma
+        ind = np.searchsorted(x, xind)[1:-1]
+        distance = (xind[1:-1] - x[ind - 1]) / (x[ind] - x[ind - 1])
+        lut = np.concatenate([[y1[0]], distance * (y0[ind] - y1[ind - 1]) + y1[ind - 1], [y0[-1]]])
+    return np.clip(lut, 0.0, 1.0)
 
 
 class LinearSegmentedColormap(Colormap):
-    """A colormap interpolating between colors (from_list)."""
+    """A colormap of linear segments: segmentdata's 'red', 'green', 'blue' and optional 'alpha', each rows
+    (x, y0, y1) or a callable, made into a table of N colors when first used (matplotlib's)."""
 
-    def __init__(self, name, segmentdata=None, N=256, gamma=1.0):
+    def __init__(self, name, segmentdata, N=256, gamma=1.0):
         super().__init__(name, N)
-        self._stops = None
+        self.monochrome = False
+        self._segmentdata = segmentdata
+        self._gamma = gamma
+        self._lut = None
 
     @staticmethod
     def from_list(name, colors, N=256, gamma=1.0):
-        m = LinearSegmentedColormap(name, None, N)
+        import numpy as np
+        if not _iterable(colors):
+            raise ValueError("colors must be iterable")
         cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
-        m._stops = [to_color(c if isinstance(c, str) else tuple(c)) for c in cs]
-        return m
+        try:
+            # (a list of colors, evenly spaced on [0, 1])
+            rgba = [to_rgba(c if isinstance(c, str) else tuple(c)) for c in cs]
+            vals = np.linspace(0, 1, len(cs))
+        except Exception as e:
+            # (else a list of (value, color) pairs)
+            try:
+                _vals, _colors = itertools.zip_longest(*cs)
+            except Exception as e2:
+                raise e2 from e
+            vals = np.asarray(_vals)
+            if np.min(vals) < 0 or np.max(vals) > 1 or np.any(np.diff(vals) < 0):
+                raise ValueError("the values passed in the (value, color) pairs must increase monotonically from 0 to 1.")
+            rgba = [to_rgba(c if isinstance(c, str) else tuple(c)) for c in _colors]
+        r, g, b, a = (np.array([c[j] for c in rgba], dtype=float) for j in range(4))
+        cdict = {"red": np.column_stack([vals, r, r]), "green": np.column_stack([vals, g, g]),
+                 "blue": np.column_stack([vals, b, b]), "alpha": np.column_stack([vals, a, a])}
+        return LinearSegmentedColormap(name, cdict, N, gamma)
+
+    def _table(self):
+        # (matplotlib's _init: red, green and blue at gamma, alpha at gamma 1, or 1 without one)
+        if self._lut is None:
+            import numpy as np
+            lut = np.ones((self.N, 4))
+            for j, key, gamma in ((0, "red", self._gamma), (1, "green", self._gamma), (2, "blue", self._gamma),
+                                  (3, "alpha", 1)):
+                if j == 3 and "alpha" not in self._segmentdata:
+                    break
+                col = _create_lookup_table(self.N, self._segmentdata[key], gamma)
+                if np.ndim(col) == 1 and len(col) != self.N:
+                    # (rows give 2 values at N 0: NumPy's error assigning them, as matplotlib's _init raises)
+                    raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (len(col), self.N))
+                lut[:, j] = col
+            self._lut = lut.tolist()
+        return self._lut
 
     def _color(self, t):
-        if not self._stops:
-            return _colormap(t, self.name)
-        k = t * (len(self._stops) - 1)
-        i = min(len(self._stops) - 2, int(k))
-        f = k - i
-        a, b = self._stops[i], self._stops[i + 1]
-        mix = [round(int(a[j:j + 2], 16) * (1 - f) + int(b[j:j + 2], 16) * f) for j in (1, 3, 5)]
-        return "#%02x%02x%02x" % tuple(mix)
+        return self._table_color(t)
+
+    def _empty_under(self):
+        # (matplotlib's _init starts the segment table at ones)
+        return (1.0, 1.0, 1.0, 1.0)
+
+    def set_gamma(self, gamma):
+        self._gamma = gamma
+        self._lut = None
+
+    def resampled(self, lutsize):
+        # (matplotlib's: the same segments at lutsize entries, its gamma not carried)
+        return LinearSegmentedColormap(self.name, self._segmentdata, lutsize)
+
+    def reversed(self, name=None):
+        if name is None:
+            name = self.name + "_r"
+        data_r = {key: ((lambda x, f=data: f(1 - x)) if callable(data) else
+                        [(1.0 - x, y1, y0) for x, y0, y1 in reversed(data)])
+                  for key, data in self._segmentdata.items()}
+        return LinearSegmentedColormap(name, data_r, self.N, self._gamma)
+
+
+def _sanitize_extrema(ex):
+    # (a bound as matplotlib keeps it: a NumPy scalar's .item(), anything else a float; Normalize(0, 10).vmin is 0.0)
+    if ex is None:
+        return ex
+    try:
+        return ex.item()
+    except AttributeError:
+        return float(ex)
+
+
+def _iterable(v):
+    # (np.iterable's test)
+    try:
+        iter(v)
+    except TypeError:
+        return False
+    return True
 
 
 class Normalize:
+    """matplotlib's linear map of [vmin, vmax] onto [0, 1]: bounds autoscaled from the first data they are missing
+    for, equal bounds mapping everything to 0, clip (the instance's or the call's) clipping to [vmin, vmax] first.
+    The result is a plain array (matplotlib's is a masked array of the same values and dtype)."""
+
     def __init__(self, vmin=None, vmax=None, clip=False):
-        # (floats, as matplotlib's: Normalize(0, 10).vmin is 0.0)
-        self.vmin = None if vmin is None else float(vmin)
-        self.vmax = None if vmax is None else float(vmax)
+        self.vmin = vmin
+        self.vmax = vmax
         self.clip = clip
 
-    def __call__(self, v):
-        return (v - self.vmin) / (self.vmax - self.vmin)
+    def __setattr__(self, name, value):
+        # (a bound kept as matplotlib's setters keep it)
+        object.__setattr__(self, name, _sanitize_extrema(value) if name in ("vmin", "vmax") else value)
+
+    @staticmethod
+    def _process_value(value):
+        # ((value as a float array of its own, is_scalar): float dtypes kept, integers and booleans promoted to at
+        # least float32, as matplotlib's process_value)
+        import numpy as np
+        is_scalar = not _iterable(value)
+        if is_scalar:
+            value = [value]
+        data = np.asarray(value)
+        dtype = data.dtype
+        if np.issubdtype(dtype, np.integer) or dtype == np.bool_:
+            dtype = np.promote_types(dtype, np.float32)
+        return np.array(data, dtype=dtype), is_scalar
+
+    def __call__(self, value, clip=None):
+        import numpy as np
+        if clip is None:
+            clip = self.clip
+        result, is_scalar = self._process_value(value)
+        # (missing bounds: the data's minimum and maximum, kept for later calls, as matplotlib's autoscale_None)
+        if result.size and self.vmin is None:
+            self.vmin = result.min()
+        if result.size and self.vmax is None:
+            self.vmax = result.max()
+        (vmin,), _ = self._process_value(self.vmin)
+        (vmax,), _ = self._process_value(self.vmax)
+        if vmin == vmax:
+            result.fill(0)
+        elif vmin > vmax:
+            raise ValueError("minvalue must be less than or equal to maxvalue")
+        else:
+            if clip:
+                result = np.clip(result, vmin, vmax)
+            # (in place, as matplotlib's: the result keeps the value's dtype)
+            np.subtract(result, vmin, out=result)
+            np.true_divide(result, vmax - vmin, out=result)
+        if is_scalar:
+            result = result[0]
+        return result
 
 
-# the CSS named colors, which matplotlib's names are (CSS Color Module Level 4)
-CSS4_COLORS = {
-    "aliceblue": "#f0f8ff", "antiquewhite": "#faebd7", "aqua": "#00ffff", "aquamarine": "#7fffd4",
-    "azure": "#f0ffff", "beige": "#f5f5dc", "bisque": "#ffe4c4", "black": "#000000", "blanchedalmond": "#ffebcd",
-    "blue": "#0000ff", "blueviolet": "#8a2be2", "brown": "#a52a2a", "burlywood": "#deb887", "cadetblue": "#5f9ea0",
-    "chartreuse": "#7fff00", "chocolate": "#d2691e", "coral": "#ff7f50", "cornflowerblue": "#6495ed",
-    "cornsilk": "#fff8dc", "crimson": "#dc143c", "cyan": "#00ffff", "darkblue": "#00008b", "darkcyan": "#008b8b",
-    "darkgoldenrod": "#b8860b", "darkgray": "#a9a9a9", "darkgreen": "#006400", "darkgrey": "#a9a9a9",
-    "darkkhaki": "#bdb76b", "darkmagenta": "#8b008b", "darkolivegreen": "#556b2f", "darkorange": "#ff8c00",
-    "darkorchid": "#9932cc", "darkred": "#8b0000", "darksalmon": "#e9967a", "darkseagreen": "#8fbc8f",
-    "darkslateblue": "#483d8b", "darkslategray": "#2f4f4f", "darkslategrey": "#2f4f4f", "darkturquoise": "#00ced1",
-    "darkviolet": "#9400d3", "deeppink": "#ff1493", "deepskyblue": "#00bfff", "dimgray": "#696969",
-    "dimgrey": "#696969", "dodgerblue": "#1e90ff", "firebrick": "#b22222", "floralwhite": "#fffaf0",
-    "forestgreen": "#228b22", "fuchsia": "#ff00ff", "gainsboro": "#dcdcdc", "ghostwhite": "#f8f8ff",
-    "gold": "#ffd700", "goldenrod": "#daa520", "gray": "#808080", "green": "#008000", "greenyellow": "#adff2f",
-    "grey": "#808080", "honeydew": "#f0fff0", "hotpink": "#ff69b4", "indianred": "#cd5c5c", "indigo": "#4b0082",
-    "ivory": "#fffff0", "khaki": "#f0e68c", "lavender": "#e6e6fa", "lavenderblush": "#fff0f5",
-    "lawngreen": "#7cfc00", "lemonchiffon": "#fffacd", "lightblue": "#add8e6", "lightcoral": "#f08080",
-    "lightcyan": "#e0ffff", "lightgoldenrodyellow": "#fafad2", "lightgray": "#d3d3d3", "lightgreen": "#90ee90",
-    "lightgrey": "#d3d3d3", "lightpink": "#ffb6c1", "lightsalmon": "#ffa07a", "lightseagreen": "#20b2aa",
-    "lightskyblue": "#87cefa", "lightslategray": "#778899", "lightslategrey": "#778899", "lightsteelblue": "#b0c4de",
-    "lightyellow": "#ffffe0", "lime": "#00ff00", "limegreen": "#32cd32", "linen": "#faf0e6", "magenta": "#ff00ff",
-    "maroon": "#800000", "mediumaquamarine": "#66cdaa", "mediumblue": "#0000cd", "mediumorchid": "#ba55d3",
-    "mediumpurple": "#9370db", "mediumseagreen": "#3cb371", "mediumslateblue": "#7b68ee",
-    "mediumspringgreen": "#00fa9a", "mediumturquoise": "#48d1cc", "mediumvioletred": "#c71585",
-    "midnightblue": "#191970", "mintcream": "#f5fffa", "mistyrose": "#ffe4e1", "moccasin": "#ffe4b5",
-    "navajowhite": "#ffdead", "navy": "#000080", "oldlace": "#fdf5e6", "olive": "#808000", "olivedrab": "#6b8e23",
-    "orange": "#ffa500", "orangered": "#ff4500", "orchid": "#da70d6", "palegoldenrod": "#eee8aa",
-    "palegreen": "#98fb98", "paleturquoise": "#afeeee", "palevioletred": "#db7093", "papayawhip": "#ffefd5",
-    "peachpuff": "#ffdab9", "peru": "#cd853f", "pink": "#ffc0cb", "plum": "#dda0dd", "powderblue": "#b0e0e6",
-    "purple": "#800080", "rebeccapurple": "#663399", "red": "#ff0000", "rosybrown": "#bc8f8f",
-    "royalblue": "#4169e1", "saddlebrown": "#8b4513", "salmon": "#fa8072", "sandybrown": "#f4a460",
-    "seagreen": "#2e8b57", "seashell": "#fff5ee", "sienna": "#a0522d", "silver": "#c0c0c0", "skyblue": "#87ceeb",
-    "slateblue": "#6a5acd", "slategray": "#708090", "slategrey": "#708090", "snow": "#fffafa",
-    "springgreen": "#00ff7f", "steelblue": "#4682b4", "tan": "#d2b48c", "teal": "#008080", "thistle": "#d8bfd8",
-    "tomato": "#ff6347", "turquoise": "#40e0d0", "violet": "#ee82ee", "wheat": "#f5deb3", "white": "#ffffff",
-    "whitesmoke": "#f5f5f5", "yellow": "#ffff00", "yellowgreen": "#9acd32"}
+# the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS)
+CSS4_COLORS = dict(_CSS_COLORS)
 
 
 # matplotlib's Tableau colors (its color cycle), each also with "grey"

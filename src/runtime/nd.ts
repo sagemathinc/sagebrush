@@ -26,6 +26,7 @@
 
 import { sha256Hex } from "./sha256";
 import { Crew, type WorkerLike } from "./nd-crew";
+import { growTo, memoryFailure, setupRefusal } from "./wasm_room";
 
 interface Nd {
   nd_info(what: number): number;
@@ -94,43 +95,60 @@ export function ndBytes(): Uint8Array {
 }
 
 // The module's memory: shared, 4 GiB at most (the module's own bound), or
-// less where so much address space can't be reserved; null if none can be
-// made (no SharedArrayBuffer: a page that isn't cross-origin isolated).
+// less where so much address space can't be reserved (the maximum then only
+// moves where a call is refused, never which code runs; ndMemoryMax() says
+// which); null where the engine makes no shared memory at all (a feature it
+// lacks). Memory the computer can't give for even the smallest is a refusal
+// (wasm_room.ts), thrown: nothing is decided, and the next call tries again.
 function sharedMemory(): WebAssembly.Memory | null {
   for (const maximum of [65536, 16384, 4096]) {
     try {
-      return new WebAssembly.Memory({ initial: 17, maximum, shared: true });
-    } catch {}
+      const m = new WebAssembly.Memory({ initial: 17, maximum, shared: true });
+      declaredMax.set(m, maximum * 65536);
+      return m;
+    } catch (e) {
+      if (!memoryFailure(e)) return null;
+    }
   }
-  return null;
+  throw setupRefusal("engine/nd's shared memory");
 }
+
+// (the engine's features: shared memory needs SharedArrayBuffer, which a page has only when cross-origin isolated)
+const sharedOk = () => typeof SharedArrayBuffer === "function" && (globalThis as any).crossOriginIsolated !== false;
+// (each memory's declared maximum, in bytes: its fixed limit, wasm_room.ts)
+const declaredMax = new WeakMap<WebAssembly.Memory, number>();
 
 const wasmOff = () => {
   const g = globalThis as any;
   return !!(g.__SAGEBRUSH_NO_WASM__ || g.process?.env?.SAGEBRUSH_NO_WASM || typeof WebAssembly !== "object");
 };
 
+// Which code runs, decided once from the engine's features (and SAGEBRUSH_NO_WASM): engine/nd, or the TypeScript
+// code with the reason. Memory the computer can't give while setting the module up is no answer about the engine
+// (#2157): the call is refused with a MemoryError, nothing is decided or kept, and the next call decides again.
 function decide(): void {
-  decided = true;
-  // (a warm-up still on its way is left to finish unused: this call compiles its own, as without one)
   const pre = compiled;
+  let why1: string;
+  if (wasmOff()) why1 = "WebAssembly is off here";
+  else if (!sharedOk()) why1 = "no shared WebAssembly memory here (the page is not cross-origin isolated)";
+  else {
+    const m = sharedMemory();
+    if (m === null) why1 = "no shared WebAssembly memory here (the page is not cross-origin isolated)";
+    else {
+      try {
+        instantiate(pre ?? new WebAssembly.Module(ndBytes() as any), m);
+        why1 = "";
+      } catch (err: any) {
+        if (memoryFailure(err)) throw setupRefusal("engine/nd");
+        why1 = `the numerics module could not be loaded (${err?.message ?? err})`;
+      }
+    }
+  }
+  decided = true;
+  why = why1;
+  // (a warm-up still on its way is left to finish unused: this call compiled its own, as without one)
   compiled = null;
   if (warm === "asked" || warm === "warming") warm = "unused";
-  if (wasmOff()) {
-    why = "WebAssembly is off here";
-    return;
-  }
-  const m = sharedMemory();
-  if (m === null) {
-    why = "no shared WebAssembly memory here (the page is not cross-origin isolated)";
-    return;
-  }
-  try {
-    instantiate(pre ?? new WebAssembly.Module(ndBytes() as any), m);
-    why = "";
-  } catch (err: any) {
-    why = `the numerics module could not be loaded (${err?.message ?? err})`;
-  }
 }
 
 function instantiate(mod: WebAssembly.Module, m: WebAssembly.Memory): void {
@@ -148,6 +166,12 @@ function instantiate(mod: WebAssembly.Module, m: WebAssembly.Memory): void {
 export function useNd(): boolean {
   if (!decided) decide();
   return ex !== null;
+}
+
+/** The module memory's declared maximum in bytes (its fixed limit: 4 GiB, or 1 GiB or 256 MiB where so much address
+ *  space can't be reserved); 0 before engine/nd runs. */
+export function ndMemoryMax(): number {
+  return mem ? declaredMax.get(mem) ?? 0 : 0;
 }
 
 /** Which code np.linalg's nd-backed functions run in this session, and why. */
@@ -208,18 +232,23 @@ export function ndScratch(): number {
   return ex ? ex.nd_info(0) : 0;
 }
 
-// Make the memory at least `bytes` long; a RangeError if it can't grow.
+// Make the memory at least `bytes` long: a MemoryError for the call past its declared maximum (before any grow) or if
+// the computer refuses the grow (wasm_room.ts).
 function reserve(bytes: number): void {
-  const m = mem!, have = m.buffer.byteLength;
-  if (have < bytes) m.grow(Math.ceil((bytes - have) / 65536));
+  const m = mem!;
+  growTo(m, bytes, declaredMax.get(m));
 }
 
 /** The Cholesky factor of the n x n real symmetric A (row-major float64; only
  *  its lower triangle and diagonal are read): L, row-major and lower
  *  triangular with A = L L^T (its strict upper part 0), or the 1-based column
- *  at which A is not positive definite. Only when useNd(). A RangeError if the
- *  module's memory can't hold A and the work. */
-export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
+ *  at which A is not positive definite; or null when that column's pivot is a
+ *  NaN (nd_potrf refuses a NaN pivot, as LAPACK's dpotrf does, but NumPy's
+ *  rule passes it: the caller's loop then computes NumPy's factor; the NaN
+ *  may come from the input or be made by the factorization, an Inf's
+ *  Inf - Inf). Only when useNd(). A RangeError if the module's memory can't
+ *  hold A and the work. */
+export function ndCholesky(A: Float64Array, n: number): Float64Array | number | null {
   // A's row-major lower triangle is the column-major upper triangle that
   // nd_potrf reads, and the R it writes there (A = R'R) read row-major is L =
   // R'. The layout: the descriptor at the base (the host's floor, or above the thread pool), then the arena (A,
@@ -234,7 +263,11 @@ export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
   f64.set(A.subarray(0, n * n), a / 8);
   u32.set([a, work, report, n, Math.max(n, 1), wl, lo, hi], desc / 4);
   if (ex!.nd_potrf(desc) !== 1) throw new Error("the numerics module refused a Cholesky layout");
-  if (u32[report / 4] !== 1) return u32[report / 4 + 1];
+  if (u32[report / 4] !== 1) {
+    // (the failed pivot is stored as computed, at (col, col): A's lda is n)
+    const col = u32[report / 4 + 1], pivot = f64[a / 8 + (col - 1) * (n + 1)];
+    return pivot !== pivot ? null : col;
+  }
   const L = f64.slice(a / 8, a / 8 + n * n);
   for (let i = 0; i < n; i++) L.fill(0, i * n + i + 1, (i + 1) * n);
   return L;
@@ -279,6 +312,36 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   let sign = 1;
   for (let k = 0; k < n; k++) if (u32[ipiv / 4 + k] !== k) sign = -sign;
   return { diag, sign, x, singular: code === 2 };
+}
+
+/** X = A \ B as MATLAB's mldivide, by nd_solve's MATLAB mode (engine/nd/src/solve.rs, numerics P2b-2): the
+ *  structure pass (diagonal, triangular, symmetric with a positive diagonal and n >= 17: Cholesky, as MATLAB
+ *  chooses, else LU), then rcond from the factors (dgecon, dtrcon, dpocon). A is n x n and B n x r, row-major. `code`: 1 solved, 2 singular (an
+ *  exactly zero diagonal element or pivot; X holds what division by it gives, rcond 0), 4 nearly singular
+ *  (0 < rcond < eps); null where A or B has an Inf or NaN (the module computes nothing then). `structure`:
+ *  0 general (LU), 1 diagonal, 2 upper, 3 lower, 4 Cholesky, 5 Cholesky failed then LU. Only when useNd().
+ *  A RangeError if the module's memory can't hold the work. */
+export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: number): { x: Float64Array; code: number; col: number; structure: number; rcond: number } | null {
+  // (the layout as ndLu's; the work as solve_work_len(Matlab, n, r): n^2 for A's copy, then the largest of the
+  // pieces', Cholesky's solve the largest: n^2 + 2nr + scratch, or the estimate's 2n)
+  live();
+  const SCRATCH = ex!.nd_info(0);
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const wl = n * n + Math.max(n * n + 2 * n * r + SCRATCH, 2 * n);
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8 * n * r), work = up(ipiv + 4 * n), report = up(work + 8 * wl), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) f64[p + i + j * n] = A[i * n + j];
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) f64[p + i + j * n] = B[i * r + j];
+  u32.set([a, b, ipiv, work, report, n, r, Math.max(n, 1), Math.max(n, 1), wl, lo, hi, 2], desc / 4);
+  if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused a solve layout");
+  const code = u32[report / 4];
+  if (code === 3) return null;
+  const x = new Float64Array(n * r);
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) x[i * r + j] = f64[p + i + j * n];
+  const rc = new Float64Array(new Uint32Array([u32[report / 4 + 5], u32[report / 4 + 6]]).buffer)[0];
+  return { x, code, col: u32[report / 4 + 1], structure: u32[report / 4 + 4], rcond: rc };
 }
 
 // The thread pool (threads r2, PR (1)): large matrix products (ndMatmul) run on engine/nd's GEMM, its columns
@@ -328,6 +391,10 @@ export type NdTestHooks = {
   noTerminate?: boolean; memoryFault?: boolean; rebootstrap?: boolean; rebootstrapMidJob?: boolean;
   malformed?: true | "id16" | "ctl32" | "ctlEnd" | "unshared" | "fault"; badStack?: boolean;
 };
+// The large products of this session by the participants each actually ran on (1: this thread alone), for
+// np.linalg._threads(): what a benchmark checks its threaded columns by. Counting only; nothing reads it to decide.
+const used = new Map<number, number>();
+const tally = (t: number) => used.set(t, (used.get(t) ?? 0) + 1);
 const tst = { hooks: null as NdTestHooks | null, made: 0, terminated: 0, exited: 0, products: 0, teams: 0, failovers: 0, abandoned: [] as WebAssembly.Memory[], unstopped: [] as Crew[] };
 
 /** For the tests only: set the hooks (null: none), and see the counters (workers made, terminated and exited,
@@ -336,6 +403,11 @@ const tst = { hooks: null as NdTestHooks | null, made: 0, terminated: 0, exited:
 export function ndTest(hooks?: NdTestHooks | null): typeof tst {
   if (hooks !== undefined) tst.hooks = hooks;
   return tst;
+}
+
+/** The large products so far, by the participants each ran on: [[participants, products], ...], ascending. */
+export function ndProducts(): [number, number][] {
+  return [...used.entries()].sort((a, b) => a[0] - b[0]);
 }
 
 /** The pool's state, for np.linalg._kernels() and the tests: the threads a large product gets now, and why not more. */
@@ -495,10 +567,14 @@ export function ndMatmul(A: Float64Array, B: Float64Array, n: number, m: number,
   if (threads === "none") startPool();
   const P = pool?.ready ? pool : null;
   const t = gemmOn(A, B, n, m, p, P);
-  if (typeof t !== "string") return t;
+  if (typeof t !== "string") {
+    tally(P ? P.helpers + 1 : 1);
+    return t;
+  }
   failover(t);
   const one = gemmOn(A, B, n, m, p, null);
   if (typeof one === "string") throw new Error(one);
+  tally(1);
   return one;
 }
 
@@ -511,6 +587,9 @@ function gemmOn(A: Float64Array, B: Float64Array, n: number, m: number, p: numbe
   const desc = P ? P.desc : base, lo = P ? base : base + 64;
   const stride = up(ex!.nd_info(0) * 8);
   const a = lo, b = up(a + 8 * m * p), c = up(b + 8 * n * m), scratch = up(c + 8 * n * p), hi = scratch + T * stride;
+  // (the scratch is one stride per participant, so a product within a few strides of the memory's maximum can fit
+  // on one thread and not on the pool: whether the pool is up yet is timing, never free memory; the bits are the
+  // same either way)
   reserve(hi);
   const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
   f64.set(B.subarray(0, m * p), a / 8);

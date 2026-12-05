@@ -137,11 +137,13 @@ export function createJournal(o) {
     if (!s || !rec.nb) return;
     const n = ++s.n;
     const r = {
-      type: "run", id: `${s.id}:${n}`, sid: s.id, n, kind: rec.kind, at: rec.at ?? null, t: rec.t, ms: Math.round(rec.ms * 10) / 10, out: rec.out,
+      type: "run", id: `${s.id}:${n}`, sid: s.id, n, kind: rec.kind, at: rec.at ?? null, t: rec.t, ms: Math.round(rec.ms * 10) / 10, out: rec.out, ...(rec.outv ? { outv: rec.outv } : {}),
       ...(rec.kind === "code"
         ? { mode: rec.mode, _code: rec.code, ...(rec.cell && rec.at ? { cell: rec.cell } : {}), ...(rec.repl ? { repl: true } : {}) }
         : { iid: rec.iid, values: rec.values }),
       ...(rec.clock ? { clock: rec.clock } : {}),
+      // (how its figures were shown, the notebook's Figures choice: given again when it is replayed)
+      ...(typeof rec.figures === "string" ? { figures: rec.figures } : {}),
       ...(rec.overflow ? { overflow: true } : {}),
       ...(rec.status ? { status: rec.status } : {}),
       // (the versions of the page's files whose bytes it read: a bundle carries only those, web/notebook/bundle-blobs.mjs)
@@ -225,7 +227,7 @@ export function createJournal(o) {
           const cell = r.cell ? o.nb.cells().find((c) => c.id === r.cell) : null;
           const box = cell?.out ?? document.createElement("div");
           if (cell) { o.nb.output.forget(box); box.replaceChildren(); cell.n.textContent = "[*]"; }
-          await new Promise((resolve) => o.kernel.execute(e.code, { mode: r.mode, repl: r.repl, cell: r.cell, clock: r.clock ?? [], forget: r.forget, mangle: !!r.mangle, seed: r.seed }, {
+          await new Promise((resolve) => o.kernel.execute(e.code, { mode: r.mode, repl: r.repl, cell: r.cell, clock: r.clock ?? [], forget: r.forget, mangle: !!r.mangle, seed: r.seed, figures: r.figures, ...(Array.isArray(r.above) ? { above: r.above } : {}) }, {
             start() {},
             ...o.nb.output.sink(box),
             done() { k++; if (cell) cell.n.textContent = `[${k}]`; resolve(); },
@@ -240,13 +242,15 @@ export function createJournal(o) {
             it.out.replaceChildren();
           }
           const quiet = { start() {}, out() {}, display() {}, interact() {}, clear() {} };
-          await new Promise((resolve) => o.kernel.interact(r.iid, r.values, { ...quiet, done: resolve, stopped: resolve, skipped: resolve }, { clock: r.clock ?? [] }));
+          await new Promise((resolve) => o.kernel.interact(r.iid, r.values, { ...quiet, done: resolve, stopped: resolve, skipped: resolve }, { clock: r.clock ?? [], figures: r.figures }));
         }
         recorded += r.ms ?? 0;
         actual += performance.now() - t0;
         report.runs++;
         if (!last) report.diverged.push({ n: r.n, reason: "it did not finish" });
-        else if (last.out !== r.out) report.diverged.push({ n: r.n, reason: "its output differs" });
+        // (a run recorded with the output hash's format named (outv) is compared on that hash; one recorded before it, on
+        //  the old format's, which the replay computes too for that window (worker-kernel.js's outOld))
+        else if ((r.outv === last.outv ? last.out : last.outOld) !== r.out) report.diverged.push({ n: r.n, reason: "its output differs" });
         else if (last.extra) report.diverged.push({ n: r.n, reason: "it read the clock more often" });
         else if (last.unused) report.diverged.push({ n: r.n, reason: "it read the clock less often" });
       }

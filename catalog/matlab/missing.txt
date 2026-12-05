@@ -23,7 +23,6 @@ asech
 asin
 asind
 asinh
-assert
 atan
 atan2
 atand
@@ -73,7 +72,6 @@ colorbar
 colormap
 colororder
 commandwindow
-complex
 computer
 cond
 condest
@@ -311,14 +309,6 @@ mkdir
 mkpp
 mldivide
 more
-movmax
-movmean
-movmedian
-movmin
-movprod
-movstd
-movsum
-movvar
 mpower
 mrdivide
 mtimes
@@ -392,7 +382,6 @@ pi
 pie
 pink
 pinv
-pkg
 plot
 plot3
 plus

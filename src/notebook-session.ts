@@ -35,8 +35,13 @@
 // {error} if the load failed.  Every answer and every run's `done` has `mode`
 // and `modeReady`: whether that language's environment is loaded.
 // Out: {id, start}, then any of
-//      {id, target, stream: "stdout" | "stderr", text}
-//      {id, target, display: {mime: data}}   rich output (Jupyter MIME bundle)
+//      {id, target, stream: "stdout" | "stderr", text, exception?, result?, mark?}
+//                                 (`exception`: {ename, evalue}, the text is the
+//                                 run's error's traceback; `result`: the text is
+//                                 the run's value; `mark`: which one, the same in
+//                                 each message of one, so two values are two)
+//      {id, target, display: {mime: data}, metadata?, result?}   rich output (Jupyter
+//                                 MIME bundle; `result`: the run's value)
 //      {id, target, interact: spec}           controls to draw
 //      {id, target, clear: true}              clear_output()
 //      {id, target, input: {prompt, max}, buffer}  input() waits for a line (the
@@ -54,16 +59,19 @@
 // `target` is null for the cell's own output, or the id of the @interact
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
+import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
-import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit } from "./magic-syntax";
+import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError } from "./magma";
 import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mangleLocals, localPrefix } from "./dataflow";
 import { restoreDefNames, RENAME_HELPER, takeInitLines } from "./rename";
 import { unbox } from "./runtime/object";
+import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR_GRADING } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
 import { startLimits, type LimitsText } from "./limits";
 import { modeOfFlags } from "./modes";
@@ -96,6 +104,8 @@ export interface RunHooks {
   end(): Record<string, unknown>;
 }
 
+// (a reactive cell's `above`: the keys of at most this many cells above it are looked at for _, __ and ___)
+const MAX_ABOVE = 4096;
 /** A SystemExit's status as text (a cell exiting with a message): at most
  * STATUS_MAX characters, the rest said not written (HARD-8E4-1); a fixed
  * text if it can't be made text, its __str__ raising (CORR-8E4-2).  Also
@@ -153,8 +163,38 @@ export class LimitsError extends Error {}
 export function notebookSession(post: (m: any) => void, opts: { captureStreams?: boolean; init?: (R: any) => void; runs?: RunHooks; limit?: { item: number; run: number; displays: number }; limits?: LimitsText | Promise<LimitsText>; hooks?: SessionHooks; stdin?: (req: StdinRequest) => StdinAnswer; liveData?: (req: LiveRequest) => LiveAnswer | null } = {}): Session {
   let current: number | null = null;
   let target: number | null = null;
+  // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
+  //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
+  // (`mark`: which error or value, one number per tagged write in a session, so two values in a row are two outputs)
+  let tag: ({ exception: { ename: string; evalue: string } } | { result: true }) & { mark?: number } | null = null;
+  let marks = 0;
+  // (`joins`, per stream: the cut before this stream's next message was only tagged()'s own flush, not one the run made
+  //  (a flush, a display, the 100 ms rule); said with that message, so the old replay hash (outOld,
+  //  web/notebook/worker-kernel.js) can run the text on as it was cut before tagged() existed)
+  const joins = [false, false, false], posts = [0, 0, 0];
   const write = (fd: number, text: string) => {
-    if (current !== null && text) post({ id: current, target, stream: fd === 2 ? "stderr" : "stdout", text });
+    if (current !== null && text) {
+      post({ id: current, target, stream: fd === 2 ? "stderr" : "stdout", text, ...(tag ?? {}), ...(joins[fd] ? { joins: true } : {}) });
+      posts[fd]++;
+    }
+    joins[fd] = false;
+  };
+  // (tagged()'s flush: what it posted ends at a cut the run didn't make; a stream it posted nothing on is as it was)
+  const cutFlush = () => {
+    const before = [...posts], was = [...joins];
+    flush();
+    for (const fd of [1, 2]) joins[fd] = posts[fd] > before[fd] || was[fd];
+  };
+  // (`f`'s writes alone in their messages, each with `t`)
+  const tagged = (t: NonNullable<typeof tag>, f: () => void) => {
+    cutFlush();
+    tag = { ...t, mark: ++marks };
+    try {
+      f();
+      cutFlush();
+    } finally {
+      tag = null;
+    }
   };
   const used = { item: 0, run: 0, cut: false, displays: 0 };
   const room = () => (opts.limit ? Math.min(opts.limit.item - used.item, opts.limit.run - used.run) : Infinity);
@@ -192,6 +232,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         }
       };
       stream.flush = function () {
+        // (a flush with nothing held is still a cut the run made: the next message doesn't join)
+        if (!this.buf.length) joins[fd] = false;
         if (this.buf.length) {
           const text = this.buf.join("");
           this.buf = [];
@@ -206,7 +248,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     R.stderr.flush();
   };
   let ipythonDisplay = true;
+  // (how the notebook's figures are shown, its page's choice (Figures in its ⋯ menu, kept in the notebook): given
+  // with each run; the notebook's code may still say otherwise, lib/_graphics.py figures)
+  let pageFigures: string | null = null;
   R.host = {
+    figures: () => pageFigures,
     // (a Python cell's value shown as IPython shows it, src/runtime/index.ts
     // displayText; a Sage, Magma or MATLAB cell's keeps the repr, as
     // SageMath's shell shows <class 'int'>; set by each run)
@@ -215,12 +261,14 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     },
     // (MATLAB: a function file, name.m, found on the path, as Python)
     ...matlabHostOps(),
-    display(bundle: Record<string, string>) {
+    // (`result`: the run's value, shown by the displayhook: said, as Jupyter's execute_result)
+    display(bundle: Record<string, string>, result = false) {
       if (current === null) return false;
       flush();
+      const metadata = bundleMetadata(bundle);
       if (opts.limit) {
         if (used.cut) return true;
-        const n = displayCost(bundle);
+        const n = displayCost(bundle, metadata);
         if (n > room() || used.displays >= opts.limit.displays) {
           cut(n > room() ? undefined : "displays");
           return true;
@@ -229,8 +277,14 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         used.run += n;
         used.displays++;
       }
-      post({ id: current, target, display: bundle });
+      // (its metadata too, when it has any: a PNG's size to show it at, src/runtime/index.ts bundleMetadata;
+      // charged with the bundle above)
+      post({ id: current, target, display: bundle, ...(metadata ? { metadata } : {}), ...(result ? { result: true } : {}) });
       return true;
+    },
+    // (the run's value as text, written by `f`: said, as Jupyter's execute_result)
+    result(f: () => void) {
+      tagged({ result: true }, f);
     },
     interact(spec: string) {
       if (current === null) return false;
@@ -329,6 +383,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // get_ipython(), also a builtin in a notebook (Jupyter's exports call
     // get_ipython().run_line_magic): lib/_pyjs_magic.py's shell
     R.loader.exec(GET_IPYTHON, host, "exec", "<init>");
+    // IPython's output history (_, __, ___), as in a Jupyter notebook; no execution count here: the page counts
+    R.loader.exec(outputHistory(false), host, "exec", "<init>");
     return { main, host };
   })();
 
@@ -339,7 +395,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   const loaded = new Set<string>();
   let loads = 0;
   const LOAD: Record<string, [string, "main" | "host"]> = {
-    sage: ["from sage_all import *\nimport _sage_lazy as _sage_lazy_; _sage_lazy_.bind(globals()); del _sage_lazy_\n", "main"],
+    sage: ["import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", "main"],
     magma: ["import _magma\n", "host"],
     matlab: ["import _matlab\n", "host"],
   };
@@ -427,7 +483,13 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       }
       // (whole names only: xʹ2 is not the start of xʹ20)
       for (const [n, w] of scopedNames) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}\\p{Mn}_])`, "gu"), w);
-      R.stderr.write(text);
+      // (said as the run's error: its type's name, as ipykernel's ename, and its str(), its evalue; the traceback is
+      //  the text)
+      let evalue = "";
+      try {
+        evalue = String(R.str(exc));
+      } catch {}
+      tagged({ exception: { ename: typeName(exc), evalue } }, () => R.stderr.write(text));
       return false;
     }
   }
@@ -518,6 +580,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
     if (m.code === undefined && m.interact === undefined) Atomics.and(R.INTR, 0, ~1); // (anything else: as before)
     current = id;
+    // (a new run: the import search lists its folders again, as the page may have changed them meanwhile)
+    listingEpoch.n++;
     target = null;
     used.item = 0;
     used.cut = false;
@@ -528,7 +592,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // counting Sage's one-time load below, which is the interpreter's, not the cell's)
     let t0 = performance.now();
     opts.runs?.begin(m);
-    let ok = true, evaluated: string | null = null, modeReady: boolean | null = null;
+    let ok = true, evaluated: string | null = null, modeReady: boolean | null = null, shown: boolean | null = null;
     changedNames = new Set();
     scopedNames = m.scoped && typeof m.scoped === "object" ? Object.entries(m.scoped).filter((e): e is [string, string] => typeof e[1] === "string") : [];
     // A seeded run (the reactive notebook's per-cell seeds): Python's random
@@ -536,6 +600,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // are imported already or in the cell (lib/random.py, lib/numpy/random.py
     // read builtins.__pyjs_seed__ when they are), so the numbers do not depend
     // on what ran before.  os.urandom and secrets stay truly random.
+    if ("figures" in m) pageFigures = typeof m.figures === "string" && ["auto", "svg", "png", "both"].includes(m.figures) ? m.figures : null;
     const seed = typeof m.seed === "string" && /^[0-9a-f]{64}$/i.test(m.seed) ? m.seed : null;
     if (seed || seededBefore) {
       const words = seed ? Array.from({ length: 8 }, (_, i) => parseInt(seed.slice(8 * i, 8 * i + 8), 16)) : [];
@@ -637,7 +702,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         const transform = (t: any) => { magics(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
         run(MAGIC_PRE, host, "exec", "<autoreload>");
         if (m.repl && !quitters) quitters = run(QUITTERS, host, "exec", "<site>");
-        ok = run(ipythonSyntax(code) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
+        // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
+        if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
+        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
     }
@@ -647,8 +716,24 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // (the Console's session ends: any exit at a Python or Sage prompt, as CPython's; Magma's quit; and MATLAB's exit,
     // not Magma's errors, which end their cell with a failing status)
     const exited = !!m.repl && exitSeen !== null && (exitSeen || !(m.magma || m.matlab));
-    post({ id, done: true, ms: performance.now() - t0, ...(ok ? {} : { error: true }), ...(exited ? { exited: true } : {}), ...(changedNames.size ? { names: [...changedNames] } : {}), ...(evaluated !== null ? { evaluated } : {}), ...(modeReady !== null ? { mode: modeOf(m), modeReady } : {}), ...more });
+    post({ id, done: true, ms: performance.now() - t0, ...(ok ? {} : { error: true }), ...(exited ? { exited: true } : {}), ...(changedNames.size ? { names: [...changedNames] } : {}), ...(evaluated !== null ? { evaluated } : {}), ...(modeReady !== null ? { mode: modeOf(m), modeReady } : {}), ...(shown !== null ? { shown } : {}), ...more });
     current = null;
+  }
+
+  // (the keys of the cells above a reactive cell, nearest first: the page's `above`, each a cell key as `mangle` is,
+  // at most MAX_ABOVE; null when the page sends none, so _, __ and ___ stay the interpreter's)
+  function aboveOf(m: any): string[] | null {
+    if (!Array.isArray(m.above)) return null;
+    return m.above.filter((k: unknown): k is string => typeof k === "string" && /^[A-Za-z0-9]{1,128}$/.test(k)).slice(0, MAX_ABOVE);
+  }
+  // (whether the cell just run showed a value, its own being kept by its key for the cells below)
+  function ranShown(key: string): boolean {
+    try {
+      const rec = R.getattr(R.importModule("builtins"), "__pyjs_record_output__");
+      return R.callObj(R.getattr(rec, "end"), [key]) === true;
+    } catch {
+      return false;
+    }
   }
 
   return { write, handle, ready, stats: () => ({ loaded: [...loaded], loads }) };

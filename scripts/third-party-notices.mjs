@@ -26,8 +26,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const check = process.argv.includes("--check");
 
 // a NOTICE.md section ("### NumPy ...") by the start of its heading
@@ -44,6 +45,7 @@ const PARTS = {
   expat: () => section("libexpat"),
   numpy: () => section("NumPy"),
   scipy: () => section("SciPy"),
+  sklearn: () => section("scikit-learn"),
   matplotlib: () => section("matplotlib"),
   dragon4: () => section("Dragon4"),
   dejavu: () => section("DejaVu Sans"),
@@ -71,7 +73,7 @@ const PACKAGES = [
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "matplotlib", "arm", "fdlibm", "marimo", "smalljac", "psage", "cremona", "turbo", "dejavu", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "sklearn", "matplotlib", "arm", "fdlibm", "marimo", "smalljac", "psage", "cremona", "turbo", "dejavu", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();

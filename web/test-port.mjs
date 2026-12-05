@@ -8,12 +8,84 @@
 // says (port 0: the system's choice), or on port 0 itself; web/serve.py, on
 // port 0, says the port it took once it is listening, and startServe() waits
 // for that (no port chosen here that something else can take first).
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { deadline } from "./test-deadline.mjs";
 
 /** How much of a Chrome's stderr devtoolsPort keeps (its last bytes), and how many profile entries a timeout names. */
 export const CHROME_STDERR_TAIL = 2048, PROFILE_LIST_MAX = 12;
+export const CHROME_START_MS = 60_000;
+
+/** Launch Chrome with one retry after a failed port announcement. Each attempt
+ * has its own deadline; a failed child must exit before the next attempt.
+ * `profile` is one directory, reused (its stale DevToolsActivePort removed), or
+ * a function giving a fresh directory for each attempt (attempt => dir), so a
+ * retry never starts in a profile a hung Chrome may still hold; launch(dir,
+ * attempt) is given that attempt's directory. `kill(child)` is called for every
+ * failed attempt, before the next one starts, whether its process is still
+ * running or has already exited (a launcher that exits early can leave helpers
+ * behind); it may return a promise, which is awaited. Default: SIGKILL to that
+ * child alone, a no-op once it has exited; a caller that spawned it detached can
+ * kill its own process group, by the recorded PID, leader alive or not. The
+ * final error carries both attempts' reasons, each with its stderr tail; a
+ * second attempt that can't be set up (its profile or launch throws) keeps the
+ * first attempt's reason beside its own error. `ms` is each attempt's wait, or
+ * a function giving it (attempt => ms, asked when that attempt starts, so a
+ * caller with a deadline gives the retry what is left of it). `failed(message)`,
+ * if given, is told the final error's message (both attempts' reasons) as soon
+ * as the second attempt fails, BEFORE its kill and the wait for its exit: a
+ * caller can report why at once, whatever the cleanup then takes.
+ * The caller owns the successful child, its profile and their eventual cleanup.
+ * @param {string | ((attempt: number) => string)} profile
+ * @param {(profile: string, attempt: number) => import("node:child_process").ChildProcess} launch
+ * @param {number | ((attempt: number) => number)} [ms]
+ * @param {{ kill?: (child: import("node:child_process").ChildProcess) => (void | Promise<unknown>), failed?: (message: string) => void }} [options] */
+export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill = (c) => { c.kill("SIGKILL"); }, failed } = {}) {
+  /** @type {string[]} */
+  const reasons = [];
+  /** @param {string} last */
+  const both = (last) => `Chrome startup failed after 2 attempts: ${last} (attempt 1: ${reasons[0]})`;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let dir, child;
+    try {
+      dir = typeof profile === "function" ? profile(attempt) : profile;
+      // Never accept an announcement left by a previous process.
+      rmSync(join(dir, "DevToolsActivePort"), { force: true });
+      child = launch(dir, attempt);
+    } catch (error) {
+      // (a retry that can't be set up, e.g. its fresh profile can't be made: the first attempt's reason is kept with it)
+      if (attempt === 1) throw error;
+      throw new Error(both(`attempt 2 could not be set up: ${/** @type {Error} */ (error)?.message ?? error}`), { cause: error });
+    }
+    try {
+      const port = await devtoolsPort(dir, typeof ms === "function" ? ms(attempt) : ms, { child });
+      return { child, port, profile: dir };
+    } catch (error) {
+      let reason = /** @type {Error} */ (error).message;
+      const running = Boolean(child.pid) && child.exitCode === null && child.signalCode === null;
+      if (running) reason += `; pid ${child.pid} still running at the deadline, killed`;
+      const exited = running ? new Promise((resolve) => child.once("exit", resolve)) : null;
+      // (the last attempt's why, both attempts', goes out before its cleanup: a slow kill never delays or loses it)
+      if (attempt === 2 && failed) try { failed(both(reason)); } catch {}
+      // (always, before the next attempt: a launcher that exited early may have left helpers in its process group)
+      try { await kill(child); } catch (e) { reason += `; its kill failed: ${/** @type {Error} */ (e)?.message ?? e}`; }
+      if (exited) {
+        let timer;
+        try {
+          await Promise.race([exited, new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`Chrome did not exit after failed startup: ${reason}${reasons.length ? ` (attempt 1: ${reasons[0]})` : ""}`)), 5000);
+          })]);
+        } finally { clearTimeout(timer); }
+      }
+      reasons.push(reason);
+      // (the last attempt's reason first, then the first's: a reader that keeps only a prefix still sees why)
+      if (attempt === 2) throw new Error(both(reasons[1]), { cause: error });
+      console.error(`Chrome startup attempt 1 failed; retrying once: ${reason}`);
+    }
+  }
+  throw new Error("Chrome startup attempts exhausted");
+}
 
 /** The DevTools port of a Chrome started with --remote-debugging-port=0 and
  * --user-data-dir=profile, once it is listening (within `ms`).  A timeout lists
@@ -25,7 +97,7 @@ export const CHROME_STDERR_TAIL = 2048, PROFILE_LIST_MAX = 12;
  * @param {string} profile
  * @param {number} [ms]
  * @param {{ child?: import("node:child_process").ChildProcess }} [options] */
-export async function devtoolsPort(profile, ms = 60_000, { child } = {}) {
+export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}) {
   const watch = child ? watchChrome(child) : null;
   const t = Date.now();
   for (;;) {
@@ -33,13 +105,13 @@ export async function devtoolsPort(profile, ms = 60_000, { child } = {}) {
       const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
       if (port > 0) return port;
     } catch {}
-    if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile})${stderrText(watch)}`);
+    if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     if (child && (child.exitCode !== null || child.signalCode !== null)) {
       // (its last stderr can arrive after the exit: wait for the pipe to close, a second at most)
       await Promise.race([watch.closed, new Promise((r) => setTimeout(r, 1000))]);
-      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) before saying its DevTools port (${profile})${stderrText(watch)}`);
+      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) before saying its DevTools port (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     }
-    if (Date.now() - t > ms) throw new Error(`Chrome did not say its DevTools port within ${ms / 1000} s (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
+    if (Date.now() - t > ms) throw new Error(`devtoolsPort(Chrome DevTools port) timed out after ${(Date.now() - t) / 1000} s; Chrome did not say its DevTools port within ${ms / 1000} s (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     await new Promise((r) => setTimeout(r, 50));
   }
 }
@@ -89,12 +161,12 @@ function listProfile(profile) {
 
 /** A port free now (the system's choice), for a server that must be told one. */
 export function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = createServer();
+  const s = createServer();
+  return deadline("freePort", "local TCP listener", () => new Promise((resolve, reject) => {
     s.on("error", reject);
     // (listening on a TCP host, address() is an AddressInfo, never the pipe name string)
     s.listen(0, "127.0.0.1", () => { const { port } = /** @type {import("node:net").AddressInfo} */ (s.address()); s.close(() => resolve(port)); });
-  });
+  })).finally(() => { if (s.listening) s.close(); });
 }
 
 /** How long startServe waits for the port line, and the most it reads before it. */
@@ -105,6 +177,7 @@ export const SERVE_MS = 30_000, SERVE_OUT_MAX = 4096;
  * is killed. Its listeners go once settled, and the rest
  * of its stdout is drained; stderr keeps only a 2,000-character tail (PR #103 review: LIMIT-PWA103-1/LIFE-PWA103-2). */
 export function startServe(spawnChild, ms = SERVE_MS) {
+  const started = Date.now();
   const child = spawnChild();
   let err = "";
   child.stderr?.on("data", (d) => { err = (err + d).slice(-2000); });
@@ -136,7 +209,7 @@ export function startServe(spawnChild, ms = SERVE_MS) {
     };
     const onExit = (code, signal) => fail(`serve.py exited before listening (${code ?? signal})`);
     const onError = (e) => fail(`serve.py couldn't start (${e?.code ?? e})`);
-    const timer = setTimeout(() => fail(`serve.py didn't say its port within ${ms / 1000} s`), ms);
+    const timer = setTimeout(() => fail(`startServe(serve.py port line) timed out after ${(Date.now() - started) / 1000} s; serve.py didn't say its port within ${ms / 1000} s`), ms);
     child.stdout.on("data", onData);
     child.on("exit", onExit);
     child.on("error", onError);

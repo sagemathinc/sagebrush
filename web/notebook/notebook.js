@@ -19,9 +19,12 @@ import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
 import { PixelBudget, dataUrl, imageSize, pictureKey } from "../image-size.ts";
+import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
+import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
+import { withCellIds } from "./nbformat.js";
 import { Reactive, SCOPE_SEP } from "../../src/notebook-reactive.ts";
 
 export const SCENE3D = "application/vnd.sagebrush.scene3d+json";
@@ -32,6 +35,7 @@ const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interp
 // (web/notebook/highlight.js, which the board's editor uses too)
 import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
+import { highlightMagma } from "./highlight-magma.js";
 import { armStop, disarmStop, stopIgnored } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -158,12 +162,12 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
 <tr><td>${k("D")} ${k("D")}</td><td>delete the cell</td></tr>
 <tr><td>${k("Z")}</td><td>undo the cell deletion</td></tr>
 <tr><td>${k("X")} ${k("C")} ${k("V")}</td><td>cut, copy, paste below (${k("Shift", "V")}: above)</td></tr>
-<tr><td>${k("M")} ${k("Y")}</td><td>to Markdown, to code</td></tr>
+<tr><td>${k("M")} ${k("Y")} ${k("R")}</td><td>to Markdown, to code, to raw</td></tr>
 <tr><td>${k("Shift", "M")}</td><td>merge with the cell below</td></tr>
 <tr><td>${k("I")} ${k("I")}</td><td>interrupt</td></tr>
 <tr><td>${k("0")} ${k("0")}</td><td>restart the interpreter</td></tr>
 <tr><td>${k("H")}</td><td>this list</td></tr></table></div></div>
-<p>Drag a cell by its prompt (or the ⠿ handle) to move it. On a Mac, ${k("Cmd")} works where ${k("Ctrl")} is shown.</p>`;
+<p>Drag a cell by its prompt (or the ⠿ handle) to move it. On a Mac, ${k("Cmd")} works where ${k("Ctrl")} is shown, except in ${k("Ctrl", "M")}.</p>`;
 
 /**
  * A notebook in `root`.
@@ -175,6 +179,13 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
  * @param {(name: string) => string | undefined} [opts.assetUrl] the URL of one of them, if not under assetBase (a blob: in a downloaded file)
  * @param {boolean} [opts.readOnly]
  * @param {() => Promise<object | null>} [opts.mystBook] a MyST notebook's book (the workspace page's: web/workspace/book-cap.ts)
+ * @param {{ save(bytes: Uint8Array): Promise<{ path: string } | { refused: string }>, read(path: string): Promise<Uint8Array | null>, say(text: string): void, folder(): string | null }} [opts.images]
+ *   (folder: the folder of the document being shown, imageFolder of its owner, read at each load: only references into
+ *   it are shown, embedded or kept)
+ *   images in Markdown cells kept as workspace files (#1872, web/workspace/image-store.ts): the host saves a pasted or
+ *   dropped image and reads one to show it; none: pasting files does nothing, and such attachments show as missing.
+ *   save() takes the document shown when it is called, which addImages calls only while the cell pasted into is
+ *   still shown (another document loaded takes its cells out)
  * @returns {import("./types").Notebook}
  */
 export function createNotebook(root, opts = {}) {
@@ -187,6 +198,23 @@ export function createNotebook(root, opts = {}) {
   let meta = {}; // the document's other fields (name, ...), kept as they are
   // (the pixels of the pictures this document shows: image-size.ts)
   let pixels = new PixelBudget();
+  // (images in Markdown cells kept as workspace files: shown through blob: URLs the page makes once loaded and checked,
+  //  each cell drawn again when one arrives; only the host's workspace is read, only under /Attachments)
+  const images = opts.images ?? null;
+  const imageUrls = images ? new ImageUrls(images.read, () => redrawImages()) : null;
+  const fileImage = imageUrls ? (p) => imageUrls.url(p) : undefined;
+  // (the folder of the document shown, from the host at each load (its owner's, never the document's own say): the only
+  //  one whose files its references may name)
+  let fileFolder = null;
+  const hasFileImages = (cell) => cell.type === "markdown" && !!cell.attachments && Object.values(cell.attachments).some(isFileEntry);
+  function redrawImages() {
+    for (const cell of cells()) {
+      if (!hasFileImages(cell)) continue;
+      if (cell.el.classList.contains("rendered")) void renderMd(cell);
+      // (a cell being written: its blocks drawn again only while the person isn't in them, so nothing moves under the caret)
+      else if (cell.blocks && !cell.blocks.el.contains(document.activeElement)) cell.blocks.value = cell.ta.value;
+    }
+  }
   // Remote pictures in Markdown: shown at once in a document written in this
   // browser (its host's store says so: `here`, which a document from
   // elsewhere never brings, index.html's openDocument), else each when
@@ -223,23 +251,40 @@ export function createNotebook(root, opts = {}) {
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
   const index = (cell) => cells().indexOf(cell);
   function paint(cell) {
-    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
+    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
     // (a Markdown cell's blocks: its text changed elsewhere, merged, undone, an agent's)
     if (cell.blocks && cell.ta.value !== cell.blocksText) { cell.blocksText = cell.ta.value; cell.blocks.value = cell.ta.value; }
   }
 
   // ---------------------------------------------------------- output areas
   // Text goes into <pre> runs; pictures (Jupyter MIME bundles) into <figure>s.
-  function appendText(box, text, isErr) {
+  // (`kind`: the text is a run's error ({exception: {ename, evalue}}) or its value ({result: true}), as the kernel says:
+  //  in a <pre> of its own, marked (sbKind, sbError), which saveOutputs saves as Jupyter's error or execute_result;
+  //  its `mark` says which one: a marked <pre> goes on only with the same mark, so two values in a row are two outputs,
+  //  and one without a mark (a loaded output) is always its own)
+  function appendText(box, text, isErr, kind = null) {
+    const k = kind?.exception ? "error" : kind?.result ? "result" : null, mark = k ? kind.mark ?? null : null;
     let pre = box.lastElementChild;
-    if (!pre || pre.tagName !== "PRE" || pre.sbBundle) pre = box.appendChild(h("pre", "txt"));
+    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k || (k && (mark === null || pre.sbMark !== mark))) {
+      pre = box.appendChild(h("pre", "txt"));
+      if (k) { pre.sbKind = k; pre.sbMark = mark; }
+      if (k === "error") pre.sbError = { ename: String(kind.exception.ename ?? ""), evalue: String(kind.exception.evalue ?? "") };
+    }
     pre.appendChild(isErr ? h("span", "e", { textContent: text }) : document.createTextNode(text));
+    return pre;
   }
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.
   let viewer3d = null;
   function mount3d(fig, sceneText) {
-    viewer3d ??= import(asset("sagebrush-viewer3d.js")).then(() => window.SagebrushViewer3d);
+    viewer3d ??= import(asset("sagebrush-viewer3d.js")).then(() => {
+      // (its headset mode, web/viewer3d-xr.js, where this page has it: a host that maps its own assets (a downloaded
+      //  board's) offers it only if it maps that file too; the viewer shows "Enter VR" only with it)
+      const v = window.SagebrushViewer3d;
+      const xr = opts.assetUrl ? opts.assetUrl("sagebrush-viewer3d-xr.js") : asset("sagebrush-viewer3d-xr.js");
+      if (v && xr && !v.xrModule) v.xrModule = xr;
+      return v;
+    });
     viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText))).catch(() => {});
   }
   // A graph's picture (Graph.plot): a canvas whose vertices can be dragged
@@ -347,9 +392,21 @@ export function createNotebook(root, opts = {}) {
     }
   }
   // (an output that can't be drawn, however malformed: said, with its text, the rest of the document drawn all the same)
-  function appendDisplay(box, b) {
+  // A picture's size to show it at, from a display's metadata ({mime: {width, height}}): both finite positive numbers
+  // (at most 100,000 each), else none, and the picture is shown at its own size.
+  function pictureShownSize(md, mime) {
+    const m = md && typeof md === "object" ? md[mime] : null;
+    const w = m && typeof m === "object" ? m.width : undefined, ht = m && typeof m === "object" ? m.height : undefined;
+    const ok = (x) => typeof x === "number" && Number.isFinite(x) && x > 0 && x <= 1e5;
+    return ok(w) && ok(ht) ? { width: Math.round(w), height: Math.round(ht) } : null;
+  }
+  // (md: the display's metadata, Jupyter's: a picture's width and height to show it at, a PNG drawn at twice its
+  // size, lib/_graphics.py; taken only as finite positive numbers, pictureShownSize)
+  // (`result`: the run's value, Jupyter's execute_result: its element marked so, sbResult)
+  function appendDisplay(box, b, md, result = false) {
+    const before = box.lastElementChild;
     try {
-      drawDisplay(box, b);
+      drawDisplay(box, b, md);
     } catch (e) {
       const el = h("div", "html-out");
       el.sbBundle = { ...b };
@@ -358,8 +415,16 @@ export function createNotebook(root, opts = {}) {
       el.style.whiteSpace = "pre-wrap";
       box.appendChild(el);
     }
+    // (the display as it came, for saving: every MIME type in its bundle and its metadata, whatever the element drawn
+    //  shows of it (a figure shows its picture, Markdown its text): saveOutputs saves these, not only what was drawn)
+    const el = box.lastElementChild;
+    if (el && el !== before) {
+      el.sbFull = { ...b };
+      if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
+      if (result) el.sbResult = true;
+    }
   }
-  function drawDisplay(box, b) {
+  function drawDisplay(box, b, md) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
     if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
     const fig = h("figure", "plot");
@@ -392,7 +457,10 @@ export function createNotebook(root, opts = {}) {
     else if (raster) {
       // (within the bounds its header gives, and this document's pixels in
       // all: image-size.ts; else a placeholder, the picture kept as it was)
-      const show = () => Object.assign(new Image(), { src: `data:${raster[0]};base64,${raster[1]}`, alt: b["text/plain"] || "image" });
+      // (shown at the size its metadata gives, when it gives one: a PNG drawn at twice it is sharp on a dense screen)
+      const size = pictureShownSize(md, raster[0]);
+      if (size) fig.sbMeta = { [raster[0]]: size };
+      const show = () => Object.assign(new Image(), { src: `data:${raster[0]};base64,${raster[1]}`, alt: b["text/plain"] || "image" }, size ?? {});
       const why = pixels.take(imageSize(raster[0], raster[1]), raster[0] + "\n" + pictureKey(raster[1]));
       if (!why) fig.appendChild(show());
       else {
@@ -427,8 +495,8 @@ export function createNotebook(root, opts = {}) {
   function areaSink(box, waiting) {
     if (!box) return null;
     return {
-      out: (text, isErr) => appendText(box, text, isErr),
-      display: (b) => appendDisplay(box, b),
+      out: (text, isErr, kind) => appendText(box, text, isErr, kind),
+      display: (b, md, result) => appendDisplay(box, b, md, result),
       interact: (spec) => renderInteract(box, spec),
       clear: () => box.replaceChildren(),
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
@@ -470,7 +538,7 @@ export function createNotebook(root, opts = {}) {
     // were: every MIME type, metadata, errors and execution counts (the
     // page shows only some of them)
     const L = box?.sbLoaded;
-    if (L && box.children.length === L.els.length && L.els.every((e, i) => box.children[i] === e) && box.textContent === L.text) {
+    if (L && box.children.length === L.els.length && L.els.every((e, i) => box.children[i] === e) && writtenText(box) === L.text) {
       return JSON.parse(L.json);
     }
     const outs = [];
@@ -479,31 +547,48 @@ export function createNotebook(root, opts = {}) {
       if (last?.output_type === "stream" && last.name === name) last.text += text;
       else outs.push({ output_type: "stream", name, text });
     };
+    // (a drawn display's data: the bundle it was drawn from (sbFull), over what its element kept (sbBundle: a default
+    //  text/plain, say), a JSON MIME type's text as its JSON (Jupyter keeps the object); its metadata as it came)
+    const dataOf = (el) => {
+      const data = {};
+      for (const [k, v] of Object.entries({ ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) })) {
+        data[k] = v;
+        if (isJsonMime(k) && typeof v === "string") {
+          try {
+            data[k] = JSON.parse(v);
+          } catch {}
+        }
+      }
+      return data;
+    };
+    const metaOf = (el) => el.sbMd ?? el.sbMeta ?? {};
+    // (a run's value: Jupyter's execute_result, its execution_count the cell's (withCount); any other display,
+    //  display_data)
+    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: null, data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
     for (const el of box?.children ?? []) {
       if (el.tagName === "PRE" && el.sbBundle) {
-        const data = {};
-        for (const [k, v] of Object.entries(el.sbBundle)) {
-          data[k] = v;
-          if (isJsonMime(k) && typeof v === "string") {
-            try {
-              data[k] = JSON.parse(v);
-            } catch {}
-          }
-        }
-        outs.push({ output_type: "display_data", data, metadata: {} });
+        outs.push(shown(el, dataOf(el)));
+      } else if (el.tagName === "PRE" && el.sbKind === "error") {
+        // (its traceback as loaded, if the text is still that; else the lines shown)
+        const text = el.textContent;
+        const traceback = el.sbTraceback && el.sbTracebackText === text ? el.sbTraceback : text.replace(/\n$/, "").split("\n");
+        outs.push({ output_type: "error", ename: el.sbError?.ename ?? "", evalue: el.sbError?.evalue ?? "", traceback });
+      } else if (el.tagName === "PRE" && el.sbKind === "result") {
+        outs.push({ output_type: "execute_result", execution_count: null, data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
         for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
-      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out")) && el.sbBundle) {
+      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out")) && (el.sbBundle || el.sbFull)) {
         // a big 3D scene (a mesh of millions of triangles) is not kept with the
         // notebook: its picture is, and running the cell again restores the view
-        const b = { ...el.sbBundle };
-        if ((b[SCENE3D]?.length ?? 0) > 8e6) delete b[SCENE3D];
-        outs.push({ output_type: "display_data", data: b, metadata: {} });
+        // (measured as the text it came as, before dataOf parses it; one loaded as an object, as its JSON)
+        const b = dataOf(el), scene = { ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) }[SCENE3D];
+        if (scene != null && (typeof scene === "string" ? scene : JSON.stringify(scene)).length > 8e6) delete b[SCENE3D];
+        outs.push(shown(el, b));
       } else if (el.tagName === "FIGURE") {
         const svg = el.querySelector("svg"), img = el.querySelector("img"), data = {};
         if (svg) { data["image/svg+xml"] = new XMLSerializer().serializeToString(svg); data["text/plain"] = svg.getAttribute("aria-label") || "picture"; }
         else if (img) { const [head, b64] = img.src.split(","); data[head.slice(5, head.indexOf(";"))] = b64; data["text/plain"] = img.alt; }
-        outs.push({ output_type: "display_data", data, metadata: {} });
+        outs.push({ output_type: "display_data", data, metadata: (img && el.sbMeta) || {} });
       } else if (el.classList.contains("interact")) {
         stream("stdout", "[interactive controls: run the cell to use them]\n");
         outs.push(...saveOutputs(el.querySelector(".iout")));
@@ -511,20 +596,40 @@ export function createNotebook(root, opts = {}) {
     }
     return outs;
   }
+  // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
+  function cellOutputs(c) {
+    const m = /\[(\d+)\]/.exec(c.n.textContent), n = m ? Number(m[1]) : null;
+    return saveOutputs(c.out).map((o) => (o.output_type === "execute_result" && o.execution_count == null ? { ...o, execution_count: n } : o));
+  }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
+  // (the text the notebook writes into a cell's output in place: a stream is appended to the last <pre> (appendText),
+  //  so a loaded box can change without a new child. Rendered output (Markdown, LaTeX, a figure) is drawn once from its
+  //  bundle; KaTeX typesetting it later rewrites its text, which is not a change to the output and must not make the
+  //  loaded outputs be rebuilt from the page's partial bundles, losing their other MIME types, metadata and counts)
+  const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
-    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: box.textContent };
+    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
   }
   function loadOutputsInto(box, outs) {
     for (const o of outs ?? []) {
       if (o.output_type === "stream") appendText(box, joinText(o.text), o.name === "stderr");
-      else if (o.output_type === "error") appendText(box, (o.traceback ?? []).join("\n").replace(/\x1b\[[0-9;]*m/g, "") + "\n", true);
-      else if (o.data) {
+      else if (o.output_type === "error") {
+        // (marked as the error it is, its traceback as written kept (its colours), for saving: appendText's sbKind)
+        const tb = Array.isArray(o.traceback) ? o.traceback.map(String) : [];
+        const pre = appendText(box, tb.join("\n").replace(/\x1b\[[0-9;]*m/g, "") + "\n", true, { exception: { ename: o.ename ?? "", evalue: o.evalue ?? "" } });
+        pre.sbTraceback = tb;
+        pre.sbTracebackText = pre.textContent;
+      } else if (o.data) {
         const b = {};
-        for (const [key, v] of Object.entries(o.data)) b[key] = joinText(v);
-        if (Object.keys(b).every((k) => k === "text/plain")) appendText(box, (b["text/plain"] ?? "") + "\n", false);
-        else appendDisplay(box, b);
+        // (a JSON MIME type's value, saved as its JSON (dataOf): as its text again, as the kernel sends it and as the
+        //  3D viewer and the others read it; a list of lines, any other type's text)
+        for (const [key, v] of Object.entries(o.data)) b[key] = isJsonMime(key) ? (typeof v === "string" ? v : JSON.stringify(v)) : joinText(v);
+        const result = o.output_type === "execute_result";
+        if (Object.keys(b).every((k) => k === "text/plain")) {
+          const pre = appendText(box, (b["text/plain"] ?? "") + "\n", false, result ? { result: true } : null);
+          if (result && o.metadata && typeof o.metadata === "object" && Object.keys(o.metadata).length) pre.sbMd = o.metadata;
+        } else appendDisplay(box, b, o.metadata, result);
       }
     }
   }
@@ -802,7 +907,7 @@ export function createNotebook(root, opts = {}) {
         }, INTERACT_SWAP_MS);
       },
       out: (text, isErr) => appendText(box(), text, isErr),
-      display: (b) => appendDisplay(box(), b),
+      display: (b, md) => appendDisplay(box(), b, md),
       interact: (spec) => renderInteract(box(), spec),
       clear: () => box().replaceChildren(),
       input: (prompt, reply) => askInput(box(), prompt, reply),
@@ -826,7 +931,7 @@ export function createNotebook(root, opts = {}) {
         finish();
       },
       stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(); },
-    });
+    }, { figures: figures() });
   }
 
   // ---------------------------------------------------------- running cells
@@ -1006,6 +1111,13 @@ export function createNotebook(root, opts = {}) {
     if (!viaWave) clear();
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
+    // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
+    // reactive notebook or a remote wave, whose runs the engine plans)
+    if (!code.trim() && !reactive() && !viaWave) {
+      clear();
+      cell.n.textContent = "[ ]";
+      return Promise.resolve({ ok: true, ms: 0 });
+    }
     if (!kernel) {
       clear();
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
@@ -1023,7 +1135,7 @@ export function createNotebook(root, opts = {}) {
     let waited = 0, waitFrom = null;
     const k = kernel;
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
-    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
+    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         clear();
         cell.el.classList.replace("queued", "running");
@@ -1043,7 +1155,7 @@ export function createNotebook(root, opts = {}) {
           waitFrom = null;
         }
       }),
-      out(text, isErr) { failed ||= isErr; appendText(cell.out, text, isErr); },
+      out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
@@ -1061,7 +1173,7 @@ export function createNotebook(root, opts = {}) {
             const n = ++k.execCount;
             k.ran?.add(cell.id);
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted });
-            return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}) });
+            return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
           if (!live) return resolve({ ok: false, ms, stopped: true });
           forgetInteracts(live.out);
@@ -1077,7 +1189,7 @@ export function createNotebook(root, opts = {}) {
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
         announce(`Cell ${index(cell) + 1} ${failed || info?.error ? "raised an error" : "finished"}`);
-        resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}) });
+        resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
       stopped(message) {
         // (a running cell whose interpreter was ended, Stop's last resort:
@@ -1110,6 +1222,13 @@ export function createNotebook(root, opts = {}) {
       },
     })));
   }
+  // (a reactive cell's `above`: the keys of the code cells above it, nearest first, as the worker keys each cell's
+  // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one)
+  function cellsAbove(cell) {
+    const code = cells().filter((c) => c.type === "code");
+    const i = code.findIndex((c) => c.id === cell.id);
+    return i < 0 ? [] : code.slice(0, i).reverse().map((c) => String(c.id).replace(/[^A-Za-z0-9]/g, ""));
+  }
   // The reactive notebook's per-cell seed: SHA-256 of the notebook's seed (made
   // once, kept in the document) and the cell's id, so a cell draws the same
   // random numbers however often and in whatever order it runs, and verify()
@@ -1133,7 +1252,7 @@ export function createNotebook(root, opts = {}) {
   // (design/reactive-notebook.md; the scheduler is src/notebook-reactive.ts,
   // the analysis a worker's: opts.analyzer.analyze(code, mode))
   let reactiveOn = !!opts.reactive;
-  let budget = opts.budget ?? 2000;
+  let budget = opts.budget ?? 10000;
   const reactive = () => reactiveOn && !!kernel && !!opts.analyzer;
   const analyses = new Map(); // mode + code -> Promise<analysis>
   const cellById = (id) => cells().find((c) => c.id === id);
@@ -1157,7 +1276,7 @@ export function createNotebook(root, opts = {}) {
             analyses.set(key, opts.analyzer.analyze(code, mode).then((a) => {
               // (the analyzer failed, not the code: not kept, so that the next run asks again)
               if (a.error?.kind === "analyzer") analyses.delete(key);
-              return a.error ? a : { defs: new Set(a.defs), refs: new Set(a.refs), deleted: new Set(a.deleted), mutations: new Set(a.mutations ?? []), imports: new Map(a.imports ?? []) };
+              return a.error ? a : { defs: new Set(a.defs), refs: new Set(a.refs), deleted: new Set(a.deleted), mutations: new Set(a.mutations ?? []), imports: new Map(a.imports ?? []), outputs: new Set(a.outputs ?? []) };
             }));
           }
           return analyses.get(key);
@@ -1501,6 +1620,10 @@ export function createNotebook(root, opts = {}) {
     cell.ta.readOnly = !!opts.readOnly;
     // (typing and execCommand edits: a new text version first)
     cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
+    // (an image pasted or dropped into a Markdown cell: before the editor's own paste, which takes text only)
+    el.addEventListener("paste", (e) => takeImages(cell, e), true);
+    el.addEventListener("drop", (e) => takeImages(cell, e), true);
+    el.addEventListener("dragover", (e) => { if (images && !opts.readOnly && cell.type === "markdown" && e.dataTransfer?.types.includes("Files")) e.preventDefault(); }, true);
     cell.ta.addEventListener("blur", () => { if (comp?.cell === cell) closeCompleter(); });
     cell.ta.addEventListener("click", () => { if (comp?.cell === cell) closeCompleter(); });
     cell.ta.addEventListener("keydown", (e) => editKey(cell, e));
@@ -1836,6 +1959,63 @@ export function createNotebook(root, opts = {}) {
   cellsEl.addEventListener("dragend", endDrag);
 
   // ---------------------------------------------------------- Markdown cells
+  // An image pasted or dropped into a Markdown cell (#1872): saved by the host as a workspace file (image-store.ts's
+  // rules: PNG, JPEG, GIF or WebP by their bytes, within the cap, an exclusive create), then referred to by an
+  // attachment entry {"sagebrush/file": path} and `![image](attachment:<name>)` at the caret: Jupyter's own form,
+  // so the source never changes on export (which embeds the bytes) or import. A paste that also has text (a
+  // document's selection) keeps its text: the editor pastes it, as before.
+  function takeImages(cell, e) {
+    if (!images || opts.readOnly || cell.type !== "markdown") return;
+    const dt = e.type === "paste" ? e.clipboardData : e.dataTransfer;
+    const files = dt ? [...dt.files] : [];
+    if (!files.length) return;
+    if (!(e.type === "paste" && dt.getData("text/plain"))) { e.preventDefault(); e.stopPropagation(); }
+    void addImages(cell, files);
+  }
+  async function addImages(cell, files) {
+    if (files.length > IMAGES_AT_ONCE) return images.say(IMAGE_COPY.tooMany);
+    const lines = [];
+    // (the cell pasted into still shown, still Markdown: another document loaded takes it out of the page)
+    const still = () => cell.el.isConnected && cell.type === "markdown";
+    for (const f of files) {
+      // (the size first, from the file itself: nothing over the cap is read)
+      if (f.size > IMAGE_BYTES_MAX) { images.say(IMAGE_COPY.refused("tooBig", f.size)); continue; }
+      let u;
+      try { u = new Uint8Array(await f.arrayBuffer()); } catch { images.say(IMAGE_COPY.refused("read")); continue; }
+      // (another document shown meanwhile, or this cell gone: nothing more saved, nothing put anywhere; checked just
+      //  before save, with no wait between, so save() sees the document the paste was made in)
+      if (!still()) return;
+      const r = await images.save(u);
+      if (!still()) return;
+      if (!r || !("path" in r)) { images.say(r?.refused === "noPlace" ? IMAGE_COPY.noPlace : IMAGE_COPY.refused(r?.refused ?? "other", u.length)); continue; }
+      const name = r.path.slice(r.path.lastIndexOf("/") + 1);
+      imageUrls.put(r.path, u);
+      cell.attachments = { ...(cell.attachments ?? {}), [name]: { [FILE_KEY]: r.path } };
+      lines.push(`![image](attachment:${name})`);
+    }
+    // (the cell may have gone, or stopped being Markdown, while the images were saved: the files stay, nothing is
+    //  written into another cell)
+    if (!lines.length || !still()) return;
+    insertMd(cell, lines.join("\n\n"));
+  }
+  // Markdown put into a cell as the person would type it: at the caret of the block or editor being written in, else
+  // after the cell's text (kept as it is, every space of it), then drawn; an input event, so it is saved and recorded.
+  function insertMd(cell, text) {
+    const field = cell.blocks?.field ?? (cell.el.classList.contains("rendered") ? null : cell.ta);
+    if (field && field.isConnected) {
+      // (an image is a paragraph of its own: a blank line before and after it, unless the caret is already there)
+      const a = field.selectionStart, b = field.selectionEnd, v = field.value;
+      const before = a === 0 || v.slice(0, a).endsWith("\n\n") ? "" : v.slice(0, a).endsWith("\n") ? "\n" : "\n\n";
+      const after = b === v.length || v.slice(b).startsWith("\n\n") ? "" : v.slice(b).startsWith("\n") ? "\n" : "\n\n";
+      field.setRangeText(before + text + after, a, b, "end");
+      field.dispatchEvent(new Event("input"));
+      return;
+    }
+    const v = cell.ta.value;
+    setText(cell, (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + text);
+    cell.ta.dispatchEvent(new Event("input"));
+    if (cell.el.classList.contains("rendered")) void renderMd(cell);
+  }
   function setType(cell, type) {
     // raw cells (nbformat's): text kept as it is, never run
     cell.type = type === "markdown" || type === "raw" ? type : "code";
@@ -1855,10 +2035,11 @@ export function createNotebook(root, opts = {}) {
   }
   // Highlight fenced Python/Sage code in Markdown as in code cells.
   const mdHighlight = (code, lang) => (/^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
+    : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
   async function renderMd(cell) {
     closeBlocks(cell);
-    cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
+    cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
     cell.el.classList.add("rendered");
     if (cell.md.querySelector(".math")) typesetMath(cell.md);
     schedule();
@@ -1879,12 +2060,14 @@ export function createNotebook(root, opts = {}) {
   function openBlocks(cell) {
     if (cell.blocks || opts.readOnly) return cell.blocks;
     const b = new BlockEditor(cell.ta.value, {
-      render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, pixels, remote: remotePictures(), myst: mystFor(cell, true) }),
+      render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
       highlight: (src) => highlightMarkdown(src, isSage()),
       placeholder: "Text: Markdown, with math: $x^2$",
       tabIndents: true,
-      onChange: (v) => { cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input")); },
+      // (the person's own edit: the block editor's paste, a block split or joined, has no input event of its own, so it
+      // counts as typed here, for the leave prompt)
+      onChange: (v) => { typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input")); },
       onKey: (e) => mdKey(cell, e),
       onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
     });
@@ -2019,7 +2202,7 @@ export function createNotebook(root, opts = {}) {
   // ---------------------------------------------------------- the document
   // A document is {mode, cells: [{id, type?, code, outputs?, n?, attachments?, metadata?}], ...meta}.
   // A cell's metadata (nbformat's: tags, ...) is kept as it is.
-  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, lastSaveError = null;
+  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false;
   // The document shown, from when it is loaded until another is (or it is
   // detached): what is known of it, which its saves keep to, even one still
   // waiting its turn when another document is shown (CORR-989-1).
@@ -2049,18 +2232,33 @@ export function createNotebook(root, opts = {}) {
   // before closing while there are any, their saves only here)
   const leftChanged = () => emit("left", leftCount());
   // (one whose save was busy stays outstanding until it is sent again: counted, asked about before closing)
-  const leftSettled = (s) => { if (!s.inflight && !unkept.has(s) && !busy.has(s)) outstanding.delete(s); leftChanged(); };
-  async function keepDetached(key, doc, theirs) {
+  const leftSettled = (s) => { if (!s.inflight && !unkept.has(s) && !busy.has(s) && !failed.has(s)) outstanding.delete(s); leftChanged(); };
+  // (a save that failed, thrown or refused ("not saved: ..."), kept with ITS notebook, shown or left, with what it sent:
+  // only a later save of that same notebook that succeeds clears it, never another notebook's; saved() sends a left one
+  // again, and rejects, naming it, while any is still failed; a left one stays counted (LIMIT-900-2))
+  const failed = new Map();
+  function saveFailed(mine, st, sent, json, seq, error) {
+    if ((failed.get(mine)?.seq ?? 0) > seq) return;
+    failed.set(mine, { st, sent, json, seq, error });
+    outstanding.add(mine);
+  }
+  function saveSucceeded(mine, seq) {
+    if ((failed.get(mine)?.seq ?? Infinity) <= seq) failed.delete(mine);
+  }
+  // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
+  // { refused, message }, passed to the page so that what it names and says is what happened)
+  async function keepDetached(key, doc, theirs, why = null) {
+    const what = why ? `couldn't be saved after it was closed here (${why.refused ? "refused" : "failed"}: ${why.message})` : "changed elsewhere after it was closed here";
     try {
-      if (!detachedConflict) throw new Error("changed elsewhere after it was closed here, and not kept");
-      await detachedConflict(doc, theirs, key);
+      if (!detachedConflict) throw new Error(`${what}, and not kept`);
+      await detachedConflict(doc, theirs, key, why);
       unkept.delete(key);
       leftSettled(key);
     } catch (e) {
-      unkept.set(key, { doc, theirs, error: e ?? new Error("not kept") });
+      unkept.set(key, { doc, theirs, why, error: e ?? new Error("not kept") });
       outstanding.add(key);
       leftChanged();
-      emit("saved", `not saved: ${doc.name ?? "a notebook"} changed elsewhere after it was closed here, and your changes to it couldn't be kept (${e?.message ?? e})`);
+      emit("saved", `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`);
     }
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
@@ -2071,6 +2269,30 @@ export function createNotebook(root, opts = {}) {
   const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...(c.type === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })) });
   const syncedOf = (rev, list, m) => ({ rev, cells: new Map((list ?? []).map((c) => [c.id, cellKey(c)])), doc: baseOf(m, list) });
   const setSynced = (rev, list, m) => { shown.synced = syncedOf(rev, list, m); };
+  // How this notebook's figures are shown (the page's Figures choice, in every language): "auto" (an SVG, or a sharp
+  // PNG for one whose SVG would be over 1 MiB), "svg" or "png"; kept in the notebook's metadata, sagebrush.figures,
+  // only when it isn't "auto", and given to the interpreter with each run (lib/_graphics.py figures).
+  const FIGURES = ["auto", "svg", "png"];
+  function figures() {
+    const f = meta.metadata?.sagebrush?.figures;
+    return FIGURES.includes(f) ? f : "auto";
+  }
+  // m with sagebrush.figures set to f in its metadata (undefined: removed), and no empty metadata left; m itself unchanged
+  function withFigures(m, f) {
+    const { metadata, ...r } = m;
+    const md = { ...(metadata ?? {}) }, sb = { ...(md.sagebrush ?? {}) };
+    if (f === undefined) delete sb.figures;
+    else sb.figures = f;
+    if (Object.keys(sb).length) md.sagebrush = sb;
+    else delete md.sagebrush;
+    return Object.keys(md).length ? { ...r, metadata: md } : r;
+  }
+  function setFigures(f) {
+    if (!FIGURES.includes(f) || f === figures()) return;
+    meta = withFigures(meta, f === "auto" ? undefined : f);
+    gateCfg = null;
+    schedule();
+  }
   function snapshot() {
     return {
       ...meta, mode,
@@ -2079,7 +2301,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: c.ta.value }
-            : { id: c.id, code: c.ta.value, outputs: saveOutputs(c.out), n: (/\[(\d+)\]/.exec(c.n.textContent) || [])[1] ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, code: c.ta.value, outputs: cellOutputs(c), n: (/\[(\d+)\]/.exec(c.n.textContent) || [])[1] ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
     };
@@ -2091,11 +2313,18 @@ export function createNotebook(root, opts = {}) {
     clearTimeout(timer);
     emit("dirty");
     timer = setTimeout(flush, 500);
+    guard();
   }
-  function flush() {
+  function flush() { try { return flushNow(); } finally { guard(); } }
+  function flushNow() {
     clearTimeout(timer);
     timer = null;
     if (loading) return;
+    // (images no cell refers to any more: let go)
+    if (imageUrls) imageUrls.retain(referencedPaths({ cells: cells().map((c) => ({ type: c.type, attachments: c.attachments })) }, fileFolder));
+    // (a journal's store that follows another tab's (focus takeover): nothing saved from here, nothing refused to say;
+    // this page is read-only, so nothing typed waits, and it reloads the document when it writes)
+    if (store?.journaled && store.readOnly === "other") return;
     const doc = snapshot(), json = JSON.stringify(doc), mine = shown, seen = mine.remoteSeen;
     if (json === lastJson) return;
     lastJson = json;
@@ -2133,8 +2362,10 @@ export function createNotebook(root, opts = {}) {
       saveChain = p.then((t) => {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
         if ((busy.get(mine)?.seq ?? Infinity) <= seq) busy.delete(mine);
-        if (mine.busyError && mine.busySeq <= seq) { if (lastSaveError === mine.busyError) lastSaveError = null; mine.busyError = null; }
+        if (mine.busyError && mine.busySeq <= seq) mine.busyError = null;
         if (t && typeof t === "object" && t.conflict) {
+          // (answered, not failed: an older failure of this notebook no longer stands; what it had is merged, or kept)
+          saveSucceeded(mine, seq);
           // written elsewhere first: merge that, then save the merge; a
           // document no longer shown has nothing here to merge into: what
           // this save had is kept by the page, beside the other, never over
@@ -2146,6 +2377,23 @@ export function createNotebook(root, opts = {}) {
           applyRemote(t.conflict, true, true);
           return;
         }
+        // (a save the store refused, answered rather than thrown ("not saved: ...", the journal's way): nothing of it was
+        // kept, so nothing here is taken as saved (not its revision, not its cells as the base), it is sent again with the
+        // next save, and saved() rejects with why, as for a thrown one: a page leaving for elsewhere stays, its edit kept)
+        const refused = (t && typeof t === "object" ? t.saved : t);
+        if (typeof refused === "string" && /^not saved\b/.test(refused)) {
+          if (lastJson === json) lastJson = null;
+          // (refused by a journal's store that, still this page's, isn't the writer, or isn't ready again yet: the focus
+          // takeover's moment, while another tab writes; this page follows, and reloads the document when it writes
+          // again, the keys typed meanwhile passed on (web/page/handover.ts): nothing to say or send again, as flush
+          // sends nothing while it follows; a store let go (another notebook opened) is a failed save, as any)
+          if (st.journaled && !st.released && (!st.writer || !st.ready)) return;
+          // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
+          saveFailed(mine, st, sent, json, seq, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
+          if (mine !== shown || store !== st) return;
+          emit("saved", refused);
+          return;
+        }
         // (its revision kept for its next save, shown or not; what the store saved, which a journal store merged
         // with changes from elsewhere this page doesn't show yet: shown here at once, typed text kept, and the base
         // from then on (never an older one))
@@ -2155,17 +2403,17 @@ export function createNotebook(root, opts = {}) {
           if (lastJson === json) lastJson = null;
           applyRemote({ ...kept, rev: r }, true, true);
         } else if (newer) mine.synced = syncedOf(r, kept.cells, kept.mode);
+        saveSucceeded(mine, seq);
         if (mine !== shown || store !== st) return;
-        lastSaveError = null;
         emit("saved", (t && typeof t === "object" ? t.saved : t) ?? "saved");
       }, (e) => {
         if (lastJson === json) lastJson = null;
         // (a busy one superseded by a later save of this document, asked for since: that one answers for it)
         if (e?.busy && seq !== mine.saveSeq) return;
         if (e?.busy) { busy.set(mine, { st, sent, json, seq }); mine.busyError = e; mine.busySeq = seq; }
-        lastSaveError = e ?? new Error("not saved");
+        saveFailed(mine, st, sent, json, seq, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
-      }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); });
+      }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
     }
   }
   // Every change so far saved: resolves once the saves asked for (this one
@@ -2178,12 +2426,29 @@ export function createNotebook(root, opts = {}) {
       flush();
       // (busy ones sent again, the shown document's by flush already)
       for (const [m, b] of [...busy]) if (busy.get(m) === b && m !== shown) queueSave(m, b.st, b.sent, b.json, m.remoteSeen);
+      // (failed ones of documents left sent again once, as they were, through their own store: a refusal that has
+      // passed recovers here; one that fails again (refused, or a store that can no longer write it) is kept as a
+      // copy beside it, as a conflict's is, never written over it; a copy not kept is unkept, tried again below)
+      const resent = new Map();
+      for (const [m, f] of [...failed]) if (failed.get(m) === f && m !== shown && !busy.has(m)) { resent.set(m, f.seq); queueSave(m, f.st, f.sent, f.json, m.remoteSeen); }
       await saveChain;
-      if (lastSaveError) throw lastSaveError;
+      for (const [m, seq] of resent) {
+        const f = failed.get(m);
+        if (!f || f.seq <= seq || m === shown || busy.has(m)) continue;
+        failed.delete(m);
+        saveChain = saveChain.then(() => keepDetached(m, f.sent, null, { refused: !!f.error?.refused, message: String(f.error?.message ?? f.error ?? "not saved") }));
+      }
+      await saveChain;
+      // (still failed: the shown notebook's, said as it is; else the first notebook left, named)
+      if (failed.has(shown)) throw failed.get(shown).error;
+      if (failed.size) {
+        const [m, f] = [...failed][0];
+        throw Object.assign(new Error(`${f.sent?.name ?? "a notebook"}, a notebook you left: ${f.error?.message ?? f.error}`), { left: m });
+      }
       // (saves of documents no longer shown that couldn't be kept: tried
       // again, in turn with the saves; one kept or replaced meanwhile isn't)
       if (unkept.size) {
-        saveChain = saveChain.then(async () => { for (const [key, u] of [...unkept]) if (unkept.get(key) === u) await keepDetached(key, u.doc, u.theirs); });
+        saveChain = saveChain.then(async () => { for (const [key, u] of [...unkept]) if (unkept.get(key) === u) await keepDetached(key, u.doc, u.theirs, u.why); });
         await saveChain;
       }
       if (unkept.size) throw [...unkept.values()].at(-1).error;
@@ -2196,6 +2461,38 @@ export function createNotebook(root, opts = {}) {
   observer.observe(cellsEl, { childList: true, subtree: true, characterData: true });
   const onHidden = () => { if (document.visibilityState === "hidden" && timer) flush(); };
   addEventListener("visibilitychange", onHidden);
+  // (the page going away (a reload, a closed tab) with an edit not yet saved: a waiting save flushed, and the browser's
+  // leave prompt requested, since a save can't finish once the page is gone; if the person leaves anyway, the last
+  // edit may not be kept)
+  // (unsaved: a save running, the last one failed or was busy (kept to send again), or a change waiting that differs
+  // from what was last saved (typed and undone before its save asks nothing); a notebook left, with its saves still
+  // to make, is the page's to ask about (its "left" listener))
+  // (and only once the person has typed here since everything was last saved (`typed`: a trusted input event, or a
+  // Markdown cell's block editor's change); while this notebook's saves fail or are busy, any of the person's own
+  // keys, clicks, pastes or drops too, as a cell moved, deleted or retyped then can't be saved either. A run's output,
+  // a change from elsewhere or one a script made do not arm it by themselves; once `typed` is set, though, any work
+  // still to save keeps it armed. So a script that hasn't set `typed` (a test, an automation) isn't held by the
+  // prompt; one that sends trusted input (CDP Input.*, as a person types) sets it, and must answer the prompt or let
+  // its saves finish first. Notebooks left are the page's own prompt's, as before)
+  const unsaved = (dirty) => typed && !!store && !store.readOnly && !!(savesPending || failed.has(shown) || busy.size || dirty());
+  root.addEventListener("input", (e) => { if (e.isTrusted) typed = true; }, true);
+  // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
+  for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (failed.has(shown) || busy.size)) { typed = true; guard(); } }, true);
+  function onBeforeUnload(ev) {
+    if (!unsaved(() => timer && JSON.stringify(snapshot()) !== lastJson)) return;
+    if (timer) flush();
+    ev.preventDefault();
+    ev.returnValue = "";
+  }
+  // (the listener there only while something may be unsaved, and taken away once nothing is: a page with any
+  // beforeunload listener is navigated away from more slowly, so a clean notebook's page reloads exactly as before)
+  function guard() {
+    if (!(savesPending || failed.has(shown) || busy.size || timer)) typed = false; // (all saved: the person's typing kept)
+    const want = unsaved(() => timer);
+    if (want === guarded) return;
+    guarded = want;
+    (want ? addEventListener : removeEventListener)("beforeunload", onBeforeUnload);
+  }
 
   function fill(cell, c) {
     cell.metadata = c.metadata ?? null;
@@ -2214,6 +2511,9 @@ export function createNotebook(root, opts = {}) {
   }
   // Show a document, replacing what is there.
   function load(doc) {
+    // (another document, or this one again: the images held for the last one let go, read again as shown)
+    fileFolder = images?.folder?.() ?? null;
+    imageUrls?.clear(fileFolder);
     loading = true;
     shown = { synced: null, remoteSeen: 0 }; // (another document: its own)
     leftChanged();
@@ -2226,13 +2526,24 @@ export function createNotebook(root, opts = {}) {
     closeCompleter(); closeMenu(false); activate(null);
     cellsEl.textContent = "";
     execCount = 0; // (without a kernel; an interpreter keeps its own count)
-    for (const c of list?.length ? list : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
+    // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
+    // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
+    const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
+    for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
     const snap = snapshot();
     lastJson = JSON.stringify(snap);
-    // (the base: the document as loaded, not as shown: an empty one is shown with a blank cell it doesn't have)
+    // (the base: the document as loaded, not as shown: an empty one is shown with a blank cell it doesn't have; and
+    // its cells as stored, without the ids given here, so the save that stores them is a change of the base)
     shown.synced = { ...syncedOf(rev, snap.cells, snap.mode), doc: baseOf(snap.mode, list ?? []) };
-    Promise.resolve().then(() => { loading = false; showParked(); }); // after the observer's records for this
+    Promise.resolve().then(() => {
+      loading = false;
+      showParked();
+      // (the ids given here stored by the notebook's writer, once; a page that isn't its writer only shows them)
+      if (idsGiven && store && !store.readOnly) { lastJson = null; schedule(); }
+    }); // after the observer's records for this
     reactiveLoad();
+    typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
+    guard(); // (its own failed save, or none)
   }
   // (the runs of this notebook that ended while it wasn't shown (execCell's done): their output, prompt number and
   // time put in their cells, once loaded, as a change of the document, so it is saved)
@@ -2260,7 +2571,7 @@ export function createNotebook(root, opts = {}) {
   function reactiveLoad() {
     if (!reactive()) return;
     const a = meta.autorun;
-    budget = a === "always" ? Infinity : a === "never" ? 0 : typeof a === "number" && a >= 0 ? a : opts.budget ?? 2000;
+    budget = a === "always" ? Infinity : a === "never" ? 0 : typeof a === "number" && a >= 0 ? a : opts.budget ?? 10000;
     for (const c of cells()) if (c.type === "code") showManual(c);
     if (kernel.reactive) reactiveSync();
     else engine().load({ fresh: kernel.ran ?? new Set() });
@@ -2293,6 +2604,12 @@ export function createNotebook(root, opts = {}) {
     let dirty = false;
     meta = { ...meta, ...rest };
     gateCfg = null;
+    // (how its figures are shown is the incoming document's alone: none there is Auto, never the old choice kept)
+    const incoming = rest.metadata?.sagebrush?.figures;
+    if (meta.metadata?.sagebrush?.figures !== incoming) {
+      meta = withFigures(meta, incoming);
+      gateCfg = null;
+    }
     if (!keepLocal) kernel?.remoteGate?.documentReplaced(); // (a revert replaces the document)
     if (m && m !== mode) setMode(m, false);
     const order = cells().map((c) => c.id);
@@ -2362,7 +2679,7 @@ export function createNotebook(root, opts = {}) {
         c.attachments = rc.attachments ?? null;
         if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
-        const lo = JSON.stringify(saveOutputs(c.out)), ro = JSON.stringify(rc.outputs ?? []);
+        const lo = JSON.stringify(cellOutputs(c)), ro = JSON.stringify(rc.outputs ?? []);
         if (lo !== ro) {
           if (b && b.outputs === ro) dirty = true; // new output here only: kept
           else {
@@ -2614,6 +2931,23 @@ export function createNotebook(root, opts = {}) {
 
   const api = {
     root,
+    /** Every image file this document's Markdown cells refer to, loaded (or found missing): before an export. */
+    imagesReady: async () => {
+      if (!imageUrls) return;
+      // (the paths of the document as it is now, again after each wait: one reloaded meanwhile, or a new image in it,
+      //  is waited for too, until a wait ends with every image it refers to settled)
+      //  (always one pass at least: it reads each held image again, so what is exported is what the workspace has now)
+      for (let first = true; ; first = false) {
+        // (the notebook destroyed meanwhile: nothing more is read)
+        if (imageUrls.disposed) return;
+        const paths = referencedPaths(snapshot(), fileFolder);
+        if (!first && paths.every((p) => imageUrls.settled(p))) return;
+        await imageUrls.ready(paths);
+      }
+    },
+    /** `doc` with its file images embedded as Jupyter's {mime: base64}, from the bytes loaded (imagesReady first), and
+     * the names of any that couldn't be (image-store.ts embedAttachmentsWith): for an export that leaves this browser. */
+    embedImages: (doc) => embedAttachmentsWith(doc, fileFolder, (p) => imageUrls?.bytes(p) ?? null),
     get kernel() { return kernel; },
     get mode() { return mode; },
     get meta() { return meta; },
@@ -2670,7 +3004,7 @@ export function createNotebook(root, opts = {}) {
     // started starts a new one first (confinement phase 2), whose restart makes every cell stale)
     runCells(ids, { consent: _consent, ...o } = {}) { opts.onExplicitRun?.(); return reactive() ? engine().run(ids, o) : Promise.all(ids.map((id) => cellById(id)).filter(Boolean).map((c) => run(c))); },
     applyEdits, graph, verify, fixRedefinitions,
-    setMode, setType, setInput, renderMd, select, edit,
+    setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */
     warm,
     /** Measure every editor again now (after the notebook was hidden). */
@@ -2693,6 +3027,7 @@ export function createNotebook(root, opts = {}) {
       const doc = await s.load();
       load(doc);
       store = s;
+      guard();
       unsubscribe = s.subscribe?.((d) => applyRemote(d)) ?? null;
       // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
       // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
@@ -2735,20 +3070,24 @@ export function createNotebook(root, opts = {}) {
     /** Saves of documents no longer shown that met a change made elsewhere and couldn't be kept: only in this page. */
     get unkeptCount() { return unkept.size; },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
-    detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); },
+    detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
     get store() { return store; },
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
-    setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = !!ro; },
+    setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = !!ro; guard(); },
     // outputs, for other places (a console's picture panel) and agents
     output: { text: appendText, display: appendDisplay, interact: renderInteract, forget: forgetInteracts, sink: areaSink },
     outputText, pictures, interacts, setInteract, saveOutputs, loadOutputs,
     destroy() {
       api.detach();
+      // (the images held for showing and exporting let go: their blob: URLs revoked, their bytes dropped)
+      imageUrls?.dispose();
       observer.disconnect();
       sizeObserver?.disconnect();
       removeEventListener("resize", resizeAll);
       removeEventListener("visibilitychange", onHidden);
+      removeEventListener("beforeunload", onBeforeUnload);
+      guarded = false;
       document.removeEventListener("pointerdown", onPointerDown);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       root.replaceChildren();
