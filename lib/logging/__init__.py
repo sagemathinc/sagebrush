@@ -1,4 +1,5 @@
-# Copied unchanged from CPython 3.14 Lib/logging/__init__.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Copied from CPython 3.14 Lib/logging/__init__.py (PSF License; see cdn/LICENSE-CPython.txt), unchanged but for
+# the places marked "Sagebrush" (Handler.handleError's frame; getHandlerByName and getHandlerNames, _sagebrush_alive).
 # Copyright 2001-2022 by Vinay Sajip. All Rights Reserved.
 #
 # Permission to use, copy, modify, and distribute this software and its
@@ -910,6 +911,7 @@ def getHandlerByName(name):
     Get a handler with the specified *name*, or None if there isn't one with
     that name.
     """
+    _sagebrush_alive("getHandlerByName", [name] if name in _handlers else [])
     return _handlers.get(name)
 
 
@@ -917,7 +919,26 @@ def getHandlerNames():
     """
     Return all known handler names as an immutable set.
     """
+    _sagebrush_alive("getHandlerNames", list(_handlers))
     return frozenset(_handlers)
+
+
+def _sagebrush_alive(fn, names):
+    """(Sagebrush: _handlers holds its handlers strongly, as weakref.WeakValueDictionary is a dict here, and a
+    collected handler can't be told apart from one still in use.  A named handler that a logger holds, or that is the
+    last resort, is alive in CPython too; for any other, CPython's answer depends on references that aren't counted
+    here, so the call is refused rather than answered differently.)"""
+    with _lock:
+        alive = {id(lastResort), id(_defaultLastResort)}
+        for lg in [root, *Logger.manager.loggerDict.values()]:
+            for h in getattr(lg, "handlers", ()):
+                alive.add(id(h))
+        for n in names:
+            if id(_handlers[n]) not in alive:
+                raise NotImplementedError(
+                    "logging.%s(): the handler named %r is held by no logger, and CPython holds named handlers "
+                    "weakly (gone once nothing refers to it), which Sagebrush can't tell; add it to a logger, or "
+                    "use your own reference to it" % (fn, n))
 
 
 class Handler(Filterer):
@@ -1078,7 +1099,9 @@ class Handler(Filterer):
                 sys.stderr.write('Call stack:\n')
                 # Walk the stack frame up until we're out of logging,
                 # so as to print the calling context.
-                frame = exc.__traceback__.tb_frame
+                # (Sagebrush: no traceback objects, exc.__traceback__ is None: the frame that caught exc, which is
+                # its traceback's tb_frame, from sys._sagebrush_caught_frame)
+                frame = exc.__traceback__.tb_frame if exc.__traceback__ is not None else sys._sagebrush_caught_frame(exc)
                 while (frame and os.path.dirname(frame.f_code.co_filename) ==
                        __path__[0]):
                     frame = frame.f_back

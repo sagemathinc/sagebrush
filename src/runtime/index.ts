@@ -1909,9 +1909,15 @@ M.newBuiltinModule("traceback", (m) => {
   }, true);
   fn("format_exception_only", (a: any, b: any = undefined) => {
     const e = exc(a, b);
-    // (a SyntaxError's location lines too, as CPython's)
+    // (a SyntaxError's location lines too, as CPython's; a str() that raises is "<exception str() failed>", as
+    // CPython's _safe_string writes it)
     if (Obj.isinstance(e, T.SyntaxError)) return exceptionOnly(e);
-    const s = F.str(e);
+    let s: string;
+    try {
+      s = F.str(e);
+    } catch {
+      s = "<exception str() failed>";
+    }
     return [`${typeName(e)}${s ? ": " + s : ""}\n`];
   });
   withKw("print_exception", ["exc", "value", "tb", "limit", "file", "chain"], 1, (g) => {
@@ -1934,9 +1940,68 @@ M.newBuiltinModule("traceback", (m) => {
   fn("format_tb", (..._a: any[]) => []);
   fn("extract_tb", (..._a: any[]) => []);
   fn("extract_stack", (..._a: any[]) => []);
-  fn("format_stack", (..._a: any[]) => []);
-  fn("print_stack", (..._a: any[]) => null);
+  // format_stack(f=None, limit=None) and print_stack(f=None, limit=None, file=None), as CPython 3.14's: the frames
+  // from the outermost to f (by default the caller's), each `  File "name", line N, in func` and its line, a frame
+  // repeated more than 3 times in a row as "[Previous line repeated N more times]"; limit as extract_stack's (the
+  // innermost `limit`, or with a negative one the outermost -limit), sys.tracebacklimit when None (logging's
+  // stack_info and its handleError's call stack print with these)
+  const stackItems = (f: any, limit: any): string[] => {
+    let fr: PyFrame;
+    if (f === undefined || f === null) {
+      const c = capture("print_stack");
+      if (c.frames.length === 0) return [];
+      fr = frameOf(c, 0);
+    } else if (f instanceof PyFrame) fr = f;
+    else {
+      // (CPython's walk_stack reads f.f_lineno, then f.f_back: anything else is refused, not walked)
+      Obj.getattr(f, "f_lineno");
+      return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`);
+    }
+    // (innermost first, as walk_stack goes; past a stack that can't be shown complete, the error f_back gives)
+    let frames = fr.c.frames.slice(fr.i);
+    if (!fr.c.complete) incomplete("_getframe", fr.c.frames.length);
+    const lim = limitOf(limit);
+    if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
+    frames = frames.reverse();
+    const out: string[] = [];
+    const CUTOFF = 3;
+    let last: Frame | null = null,
+      count = 0;
+    const repeated = () => {
+      const n = count - CUTOFF;
+      out.push(`  [Previous line repeated ${n} more time${n > 1 ? "s" : ""}]\n`);
+    };
+    for (const s of frames) {
+      if (last === null || last.file !== s.file || last.line !== s.line || last.name !== s.name) {
+        if (count > CUTOFF) repeated();
+        last = s;
+        count = 0;
+      }
+      count++;
+      if (count > CUTOFF) continue;
+      out.push(`  File "${s.file}", line ${s.line}, in ${coName(s)}\n` + (s.text ? `    ${s.text}\n` : ""));
+    }
+    if (count > CUTOFF) repeated();
+    return out;
+  };
+  withKw("format_stack", ["f", "limit"], 0, (g) => stackItems(g.f, g.limit ?? null));
+  withKw("print_stack", ["f", "limit", "file"], 0, (g) => emit(stackItems(g.f, g.limit ?? null), g.file));
 });
+
+// The frame that caught a handled exception, as CPython's e.__traceback__.tb_frame (this runtime has no traceback
+// objects): a live frame of the stack, whose f_back is its caller (logging's Handler.handleError walks from it to
+// print the call stack).  An exception never raised has none, an AttributeError as None's tb_frame; one whose
+// catching frame can't be told is refused (caughtFrames)
+M.sysExtras._sagebrush_caught_frame = Obj.builtin((e: any) => {
+  if (!Obj.isinstance(e, T.BaseException)) raise(T.TypeError, "_sagebrush_caught_frame() takes an exception");
+  const tb = e.$tb === undefined ? [] : caughtFrames(e);
+  if (tb.length === 0) raise(T.AttributeError, "'NoneType' object has no attribute 'tb_frame'");
+  const c = capture("_getframe");
+  // (the catching function's innermost frame now: the one in whose handler this runs)
+  const i = c.frames.findIndex((f) => f.fn === tb[0].fn);
+  if (i < 0) raise(T.NotImplementedError, `the frame that caught this exception (${tb[0].name}) has returned: its frame object is gone here`);
+  return frameOf(c, i);
+}, "_sagebrush_caught_frame");
 
 // The module whose Python code is calling (for type(name, bases, ns), which
 // CPython names after the caller's globals): the nearest compiled frame.

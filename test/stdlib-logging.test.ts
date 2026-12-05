@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // logging, CPython 3.14's own Lib/logging/__init__.py, lazily embedded, and atexit, which it registers its shutdown
@@ -67,4 +69,255 @@ test("atexit: a callback that raises SystemExit is reported as CPython reports i
 test("time's functions are builtins, as CPython's C functions: none binds as a class attribute", () => {
   const out = execFileSync(process.execPath, [CLI, "-c", "import time\nclass C:\n    conv = time.gmtime\nprint(C().conv(0).tm_year, type(time.localtime).__name__, time.localtime)"], { encoding: "utf8" });
   assert.equal(out, "1970 builtin_function_or_method <built-in function localtime>\n");
+});
+
+// ---- regressions from the review of #1182, each compared with CPython 3.14 (python3 -I) on the same script, run from
+// a folder of its own; object addresses (0x...) are the only text normalized
+
+type Ran = { out: string; status: number | null };
+const ADDR = /0x[0-9a-f]+/g;
+function runBoth(code: string, opts: { name?: string; timeout?: number } = {}): { py: Ran; sb: Ran; file: string } {
+  const dir = mkdtempSync(join(tmpdir(), "sb-logging-"));
+  try {
+    const file = join(dir, opts.name ?? "case.py");
+    writeFileSync(file, code);
+    const go = (cmd: string, args: string[]): Ran => {
+      const r = spawnSync(cmd, args, { cwd: dir, encoding: "utf8", timeout: opts.timeout ?? 60_000 });
+      return { out: (r.stdout ?? "") + (r.stderr ?? ""), status: r.status };
+    };
+    return { py: go("python3", ["-I", file]), sb: go(process.execPath, [CLI, file]), file };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+function sameAsCPython(code: string, opts: { name?: string; timeout?: number } = {}): Ran {
+  const { py, sb } = runBoth(code, opts);
+  assert.equal(sb.out.replace(ADDR, "0x"), py.out.replace(ADDR, "0x"));
+  assert.equal(sb.status, py.status);
+  return sb;
+}
+
+test("time's and atexit's functions keep CPython's signatures (inspect.signature reads their text signatures; a C function without one is a ValueError)", () => {
+  const out = sameAsCPython([
+    "import inspect, time, atexit",
+    "for m, names in ((time, ['asctime', 'ctime', 'gmtime', 'localtime', 'mktime', 'monotonic', 'monotonic_ns', 'perf_counter',",
+    "                         'perf_counter_ns', 'process_time', 'process_time_ns', 'sleep', 'strftime', 'strptime', 'time',",
+    "                         'time_ns', 'tzset']),",
+    "                 (atexit, ['register', 'unregister', '_run_exitfuncs', '_clear', '_ncallbacks'])):",
+    "    for n in names:",
+    "        try:",
+    "            print(m.__name__, n, inspect.signature(getattr(m, n)))",
+    "        except ValueError as e:",
+    "            print(m.__name__, n, 'ValueError')",
+  ].join("\n"));
+  assert.match(out.out, /^time sleep \(object, \/\)$/m);
+  assert.match(out.out, /^atexit register \(func, \/, \*args, \*\*kwargs\)$/m);
+});
+
+test("atexit: a callback that registers another while they run doesn't run it, and the program ends (CPython calls a copy of the list, then clears it)", () => {
+  sameAsCPython(["import atexit", "n = [0]", "def f():", "    n[0] += 1", "    print('run', n[0])", "    atexit.register(f)", "atexit.register(f)"].join("\n"), { timeout: 20_000 });
+});
+
+test("logging: stack_info=True prints the caller's stack (traceback.print_stack's f, limit and file)", () => {
+  sameAsCPython([
+    "import logging, sys, traceback",
+    "logging.basicConfig(level=logging.INFO, stream=sys.stdout, format='%(message)s')",
+    "def g():",
+    "    logging.info('stack', stack_info=True)",
+    "    logging.getLogger('x').warning('w %s', 1, stack_info=True, stacklevel=2)",
+    "g()",
+    "def f3():",
+    "    traceback.print_stack(file=sys.stdout, limit=2)",
+    "    print(traceback.format_stack(limit=-1))",
+    "    traceback.print_stack(sys._getframe(), limit=1, file=sys.stdout)",
+    "f3()",
+    "def r2(n):",
+    "    if n == 0:",
+    "        traceback.print_stack(file=sys.stdout)",
+    "        return",
+    "    r2(n - 1)",
+    "r2(6)",
+    "for bad in ('traceback.print_stack(5)', 'traceback.print_stack(file=sys.stdout, x=1)', 'traceback.format_stack(None, 1, 2)'):",
+    "    try:",
+    "        eval(bad)",
+    "    except Exception as e:",
+    "        print(type(e).__name__, e)",
+    "print('done')",
+  ].join("\n"));
+});
+
+test("logging: an error in a handler is reported (--- Logging error ---, the call stack from the logging call) and logging goes on", () => {
+  // (the frames of the traceback itself are compared elsewhere; here the report's own lines: each exception's last
+  // line, the call stack, the message and arguments, and that the program goes on)
+  const code = [
+    "import logging, sys, io",
+    "sys.stderr = sys.stdout",
+    "h = logging.StreamHandler(sys.stdout)",
+    "h.setFormatter(logging.Formatter('%(missing)s'))",
+    "lg = logging.getLogger('a'); lg.propagate = False; lg.addHandler(h)",
+    "lg.warning('x')",
+    "print('after 1')",
+    "s = io.StringIO(); s.close()",
+    "lg2 = logging.getLogger('b'); lg2.propagate = False; lg2.addHandler(logging.StreamHandler(s))",
+    "def inner():",
+    "    lg2.warning('y %s', 5)",
+    "inner()",
+    "print('after 2')",
+    "fh = logging.FileHandler('/nonexistent_dir_zz_sb/f.log', delay=True)",
+    "lg3 = logging.getLogger('c'); lg3.propagate = False; lg3.addHandler(fh)",
+    "lg3.warning('z')",
+    "print('after 3')",
+  ].join("\n");
+  const { py, sb } = runBoth(code);
+  const report = (out: string) => {
+    const lines = out.split("\n");
+    const keep: string[] = [];
+    let inStack = false;
+    lines.forEach((l, i) => {
+      if (l === "Call stack:") {
+        keep.push(lines[i - 1]);
+        inStack = true;
+      }
+      if (/^(--- Logging error ---|after \d)$/.test(l) || inStack) keep.push(l);
+      if (l.startsWith("Arguments:")) inStack = false;
+    });
+    return keep;
+  };
+  assert.equal(sb.status, 0);
+  assert.equal(py.status, 0);
+  assert.deepEqual(report(sb.out), report(py.out));
+  assert.equal(report(sb.out).filter((l) => l === "Call stack:").length, 3);
+});
+
+test("atexit.register: func is positional only (a keyword named func is the callback's), and its errors are CPython's", () => {
+  sameAsCPython([
+    "import atexit",
+    "def f(**kw): print(kw)",
+    "atexit.register(f, func='payload')",
+    "for call in ('atexit.register(func=print)', 'atexit.register()', 'atexit.register(3)', 'atexit.unregister()',",
+    "             'atexit.unregister(1, 2)', 'atexit.unregister(func=print)', 'atexit._ncallbacks(1)', 'atexit._clear(x=1)'):",
+    "    try:",
+    "        eval(call)",
+    "        print(call, 'no error')",
+    "    except TypeError as e:",
+    "        print(call, 'TypeError', e)",
+    "print(atexit.register(print, 'decorated') is print)",
+  ].join("\n"));
+});
+
+test("atexit.unregister compares as CPython's: func == registered from func's side, every match removed", () => {
+  sameAsCPython([
+    "import atexit",
+    "class E:",
+    "    def __init__(s, n): s.n = n",
+    "    def __call__(s): print('called', s.n)",
+    "    def __eq__(s, o): return True",
+    "    def __ne__(s, o): return True",
+    "    __hash__ = object.__hash__",
+    "atexit.register(E(1)); atexit.register(E(2))",
+    "atexit.unregister(E(3))",
+    "class A:",
+    "    def __init__(s, n): s.n = n",
+    "    def __call__(s): print('A called', s.n)",
+    "    def __eq__(s, o):",
+    "        print('A.eq from', s.n, 'with', getattr(o, 'n', o))",
+    "        return s.n == 10",
+    "    __hash__ = object.__hash__",
+    "atexit.register(A(1)); atexit.register(A(2))",
+    "atexit.unregister(A(10))",
+    "atexit.register(A(3))",
+    "atexit.unregister(print)",
+    "print('n', atexit._ncallbacks())",
+  ].join("\n"));
+});
+
+test("atexit: a callback's error is reported as CPython's sys.unraisablehook writes it (no header when its repr raises; a builtin's without a traceback; the exception alone, not its chain), and the rest still run", () => {
+  sameAsCPython([
+    "import atexit, sys",
+    "sys.stderr = sys.stdout",
+    "atexit.register(print, 'print callback')",
+    "class B:",
+    "    def __call__(s): raise ValueError('v')",
+    "    def __repr__(s): raise RuntimeError('r')",
+    "atexit.register(B())",
+    "atexit.register(int, 'bad')",
+    "def g():",
+    "    try:",
+    "        raise ValueError('inner')",
+    "    except ValueError:",
+    "        raise RuntimeError('outer')",
+    "atexit.register(g)",
+    "def rec(n):",
+    "    if n == 0:",
+    "        raise KeyError('deep')",
+    "    rec(n - 1)",
+    "atexit.register(rec, 10)",
+    "class MyErr(Exception):",
+    "    def __str__(self): raise TypeError",
+    "def m(): raise MyErr()",
+    "atexit.register(m)",
+    "def se(): raise SystemExit(4)",
+    "atexit.register(se)",
+    "def g2(): raise ValueError()",
+    "atexit.register(g2)",
+    // (called from Python: a builtin's error has the caller's frame; sys.tracebacklimit 0, no traceback)
+    "atexit.register(int, 'early')",
+    "atexit._run_exitfuncs()",
+    "sys.tracebacklimit = 0",
+    "atexit.register(int, 'bad2'); atexit.register(g2)",
+    "atexit._run_exitfuncs()",
+    "del sys.tracebacklimit",
+    "atexit.register(int, 'bad')",
+    "atexit.register(g)",
+    "atexit.register(rec, 10)",
+    "atexit.register(m)",
+    "atexit.register(B())",
+    "sys.exit(3)",
+  ].join("\n"));
+});
+
+test("atexit: _ncallbacks counts every registered callback while they run; one unregistered while they run still runs; sys.stderr None silences a report and the rest run", () => {
+  sameAsCPython([
+    "import atexit, sys",
+    "atexit.register(print, 'remaining')",
+    "def bad(): raise ValueError('x')",
+    "atexit.register(bad)",
+    "def se(): print('se')",
+    "atexit.register(se)",
+    "atexit.register(lambda: print('cb', atexit._ncallbacks(), atexit.unregister(se), atexit._ncallbacks()))",
+    "atexit.register(lambda: print(atexit._ncallbacks()))",
+    "atexit.register(lambda: setattr(sys, 'stderr', None))",
+  ].join("\n"));
+});
+
+test("atexit is builtin, as CPython's: a script named atexit.py doesn't hide it from logging (a file and stdin)", () => {
+  const code = ["import logging, atexit, sys", "logging.warning('hello')", "print('ok', atexit.__name__, type(atexit.register).__name__)"].join("\n");
+  const { py, sb } = runBoth(code, { name: "atexit.py" });
+  assert.equal(py.status, 0);
+  assert.equal(sb.status, py.status);
+  assert.equal(sb.out, py.out);
+  // (the same program from stdin, run in that folder)
+  const dir = mkdtempSync(join(tmpdir(), "sb-logging-"));
+  try {
+    writeFileSync(join(dir, "atexit.py"), code);
+    const r = spawnSync(process.execPath, [CLI, "-"], { cwd: dir, input: code, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout + r.stderr, py.out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("logging's named handlers: a logger's are found as CPython finds them; one no logger holds is refused (CPython holds them weakly)", () => {
+  sameAsCPython([
+    "import logging, sys",
+    "lg = logging.getLogger('q')",
+    "h = logging.StreamHandler(sys.stdout); h.set_name('named'); lg.addHandler(h)",
+    "print(sorted(logging.getHandlerNames()), logging.getHandlerByName('named') is h, logging.getHandlerByName('zz'))",
+    "lg.removeHandler(h); h.close()",
+    "print(sorted(logging.getHandlerNames()))",
+  ].join("\n"));
+  const sb = spawnSync(process.execPath, [CLI, "-c", "import logging, gc\nh = logging.NullHandler(); h.name = 'nh'\ndel h; gc.collect()\nprint(sorted(logging.getHandlerNames()))"], { encoding: "utf8" });
+  assert.equal(sb.status, 1);
+  assert.match(sb.stderr, /NotImplementedError: logging\.getHandlerNames\(\): the handler named 'nh' is held by no logger/);
 });
