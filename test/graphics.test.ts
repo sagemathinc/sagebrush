@@ -100,7 +100,10 @@ def e(x=(1, 9)): print('e', x)
     "e 5",
   ].join("\n") + "\n";
   assert.equal(cli("-c", prog("from ipywidgets import interact")), want);
-  assert.equal(cli("--sage", "-c", prog("")), want);
+  // (Sage's: a stepped slider starts at the middle's step below, 4 for
+  // (0, 10, 2), and a float slider's step is 0.1)
+  const sage = want.replace("b 5", "b 4").replace("'step': 2.0, 'value': 5.0", "'step': 2.0, 'value': 4.0").replace("'step': 0.01", "'step': 0.1");
+  assert.equal(cli("--sage", "-c", prog("")), sage);
 });
 
 test("animations: Sage animate and matplotlib FuncAnimation give animated SVG", () => {
@@ -332,9 +335,10 @@ P = g._Placed(10, 20, 600, 400, 0.0, 1.0, 0.0, 1.0, False, False)
 for m in ("o", ".", "s"):
     fast = g._markers(P, xs, ys, m, 3.5, "#1f77b4", 0.5, None, "#000000")
     each = "".join(g._marker(m, *P.map(x, y), 3.5, "#1f77b4", "#000000") for x, y in zip(xs, ys))
-    print(m, fast == '<g opacity="0.5">' + each + "</g>")
+    print(m, fast == '<g fill-opacity="0.501961" stroke-opacity="0.501961">' + each + "</g>")
 `);
-  // (one path, a pixel for each of the 2000 points, and no rect of a pixel)
+  // (one path, a pixel for each of the 2000 points, and no rect of a pixel; alpha 0.5 as matplotlib's renderer
+  // draws it, the byte 128, so 128/255)
   assert.deepEqual(out.trim().split("\n"), ["1 2000 0", "o True", ". True", "s True"]);
 });
 

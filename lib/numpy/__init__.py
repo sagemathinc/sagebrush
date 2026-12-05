@@ -13,6 +13,7 @@ import operator as _operator
 import builtins as _builtins
 import _numpy as _np
 from _numpy import ndarray, dtype
+from _pyjs_types import stands_for_c as _stands_for_c
 from numpy import exceptions  # noqa: E402
 from numpy.exceptions import AxisError as _AxisError
 _dtype_of = dtype  # (the class, where a parameter is named dtype)
@@ -160,14 +161,14 @@ def _binop(name, rev=False):
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             return NotImplemented
-        return _np.binary(name, other, self) if rev else _np.binary(name, self, other)
+        return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
     return f
 
 
 def _unop(name):
     def f(self):
-        return getattr(_np, "u_" + name)(self)
+        return getattr(_np, "u_" + name)(self, True)
     return f
 
 
@@ -182,13 +183,16 @@ def _arith(cls):
     # (divmod as NumPy's: floor_divide and remainder, nan and inf, no error)
     fd, rm = _binop("floor_divide"), _binop("remainder")
     rfd, rrm = _binop("floor_divide", True), _binop("remainder", True)
-    def divmod_(f, g):
+    def divmod_(f, g, rev=False):
         def h(self, o):
+            r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
+            if r is not NotImplemented:
+                return r
             q = f(self, o)
             return NotImplemented if q is NotImplemented else (q, g(self, o))
         return h
     cls.__divmod__ = divmod_(fd, rm)
-    cls.__rdivmod__ = divmod_(rfd, rrm)
+    cls.__rdivmod__ = divmod_(rfd, rrm, True)
     cls.__neg__ = _unop("negative")
     cls.__pos__ = _unop("positive")
     cls.__abs__ = _unop("absolute")
@@ -989,6 +993,17 @@ class ufunc:
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
                              else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float)) and not isinstance(x, _builtins.bool)
                              else x for x in args)
+        if (where is not True and _builtins.all(isinstance(x, (_builtins.int, _builtins.float, _builtins.complex, generic)) for x in args)
+                and _builtins.any(v != "ignore" for v in _err.values()) and not asarray(where).any()):
+            # (scalar operands (not lists, whose elements take the array path) where= computes in no lane: nothing is
+            # computed that could warn or raise, as NumPy's, so a wide integer's division by zero under
+            # errstate(divide='raise') leaves out as it was; but the inputs are still cast to dtype's loop first,
+            # once, under the error modes in force, as NumPy casts them: a NaN into an int32 loop is its 'invalid value
+            # encountered in cast', a complex one its one ComplexWarning)
+            if dtype is not None and self._op not in _BOOL_OUT:
+                args = tuple(x for x, _ in self._admit(args, self._loop(dtype), casting))
+            with errstate(all="ignore"):
+                return self(*args, out=out, dtype=dtype, where=where, casting=casting, **kw)
         if dtype is not None:
             # (the loop is resolved from dtype before computing, as NumPy's:
             # the inputs cast to it under the casting rule, then the operation
@@ -1574,6 +1589,29 @@ def _normalize_axis_index(axis, ndim, msg_prefix=None):
     if not -ndim <= axis < ndim:
         raise _AxisError(axis, ndim, msg_prefix)
     return axis % ndim
+
+
+def _axis_arg(axis):
+    # (as NumPy's C axis argument, PyArray_AxisConverter: None as given; a bool is no axis; an array only as an
+    # integer scalar; anything else through __index__, in a C long and then a C int)
+    if axis is None:
+        return None
+    if isinstance(axis, (_builtins.bool, bool_)):
+        raise TypeError("an integer is required for the axis")
+    if isinstance(axis, ndarray):
+        if axis.ndim != 0 or axis.dtype.kind not in "iu":
+            raise TypeError("only integer scalar arrays can be converted to a scalar index")
+        axis = axis.item()
+    try:
+        axis = _operator.index(axis)
+    except TypeError:
+        t = type(axis)
+        raise TypeError("'%s' object cannot be interpreted as an integer" % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__)) from None
+    if not -2 ** 63 <= axis < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    if not -2 ** 31 <= axis < 2 ** 31:
+        raise ValueError("integer won't fit into a C int")
+    return axis
 
 
 def _normalize_axis_tuple(axis, ndim, argname=None, allow_duplicate=False):
@@ -2792,7 +2830,7 @@ def atleast_3d(*arys):
 
 def concatenate(arrays, axis=0, out=None, dtype=None):
     # (each as given: a Python number stays one, which doesn't promote with strings)
-    r = _np.concatenate(list(arrays), axis)
+    r = _np.concatenate(list(arrays), _axis_arg(axis))
     if dtype is not None:
         r = r.astype(dtype)
     return _out(r, out)
@@ -2878,7 +2916,7 @@ def take(a, indices, axis=None):
     if axis is None:
         return a.ravel()[ind]
     idx = [slice(None)] * a.ndim
-    idx[_normalize_axis_index(_operator.index(axis), a.ndim)] = ind  # (a float in index's own words, as NumPy's C take)
+    idx[_normalize_axis_index(_axis_arg(axis), a.ndim)] = ind
     return a[tuple(idx)]
 
 
@@ -3800,9 +3838,8 @@ def select(condlist, choicelist, default=0):
     return res
 
 
-# (the floating-point error modes, as NumPy's seterr keeps them. Sagebrush's only floating-point warning is a cast's
-# 'invalid' one (#2149), so 'invalid' is passed to the runtime; the others are kept and returned, with no effect yet.
-# 'call', 'print' and 'log' for 'invalid' are refused as not supported yet)
+# The runtime uses these modes for casts and wide integer scalar operations.
+# A cast's 'invalid' mode supports ignore, warn and raise (#2149).
 _err = {"divide": "warn", "over": "warn", "under": "ignore", "invalid": "warn"}
 
 
@@ -3817,7 +3854,7 @@ def _set_err(new):
     if new["invalid"] not in ("ignore", "warn", "raise"):
         raise NotImplementedError("np.seterr: invalid=%r is not supported yet" % (new["invalid"],))
     _err.update(new)
-    _np._set_invalid_mode(new["invalid"])
+    _np._set_invalid_mode(new["invalid"], new["divide"], new["over"], new["under"])
 
 
 def _err_after(all, divide, over, under, invalid):
@@ -4487,9 +4524,15 @@ def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
     self[...] = sort(self, axis)
 
 
+# (ndarray's methods are C in NumPy, so they stand for C here, with the functions of this module they call
+# (_stands_for_c's helpers): a warning in one goes to its caller.  Not the reductions and clip, whose C methods call
+# NumPy's Python numpy._core._methods, where CPython attributes their warnings; here, to this module. ptp is not
+# one of NumPy 2's methods)
 for _name, _f in list(globals().items()):
     if _name.startswith("_m_"):
-        _np.install(_name[3:], _f)
+        _py = _name[3:] in ("all", "any", "clip", "max", "mean", "min", "prod", "std", "sum", "var")
+        _np.install(_name[3:], _f if _py else _stands_for_c(_f, True))
+del _py
 
 
 def _contains(self, value):
@@ -4824,6 +4867,9 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             if c in cols:
                 convs[cols.index(c)] = f
         else:
+            # (NumPy reads its converter list first: a column past the row is IndexError's
+            # "list index out of range", not the assignment's)
+            convs[c]
             convs[c] = f
     out = []
     for fields in kept:
@@ -5307,6 +5353,23 @@ def __dir__():
 
 # (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
 __all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
+
+
+# (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),
+# the ufuncs' and the functions of NumPy's C extension, those numpy's namespace has as builtins in NumPy 2.5.1. A
+# C function has no frame, so a warning issued in one (a deprecated __index__ result's, a cast's) is attributed to
+# its caller, as CPython's PyErr_WarnEx with stacklevel 1; each is marked as standing for C, with the functions of
+# this module it calls (sys._sagebrush_warning_frame). Not empty_like, NumPy's C function: here it is zeros_like,
+# a Python function in NumPy)
+for _v in list(globals().values()):
+    if isinstance(_v, type) and (issubclass(_v, generic) or _v is ufunc):
+        for _f in _v.__dict__.values():
+            _stands_for_c(_f)
+for _n in ("arange", "array", "asanyarray", "asarray", "ascontiguousarray", "asfortranarray", "bincount", "can_cast",
+           "concat", "concatenate", "dot", "empty", "frombuffer", "fromiter", "inner", "lexsort", "promote_types",
+           "result_type", "vdot", "where", "zeros"):
+    _stands_for_c(globals()[_n])
+del _v, _f, _n
 
 
 # (as NumPy's numpy/lib/_polynomial_impl.py does when it is imported: every RankWarning shown)

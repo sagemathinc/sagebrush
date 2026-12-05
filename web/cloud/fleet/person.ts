@@ -6,6 +6,8 @@
 //   POST /api/fleet/v1/chain                         append one device-chain entry; a genesis binds the fleet
 //   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack }] }
 //   GET  /api/fleet/v1/hosts/<id>/grants[?before=<gen> | ?after=<gen>]   { grants, head }: the accepted lineage
+//   GET  /api/fleet/v1/hosts/<id>/candidates         { list }: the host's newest signed candidate list (sb.host-candidates.v1)
+//                                                    as stored, or 404 not_found (none, run out, or not this fleet's host)
 //   GET  /api/fleet/v1/session                       { account, reauth_ms, now_ms, fresh_ms }: the session's last
 //                                                    re-authentication (null for none), the clock, and how long it counts
 //
@@ -18,7 +20,7 @@
 // deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
 // before the session, the rate or the body is read. Reads stay on both origins.
 import { appendChainEntry, AUTH_MS, type WriterCore } from "./writers.ts";
-import { bucket, chainPage, type D1 } from "./store.ts";
+import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
 
@@ -83,6 +85,7 @@ const APPEND_READ_MS = 10_000;
 
 const FLEET = "/api/fleet/v1/fleet", CHAIN = "/api/fleet/v1/chain", HOSTS = "/api/fleet/v1/hosts", SESSION = "/api/fleet/v1/session";
 const GRANTS = /^\/api\/fleet\/v1\/hosts\/([^/]+)\/grants$/;
+const CANDIDATES = /^\/api\/fleet\/v1\/hosts\/([^/]+)\/candidates$/;
 const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
@@ -99,7 +102,8 @@ const utf8 = (s: string) => new TextEncoder().encode(s).length;
 export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCore: () => PersonCore, deps?: PersonDeps): Promise<Response | null> {
   const path = url.pathname;
   const grants = GRANTS.exec(path);
-  if (path !== FLEET && path !== CHAIN && path !== HOSTS && path !== SESSION && !grants) return null;
+  const cands = CANDIDATES.exec(path);
+  if (path !== FLEET && path !== CHAIN && path !== HOSTS && path !== SESSION && !grants && !cands) return null;
   const write = path === CHAIN && req.method === "POST";
   if (req.method !== "GET" && !write) return bare(405);
   // (the write gate, d1 §3: not under the signer's deps, the append is refused here, before the session, the rate or the
@@ -129,6 +133,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   try {
     if (path === CHAIN) return await chain(core, db, fleet, url);
     if (path === HOSTS) return await hosts(db, fleet);
+    if (cands) return await candidates(core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(cands[1]), url);
     return await lineage(core, db, fleet, decodeURIComponentSafe(grants![1]), url);
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
@@ -198,6 +203,26 @@ async function hosts(db: D1, fleet: string): Promise<Response> {
   // (measured on the built body, before anything is sent: over the cap is a store fault)
   if (utf8(out) > FLEET_HOSTS_BYTES) return bare(500);
   return new Response(out, { status: 200, headers: HEADERS });
+}
+
+/**
+ * GET /hosts/<id>/candidates: the host's newest list, exactly as stored, for the page to verify from its own chain. A
+ * host of another fleet, a revoked host, one with no list, one whose list has run out, and one whose list isn't under its current
+ * certificate as that verifies against the chain now (an earlier pairing's, or its issuing device removed) are all
+ * not_found, as on the host route.
+ */
+async function candidates(core: PersonCore, db: D1, aud: string, fleet: string, host: string, url: URL): Promise<Response> {
+  if (url.search !== "") return refusal("bad_form");
+  if (!core.isId(host)) return refusal("not_found");
+  const [r, certText, entries] = await Promise.all([candidatesRow(db, fleet, host), hostCertBytes(db, fleet, host), chainEntries(db, fleet)]);
+  if (!r || !(Date.now() < r.not_after_ms) || certText === null || entries.length === 0) return refusal("not_found");
+  let hash: string;
+  try {
+    const chain = await core.replayChain(entries.map((e) => core.enc(e)), { aud, fleet });
+    hash = (await core.verifyHostCert(core.enc(certText), { aud, fleet, chain })).hash;
+  } catch { return refusal("not_found"); }
+  if (r.cert !== hash) return refusal("not_found");
+  return json(200, { list: r.bytes });
 }
 
 /**

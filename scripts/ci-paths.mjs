@@ -79,6 +79,28 @@ function pinsStateOf(rev) {
 const files = process.env.CI_PATHS_FILES
   ? readFileSync(process.env.CI_PATHS_FILES, "utf8").split("\n").filter(Boolean)
   : changedFiles();
+
+// A merge queue group's whole change against its target branch: the group head's diff from its merge-base with
+// origin/<base_ref>.  A group's base_sha is the previous queue entry's head when entries are stacked, so its own diff
+// (files) can be one pull request's while the entries below it, untested by any group that passed, merge with it
+// (the queue merges every entry under a green head).  null where it can't be read: no fast path then.
+function targetFiles() {
+  if (process.env.CI_PATHS_TARGET_FILES) return readFileSync(process.env.CI_PATHS_TARGET_FILES, "utf8").split("\n").filter(Boolean);
+  if (process.env.CI_PATHS_FILES) return files;
+  try {
+    const ev = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+    const target = (ev.merge_group?.base_ref ?? "").replace(/^refs\/heads\//, "");
+    if (!target) return null;
+    // (the target by its exact ref, so no tag or branch of a similar name can stand in for it; the names NUL-separated
+    // and untrimmed, so every name is read as git wrote it, a whitespace-only one too)
+    // (show-ref --verify looks up exactly that ref, never a tag or branch git's revision lookup would also accept)
+    const tip = git("show-ref", "--verify", "--hash", `refs/remotes/origin/${target}`);
+    const mergeBase = git("merge-base", tip, head);
+    return execFileSync("git", ["diff", "--name-only", "-z", "--no-renames", mergeBase, head], { encoding: "utf8" }).split("\0").filter((name) => name !== "");
+  } catch {
+    return null;
+  }
+}
 const matches = (patterns) => files.some((file) => patterns.some((pattern) => pattern.test(file)));
 const every = (patterns) => files.length > 0 && files.every((file) => patterns.some((pattern) => pattern.test(file)));
 
@@ -486,11 +508,11 @@ const outputs = {
   long,
   // (mpmath's suite: the core backend always; the Python backend, a rollback path, the long tier's)
   mpmath_backends: JSON.stringify(long ? ["sagebrush", "python"] : ["sagebrush"]),
-  // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
+  // (web-sync's shards: core and core-b, web-sync.1 and .6 (one shard until Dec 5 2026); lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
   // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; hosted-portable, the portable
   // server's (web/cloud/ci-portable.sh); the share dialog's part 2, its
   // big listing and upload leaks, the long tier's)
-  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
+  web_sync_shards: JSON.stringify(["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
   wasm_build: wasmBuild,
   engine_cpython: engineCpython,
   webkit,
@@ -526,11 +548,14 @@ const queueTested = event === "push" && ref === "refs/heads/master" && process.e
 // and since its pins now record its own source, the wasm-modules job fails unless the build equals them.
 const pinCommitPush = event === "push" && ref === "refs/heads/master" && files.length === 1 && files[0] === "wasm/pins.json";
 // And the pin's own merge queue group (scripts/wasm-pin-commit.mjs opens the pin as a pull request and queues it, so
-// master moves only through the queue): a group whose whole diff from the queue's own base_sha (changedFiles, renames
-// as a deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
+// master moves only through the queue): a group whose whole diff from its target branch (targetFiles, renames as a
+// deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
 // checked against the pins (wasm_build is on for every merge_group run), so a pin of this source with other bytes
-// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).
-const pinGroup = event === "merge_group" && files.length === 1 && files[0] === "wasm/pins.json";
+// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).  Not its diff from
+// base_sha alone: a pin group stacked on entries whose own groups failed would skip every suite, pass, and merge them
+// all with it (a census failure reached master that way, Dec 2 2026); stacked, it runs the full tier like any group.
+const pinOnly = (list) => list !== null && list.length === 1 && list[0] === "wasm/pins.json";
+const pinGroup = event === "merge_group" && pinOnly(files) && pinOnly(targetFiles());
 if (queueTested || pinCommitPush || pinGroup) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests", "size_inputs"]) outputs[key] = false;
@@ -572,6 +597,10 @@ outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
 // for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
 // the engine runs it on the published pins, which are its engine byte for byte.
 outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
+// The census job on every pull request too, light or not (@sagebrush, Dec 3 2026): seconds, with no build, and it
+// was 33 of 80 failed merge groups on Dec 2-3, each a failure its pull request could have shown (a web/ test the
+// temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
+if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge

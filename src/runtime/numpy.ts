@@ -85,7 +85,6 @@ function floatFor(op: string, dt: DType): DType {
 // float16; int16 with uint16 to int32, but its loop is float32). A Python
 // int with a bool array is int64 (its kind is higher), so float64
 function floatLoop(op: string, a: { arr: NDArray; weak: Weak | null }, b: { arr: NDArray; weak: Weak | null }, ct: DType): DType {
-  if (op === "true_divide") return D.float64;
   let bits = 0;
   for (const x of [a, b]) {
     if (x.weak) {
@@ -776,14 +775,15 @@ function warnInvalidCast(): void {
   if (invalidMode === "ignore") return;
   const msg = `invalid value encountered in ${castLabel}`;
   if (invalidMode === "raise") raise(T.FloatingPointError, msg);
-  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 2]);
+  // (stacklevel 1, as NumPy's C code warns: the frames of lib/numpy's functions standing for C are not counted)
+  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
 }
 // (NumPy's ComplexWarning, once per cast of complex values to a real dtype other than bool: the imaginary parts
 // dropped; issued through warnings.warn, which a runtime test without the interpreter replaces)
 export const castWarnings = {
   complex(): void {
     const ComplexWarning = Obj.getattr(Obj.hooks.importModule("numpy.exceptions"), "ComplexWarning");
-    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), ["Casting complex values to real discards the imaginary part", ComplexWarning, 2]);
+    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), ["Casting complex values to real discards the imaginary part", ComplexWarning, 1]);
   },
 };
 function warnComplexCast(): void {
@@ -1206,7 +1206,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
       // TypeError naming that keyword, with its DeprecationWarning; any
       // other error, the method's own, propagates)
       if (!Obj.isinstance(e, T.TypeError) || !String(Obj.callObj(T.str, [e])).includes(COPY_KW_ERROR)) throw e;
-      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 2]);
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 1]);
       // (a method that can't promise no copy: copy=False is refused before
       // the method runs again, as NumPy's)
       if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
@@ -2214,6 +2214,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       return bigMinMax(op, ct, o.arr, w.big);
     }
   }
+  // True division of integers casts both inputs straight to float64.
+  if (op === "true_divide" && (ct.kind === "b" || ct.isInt)) ct = D.float64;
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && ct.kind === "f") raise(T.OverflowError, "int too large to convert to float");
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt) checkWeak(ct, w);
   if (spec.out === "float" && (ct.kind === "b" || ct.isInt)) ct = floatLoop(op, A, B, ct);
@@ -2479,6 +2481,79 @@ function unaryKernel(op: string, contiguous: boolean): any {
 // when an input or a result left the safe range (-(-2**63) is -2**63);
 // an operation without an exact form refused there)
 const UN_BIG: Record<string, (a: bigint) => bigint> = { negative: (a) => -a, positive: (a) => a, absolute: (a) => (a < 0n ? -a : a), square: (a) => a * a, invert: (a) => ~a };
+
+// Scalar operators may signal overflow even where the corresponding ufunc wraps silently.
+const scalarModes = { divide: "warn", over: "warn", under: "ignore", invalid: "warn" };
+const scalarStatusText = { divide: "divide by zero", over: "overflow", under: "underflow", invalid: "invalid value" };
+function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
+  const mode = scalarModes[flag], kind = scalarStatusText[flag];
+  const msg = `${kind} encountered in ${label}`;
+  if (mode === "ignore") return;
+  if (mode === "raise") raise(T.FloatingPointError, msg);
+  if (mode === "call") raise(T.NameError, `python callback specified for ${kind} (in  ${label}) but no function found.`);
+  if (mode === "log") raise(T.NameError, `log specified for ${kind} (in ${label}) but no object with write method found.`);
+  if (mode === "print") {
+    const stream = Obj.getattr(Obj.hooks.importModule("sys"), "__stderr__");
+    Obj.callObj(Obj.getattr(stream, "write"), [`Warning: ${msg}\n`]);
+  } else Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
+}
+
+function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): any {
+  const a = left.v, b = right.v;
+  Ty.intDoubleOverflow(left.big, a);
+  Ty.intDoubleOverflow(right.big, b);
+  if (op === "divmod") {
+    if (b === 0) {
+      if (a !== 0) scalarStatus("divide", label);
+      scalarStatus("invalid", label);
+    }
+    const [q, r] = fdivmod(a, b);
+    return tuple([pyScalarOf(D.float64, [q], 0), pyScalarOf(D.float64, [r], 0)]);
+  }
+  const r = BIN[op].f(a, b);
+  if (op === "power" && a === 0 && b < 0) scalarStatus("divide", label);
+  else if (op === "power" && a !== 0 && Math.abs(r) < 2 ** -1022) scalarStatus("under", label);
+  else if (op === "remainder" && b === 0) scalarStatus("invalid", label);
+  else if ((op === "true_divide" || op === "floor_divide") && b === 0) scalarStatus(a === 0 ? "invalid" : "divide", label);
+  else if (!Number.isFinite(r)) scalarStatus("over", label);
+  return pyScalarOf(D.float64, [r], 0);
+}
+
+const integralScalar = (w: Weak): boolean => w.kind === "i" || w.kind === "b";
+const scalarBig = (w: Weak): bigint => w.big ?? BigInt(w.v);
+function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any {
+  const ct = a.dt === null ? weakType(b.dt!, a) : b.dt === null ? weakType(a.dt, b) : promote(a.dt, b.dt);
+  const x = scalarBig(a), y = scalarBig(b);
+  if (CMP_OPS[op]) return pyScalarOf(D.bool, [+CMP_OPS[op](x, y)], 0);
+  const label = (operator && ct.isInt ? "scalar " : "") + (op === "true_divide" ? "divide" : op);
+  if (ct.kind === "f" || op === "true_divide") {
+    if (op.startsWith("bitwise") || op.endsWith("_shift")) {
+      raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
+    }
+    return wideScalarFloat(op, a, b, label);
+  }
+  for (const w of [a, b]) {
+    if (w.dt !== null || w.kind !== "i") continue;
+    const value = scalarBig(w);
+    cLongRange(ct, value);
+    if (ct.kind === "u" && value < 0n) raise(T.OverflowError, `Python integer ${value} out of bounds for uint64`);
+  }
+  if (op === "floor_divide" || op === "remainder" || op === "divmod") {
+    if (y === 0n) scalarStatus("divide", label);
+    else if (op !== "remainder" && ct.kind === "i" && x === I64MIN && y === -1n) scalarStatus("over", label);
+    if (op === "divmod") {
+      return tuple([pyScalarOf(ct, [wrap64(ct, bdiv(x, y))], 0), pyScalarOf(ct, [BIG_OPS.remainder(x, y)], 0)]);
+    }
+  }
+  if (op === "power" && y < 0n) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
+  const r = BIG_OPS[op](x, y), wrapped = wrap64(ct, r);
+  // (an np.bool_ on the left reports no overflow: NumPy's np.True_ + np.int64(2**63-1) takes its generic loop and
+  // wraps silently, while Python's True + np.int64(2**63-1) and np.int64(2**63-1) + np.True_ are flagged)
+  const boolLeft = a.dt !== null && a.dt.kind === "b";
+  if (operator && FAST_WIDE.has(op) && wrapped !== r && !boolLeft) scalarStatus("over", label);
+  return pyScalarOf(ct, [wrapped], 0);
+}
+
 export function unary(op: string, x: any): any {
   const r = unaryRaw(op, x);
   if (r instanceof NDArray && isWide(r.dt)) {
@@ -5397,7 +5472,13 @@ newBuiltinModule("_numpy", (m) => {
   const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
-  fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
+  fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
+    invalidMode = scalarModes.invalid = String(mode);
+    scalarModes.divide = String(divide);
+    scalarModes.over = String(over);
+    scalarModes.under = String(under);
+    return null;
+  });
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
     const old = castLabel;
@@ -5930,11 +6011,26 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any) => {
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
+    if (UN_BIG[op] !== undefined) {
+      const w = pyScalar(x, true);
+      if (w?.dt && isWide(w.dt)) {
+        const r = UN_BIG[op](scalarBig(w)), wrapped = wrap64(w.dt, r);
+        if (operator && (op === "negative" || op === "absolute") && wrapped !== r) scalarStatus("over", `scalar ${op}`);
+        return pyScalarOf(w.dt, [wrapped], 0);
+      }
+    }
     const r = unary(op, x);
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false) => {
+    if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
+      const a = pyScalar(x, true), b = pyScalar(y, true);
+      if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
+        return wideScalarBinary(op, a, b, operator);
+      }
+    }
+    if (op === "divmod") return NotImplemented;
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
