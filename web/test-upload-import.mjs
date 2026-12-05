@@ -39,14 +39,15 @@ try {
       for (let q = 0; q < 300 && (c.el.classList.contains('running') || c.el.classList.contains('queued')); q++) await new Promise(r => setTimeout(r, 100));
       return c.out.textContent; })()`);
   };
-  let out = await run("import sys, os\nprint(sys.path[0], os.getcwd())");
+  // (a name set before the upload: still there after it only if the interpreter was not restarted)
+  let out = await run("import sys, os\nsb_before_upload = 1178\nprint(sys.path[0], os.getcwd())");
   ok(out.trim() === "/ /", `a notebook not saved yet: its working folder, the workspace's top, is sys.path[0] (${JSON.stringify(out)})`);
   // (uploaded through the Files panel while the interpreter runs)
   await ev(`(() => { document.querySelector('#filesbtn')?.click(); const dt = new DataTransfer(); dt.items.add(new File(['VALUE = 6 * 7\\n'], 'beside.py'));
     const i = document.querySelector('#uploadinput'); i.files = dt.files; i.dispatchEvent(new Event('change')); return true; })()`);
   ok(await until("document.querySelector('#filelist')?.textContent.includes('beside.py')", 20000), "the module is uploaded");
-  out = await run("import beside\nprint(beside.VALUE)");
-  ok(out.trim() === "42", `...and imports in the running interpreter, with no restart (${JSON.stringify(out.slice(-200))})`);
+  out = await run("import beside\nprint(beside.VALUE, sb_before_upload)");
+  ok(out.trim() === "42 1178", `...and imports in the running interpreter, with no restart: a name set before the upload is still there (${JSON.stringify(out.slice(-200))})`);
 } finally {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");

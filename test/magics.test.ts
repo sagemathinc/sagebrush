@@ -219,8 +219,98 @@ test("notebook session: pip install reports available modules without installing
   assert.equal(r.failed, false);
   assert.equal(r.err, "Sagebrush can't install not-a-module-here: Python here comes with its own modules, and nothing is downloaded; not_a_module_here is not one of them.\n");
   assert.match(r.out, /^Requirement already satisfied: numpy in .*\nnext\n$/);
-  // (a distribution named otherwise than its module: looked up by the module's name)
-  assert.match((await s.run("pip install scikit-learn")).err, /; sklearn is not one of them\.\n$/);
+});
+
+test("notebook session: a pip line is read as pip 26.3 and the shell read it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-pip-"));
+  writeFileSync(join(dir, "sb_pip_dist.py"), "__version__ = '1.2.3'\n");
+  writeFileSync(join(dir, "sb_pip_broken.py"), "raise RuntimeError('module initialization failed')\n");
+  const s = await session();
+  await s.run(`import sys\nsys.path.insert(0, ${JSON.stringify(dir)})`);
+  const sat = (shown: string, version = "[^)]+") => new RegExp(`^Requirement already satisfied: ${shown} in \\S+ \\(${version}\\)\\n$`);
+  // (1) names as PEP 503 normalizes them, and a distribution's module (a distribution named otherwise than its
+  // module: looked up by the module's name); one line a distribution, its first spelling (pip 26.3: `pip install
+  // Pip pip` says "Requirement already satisfied: Pip in ..." once)
+  let r = await s.run("pip install IPython ipython");
+  assert.match(r.out, /^Requirement already satisfied: IPython in \S+\n$/);
+  assert.equal(r.err, "");
+  r = await s.run("%pip install sb-pip-dist SB_Pip_Dist sb.pip.dist");
+  assert.match(r.out, sat("sb-pip-dist", "1\\.2\\.3"));
+  assert.equal(r.err, "");
+  r = await s.run("%pip install scikit-learn scikit_learn Scikit.Learn");
+  assert.equal((r.out + r.err).split("\n").length, 2, "one line for one distribution");
+  assert.match(r.out + r.err, /^(Requirement already satisfied: scikit-learn in |Sagebrush can't install scikit-learn: .*; sklearn is not one of them\.\n$)/);
+  // (2) -r and -e attached, as spaced, and with = or abbreviated: refused as installing nothing
+  for (const line of ["%pip install -rrequirements.txt numpy", "!pip install -e. numpy", "pip install --requirement=r.txt numpy",
+    "%pip install -qr r.txt numpy", "%pip install --edit . numpy", "%pip install -t /tmp numpy", "%pip install --force-reinstall numpy"]) {
+    r = await s.run(line);
+    assert.equal(r.failed, true, line);
+    assert.match(r.err, /UsageError: pip install -\S+: Sagebrush installs nothing; it can only say which of its own modules a name is\n$/, line);
+    assert.equal(r.out, "", line);
+  }
+  // (3) a quoted requirement is one word; pip says it as packaging writes it (no spaces, specifiers sorted)
+  assert.match((await s.run('%pip install "numpy >= 1"')).out, sat("numpy>=1"));
+  assert.match((await s.run("!pip install 'numpy >=1 , <99' # x")).out, sat("numpy<99,>=1"));
+  // (4) an option's value is the option's, never a requirement
+  r = await s.run("%pip install --report report.json -c c.txt -i https://x.example --index-url=u -qU --progress-bar off numpy --no-deps");
+  assert.match(r.out, sat("numpy"));
+  assert.equal(r.err, "");
+  // (5) a module whose import fails: said, and the line and the cell go on
+  r = await s.run("%pip install sb_pip_broken numpy\nprint('continued')");
+  assert.equal(r.failed, false);
+  assert.equal(r.err, "Sagebrush has sb_pip_broken, but importing it failed: RuntimeError: module initialization failed\n");
+  assert.match(r.out, /^Requirement already satisfied: numpy in .*\ncontinued\n$/);
+  // (6) the shell's comment: a # starting a word; one inside a word is the word's
+  r = await s.run("!pip install numpy # scipy");
+  assert.match(r.out, sat("numpy"));
+  assert.equal(r.err, "");
+  assert.equal((await s.run("%pip install numpy x#y")).err, "ERROR: Invalid requirement: 'x#y'\n");
+  // (7) pip's errors, as pip 26.3 says them (its first line), before any requirement is answered; the cell goes on
+  for (const [line, err] of [
+    ["%pip install numpy!", "ERROR: Invalid requirement: 'numpy!'"],
+    ["%pip install numpy Pip.", "ERROR: Invalid requirement: 'Pip.'"],
+    ["%pip install 'numpy==' scipy", "ERROR: Invalid requirement: 'numpy=='"],
+    ["%pip install 'numpy>=1.*'", "ERROR: Invalid requirement: 'numpy>=1.*'"],
+    ["%pip install 'numpy~=1'", "ERROR: Invalid requirement: 'numpy~=1'"],
+    ["%pip install", 'ERROR: You must give at least one requirement to install (see "pip help install")'],
+    ["%pip install --foo numpy", "no such option: --foo"],
+    ["%pip install --upgr numpy", "ambiguous option: --upgr (--upgrade, --upgrade-strategy?)"],
+    ["%pip install --report", "--report option requires 1 argument"],
+    ["%pip install --dry-run=1 numpy", "--dry-run option does not take a value"],
+    ["%pip install --progress-bar x numpy", "option --progress-bar: invalid choice: 'x' (choose from 'auto', 'on', 'off', 'raw')"],
+    ["%pip install --retries x numpy", "option --retries: invalid integer value: 'x'"],
+    ["%pip install -C a numpy", "Arguments to -C must be of the form KEY=VAL"],
+    ["%pip install 'numpy", "Syntax error: Unterminated quoted string"],
+  ]) {
+    r = await s.run(line + "\nprint('next')");
+    assert.equal(r.failed, false, line);
+    assert.equal(r.err, err + "\n", line);
+    assert.equal(r.out, "next\n", line);
+  }
+  // (a version pip would have to download: not satisfied; PEP 440's ordering, an installed pre-release counting)
+  const npv = (await s.run("import numpy; print(numpy.__version__)")).out.trim();
+  r = await s.run("%pip install 'numpy>=99' 'sb-pip-dist~=1.3' 'sb_pip_dist==1.2.*,!=1.2.4' 'sb-pip-dist>1.2.3'");
+  assert.equal(r.out, "");
+  assert.equal(r.err, `Sagebrush can't install numpy>=99: it has numpy ${npv}, and nothing is downloaded.\n` +
+    "Sagebrush can't install sb-pip-dist~=1.3: it has sb_pip_dist 1.2.3, and nothing is downloaded.\n");
+  assert.match((await s.run("%pip install 'sb-pip-dist~=1.2' 'sb_pip_dist==1.2.*,!=1.2.4' 'sb-pip-dist<=1.2.3,>1.2.3.dev0'")).out, sat("sb-pip-dist~=1.2", "1\\.2\\.3"));
+  // (what Sagebrush can't do as pip and the shell would: refused, never answered otherwise)
+  for (const [line, err] of [
+    ["%pip install numpy; ls", /UsageError: shell commands are not available in Sagebrush: a pip line is pip's words only, not ';'/],
+    ["!pip install numpy > log.txt", /UsageError: shell commands are not available in Sagebrush: a pip line is pip's words only, not '>'/],
+    ["%pip install $pkg", /NotImplementedError: pip in Sagebrush: \$name, \{expression\} and `command` in a pip line are not expanded/],
+    ["%pip install {pkg}", /NotImplementedError: pip in Sagebrush: \$name, \{expression\}/],
+    ["%pip install 'numpy; python_version>\"3\"'", /NotImplementedError: pip install .*: environment markers \(after ;\) are not evaluated in Sagebrush/],
+    ["%pip install ./pkg", /UsageError: pip install \.\/pkg: Sagebrush installs nothing from a file, a folder or a URL/],
+    ["%pip install 'numpy @ https://x.example/numpy.whl'", /UsageError: pip install numpy @ https:\/\/x\.example\/numpy\.whl: Sagebrush installs nothing from a file/],
+    ["%pip install git+https://x.example/r.git", /UsageError: pip install git\+https:.*: Sagebrush installs nothing from a file/],
+    ["%pip install --help", /NotImplementedError: pip install --help: pip's help is not available in Sagebrush/],
+  ] as [string, RegExp][]) {
+    r = await s.run(line);
+    assert.equal(r.failed, true, line);
+    assert.match(r.err, err, line);
+    assert.equal(r.out, "", line);
+  }
 });
 
 test("notebook session: importing a module Sagebrush does not include says so, after the traceback", async () => {
