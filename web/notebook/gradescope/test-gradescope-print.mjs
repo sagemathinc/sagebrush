@@ -39,11 +39,11 @@ const md = (id, code) => ({ id, type: "markdown", code });
 const stream = (text) => ({ output_type: "stream", name: "stdout", text });
 const svg = (w, h) => ({ output_type: "display_data", data: { "image/svg+xml": `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="2" y="2" width="${w - 4}" height="${h - 4}" fill="none" stroke="currentColor"/></svg>`, "text/plain": "plot" }, metadata: {} });
 const lines = (k) => Array.from({ length: k }, (_, i) => `line ${i + 1} of the long output`).join("\n") + "\n";
-const outline = (pages, paper = "letter") => ({ sagebrush: { gradescope: { v: 1, paper, exercises: [
+const outline = (pages, paper = "letter") => ({ gradescope: { v: 1, paper, exercises: [
   { id: "exercise-1", title: "Exercise 1", cell: "e1", pages: pages[0] },
   { id: "exercise-2", title: "Exercise 2", cell: "e2", pages: pages[1] },
   { id: "exercise-3", title: "Exercise 3", cell: "e3", pages: pages[2] },
-] } } });
+] } });
 const notebook = (metadata, name = "Ada Example") => ({ mode: "python", name: "Homework 0", metadata, cells: [
   md("f0", `# Homework 0\n\n**Name:** ${name}\n\nI collaborated with: Grace Example`),
   md("e1", "## Exercise 1. Sums\n\nAdd two numbers."),
@@ -71,7 +71,7 @@ const openT = () => ev(`(async () => {
   return true;
 })()`);
 const rowsT = () => ev(`[...document.querySelectorAll("dialog.gs-tpl tr")].slice(1).map((r) => [r.querySelector("input[type=text]").value, Number(r.querySelector("input[type=number]").value), r.children[2].textContent])`);
-const saved = () => ev(`JSON.stringify(sagebrush.notebook.snapshot().metadata?.sagebrush?.gradescope ?? null)`);
+const saved = () => ev(`JSON.stringify(sagebrush.notebook.snapshot().metadata?.gradescope ?? null)`);
 const open = () => ev(`(async () => {
   const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
   window.__gsPrinting = false;
@@ -108,6 +108,10 @@ try {
   await load(notebook(outline([1, 3, 1])));
   fm = await fileItems();
   ok(fm.gradescope === "PDF for Gradescope…" && fm.inDownload, `a notebook with a template: File ▸ PDF for Gradescope…: ${JSON.stringify(fm)}`);
+  // (a handout saved before the neutral key: its template under metadata.sagebrush.gradescope, still read)
+  await load(notebook({ sagebrush: outline([1, 3, 1]) }));
+  ok((await fileItems()).gradescope === "PDF for Gradescope…", "a template under Sagebrush's earlier key gives the entry too");
+  await load(notebook(outline([1, 3, 1])));
   // (and Auto, beside it on the bar: 10 s by default, the notebook's and the menu's)
   ok((await ev(`sagebrush.notebook.budget`)) === 10000 && (await ev(`document.querySelector("#autorun").value`)) === "10000", "Auto is 10 s by default");
   // (the instructor's dialog first, from the File menu, in a page where no dialog has been opened: it brings its own style)
