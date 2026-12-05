@@ -633,13 +633,23 @@ class DataFrame(object):
             if not len(agg):
                 return Series([], index=agg.copy(), dtype="float64")
             return Series(r, index=agg.copy())
+        # (the labels of the result are the frame's before the first call, as pandas takes them: a func that adds,
+        # replaces or renames columns or rows of the frame doesn't change them)
+        columns = self._pd_columns
         if axis in (0, "index", "rows"):
-            labels = self._pd_columns.tolist()
-            results = [func(self._pd_column_series(j), *args, **kwargs) for j in range(len(self._pd_cols))]
-            index = self._pd_columns
+            # (as pandas, each column read from the frame as it is when its turn comes; one the func removed is
+            # pandas' IndexError)
+            results = []
+            for j in range(len(columns)):
+                if j >= len(self._pd_cols):
+                    raise IndexError("index %d is out of bounds for axis 0 with size %d" % (j, len(self._pd_cols)))
+                results.append(func(self._pd_column_series(j), *args, **kwargs))
+            index = columns
         elif axis in (1, "columns"):
-            results = [func(self._pd_row_series(i), *args, **kwargs) for i in range(len(self))]
-            index = self._pd_index
+            # (as pandas, the rows come from the frame as it was before the first call)
+            src = self.copy()
+            results = [func(src._pd_row_series(i), *args, **kwargs) for i in range(len(src))]
+            index = src._pd_index
         else:
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))
         if results and all(isinstance(r, Series) for r in results):
@@ -648,11 +658,11 @@ class DataFrame(object):
             if all(_same_index(r._pd_index, self._pd_index) for r in results):
                 # (each column's result on the frame's own labels, as pd.to_numeric gives: the frame's index and
                 # columns, their names and repeated labels kept)
-                return DataFrame._pd_new([r._pd_col.copy() for r in results], self._pd_columns.copy(), self._pd_index.copy())
+                return DataFrame._pd_new([r._pd_col.copy() for r in results], columns.copy(), self._pd_index.copy())
             # (otherwise the results aligned as pandas does, keyed by position so that a repeated label keeps each
             # of its columns; then the frame's columns put back)
             out = DataFrame(dict(enumerate(results)))
-            out._pd_columns = self._pd_columns.copy()
+            out._pd_columns = columns.copy()
             return out
         if any(isinstance(r, (Series, DataFrame)) for r in results):
             raise _unsupported("DataFrame.apply with a func returning a mix of Series and values")

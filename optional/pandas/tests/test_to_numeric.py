@@ -5,6 +5,7 @@
 # Refused cases (ints outside int64, complex values, dtype_backend) are in test_unsupported.py.
 import io
 import math
+import warnings
 import numpy as np
 import pandas as pd
 from _cases import case, dtypes
@@ -287,3 +288,81 @@ case("apply repeated labels one other", lambda: frame(lambda: fd.apply(lambda s:
 case("apply repeated labels one renamed", lambda: frame(lambda: fd.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([0.0, 1.0], name="r" if s.iloc[0] == 2 else None)))))
 case("apply repeated labels three other", lambda: frame(lambda: fd3.apply(lambda s: pd.Series(s.tolist(), index=[9, 8]))))
 case("apply repeated labels three same", lambda: frame(lambda: fd3.apply(lambda s: s - 1)))
+
+
+# a func that changes the frame: the result's labels are the frame's before the first call; with axis=0 each column
+# is read from the frame as it is then (one the func removed is pandas' IndexError), with axis=1 the rows are the
+# frame's before the first call
+# (the labels shown by value: the names a row gets, and the index of the frame built from a column read before and
+# one read after a row was dropped, differ from pandas' in type alone, as they do for an unchanged frame)
+def changing(change, result, axis=0):
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=["a", "b"])
+    seen = []
+
+    def f(s):
+        seen.append(str(s.name))
+        if len(seen) == 1:
+            change(df)
+        return result(s)
+    try:
+        r = df.apply(f, axis=axis)
+    except Exception as e:
+        r = "%s: %s" % (type(e).__name__, e)
+    extra = None
+    if isinstance(r, pd.DataFrame):
+        try:
+            r["extra"]
+            extra = "extra found"
+        except KeyError:
+            extra = "KeyError"
+        r = (r, r.index.tolist(), r.columns, dtypes(r))
+    return (r, extra, seen, df.columns, df.index)
+
+
+def add_column(df):
+    df["extra"] = [5, 6]
+
+
+def delete_column(df):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(columns="b", inplace=True)
+
+
+def rename_columns(df):
+    df.columns = ["x", "y"]
+
+
+def replace_column(df):
+    df["b"] = [10, 20]
+
+
+def set_cell(df):
+    df.iloc[1, 0] = 100
+
+
+def rename_index(df):
+    df.index = [7, 8]
+
+
+def delete_row(df):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(index=1, inplace=True)
+
+
+def other(s):
+    return pd.Series(s.tolist(), index=[9, 8])
+
+
+def total(s):
+    return s.sum()
+
+
+for name, change in [("add column", add_column), ("delete column", delete_column), ("rename columns", rename_columns),
+                     ("replace column", replace_column), ("set cell", set_cell), ("rename index", rename_index),
+                     ("delete row", delete_row)]:
+    case("apply changing frame %s other" % name, lambda: changing(change, other))
+    case("apply changing frame %s same" % name, lambda: changing(change, lambda s: s * 1))
+    case("apply changing frame %s sum" % name, lambda: changing(change, total))
+    case("apply changing frame %s axis=1" % name, lambda: changing(change, total, axis=1))
