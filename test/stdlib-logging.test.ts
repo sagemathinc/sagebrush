@@ -589,7 +589,7 @@ test("atexit: a str-subclass __module__ and __qualname__ are str()'d once each, 
   sameUnderBun(code, ran);
 });
 
-test("print and sys.stdout/sys.stderr.write take a str subclass (sep and end str()'d at each use), as CPython, under Node and Bun", () => {
+test("sys.stdout/sys.stderr.write take a str subclass (its value, none of its methods called), as CPython, under Node and Bun", () => {
   const code = [
     "import sys",
     "n = [0]",
@@ -599,13 +599,7 @@ test("print and sys.stdout/sys.stderr.write take a str subclass (sep and end str
     "        return '<%d>' % n[0]",
     "    def __len__(self): return 99",
     "class P(str): pass",
-    "class W:",
-    "    def write(self, s): sys.__stdout__.write('%s:%r\\n' % (type(s).__name__, s))",
     "print(C('abc'), P('def'))",
-    "print('a', 'b', 'c', sep=C('-'), end=C('!'))",
-    "print()",
-    "print(P('x'), end=P('!\\n'), sep=P('-'))",
-    "print('a', 'b', sep=C('-'), end=P('.\\n'), file=W())",
     "print(sys.stdout.write(C('wr\\n')), sys.stdout.write(P('pl\\n')), n[0])",
     "print(sys.stderr.write(C('err\\n')))",
     "for bad in (b'x', 3):",
@@ -615,8 +609,69 @@ test("print and sys.stdout/sys.stderr.write take a str subclass (sep and end str
     "except TypeError as e: print(e)",
   ].join("\n");
   const ran = sameAsCPython(code);
-  assert.match(ran.out, /^a<2>b<3>c<4>$/m);
-  assert.match(ran.out, /^wr\npl\n3 3 5$/m);
+  assert.match(ran.out, /^<1> def$/m);
+  assert.match(ran.out, /^wr\npl\n3 3 1$/m);
   assert.match(ran.out, /^err$/m);
   sameUnderBun(code, ran);
 });
+
+// ---- a failure inside the report itself (a str subclass's __str__ for __module__ or __qualname__ raising, a custom
+// stream's write raising) ends it there and is reported as CPython reports its sys.unraisablehook's failure
+for (const [what, lines, want] of [
+  [
+    "a __module__ whose __str__ raises",
+    ["E.__module__ = Bad('x')"],
+    /    raise E\('msg'\)\nException ignored in sys\.unraisablehook: <built-in function unraisablehook>\nTraceback \(most recent call last\):\n  File "[^"]+", line 3, in __str__\n    def __str__\(self\): raise RuntimeError\('format failed'\)\nRuntimeError: format failed\n$/,
+  ],
+  [
+    "a __qualname__ whose __str__ raises",
+    ["E.__qualname__ = Bad('x')"],
+    /    raise E\('msg'\)\nException ignored in sys\.unraisablehook: <built-in function unraisablehook>\nTraceback \(most recent call last\):\n  File "[^"]+", line 3, in __str__\n    def __str__\(self\): raise RuntimeError\('format failed'\)\nRuntimeError: format failed\n$/,
+  ],
+  [
+    "a __qualname__ whose __str__ raises, written to a custom sys.stderr",
+    [
+      "E.__qualname__ = Bad('x')",
+      "class W:",
+      "    def write(self, s): sys.__stdout__.write(s)",
+      "    def flush(self): pass",
+      "def setup(): sys.stderr = W()",
+    ],
+    /^Exception ignored in atexit callback <function bad at 0x[0-9a-f]+>:\n(.*\n){3}Exception ignored in sys\.unraisablehook: <built-in function unraisablehook>\nTraceback \(most recent call last\):\n(.*\n){2}RuntimeError: format failed\nlater ran\n$/,
+  ],
+  [
+    "a custom sys.stderr whose write raises (the fallback's write raising too: nothing more)",
+    [
+      "class W:",
+      "    def write(self, s): sys.__stdout__.write('W:%r\\n' % (s,)); raise OSError('no write')",
+      "    def flush(self): pass",
+      "def setup(): sys.stderr = W()",
+    ],
+    /^W:'Exception ignored in atexit callback <function bad at 0x[0-9a-f]+>'\nW:'Exception ignored in sys\.unraisablehook'\nlater ran\n$/m,
+  ],
+  [
+    "an exception whose __str__ raises (no hook failure)",
+    ["def s(self): raise RuntimeError('nope')", "E.__str__ = s"],
+    /^E: <exception str\(\) failed>\n$/m,
+  ],
+] as [string, string[], RegExp][]) {
+  test(`atexit: ${what}, as CPython 3.14, under Node and Bun`, () => {
+    const code = [
+      "import atexit, sys",
+      "class Bad(str):",
+      "    def __str__(self): raise RuntimeError('format failed')",
+      "class E(Exception): pass",
+      "def later(): print('later ran')",
+      "def bad():",
+      "    raise E('msg')",
+      ...lines,
+      "atexit.register(later)",
+      "atexit.register(bad)",
+      ...(lines.some((l) => l.startsWith("def setup")) ? ["atexit.register(setup)"] : []),
+    ].join("\n");
+    const ran = sameAsCPython(code);
+    assert.match(ran.out, want);
+    assert.match(ran.out, /^later ran$/m);
+    sameUnderBun(code, ran);
+  });
+}

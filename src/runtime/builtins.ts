@@ -148,38 +148,36 @@ function print(...args: any[]) {
 function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
   if (sep === null) sep = " ";
   if (end === null) end = "\n";
-  // (a str subclass is a string here too, str()'d at each use as CPython's PyFile_WriteObject does, like the values)
-  if (typeof sep !== "string" && !isinstance(sep, T.str)) raise(T.TypeError, `sep must be None or a string, not ${typeName(sep)}`);
-  if (typeof end !== "string" && !isinstance(end, T.str)) raise(T.TypeError, `end must be None or a string, not ${typeName(end)}`);
-  const text = (a: any): string => (typeof a === "string" ? a : str(a));
+  if (typeof sep !== "string") raise(T.TypeError, `sep must be None or a string, not ${typeName(sep)}`);
+  if (typeof end !== "string") raise(T.TypeError, `end must be None or a string, not ${typeName(end)}`);
+  let s = "";
+  for (let i = 0; i < args.length; i++) {
+    if (i) s += sep;
+    const a = args[i];
+    s += typeof a === "string" ? a : str(a);
+  }
+  s += end;
   if (file === null) {
     // (sys.stdout as it is now; None: print writes nothing, as in CPython)
     const cur = sysRef.m === null ? stdout : sysRef.m.stdout;
     if (cur === null) return null;
     file = cur === undefined ? stdout : cur;
   }
-  if (!(file instanceof StdStream)) {
-    // Other files get each piece written separately, as CPython does.
-    const w = getattr(file, "write");
-    for (let i = 0; i < args.length; i++) {
-      if (i) callObj(w, [text(sep)]);
-      callObj(w, [text(args[i])]);
-    }
-    callObj(w, [text(end)]);
-    if (O.truth(flush)) callObj(getattr(file, "flush"), []);
-    return null;
-  }
-  let s = "";
-  for (let i = 0; i < args.length; i++) {
-    if (i) s += text(sep);
-    s += text(args[i]);
-  }
-  s += text(end);
   if (file === stdout) {
     stdout.write(s);
     if (O.truth(flush)) stdout.flush();
-  } else {
+  } else if (file instanceof StdStream) {
     file.write(s);
+  } else {
+    // Other files get each piece written separately, as CPython does.
+    const w = getattr(file, "write");
+    for (let i = 0; i < args.length; i++) {
+      if (i) callObj(w, [sep]);
+      const a = args[i];
+      callObj(w, [typeof a === "string" ? a : str(a)]);
+    }
+    callObj(w, [end]);
+    if (O.truth(flush)) callObj(getattr(file, "flush"), []);
   }
   return null;
 }

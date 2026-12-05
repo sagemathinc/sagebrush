@@ -110,8 +110,11 @@ def _report(func, exc):
     (write_unraisable_exc_file): "Exception ignored in atexit callback <repr>:" (no line at all when the repr
     raises), the traceback from the callback's frame inward as PyTraceBack_Print prints it (none for a builtin's
     error, as CPython's has no frame at exit), and "Type: message", the exception alone, without its chain.
-    Nothing when sys.stderr is missing or None; an error while writing ends the report, and the next callback
-    runs.  (Not CPython's: a sys.unraisablehook of the program's own is not called.)"""
+    Nothing when sys.stderr is missing or None.  An error while writing or formatting it (the stream's write, or a
+    str subclass's __str__ for the type's __module__ or __qualname__) ends the report there, and that error is
+    reported as CPython reports its hook's failure: "Exception ignored in sys.unraisablehook: <built-in function
+    unraisablehook>", its traceback and "Type: message" (nothing more when that fails too); the next callback runs.
+    (Not CPython's: a sys.unraisablehook of the program's own is not called.)"""
     import sys
     try:
         try:
@@ -165,16 +168,60 @@ def _report(func, exc):
         file.write(text)
         file.write("\n")
         file.flush()
+    except BaseException as err:
+        _hook_failed(err)
+
+
+def _hook_failed(err):
+    """The default sys.unraisablehook's own failure, as CPython's _PyErr_WriteUnraisableMsg falls back on it: the
+    hook's error written by write_unraisable_exc_file to sys.stderr (looked up again) under "Exception ignored in
+    sys.unraisablehook: " and the hook's repr; its traceback from the failing Python code inward (this module's
+    frames, which stand for CPython's C hook, left out); "Type: message".  An error in this is cleared, as CPython's."""
+    import sys
+    try:
+        file = getattr(sys, "stderr", None)
+        if file is None:
+            return
+        file.write("Exception ignored in sys.unraisablehook")
+        file.write(": ")
+        file.write("<built-in function unraisablehook>")
+        file.write("\n")
+        frames = _frames(err, hook=True)
+        if frames:
+            file.write("Traceback (most recent call last):\n")
+            for item in frames:
+                file.write(item)
+        tp = type(err)
+        try:
+            mod = tp.__module__
+        except BaseException:
+            mod = None
+        if not isinstance(mod, str):
+            file.write("<unknown>")
+        elif not str.__eq__(mod, "builtins") and not str.__eq__(mod, "__main__"):
+            file.write(str(mod))
+            file.write(".")
+        file.write(str(tp.__qualname__))
+        file.write(": ")
+        try:
+            text = str(err)
+        except BaseException:
+            text = "<exception str() failed>"
+        file.write(text)
+        file.write("\n")
+        file.flush()
     except BaseException:
         pass
 
 
-def _frames(exc):
+def _frames(exc, hook=False):
     """The traceback entries of a callback's exception as PyTraceBack_Print writes them: its frames from the
     callback inward (this module's _run_exitfuncs, which stands for CPython's C caller, left out), each
     '  File "name", line N, in func' and its line; the last sys.tracebacklimit of them (1000 when it isn't an int;
     none when it is 0 or less), and a line repeated more than 3 times in a row as "[Previous line repeated N more
-    times]".  The exception itself is not formatted here (no str() of it: _report's is the one call, as CPython's)."""
+    times]".  The exception itself is not formatted here (no str() of it: _report's is the one call, as CPython's).
+    hook: the error of the report itself (_hook_failed's), its frames from the failing Python code inward, all of
+    this module's (which stand for CPython's C hook) left out."""
     import sys
     try:
         frames = sys._sagebrush_tb_entries(exc)
@@ -182,6 +229,8 @@ def _frames(exc):
         # (the frames can't be told here: said, rather than a traceback that isn't CPython's)
         return ["  (Sagebrush: this exception's frames are unknown: %s)\n" % (e,)]
     if frames and frames[0].startswith('  File "%s", line ' % (__file__,)) and ", in _run_exitfuncs\n" in frames[0]:
+        frames = frames[1:]
+    while hook and frames and frames[0].startswith('  File "%s", line ' % (__file__,)):
         frames = frames[1:]
     return _limited(frames)
 
