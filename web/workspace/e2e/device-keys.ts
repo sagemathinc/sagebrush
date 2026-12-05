@@ -58,8 +58,14 @@ type PinRecord = Pin & { forked?: { at: number; code: string } };
 /** The verified chain state as chain.mjs makes it (the fields read here). */
 type State = {
   readonly head: string; readonly generation: string; readonly seq: number; readonly base: number; readonly hashes: readonly string[];
-  readonly epoch: { n: number; commit: string; keyring: { hash: string } | null }; readonly epochs: readonly { n: number; commit: string; seq: number }[];
-  readonly devices: ReadonlyMap<string, { id: string; sign: Uint8Array; signKey: string; added: number; removed: number | null }>;
+  readonly epoch: { n: number; suite: number; commit: string; keyring: { hash: string } | null }; readonly epochs: readonly { n: number; commit: string; seq: number }[];
+  readonly devices: ReadonlyMap<string, ChainDevice>;
+};
+/** A device as the verified chain holds it (chain.mjs enroll): `provisioned` only on a provisioned machine's add. */
+export type ChainDevice = {
+  readonly id: string; readonly name: string; readonly kind: string; readonly sign: Uint8Array; readonly signKey: string; readonly kem: Uint8Array;
+  readonly added: number; readonly removed: number | null;
+  readonly provisioned: { reservation: string; instance: string | null; retireOn: string | null; approved: "start" | "card" } | null;
 };
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -402,6 +408,77 @@ export class DeviceKeys implements OpKeys {
     return out;
   }
 
+  /** The account's current devices, as this device's own verified replay of the chain lists them (read afresh
+   * first): never from a server field, so what the person is shown, and what removal keys on, is what the chain's
+   * signatures say (r12.1: a provisioned add's reservation and how it was approved). */
+  async devices(o: { removed?: boolean } = {}): Promise<{ device: ChainDevice; current: boolean }[]> {
+    await this.chain(true);
+    // (`removed`: the removed ones too, as the chain keeps them, for a report about one already gone)
+    // (copies: the verified state's own key buffers are never handed out, so nothing a caller does to these changes
+    //  what this device verifies with)
+    return [...this.state.devices.values()].filter((d) => o.removed || d.removed === null).map((d) => ({
+      device: Object.freeze({ ...d, sign: d.sign.slice(), kem: d.kem.slice(), provisioned: d.provisioned ? Object.freeze({ ...d.provisioned }) : null }),
+      current: d.id === this.rec.id,
+    }));
+  }
+
+  /** Remove another current device of the account (§2.2): one entry that removes it and starts the next epoch, the
+   * epoch's keyring carrying the current secret, wrapped to every remaining device and the recovery key, so the
+   * removed key gets nothing written after. The request is checked as every device and the server check it
+   * (checkTransition) before it is sent, and sent byte for byte again on an ambiguous answer; the chain at the next
+   * position decides. A removal that loses its position to another entry refuses ("stale"): nothing was removed. */
+  async removeDevice(id: string): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.#removeOnce(id);
+      } catch (e) {
+        if ((e as { code?: string })?.code !== "stale" || attempt >= 2) throw e;
+        // (another entry took the position: rebase on the chain as it is now, §2.1; the device already gone is done)
+        await this.chain(true);
+        const d = this.state.devices.get(id);
+        if (!d || d.removed !== null) return;
+      }
+    }
+  }
+
+  async #removeOnce(id: string): Promise<void> {
+    const E = e2eCore(), F = fleetCore();
+    await this.chain(true);
+    const state = this.state;
+    const gone = state.devices.get(id);
+    if (!gone || gone.removed !== null) throw new DeviceKeysError("device_unknown", "that isn't one of the account's current devices");
+    if (id === this.rec.id) throw new DeviceKeysError("bad_form", "a device can't remove itself: reset this device instead");
+    const n = state.epoch.n;
+    const old = await this.secret(n);
+    if (!old) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
+    const S = E.newEpochSecret();
+    try {
+      const ring = await E.sealKeyring({ S, account: this.account, meta: { epoch: n + 1, generation: state.generation, suite: state.epoch.suite, prev: state.head, prev_ring: state.epoch.keyring?.hash ?? "" }, secret: old });
+      const epoch = { n: n + 1, suite: state.epoch.suite, commit: await E.epochCommit(S, this.account, n + 1), keyring: { hash: ring.hash } };
+      const entry = await E.sealEntry(E.deviceSigner(this.rec.id, this.signer), E.nextBody(state, this.ctx, "remove", { remove: id, epoch }), this.signer);
+      const next = (await E.applyChainEntry(state, entry, this.ctx)).state as State;
+      const sender = { id: this.rec.id, sign: this.signer };
+      const wrappers: string[] = [];
+      for (const d of next.devices.values()) if (d.removed === null) wrappers.push(new TextDecoder().decode(await E.wrapEpoch({ hpke, state: next, ctx: this.ctx, sender, recipient: { kind: "device", id: d.id }, n: n + 1, S })));
+      wrappers.push(new TextDecoder().decode(await E.wrapEpoch({ hpke, state: next, ctx: this.ctx, sender, recipient: { kind: "recovery", id: this.account }, n: n + 1, S })));
+      const text = new TextDecoder().decode(entry);
+      const keyring = b64(ring.bytes);
+      // (the package exactly as the server and every device will check it, before it leaves this page)
+      await E.checkTransition({ state, ctx: this.ctx, entry, keyring: ring.bytes, wrappers: wrappers.map((w) => new TextEncoder().encode(w)) });
+      const r = await appendBytes(this.t, this.account, state.seq + 1, F.b64(await F.sha256(F.enc(text))), F.canonText({ entry: text, keyring, wrappers }));
+      if (r === "stale") throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
+      if (r === "refused") throw new DeviceKeysError("server", "the server refused the removal");
+      if (r === "pending") throw new DeviceKeysError("server", "the removal couldn't be confirmed; check the devices list again");
+      await advance(this.account, E.pinOf(next), next.hashes, next.base);
+      this.state = next;
+      this.#current?.S.fill(0);
+      this.#current = { n: n + 1, S: S.slice() };
+      this.#derived.delete(n + 1);
+    } finally {
+      S.fill(0);
+    }
+  }
+
   /** Epoch n's keys: from the device's wrapper (the current epoch) or the keyrings back from it; null if this device
    * can't reach them (it was added after that epoch's keyring chain began, or removed). */
   async epochKeys(n: number): Promise<EpochKeys | null> {
@@ -442,7 +519,10 @@ export class DeviceKeys implements OpKeys {
         row: async (k: number) => {
           const r = await this.t("GET", `${API}/keyring/${k}`);
           if (r.status !== 200) throw new DeviceKeysError("server", "a keyring couldn't be read");
-          return { ...(r.json as object), bytes: unb64(String(r.json.keyring)) };
+          // (exactly the row's metadata and its bytes: the server's answer also carries the bytes as `keyring`, and
+          //  the core refuses a row with any other key)
+          const j = r.json as Record<string, unknown>;
+          return { epoch: j.epoch, generation: j.generation, suite: j.suite, prev: j.prev, prev_ring: j.prev_ring, bytes: unb64(String(j.keyring)) };
         },
         commit: (k: number) => commits.get(k),
       });
@@ -909,27 +989,28 @@ async function appendStored(account: string, session: string, t: Transport): Pro
   const p = await pendingGet<PendingE>(eKey(account, session));
   if (!p?.pkg) return "stale";
   const { seq, entryHash, requestBytes } = p.pkg;
+  const r = await appendBytes(t, account, seq, entryHash, requestBytes);
+  if (r !== "pending") await pendingDelete(eKey(account, session));
+  return r;
+}
+
+/** Send a chain append's exact request text, and decide its outcome from the chain: our exact entry at `seq` ->
+ * done; another entry there -> stale; `seq` still empty -> the same bytes again, then pending; a definitive refusal
+ * (a 4xx other than 409 and 429) with `seq` empty -> refused (these bytes will never be accepted). */
+async function appendBytes(t: Transport, account: string, seq: number, entryHash: string, requestBytes: string): Promise<"done" | "stale" | "pending" | "refused"> {
   const F = fleetCore();
   for (let attempt = 0; attempt < 2; attempt++) {
     let status: number | null = null;
     try { status = (await t("POST", `${API}/chain`, requestBytes)).status; } catch { /* (decided from the chain) */ }
-    if (status === 201) { await pendingDelete(eKey(account, session)); return "done"; }
+    if (status === 201) return "done";
     const c = await fetchChain(t, account).catch(() => null);
     if (!c) continue;
     // (by position: the stored chain's first entry is at its own seq, after a compaction too)
     const base = firstSeq(c.entries);
     const at = base === null ? undefined : c.entries[seq - base];
-    if (at !== undefined) {
-      const ours = F.b64(await F.sha256(F.enc(at))) === entryHash;
-      await pendingDelete(eKey(account, session));
-      return ours ? "done" : "stale";
-    }
-    // (a definitive refusal with h+1 still empty: these bytes will never be accepted; the record ends here rather
-    //  than being re-sent on every load. 409 (stale), 429 and 5xx stay retryable)
-    if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) {
-      await pendingDelete(eKey(account, session));
-      return "refused";
-    }
+    if (at !== undefined) return F.b64(await F.sha256(F.enc(at))) === entryHash ? "done" : "stale";
+    // (409 (stale), 429 and 5xx stay retryable)
+    if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) return "refused";
   }
   return "pending";
 }

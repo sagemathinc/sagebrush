@@ -91,6 +91,7 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
+  "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs

@@ -100,10 +100,15 @@ def load(name):
     if py is None:
         return None
     head, _, body = py.partition("\n")
+    try:
+        mt = (_os.stat(p).st_mtime_ns, hash("\n".join(lines)))
+    except OSError:
+        mt = (0, None)
     if head.startswith("#class"):
         # (a classdef file: lib/_matlab_classdef.py defines the class; its constructor is the name's function)
         import _matlab_classdef
         _m._file_lines[name.split(".")[-1]] = lines
+        _m._path_loaded[name] = (p, mt, "class", ())
         return _matlab_classdef.load(name, p, body, function_file)
     if head.startswith("#script"):
         f = _script(name, p, body, head.split()[1:])
@@ -111,16 +116,22 @@ def load(name):
         _m._file_lines[name.split(".")[-1]] = lines
         for k in head.split()[1:]:
             _m._file_lines[k] = lines
+        _m._path_loaded[name] = (p, mt, "script", ())
         return f
     ns = {"__name__": "_matlab_file_" + name}
     exec(body, ns)
     # (MATLAB names the function by its file; the file's first function)
     first = None
+    fns = []
     for v in ns.values():
         if type(v) is _m.Function:
             _m._file_lines[v.name] = lines
+            fns.append(v.name)
             if first is None:
                 first = v
+    # (the file read, its time and text and its functions' names: rehash reads a changed, not older, file again and
+    # clears their persistents)
+    _m._path_loaded[name] = (p, mt, "function", tuple(fns))
     return first
 
 
