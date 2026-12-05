@@ -5510,9 +5510,18 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 
 # (NumPy's scalars have the ndarray methods and attributes, as a 0-d array of their value: np.int64(10).sum(),
 # x.mean(), x.round(1), x.T, x.real; set on each concrete class, so that a builtin base's own (int's and float's
-# conjugate, real, imag) give way; a 0-d result is the scalar, as NumPy's. Here, once ndarray has all its methods)
-def _scalar_via_0d(name):
+# conjugate, real, imag) give way; a 0-d result is the scalar, as NumPy's. Here, once ndarray has all its methods.
+# Each method takes the positional arguments and keywords checked against NumPy's (_SCALAR_METHODS); out= and where=
+# and the rest are refused by name rather than answered differently)
+def _scalar_via_0d(name, npos, kws):
     def f(self, *args, **kwargs):
+        if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
+            raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
+                type(self).__name__, name, "these arguments" if len(args) > npos else ", ".join(k + "=" for k in kwargs if k not in kws)))
+        if name == "repeat":
+            reps = args[0] if args else kwargs.get("repeats")
+            if (asarray(reps) < 0).any():
+                raise ValueError("negative dimensions are not allowed")
         r = getattr(array(self), name)(*args, **kwargs)
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
     f.__name__ = name
@@ -5526,16 +5535,40 @@ def _scalar_attr_0d(name):
     return property(g)
 
 
-_SCALAR_METHODS = ("all", "any", "argmax", "argmin", "choose", "clip", "compress", "conj", "conjugate", "copy",
-                   "cumprod", "cumsum", "diagonal", "flatten", "max", "mean", "min", "prod", "ravel",
-                   "repeat", "reshape", "round", "searchsorted", "squeeze", "std", "sum", "swapaxes", "take", "trace",
-                   "transpose", "var")
-for _cls in (float64, float32, complex128, complex64, bool_) + tuple(_g[_n] for _n in _INT_NAMES):
-    for _m in _SCALAR_METHODS:
-        # (np.bool_'s round is NumPy's float16, which isn't supported here: left out)
-        if hasattr(ndarray, _m) and not (_cls is bool_ and _m == "round"):
-            setattr(_cls, _m, _scalar_via_0d(_m))
-    for _a in ("T", "real", "imag", "nbytes", "itemsize"):
+# (name: positional arguments taken, keywords taken)
+_RED = ("axis", "dtype", "keepdims")
+_SCALAR_METHODS = {
+    "all": (1, ("axis", "keepdims")), "any": (1, ("axis", "keepdims")), "argmax": (1, ("axis", "keepdims")),
+    "argmin": (1, ("axis", "keepdims")), "clip": (2, ("min", "max")), "conj": (0, ()), "conjugate": (0, ()),
+    "copy": (1, ("order",)), "cumprod": (2, ("axis", "dtype")), "cumsum": (2, ("axis", "dtype")),
+    "diagonal": (3, ("offset", "axis1", "axis2")), "flatten": (1, ("order",)), "max": (1, ("axis", "keepdims")),
+    "mean": (2, _RED), "min": (1, ("axis", "keepdims")), "prod": (2, _RED), "ravel": (1, ("order",)),
+    "repeat": (2, ("repeats", "axis")), "reshape": (8, ("order",)), "round": (1, ("decimals",)),
+    "searchsorted": (2, ("v", "side")), "squeeze": (1, ("axis",)), "std": (2, _RED + ("ddof",)), "sum": (2, _RED),
+    "swapaxes": (2, ()), "take": (2, ("indices", "axis")), "trace": (4, ("offset", "axis1", "axis2", "dtype")),
+    "transpose": (8, ()), "var": (2, _RED + ("ddof",))}
+_INT_SCALARS = tuple(_g[_n] for _n in _INT_NAMES)
+for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
+    for _m, (_npos, _kws) in _SCALAR_METHODS.items():
+        if not hasattr(ndarray, _m):
+            continue
+        # (left out where NumPy's result differs from a 0-d array's here: np.bool_'s round (float16), a complex prod of
+        # an infinity (NumPy multiplies by 1+0j); an integer's conj and conjugate are exact, below)
+        if (_cls is bool_ and _m == "round") or (_cls in (complex128, complex64) and _m in ("prod", "cumprod")):
+            continue
+        if _m in ("conj", "conjugate") and (_cls is bool_ or _cls in _INT_SCALARS):
+            continue
+        setattr(_cls, _m, _scalar_via_0d(_m, _npos, _kws))
+    if _cls is bool_ or _cls in _INT_SCALARS:
+        # (exact, past 2**53 too, where a 0-d int64 array (doubles here) can't hold the value: the value itself, and
+        # a zero of its type)
+        _cls.real = property(lambda self: self)
+        _cls.imag = property(lambda self: type(self)(0))
+        _cls.conj = _cls.conjugate = lambda self: self
+        _attrs = ("T", "nbytes", "itemsize")
+    else:
+        _attrs = ("T", "real", "imag", "nbytes", "itemsize")
+    for _a in _attrs:
         if hasattr(ndarray, _a):
             setattr(_cls, _a, _scalar_attr_0d(_a))
 
