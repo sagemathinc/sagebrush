@@ -70,6 +70,10 @@ for ax in (0, -1, 1, -2, 2):
     show("linspace axis %d" % ax, lambda: np.linspace(0, 1, 3, axis=ax))
 show("linspace retstep axis -1", lambda: np.linspace(0, 1, 3, retstep=True, axis=-1))
 show("linspace retstep axis 1", lambda: np.linspace(0, 1, 3, retstep=True, axis=1))
+# (the samples' own axis, 0 or -1, with a cast: the result owns its data, as NumPy's, not a view)
+for ax in (0, -1):
+    a = np.linspace(0, 1, 3, dtype=np.float32, axis=ax)
+    print("linspace axis %d float32 owns its data" % ax, a.flags.owndata, a.base is None)
 
 # many float progressions, every element to the bit
 rng = random.Random(20261023)

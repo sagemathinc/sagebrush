@@ -644,8 +644,9 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
 
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
     a = _np.linspace(start, stop, num, endpoint, dtype)
-    if axis != 0:
-        # (as NumPy's: the samples' axis moved to `axis`, an AxisError when that is past the result's dimensions)
+    if axis != 0 and axis != -a.ndim:
+        # (as NumPy's: the samples' axis moved to `axis`, an AxisError when that is past the result's dimensions;
+        # an axis that is already the samples' leaves the array its own, not a view)
         a = moveaxis(a, 0, axis)
     if retstep:
         div = (num - 1) if endpoint else num
