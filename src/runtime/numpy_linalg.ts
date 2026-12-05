@@ -12,7 +12,7 @@ import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./
 import { glibcLog, glibcExp } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
-import { useNd, ndCholesky, ndLu, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from "./nd";
+import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { pollInterrupt } from "./ops";
 
 const { T, raise, tuple } = Obj;
@@ -195,6 +195,156 @@ function luSolve(L: { lu: Float64Array; piv: number[] }, n: number, B: Float64Ar
     }
   }
   return x;
+}
+
+// rcond of the n x n A from lu()'s nonsingular factors (row-major: L unit lower below the diagonal, U on and
+// above it), as engine/nd's gecon (engine/nd/src/cond.rs): 1 / (||A||_1 est), est Higham's estimate of
+// ||A^-1||_1 (ACM TOMS 14, 1988, Algorithm 674; LAPACK's dlacn2), the same steps; the solves here are row
+// dot products in one running sum, so the rounding is this backend's own. 0 if anorm is 0 or the estimate is
+// not finite or 0. The TypeScript path of mldivide, where engine/nd doesn't run.
+function gecon(L: Float64Array, n: number, anorm: number): number {
+  if (n === 0) return Infinity;
+  if (anorm === 0) return 0;
+  return invNormEst(n, (x: Float64Array, t: boolean) => {
+    if (!t) {
+      // x := U^-1 L^-1 x
+      for (let i = 0; i < n; i++) {
+        let s = x[i];
+        for (let k = 0; k < i; k++) s -= L[i * n + k] * x[k];
+        x[i] = s;
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        let s = x[i];
+        for (let j = i + 1; j < n; j++) s -= L[i * n + j] * x[j];
+        x[i] = s / L[i * n + i];
+      }
+    } else {
+      // x := L^-T U^-T x
+      for (let i = 0; i < n; i++) {
+        let s = x[i];
+        for (let k = 0; k < i; k++) s -= L[k * n + i] * x[k];
+        x[i] = s / L[i * n + i];
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        let s = x[i];
+        for (let k = i + 1; k < n; k++) s -= L[k * n + i] * x[k];
+        x[i] = s;
+      }
+    }
+  }, anorm);
+}
+
+// rcond of the n x n symmetric positive definite A from cholUpper()'s factor R (row-major, A = R'R), as
+// engine/nd's pocon: the same estimate, with A^-1 x = R^-1 R^-T x for both of its solves (A is symmetric)
+function pocon(R: Float64Array, n: number, anorm: number): number {
+  if (n === 0) return Infinity;
+  if (anorm === 0) return 0;
+  return invNormEst(n, (x: Float64Array) => cholSolve1(R, n, x), anorm);
+}
+
+// 1 / (anorm est), est Higham's estimate of ||A^-1||_1 (ACM TOMS 14, 1988, Algorithm 674; LAPACK's dlacn2) from
+// B(x, t), which overwrites x by A^-1 x (t false) or A^-T x (t true); 0 if the estimate is not finite or 0
+function invNormEst(n: number, B: (x: Float64Array, t: boolean) => void, anorm: number): number {
+  const asum = (x: Float64Array) => { let s = 0; for (let i = 0; i < n; i++) s += Math.abs(x[i]); return s; };
+  const sgn = (v: number) => (v >= 0 ? 1 : -1);
+  const firstLargest = (x: Float64Array) => {
+    let best = 0, big = Math.abs(x[0]);
+    if (big !== big) return 0;
+    for (let i = 1; i < n; i++) {
+      const v = Math.abs(x[i]);
+      if (v !== v) return i;
+      if (v > big) { best = i; big = v; }
+    }
+    return best;
+  };
+  const x = new Float64Array(n).fill(1 / n), xi = new Float64Array(n);
+  B(x, false);
+  let est = asum(x);
+  if (n > 1 && isFinite(est)) {
+    for (let i = 0; i < n; i++) xi[i] = sgn(x[i]);
+    x.set(xi);
+    B(x, true);
+    let j = firstLargest(x), it = 2;
+    for (;;) {
+      x.fill(0);
+      x[j] = 1;
+      B(x, false);
+      const old = est;
+      est = asum(x);
+      let same = true;
+      for (let i = 0; i < n; i++) if (sgn(x[i]) !== xi[i]) { same = false; break; }
+      if (same || est <= old) break;
+      for (let i = 0; i < n; i++) xi[i] = sgn(x[i]);
+      x.set(xi);
+      B(x, true);
+      const last = j;
+      j = firstLargest(x);
+      if (x[last] === Math.abs(x[j]) || it >= 5) break;
+      it++;
+    }
+    for (let i = 0; i < n; i++) { const m = 1 + i / (n - 1); x[i] = i % 2 === 0 ? m : -m; }
+    B(x, false);
+    // (divided before doubled, as dlacn2 and engine/nd: 2 * sum can overflow; and when the sum itself rounds past
+    // the largest double with every entry finite, each entry divided by 3n first: the sum is used unchanged
+    // wherever it is finite)
+    const s = asum(x), d = 3 * n;
+    let t = s / d;
+    if (!isFinite(s)) { t = 0; for (let i = 0; i < n; i++) t += Math.abs(x[i]) / d; }
+    t *= 2;
+    if (t > est) est = t;
+  }
+  if (!isFinite(est) || est === 0) return 0;
+  // (when 1 / est overflows, est a subnormal as for [realmax 0; 1 realmax], whose rcond is 1: (1 / anorm) / est,
+  // dtrcon's order and engine/nd's, the same value wherever the first form is finite)
+  const r = 1 / est / anorm;
+  return r === Infinity ? 1 / anorm / est : r;
+}
+
+// The dot product of x[xo..xo+n] and y[yo..yo+n] as engine/nd's (engine/nd/src/cond.rs dot): four partial sums
+// of the terms i = 0, 1, 2, 3 mod 4, the last n mod 4 terms added to the first partial sums, combined as
+// (s0 + s1) + (s2 + s3). The order of engine/nd's unblocked Cholesky, so the bits below are its own.
+function ndDot(x: Float64Array, xo: number, y: Float64Array, yo: number, n: number): number {
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, i = 0;
+  for (; i + 4 <= n; i += 4) {
+    s0 += x[xo + i] * y[yo + i];
+    s1 += x[xo + i + 1] * y[yo + i + 1];
+    s2 += x[xo + i + 2] * y[yo + i + 2];
+    s3 += x[xo + i + 3] * y[yo + i + 3];
+  }
+  if (i < n) s0 += x[xo + i] * y[yo + i];
+  if (i + 1 < n) s1 += x[xo + i + 1] * y[yo + i + 1];
+  if (i + 2 < n) s2 += x[xo + i + 2] * y[yo + i + 2];
+  return s0 + s1 + (s2 + s3);
+}
+
+// The upper Cholesky factor R of the n x n symmetric A (row-major; A = R'R), stored by columns (R(k, j) at
+// j * n + k, k <= j), as engine/nd's unblocked dpotf2 (engine/nd/src/chol.rs potf2, which it uses up to 64
+// columns): r_jj = sqrt(a_jj - r_.j' r_.j), then r_jc = (a_jc - r_.j' r_.c) * (1 / r_jj) to its right, in its
+// dot product's order, so these are its bits at those sizes. null when a pivot is not positive (not positive
+// definite). mldivide's TypeScript path, for a symmetric A with n >= 17.
+function cholUpper(A: Float64Array, n: number): Float64Array | null {
+  const R = new Float64Array(n * n);
+  for (let j = 0; j < n; j++) for (let k = 0; k <= j; k++) R[j * n + k] = A[k * n + j];
+  for (let j = 0; j < n; j++) {
+    const d = R[j * n + j] - ndDot(R, j * n, R, j * n, j);
+    if (!(d > 0)) return null;
+    const r = Math.sqrt(d), inv = 1 / r;
+    R[j * n + j] = r;
+    for (let c = j + 1; c < n; c++) R[c * n + j] = (R[c * n + j] - ndDot(R, j * n, R, c * n, j)) * inv;
+  }
+  return R;
+}
+
+// x := A^-1 x for A = R'R (cholUpper's R, by columns), as engine/nd's dpotrs for one column: R' y = x by
+// rows (the dot product, then the division), then R x = y by plain column-oriented back substitution
+function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
+  for (let i = 0; i < n; i++) x[i] = (x[i] - ndDot(R, i * n, x, 0, i)) / R[i * n + i];
+  for (let k = n - 1; k >= 0; k--) {
+    if (x[k] === 0) continue;
+    x[k] /= R[k * n + k];
+    const xk = x[k];
+    for (let i = 0; i < k; i++) x[i] -= xk * R[k * n + i];
+  }
 }
 
 // ------------------------------------------------------------------ QR (Householder)
@@ -2094,6 +2244,121 @@ newBuiltinModule("_nplinalg", (m) => {
     const X = luSolve(L, n, B, bc);
     return out(X, vec ? [n] : [n, bc]);
   });
+  fn("mldivide", (a: NDArray, b: NDArray) => {
+    // MATLAB's A \ B for the real square A and the 2-D B (lib/_matlab.py _solve): (X, code, column, structure,
+    // rcond) with code 1 solved, 2 singular (X holds MATLAB's Inf and NaN), 3 an
+    // Inf or NaN in A or B (nothing computed, X None), 4 nearly singular (0 < rcond < eps). On engine/nd at every
+    // size (nd_solve's MATLAB mode: the structure pass, then rcond from its own factors); elsewhere LU and the
+    // same estimate (gecon above), structure 0. (Memory: as solve's, and on engine/nd the MATLAB mode's work,
+    // n^2 + max(n^2 + 2nr + scratch, 2n))
+    const [r0, c0] = dims(a);
+    if (a.ndim !== 2 || r0 !== c0 || b.ndim !== 2 || b.shape[0] !== r0) raise(T.ValueError, "mldivide: A must be square and B have as many rows");
+    const n = r0, bc = b.shape[1];
+    const nd = useNd();
+    work(5 * n * n + 6 * b.size + (nd ? 2 * n * n + 2 * n * bc + ndScratch() + b.size : 0), "mldivide");
+    const A = view(a), Bv = view(b);
+    if (nd) {
+      // (past the module's memory's maximum, or a grow refused: a MemoryError, never the TypeScript path below)
+      const N = ndMatlabSolve(A, n, Bv, bc);
+      if (!N) return tuple([null, 3, 0, 0, NaN]);
+      return tuple([out(N.x, [n, bc]), N.code, N.col, N.structure, N.rcond]);
+    }
+    for (let i = 0; i < n * n; i++) if (!isFinite(A[i])) return tuple([null, 3, 0, 0, NaN]);
+    for (let i = 0; i < n * bc; i++) if (!isFinite(Bv[i])) return tuple([null, 3, 0, 0, NaN]);
+    // (a diagonal or triangular A, as nd_solve's structure pass sees it: a zero on its diagonal is solved by
+    // substitution with no step skipped, MATLAB's Inf and NaN; a nonsingular diagonal by division, with its rcond
+    // exactly. Other triangles go to LU below: the same values within the accuracy contract)
+    let upper = true, lower = true;
+    for (let i = 0; i < n && (upper || lower); i++) for (let j = 0; j < n; j++) {
+      if (j < i && A[i * n + j] !== 0) upper = false;
+      if (j > i && A[i * n + j] !== 0) lower = false;
+    }
+    let zeroDiag = false;
+    for (let i = 0; i < n; i++) if (A[i * n + i] === 0) zeroDiag = true;
+    if ((upper || lower) && zeroDiag) {
+      const X = Float64Array.from(Bv);
+      for (let j = 0; j < bc; j++) {
+        if (lower) {
+          // (a diagonal A too: forward substitution, so 0 * Inf reaches the later rows)
+          for (let k = 0; k < n; k++) {
+            X[k * bc + j] /= A[k * n + k];
+            const xk = X[k * bc + j];
+            for (let i = k + 1; i < n; i++) X[i * bc + j] -= xk * A[i * n + k];
+          }
+        } else {
+          for (let k = n - 1; k >= 0; k--) {
+            X[k * bc + j] /= A[k * n + k];
+            const xk = X[k * bc + j];
+            for (let i = 0; i < k; i++) X[i * bc + j] -= xk * A[i * n + k];
+          }
+        }
+      }
+      return tuple([out(X, [n, bc]), 2, 0, upper && lower ? 1 : upper ? 2 : 3, 0]);
+    }
+    if (upper && lower) {
+      let lo = Infinity, hi = 0;
+      for (let i = 0; i < n; i++) {
+        const v = Math.abs(A[i * n + i]);
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      const X = new Float64Array(n * bc);
+      for (let i = 0; i < n; i++) for (let j = 0; j < bc; j++) X[i * bc + j] = Bv[i * bc + j] / A[i * n + i];
+      const rc = lo / hi;
+      return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, 1, rc]);
+    }
+    // (symmetric with a positive diagonal and n >= 17: Cholesky, as engine/nd's MATLAB mode and MATLAB itself take
+    // it (MATLAB R2026b, observed 2026-11-22: LU for n <= 16, Cholesky from n = 17); if it fails, LU as below,
+    // structure 5)
+    let candidate = n >= 17;
+    for (let i = 0; i < n && candidate; i++) {
+      if (!(A[i * n + i] > 0)) candidate = false;
+      for (let j = i + 1; j < n && candidate; j++) if (A[i * n + j] !== A[j * n + i]) candidate = false;
+    }
+    let anorm = 0;
+    for (let j = 0; j < n; j++) {
+      let s = 0;
+      for (let i = 0; i < n; i++) s += Math.abs(A[i * n + j]);
+      if (s > anorm || s !== s) anorm = s;
+    }
+    if (candidate) {
+      const R = cholUpper(A, n);
+      if (R) {
+        const X = new Float64Array(n * bc), col = new Float64Array(n);
+        for (let j = 0; j < bc; j++) {
+          for (let i = 0; i < n; i++) col[i] = Bv[i * bc + j];
+          cholSolve1(R, n, col);
+          for (let i = 0; i < n; i++) X[i * bc + j] = col[i];
+        }
+        const rc = pocon(R, n, anorm);
+        return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, 4, rc]);
+      }
+    }
+    const structure = candidate ? 5 : 0;
+    const L = lu(A, n);
+    if (L.singular) {
+      // (a zero pivot: P, then L^-1 and U^-1 by column-oriented substitution with no step skipped, MATLAB's Inf and
+      // NaN; luSolve skips a zero x_k's update, so [1 2; 3 6] \ [1; 3] would give [1; 0] where MATLAB gives
+      // [NaN; NaN])
+      const a = L.lu, X = new Float64Array(n * bc);
+      for (let i = 0; i < n; i++) for (let j = 0; j < bc; j++) X[i * bc + j] = Bv[L.piv[i] * bc + j];
+      for (let j = 0; j < bc; j++) {
+        for (let k = 0; k < n; k++) {
+          const xk = X[k * bc + j];
+          for (let i = k + 1; i < n; i++) X[i * bc + j] -= xk * a[i * n + k];
+        }
+        for (let k = n - 1; k >= 0; k--) {
+          X[k * bc + j] /= a[k * n + k];
+          const xk = X[k * bc + j];
+          for (let i = 0; i < k; i++) X[i * bc + j] -= xk * a[i * n + k];
+        }
+      }
+      return tuple([out(X, [n, bc]), 2, 0, structure, 0]);
+    }
+    const rc = gecon(L.lu, n, anorm);
+    const X = luSolve(L, n, Bv, bc);
+    return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, structure, rc]);
+  });
   fn("inv", (a: NDArray) => {
     // (as det's, and the identity, the solution and the output)
     // (on engine/nd, at most as many: A as contiguous float64, A, the identity, the work and its scratch in the
@@ -2218,6 +2483,12 @@ newBuiltinModule("_nplinalg", (m) => {
   fn("_kernels", () => {
     const p = ndPath();
     return tuple([p.path, p.kernel, p.why, CHOL_ND_MIN, LU_ND_MIN, ndWarmState(), ndMemoryMax()]);
+  });
+  // engine/nd's thread pool for large matrix products (src/runtime/nd.ts): (the threads a product gets now, the
+  // pool's state, why not more, and the products so far as (participants, count) pairs)
+  fn("_threads", () => {
+    const t = ndThreads();
+    return tuple([t.threads, t.state, t.why, tuple(ndProducts().map(([k, c]) => tuple([k, c])))]);
   });
   fn("eigh", (a: NDArray, upper: any) => {
     // (mat's copies, the symmetric copy, the eigenvectors in and out of

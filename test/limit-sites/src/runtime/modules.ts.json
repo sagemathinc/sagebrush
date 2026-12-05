@@ -1,0 +1,375 @@
+{
+ "src/runtime/modules.ts ::  :: import { admitHeap, heapLimit } from \"./heap\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: asLong :: return b < INT64_MIN || b > INT64_MAX ? null : b; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "math.sumprod's port of CPython's C long fast path (math_sumprod_impl): an item or total outside int64 ends that path and the item goes on through Python's * and +, exact as CPython's; an int too large for a float ends the float path the same way; nothing is refused"
+ },
+ "src/runtime/modules.ts :: bigOf :: const LLONG_MAX = 9223372036854775807n; #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: bigOf :: const MAX_BITS = 2 ** 30; #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: cInt :: if (i > 2147483647 || i < -2147483648) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython's own argument contract, not a Sagebrush cap: os's descriptors, flags, modes and lseek's how are C ints in CPython (Modules/posixmodule.c), and outside it CPython raises this same OverflowError; no value reaches the file system with bits dropped (astra's OPEN-FLAGS-1)"
+ },
+ "src/runtime/modules.ts :: cWide :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "an os.open form the browser's virtual file system doesn't do (O_DIRECTORY, a folder, O_TRUNC read-only, unknown flags): NotImplementedError saying so, before any effect (P3b-2 design note, SEC cleared)"
+ },
+ "src/runtime/modules.ts :: cWide :: if (i > 9223372036854775807n || i < -9223372036854775808n) raise(T.OverflowError, `Python int too large to convert to C ${c}`); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython's own argument contract, not a Sagebrush cap: os.read's count is a ssize_t and os.lseek's offset a C long (off_t) in CPython, and outside them CPython raises this same OverflowError"
+ },
+ "src/runtime/modules.ts :: chdir :: const READ_NOFOLLOW_MAX = 50_000_000; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "data replay layer (LIMIT-M1-1, the CORRECTNESS review): _fs.read_nofollow's native max, an integer in 0..READ_NOFOLLOW_MAX (50,000,000, one entry's cap) checked before any open; else 'bad-max'. The buffer is min(max, size)+1. Refuses only the replay read, no user computation"
+ },
+ "src/runtime/modules.ts :: factorial :: if (n > LLONG_MAX) raise(T.OverflowError, `factorial() argument should not exceed ${LLONG_MAX}`); #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: getrandbits :: if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, \"Python int too large for C uint64_t\"); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "random.getrandbits's k is CPython's uint64_t argument (_random_Random_getrandbits_impl): past 64 bits its OverflowError, in CPython's words; refuses nothing beyond CPython (a large k below that is admitHeap's MemoryError, as CPython's is a MemoryError)"
+ },
+ "src/runtime/modules.ts :: importStar :: [\"debug\", \"inspect\", \"interactive\", \"optimize\", \"dont_write_bytecode\", \"no_user_site\", \"no_site\", \"ignore_environment\", \"verbose\", \"bytes_warning\", \"quiet\", \"hash_randomization\", \"isolated\", \"dev_mode\", \"utf8_mode\", \"warn_default_encoding\", \"safe_path\", \"int_max_str_digits\"], #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys.flags' field names (CPython 3.14's): int_max_str_digits names the flag, no limit is applied here"
+ },
+ "src/runtime/modules.ts :: importStar :: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, false, 0, 0, false, intDigits.max], #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys.flags' values: int_max_str_digits reports the current limit (intDigits.max), it refuses nothing; the limit itself is applied in src/runtime/format.ts and set by sys.set_int_max_str_digits"
+ },
+ "src/runtime/modules.ts :: importStar :: export { heapLimit } from \"./heap\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: importStar :: fn(m, \"get_int_max_str_digits\", () => intDigits.max); #0": {
+  "class": "3",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: importStar :: m._sagebrush_heap_limit = heapLimit(); #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: importStar :: m.int_info = Ty.structseq(\"sys.int_info\", [\"bits_per_digit\", \"sizeof_digit\", \"default_max_str_digits\", \"str_digits_check_threshold\"], [30, 4, 0, 640]); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: importStar :: m.maxsize = 9223372036854775807n; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: importStar :: m.maxunicode = 0x10ffff; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: log2Big :: for (let s = MAX_BITS; s > 1023; s -= Math.max(1, s >> 6)) if (n >> BigInt(s) !== 0n) return s; #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: logOf :: if (bytes > heapLimit() / 2) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/modules.ts :: lstatOf :: if (dir_fd !== null) raise(T.NotImplementedError, \"dir_fd unavailable on this platform\"); #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "os.stat(dir_fd=): this runtime has no directory descriptors, refused with CPython's own message on a platform without dir_fd; unsupported, not a cap"
+ },
+ "src/runtime/modules.ts :: lstatOf :: if (dir_fd !== null) raise(T.NotImplementedError, \"dir_fd unavailable on this platform\"); #1": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "os.lstat(dir_fd=): this runtime has no directory descriptors, refused with CPython's own message on a platform without dir_fd; unsupported, not a cap"
+ },
+ "src/runtime/modules.ts :: memoryGuard :: export function memoryGuard(what: string, needBytes: number | bigint, limitBytes: number | bigint, allowanceFor: string, fixed = false): never { #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "src/runtime/modules.ts :: noDirFd :: if (dir_fd !== null) raise(T.NotImplementedError, \"dir_fd unavailable on this platform\"); #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "os.open/chmod/utime/access(dir_fd=): no directory descriptors here (supports_dir_fd is empty), refused with CPython's own message on a platform without dir_fd, before any effect"
+ },
+ "src/runtime/modules.ts :: noDirFd :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "an os.open form the browser's virtual file system doesn't do (O_DIRECTORY, a folder, O_TRUNC read-only, unknown flags): NotImplementedError saying so, before any effect (P3b-2 design note, SEC cleared)"
+ },
+ "src/runtime/modules.ts :: norm :: const e = callKw(getattr(importModule(\"_memguard\"), \"memory_guard\"), [what, norm(needBytes), norm(limitBytes), allowanceFor], [\"fixed\"], [fixed]); #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "src/runtime/modules.ts :: permCombBig :: const INT64_MIN = -(2n ** 63n), INT64_MAX = 2n ** 63n - 1n; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "math.sumprod's port of CPython's C long fast path (math_sumprod_impl): an item or total outside int64 ends that path and the item goes on through Python's * and +, exact as CPython's; an int too large for a float ends the float path the same way; nothing is refused"
+ },
+ "src/runtime/modules.ts :: permCombBig :: if (comb && kf > 64 && n <= BigInt(COMB_SIEVE_MAX)) return O.normBig(combByPrimes(Number(n), kf)); #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: permCombBig :: if (k > LLONG_MAX) raise(T.OverflowError, `min(n - k, k) must not exceed ${LLONG_MAX}`); #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: permCombBig :: if (n <= LLONG_MAX) { #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: permCombBig :: if (n <= LLONG_MAX) { #1": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: permCombBig :: raise(T.OverflowError, `k must not exceed ${LLONG_MAX}`); #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: permCombBig :: } else if (k > LLONG_MAX) { #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: prodErr :: if (prod >= INT64_MIN && prod <= INT64_MAX && intTotal + prod >= INT64_MIN && intTotal + prod <= INT64_MAX) { #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "math.sumprod's port of CPython's C long fast path (math_sumprod_impl): an item or total outside int64 ends that path and the item goes on through Python's * and +, exact as CPython's; an int too large for a float ends the float path the same way; nothing is refused"
+ },
+ "src/runtime/modules.ts :: productOf :: const COMB_SIEVE_MAX = 2 ** 25; #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: quiet :: EBUSY: \"Device or resource busy\", EINVAL: \"Invalid argument\", EFBIG: \"File too large\", ELOOP: \"Too many levels of symbolic links\", #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "the strerror table (CPython's messages for errno codes): the word resource in EBUSY's text, not a cap"
+ },
+ "src/runtime/modules.ts :: quiet :: const buf = new Uint8Array(Math.min(limit, st.size) + 1); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "data replay layer (LIMIT-M1-1, the CORRECTNESS review): _fs.read_nofollow's native max, an integer in 0..READ_NOFOLLOW_MAX (50,000,000, one entry's cap) checked before any open; else 'bad-max'. The buffer is min(max, size)+1. Refuses only the replay read, no user computation"
+ },
+ "src/runtime/modules.ts :: quiet :: const limit = typeof max === \"bigint\" || typeof max === \"number\" ? Number(max) : NaN; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "data replay layer (LIMIT-M1-1, the CORRECTNESS review): _fs.read_nofollow's native max, an integer in 0..READ_NOFOLLOW_MAX (50,000,000, one entry's cap) checked before any open; else 'bad-max'. The buffer is min(max, size)+1. Refuses only the replay read, no user computation"
+ },
+ "src/runtime/modules.ts :: quiet :: fn(m, \"read_nofollow\", (path: string, max: any) => { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "data replay layer (replay-layer r2, astra 754ff92e): bounded parse/schema caps on an untrusted snapshot.json and _fs.read_nofollow's bounded read; parser protection, refuses only the snapshot, no user computation"
+ },
+ "src/runtime/modules.ts :: quiet :: if (!Number.isInteger(limit) || limit < 0 || limit > READ_NOFOLLOW_MAX) return \"bad-max\"; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "data replay layer (LIMIT-M1-1, the CORRECTNESS review): _fs.read_nofollow's native max, an integer in 0..READ_NOFOLLOW_MAX (50,000,000, one entry's cap) checked before any open; else 'bad-max'. The buffer is min(max, size)+1. Refuses only the replay read, no user computation"
+ },
+ "src/runtime/modules.ts :: quiet :: if (st.size > limit) return \"too-large\"; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "data replay layer (replay-layer r2, astra 754ff92e): bounded parse/schema caps on an untrusted snapshot.json and _fs.read_nofollow's bounded read; parser protection, refuses only the snapshot, no user computation"
+ },
+ "src/runtime/modules.ts :: setDigits :: const i = O.index(maxdigits); #0": {
+  "class": "3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-1"
+ },
+ "src/runtime/modules.ts :: setDigits :: const saved = intDigits.max; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
+ "src/runtime/modules.ts :: setDigits :: const setDigits = (maxdigits: any) => { #0": {
+  "class": "3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-1"
+ },
+ "src/runtime/modules.ts :: setDigits :: if (b > 2147483647n || b < -2147483648n) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
+  "class": "3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-1"
+ },
+ "src/runtime/modules.ts :: setDigits :: if (n !== 0 && n < 640) raise(T.ValueError, \"maxdigits must be >= 640 or 0 for unlimited\"); #0": {
+  "class": "3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-1"
+ },
+ "src/runtime/modules.ts :: setDigits :: intDigits.max = 0; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
+ "src/runtime/modules.ts :: setDigits :: intDigits.max = n; #0": {
+  "class": "3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-1"
+ },
+ "src/runtime/modules.ts :: setDigits :: intDigits.max = saved; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
+ "src/runtime/modules.ts :: setDigits :: m._sagebrush_unlimited_digits = builtin((convert: any, value: any) => { #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
+ "src/runtime/modules.ts :: setDigits :: m.float_info = Ty.structseq(\"sys.float_info\", [\"max\", \"max_exp\", \"max_10_exp\", \"min\", \"min_exp\", \"min_10_exp\", \"dig\", \"mant_dig\", \"epsilon\", \"radix\", \"rounds\"], [new FloatBox(1.7976931348623157e308), 1024, 308, 2.2250738585072014e-308, -1021, -307, 15, 53, 2.220446049250313e-16, 2, 1]); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys.float_info's values (max is the largest double, a FloatBox): the census word max as a field's name, refusing nothing"
+ },
+ "src/runtime/modules.ts :: setDigits :: }, \"_sagebrush_unlimited_digits\"); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
+ "src/runtime/modules.ts :: str :: const ZONE_READ_MAX = (1 << 20) + 1; #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: toD :: if (!Number.isFinite(fq)) ok = false; // (an int too large for a float: CPython's OverflowError, cleared) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "math.sumprod's port of CPython's C long fast path (math_sumprod_impl): an item or total outside int64 ends that path and the item goes on through Python's * and +, exact as CPython's; an int too large for a float ends the float path the same way; nothing is refused"
+ },
+ "src/runtime/modules.ts :: tooBig :: if (bitsAtLeast > MAX_BITS) raise(T.MemoryError); #0": {
+  "class": "2+3",
+  "owner": "python (@sagebrush-python)",
+  "row": "src-7"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const ZONE_DIR_CHARS_MAX = 1 << 21; #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const ZONE_DIR_MAX = (1 << 16) + 1; #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const buf = new Uint8Array(max); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const k = fs.readSync(fd, buf, n, max - n, null); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const max = zoneReadLimit(\"_read\", limit); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const max = zoneReadLimit(\"_tzfile\", limit); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const max = zoneReadLimit(\"_zonedir\", limit, ZONE_DIR_MAX); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const maxChars = zoneReadLimit(\"_zonedir\", chars, ZONE_DIR_CHARS_MAX); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const n = typeof limit === \"bigint\" ? limit : BigInt(limit); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: const zoneReadLimit = (fname: string, limit: any, most: number = ZONE_READ_MAX): number => { #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: fn(m, \"_read\", (path: any, limit: any) => { #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: fn(m, \"_tzfile\", (path: any, limit: any) => { #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: fn(m, \"_zonedir\", (path: any, limit: any, chars: any) => { #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: if (!O.isPyInt(limit) || typeof limit === \"boolean\") raise(T.TypeError, `_time.${fname}: the limit must be an int, not ${typeName(limit)}`); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: if (n < 0n || n > BigInt(most)) raise(T.ValueError, `_time.${fname}: the limit must be in 0..${most}, not ${n}`); #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: if (used > maxChars) return null; #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: while (n < max) { #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ },
+ "src/runtime/modules.ts :: zoneReadLimit :: while (out.length < max) { #0": {
+  "class": "1",
+  "owner": "runtime file I/O",
+  "row": "src-14"
+ }
+}

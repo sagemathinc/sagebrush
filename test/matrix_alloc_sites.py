@@ -1,7 +1,9 @@
 """The iteration and allocation sites of Sagebrush's matrix and vector code,
 for test/matrix-alloc.test.ts: a change detector.
 
-In lib/_sage_matrix.py, lib/_sage_matrix_sr.py, lib/_sage_ffmat.py and the matrix part of
+In lib/_sage_matrix.py, lib/_sage_matrix_sr.py, lib/_sage_ffmat.py (with its methods
+loaded on first use, lib/_sage_ffmat_more.py, and its binary
+route, lib/_sage_ffmat_bin.py) and the matrix part of
 lib/_sage_padic.py it lists, by function, conservatively:
 
   - every loop (for, async for, while) and every comprehension generator;
@@ -16,10 +18,13 @@ constructor (Matrix, FFMatrix, PadicMatrix, Vector, FFVector,
 SeriesVector, also under an import alias), whose caller must check the
 shape of what it builds first.
 
-The test compares the list with test/matrix-alloc-sites.json, reviewed in
-the commit that last changed it.  It proves only that no site of these
-forms is added or changed without that review; it does not follow helper
-calls.  The bounds themselves come from the code: the constructors read
+The list is a generated record, never committed: scripts/records.mjs
+builds it for a pull request and for its base, and a new site, or a site
+whose count rose, fails CI until it is reviewed and accepted
+("records-accepted").  It proves only that no site of these forms is
+added or changed without that review; it does not follow helper calls.
+
+The bounds themselves come from the code: the constructors read
 their input with _read_rows/_bounded_list and check the shape before
 converting anything, and the factories call _shape before building a
 result.
@@ -32,7 +37,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FULL = ["lib/_sage_matrix.py", "lib/_sage_matrix_sr.py", "lib/_sage_ffmat.py", "lib/_sage_padic.py"]
+FULL = ["lib/_sage_matrix.py", "lib/_sage_matrix_sr.py", "lib/_sage_ffmat.py", "lib/_sage_ffmat_more.py", "lib/_sage_ffmat_bin.py", "lib/_sage_padic.py"]
 # lib/_sage_padic.py: only its matrix section
 PADIC_FROM = "# ------------------------------------------------------------------ matrices"
 MATERIALIZERS = {

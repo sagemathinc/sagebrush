@@ -38,15 +38,19 @@ def _rel(name):
 
 
 def find(name):
-    """the file name.m (+ns/name.m for ns.name) is found in, or None"""
+    """the file name.m (+ns/name.m for ns.name) is found in, or a class folder's @name/name.m, or None; in each folder,
+    the class folder first, as MATLAB's precedence puts class constructors in @-folders before other functions"""
     rel = _rel(name)
+    head, tail = _os.path.split(rel)
+    at = _os.path.join(head, "@" + tail[:-2], tail)
     for d in _dirs():
-        p = _os.path.join(d, rel)
-        try:
-            if _os.path.isfile(p):
-                return p
-        except OSError:
-            continue
+        for r in (at, rel):
+            p = _os.path.join(d, r)
+            try:
+                if _os.path.isfile(p):
+                    return p
+            except OSError:
+                continue
     return None
 
 
@@ -80,7 +84,8 @@ def _translate(p):
         return None, None
     with open(p) as fh:
         src = fh.read()
-    return host("matlab_path_file", src, p), src.split("\n")
+    # (the file's path too, for mfilename: absolute, as _dirs gives every folder, so a later cd changes nothing)
+    return host("matlab_path_file", src, p, p), src.split("\n")
 
 
 def load(name):
@@ -95,23 +100,59 @@ def load(name):
     if py is None:
         return None
     head, _, body = py.partition("\n")
+    try:
+        mt = (_os.stat(p).st_mtime_ns, hash("\n".join(lines)))
+    except OSError:
+        mt = (0, None)
+    if head.startswith("#class"):
+        # (a classdef file: lib/_matlab_classdef.py defines the class; its constructor is the name's function)
+        import _matlab_classdef
+        _m._file_lines[name.split(".")[-1]] = lines
+        _m._path_loaded[name] = (p, mt, "class", ())
+        return _matlab_classdef.load(name, p, body, function_file)
     if head.startswith("#script"):
         f = _script(name, p, body, head.split()[1:])
         scripts.add(f)
         _m._file_lines[name.split(".")[-1]] = lines
         for k in head.split()[1:]:
             _m._file_lines[k] = lines
+        _m._path_loaded[name] = (p, mt, "script", ())
         return f
     ns = {"__name__": "_matlab_file_" + name}
     exec(body, ns)
     # (MATLAB names the function by its file; the file's first function)
     first = None
+    fns = []
     for v in ns.values():
         if type(v) is _m.Function:
             _m._file_lines[v.name] = lines
+            fns.append(v.name)
             if first is None:
                 first = v
+    # (the file read, its time and text and its functions' names: rehash reads a changed, not older, file again and
+    # clears their persistents)
+    _m._path_loaded[name] = (p, mt, "function", tuple(fns))
     return first
+
+
+def function_file(p):
+    """the first function of the function file p (an @-folder's method file), or None"""
+    try:
+        py, lines = _translate(p)
+    except OSError:
+        return None
+    if py is None:
+        return None
+    head, _, body = py.partition("\n")
+    if not head.startswith("#function"):
+        return None
+    ns = {"__name__": "_matlab_file_" + _os.path.basename(p)[:-2]}
+    exec(body, ns)
+    for v in ns.values():
+        if type(v) is _m.Function:
+            _m._file_lines[v.name] = lines
+            return v
+    return None
 
 
 def _script(name, p, py, fnames):
