@@ -11,8 +11,10 @@
 // (`main`, or the "." of `exports` for node/import/require/default) is there when it names one: a package.json kept
 // with its files gone imports as ERR_MODULE_NOT_FOUND (Codex review).  Optional entries (a platform's own binaries,
 // which npm rightly skips elsewhere) may be absent, but not partly there, and not when their os/cpu/libc are this
-// machine's: npm installs those, and without one a package such as Rolldown can't find its native binding (Codex
-// review).
+// machine's and a package that is installed lists them in its optionalDependencies: npm installs those, and without
+// one a package such as Rolldown can't find its native binding (Codex review).  Not then either when npm may have
+// dropped one on purpose: no installed package asks for it (an optional parent for another platform skipped), or it
+// has an install script (npm removes an optional package whose script failed).  Codex review, final round.
 //   node scripts/check-npm-installed.mjs DIR
 // scripts/ci-npm-ci.sh runs it after each install; scripts/test-check-npm-installed.mjs tests it.
 import { existsSync, lstatSync, readFileSync } from "node:fs";
@@ -25,6 +27,12 @@ export function check(dir) {
   if (!existsSync(lockPath)) return [`${lockPath}: no lockfile`];
   const lock = JSON.parse(readFileSync(lockPath, "utf8"));
   if (!(lock.lockfileVersion >= 2) || typeof lock.packages !== "object") return [`${lockPath}: lockfileVersion ${lock.lockfileVersion}, not 2 or 3 (no "packages")`];
+  // (the names installed packages, the project itself among them, list as optionalDependencies)
+  const wanted = new Set();
+  for (const [key, entry] of Object.entries(lock.packages)) {
+    if (key !== "" && !existsSync(join(dir, key, "package.json"))) continue;
+    for (const name of Object.keys(entry?.optionalDependencies ?? {})) wanted.add(name);
+  }
   const problems = [];
   for (const [key, entry] of Object.entries(lock.packages)) {
     if (!key.startsWith("node_modules/") && !key.includes("/node_modules/")) continue;
@@ -40,7 +48,7 @@ export function check(dir) {
       // (an optional package npm skipped has no directory at all; one with a directory but no package.json was cut short)
       // (existsSync follows a link: npm's linked strategy installs a package as a symlink, so a dangling one counts too)
       if (!entry.optional) problems.push(`${key}: ${isLink(at) && !existsSync(at) ? "a dangling link" : "missing"}`);
-      else if (!existsSync(at) && !isLink(at) && forThisMachine(entry)) problems.push(`${key}: missing (optional, but for this machine: ${[entry.os, entry.cpu, entry.libc].filter(Boolean).flat().join(" ")})`);
+      else if (!existsSync(at) && !isLink(at) && forThisMachine(entry) && !entry.hasInstallScript && wanted.has(key.slice(key.lastIndexOf("node_modules/") + 13))) problems.push(`${key}: missing (optional, but for this machine: ${[entry.os, entry.cpu, entry.libc].filter(Boolean).flat().join(" ")})`);
       else if (existsSync(at) || isLink(at)) problems.push(`${key}: no package.json (an optional package installed partly${existsSync(at) ? "" : ", a dangling link"})`);
       continue;
     }
@@ -55,7 +63,9 @@ export function check(dir) {
     // (only when none of its named entry files is there: a package naming one it doesn't ship, but loading by another,
     //  isn't an install cut short)
     const entries = entryFiles(meta);
-    if (entries.length && !entries.some((f) => fileThere(at, f))) problems.push(`${key}: entry point ${entries[0]} missing`);
+    // (without exports, Node's require of a package whose main is absent falls back to its index.js: Codex review)
+    const fallback = !exportsDot(meta) && ["index.js", "index.json", "index.node"].some((f) => fileThere(at, f));
+    if (entries.length && !fallback && !entries.some((f) => fileThere(at, f))) problems.push(`${key}: entry point ${entries[0]} missing`);
   }
   return problems;
 }
@@ -81,8 +91,7 @@ export function forThisMachine(entry, here = THIS) {
 function entryFiles(meta) {
   const out = [];
   if (typeof meta?.main === "string" && meta.main) out.push(meta.main);
-  let dot = meta?.exports;
-  if (dot && typeof dot === "object" && !Array.isArray(dot) && Object.keys(dot).some((k) => k.startsWith("."))) dot = dot["."];
+  const dot = exportsDot(meta);
   const walk = (v) => {
     if (typeof v === "string") { if (v.startsWith("./") && !v.includes("*")) out.push(v); }
     else if (Array.isArray(v)) v.forEach(walk);
@@ -90,6 +99,12 @@ function entryFiles(meta) {
   };
   walk(dot);
   return out;
+}
+// (the "." of a package.json's exports, or undefined)
+function exportsDot(meta) {
+  let dot = meta?.exports;
+  if (dot && typeof dot === "object" && !Array.isArray(dot) && Object.keys(dot).some((k) => k.startsWith("."))) dot = dot["."];
+  return dot ?? undefined;
 }
 // (as Node resolves a main: the file, or with .js/.json/.node, or a directory's index)
 function fileThere(at, f) {

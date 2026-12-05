@@ -101,16 +101,30 @@ try {
     ok(/entry point/.test(pkg({ exports: "./dist/index.js" })), "a string exports whose file is gone fails");
     ok(pkg({ exports: { "./sub/*": "./dist/*.js" } }) === "ok", "exports with only subpath patterns names no entry point to check");
     ok(pkg({}) === "ok", "a package naming no entry point passes");
+    ok(pkg({ main: "./dist/index.js" }, ["index.js"]) === "ok", "a main that's absent with a root index.js passes, as Node's require falls back to it (Codex review, final round)");
+    ok(/entry point/.test(pkg({ exports: "./dist/index.js" }, ["index.js"])), "but with exports there's no index.js fallback: still fails");
   }
   {
     // (Codex review, claim 2: an optional native binding for THIS machine, which npm installs here, gone: Rolldown
     //  then can't find its native binding)
     const here = { os: process.platform, cpu: process.arch };
-    const lock = (extra) => ({ ...LOCK, packages: { ...LOCK.packages, "node_modules/@rolldown/binding-here": { version: "1.0.0", optional: true, ...extra } } });
+    // (its consumer, installed, lists it as an optional dependency, as Rolldown lists its bindings)
+    const lock = (extra, consumer = { version: "1.2.3", optionalDependencies: { "@rolldown/binding-here": "1.0.0" } }) => ({ ...LOCK, packages: { ...LOCK.packages, "node_modules/@scope/tool": consumer, "node_modules/@rolldown/binding-here": { version: "1.0.0", optional: true, ...extra } } });
     ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: lock(here) }))), "a missing optional package whose os and cpu are this machine's fails, named");
     ok(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: lock(here) })) === "ok", "and passes when it's there");
     ok(first(install(FULL, { lock: lock({ os: [process.platform === "aix" ? "sunos" : "aix"], cpu: [process.arch] }) })) === "ok", "a missing optional package for another os passes (npm skips it)");
     ok(first(install(FULL, { lock: lock({ os: ["!" + process.platform] }) })) === "ok", "one excluding this os (\"!os\") passes when missing");
+    // (Codex review, final round: npm drops some optional packages for this machine on purpose)
+    ok(first(install(FULL, { lock: lock(here, { version: "1.2.3" }) })) === "ok", "a missing optional package for this machine that no installed package asks for passes (its optional parent, for another platform, was skipped)");
+    {
+      const parentSkipped = lock(here, { version: "1.2.3" });
+      parentSkipped.packages["node_modules/darwin-only"] = { version: "1.0.0", optional: true, os: [process.platform === "darwin" ? "win32" : "darwin"], optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      ok(first(install(FULL, { lock: parentSkipped })) === "ok", "one asked for only by a skipped optional parent for another os passes");
+      const rootWants = lock(here, { version: "1.2.3" });
+      rootWants.packages[""] = { ...rootWants.packages[""], optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: rootWants }))), "one the project itself lists as optional fails when missing");
+    }
+    ok(first(install(FULL, { lock: lock({ ...here, hasInstallScript: true }) })) === "ok", "a missing optional package for this machine with an install script passes (npm removes one whose script failed)");
     const linux = { os: "linux", cpu: "x64", libc: "glibc" };
     ok(forThisMachine({ os: ["linux"], cpu: ["x64"], libc: ["glibc"] }, linux) === true, "linux x64 glibc fits a linux-x64-gnu binding");
     ok(forThisMachine({ os: ["linux"], cpu: ["x64"], libc: ["musl"] }, linux) === false, "but not a musl one");
