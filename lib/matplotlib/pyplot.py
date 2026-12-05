@@ -3188,11 +3188,11 @@ def _share_mode(v, name):
     return v
 
 
-def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None,
-             subplot_kw=None, **kw):
+def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, **kw):
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
     fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor)
     # (subplot_kw's projection: each Axes a 3-D one for '3d')
+    subplot_kw = kw.get("subplot_kw")
     proj = {k: subplot_kw[k] for k in ("projection", "polar") if k in subplot_kw} if subplot_kw else {}
     rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
     # (shared as matplotlib's: each Axes joins the first of its row, column
