@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "base_sha": "c97b34dc634a453e67e22159b7240f4ef0cac194",
+  "case_count": 96,
+  "recorded_utc": "2026-12-05T07:21:21.909439+00:00",
+  "oracle": {
+    "implementation": "CPython",
+    "machine": "x86_64",
+    "numpy": "2.5.1",
+    "python": "3.14.10",
+    "python_build": "3.14.10 (main, Nov 11 2026, 00:18:44) [Clang 23.1.3 ]",
+    "system": "pandas",
+    "system_platform": "Linux",
+    "version": "3.1.0"
+  },
+  "cases_sha256": "db034a16908399823ec2d768ecab4ec382550b67914ac8a64403069e2317fd8c",
+  "recorder_sha256": "ecd39858ac64f9a85b22e933c2a9a09279f1e9d56a67bf7d34b33a0a0a9deb04",
+  "golden_sha256": "f62d1474d18c11dd18abb28f32679c87e1e4a83a53dd423618e5d59caa0faac5",
+  "recording_method": "Real CPython execution of record.py --oracle; exact package and interpreter version assertions; no reference source used."
+}
