@@ -52,3 +52,54 @@ test("a 3-D Axes is drawn: its description, the surface's patches, tick and axis
     "polar NotImplementedError add_subplot(projection='polar'): Sagebrush draws rectilinear and 3-D Axes only\n" +
     "unknown ValueError Unknown projection 'bogus'\n");
 });
+
+test("edge colors cycled; a 3-D add_subplot beside an existing Axes (kept), a new one each time, plt.subplot reselecting it; fixed ticks widening the view, minor ticks apart, fixed labels; shared limits (sharex, sharey, subplots(sharex=)) as matplotlib's", () => {
+  const out = run("import io, warnings\nimport matplotlib.pyplot as plt, numpy as np\nwarnings.simplefilter('ignore')\nf = lambda t: [round(float(v), 12) for v in t]\nr = lambda a: [[round(float(v), 10) for v in row] for row in np.asarray(a)]\nX, Y = np.meshgrid([0.0, 1, 2], [0.0, 1, 2])\n# (1) edgecolors list cycles\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(X, Y, X * Y, edgecolors=['red', 'blue'], shade=False)\nax.figure.savefig('f3d.svg')\nprint('edge', r(s.get_edgecolor()))\n# (2) add_subplot(projection='3d') keeps an existing 2-D axes; two 3-D add_subplots are distinct; plt.subplot reselects\nfig = plt.figure(); a2 = fig.add_subplot(111); a2.plot([0, 1]); a3 = fig.add_subplot(111, projection='3d'); a4 = fig.add_subplot(111, projection='3d')\nprint('keep', [type(a).__name__ for a in fig.axes], a3 is a4, a2 in fig.axes)\nplt.figure(); b = plt.subplot(111, projection='3d'); print('reselect', plt.subplot(111) is b, plt.subplot(111, projection='3d') is b)\n# (3) fixed ticks expand limits; minor kept apart\nax = plt.figure().add_subplot(projection='3d')\nax.set_zticks([-2, 2]); print('zt', f(ax.get_zlim()), f(ax.get_zticks()))\nax.set_xticks([.2, .8]); ax.set_xticks([-2, 2], minor=True); print('xt', f(ax.get_xticks()), f(ax.get_xticks(minor=True)), f(ax.get_xlim()))\nax.set_yticks([0.5, 3], ['a', 'b']); print('yt', f(ax.get_ylim()), [t.get_text() for t in ax.get_yticklabels()])\n# (4) shared limits\nfig = plt.figure(); p = fig.add_subplot(121, projection='3d'); q = fig.add_subplot(122, projection='3d', sharex=p, sharey=p)\np.set_xlim(1, 2); q.set_ylim(3, 4); print('share', f(q.get_xlim()), f(p.get_ylim()), f(p.get_zlim()))\np.plot_surface(X + 5, Y, X); print('share-auto', f(q.get_xlim()), f(p.get_xlim()))\nfig, (u, v) = plt.subplots(1, 2, subplot_kw={'projection': '3d'}, sharex=True); u.set_xlim(-1, 1); print('subplots-share', f(v.get_xlim()))");
+  assert.equal(out,
+    "edge [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]]\n" +
+    "keep ['Axes', 'Axes3D', 'Axes3D'] False True\n" +
+    "reselect True True\n" +
+    "zt [-2.0, 2.0] [-2.0, 2.0]\n" +
+    "xt [0.2, 0.8] [-2.0, 2.0] [-2.0, 2.0]\n" +
+    "yt [-0.020833333333, 3.0] ['a', 'b']\n" +
+    "share [1.0, 2.0] [3.0, 4.0] [-0.020833333333, 1.020833333333]\n" +
+    "share-auto [1.0, 2.0] [1.0, 2.0]\n" +
+    "subplots-share [-1.0, 1.0]\n");
+});
+
+test("edges only when given (an edgecolor= unshaded), linewidth lists kept, an empty color list; a colorbar's placement of the 3-D Axes; constructor options (elev, azim, roll, Axes properties) in every constructor; tiny limits widened; a None label clears it, as matplotlib's", () => {
+  const out = run("import io, warnings\nimport matplotlib.pyplot as plt, numpy as np\nwarnings.simplefilter('ignore')\nf = lambda t: [round(float(v), 12) for v in t]\nr = lambda a: [[round(float(v), 10) for v in row] for row in np.asarray(a)]\nX, Y = np.meshgrid([0.0, 1, 2], [0.0, 1, 2])\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(X, Y, X * Y, color='#ff00ff', shade=False)\nprint('noshade', r(s.get_edgecolor()), list(s.get_linewidth()), r(s.get_facecolor()[:1]))\ns = ax.plot_surface(X, Y, X * Y, edgecolor='#ff00ff')\nprint('edge1', r(s.get_edgecolor()), r(s.get_facecolor()[:1]))\ns = ax.plot_surface(X, Y, X * Y, linewidths=[2, 4]); w = ax.plot_wireframe(X, Y, X, linewidths=[2, 4], linestyles=['--', ':'])\nprint('lw', [float(v) for v in s.get_linewidth()], [float(v) for v in w.get_linewidth()])\nw = ax.plot_wireframe(X, Y, X, colors=[]); print('nocolor', np.asarray(w.get_color()).shape)\nfig = plt.figure(figsize=(8, 4)); ax = fig.add_subplot(projection='3d'); s = ax.plot_surface(X, Y, X * Y, cmap='viridis'); fig.colorbar(s)\nfig.canvas.draw(); print('cbpos', f(ax.get_position().bounds))\nfor kw in ({}, {'shrink': 0.5}, {'location': 'left'}):\n    fig = plt.figure(); ax = fig.add_subplot(projection='3d'); s = ax.plot_surface(X, Y, X * Y, cmap='viridis'); fig.colorbar(s, **kw); fig.canvas.draw(); print('cbpos', kw, f(ax.get_position().bounds))\nax = plt.figure().add_subplot(projection='3d', title='Surface', zlim=(1, 5), xlabel='distance', elev=12, azim=34, roll=56)\nprint('ctor', ax.get_title(), f(ax.get_zlim()), ax.get_xlabel(), ax.elev, ax.azim, ax.roll); ax.view_init(); print('ctor-view', ax.elev, ax.azim, ax.roll)\nfig, a = plt.subplots(subplot_kw={'projection': '3d', 'elev': 5, 'zlabel': 'zz'}); print('sk', a.elev, a.get_zlabel())\na = plt.axes(projection='3d', azim=10, title='t'); print('axes', a.azim, a.get_title())\na = plt.figure().add_axes([0.1, 0.1, 0.8, 0.8], projection='3d', ylim=(2, 3)); print('add_axes', f(a.get_ylim()))\nax = plt.figure().add_subplot(projection='3d'); print('tiny', f(ax.set_zlim(1e-305, 2e-305)), f(ax.get_zlim())); ax.set_zlabel('q'); ax.set_zlabel(None); print('none', repr(ax.get_zlabel()))");
+  assert.equal(out,
+    "noshade [] [np.float64(1.0)] [[1.0, 0.0, 1.0, 1.0]]\n" +
+    "edge1 [[1.0, 0.0, 1.0, 1.0]] [[0.1199624169, 0.4605008906, 0.696555969, 1.0]]\n" +
+    "lw [2.0, 4.0] [2.0, 4.0]\n" +
+    "nocolor (0, 4)\n" +
+    "cbpos [0.36, 0.11, 0.385, 0.77]\n" +
+    "cbpos {} [0.1675, 0.11, 0.5775, 0.77]\n" +
+    "cbpos {'shrink': 0.5} [0.1675, 0.11, 0.5775, 0.77]\n" +
+    "cbpos {'location': 'left'} [0.31875, 0.11, 0.5775, 0.77]\n" +
+    "ctor Surface [1.0, 5.0] distance 12 34 56\n" +
+    "ctor-view 12 34 56\n" +
+    "sk 5 zz\n" +
+    "axes 10 t\n" +
+    "add_axes [2.0, 3.0]\n" +
+    "tiny [-0.05, 0.05] [-0.05, 0.05]\n" +
+    "none ''\n");
+});
+
+test("a mapped surface stays mapped after set_facecolor, set_array then set_cmap maps a plain one; wireframe linestyle lists draw; cla releases its artists; a point in the camera's plane draws nothing rather than failing, as matplotlib's", () => {
+  const out = run("import io, warnings\nimport matplotlib.pyplot as plt, numpy as np\nwarnings.simplefilter('ignore')\nf = lambda t: [round(float(v), 12) for v in t]\nr = lambda a: [[round(float(v), 8) for v in row] for row in np.asarray(a)]\nX, Y = np.meshgrid([0.0, 1, 2], [0.0, 1, 2])\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(X, Y, X * Y, cmap='viridis'); s.set_facecolor('red'); print('mapped', r(s.get_facecolor()[:2]))\nt = ax.plot_surface(X, Y, X + Y); t.set_array(np.array([0, 1, 2, 3])); t.set_cmap('viridis'); print('setarray', r(t.get_facecolor()))\nw = ax.plot_wireframe(X, Y, X, linestyles=['--', ':']); ax.figure.savefig('f3d.svg'); print('ls ok')\nax.cla(); print('cla', s.axes is None, w.axes is None, ax.has_data())\nprint('tiny', f(ax.set_zlim(1e-305, 2e-305)))\nax.set_zlabel('q'); ax.set_zlabel(None); print('none', repr(ax.get_zlabel()))\nax.set_zlim(0, 1); ax.view_init(0, 0); ax.set_xlim(0, 1); ax.set_ylim(0, 1)\nM = ax.get_proj(); x1 = -M[3, 3] / M[3, 0]\ns = ax.plot_surface(np.array([[0, x1], [0, x1]]), np.array([[0, 0], [1, 1]]), np.zeros((2, 2)))\nax.figure.savefig('f3d.svg'); print('plane ok')");
+  assert.equal(out,
+    "mapped [[0.229739, 0.322361, 0.545706, 1.0], [0.267004, 0.004874, 0.329415, 1.0]]\n" +
+    "setarray [[0.20803, 0.718701, 0.472873, 1.0], [0.267004, 0.004874, 0.329415, 1.0], [0.993248, 0.906157, 0.143936, 1.0], [0.190631, 0.407061, 0.556089, 1.0]]\n" +
+    "ls ok\n" +
+    "cla True True False\n" +
+    "tiny [-0.05, 0.05]\n" +
+    "none ''\n" +
+    "plane ok\n");
+});
+
+test("axlim_clip leaves out what is past the limits; a label's pad and color; wireframe styles drawn; projection=False is the rectilinear Axes, as before", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1, 2], [0.0, 1, 2])\nax = plt.figure().add_subplot(projection='3d')\nax.set_zlim(0, 1)\nax.plot_wireframe(X, Y, X * 0 + 1.2, axlim_clip=True, color='#00ff00')\nax.plot_surface(X, Y, X * 0 + 1.5, axlim_clip=True, color='#0000ff', shade=False)\nax.set_zlabel('Height', labelpad=70, color='#ff00ff')\nsvg = ax.figure._svg()\nprint('#00ff00' in svg, '#0000ff' in svg, 'fill=\"#ff00ff\"' in svg)\nw = ax.plot_wireframe(X, Y, X * 0 + 0.5, linestyles=['--', ':'], color='#00ff00')\nsvg = ax.figure._svg()\nprint(svg.count('stroke=\"#00ff00\"'), 'stroke-dasharray' in svg)\nprint(type(plt.axes(projection=False)).__name__)");
+  assert.equal(out, "False False True\n6 True\nAxes\n");
+});

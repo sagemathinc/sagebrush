@@ -2840,6 +2840,8 @@ class Figure:
         ax._bounds = (l, b, w, h)
         ax._opts["exact"] = True
         self.axes.append(ax)
+        if cls is not Axes:
+            _options3d(ax, kw)
         return ax
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
@@ -2850,17 +2852,26 @@ class Figure:
         return _colorbar(self, mappable, cax, ax, **kw)
 
     def add_subplot(self, nrows=1, ncols=1, index=1, **kw):
-        # (projection='3d': mpl_toolkits.mplot3d's Axes3D)
-        ax = self._add_subplot(nrows, ncols, index, _projection_class(kw, "add_subplot"))
+        # (projection='3d': mpl_toolkits.mplot3d's Axes3D, a new one each time, as matplotlib's add_subplot; from
+        # plt.subplot (_reuse) the one already there when it is a 3-D one)
+        reuse = kw.pop("_reuse", False)
+        given = kw.get("projection") not in (None, False) or bool(kw.get("polar"))
+        cls = _projection_class(kw, "add_subplot")
+        ax = self._add_subplot(nrows, ncols, index, cls if given else None, reuse)
         # (sharex=/sharey=: the new Axes joins that one's axis)
         if kw.get("sharex") is not None:
             ax.sharex(kw["sharex"])
         if kw.get("sharey") is not None:
             ax.sharey(kw["sharey"])
+        if cls is not Axes:
+            if kw.get("sharez") is not None:
+                ax.sharez(kw["sharez"])
+            _options3d(ax, kw)
         return ax
 
-    def _add_subplot(self, nrows, ncols, index, cls=None):
-        cls = cls or Axes
+    def _add_subplot(self, nrows, ncols, index, cls=None, reuse=False):
+        # (cls None: no projection asked for, so the Axes already at that place, of either kind, as before)
+        given, cls = cls, cls or Axes
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
             ax = cls(self, nrows.get_position(self))
             ax._opts["exact"] = True
@@ -2870,18 +2881,13 @@ class Figure:
             nrows, ncols, index = nrows // 100, (nrows // 10) % 10, nrows % 10
         r, c = (index - 1) // ncols, (index - 1) % ncols
         rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
-        at = len(self.axes)
-        for k, a in enumerate(self.axes):
-            if a._rect == rect:
-                if type(a) is cls:
-                    return a
-                # (another kind of Axes asked for in its place, a 3-D one: it replaces this one)
-                del self.axes[k]
-                at = k
-                break
+        for a in self.axes:
+            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
+                return a
+        # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
         ax = cls(self, rect)
         ax._grid = (nrows, ncols)
-        self.axes.insert(at, ax)
+        self.axes.append(ax)
         return ax
 
     def gca(self):
@@ -3191,9 +3197,8 @@ def _share_mode(v, name):
 def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, **kw):
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
     fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor)
-    # (subplot_kw's projection: each Axes a 3-D one for '3d')
-    subplot_kw = kw.get("subplot_kw")
-    proj = {k: subplot_kw[k] for k in ("projection", "polar") if k in subplot_kw} if subplot_kw else {}
+    # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
+    proj = dict(kw.get("subplot_kw") or {})
     rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
     # (shared as matplotlib's: each Axes joins the first of its row, column
     # or grid; and the tick labels a shared axis repeats are left to the
@@ -3218,7 +3223,19 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
 
 
 def subplot(nrows=1, ncols=1, index=1, **kw):
-    return gcf().add_subplot(nrows, ncols, index, **{k: kw[k] for k in ("sharex", "sharey", "projection", "polar") if k in kw})
+    return gcf().add_subplot(nrows, ncols, index, _reuse=True, **kw)
+
+
+def _options3d(ax, kw):
+    """A 3-D Axes' constructor options, as matplotlib's: elev, azim and roll its view (the one view_init() goes back
+    to), the others Axes properties set through Axes.set (title=, zlim=, xlabel=, ...)."""
+    view = [kw.get(k) for k in ("elev", "azim", "roll")]
+    if any(v is not None for v in view):
+        ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
+        ax.view_init()
+    rest = {k: v for k, v in kw.items() if k not in ("elev", "azim", "roll", "sharex", "sharey", "sharez", "label")}
+    if rest:
+        ax.set(**rest)
 
 
 def _projection_class(kw, where):
@@ -3230,7 +3247,7 @@ def _projection_class(kw, where):
         if proj not in (None, "polar"):
             raise ValueError("polar=%s, yet projection=%r. Only one of these arguments should be supplied." % (polar, proj))
         proj = "polar"
-    if proj in (None, "rectilinear"):
+    if proj in (None, False, "rectilinear"):
         return Axes
     if proj == "3d":
         from mpl_toolkits.mplot3d.axes3d import Axes3D
@@ -3264,7 +3281,10 @@ def axes(arg=None, **kw):
         if isinstance(arg, str) or len(arg) != 4:
             raise TypeError("plt.axes(rect): rect is [left, bottom, width, height], not %r" % (arg,))
         ax = gcf().add_axes(arg, projection="3d" if cls is not Axes else None)
-    ax.set(**kw)
+    if cls is not Axes and not isinstance(arg, Axes):
+        _options3d(ax, kw)
+    else:
+        ax.set(**kw)
     return ax
 
 

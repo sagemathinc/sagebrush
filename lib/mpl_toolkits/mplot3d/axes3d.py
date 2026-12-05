@@ -71,9 +71,11 @@ class Axes3D(Axes):
     1/48 more on each side; the view from elev 30, azim -60, roll 0 (view_init)."""
     name = "3d"
 
-    def __init__(self, fig, rect):
+    def __init__(self, fig, rect, elev=30, azim=-60, roll=0):
         super().__init__(fig, rect)
-        self.elev, self.azim, self.roll = 30, -60, 0
+        # (the view, and the one view_init() goes back to: the constructor's)
+        self._view0 = (elev, azim, roll)
+        self.elev, self.azim, self.roll = elev, azim, roll
         self._dist = 10
         self._focal_length = 1
         self._box = _proj.box_aspect()
@@ -87,12 +89,25 @@ class Axes3D(Axes):
         """what a new (or cleared) 3-D Axes has: no surfaces, labels or ticks set, and the limits autoscaled from
         Matplotlib's first data limits (xy_dataLim and zz_dataLim: 1/22 to 21/22 on x and y, which their 5% margins
         make 0 to 1, and 0 to 1 on z)"""
+        for art in getattr(self, "_art3d", ()):
+            art.axes = None
         self._art3d = []
         self._labels3 = {a: "" for a in _AXES}
-        self._fixed, self._fixed_labels = {}, {}
+        # (a label's pad in points, and its color: None, the theme's)
+        self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
+        self._labelcolor = {a: None for a in _AXES}
+        self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
-        self._lim = {a: [0.0, 1.0] for a in _AXES}
-        self._auto = {a: True for a in _AXES}
+        if not hasattr(self, "_lim"):
+            # (each axis's view limits and autoscaling, one list for the Axes sharing that axis, as Matplotlib's
+            # shared viewLim: sharex, sharey, sharez)
+            self._lim = {a: [0.0, 1.0] for a in _AXES}
+            self._autos = {a: [True] for a in _AXES}
+            self._shared3 = {a: [self] for a in _AXES}
+        else:
+            for a in _AXES:
+                self._lim[a][:] = [0.0, 1.0]
+                self._autos[a][0] = True
         self._datalim = {"x": [1 / 22, 21 / 22], "y": [1 / 22, 21 / 22], "z": [0.0, 1.0]}
         self.autoscale_view()
 
@@ -113,9 +128,9 @@ class Axes3D(Axes):
         if vertical_axis != "z":
             raise NotImplementedError("view_init(vertical_axis=%r): Sagebrush's 3-D Axes has a vertical z axis only"
                                       % (vertical_axis,))
-        self.elev = 30 if elev is None else elev
-        self.azim = -60 if azim is None else azim
-        self.roll = 0 if roll is None else roll
+        self.elev = self._view0[0] if elev is None else elev
+        self.azim = self._view0[1] if azim is None else azim
+        self.roll = self._view0[2] if roll is None else roll
 
     def _lims6(self):
         return tuple(v for a in _AXES for v in self._lim[a])
@@ -168,11 +183,12 @@ class Axes3D(Axes):
             import warnings
             warnings.warn("Attempting to set identical low and high %slims makes transformation singular; "
                           "automatically expanding." % a, UserWarning, stacklevel=3)
-            rev = lo > hi
-            lo, hi = sorted(_mpl_nonsingular(lo, hi, 0.05), reverse=rev)
-        self._lim[a] = [lo, hi]
+        # (a range too small for the doubles widened, as Matplotlib's locator's nonsingular; its direction kept)
+        rev = lo > hi
+        lo, hi = sorted(_mpl_nonsingular(lo, hi, 0.05), reverse=rev)
+        self._lim[a][:] = [lo, hi]
         if auto is not None:
-            self._auto[a] = bool(auto)
+            self._autos[a][0] = bool(auto)
         return (lo, hi)
 
     def set_xlim(self, left=None, right=None, *, emit=True, auto=False, view_margin=None, xmin=None, xmax=None):
@@ -246,7 +262,7 @@ class Axes3D(Axes):
 
     def autoscale_view(self, tight=None, scalex=True, scaley=True, scalez=True):
         for a, on in (("x", scalex), ("y", scaley), ("z", scalez)):
-            if not on or not self._auto[a]:
+            if not on or not self._autos[a][0]:
                 continue
             v0, v1 = self._datalim[a]
             v0, v1 = _mpl_nonsingular(v0, v1, 0.05)
@@ -258,16 +274,35 @@ class Axes3D(Axes):
                 v0, v1 = v0 - d, v1 + d
             if not tight:
                 v0, v1 = _mpl_nonsingular(v0, v1, 0.001)
-            self._lim[a] = self._margined(v0, v1)
+            self._lim[a][:] = self._margined(v0, v1)
 
     def get_autoscalex_on(self):
-        return self._auto["x"]
+        return self._autos["x"][0]
 
     def get_autoscaley_on(self):
-        return self._auto["y"]
+        return self._autos["y"][0]
 
     def get_autoscalez_on(self):
-        return self._auto["z"]
+        return self._autos["z"][0]
+
+    def _share3(self, a, other):
+        if not isinstance(other, Axes3D):
+            raise TypeError("a 3-D Axes shares its %s axis with another 3-D Axes, not %s" % (a, type(other).__name__))
+        if self._shared3[a] is other._shared3[a]:
+            return
+        # (it takes the other's view and autoscaling, as Matplotlib's sharex)
+        self._lim[a], self._autos[a] = other._lim[a], other._autos[a]
+        other._shared3[a].append(self)
+        self._shared3[a] = other._shared3[a]
+
+    def sharex(self, other):
+        self._share3("x", other)
+
+    def sharey(self, other):
+        self._share3("y", other)
+
+    def sharez(self, other):
+        self._share3("z", other)
 
     def get_xmargin(self):
         return self._margin["x"]
@@ -296,38 +331,53 @@ class Axes3D(Axes):
         nbins = min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
         return mpl_ticks(lo, hi, nbins, three_d=True)
 
-    def get_xticks(self, *, minor=False):
+    def _get_ticks3(self, a, minor):
         import numpy as np
-        return np.array([] if minor else self._ticks3("x"), dtype=float)
+        if minor:
+            return np.array(self._minor.get(a, ([], None))[0], dtype=float)
+        return np.array(self._ticks3(a), dtype=float)
+
+    def get_xticks(self, *, minor=False):
+        return self._get_ticks3("x", minor)
 
     def get_yticks(self, *, minor=False):
-        import numpy as np
-        return np.array([] if minor else self._ticks3("y"), dtype=float)
+        return self._get_ticks3("y", minor)
 
     def get_zticks(self, *, minor=False):
-        import numpy as np
-        return np.array([] if minor else self._ticks3("z"), dtype=float)
+        return self._get_ticks3("z", minor)
 
-    def _set_ticks3(self, a, ticks, labels):
+    def _set_ticks3(self, a, ticks, labels, minor):
+        """fixed ticks (and their labels), major or minor apart, as Matplotlib's set_ticks: the view widened to
+        take them in (never narrowed)"""
         locs = [float(v) for v in (ticks.tolist() if hasattr(ticks, "tolist") else ticks)]
-        self._fixed[a] = locs
         if labels is not None:
             labels = [str(s) for s in labels]
             if len(labels) != len(locs):
                 raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
                                  "not match the number of labels (%d)." % (len(locs), len(labels)))
-            self._fixed_labels[a] = labels
+        if minor:
+            self._minor[a] = (locs, labels)
         else:
-            self._fixed_labels.pop(a, None)
+            self._fixed[a] = locs
+            if labels is not None:
+                self._fixed_labels[a] = labels
+            else:
+                self._fixed_labels.pop(a, None)
+        if locs:
+            lo, hi = self._lim[a]
+            if lo < hi:
+                self._lim[a][:] = [min(min(locs), lo), max(max(locs), hi)]
+            else:
+                self._lim[a][:] = [max(max(locs), lo), min(min(locs), hi)]
 
     def set_xticks(self, ticks, labels=None, *, minor=False, **kw):
-        self._set_ticks3("x", ticks, labels)
+        self._set_ticks3("x", ticks, labels, minor)
 
     def set_yticks(self, ticks, labels=None, *, minor=False, **kw):
-        self._set_ticks3("y", ticks, labels)
+        self._set_ticks3("y", ticks, labels, minor)
 
     def set_zticks(self, ticks, labels=None, *, minor=False, **kw):
-        self._set_ticks3("z", ticks, labels)
+        self._set_ticks3("z", ticks, labels, minor)
 
     def _tick_labels(self, a, locs):
         fixed = self._fixed_labels.get(a)
@@ -336,14 +386,48 @@ class Axes3D(Axes):
         lo, hi = sorted(self._lim[a])
         return _mpl_labels(locs, lo, hi)
 
+    def _set_label3(self, a, label, labelpad, kw):
+        # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
+        self._labels3[a] = "" if label is None else str(label)
+        if labelpad is not None:
+            self._labelpad[a] = float(labelpad)
+        c = kw.get("color", kw.get("c"))
+        if c is not None:
+            from _graphics import to_color
+            self._labelcolor[a] = to_color(c)
+
+    def _visible_ticks(self, a):
+        """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
+        unless given labels) within the limits, as Matplotlib's _update_ticks"""
+        locs = self._ticks3(a)
+        lo, hi = sorted(self._lim[a])
+        tol = 1e-10 * (hi - lo)
+        labels = self._tick_labels(a, locs)
+        mlocs, mlabels = self._minor.get(a, ([], None))
+        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, s, False) for v, s in zip(mlocs, mlabels or [""] * len(mlocs))]
+        return [t for t in both if lo - tol <= t[0] <= hi + tol]
+
+    def _ticklabels3(self, a, minor):
+        from matplotlib._axes_geometry import TickText
+        return [TickText(v, s, 0, "x" if a != "y" else "y") for v, s, major in self._visible_ticks(a) if major != minor]
+
+    def get_xticklabels(self, minor=False, which=None):
+        return self._ticklabels3("x", minor)
+
+    def get_yticklabels(self, minor=False, which=None):
+        return self._ticklabels3("y", minor)
+
+    def get_zticklabels(self, minor=False, which=None):
+        return self._ticklabels3("z", minor)
+
     def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
-        self._labels3["x"] = str(xlabel)
+        self._set_label3("x", xlabel, labelpad, kw)
 
     def set_ylabel(self, ylabel, fontdict=None, labelpad=None, **kw):
-        self._labels3["y"] = str(ylabel)
+        self._set_label3("y", ylabel, labelpad, kw)
 
     def set_zlabel(self, zlabel, fontdict=None, labelpad=None, **kw):
-        self._labels3["z"] = str(zlabel)
+        self._set_label3("z", zlabel, labelpad, kw)
 
     def get_xlabel(self):
         return self._labels3["x"]
@@ -412,9 +496,9 @@ class Axes3D(Axes):
                     colset.append(fl[r0][c0])
         if fl is not None:
             polyc = Poly3DCollection(polys, edgecolors=colset, facecolors=colset, shade=shade,
-                                     lightsource=lightsource, **kwargs)
+                                     lightsource=lightsource, axlim_clip=axlim_clip, **kwargs)
         elif cmap:
-            polyc = Poly3DCollection(polys, **kwargs)
+            polyc = Poly3DCollection(polys, axlim_clip=axlim_clip, **kwargs)
             polyc.set_array(np.array([sum(p[2] for p in ps) / len(ps) for ps in polys], dtype=float))
             if vmin is not None or vmax is not None:
                 polyc.set_clim(vmin, vmax)
@@ -425,7 +509,8 @@ class Axes3D(Axes):
             color = kwargs.pop("color", None)
             if color is None:
                 color = self._color()
-            polyc = Poly3DCollection(polys, facecolors=color, shade=shade, lightsource=lightsource, **kwargs)
+            polyc = Poly3DCollection(polys, facecolors=color, shade=shade, lightsource=lightsource,
+                                     axlim_clip=axlim_clip, **kwargs)
         self._add3d(polyc)
         # (a colorbar's default Axes)
         polyc._ax = self
@@ -472,7 +557,7 @@ class Axes3D(Axes):
         self.auto_scale_xyz(rx, ry, rz, had_data)
         self.auto_scale_xyz([p[0] for ln in col_lines for p in ln], [p[1] for ln in col_lines for p in ln],
                             [p[2] for ln in col_lines for p in ln], had_data=True)
-        return self._add3d(Line3DCollection(row_lines + col_lines, **kwargs))
+        return self._add3d(Line3DCollection(row_lines + col_lines, axlim_clip=axlim_clip, **kwargs))
 
     # where it is
     def _place(self):
@@ -490,7 +575,15 @@ class Axes3D(Axes):
         from matplotlib._axes_geometry import _anchored, _shrunk_to_aspect
         pb = self._place()
         W, H = self.figure._size
-        return _anchored(_shrunk_to_aspect(pb, 1.0, H / W), (0.5, 0.5), pb)
+        # (anchored at its center, or where a colorbar beside it puts it, the colorbar's panchor, as Matplotlib's)
+        cbs = getattr(self, "_cbs", [])
+        anchor = cbs[-1]["panchor"] if cbs and cbs[-1]["panchor"] is not False else (0.5, 0.5)
+        return _anchored(_shrunk_to_aspect(pb, 1.0, H / W), anchor, pb)
+
+    def _apply_aspect(self):
+        # (drawn, or the canvas drawn: the square box, as Matplotlib's apply_aspect makes it)
+        super()._apply_aspect()
+        self._square = self._square_box()
 
     def _panel(self):
         self._square = sq = self._square_box()
@@ -521,7 +614,7 @@ class Axes3D(Axes):
         out = []
 
         def path(pts, close=False):
-            ms = [P.map(x, y, clamp=False) for x, y in pts]
+            ms = [P.map(x, y, clamp=False) if math.isfinite(x) and math.isfinite(y) else None for x, y in pts]
             if any(m is None for m in ms):
                 return ""
             return "M" + "L".join(_fmt(m[0]) + " " + _fmt(m[1]) for m in ms) + ("Z" if close else "")
@@ -537,13 +630,7 @@ class Axes3D(Axes):
             if d and op > 0:
                 out.append('<path d="%s" fill="%s" fill-opacity="%s" %s stroke-linejoin="round"/>' % (
                     d, c, _fmt(op), stroke(c, op, float(rcParams.get("patch.linewidth", 1.0)) * PT)))
-        ticks = {}
-        for i, a in enumerate(_AXES):
-            locs = self._ticks3(a)
-            lo, hi = mins[i], maxs[i]
-            tol = 1e-10 * (hi - lo)
-            labels = self._tick_labels(a, locs)
-            ticks[a] = [(v, s) for v, s in zip(locs, labels) if lo - tol <= v <= hi + tol]
+        ticks = {a: self._visible_ticks(a) for a in _AXES}
         minmax = [maxs[i] if highs[i] else mins[i] for i in range(3)]
         maxmin = [mins[i] if highs[i] else maxs[i] for i in range(3)]
         # the grid
@@ -553,7 +640,7 @@ class Axes3D(Axes):
             gw = float(st.get("grid_width", rcParams.get("grid.linewidth", 0.8))) * PT
             ds = []
             for i, a in enumerate(_AXES):
-                for v, _ in ticks[a]:
+                for v, _, _ in ticks[a]:
                     mid = list(minmax)
                     mid[i] = v
                     p0, p2 = list(mid), list(mid)
@@ -576,39 +663,43 @@ class Axes3D(Axes):
             td = _proj.TICKDIR[i]
             tdelta = deltas[td] if highs[td] else -deltas[td]
             tick_out, tick_in = 0.1 * tdelta, 0.2 * tdelta
-            pad = float(rcParams.get("%stick.major.pad" % ("y" if a == "y" else "x"), 3.5))
-            labeldeltas = [(pad + 8.0) * dpp * d for d in deltas]
+            rc = "y" if a == "y" else "x"
             axmask = [k != i for k in range(3)]
-            tcol = st.get("%stick_color" % ("y" if a == "y" else "x")) or "currentColor"
-            tw = float(rcParams.get("%stick.major.width" % ("y" if a == "y" else "x"), 0.8)) * PT
-            tds = []
-            for v, s in ticks[a]:
+            tcol = st.get("%stick_color" % rc) or "currentColor"
+            tds = {True: [], False: []}
+            for v, s, major in ticks[a]:
+                kind = "major" if major else "minor"
+                pad = float(rcParams.get("%stick.%s.pad" % (rc, kind), 3.5 if major else 3.4))
+                labeldeltas = [(pad + 8.0) * dpp * d for d in deltas]
                 pos = list(p0)
                 pos[i] = v
                 pos[td] = p0[td] + tick_out
                 t1 = _proj.project(M, *pos)
                 pos[td] = p0[td] - tick_in
                 t2 = _proj.project(M, *pos)
-                tds.append(path([t1[:2], t2[:2]]))
+                tds[major].append(path([t1[:2], t2[:2]]))
                 pos[td] = p0[td]
                 lp = _proj.project(M, *_proj.move_from_center(pos, centers, labeldeltas, axmask))
                 texts.append(Text(s, lp[0], lp[1], fontsize=ts, horizontal_alignment="center",
                                   vertical_alignment="top", color=None if tcol == "currentColor" else tcol))
-            if tds:
-                out.append('<path d="%s" fill="none" %s/>' % ("".join(tds), stroke(tcol, 1.0, tw)))
+            for major in (True, False):
+                if tds[major]:
+                    tw = float(rcParams.get("%stick.%s.width" % (rc, "major" if major else "minor"), 0.8 if major else 0.6)) * PT
+                    out.append('<path d="%s" fill="none" %s/>' % ("".join(tds[major]), stroke(tcol, 1.0, tw)))
         for i, a in enumerate(_AXES):
             label = self._labels3[a]
             if not label:
                 continue
             p0, p1 = _proj.axis_line(i, minmax, maxmin)
             q0, q1 = _proj.project(M, *p0), _proj.project(M, *p1)
-            labeldeltas = [(float(rcParams.get("axes.labelpad", 4.0)) + 21.0) * dpp * d for d in deltas]
+            labeldeltas = [(self._labelpad[a] + 21.0) * dpp * d for d in deltas]
             mid = [0.5 * (p0[k] + p1[k]) for k in range(3)]
             lp = _proj.project(M, *_proj.move_from_center(mid, centers, labeldeltas, [k != i for k in range(3)]))
             # (turned along its axis when longer than 4 characters, as Matplotlib's get_rotate_label)
             angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))) if len(label) > 4 else 0
             texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
-                              vertical_alignment="center", rotation=angle, color=st.get("label_color")))
+                              vertical_alignment="center", rotation=angle,
+                              color=self._labelcolor[a] or st.get("label_color")))
         out += [t.svg(P) for t in texts]
         # the surfaces and wireframes, far to near (each by its nearest point, as Matplotlib's computed_zorder)
         keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d)]

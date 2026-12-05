@@ -103,9 +103,12 @@ def projection(lims, box, elev, azim, roll, dist=10.0, focal_length=1.0):
 def project(M, x, y, z):
     """proj3d.proj_transform of one point: its (x, y) in the view and its depth."""
     w = M[3][0] * x + M[3][1] * y + M[3][2] * z + M[3][3]
-    return ((M[0][0] * x + M[0][1] * y + M[0][2] * z + M[0][3]) / w,
-            (M[1][0] * x + M[1][1] * y + M[1][2] * z + M[1][3]) / w,
-            (M[2][0] * x + M[2][1] * y + M[2][2] * z + M[2][3]) / w)
+    num = (M[0][0] * x + M[0][1] * y + M[0][2] * z + M[0][3], M[1][0] * x + M[1][1] * y + M[1][2] * z + M[1][3],
+           M[2][0] * x + M[2][1] * y + M[2][2] * z + M[2][3])
+    if w == 0:
+        # (a point in the camera's plane: NumPy's division, infinite or NaN, which nothing draws)
+        return tuple(math.copysign(math.inf, v) * math.copysign(1.0, w) if v else math.nan for v in num)
+    return (num[0] / w, num[1] / w, num[2] / w)
 
 
 def cube(M, lims):

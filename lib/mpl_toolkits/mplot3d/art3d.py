@@ -40,48 +40,74 @@ def _lw_px(v):
     return float(v) * PT
 
 
+def _widths(lws):
+    """a linewidth or a sequence of them, as a list of floats (Matplotlib keeps every one, and cycles them)"""
+    if lws is None:
+        return None
+    if hasattr(lws, "tolist"):
+        lws = lws.tolist()
+    if isinstance(lws, (list, tuple)):
+        return [float(v) for v in lws]
+    return [float(lws)]
+
+
+def _cycled(seq, k):
+    return seq[k % len(seq)] if seq else None
+
+
 class Poly3DCollection(ScalarMappable):
     """Polygons in 3-D (each a list of (x, y, z)), drawn far to near by their depth in the view (zsort: the
-    average, the min or the max of their vertices'), as Matplotlib's."""
+    average, the min or the max of their vertices'), as Matplotlib's.  Colors as Matplotlib keeps them: faces in one
+    color or one per face (shaded by the light with shade=True), mapped through a colormap once an array is set; no
+    edges unless given (edgecolors= are shaded with the faces, edgecolor= is not), a list of other length cycled."""
 
     def __init__(self, verts, *, zsort="average", shade=False, lightsource=None, facecolors=None, facecolor=None,
                  edgecolors=None, edgecolor=None, linewidths=None, linewidth=None, lw=None, alpha=None, cmap=None,
                  norm=None, label=None, axlim_clip=False, **kw):
         ScalarMappable.__init__(self, norm, cmap)
-        self._mapped = cmap is not None or norm is not None
         self._faces = [[tuple(float(c) for c in p) for p in face] for face in verts]
         fc = facecolors if facecolors is not None else facecolor
-        ec = edgecolors if edgecolors is not None else edgecolor
         if shade:
-            if fc is None and ec is None:
+            if fc is None and edgecolors is None:
                 raise ValueError("You must provide facecolors, edgecolors, or both for shade to work.")
             norms = _proj.normals(self._faces)
             d = lightsource.direction if lightsource is not None else _proj.light_direction()
             if fc is not None:
                 fc = _proj.shade(_rgba_rows(fc), norms, [float(v) for v in d])
-            if ec is not None:
-                ec = _proj.shade(_rgba_rows(ec), norms, [float(v) for v in d])
-        # (a collection's default face color is the patch color, its edge the face's own: matplotlib's 'face')
+            if edgecolors is not None:
+                edgecolors = _proj.shade(_rgba_rows(edgecolors), norms, [float(v) for v in d])
+        ec = edgecolors if edgecolors is not None else edgecolor
+        # (a collection's default face color is the patch color; its edges none)
         self._fc = _rgba_rows(fc) if fc is not None else [_rgba("C0")]
-        self._ec = "face" if ec is None or (isinstance(ec, str) and ec == "face") else _rgba_rows(ec)
+        self._ec = "face" if isinstance(ec, str) and ec == "face" else ([] if ec is None or (isinstance(ec, str) and ec == "none") else _rgba_rows(ec))
         lws = [v for v in (linewidths, linewidth, lw) if v is not None]
-        self._lw = float(lws[0] if not hasattr(lws[0], "__len__") else lws[0][0]) if lws else 1.0
+        self._lws = _widths(lws[0]) if lws else [1.0]
         self._alpha = None
         if alpha is not None:
             self.set_alpha(alpha)
         self._zsort = _ZSORT[zsort]
+        self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
 
     # (the colors)
     def _face_colors(self):
-        if self._mapped and self._A is not None:
+        if self._A is not None:
             import numpy as np
             return [tuple(r) for r in np.asarray(self.to_rgba(self._A, self._alpha)).tolist()]
         return self._fc
 
     def _edge_colors(self):
         return self._face_colors() if self._ec == "face" else self._ec
+
+    def _visible(self):
+        """the faces drawn: all, or with axlim_clip only those with every vertex within the limits"""
+        n = len(self._faces)
+        if not self._clip or self.axes is None:
+            return list(range(n))
+        b = [sorted(self.axes._lim[a]) for a in "xyz"]
+        return [i for i in range(n) if all(b[0][0] <= p[0] <= b[0][1] and b[1][0] <= p[1] <= b[1][1] and
+                                           b[2][0] <= p[2] <= b[2][1] for p in self._faces[i])]
 
     def _order(self):
         """the faces' indices far to near in the view the Axes has now, and the depth of the nearest"""
@@ -95,29 +121,34 @@ class Poly3DCollection(ScalarMappable):
         order = sorted(range(len(depth)), key=lambda i: depth[i])[::-1]
         return order, min(v for zs in z for v in zs)
 
-    @staticmethod
-    def _each(colors, order):
-        if not colors:
-            return []
+    def _per_face(self, colors, order):
+        """colors as Matplotlib's 2-D collection holds them after the projection: one per face, in the drawing
+        order, when there is one per face (or one for all); else as given (drawn cycled)"""
+        n = len(self._faces)
         if len(colors) == 1:
             return [colors[0]] * len(order)
-        return [colors[i] for i in order]
+        if len(colors) == n:
+            return [colors[i] for i in order]
+        return list(colors)
 
     def get_facecolor(self):
         order, _ = self._order()
-        return _array(self._each(self._face_colors(), order))
+        return _array(self._per_face(self._face_colors(), order))
 
     get_facecolors = get_facecolor
 
     def get_edgecolor(self):
         order, _ = self._order()
-        return _array(self._each(self._edge_colors(), order))
+        ec = self._edge_colors()
+        if self._ec != "face" and len(ec) == 1:
+            return _array(ec)
+        return _array(self._per_face(ec, order) if ec else [])
 
     get_edgecolors = get_edgecolor
 
     def set_facecolor(self, c):
+        # (a mapped collection stays mapped, as Matplotlib's: its array's colors replace these when drawn)
         self._fc = _rgba_rows(c)
-        self._mapped = False
         if self._alpha is not None:
             self._fc = [(r, g, b, self._alpha) for r, g, b, _ in self._fc]
 
@@ -139,13 +170,15 @@ class Poly3DCollection(ScalarMappable):
         return self._alpha
 
     def set_linewidth(self, lw):
-        self._lw = float(lw if not hasattr(lw, "__len__") else lw[0])
+        self._lws = _widths(lw)
 
     set_linewidths = set_linewidth
 
     def get_linewidth(self):
         import numpy as np
-        return np.array([self._lw])
+        return np.array(self._lws)
+
+    get_linewidths = get_linewidth
 
     def set_label(self, s):
         self._label = "" if s is None else str(s)
@@ -168,14 +201,16 @@ class Poly3DCollection(ScalarMappable):
         from _graphics import _fmt
         M = ax._projection()
         order, _ = self._order()
-        fcs, ecs = self._each(self._face_colors(), order), self._each(self._edge_colors(), order)
-        lw = _lw_px(self._lw)
+        shown = set(self._visible())
+        fcs, ecs = self._per_face(self._face_colors(), order), self._per_face(self._edge_colors(), order)
         out, run = [], None
         for k, i in enumerate(order):
+            if i not in shown:
+                continue
             pts = []
             for p in self._faces[i]:
                 q = _proj.project(M, *p)
-                m = P.map(q[0], q[1], clamp=False)
+                m = P.map(q[0], q[1], clamp=False) if all(math.isfinite(v) for v in q) else None
                 if m is None:
                     pts = None
                     break
@@ -183,7 +218,10 @@ class Poly3DCollection(ScalarMappable):
             if not pts or len(pts) < 3:
                 continue
             d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
-            style = (_css(fcs[k]), _css(ecs[k]) if lw > 0 else None)
+            # (each color list cycled over the faces drawn, as a collection's)
+            lw = _lw_px(_cycled(self._lws, k) or 0)
+            ec = _cycled(ecs, k)
+            style = (_css(_cycled(fcs, k)) if fcs else None, _css(ec) if ec is not None and lw > 0 else None, lw)
             # (neighbors drawn one after another in the same colors: one path, the order kept)
             if run is not None and run[0] == style:
                 run[1].append(d)
@@ -191,8 +229,8 @@ class Poly3DCollection(ScalarMappable):
                 run = [style, [d]]
                 out.append(run)
         parts = []
-        for (fill, edge), ds in out:
-            attrs = 'fill="%s"' % fill[0] + (' fill-opacity="%s"' % _fmt(fill[1]) if fill[1] < 1 else "")
+        for (fill, edge, lw), ds in out:
+            attrs = ('fill="%s"' % fill[0] + (' fill-opacity="%s"' % _fmt(fill[1]) if fill[1] < 1 else "")) if fill else 'fill="none"'
             if edge is not None and edge[1] > 0:
                 attrs += ' stroke="%s" stroke-width="%s" stroke-linejoin="round"' % (edge[0], _fmt(lw))
                 if edge[1] < 1:
@@ -206,7 +244,8 @@ class Poly3DCollection(ScalarMappable):
 
 
 class Line3DCollection:
-    """Lines in 3-D (each a list of (x, y, z)), in one color unless given several, as Matplotlib's."""
+    """Lines in 3-D (each a list of (x, y, z)), as Matplotlib's: colors, widths and styles each one or several,
+    cycled over the lines; with axlim_clip, the points outside the limits left out."""
 
     def __init__(self, lines, *, colors=None, color=None, linewidths=None, linewidth=None, lw=None, linestyles=None,
                  linestyle=None, ls=None, alpha=None, label=None, axlim_clip=False, **kw):
@@ -216,18 +255,20 @@ class Line3DCollection:
         if c is None:
             from matplotlib import rcParams
             c = rcParams.get("lines.color", "C0")
-        self._colors = _rgba_rows(c)
+        self._colors = [] if isinstance(c, (list, tuple)) and len(c) == 0 else _rgba_rows(c)
         lws = [v for v in (linewidths, linewidth, lw) if v is not None]
         if lws:
-            self._lw = float(lws[0] if not hasattr(lws[0], "__len__") else lws[0][0])
+            self._lws = _widths(lws[0])
         else:
             from matplotlib import rcParams
-            self._lw = float(rcParams.get("lines.linewidth", 1.5))
+            self._lws = [float(rcParams.get("lines.linewidth", 1.5))]
         styles = [v for v in (linestyles, linestyle, ls) if v is not None]
-        self._ls = styles[0] if styles else "-"
+        st = styles[0] if styles else "-"
+        self._ls = list(st) if isinstance(st, (list, tuple)) else [st]
         self._alpha = None
         if alpha is not None:
             self.set_alpha(alpha)
+        self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
 
@@ -251,10 +292,12 @@ class Line3DCollection:
 
     def get_linewidth(self):
         import numpy as np
-        return np.array([self._lw])
+        return np.array(self._lws)
+
+    get_linewidths = get_linewidth
 
     def set_linewidth(self, lw):
-        self._lw = float(lw if not hasattr(lw, "__len__") else lw[0])
+        self._lws = _widths(lw)
 
     set_linewidths = set_linewidth
 
@@ -279,29 +322,33 @@ class Line3DCollection:
     def _svg(self, ax, P):
         from _graphics import _fmt, DASHES
         M = ax._projection()
+        b = [sorted(ax._lim[a]) for a in "xyz"] if self._clip else None
         groups = []
         for k, line in enumerate(self._lines):
-            c = self._colors[k % len(self._colors)]
+            if not self._colors:
+                break
+            style = (self._colors[k % len(self._colors)], _cycled(self._lws, k), _cycled(self._ls, k))
             parts, pen = [], False
             for p in line:
+                inside = b is None or all(b[j][0] <= p[j] <= b[j][1] for j in range(3))
                 q = _proj.project(M, *p)
-                m = P.map(q[0], q[1], clamp=False) if all(math.isfinite(v) for v in q) else None
+                m = P.map(q[0], q[1], clamp=False) if inside and all(math.isfinite(v) for v in q) else None
                 if m is None:
                     pen = False
                     continue
                 parts.append(("L" if pen else "M") + _fmt(m[0]) + " " + _fmt(m[1]))
                 pen = True
             if parts:
-                if groups and groups[-1][0] == c:
+                if groups and groups[-1][0] == style:
                     groups[-1][1].append("".join(parts))
                 else:
-                    groups.append([c, ["".join(parts)]])
-        dash = DASHES.get(self._ls)
+                    groups.append([style, ["".join(parts)]])
         out = []
-        for c, ds in groups:
+        for (c, lw, ls), ds in groups:
             color, a = _css(c)
+            dash = DASHES.get(ls) if isinstance(ls, str) else None
             out.append('<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" '
-                       'stroke-linecap="round"%s%s/>' % ("".join(ds), color, _fmt(_lw_px(self._lw)),
+                       'stroke-linecap="round"%s%s/>' % ("".join(ds), color, _fmt(_lw_px(lw)),
                                                          ' stroke-opacity="%s"' % _fmt(a) if a < 1 else "",
                                                          ' stroke-dasharray="%s"' % dash if dash else ""))
         return "".join(out)
