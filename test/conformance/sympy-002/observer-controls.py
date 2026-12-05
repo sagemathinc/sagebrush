@@ -20,11 +20,17 @@ parser.add_argument('--node', default='node')
 parser.add_argument('--reference-only', action='store_true',
                     help='run the real-reference contract preflight only; no target build or Node harness')
 parser.add_argument('--evidence', required=True, help='existing private evidence directory')
+def require(condition, message):
+    # Operational checks must run under -O and PYTHONOPTIMIZE=1/2 as well.
+    if not condition:
+        raise ValueError(message)
+
+
 args = parser.parse_args()
 fixture = Path(__file__).resolve().parent
 repo = fixture.parents[2]
 evidence = Path(args.evidence).resolve()
-assert evidence.is_dir()
+require(evidence.is_dir(), 'evidence directory must already exist')
 files = {n: (fixture / n).read_bytes() for n in ['record.py', 'KNOWN.json', 'provenance.json']}
 summary = []
 
@@ -37,7 +43,7 @@ def restore():
 def inject(rows, no_known=False):
     source = files['record.py'].decode()
     anchor = 'print(json.dumps(result, sort_keys=True, allow_nan=False))'
-    assert source.count(anchor) == 1
+    require(source.count(anchor) == 1, 'recorder injection anchor must occur exactly once')
     statement = 'result = json.loads(' + repr(json.dumps(rows)) + ')\n'
     (fixture / 'record.py').write_text(source.replace(anchor, statement + anchor))
     provenance = json.loads(files['provenance.json'])
@@ -61,8 +67,8 @@ def run(name, expected_pass, marker):
         process.communicate()
         raise RuntimeError('control timed out: ' + name)
     (evidence / (name + '.log')).write_text(output)
-    assert (process.returncode == 0) == expected_pass, (name, process.returncode, output[-3000:])
-    assert marker in output, (name, marker, output[-3000:])
+    require((process.returncode == 0) == expected_pass, 'unexpected control exit: ' + name + ': ' + str(process.returncode))
+    require(marker in output, 'missing control diagnostic: ' + name + ': ' + marker)
     summary.append({'name': name, 'exit': process.returncode, 'expected_pass': expected_pass,
                     'marker_verified': marker})
 
@@ -88,9 +94,9 @@ def exact_json(value):
 def validate_reference(observed, golden):
     for label, record in [('observed', observed), ('golden', golden)]:
         pins = {name: record.get('oracle', {}).get(name) for name in RELEASE_PINS}
-        assert exact_json(pins) == exact_json(RELEASE_PINS), label + ' reference release pin mismatch'
+        require(exact_json(pins) == exact_json(RELEASE_PINS), label + ' reference release pin mismatch')
     answers = lambda record: {key: value for key, value in record.items() if key != 'oracle'}
-    assert exact_json(answers(observed)) == exact_json(answers(golden)), 'reference answer/capability mismatch'
+    require(exact_json(answers(observed)) == exact_json(answers(golden)), 'reference answer/capability mismatch')
     # Incidental oracle metadata is retained in reference()'s raw JSON, not rewritten.
 
 
@@ -98,14 +104,14 @@ def verify_fixture_hashes():
     provenance = json.loads(files['provenance.json'])
     for name, field in [('cases.json', 'cases_sha256'), ('record.py', 'recorder_sha256'),
                         ('golden.json', 'golden_sha256')]:
-        assert hashlib.sha256((fixture / name).read_bytes()).hexdigest() == provenance[field], name
+        require(hashlib.sha256((fixture / name).read_bytes()).hexdigest() == provenance[field], 'fixture hash mismatch: ' + name)
 
 
 def reference_contract_controls(observed, golden):
     controls = []
     different_build = json.loads(exact_json(observed))
     different_build['oracle']['python_build'] += ' (different-build-only control)'
-    assert different_build['oracle']['python_build'] != observed['oracle']['python_build']
+    require(different_build['oracle']['python_build'] != observed['oracle']['python_build'], 'build-only control did not mutate metadata')
     validate_reference(different_build, golden)
     (evidence / 'different-build-only.json').write_text(exact_json(different_build) + '\n')
     controls.append({'name': 'different-build-only', 'accepted': True})
@@ -113,15 +119,18 @@ def reference_contract_controls(observed, golden):
     def reject(name, changed):
         try:
             validate_reference(changed, golden)
-        except AssertionError:
+        except ValueError:
             controls.append({'name': name, 'accepted': False})
             return
-        raise AssertionError('reference contract accepted negative control: ' + name)
+        raise ValueError('reference contract accepted negative control: ' + name)
 
     for field in RELEASE_PINS:
         changed = json.loads(exact_json(observed))
         changed['oracle'][field] += '-wrong-release-control'
         reject('wrong-release-' + field, changed)
+    changed = json.loads(exact_json(observed))
+    changed['format'] = 999
+    reject('wrong-format', changed)
     changed = json.loads(exact_json(observed))
     changed['cases'][0]['value'] = {'wrong_case': True}
     reject('wrong-case', changed)
@@ -144,7 +153,8 @@ def reference_contract_controls(observed, golden):
             return any(unbox_bool(item) for item in value.values())
         return isinstance(value, list) and any(unbox_bool(item) for item in value)
 
-    assert unbox_bool(changed['cases'])
+    bool_mutated = unbox_bool(changed['cases'])
+    require(bool_mutated, 'bool-unboxing control did not mutate an original boolean')
     reject('bool-is-not-int', changed)
     (evidence / 'reference-contract-controls.json').write_text(json.dumps({
         'mode': 'reference-only' if args.reference_only else 'full-run',
@@ -156,7 +166,30 @@ def reference_contract_controls(observed, golden):
     return controls
 
 
+def fixture_hash_controls():
+    controls = []
+    for name in ['cases.json', 'record.py', 'golden.json']:
+        path = fixture / name
+        original = path.read_bytes()
+        try:
+            path.write_bytes(original + b'\n')
+            try:
+                verify_fixture_hashes()
+            except ValueError as error:
+                require(str(error) == 'fixture hash mismatch: ' + name,
+                        'wrong fixture-integrity rejection: ' + name)
+                controls.append({'name': 'changed-' + name, 'rejected': True})
+            else:
+                raise ValueError('fixture integrity accepted altered bytes: ' + name)
+        finally:
+            path.write_bytes(original)
+        require(path.read_bytes() == original, 'hash-control bytes not restored: ' + name)
+    verify_fixture_hashes()
+    (evidence / 'fixture-hash-controls.json').write_text(json.dumps(controls, indent=2) + '\n')
+
+
 verify_fixture_hashes()
+fixture_hash_controls()
 if args.reference_only:
     observed = reference('reference-baseline', '')
     golden = json.loads((fixture / 'golden.json').read_text())
@@ -188,7 +221,7 @@ try:
     restore()
     mapping_setup = "import builtins\n_original_eval = builtins.eval\ndef changed(expression, scope):\n    value = _original_eval(expression, scope)\n    return dict(reversed(list(value.items()))) if isinstance(value, dict) else value\n_original_run_path = runpy.run_path\ndef patched_path(*a, **kw):\n    kw['init_globals'] = {'eval': changed}\n    return _original_run_path(*a, **kw)\nrunpy.run_path = patched_path"
     mapping_permuted = reference('mapping-bindings-permutation', mapping_setup)
-    assert mapping_permuted == original
+    validate_reference(mapping_permuted, original)
     inject(mapping_permuted, no_known=True)
     run('mapping-bindings-permutation', True, 'capability-gaps=0')
     restore()
@@ -199,14 +232,14 @@ try:
     ]
     for name, setup, first_id in contracts:
         measured = reference(name, setup)
-        assert measured != original
+        require(exact_json(measured) != exact_json(original), 'contract mutation made no change: ' + name)
         inject(measured, no_known=True)
         run(name, False, 'unexpected mismatch ' + first_id)
         restore()
     first_solve = next(c['id'] for c in json.loads((fixture / 'cases.json').read_text())['cases'] if c['ordering'] == 'solutions')
     for name, setup, accepted in mutations:
         mutated = reference(name, setup)
-        assert (mutated == original) == accepted, name
+        require((exact_json(mutated) == exact_json(original)) == accepted, 'mutation acceptance contract changed: ' + name)
         inject(mutated, no_known=True)
         run(name, accepted, 'capability-gaps=0' if accepted else 'unexpected mismatch ' + first_solve)
         restore()
@@ -255,7 +288,7 @@ try:
 finally:
     restore()
 for name, data in files.items():
-    assert (fixture / name).read_bytes() == data, name
+    require((fixture / name).read_bytes() == data, 'fixture bytes not restored: ' + name)
 (evidence / 'observer-controls.json').write_text(json.dumps({
     'controls': summary, 'fixture_bytes_restored': True, 'no_product_files_modified': True,
     'reference_replays_are_controls_not_target_agreement': True}, indent=2) + '\n')
