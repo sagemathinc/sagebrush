@@ -1,0 +1,144 @@
+# Axes.axis and pyplot.axis as Matplotlib's: the (xmin, xmax, ymin, ymax) limits returned, for no argument, a list
+# of four, the keyword form, the string options and a bool; the errors for a list of another length, an unknown
+# string and an unknown keyword. test/mpl-axis-limits.test.ts compares the output with Matplotlib's.
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+
+def r(v):
+    return tuple(round(float(x), 6) for x in v) if isinstance(v, tuple) else v
+
+
+def case(label, f):
+    fig, ax = plt.subplots()
+    ax.plot([0, 2], [0, 4])
+    try:
+        out = r(f(ax))
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, repr(out), r(ax.get_xlim() + ax.get_ylim()))
+    plt.close(fig)
+
+
+case("no argument", lambda ax: ax.axis())
+case("list", lambda ax: ax.axis([0, 1, 0, 1]))
+case("tuple", lambda ax: ax.axis((-1, 3, 0.5, 2.5)))
+case("keywords", lambda ax: ax.axis(xmin=-1, ymax=10))
+case("keyword xmax only", lambda ax: ax.axis(xmax=5))
+case("off", lambda ax: ax.axis("off"))
+case("on", lambda ax: ax.axis("on"))
+case("False", lambda ax: ax.axis(False))
+case("True", lambda ax: ax.axis(True))
+case("OFF uppercase", lambda ax: ax.axis("OFF"))
+case("tight", lambda ax: ax.axis("tight"))
+case("auto", lambda ax: ax.axis("auto"))
+case("auto after set_xlim", lambda ax: (ax.set_xlim(5, 10), ax.axis("auto"))[-1])
+case("tight after set_xlim", lambda ax: (ax.set_xlim(5, 10), ax.axis("tight"))[-1])
+case("equal", lambda ax: ax.axis("equal"))
+case("scaled", lambda ax: ax.axis("scaled"))
+case("square", lambda ax: ax.axis("square"))
+case("image", lambda ax: ax.axis("image"))
+case("list of three", lambda ax: ax.axis([0, 1, 2]))
+case("unknown string", lambda ax: ax.axis("middle"))
+case("unknown keyword", lambda ax: ax.axis(zmin=1))
+case("list and keyword", lambda ax: ax.axis([0, 1, 0, 1], xmin=3))
+
+
+def tight_then_plot(ax):
+    ax.axis("tight")
+    ax.plot([0, 5], [0, 1])
+    return ax.axis()
+
+
+case("tight then more data", tight_then_plot)
+
+
+def list_then_plot(ax):
+    ax.axis([0, 1, 0, 1])
+    ax.plot([0, 5], [0, 9])
+    return ax.axis()
+
+
+case("list then more data", list_then_plot)
+plt.figure()
+plt.plot([1, 3], [2, 6])
+print("pyplot", repr(r(plt.axis())), repr(r(plt.axis([0, 4, 0, 8]))), repr(r(plt.axis("tight"))))
+plt.close("all")
+
+
+# shared x: a query, 'scaled', 'tight' and 'image' leave the shared limits shared, autoscaling on with the other Axes
+def shared(how):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    a.plot([0, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+    how(a)
+    b.plot([1, 10], [1, 5])
+    out = (r(b.get_xlim()), r(a.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+print("shared query after autoscale off", shared(lambda a: (a.autoscale(False, axis="x"), a.axis())))
+print("shared ymin after autoscale off", shared(lambda a: (a.autoscale(False, axis="x"), a.axis(ymin=-1))))
+print("shared all None after autoscale off", shared(lambda a: (a.autoscale(False, axis="x"), a.axis([None] * 4))))
+
+
+# 'on' after a pie: the pie's ticks stay hidden; after 'off', the ticks come back
+def tick_labels(setup):
+    import io
+    import re
+    fig, ax = plt.subplots()
+    setup(ax)
+    buf = io.StringIO()
+    with matplotlib.rc_context({"svg.fonttype": "none"}):
+        fig.savefig(buf, format="svg")
+    plt.close(fig)
+    return len(re.findall(r"<text\b", buf.getvalue()))
+
+
+print("pie then on", tick_labels(lambda ax: (ax.pie([1, 2]), ax.axis("on"))))
+print("pie then True", tick_labels(lambda ax: (ax.pie([1, 2]), ax.axis(True))))
+print("off then on", tick_labels(lambda ax: (ax.plot([0, 2], [0, 4]), ax.axis("off"), ax.axis("on"))) > 0,
+      tick_labels(lambda ax: (ax.plot([0, 2], [0, 4]), ax.axis("off"))))
+
+
+# 'scaled', 'tight' and 'image' on one of two Axes sharing x, more data on the other, read from the first: the limits
+# as they were (Matplotlib's lazy shared limits depend on which Axes is read first; this is the order read here)
+def shared_first(opt):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    a.plot([0, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+    if isinstance(opt, tuple):
+        a.axis(opt[0], emit=opt[1])
+    else:
+        a.axis(opt)
+    b.plot([1, 10], [1, 5])
+    out = (r(a.get_xlim()), r(b.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+print("shared scaled read first", shared_first("scaled"))
+print("shared scaled emit False read first", shared_first(("scaled", False)))
+
+
+# 'scaled', 'tight' and 'image' on one of two Axes sharing x, more data on the other, then the figure drawn: the
+# limits drawn are those kept (read before a draw from the other Axes, Matplotlib's lazy shared limits rescale instead)
+def shared_drawn(opt, emit=True):
+    import io
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    a.plot([0, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+    a.axis(opt, emit=emit)
+    b.plot([1, 10], [1, 5])
+    fig.savefig(io.BytesIO(), format="png")
+    out = (r(a.get_xlim() + a.get_ylim()), r(b.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+for opt in ("scaled", "tight", "image"):
+    print("shared", opt, "drawn", shared_drawn(opt), shared_drawn(opt, emit=False))
+for opt in ("tight", "image"):
+    print("shared", opt, "read first", shared_first(opt))

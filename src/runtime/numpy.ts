@@ -1181,8 +1181,11 @@ function protocolSeq(x: any): boolean {
 function isArrayLike(v: any): boolean {
   return v instanceof NDArray || Array.isArray(v) || hasArrayProtocol(v);
 }
-function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
-  if (isSeq(x) && !protocolSeq(x)) {
+// (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
+// (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
+function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined): any {
+  // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
+  if (method === undefined && isSeq(x) && !protocolSeq(x)) {
     const items = seqItems(x);
     let changed = false;
     const out = items.map((it) => {
@@ -1192,7 +1195,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
     });
     return changed ? out : x;
   }
-  const m = arrayMethod(x);
+  const m = method !== undefined ? method : arrayMethod(x);
   if (m === undefined) return x;
   const pos = dt === null ? [] : [dt];
   let r: any;
@@ -1215,6 +1218,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
     }
   }
   if (r instanceof StrArray) throw STRS;
+  if (objOK && r instanceof ObjArray) return legacy && O.truth(copyKw) ? objCopy(r) : r;
   if (!(r instanceof NDArray)) raise(T.ValueError, "object __array__ method not producing an array");
   // (a method that can't promise a copy: np.array's copy=True copies its result)
   if (legacy && O.truth(copyKw)) r = copy(r);
@@ -1232,6 +1236,19 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   const kinds = { dt: null as DType | null };
   const given = dtype !== null && dtype !== undefined;
   if (x instanceof ObjArray) objRefuse();
+  // (an object dtype for an object with the protocol, at the top: its array, the dtype passed to the method as
+  // NumPy's, as an object array; sympy's Matrix([X, 1]) gives a (2, 1) one, not itself as one element)
+  const am = given && objSpec(dtype) && strOK ? arrayMethod(x) : undefined;
+  if (am !== undefined && (!isSeq(x) || (Obj.typeOf(x) !== T.list && Obj.typeOf(x) !== T.tuple))) {
+    let y: any;
+    try {
+      y = viaArrayProtocol(x, OBJ_DT as any, copyKw, true, am);
+    } catch (e) {
+      if (e !== STRS) throw e;
+    }
+    if (y instanceof ObjArray) return y as any;
+    if (y instanceof NDArray) return toObj(y) as any;
+  }
   if (given && objSpec(dtype)) return strOK ? (objFromPy(x) as any) : objRefuse();
   if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
@@ -1260,12 +1277,15 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     if (e !== PROTOCOL) throw e;
     let y: any;
     try {
-      y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw);
+      // (an object array from the method is taken only without a dtype: with one, it is refused as before)
+      y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw, strOK && !given);
     } catch (e2) {
       if (e2 === STRS) return strs();
       if (e2 === OBJS) return objs();
       throw e2;
     }
+    // (an object array from the method, for a caller that takes one and gave no dtype: kept)
+    if (y instanceof ObjArray) return y as any;
     if (y instanceof NDArray) return asarray(y, dtype);
     return fromPy(y, dtype, undefined, strOK);
   }
@@ -6107,6 +6127,11 @@ newBuiltinModule("_numpy", (m) => {
     if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
     return fromPy(obj, dtype, undefined, true);
   });
+  fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
+    if (src instanceof ObjArray) return false;
+    const len = src instanceof StrArray ? src.dt.n : defaultLen(src.dt);
+    return len <= dst.dt.n;
+  });
   fn("empty", (shape: any, dtype: any = null) => {
     // (an object array's elements start as None, as NumPy's)
     if (objSpec(dtype)) return objEmpty(shapeOf(shape, OBJ_DT.itemsize));
@@ -6554,8 +6579,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)
-  fn("_own", (a: any) => {
-    if (!(a instanceof NDArray)) raise(T.TypeError, "_own: an ndarray is required");
+  fn("_own", (a: any, allDtypes = false) => {
+    if (!(a instanceof NDArray) && !(allDtypes && anyArray(a))) raise(T.TypeError, "_own: an ndarray is required");
     a.base = null;
     return a;
   });
