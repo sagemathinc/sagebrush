@@ -367,14 +367,18 @@ make test
 ```
 
 `make test` first installs every toolchain the tests need (Node.js, pnpm,
-bun, Deno, Python, Rust, a Chromium for the browser tests), at the
+bun, Deno, Python, Rust, and Chrome for the browser tests), at the
 versions in `ci/toolchain.env`, as you under `~/.cache/sagebrush/tools`.
+The one exception is Chrome on Linux x86-64: there it is Google Chrome
+stable's current package, as CI's runner has, not a pinned version
+(elsewhere, Chrome for Testing at the pinned version).
 Nothing is installed system-wide. If something only root can install is
 missing, it tells you the exact command and stops. Then it runs CI's
 Linux jobs in parallel lanes on your working tree, committed or not. Each
 failed job is run once more alone, to tell a flaky one from a real one.
 It ends with one report naming every failure and its failing step's last
-lines. CI runs this same command.
+lines. The jobs are CI's own (`.github/workflows/ci.yml`), run by the
+same `scripts/ci-local.py` steps.
 
 ```sh
 make test-full                              # every job (make test leaves out ci/test-tiers.json's slowest)

@@ -2,7 +2,7 @@
 // `make test` and `make test-full`: ci.yml's Linux jobs (scripts/ci-local.py runs each as CI does), in parallel lanes
 // on this machine, over your working tree as it is: committed or not, untracked files included (ignored ones not).
 // Every job runs to its end, so one run names ALL the failures; each failed job is then run once more, alone, to tell
-// a flaky one from a real one. The same command is what CI runs, so dev = CI.
+// a flaky one from a real one. The jobs are CI's own, run by ci-local.py's steps, so dev = CI.
 //
 //   node scripts/test.mjs [--tier fast|full] [--lanes N] [--only a,b] [--work DIR] [--no-retry] [--keep]
 //
@@ -50,21 +50,30 @@ export function ownWorkDir(dir) {
 }
 
 // The work directory's lock: one run at a time in it (another run's clean would delete this one's live lanes). Taken
-// with an exclusive create holding this pid; a lock whose pid is gone is a dead run's, and taken over. -> release()
-export function lockWork(dir, pid = process.pid) {
-  const lock = join(dir, "lock");
-  for (let tries = 0; tries < 2; tries++) {
-    try {
-      writeFileSync(lock, `${pid}\n`, { flag: "wx", mode: 0o600 });
-      return () => { try { if (readFileSync(lock, "utf8").trim() === String(pid)) rmSync(lock, { force: true }); } catch { /* (gone) */ } };
-    } catch (e) {
-      if (e?.code !== "EEXIST") throw e;
-    }
-    const held = Number(readFileSync(lock, "utf8").trim());
-    if (Number.isInteger(held) && held > 0 && alive(held)) throw new Error(`another make test (pid ${held}) is running in ${dir}: wait for it, or give this one its own --work`);
-    rmSync(lock, { force: true });
+// with an exclusive create holding this pid. A lock whose pid is gone is a dead run's, and taken over, but only by
+// the one run that holds the takeover's own exclusive file, and only if, holding it, the lock is still that dead
+// run's: so two runs that both found it stale never both take it. -> release()
+export function lockWork(dir, pid = process.pid, { onStale = () => {} } = {}) {
+  const lock = join(dir, "lock"), takeover = join(dir, "lock.takeover");
+  const create = (f) => { try { writeFileSync(f, `${pid}\n`, { flag: "wx", mode: 0o600 }); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } };
+  const holder = () => { try { return Number(readFileSync(lock, "utf8").trim()); } catch { return null; } };
+  const refuse = (held) => new Error(`another make test (pid ${held}) is running in ${dir}: wait for it, or give this one its own --work`);
+  const release = () => { if (holder() === pid) rmSync(lock, { force: true }); };
+  if (create(lock)) return release;
+  const seen = holder();
+  if (seen !== null && seen > 0 && alive(seen)) throw refuse(seen);
+  onStale(seen);
+  if (!create(takeover)) throw new Error(`another make test is taking over ${dir}'s stale lock (or one died doing so: remove ${takeover})`);
+  try {
+    // (holding the takeover: the lock is still the dead run's, or another run took it first)
+    const now = holder();
+    if (now !== null && now !== seen) throw refuse(now);
+    if (now !== null) rmSync(lock, { force: true });
+    if (!create(lock)) throw refuse(holder());
+  } finally {
+    rmSync(takeover, { force: true });
   }
-  throw new Error(`${dir}'s lock couldn't be taken`);
+  return release;
 }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
 

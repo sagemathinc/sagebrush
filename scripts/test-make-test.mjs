@@ -68,6 +68,29 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     ok(readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid), "a lock whose run is gone is taken over");
     over();
     ok(!existsSync(join(w, "lock")), "release removes the lock");
+    // (two runs that both find the lock stale: the one that pauses after reading it finds the other's live lock when it
+    //  resumes, and is refused; the other keeps its lock)
+    writeFileSync(join(w, "lock"), `${dead}\n`);
+    let slow = null;
+    ok(throws(() => T.lockWork(w, 5001, { onStale: () => { slow = T.lockWork(w, process.pid); } })) && readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid) && !existsSync(join(w, "lock.takeover")),
+      "a run that read the lock as stale, then lost the takeover to another, is refused and leaves the other's lock alone");
+    slow();
+    // (release removes only the lock it holds)
+    const mine = T.lockWork(w, 4243);
+    writeFileSync(join(w, "lock"), `${process.pid}\n`);
+    mine();
+    ok(readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid), "release leaves a lock another run holds");
+    rmSync(join(w, "lock"));
+    // (a holder this account can't signal (EPERM, another user's process: pid 1 here) is alive, never taken over)
+    writeFileSync(join(w, "lock"), "1\n");
+    ok(throws(() => T.lockWork(w, process.pid)) && readFileSync(join(w, "lock"), "utf8").trim() === "1", "a holder that can't be signalled (EPERM) counts as alive");
+    rmSync(join(w, "lock"));
+    // (a takeover file left behind: refused, saying which file to remove)
+    writeFileSync(join(w, "lock"), `${dead}\n`);
+    writeFileSync(join(w, "lock.takeover"), "9\n");
+    let msg = "";
+    try { T.lockWork(w, process.pid); } catch (e) { msg = e.message; }
+    ok(/lock\.takeover/.test(msg), "a takeover in progress (or left by a dead run) is refused, naming its file");
     const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
     ok(/ownWorkDir\(a\.work\);\n  const release = lockWork\(a\.work\);\n  try \{\n    return await run\(a, now, t0\);\n  \} finally \{\n    release\(\);/.test(src), "main takes the lock before anything in the work directory, and releases it at the end");
   } finally {
