@@ -8,7 +8,9 @@
   },
   "files": [
     "bin/sagebrush.cjs",
+    "bin/native-choice.cjs",
     "dist/sagebrush.cjs",
+    "native-pins.json",
     "dist/sagebrush-latex.cjs",
     "README.md",
     "NOTICE.md",

@@ -228,14 +228,23 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-case("csv.implicit-index", lambda: rc("a,b\n1,2,3\n"))
-case("csv.names-fewer", lambda: rc("1,2,3\n", names=["x", "y"]))
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
+# past the labels, pandas' results depend on its internals)
+case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
+case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
+case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
+case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, dtype={"a": "object"}))
+case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
+case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
+case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
+case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
-for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615",
-             "1\nNA\n18446744073709551615\n1.5"):
+for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
     case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
+# (an integer beyond uint64 before a float's text: pandas' str of every text, a missing value's included)
+case("csv.beyond-uint64-before-float", lambda: rc("a\nNA\n18446744073709551616\n1.5\n"))
 case("csv.int64-beyond-2-53", lambda: rc("a\n9007199254740993\n"))
 case("csv.skip_blank_lines", lambda: rc("a\n1\n", skip_blank_lines=False))
 case("csv.engine", lambda: rc("a\n1\n", engine="python"))
@@ -245,9 +254,10 @@ case("csv.header-list", lambda: rc("a\nb\n1\n", header=[0, 1]))
 case("csv.index_col-list", lambda: rc("a,b\n1,2\n", index_col=[0, 1]))
 case("csv.na_values-dict", lambda: rc("a\nzz\n", na_values={"a": ["zz"]}))
 case("csv.dtype-category", lambda: rc("a\nx\n", dtype="category"))
-case("csv.usecols-mixed", lambda: rc("a,b\n1,2\n", usecols=["a", 1]))
 case("csv.binary-file", lambda: pd.read_csv(io.BytesIO(b"a\n1\n")))
-case("csv.quotechar-sep", lambda: rc("a\n1\n", quotechar=","))
+# (a separator or quote character of more than one UTF-8 byte: pandas' python engine, not its tokenizer)
+case("csv.sep-non-ascii", lambda: rc("a\u00e9b\n1\u00e92\n", sep="\u00e9"))
+case("csv.quotechar-non-ascii", lambda: rc("a\n\u00abx\u00ab\n", quotechar="\u00ab"))
 
 # read_excel's refusals (PR B), on workbooks this program writes (tests/_xlsx.py)
 from _xlsx import workbook as _wb, zip_bytes as _zb

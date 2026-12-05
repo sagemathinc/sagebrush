@@ -30,6 +30,7 @@ import { magmaToPython, MagmaSyntaxError } from "./magma";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { requestCtrlC } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { typeName } from "./runtime/object";
 import { exitStatus } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
@@ -641,6 +642,8 @@ export function kernelWorker(mode: Mode) {
     current = m.id;
     currentCount = typeof m.count === "number" ? m.count : null;
     currentSilent = m.silent === true;
+    // (a new run: the import search lists its folders again)
+    listingEpoch.n++;
     last = Date.now();
     errorReported = null;
     line = "";
@@ -699,7 +702,7 @@ export function kernelWorker(mode: Mode) {
       }
     } else {
       run(MAGIC_PRE, host, "exec", "<autoreload>");
-      run(ipythonSyntax(m.code) + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") });
+      run(ipythonSyntax(m.code, mode === "sage") + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") });
     }
     run(FLUSH, host, "exec", "<figures>");
     flush();
