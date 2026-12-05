@@ -191,6 +191,11 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       const three = T.portClaimer(dir, 22000, { pid: process.pid, free: (p) => p !== 22001 });
       const c1 = [three(), three(), three()];
       ok(c1.join() === "22000,22004,22005", `released ports are free again, a dead run's claim is taken over, a busy port skipped (${c1})`);
+      // (a stale claim another run is already taking over is left to it: skipped, never claimed twice)
+      writeFileSync(join(dir, "22006"), "999999999"); writeFileSync(join(dir, "22006.takeover"), String(process.ppid));
+      const c2 = three();
+      ok(c2 === 22007 && readFileSync(join(dir, "22006"), "utf8") === "999999999", `a stale claim under another run's takeover is skipped (${c2})`);
+      ok(/if \(owner !== null && !alive\(owner\) && take\(`\$\{f\}\.takeover`\)\) \{\n\s*try \{ if \(readOwner\(f\) === owner\)/.test(src), "a takeover is exclusive and re-checks the claim's owner while held");
       // (the directory is this account's own and private: a link, or another account's, is refused)
       const target = mkdtempSync(join(tmpdir(), "ports-target-")), link = join(tmpdir(), `ports-link-${process.pid}`);
       rmSync(link, { force: true }); symlinkSync(target, link);

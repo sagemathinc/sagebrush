@@ -217,6 +217,7 @@ export function portClaimer(dir, start, { pid = process.pid, free = portFree, ui
   else privateDir(dir, "the lane ports' directory", uid);
   const mine = [];
   let next = start;
+  const readOwner = (f) => { try { const n = Number(readFileSync(f, "utf8")); return Number.isSafeInteger(n) && n > 0 ? n : null; } catch { return null; } };
   const take = (f) => { try { writeFileSync(f, String(pid), { flag: "wx" }); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } };
   const claim = () => {
     for (let k = 0; k < 12768; k++) {
@@ -224,11 +225,14 @@ export function portClaimer(dir, start, { pid = process.pid, free = portFree, ui
       next = next + 1 > 32767 ? 20000 : next + 1;
       const f = join(dir, String(p));
       let ok = take(f);
-      // (a claim whose run is gone is taken over)
+      // (a claim whose run is gone is taken over, by the one run that holds the takeover's own exclusive file, and only
+      //  if, holding it, the claim is still that dead run's: two runs that both found it stale never both take it, as
+      //  lockWork's takeover; a run that can't get the takeover skips the port)
       if (!ok) {
-        let owner = NaN;
-        try { owner = Number(readFileSync(f, "utf8")); } catch {}
-        if (Number.isSafeInteger(owner) && owner > 0 && !alive(owner)) { rmSync(f, { force: true }); ok = take(f); }
+        const owner = readOwner(f);
+        if (owner !== null && !alive(owner) && take(`${f}.takeover`)) {
+          try { if (readOwner(f) === owner) { rmSync(f, { force: true }); ok = take(f); } } finally { rmSync(`${f}.takeover`, { force: true }); }
+        }
       }
       if (!ok) continue;
       if (!free(p)) { rmSync(f, { force: true }); continue; }
