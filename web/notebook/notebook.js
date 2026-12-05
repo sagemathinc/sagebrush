@@ -2952,6 +2952,8 @@ export function createNotebook(root, opts = {}) {
     mode = ["python", "sage", "magma", "matlab", "r"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
+    // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: drawn again in the new one)
+    if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) renderMd(c);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
     if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }

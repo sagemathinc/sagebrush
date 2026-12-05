@@ -162,6 +162,15 @@ try {
   ok(py.length === 2 && py.every(asR), "```r and ```R fences in a Python notebook are highlighted as R, as escaped text: " + J(py));
   const rf = await fences("r", ["", "r", "R"]);
   ok(rf.length === 3 && rf.every(asR), "...and in an R notebook, an unlabelled fence too: " + J(rf));
+  // (a mode switch draws rendered fences again: the unlabelled one in the new language, the labelled ones still as R)
+  const rendered = () => ev(`sagebrush.notebook.cells().map((c) => { const code = c.md.querySelector("pre code") ?? c.md.querySelector("pre"); return { text: code?.textContent, b: !!c.md.querySelector("b"), spans: [...(code?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent) }; })`);
+  await ev(`(sagebrush.notebook.setMode("python"), 1)`);
+  const toPy = await rendered();
+  ok(!asR(toPy[0]) && !toPy[0].spans.includes("hf c") && !toPy[0].spans.includes("hn 1L") && toPy[0].text?.replace(/\n$/, "") === fenceSrc && !toPy[0].b && asR(toPy[1]) && asR(toPy[2]),
+    "R to Python: the unlabelled fence is drawn again as Python (no R call or 1L), ```r and ```R stay R: " + J(toPy));
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  const toR = await rendered();
+  ok(toR.length === 3 && toR.every(asR), "...and Python to R: it is drawn as R again: " + J(toR));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
