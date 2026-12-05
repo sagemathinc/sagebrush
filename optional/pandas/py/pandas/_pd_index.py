@@ -115,6 +115,16 @@ class Index(object):
     def to_list(self):
         return self.tolist()
 
+    def isna(self):
+        """A bool numpy array: which labels are missing."""
+        return self._pd_column().isna().copy()
+
+    def notna(self):
+        return ~self.isna()
+
+    isnull = isna
+    notnull = notna
+
     def __iter__(self):
         return iter(self.tolist())
 

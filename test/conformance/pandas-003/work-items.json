@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "stage": "measured",
+  "area": "pandas",
+  "issue": 4162,
+  "groups": [
+    {
+      "id": "qcut-public-lookup",
+      "classification": "API capability refusal; pandas module available; no target numerical agreement",
+      "observed": {
+        "available": true,
+        "exception": {
+          "message": "pandas.qcut is not in Sagebrush's pandas 0.x subset",
+          "phase": "lookup",
+          "type": "NotImplementedError"
+        },
+        "module": "pandas",
+        "qcut": false
+      },
+      "ids": [
+        "PD310Q-001",
+        "PD310Q-002",
+        "PD310Q-003",
+        "PD310Q-004",
+        "PD310Q-005",
+        "PD310Q-006",
+        "PD310Q-007",
+        "PD310Q-008",
+        "PD310Q-009",
+        "PD310Q-010",
+        "PD310Q-011",
+        "PD310Q-012",
+        "PD310Q-013",
+        "PD310Q-014",
+        "PD310Q-015",
+        "PD310Q-016",
+        "PD310Q-017",
+        "PD310Q-018",
+        "PD310Q-019",
+        "PD310Q-020",
+        "PD310Q-021",
+        "PD310Q-022",
+        "PD310Q-023",
+        "PD310Q-024",
+        "PD310Q-025",
+        "PD310Q-026",
+        "PD310Q-027",
+        "PD310Q-028",
+        "PD310Q-029",
+        "PD310Q-030",
+        "PD310Q-031",
+        "PD310Q-032",
+        "PD310Q-033",
+        "PD310Q-034"
+      ],
+      "acceptance": "Provide qcut semantics against immutable real-reference contracts; preserve original return/index/category/code/interval/bin/error metadata; remove capability exemption only after review"
+    }
+  ],
+  "numerical_or_boxing_findings": []
+}

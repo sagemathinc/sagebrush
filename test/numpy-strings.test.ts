@@ -35,7 +35,8 @@ test("a string dtype reaches no numeric operation: a typed array is never made o
   const got = run([
     "import numpy as np",
     "d = np.dtype('U2')",
-    "print(type(d) is type(np.dtype('f8')), isinstance(np.array(['a']), np.ndarray), type(np.array(['a'])) is np.ndarray)",
+    // (each dtype has its own class, as NumPy 2's: numpy.dtypes.StrDType, a subclass of np.dtype)
+    "print(isinstance(d, np.dtype) and type(d) is not type(np.dtype('f8')), isinstance(np.array(['a']), np.ndarray), type(np.array(['a'])) is np.ndarray)",
     "for f in [lambda: np.eye(2, dtype=d), lambda: np.frombuffer(b'abcd', dtype=d), lambda: np.array([1.5]).view() + np.zeros(1, d)]:",
     "    try:",
     "        f(); print('no error')",
