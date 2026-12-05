@@ -115,6 +115,7 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     "completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`;", // (a language's name)
     "el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\">", // (a constant)
     "cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value", // (the person's own Markdown cell)
+    "code.innerHTML = mdHighlight(src, \"\") ?? esc(src);", // (a rendered Markdown cell's own fence text, highlighted again: escaped)
   ];
   const html = src.split("\n").map((l) => l.trim()).filter((l) => code(l) && /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(l));
   const extra = html.filter((l) => !MARKUP.some((m) => l.startsWith(m))), gone = MARKUP.filter((m) => !html.some((l) => l.startsWith(m)));
