@@ -1,0 +1,890 @@
+{
+  "cases": [
+    {
+      "id": "NP251-C3-sum-001",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "14"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-sum-002",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-sum-003",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401c000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-sum-004",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-sum-005",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "12"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-sum-006",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "0"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-sum-007",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "0000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-sum-008",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-mean-001",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401c000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-mean-002",
+      "value": {
+        "dtype": "float32",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float32"
+        },
+        "value": {
+          "bits": "3ff8000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-mean-003",
+      "value": {
+        "dtype": "float32",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float32"
+        },
+        "value": {
+          "bits": "401c000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-mean-004",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "0000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-mean-005",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "400c000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-mean-006",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401c000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-max-001",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-max-002",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "8000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-max-003",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "11"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-max-004",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "-3"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-max-005",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "3ff8000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-max-006",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-round-001",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "400570a3d70a3d71",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-round-002",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "8000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-round-003",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "120"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-round-004",
+      "value": {
+        "dtype": "float32",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float32"
+        },
+        "value": {
+          "bits": "bff3333340000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-round-005",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "8000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-round-006",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "numpy-scalar",
+            "ndim": 0,
+            "shape": [],
+            "type": {
+              "module": "numpy",
+              "name": "float64"
+            },
+            "value": {
+              "bits": "3ff3333333333333",
+              "kind": "float64"
+            }
+          },
+          {
+            "dtype": "float64",
+            "kind": "ndarray",
+            "ndim": 0,
+            "shape": [],
+            "type": {
+              "module": "numpy",
+              "name": "ndarray"
+            },
+            "value": {
+              "bits": "3ff3333333333333",
+              "kind": "float64"
+            }
+          }
+        ],
+        "kind": "tuple",
+        "type": {
+          "module": "builtins",
+          "name": "tuple"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-astype-001",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401c000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-astype-002",
+      "value": {
+        "dtype": "int16",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int16"
+        },
+        "value": {
+          "kind": "int",
+          "value": "3"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-astype-003",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "error": {
+        "class": "TypeError",
+        "message": "Cannot cast scalar from dtype('float64') to dtype('int64') according to the rule 'safe'",
+        "phase": "expression"
+      },
+      "id": "NP251-C3-astype-004",
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-astype-005",
+      "value": {
+        "dtype": "float32",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float32"
+        },
+        "value": {
+          "bits": "8000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-astype-006",
+      "value": {
+        "dtype": "float64",
+        "kind": "ndarray",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "ndarray"
+        },
+        "value": {
+          "bits": "401c000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-item-001",
+      "value": {
+        "dtype": null,
+        "kind": "python-scalar",
+        "ndim": null,
+        "shape": null,
+        "type": {
+          "module": "builtins",
+          "name": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-item-002",
+      "value": {
+        "dtype": null,
+        "kind": "python-scalar",
+        "ndim": null,
+        "shape": null,
+        "type": {
+          "module": "builtins",
+          "name": "float"
+        },
+        "value": {
+          "bits": "8000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-item-003",
+      "value": {
+        "dtype": null,
+        "kind": "python-scalar",
+        "ndim": null,
+        "shape": null,
+        "type": {
+          "module": "builtins",
+          "name": "float"
+        },
+        "value": {
+          "bits": "3ff8000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-item-004",
+      "value": {
+        "dtype": null,
+        "kind": "python-scalar",
+        "ndim": null,
+        "shape": null,
+        "type": {
+          "module": "builtins",
+          "name": "complex"
+        },
+        "value": {
+          "imag": {
+            "bits": "c008000000000000",
+            "kind": "float64"
+          },
+          "kind": "complex",
+          "real": {
+            "bits": "4000000000000000",
+            "kind": "float64"
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-item-005",
+      "value": {
+        "dtype": null,
+        "kind": "python-scalar",
+        "ndim": null,
+        "shape": null,
+        "type": {
+          "module": "builtins",
+          "name": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-item-006",
+      "value": {
+        "dtype": null,
+        "kind": "python-scalar",
+        "ndim": null,
+        "shape": null,
+        "type": {
+          "module": "builtins",
+          "name": "int"
+        },
+        "value": {
+          "kind": "int",
+          "value": "7"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-boxing-001",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "17"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-boxing-002",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "8000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-boxing-003",
+      "value": {
+        "dtype": "int64",
+        "kind": "ndarray",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "ndarray"
+        },
+        "value": {
+          "kind": "int",
+          "value": "17"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-boxing-004",
+      "value": {
+        "dtype": "int64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "int64"
+        },
+        "value": {
+          "kind": "int",
+          "value": "17"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-boxing-005",
+      "value": {
+        "dtype": "int64",
+        "kind": "ndarray",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "ndarray"
+        },
+        "value": {
+          "kind": "int",
+          "value": "17"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-boxing-006",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "8000000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-promotion-001",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401e000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-promotion-002",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401e000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-promotion-003",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401e000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "id": "NP251-C3-promotion-004",
+      "value": {
+        "dtype": "float64",
+        "kind": "numpy-scalar",
+        "ndim": 0,
+        "shape": [],
+        "type": {
+          "module": "numpy",
+          "name": "float64"
+        },
+        "value": {
+          "bits": "401e000000000000",
+          "kind": "float64"
+        }
+      },
+      "warnings": []
+    }
+  ],
+  "format": 1
+}
