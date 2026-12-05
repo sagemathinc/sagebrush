@@ -47,6 +47,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "NULL\n"
+  },
+  {
+   "id": "dimnames-language-and-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "dimnames-inside-with",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'undefined' not found\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dimnames-inside-with-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n"
   }
  ],
  "file": "rill-tests/mat/test_9.R",

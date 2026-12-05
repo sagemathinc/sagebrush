@@ -32,3 +32,12 @@ dimnames()
 dimnames(1, 2)
 #-- dimnames-named-arg
 dimnames(x = matrix(1:4, 2))
+#-- dimnames-language-and-environment
+dimnames(quote(x))
+dimnames(quote(x + 1))
+dimnames(y ~ x)
+dimnames(environment())
+#-- dimnames-inside-with
+with(list(), dimnames(undefined))
+#-- dimnames-inside-with-value
+with(list(m = matrix(1:4, 2, dimnames = list(c("a","b"), NULL))), dimnames(m))

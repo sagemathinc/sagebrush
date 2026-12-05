@@ -40,7 +40,7 @@ from .values import NULL, Lang, RList, RVector, sym
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
 PRIMITIVES = frozenset("""! != $ %% %*% %/% & * + - / : < <= == > >= Im Re [ [<- [[ [[<- ^ abs all any as.character
 as.complex as.double as.integer as.logical as.numeric as.raw attr c class crossprod cummax cummin cumprod cumsum dim
-invisible is.character is.complex is.double is.finite is.infinite is.integer is.list is.logical is.na is.nan
+dimnames invisible is.character is.complex is.double is.finite is.infinite is.integer is.list is.logical is.na is.nan
 is.null is.numeric length list max min names names<- prod range rep seq_along seq_len sum tcrossprod |
 ( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif""".split())
 
