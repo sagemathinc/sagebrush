@@ -227,9 +227,10 @@ def quit_status(src):
     status = got.get("status")
     if status is None:
         return 0
+    # (a whole number 0 to 255: Inf, NaN or a fraction is R's warning, not modelled, so the call runs as R code)
     if not (isinstance(status, RVector) and status.type in ("integer", "double") and not status.attrs
-            and len(status.data) == 1 and status.data[0] is not None and status.data[0] == int(status.data[0])
-            and 0 <= status.data[0] <= 255):
+            and len(status.data) == 1 and status.data[0] is not None and 0 <= status.data[0] <= 255
+            and status.data[0] == int(status.data[0])):
         return None
     return int(status.data[0])
 

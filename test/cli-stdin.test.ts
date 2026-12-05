@@ -303,10 +303,12 @@ test("an interactive --r session: q() and quit() leave with R's status, a bound 
   }
   // (an argument q can't take as given is never dropped: the call runs as R code, an error, and the prompt stays open
   // (R evaluates runLast = stop("boom") and stops with boom))
-  const boom = tty(["--r"], 'q(save = "no", runLast = stop("boom"))\ncat(\'open\\n\')\n');
-  assert.equal(boom.status, 0, boom.out);
-  assert.match(boom.out, /Error/);
-  assert.match(boom.out, /\nopen\n/);
+  for (const line of ['q(save = "no", runLast = stop("boom"))', 'q(save = "no", runLast = notbound)', 'q(save = "no", status = Inf)', 'q(status = NaN)']) {
+    const r = tty(["--r"], `${line}\ncat('open\\n')\n`);
+    assert.equal(r.status, 0, `${line}: ${r.out}`);
+    assert.match(r.out, /Error/, line);
+    assert.match(r.out, /\nopen\n/, line);
+  }
   const bad = tty(["--r"], 'q(save = "no" status = 7)\ncat(\'open\\n\')\n');
   assert.equal(bad.status, 0, bad.out);
   assert.match(bad.out, /unexpected/);
