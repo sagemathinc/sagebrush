@@ -952,19 +952,14 @@ class Axes:
             k = _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
         if density:
-            # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero total is
-            # IEEE's inf or nan, with NumPy's warnings)
+            # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
+            # total is IEEE's inf or nan, not an error)
+            def fdiv(a, b):
+                if b:
+                    return a / b
+                return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
             total = sum(counts)
-            counts = [c / (edges[i + 1] - edges[i]) for i, c in enumerate(counts)]
-            if total:
-                counts = [c / total for c in counts]
-            else:
-                import warnings
-                if any(c for c in counts):
-                    warnings.warn("divide by zero encountered in divide", RuntimeWarning, stacklevel=2)
-                if any(not c for c in counts):
-                    warnings.warn("invalid value encountered in divide", RuntimeWarning, stacklevel=2)
-                counts = [math.copysign(math.inf, c) if c else math.nan for c in counts]
+            counts = [fdiv(fdiv(c, edges[i + 1] - edges[i]), total) for i, c in enumerate(counts)]
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
             # from the right, anything else true from the left)
