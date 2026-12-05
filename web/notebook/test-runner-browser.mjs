@@ -33,10 +33,21 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
 {
   const { readFileSync } = await import("node:fs");
   const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  // (and the app is told by the IPC module, never by window.__TAURI__, which the desktop app's pages don't have: the
+  // notebook page calls tauri() in its gate; the board's TAURI is tauri()'s value)
+  const apps = {
+    "the notebook page": (src) => /^import \{ tauri \} from "\.\/tauri-ipc\.ts";$/m.test(src),
+    "the board": (src) => /^import \{ tauri \} from "\.\.\/tauri-ipc";$/m.test(src) && /^const TAURI = tauri\(\);$/m.test(src),
+  };
   for (const [what, file, gate] of [["the notebook page", "../index.html", /const RUNNER = [^\n]*crossOriginIsolated === true && RUNNER_BROWSER && !tauri\(\);/], ["the board", "../board/page.ts", /crossOriginIsolated === true && RUNNER_BROWSER && !TAURI;/]]) {
     const src = read(file);
     ok(gate.test(src) && !/"userAgentData" in navigator/.test(src) && /import \{ RUNNER_BROWSER \} from "\.\.?\/(notebook\/)?runner-browser\.js";/.test(src), `${what} (${file.slice(3)}) runs code in the runner by RUNNER_BROWSER, never by userAgentData`);
+    ok(apps[what](src), `${what} (${file.slice(3)}) knows it is in an app by web/tauri-ipc.ts tauri(), never by window.__TAURI__`);
   }
+  // (the check discriminates: the board's TAURI from window.__TAURI__ again, or its import gone, refused)
+  const board = read("../board/page.ts");
+  ok(!apps["the board"](board.replace("const TAURI = tauri();", "const TAURI = (window as any).__TAURI__;")) && !apps["the board"](board.replace('import { tauri } from "../tauri-ipc";', "")),
+    "the board's TAURI from window.__TAURI__, or without the IPC module's import: refused");
 }
 console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);
 process.exit(fails.length ? 1 : 0);
