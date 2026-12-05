@@ -67,7 +67,7 @@ test("numpy 003: normal comparison refuses boxing, arguments, observation loss a
 test("numpy 003: scalar methods and zero-dimensional boxing, exact original observations", { timeout: 180000 }, async t => {
   const cases = read("cases.json"), golden = read("golden.json"), known = read("KNOWN.json"), provenance = read("provenance.json");
   assert.equal(provenance.reference.version, "2.5.1"); assert.equal(provenance.reference.python, "3.14.10");
-  for (const name of ["cases.json", "observe.py", "record.py", "golden.json", "KNOWN.json"]) assert.equal(sha(name), provenance.hashes[name], `integrity pin ${name}`);
+  for (const name of ["cases.json", "observe.py", "record.py", "guard_checks.py", "golden.json", "KNOWN.json"]) assert.equal(sha(name), provenance.hashes[name], `integrity pin ${name}`);
   assert.equal(known.format, 1); assert.equal(golden.format, 1); assert.ok(cases.length > 0 && cases.length <= 60);
   const ids = cases.map((x: any) => x.id); assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(golden.cases.map((x: any) => x.id), ids);
@@ -80,4 +80,13 @@ test("numpy 003: scalar methods and zero-dimensional boxing, exact original obse
   const counts: Record<string, number> = { exact: 0, "capability-gap": 0, "behavior-gap": 0 };
   for (let i = 0; i < ids.length; i++) await t.test(ids[i], () => { counts[compare(actual.cases[i], golden.cases[i], known.cases[ids[i]])]++; });
   t.diagnostic(JSON.stringify(counts));
+});
+
+// Guard simulations use stdlib Python and fake modules, never installed NumPy.
+test("numpy 003: recorder and oracle contracts survive all Python optimization modes", { timeout: 180000 }, () => {
+  const r = spawnSync(process.env.PYTHON || "python3", [join(folder, "guard_checks.py"), "--scratch", folder],
+    { cwd: root, encoding: "utf8", timeout: 150000, maxBuffer: 8 * 1024 * 1024 });
+  assert.ifError(r.error); assert.equal(r.status, 0, r.stderr + r.stdout);
+  const result = JSON.parse(r.stdout);
+  assert.equal(result.checks, 204); assert.equal(result.passed, 204); assert.deepEqual(result.failures, []);
 });

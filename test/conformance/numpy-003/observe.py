@@ -82,8 +82,10 @@ def observe(case, mutant=None):
 if __name__ == '__main__':
     if '--oracle' in sys.argv:
         import platform
-        assert platform.python_version() == '3.14.10', platform.python_version()
-        assert np.__version__ == '2.5.1', np.__version__
+        if platform.python_version() != '3.14.10':
+            raise ValueError('Python version must be 3.14.10')
+        if np.__version__ != '2.5.1':
+            raise ValueError('NumPy version must be 2.5.1')
     mutant = sys.argv[sys.argv.index('--mutant') + 1] if '--mutant' in sys.argv else None
     with open(sys.argv[1]) as f:
         cases = json.load(f)

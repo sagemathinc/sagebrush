@@ -29,13 +29,16 @@ An encoder failure aborts; a missing required observation cannot become KNOWN.
 
 ## Reference and target
 
-The live reference is NumPy 2.5.1 with CPython 3.14.10. record.py asserts these
+The live reference is NumPy 2.5.1 with CPython 3.14.10. record.py explicitly enforces these
 versions, Haswell BLAS with one thread, and no enabled AVX-512 dispatch. It needs
 threadpoolctl 3.6.0 for runtime metadata. The recorder applies
 OPENBLAS_CORETYPE=Haswell, OPENBLAS_NUM_THREADS=1, OMP_NUM_THREADS=1 and
 NPY_DISABLE_CPU_FEATURES='X86_V4 AVX512_ICL AVX512_SPR' before importing NumPy
-and in the observation subprocess. Two independent final-recorder executions
-produce identical golden bytes. An existing output file is never overwritten.
+and in the observation subprocess. Two independent historical final-recorder executions
+produced identical golden bytes. The historical generating recorder and observer
+hashes are retained in provenance.recording_generators; hashes contains current
+source integrity pins after the contract-guard repair. No new oracle recording
+is claimed for that repair. An existing output file is never overwritten.
 
 CPU metadata is allowlisted to architecture/model/topology. Machine paths,
 hostnames, instruction Flags and raw feature maps stay out of public fixtures.
@@ -64,7 +67,7 @@ item, and issue #4153. These are observed cases, not 29 distinct new bugs.
 The normal harness requires every KNOWN to remain different from reference and
 identical to its pinned current observation. Missing exemption, changed
 observation, or newly conforming result fails for deliberate triage. Integrity
-pins cover the cases, observer, recorder, golden and KNOWN files. Test controls
+pins cover the cases, observer, recorder, guard controls, golden and KNOWN files. Test controls
 exercise unmarked mismatch, changed golden, KNOWN drift/missing exemption,
 Python-int boxing, ignored method arguments, wrong zero-dimensional unwrapping,
 available-but-wrong result and missing observation, then restore a green replay.
@@ -78,3 +81,20 @@ python3 test/conformance/numpy-003/record.py --output new-recording.json
 CLEAN-ROOM: no reference implementation source read, including vendored code.
 Only public API execution/documentation and known Sagebrush-owned files were
 used. Reference execution is unnecessary in CI; saved goldens remain immutable.
+
+## Recording contract guard repair
+
+Runtime checks use explicit exceptions, including the direct observer --oracle
+version gates. Optimization cannot remove Python/NumPy pins, BLAS/dispatch
+checks, row inventory, or structured output validation. Validation finishes
+before exclusive output creation. It does not judge numerical agreement.
+
+The normal test also runs guard_checks.py: 204 simulations across normal Python,
+-O, PYTHONOPTIMIZE=1 and PYTHONOPTIMIZE=2. Explicitly fake external modules and
+canned reference-shaped child bytes cover valid acceptance, wrong pins/profile,
+malformed/missing/short observations, failed children and existing-output
+sentinels. These are guard controls, not fresh reference/target executions or
+numerical agreement. They require only stdlib Python, not installed NumPy.
+The expanded controls fail against the original assertion-based sources and
+pass against the repaired sources. Cases, encoding, golden bytes and KNOWN
+policy are unchanged.
