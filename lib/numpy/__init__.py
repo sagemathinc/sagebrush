@@ -394,6 +394,7 @@ _np.register_scalar("complex64", complex64)
 _np.register_str(str_)
 
 
+
 class object_(generic):
     """NumPy's scalar type of the object dtype (np.dtype(object).type): np.object_(x) is x itself; a sequence or a
     nonzero-dimensional array gives an object array, and a 0-d array gives its element."""
@@ -5506,6 +5507,38 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     if a.ndim < ndmin:
         a = atleast_1d(a) if ndmin == 1 else atleast_2d(a)
     return a.T if unpack else a
+
+# (NumPy's scalars have the ndarray methods and attributes, as a 0-d array of their value: np.int64(10).sum(),
+# x.mean(), x.round(1), x.T, x.real; set on each concrete class, so that a builtin base's own (int's and float's
+# conjugate, real, imag) give way; a 0-d result is the scalar, as NumPy's. Here, once ndarray has all its methods)
+def _scalar_via_0d(name):
+    def f(self, *args, **kwargs):
+        r = getattr(array(self), name)(*args, **kwargs)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    f.__name__ = name
+    return f
+
+
+def _scalar_attr_0d(name):
+    def g(self):
+        r = getattr(array(self), name)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+    return property(g)
+
+
+_SCALAR_METHODS = ("all", "any", "argmax", "argmin", "choose", "clip", "compress", "conj", "conjugate", "copy",
+                   "cumprod", "cumsum", "diagonal", "flatten", "max", "mean", "min", "prod", "ravel",
+                   "repeat", "reshape", "round", "searchsorted", "squeeze", "std", "sum", "swapaxes", "take", "trace",
+                   "transpose", "var")
+for _cls in (float64, float32, complex128, complex64, bool_) + tuple(_g[_n] for _n in _INT_NAMES):
+    for _m in _SCALAR_METHODS:
+        # (np.bool_'s round is NumPy's float16, which isn't supported here: left out)
+        if hasattr(ndarray, _m) and not (_cls is bool_ and _m == "round"):
+            setattr(_cls, _m, _scalar_via_0d(_m))
+    for _a in ("T", "real", "imag", "nbytes", "itemsize"):
+        if hasattr(ndarray, _a):
+            setattr(_cls, _a, _scalar_attr_0d(_a))
+
 
 from numpy import linalg, random, fft, testing  # noqa: E402
 
