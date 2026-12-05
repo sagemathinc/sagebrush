@@ -444,3 +444,18 @@ def _columns_name_signed_nan():
 
 
 case("apply.changing-frame-columns-name-signed-nan-axis1", _columns_name_signed_nan)
+
+
+def _partial_write():
+    df = pd.DataFrame([[1, 2], [3, 4]])
+
+    def f(row):
+        try:
+            df.iloc[:, 0] = [99, float(2 ** 63)]
+        except (TypeError, OverflowError):
+            pass
+        return df.iloc[0, 0]
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-partial-write-axis1", _partial_write)
