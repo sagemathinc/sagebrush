@@ -1,0 +1,21 @@
+x>y [True, True, True, True, False, False]
+x>=y+1 [False, False, True]
+x>0 [True, True]
+x>pi [True, True, True]
+['c1', 'y'] [True, True] 2
+x>y r3 [True, True, True, False, False, False]
+x>=y+1 r3 [True, False]
+True False False
+pi(x-y)>0 r4 [True, True, False, True, False, True]
+3x>y r4 [False, False, True]
+x>y r5 [True, True]
+3pi x > pi y [False]
+3x>y cc [False, False]
+x>y uniform [True, True]
+x>RR(1)/3*y [True, True, True, False, False, False]
+False False False
+[False, False, False] False
+x>ay tiny [False]
+x>y rescale [True, True]
+y>ax [True]
+nx>(n+1)y [False, False, True]

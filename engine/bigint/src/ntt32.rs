@@ -201,8 +201,9 @@ pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
     let mut mark = now();
     let (x, y) = {
         let _phase = sagebrush_interrupt::enter("ntt32.split");
-        (split(a), split(b))
+        (split(a), (!std::ptr::eq(a, b)).then(|| split(b)))
     };
+    let rhs = y.as_deref().unwrap_or(&x);
     tally(SPLIT, &mut mark);
     // (2N points, N the 64-bit path's: the digit product has 2m - 1
     // coefficients, at most 2N + 1; the last one wraps and is added back)
@@ -210,7 +211,7 @@ pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
     let log = (m - 1).next_power_of_two().trailing_zeros() + 1;
     assert!(log <= MAX_LOG, "transform too long");
     let wraps = 2 * m - 1 > 1usize << log;
-    let top = (*x.last().unwrap_or(&0) as u64) * (*y.last().unwrap_or(&0) as u64);
+    let top = (*x.last().unwrap_or(&0) as u64) * (*rhs.last().unwrap_or(&0) as u64);
     let mut r: [Vec<u32>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for (i, slot) in r.iter_mut().enumerate() {
         let (p, g, order) = PRIMES[i];
@@ -219,7 +220,7 @@ pub(crate) fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
             Table::new(p, g, order, log)
         };
         tally(TABLES, &mut mark);
-        *slot = conv_table_cyclic(&x, &y, &t);
+        *slot = conv_table_cyclic(&x, rhs, &t);
         tally(CONVS, &mut mark);
     }
     drop((x, y));

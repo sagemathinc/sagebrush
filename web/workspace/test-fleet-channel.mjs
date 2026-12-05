@@ -116,8 +116,9 @@ const gz = Bun.gzipSync(new TextEncoder().encode(js)).length;
 console.log(`fleet-channel.ts's chunk: ${js.length} bytes minified, ${gz} gzipped`);
 ok(built.outputs.length === 1 && /x25519|chacha|gcm/i.test(js), "B-1: fleet-channel.ts builds as one chunk, @noble's Noise inside it", built.outputs.map((o) => o.path));
 // (its ceiling: @noble's five modules are about 54 kB of it, the fleet core and its frozen schemas about 146 kB, and
-//  the channel the rest; a rise past this is reviewed here)
-const CEILING = 240_000;
+//  the channel the rest; a rise past this is reviewed here. 256,000 since the re-pin at sagebrush-agent dcc0bebc: the
+//  core grew by the repo statements, host messages' new rules and their schemas, about 8.4 kB minified)
+const CEILING = 256_000;
 ok(js.length <= CEILING, `B-2: the chunk is within its ceiling (${js.length} of ${CEILING} bytes minified)`, js.length);
 
 const html = `<!doctype html><script type="module">window.ready = true;</script>`;

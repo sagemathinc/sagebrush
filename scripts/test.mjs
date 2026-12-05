@@ -1,0 +1,388 @@
+#!/usr/bin/env node
+// `make test` and `make test-full`: ci.yml's Linux jobs (scripts/ci-local.py runs each as CI does), in parallel lanes
+// on this machine, over your working tree as it is: committed or not, untracked files included (ignored ones not).
+// Every job runs to its end, so one run names ALL the failures; each failed job is then run once more, alone, to tell
+// a flaky one from a real one. The jobs are CI's own, run by ci-local.py's steps, so dev = CI.
+//
+//   node scripts/test.mjs [--tier fast|full] [--lanes N] [--only a,b] [--work DIR] [--no-retry] [--keep]
+//
+// --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job, as ci-local --long
+//         plans them (the long tier's own jobs and its matrix values).
+// One run at a time in a work directory (its lock file): a second is refused, never let delete the first's lanes.
+// --lanes: jobs at once, each in its own local clone (default: one per 3 CPUs, at most 12: the browser jobs use
+//         well under their share of CPU).
+// --work: where the lanes' clones, logs and the report go (default: ~/.cache/sagebrush/test-<this checkout's hash>,
+// never the shared temp: whoever owns the work directory owns every lane). It must be a real directory of this
+// account's, writable by no one else; it is made 0700.
+//         The report: test-report.json and test-report.txt there, with each failed job's failing step's last lines.
+// --tmp: where the jobs' TMPDIRs go (default: the system's temp, never under --work).
+// --keep: leave the lanes' clones, venvs and temporary files (tens of GB: cargo's targets); by default only the logs
+//         and the report stay.
+// Exit: 0 every job passed (flaky counts as passed), 1 a job failed or never ran, 2 the run itself couldn't start.
+// (Under make, any of these but 0 is make's own 2: the report says which.)
+// The engine: when the tree changes engine/ (from its merge base with origin/master), or master's pins don't record
+// this tree's engine source yet (pending, between a merge and master's CI committing them), the tree's own engine is
+// built once before the lanes and every job tests it; otherwise every job tests the pinned engine.
+// It needs the toolchains first on PATH: `make test` does `make bootstrap` and sources its env.sh.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { availableParallelism, homedir, tmpdir } from "node:os";
+import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { planShards } from "../ci/pretest/controller.mjs";
+import { NOT_ALONE, tailOf } from "../ci/pretest/oneshot.mjs";
+
+const ROOT = resolve(new URL("..", import.meta.url).pathname);
+const TOOLS_PY = process.env.SAGEBRUSH_TOOLS && existsSync(join(process.env.SAGEBRUSH_TOOLS, "py", "bin", "python")) ? join(process.env.SAGEBRUSH_TOOLS, "py", "bin", "python") : "python3";
+const JOB = /^[a-z0-9][a-z0-9-]*$/;
+
+// The work directory, made if it isn't there: a real directory (not a link) owned by this account and writable by no
+// one else, made 0700; anything else is refused, as its owner could swap a lane's checkout under a run
+export function ownWorkDir(dir) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const st = lstatSync(dir);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`--work ${dir} isn't a directory of its own (a link?)`);
+  if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new Error(`--work ${dir} belongs to another account`);
+  chmodSync(dir, 0o700);
+  if ((lstatSync(dir).mode & 0o077) !== 0) throw new Error(`--work ${dir} can't be made private (0700)`);
+  return dir;
+}
+
+// The work directory's lock: one run at a time in it (another run's clean would delete this one's live lanes). Taken
+// with an exclusive create holding this pid. A lock whose pid is gone is a dead run's, and taken over, but only by
+// the one run that holds the takeover's own exclusive file, and only if, holding it, the lock is still that dead
+// run's: so two runs that both found it stale never both take it. -> release()
+export function lockWork(dir, pid = process.pid, { onStale = () => {} } = {}) {
+  const lock = join(dir, "lock"), takeover = join(dir, "lock.takeover");
+  // (a lock appears whole, its pid in it: written to a file of this run's own, then linked into place, which fails if
+  //  the name is taken. An exclusive create alone has a moment with the file there and empty, read as no holder)
+  const create = (f) => {
+    const tmp = `${f}.${pid}.tmp`;
+    writeFileSync(tmp, `${pid}\n`, { mode: 0o600 });
+    try { linkSync(tmp, f); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } finally { rmSync(tmp, { force: true }); }
+  };
+  const holder = () => { try { return Number(readFileSync(lock, "utf8").trim()); } catch { return null; } };
+  const refuse = (held) => new Error(`another make test (pid ${held}) is running in ${dir}: wait for it, or give this one its own --work`);
+  const release = () => { if (holder() === pid) rmSync(lock, { force: true }); };
+  if (create(lock)) return release;
+  const seen = holder();
+  // (a holder that isn't a pid (not written by a run of this script) is never taken for dead)
+  if (seen !== null && !(Number.isInteger(seen) && seen > 0)) throw refuse(seen);
+  if (seen !== null && alive(seen)) throw refuse(seen);
+  onStale(seen);
+  if (!create(takeover)) throw new Error(`another make test is taking over ${dir}'s stale lock (or one died doing so: remove ${takeover})`);
+  try {
+    // (holding the takeover: the lock is still the dead run's, or another run took it first)
+    const now = holder();
+    if (now !== null && now !== seen) throw refuse(now);
+    if (now !== null) rmSync(lock, { force: true });
+    if (!create(lock)) throw refuse(holder());
+  } finally {
+    rmSync(takeover, { force: true });
+  }
+  return release;
+}
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
+
+// A job's rows from its ci-local report and exit: a job passes only when its run ended whole (exit 0, ci-local's own
+// failed flag false, nothing interrupted or left behind); a run that didn't, with every row passing (one shard passed,
+// the next killed), gets a failing row of its own
+export function jobRows(job, rep, code) {
+  const rows = Array.isArray(rep?.jobs) ? rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 })) : [];
+  const whole = code === 0 && rep?.failed === false && rep?.interrupted == null && rep?.unresolved == null;
+  if (rows.length && !whole && rows.every((r) => r.ok)) rows.push({ name: job, ok: false, seconds: 0 });
+  return rows;
+}
+// ci-local's arguments: the full tier is ci-local's --long (the long tier's own jobs and its matrix values)
+export const listArgs = (tier) => ["scripts/ci-local.py", "--list-json", ...(tier === "full" ? ["--long"] : [])];
+export const jobArgs = (tier, job, report) => ["scripts/ci-local.py", "--only", job, "--keep-going", "--report-json", report, ...(tier === "full" ? ["--long"] : [])];
+
+export function parseArgs(argv, cpus = availableParallelism()) {
+  const a = { tier: "fast", lanes: Math.max(1, Math.min(12, Math.floor(cpus / 3))), only: null, work: null, retry: true, keep: false, cpus };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i], v = argv[i + 1];
+    if (k === "--no-retry") a.retry = false;
+    else if (k === "--keep") a.keep = true;
+    else if (k === "--tier" && (v === "fast" || v === "full")) (a.tier = v), i++;
+    else if (k === "--lanes" && /^[1-9][0-9]?$/.test(v ?? "")) (a.lanes = Number(v)), i++;
+    else if (k === "--only" && v && v.split(",").every((n) => JOB.test(n))) (a.only = v.split(",")), i++;
+    else if (k === "--work" && v) (a.work = resolve(v)), i++;
+    else if (k === "--tmp" && v) (a.tmpRoot = resolve(v)), i++;
+    else throw new Error(`unknown or bad argument ${JSON.stringify(k)} (see the header of scripts/test.mjs)`);
+  }
+  if (a.lanes > 16) throw new Error("--lanes is 1 to 16");
+  return a;
+}
+
+const git = (cwd, args, env = {}) =>
+  spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", maxBuffer: 64 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env } });
+const must = (r, what) => {
+  if (r.status !== 0) throw new Error(`${what}: ${String(r.stderr).trim().split("\n").pop()}`);
+  return r.stdout.trim();
+};
+
+// The working tree as a commit (a temporary index, so yours is untouched): HEAD's parent, every tracked and
+// untracked-not-ignored file as it is now
+export function snapshot(dir) {
+  // (in the repository's own git directory: never a file of the tree it's snapshotting)
+  const index = resolve(dir, must(git(dir, ["rev-parse", "--git-path", "make-test.index"]), "rev-parse"));
+  rmSync(index, { force: true });
+  const env = { GIT_INDEX_FILE: index };
+  // (from a copy of the real index, whose stat data lets add skip every unchanged file: a fresh read-tree would hash
+  //  the whole tree again, minutes on this repository)
+  const real = resolve(dir, must(git(dir, ["rev-parse", "--git-path", "index"]), "rev-parse"));
+  if (existsSync(real)) copyFileSync(real, index);
+  else must(git(dir, ["read-tree", "HEAD"], env), "read-tree");
+  must(git(dir, ["add", "-A", "."], env), "add");
+  const tree = must(git(dir, ["write-tree"], env), "write-tree");
+  rmSync(index, { force: true });
+  const head = must(git(dir, ["rev-parse", "HEAD"]), "rev-parse");
+  if (must(git(dir, ["rev-parse", "HEAD^{tree}"]), "rev-parse") === tree) return { commit: head, dirty: false };
+  const id = { GIT_AUTHOR_NAME: "make test", GIT_AUTHOR_EMAIL: "test@invalid", GIT_COMMITTER_NAME: "make test", GIT_COMMITTER_EMAIL: "test@invalid" };
+  return { commit: must(git(dir, ["commit-tree", tree, "-p", head, "-m", "make test: the working tree"], id), "commit-tree"), dirty: true };
+}
+
+// Does the tree change the engine, from its merge base with origin/master? (no origin/master: assume it does)
+export function touchesEngine(dir, commit) {
+  const base = git(dir, ["merge-base", "origin/master", commit]);
+  if (base.status !== 0) return true;
+  return must(git(dir, ["diff", "--name-only", base.stdout.trim(), commit]), "diff").split("\n").some((p) => p.startsWith("engine/"));
+}
+
+// The jobs whose runs-on is a literal label of another platform: {name: label} (ci.yml's matrix of runners stays
+// Linux's; a macos-* job runs only on macOS, a windows-* one never here)
+const RUNS_ON = `import json, sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
+print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("runs-on"), str) and "\${{" not in j["runs-on"] and not j["runs-on"].startswith("ubuntu-")}))`;
+const SETUP_PYTHON = `import json, sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
+print(json.dumps(sorted(n for n, j in jobs.items() if any(str(s.get("uses", "")).startswith("actions/setup-python@") for s in j.get("steps", [])))))`;
+export function otherPlatform(labels, platform) {
+  return Object.keys(labels).filter((n) => !(platform === "darwin" && /^macos-/.test(labels[n])));
+}
+
+// The tier's jobs from ci-local's plan, weighed by their measured minutes
+export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
+  const fullOnly = new Set(tier === "full" ? [] : tiers.full_only ?? []);
+  const jobs = plan.jobs
+    .filter((j) => JOB.test(j.name) && !NOT_ALONE.includes(j.name) && !elsewhere.includes(j.name) && !(engine === "pinned" && j.name === "engine-wasm"))
+    .filter((j) => (only ? only.includes(j.name) : !fullOnly.has(j.name)))
+    .map((j) => ({ ...j, timeout_minutes: Number(tiers.minutes?.[j.name]) > 0 ? Number(tiers.minutes[j.name]) : j.timeout_minutes }));
+  return { jobs, left: plan.jobs.filter((j) => !jobs.some((x) => x.name === j.name)).map((j) => j.name) };
+}
+
+// One lane: its own clone at the snapshot, a fresh venv per job, its own TMPDIR (under the system's temp, never under --work or HOME)
+// and port; ci-local over each of its jobs in turn, each job from a fresh checkout (forced, cleaned of everything but
+// the caches: node_modules, the engine's cargo target, the fetched WebAssembly), as each CI job gets a checkout of its
+// own. Resolves {jobs: [{name, ok, seconds}], log, error}
+// (what a clean keeps: dependency and build caches only, never a generated file a job could read stale)
+export const KEEP = ["node_modules", "/engine/target", "/wasm/*.wasm", "/wasm/.installed.json"];
+// Environment variables the tests read as a case filter (web/workspace/test-workspace-sync-old.mjs and others).
+export const CASE_FILTERS = ["ONLY", "ONLY_TABS", "SKIP", "REPEAT"];
+export const withoutCaseFilters = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !CASE_FILTERS.includes(k)));
+async function lane(a, key, jobs, commit, port) {
+  const dir = join(a.work, `lane-${key}`), tmp = join(a.tmp, `tmp-${key}`), venv = join(a.work, `venv-${key}`);
+  const log = join(a.work, `lane-${key}.log`);
+  mkdirSync(tmp, { recursive: true });
+  const fd = openSync(log, "w");
+  const say = (s) => writeFileSync(fd, s + "\n");
+  const step = (what, cmd, args, opts = {}) => {
+    say(`--- make test: ${what}`);
+    const r = spawnSync(cmd, args, { stdio: ["ignore", fd, fd], ...opts });
+    if (r.status !== 0) throw new Error(`${what} exited ${r.status ?? r.signal}`);
+  };
+  // A developer's shell may carry a test's case filter (ONLY=..., SKIP=...); CI never sets one, so neither do we.
+  const env = {
+    ...withoutCaseFilters(process.env), TMPDIR: tmp, VIRTUAL_ENV: venv, PATH: `${join(venv, "bin")}:${process.env.PATH}`,
+    SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), CI_LOCAL_PORT: String(port),
+  };
+  const fresh = () => {
+    step("checkout", "git", ["-c", "core.hooksPath=/dev/null", "checkout", "-q", "--force", "--detach", commit], { cwd: dir });
+    step("clean", "git", ["clean", "-ffdxq", ...KEEP.flatMap((k) => ["-e", k])], { cwd: dir });
+  };
+  const out = [], logs = {};
+  try {
+    if (!existsSync(join(dir, ".git"))) step("clone", "git", ["clone", "-q", "--shared", "--no-checkout", ROOT, dir]);
+    fresh();
+    step("the pinned engine", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
+    for (const [i, job] of jobs.entries()) {
+      if (i) fresh();
+      // (a fresh venv per job, with nothing in it but pip, as setup-python gives each CI job: the job's own
+      //  `pip install` steps add what it uses, and nothing another job installed (nbclient's tzdata, say) is there)
+      rmSync(venv, { recursive: true, force: true });
+      step("venv", "uv", ["venv", "-q", "--seed", "--python", process.env.SAGEBRUSH_TOOLS_PYTHON ?? "3.14", venv], { env });
+      // (and PyYAML, as CI's runners' Python has: scripts/ci-local.py's own tests, in checks, import it)
+      step("PyYAML", "uv", ["pip", "install", "-q", "--python", join(venv, "bin", "python"), "pyyaml==6.0.3"], { env });
+      // (the tree's own engine, built once before the lanes, for every job but engine-wasm, which builds it itself
+      //  over the pinned one, as on CI)
+      if (a.built) {
+        if (job === "engine-wasm") step("the pinned engine, for engine-wasm to build over", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
+        else for (const m of WASM) copyFileSync(join(a.built, m), join(dir, "wasm", m));
+      }
+      const report = join(a.work, `lane-${key}.${job}.report.json`);
+      rmSync(report, { force: true });
+      // (each job's own log: its failing step's tail is read from it alone)
+      const jlog = join(a.work, `lane-${key}.${job}.log`);
+      logs[job] = jlog;
+      say(`--- make test: job ${job} (log: ${jlog})`);
+      const jfd = openSync(jlog, "w");
+      // (a job with setup-python gets its fresh venv first on PATH; one without gets the tools' Python, as a CI job
+      //  without it gets the runner image's python3, PyYAML and all)
+      const jenv = a.setupPython?.has(job) ? env : { ...env, VIRTUAL_ENV: process.env.VIRTUAL_ENV ?? "", PATH: process.env.PATH };
+      const code = await new Promise((done) => {
+        // (ci-local itself on the tools' Python, which has its PyYAML)
+        const child = spawn(TOOLS_PY, jobArgs(a.tier, job, report), { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
+        child.on("close", (c, sig) => done(sig ?? c));
+        child.on("error", () => done("error"));
+      });
+      closeSync(jfd);
+      let rep = null;
+      try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { /* (no report: the job is missing) */ }
+      const rows = jobRows(job, rep, code);
+      if (rows.length > (Array.isArray(rep?.jobs) ? rep.jobs.length : 0)) say(`--- make test: job ${job}: its run didn't end whole (exit ${code}${rep?.interrupted ? `, interrupted: ${rep.interrupted}` : ""}): failed`);
+      out.push(...rows);
+    }
+  } catch (e) {
+    try { closeSync(fd); } catch { /* (closed) */ }
+    return { jobs: out, log, logs, error: e.message };
+  }
+  try { closeSync(fd); } catch { /* (closed) */ }
+  // (no job ran: the lane's own last words, such as ci-local refusing to start)
+  let last = "";
+  try { last = readFileSync(log, "utf8").trim().split("\n").pop().slice(0, 300); } catch { /* (no log) */ }
+  // (the last job's own log when the setup passed: ci-local refusing to start says so there)
+  const lastLog = jobs.length ? logs[jobs[jobs.length - 1]] : null;
+  try { if (!out.length && lastLog) last = readFileSync(lastLog, "utf8").trim().split("\n").pop().slice(0, 300); } catch { /* (none) */ }
+  return { jobs: out, log, logs, error: out.length ? null : last || "no report" };
+}
+
+// The five modules build-engine.mjs writes, as wasm/pins.json names them
+export const WASM = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm"];
+
+// The tree's own engine, once: build-engine.mjs in a clone of its own at the snapshot, the modules kept in
+// <work>/engine-build (a failure is the run's: the tree's engine doesn't build)
+function buildEngine(a, commit) {
+  const dir = join(a.work, "lane-engine"), out = join(a.work, "engine-build"), log = join(a.work, "engine-build.log");
+  const env = { ...process.env, TMPDIR: join(a.tmp, "engine") };
+  mkdirSync(env.TMPDIR, { recursive: true });
+  const fd = openSync(log, "w");
+  const run = (what, cmd, args, opts = {}) => {
+    writeFileSync(fd, `--- make test: ${what}\n`);
+    const r = spawnSync(cmd, args, { stdio: ["ignore", fd, fd], env, ...opts });
+    if (r.status !== 0) { closeSync(fd); throw new Error(`the tree's engine: ${what} exited ${r.status ?? r.signal} (log: ${log})`); }
+  };
+  console.log("make test: building the tree's own engine once (its pins are pending, or it changes engine/)");
+  if (!existsSync(join(dir, ".git"))) run("clone", "git", ["clone", "-q", "--shared", "--no-checkout", ROOT, dir]);
+  run("checkout", "git", ["-c", "core.hooksPath=/dev/null", "checkout", "-q", "--force", "--detach", commit], { cwd: dir });
+  run("clean", "git", ["clean", "-ffdxq", "-e", "/engine/target"], { cwd: dir });
+  run("dependencies", "pnpm", ["install", "--frozen-lockfile", "--silent"], { cwd: dir });
+  run("build-engine.mjs", "node", ["scripts/build-engine.mjs"], { cwd: dir });
+  closeSync(fd);
+  mkdirSync(out, { recursive: true });
+  for (const m of WASM) copyFileSync(join(dir, "wasm", m), join(out, m));
+  return out;
+}
+
+// Per job: pass (every run passed), fail, or missing (never ran)
+export function statuses(results, names) {
+  const st = {}, secs = {};
+  for (const r of results) for (const j of r?.jobs ?? []) {
+    if (!names.includes(j.name)) continue;
+    st[j.name] = st[j.name] === "fail" || !j.ok ? "fail" : "pass";
+    secs[j.name] = (secs[j.name] ?? 0) + j.seconds;
+  }
+  return Object.fromEntries(names.map((n) => [n, { status: st[n] ?? "missing", seconds: Math.round(secs[n] ?? 0) }]));
+}
+
+export function summary(r) {
+  const lines = [`make test (${r.tier}): ${r.outcome.toUpperCase()} in ${r.minutes} min, ${r.lanes} lanes, engine ${r.engine}, commit ${r.commit.slice(0, 12)}${r.dirty ? " (the working tree)" : ""}`];
+  for (const [n, j] of Object.entries(r.jobs)) lines.push(`  ${j.status.padEnd(7)} ${(j.seconds / 60).toFixed(1).padStart(6)} min  ${n}`);
+  if (r.left.length) lines.push(`  not in this tier: ${r.left.join(", ")}`);
+  for (const [n, tail] of Object.entries(r.tails)) lines.push("", `==== ${n}: the failing step's last lines (log: ${r.logs[n]})`, ...tail);
+  return lines.join("\n") + "\n";
+}
+
+export async function main(a, now = Date.now) {
+  const t0 = now();
+  a.work ??= join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "sagebrush", `test-${createHash("sha256").update(ROOT).digest("hex").slice(0, 12)}`);
+  ownWorkDir(a.work);
+  const release = lockWork(a.work);
+  try {
+    return await run(a, now, t0);
+  } finally {
+    release();
+  }
+}
+
+async function run(a, now, t0) {
+  // (CI's umask, whatever this shell's is: a test checks the modes of the files it writes)
+  process.umask(0o022);
+  // (--tmp: where the jobs' TMPDIRs go, default the system's temp; browser tests' profiles live there, and Chrome's
+  //  storage quota is a share of that volume's free space)
+  mkdirSync(a.tmpRoot ?? tmpdir(), { recursive: true });
+  a.tmp = mkdtempSync(join(a.tmpRoot ?? tmpdir(), "sagebrush-test-tmp-"));
+  // (each lane's own port for ci.yml's fixed 8765: ci-local rewrites it, CI_LOCAL_PORT)
+  let ports = 20000 + (process.pid % 1000) * 20;
+  const port = () => ports++;
+  const snap = snapshot(ROOT);
+  // (the engine the jobs test: the tree's own, built here once, unless master's pins record this tree's own engine
+  //  source and the tree doesn't change engine/; with pending pins, the pinned modules are an older engine's)
+  const pinsState = spawnSync("node", ["scripts/wasm-pins.mjs", "--state"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  const engine = touchesEngine(ROOT, snap.commit) || pinsState !== "current" ? "rebuilt" : "pinned";
+  const pl = spawnSync("python3", listArgs(a.tier), { cwd: ROOT, encoding: "utf8" });
+  if (pl.status !== 0) throw new Error(`ci-local.py --list-json: ${String(pl.stderr).trim().split("\n").pop()}`);
+  const tiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
+  const on = spawnSync("python3", ["-I", "-c", RUNS_ON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });
+  if (on.status !== 0) throw new Error(`ci.yml's runs-on: ${String(on.stderr).trim().split("\n").pop()}`);
+  // (and on macOS, the jobs that read Linux's /proc: ci/test-tiers.json's linux_only)
+  // (the jobs with an actions/setup-python step: each gets a fresh venv; the rest the tools' Python)
+  const sp = spawnSync("python3", ["-I", "-c", SETUP_PYTHON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });
+  if (sp.status !== 0) throw new Error(`ci.yml's setup-python jobs: ${String(sp.stderr).trim().split("\n").pop()}`);
+  a.setupPython = new Set(JSON.parse(sp.stdout));
+  const elsewhere = [...otherPlatform(JSON.parse(on.stdout), process.platform), ...(process.platform === "darwin" ? tiers.linux_only ?? [] : [])];
+  const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine, elsewhere });
+  if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);
+  // (every lane has the same engine, so the engine jobs pack like any other)
+  const shards = planShards({ jobs }, a.lanes, { engineTogether: false });
+  console.log(`make test: ${jobs.length} jobs in ${shards.length} lanes (${a.work})`);
+  const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port())));
+  // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
+  if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
+  const names = shards.flatMap((s) => s.jobs);
+  const logs = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i].logs?.[n] ?? results[i].log])));
+  const st = statuses(results, names);
+  for (const [i, x] of results.entries()) if (x.error) console.log(`make test: lane ${i}: ${x.error} (log: ${x.log})`);
+  // (each failed job once more, alone, a few at a time: failed twice is a failure, then passed is flaky)
+  const failed = names.filter((n) => st[n].status === "fail");
+  if (a.retry && failed.length) {
+    console.log(`make test: ${failed.length} failed; each once more, alone: ${failed.join(", ")}`);
+    for (let k = 0; k < failed.length; k += a.lanes) {
+      const batch = failed.slice(k, k + a.lanes);
+      const again = await Promise.all(batch.map((n) => lane(a, `again-${n}`, [n], snap.commit, port())));
+      batch.forEach((n, i) => { if (statuses([again[i]], [n])[n].status === "pass") st[n].status = "flaky"; });
+    }
+  }
+  const bad = names.filter((n) => st[n].status === "fail" || st[n].status === "missing");
+  const r = {
+    v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,
+    minutes: Math.round((now() - t0) / 60_000), jobs: st, left, logs,
+    tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], n, 30, 4000)])),
+  };
+  writeFileSync(join(a.work, "test-report.json"), JSON.stringify(r, null, 1));
+  // (the clones, venvs and temporary files go; the logs and the report stay)
+  if (!a.keep) {
+    for (const n of readdirSync(a.work)) if (/^(lane|venv)-[a-z0-9-]+$/.test(n) || n === "engine-build") rmSync(join(a.work, n), { recursive: true, force: true });
+    rmSync(a.tmp, { recursive: true, force: true });
+  }
+  const text = summary(r);
+  writeFileSync(join(a.work, "test-report.txt"), text);
+  process.stdout.write("\n" + text + `\nmake test: the report is ${join(a.work, "test-report.txt")}\n`);
+  return r;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  let a;
+  try { a = parseArgs(process.argv.slice(2)); } catch (e) { console.error(`make test: ${e.message}`); process.exit(2); }
+  main(a).then((r) => process.exit(r.outcome === "pass" ? 0 : 1), (e) => { console.error(`make test: ${e.message}`); process.exit(2); });
+}

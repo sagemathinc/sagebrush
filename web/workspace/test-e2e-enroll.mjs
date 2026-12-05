@@ -26,7 +26,7 @@ const J = JSON.stringify;
 
 // ---- the server: the sync Worker with the E2E routes on
 const SITE = "https://sagebrush.test";
-const A = "e7701100-0001-4e2e-8e2e-e2e2e2e2e201", Bacct = "e7701100-0002-4e2e-8e2e-e2e2e2e2e202", C = "e7701100-0003-4e2e-8e2e-e2e2e2e2e203", D = "e7701100-0004-4e2e-8e2e-e2e2e2e2e204";
+const A = "e7701100-0001-4e2e-8e2e-e2e2e2e2e201", Bacct = "e7701100-0002-4e2e-8e2e-e2e2e2e2e202", C = "e7701100-0003-4e2e-8e2e-e2e2e2e2e203", D = "e7701100-0004-4e2e-8e2e-e2e2e2e2e204", F = "e7701100-0006-4e2e-8e2e-e2e2e2e2e206";
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -35,7 +35,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
     name: "on", routes: ["sagebrush.test/*"], outboundService: async () => Response.json(plan), ratelimits: rl("4311"),
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, Bacct, C, D].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, Bacct, C, D, F].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
@@ -47,7 +47,7 @@ const db = await mf.getD1Database("SHARE_DB", "on");
 const at = (path, init = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...init });
 const signIn = async (id) => (await at("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: id }) })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 const sessions = {};
-for (const [k, id] of Object.entries({ A, B: Bacct, C, D })) {
+for (const [k, id] of Object.entries({ A, B: Bacct, C, D, F })) {
   sessions[k] = await signIn(id);
   ok((await at("/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions[k], origin: SITE, "content-type": "application/json" }, body: "{}" })).status === 200, `(sync on for ${k})`);
 }
@@ -80,7 +80,7 @@ window.transport = (as, f = {}) => async (method, path, body) => {
   const r = await fetch(path, { method, headers: { "x-test-as": as, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => ({})) };
 };
-window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, B: Bacct, C, D })}[as]));
+window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, B: Bacct, C, D, F })}[as]));
 window.fast = { pollMs: 50, waitMs: 8000 };
 window.ready = true;</script>`;
 const handler = async (req, res) => {
@@ -536,6 +536,108 @@ try {
   })`);
   ok(own.ok?.afterOld === true && own.ok?.afterOwn === true && own.ok?.raced === true,
     "N: before phase 5 a handle removes only its own session's record (an obsolete handle's cancel; a failed start after a replacement)", own);
+
+  // ---- (review round 1) the commit boundaries honour a Cancel, a failed start leaves no record, and a setup another
+  // tab finished first is the device here (account F)
+  await PE.ev(`code(async () => { const m = await K.DeviceKeys.create("desk", await idOf("F"), transport("F")); await m.confirm(); window.kF = m.keys; return true; })`);
+  await PN.ev(`(() => {
+    window.pendingKeys = () => new Promise((res, rej) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const q = r.result.transaction("pending").objectStore("pending").getAllKeys(); q.onsuccess = () => { r.result.close(); res(q.result); }; q.onerror = () => rej(q.error); }; });
+    window.onRead = (n, f) => async (m, p, b) => { const r = await transport("F")(m, p, b); if (m === "GET" && new RegExp("/e2e/enroll/[^/]+/" + n + "$").test(p) && r.status === 200) f(); return r; };
+    return true; })()`);
+  await PE.ev(`(() => {
+    window.pendingKeys = () => new Promise((res, rej) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const q = r.result.transaction("pending").objectStore("pending").getAllKeys(); q.onsuccess = () => { r.result.close(); res(q.result); }; q.onerror = () => rej(q.error); }; });
+    window.onRead = (n, f) => async (m, p, b) => { const r = await transport("F")(m, p, b); if (m === "GET" && new RegExp("/e2e/enroll/[^/]+/" + n + "$").test(p) && r.status === 200) f(); return r; };
+    return true; })()`);
+  // (N and E up to the code, both confirmed: N with transport tN, E with a device loaded with transport tE)
+  const pairUp = async (tN, tE) => {
+    const s = await PN.ev(`code(async () => { window.rq = await K.DeviceKeys.enroll("f", await idOf("F"), ${tN}); return rq.session; })`);
+    const e = PE.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("F"), ${tE}); window.apF = await k.approveEnrollment(${J(s.ok)}, fast); return true; })`);
+    const nc = PN.ev(`code(() => rq.code(fast).then((c) => (window.cF = c)))`);
+    await e;
+    await PE.ev(`code(() => apF.code(fast))`);
+    await nc;
+    await PN.ev(`code(() => rq.confirmCode(cF))`);
+    return s.ok;
+  };
+  {
+    // (a) N's Cancel as phase 4 arrives: approved() refuses before its commit; no phase 5, no commit record
+    await PN.ev(`(window.ctlN = new AbortController(), true)`);
+    const s = await pairUp(`onRead(4, () => ctlN.abort())`, `transport("F")`);
+    await PE.ev(`code(() => apF.approve())`);
+    const n = await PN.ev(`code(async () => { let code = null; try { await rq.approved({ ...fast, signal: ctlN.signal }); } catch (e) { code = e.code; }
+      const p5 = (await fetch("/api/sync/v1/e2e/enroll/${s}/5", { headers: { "x-test-as": "F" } })).status;
+      await rq.cancel().catch(() => {}); const idF = await idOf("F"); return { code, p5, left: (await pendingKeys()).filter((k) => String(k).includes(idF)).length }; })`);
+    await PE.ev(`code(() => apF.cancel())`);
+    ok(n.ok?.code === "cancelled" && n.ok?.p5 === 404 && n.ok?.left === 0, "N: a Cancel as the approval arrives is honoured before the commit: approved() refuses, no last step is posted, nothing is left pending", n);
+  }
+  {
+    // (b) E's Cancel as phase 5 arrives: complete() refuses before storing the add; nothing is appended
+    const before = (await chainOf("F")).entries.length;
+    await PE.ev(`(window.ctlE = new AbortController(), true)`);
+    await pairUp(`transport("F")`, `onRead(5, () => ctlE.abort())`);
+    await PE.ev(`code(() => apF.approve())`);
+    await PN.ev(`code(() => rq.approved(fast))`);
+    const e = await PE.ev(`code(async () => { let code = null; try { await apF.complete({ ...fast, signal: ctlE.signal }); } catch (x) { code = x.code; } await apF.cancel().catch(() => {}); const idF = await idOf("F"); return { code, left: (await pendingKeys()).filter((k) => String(k).startsWith("E:" + idF)).length }; })`);
+    const after = (await chainOf("F")).entries.length;
+    await PN.ev(`code(async () => K.startOverEnrollment(await idOf("F")))`);
+    ok(e.ok?.code === "cancelled" && e.ok?.left === 0 && after === before, "E: a Cancel as the new browser's answer arrives is honoured before the add is stored: nothing appended, nothing pending", { e, before, after });
+  }
+  {
+    // (b2, SEC B round 2) E's Cancel later, while the add is signed and the epoch wrapped (its wrapper read): still
+    // honoured before the add is stored
+    const before = (await chainOf("F")).entries.length;
+    await PE.ev(`(window.ctlW = new AbortController(), true)`);
+    await pairUp(`transport("F")`, `(async (m, p, b) => { const r = await transport("F")(m, p, b); if (m === "GET" && p.includes("/e2e/wrapper")) ctlW.abort(); return r; })`);
+    await PE.ev(`code(() => apF.approve())`);
+    await PN.ev(`code(() => rq.approved(fast))`);
+    const e = await PE.ev(`code(async () => { let code = null; try { await apF.complete({ ...fast, signal: ctlW.signal }); } catch (x) { code = x.code; } await apF.cancel().catch(() => {}); const idF = await idOf("F"); return { code, left: (await pendingKeys()).filter((k) => String(k).startsWith("E:" + idF)).length }; })`);
+    const after = (await chainOf("F")).entries.length;
+    await PN.ev(`code(async () => K.startOverEnrollment(await idOf("F")))`);
+    ok(e.ok?.code === "cancelled" && e.ok?.left === 0 && after === before, "E: a Cancel while the add is being signed and wrapped is still honoured before it is stored: nothing appended, nothing pending", { e, before, after });
+  }
+  {
+    // (b3, SEC B round 2) the commit hook: called once, before the durable record, in the same tick as the last Cancel
+    // check; a Cancel from inside it (as late as a click could be) changes nothing: the add lands
+    const before = (await chainOf("F")).entries.length;
+    await pairUp(`transport("F")`, `transport("F")`);
+    await PE.ev(`code(() => apF.approve())`);
+    const n = PN.ev(`code(async () => { const ctl = new AbortController(); let calls = 0; await rq.approved({ ...fast, signal: ctl.signal, onCommit: () => { calls++; ctl.abort(); } }); return calls; })`);
+    const e = await PE.ev(`code(async () => { const ctl = new AbortController(); let calls = 0, phaseAt = null; const idF = await idOf("F");
+      const r = await apF.complete({ ...fast, signal: ctl.signal, onCommit: () => { calls++; ctl.abort(); phaseAt = pendingKeys(); } });
+      return { device: r.device, calls, before: (await phaseAt).filter((k) => String(k).startsWith("E:" + idF)).length }; })`);
+    const nn = await n;
+    const fin = await PN.ev(`code(async () => (await rq.finish(fast)).device.id)`);
+    const after = (await chainOf("F")).entries.length;
+    // (this browser is a device of F now: reset it, so the next rows start from a browser with none)
+    await PN.ev(`code(async () => K.resetDevice(await idOf("F")))`);
+    ok(nn.ok === 1 && e.ok?.calls === 1 && typeof e.ok?.device === "string" && fin.ok === e.ok.device && after === before + 1, "the commit hook runs once on each side, after the last Cancel check; a Cancel from inside it changes nothing: the add lands and the new browser becomes that device", { nn, e, fin, before, after });
+  }
+  {
+    // (c) E's phase-2 post fails: the start throws and leaves no record
+    const ns = await PN.ev(`code(async () => { window.rqc = await K.DeviceKeys.enroll("g", await idOf("F"), transport("F")); return rqc.session; })`);
+    const r = await PE.ev(`code(async () => {
+      const t = async (m, p, b) => (m === "POST" && p.includes("/e2e/enroll/") && p.endsWith("/2") ? { status: 503, json: {} } : transport("F")(m, p, b));
+      const k = await K.DeviceKeys.load(await idOf("F"), t);
+      let code = null; try { await k.approveEnrollment(${J(ns.ok)}, fast); } catch (e) { code = e.code; }
+      const idF = await idOf("F"); const left = (await pendingKeys()).filter((x) => String(x).startsWith("E:" + idF)).length;
+      return { code, left };
+    })`);
+    await PN.ev(`code(() => rqc.cancel())`);
+    ok(r.ok?.code === "server" && r.ok?.left === 0, "E: a start whose first post fails throws and leaves no pending record", r);
+  }
+  {
+    // (d) another tab of the new browser reconciles the add first: the original finish() returns that device
+    await pairUp(`transport("F")`, `transport("F")`);
+    await PE.ev(`code(() => apF.approve())`);
+    await PN.ev(`code(() => rq.approved(fast))`);
+    const done = await PE.ev(`code(() => apF.complete(fast))`);
+    const r = await PN.ev(`code(async () => {
+      const other = await K.DeviceKeys.load(await idOf("F"), transport("F"));
+      const mine = await rq.finish(fast);
+      return { other: other?.device.id, mine: mine.device.id };
+    })`);
+    ok(typeof done.ok?.device === "string" && r.ok?.other === done.ok.device && r.ok?.mine === done.ok.device, "N: another tab reconciled the add first; the original setup's finish() returns that same device instead of waiting", { done, r });
+  }
 } finally {
   await B.close?.();
   for (const s of servers) s.close();

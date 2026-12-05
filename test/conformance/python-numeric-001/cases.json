@@ -1,0 +1,1255 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "python-numeric-001-pow-000",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, -3, 1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-001",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, -1, 1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-002",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, 0, 1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-003",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, 3, 1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-004",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, -3, -1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-005",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, -1, -1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-006",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, 0, -1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-007",
+      "family": "pow",
+      "expression": "pow((1 << 5) - 3, 3, -1 * ((1 << 5) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-008",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, -3, 1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-009",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, -1, 1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-010",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, 0, 1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-011",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, 3, 1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-012",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, -3, -1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-013",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, -1, -1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-014",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, 0, -1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-015",
+      "family": "pow",
+      "expression": "pow((1 << 31) - 3, 3, -1 * ((1 << 31) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-016",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, -3, 1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-017",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, -1, 1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-018",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, 0, 1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-019",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, 3, 1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-020",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, -3, -1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-021",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, -1, -1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-022",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, 0, -1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-023",
+      "family": "pow",
+      "expression": "pow((1 << 61) - 3, 3, -1 * ((1 << 61) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-024",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, -3, 1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-025",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, -1, 1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-026",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, 0, 1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-027",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, 3, 1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-028",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, -3, -1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-029",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, -1, -1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-030",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, 0, -1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-031",
+      "family": "pow",
+      "expression": "pow((1 << 127) - 3, 3, -1 * ((1 << 127) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-032",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, -3, 1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-033",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, -1, 1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-034",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, 0, 1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-035",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, 3, 1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-036",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, -3, -1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-037",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, -1, -1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-038",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, 0, -1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-039",
+      "family": "pow",
+      "expression": "pow((1 << 521) - 3, 3, -1 * ((1 << 521) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-040",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, -3, 1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-041",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, -1, 1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-042",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, 0, 1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-043",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, 3, 1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-044",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, -3, -1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-045",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, -1, -1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-046",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, 0, -1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-047",
+      "family": "pow",
+      "expression": "pow((1 << 1024) - 3, 3, -1 * ((1 << 1024) - 1))"
+    },
+    {
+      "id": "python-numeric-001-pow-048",
+      "family": "pow",
+      "expression": "pow(0,-1,7)"
+    },
+    {
+      "id": "python-numeric-001-pow-049",
+      "family": "pow",
+      "expression": "pow(0,-1,-7)"
+    },
+    {
+      "id": "python-numeric-001-pow-050",
+      "family": "pow",
+      "expression": "pow(2,-1,4)"
+    },
+    {
+      "id": "python-numeric-001-pow-051",
+      "family": "pow",
+      "expression": "pow(2,-1,-4)"
+    },
+    {
+      "id": "python-numeric-001-pow-052",
+      "family": "pow",
+      "expression": "pow(6,-3,15)"
+    },
+    {
+      "id": "python-numeric-001-pow-053",
+      "family": "pow",
+      "expression": "pow(6,-3,-15)"
+    },
+    {
+      "id": "python-numeric-001-pow-054",
+      "family": "pow",
+      "expression": "pow(1,-1,0)"
+    },
+    {
+      "id": "python-numeric-001-pow-055",
+      "family": "pow",
+      "expression": "pow(3,-5,0)"
+    },
+    {
+      "id": "python-numeric-001-divmod-000",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (-1)), 1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-001",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (1)), 1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-002",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (-1)), -1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-003",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (1)), -1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-004",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (-1)), 1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-005",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (1)), 1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-006",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (-1)), -1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-007",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 27) + 5) * ((1 << 26) + 3) + (1)), -1 * ((1 << 27) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-008",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (-1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-009",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-010",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (-1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-011",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-012",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (-1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-013",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-014",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (-1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-015",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 31) + 3) + (1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-016",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (-1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-017",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-018",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (-1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-019",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-020",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (-1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-021",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (1)), 1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-022",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (-1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-023",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 32) + 5) * ((1 << 32) + 3) + (1)), -1 * ((1 << 32) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-024",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (-1)), 1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-025",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (1)), 1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-026",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (-1)), -1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-027",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (1)), -1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-028",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (-1)), 1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-029",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (1)), 1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-030",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (-1)), -1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-031",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 64) + 5) * ((1 << 63) + 3) + (1)), -1 * ((1 << 64) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-032",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (-1)), 1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-033",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (1)), 1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-034",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (-1)), -1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-035",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (1)), -1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-036",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (-1)), 1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-037",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (1)), 1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-038",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (-1)), -1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-039",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 512) + 5) * ((1 << 512) + 3) + (1)), -1 * ((1 << 512) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-040",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (-1)), 1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-041",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (1)), 1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-042",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (-1)), -1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-043",
+      "family": "divmod",
+      "expression": "divmod(1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (1)), -1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-044",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (-1)), 1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-045",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (1)), 1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-046",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (-1)), -1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-divmod-047",
+      "family": "divmod",
+      "expression": "divmod(-1 * (((1 << 2048) + 5) * ((1 << 2048) + 3) + (1)), -1 * ((1 << 2048) + 5))"
+    },
+    {
+      "id": "python-numeric-001-round-000",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**1 + 5 * 10**0), -1)"
+    },
+    {
+      "id": "python-numeric-001-round-001",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**1 + 5 * 10**0), -1)"
+    },
+    {
+      "id": "python-numeric-001-round-002",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**1 + 5 * 10**0), -1)"
+    },
+    {
+      "id": "python-numeric-001-round-003",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**1 + 5 * 10**0), -1)"
+    },
+    {
+      "id": "python-numeric-001-round-004",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**2 + 5 * 10**1), -2)"
+    },
+    {
+      "id": "python-numeric-001-round-005",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**2 + 5 * 10**1), -2)"
+    },
+    {
+      "id": "python-numeric-001-round-006",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**2 + 5 * 10**1), -2)"
+    },
+    {
+      "id": "python-numeric-001-round-007",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**2 + 5 * 10**1), -2)"
+    },
+    {
+      "id": "python-numeric-001-round-008",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**3 + 5 * 10**2), -3)"
+    },
+    {
+      "id": "python-numeric-001-round-009",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**3 + 5 * 10**2), -3)"
+    },
+    {
+      "id": "python-numeric-001-round-010",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**3 + 5 * 10**2), -3)"
+    },
+    {
+      "id": "python-numeric-001-round-011",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**3 + 5 * 10**2), -3)"
+    },
+    {
+      "id": "python-numeric-001-round-012",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**7 + 5 * 10**6), -7)"
+    },
+    {
+      "id": "python-numeric-001-round-013",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**7 + 5 * 10**6), -7)"
+    },
+    {
+      "id": "python-numeric-001-round-014",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**7 + 5 * 10**6), -7)"
+    },
+    {
+      "id": "python-numeric-001-round-015",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**7 + 5 * 10**6), -7)"
+    },
+    {
+      "id": "python-numeric-001-round-016",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**15 + 5 * 10**14), -15)"
+    },
+    {
+      "id": "python-numeric-001-round-017",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**15 + 5 * 10**14), -15)"
+    },
+    {
+      "id": "python-numeric-001-round-018",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**15 + 5 * 10**14), -15)"
+    },
+    {
+      "id": "python-numeric-001-round-019",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**15 + 5 * 10**14), -15)"
+    },
+    {
+      "id": "python-numeric-001-round-020",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**30 + 5 * 10**29), -30)"
+    },
+    {
+      "id": "python-numeric-001-round-021",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**30 + 5 * 10**29), -30)"
+    },
+    {
+      "id": "python-numeric-001-round-022",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**30 + 5 * 10**29), -30)"
+    },
+    {
+      "id": "python-numeric-001-round-023",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**30 + 5 * 10**29), -30)"
+    },
+    {
+      "id": "python-numeric-001-round-024",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**60 + 5 * 10**59), -60)"
+    },
+    {
+      "id": "python-numeric-001-round-025",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**60 + 5 * 10**59), -60)"
+    },
+    {
+      "id": "python-numeric-001-round-026",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**60 + 5 * 10**59), -60)"
+    },
+    {
+      "id": "python-numeric-001-round-027",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**60 + 5 * 10**59), -60)"
+    },
+    {
+      "id": "python-numeric-001-round-028",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**120 + 5 * 10**119), -120)"
+    },
+    {
+      "id": "python-numeric-001-round-029",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**120 + 5 * 10**119), -120)"
+    },
+    {
+      "id": "python-numeric-001-round-030",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**120 + 5 * 10**119), -120)"
+    },
+    {
+      "id": "python-numeric-001-round-031",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**120 + 5 * 10**119), -120)"
+    },
+    {
+      "id": "python-numeric-001-round-032",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**300 + 5 * 10**299), -300)"
+    },
+    {
+      "id": "python-numeric-001-round-033",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**300 + 5 * 10**299), -300)"
+    },
+    {
+      "id": "python-numeric-001-round-034",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**300 + 5 * 10**299), -300)"
+    },
+    {
+      "id": "python-numeric-001-round-035",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**300 + 5 * 10**299), -300)"
+    },
+    {
+      "id": "python-numeric-001-round-036",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**600 + 5 * 10**599), -600)"
+    },
+    {
+      "id": "python-numeric-001-round-037",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**600 + 5 * 10**599), -600)"
+    },
+    {
+      "id": "python-numeric-001-round-038",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**600 + 5 * 10**599), -600)"
+    },
+    {
+      "id": "python-numeric-001-round-039",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**600 + 5 * 10**599), -600)"
+    },
+    {
+      "id": "python-numeric-001-round-040",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**1000 + 5 * 10**999), -1000)"
+    },
+    {
+      "id": "python-numeric-001-round-041",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**1000 + 5 * 10**999), -1000)"
+    },
+    {
+      "id": "python-numeric-001-round-042",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**1000 + 5 * 10**999), -1000)"
+    },
+    {
+      "id": "python-numeric-001-round-043",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**1000 + 5 * 10**999), -1000)"
+    },
+    {
+      "id": "python-numeric-001-round-044",
+      "family": "round",
+      "expression": "round(1 * (2 * 10**1200 + 5 * 10**1199), -1200)"
+    },
+    {
+      "id": "python-numeric-001-round-045",
+      "family": "round",
+      "expression": "round(-1 * (2 * 10**1200 + 5 * 10**1199), -1200)"
+    },
+    {
+      "id": "python-numeric-001-round-046",
+      "family": "round",
+      "expression": "round(1 * (3 * 10**1200 + 5 * 10**1199), -1200)"
+    },
+    {
+      "id": "python-numeric-001-round-047",
+      "family": "round",
+      "expression": "round(-1 * (3 * 10**1200 + 5 * 10**1199), -1200)"
+    },
+    {
+      "id": "python-numeric-001-isqrt-000",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 3) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-001",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 3) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-002",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 3) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-003",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 3) + 1)**2 + (2 * ((1 << 3) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-004",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 7) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-005",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 7) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-006",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 7) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-007",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 7) + 1)**2 + (2 * ((1 << 7) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-008",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 15) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-009",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 15) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-010",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 15) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-011",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 15) + 1)**2 + (2 * ((1 << 15) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-012",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 30) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-013",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 30) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-014",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 30) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-015",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 30) + 1)**2 + (2 * ((1 << 30) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-016",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 31) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-017",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 31) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-018",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 31) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-019",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 31) + 1)**2 + (2 * ((1 << 31) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-020",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 52) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-021",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 52) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-022",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 52) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-023",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 52) + 1)**2 + (2 * ((1 << 52) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-024",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 62) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-025",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 62) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-026",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 62) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-027",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 62) + 1)**2 + (2 * ((1 << 62) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-028",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 63) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-029",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 63) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-030",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 63) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-031",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 63) + 1)**2 + (2 * ((1 << 63) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-032",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 126) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-033",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 126) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-034",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 126) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-035",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 126) + 1)**2 + (2 * ((1 << 126) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-036",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 256) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-037",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 256) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-038",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 256) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-039",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 256) + 1)**2 + (2 * ((1 << 256) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-040",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 1023) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-041",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 1023) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-042",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 1023) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-043",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 1023) + 1)**2 + (2 * ((1 << 1023) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-044",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 2047) + 1)**2 + (-1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-045",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 2047) + 1)**2 + (0))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-046",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 2047) + 1)**2 + (1))"
+    },
+    {
+      "id": "python-numeric-001-isqrt-047",
+      "family": "isqrt",
+      "expression": "math.isqrt(((1 << 2047) + 1)**2 + (2 * ((1 << 2047) + 1)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-000",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 19) - 1) * 45),0), math.lcm((((1 << 19) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-001",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 20) + 1) * 75)), math.lcm(0,-(((1 << 20) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-002",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 19) - 1) * 45),(((1 << 20) + 1) * 75)), math.lcm((((1 << 19) - 1) * 45),(((1 << 20) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-003",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 19) - 1) * 45),(((1 << 20) + 1) * 75)), math.lcm(-(((1 << 19) - 1) * 45),(((1 << 20) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-004",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 19) - 1) * 45),-(((1 << 20) + 1) * 75)), math.lcm((((1 << 19) - 1) * 45),-(((1 << 20) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-005",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 19) - 1) * 45),-(((1 << 20) + 1) * 75)), math.lcm(-(((1 << 19) - 1) * 45),-(((1 << 20) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-006",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 53) - 1) * 45),0), math.lcm((((1 << 53) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-007",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 54) + 1) * 75)), math.lcm(0,-(((1 << 54) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-008",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 53) - 1) * 45),(((1 << 54) + 1) * 75)), math.lcm((((1 << 53) - 1) * 45),(((1 << 54) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-009",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 53) - 1) * 45),(((1 << 54) + 1) * 75)), math.lcm(-(((1 << 53) - 1) * 45),(((1 << 54) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-010",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 53) - 1) * 45),-(((1 << 54) + 1) * 75)), math.lcm((((1 << 53) - 1) * 45),-(((1 << 54) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-011",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 53) - 1) * 45),-(((1 << 54) + 1) * 75)), math.lcm(-(((1 << 53) - 1) * 45),-(((1 << 54) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-012",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 61) - 1) * 45),0), math.lcm((((1 << 61) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-013",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 62) + 1) * 75)), math.lcm(0,-(((1 << 62) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-014",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 61) - 1) * 45),(((1 << 62) + 1) * 75)), math.lcm((((1 << 61) - 1) * 45),(((1 << 62) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-015",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 61) - 1) * 45),(((1 << 62) + 1) * 75)), math.lcm(-(((1 << 61) - 1) * 45),(((1 << 62) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-016",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 61) - 1) * 45),-(((1 << 62) + 1) * 75)), math.lcm((((1 << 61) - 1) * 45),-(((1 << 62) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-017",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 61) - 1) * 45),-(((1 << 62) + 1) * 75)), math.lcm(-(((1 << 61) - 1) * 45),-(((1 << 62) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-018",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 127) - 1) * 45),0), math.lcm((((1 << 127) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-019",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 128) + 1) * 75)), math.lcm(0,-(((1 << 128) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-020",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 127) - 1) * 45),(((1 << 128) + 1) * 75)), math.lcm((((1 << 127) - 1) * 45),(((1 << 128) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-021",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 127) - 1) * 45),(((1 << 128) + 1) * 75)), math.lcm(-(((1 << 127) - 1) * 45),(((1 << 128) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-022",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 127) - 1) * 45),-(((1 << 128) + 1) * 75)), math.lcm((((1 << 127) - 1) * 45),-(((1 << 128) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-023",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 127) - 1) * 45),-(((1 << 128) + 1) * 75)), math.lcm(-(((1 << 127) - 1) * 45),-(((1 << 128) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-024",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 255) - 1) * 45),0), math.lcm((((1 << 255) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-025",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 256) + 1) * 75)), math.lcm(0,-(((1 << 256) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-026",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 255) - 1) * 45),(((1 << 256) + 1) * 75)), math.lcm((((1 << 255) - 1) * 45),(((1 << 256) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-027",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 255) - 1) * 45),(((1 << 256) + 1) * 75)), math.lcm(-(((1 << 255) - 1) * 45),(((1 << 256) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-028",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 255) - 1) * 45),-(((1 << 256) + 1) * 75)), math.lcm((((1 << 255) - 1) * 45),-(((1 << 256) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-029",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 255) - 1) * 45),-(((1 << 256) + 1) * 75)), math.lcm(-(((1 << 255) - 1) * 45),-(((1 << 256) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-030",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 521) - 1) * 45),0), math.lcm((((1 << 521) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-031",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 522) + 1) * 75)), math.lcm(0,-(((1 << 522) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-032",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 521) - 1) * 45),(((1 << 522) + 1) * 75)), math.lcm((((1 << 521) - 1) * 45),(((1 << 522) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-033",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 521) - 1) * 45),(((1 << 522) + 1) * 75)), math.lcm(-(((1 << 521) - 1) * 45),(((1 << 522) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-034",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 521) - 1) * 45),-(((1 << 522) + 1) * 75)), math.lcm((((1 << 521) - 1) * 45),-(((1 << 522) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-035",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 521) - 1) * 45),-(((1 << 522) + 1) * 75)), math.lcm(-(((1 << 521) - 1) * 45),-(((1 << 522) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-036",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 1023) - 1) * 45),0), math.lcm((((1 << 1023) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-037",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 1024) + 1) * 75)), math.lcm(0,-(((1 << 1024) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-038",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 1023) - 1) * 45),(((1 << 1024) + 1) * 75)), math.lcm((((1 << 1023) - 1) * 45),(((1 << 1024) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-039",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 1023) - 1) * 45),(((1 << 1024) + 1) * 75)), math.lcm(-(((1 << 1023) - 1) * 45),(((1 << 1024) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-040",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 1023) - 1) * 45),-(((1 << 1024) + 1) * 75)), math.lcm((((1 << 1023) - 1) * 45),-(((1 << 1024) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-041",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 1023) - 1) * 45),-(((1 << 1024) + 1) * 75)), math.lcm(-(((1 << 1023) - 1) * 45),-(((1 << 1024) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-042",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 2047) - 1) * 45),0), math.lcm((((1 << 2047) - 1) * 45),0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-043",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,-(((1 << 2048) + 1) * 75)), math.lcm(0,-(((1 << 2048) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-044",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 2047) - 1) * 45),(((1 << 2048) + 1) * 75)), math.lcm((((1 << 2047) - 1) * 45),(((1 << 2048) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-045",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 2047) - 1) * 45),(((1 << 2048) + 1) * 75)), math.lcm(-(((1 << 2047) - 1) * 45),(((1 << 2048) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-046",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd((((1 << 2047) - 1) * 45),-(((1 << 2048) + 1) * 75)), math.lcm((((1 << 2047) - 1) * 45),-(((1 << 2048) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-047",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(-(((1 << 2047) - 1) * 45),-(((1 << 2048) + 1) * 75)), math.lcm(-(((1 << 2047) - 1) * 45),-(((1 << 2048) + 1) * 75)))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-048",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(0,0), math.lcm(0,0))"
+    },
+    {
+      "id": "python-numeric-001-gcd-lcm-049",
+      "family": "gcd-lcm",
+      "expression": "(math.gcd(), math.lcm())"
+    }
+  ]
+}
