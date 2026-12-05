@@ -39,11 +39,6 @@
   "owner": "python",
   "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
  },
- "src/runtime/index.ts :: stackItems :: raise(T.NotImplementedError, `the frame of ${coName(frames[0])} has returned: its current line is unknown here`); #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "an unsupported case refused rather than answered differently: a frame given to the stack functions that has returned since it was saved, whose current line (CPython's f_lineno when the stack is formatted) is unknown here (frames are snapshots)"
- },
  "src/runtime/index.ts :: stackItems :: return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`); #0": {
   "class": "coverage",
   "owner": "python",

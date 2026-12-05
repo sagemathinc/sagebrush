@@ -124,7 +124,7 @@ def _report(func, exc):
         if msg is not None:
             file.write(msg)
             file.write(":\n")
-        frames, text = _frames(exc)
+        frames = _frames(exc)
         if not frames:
             # (an exception with no Python frame, a builtin's: CPython gives it the running frame's, the one that
             # called _run_exitfuncs, if Python code did; at the program's end there is none)
@@ -139,20 +139,26 @@ def _report(func, exc):
             file.write("Traceback (most recent call last):\n")
             for item in frames:
                 file.write(item)
+        # (the type as write_unraisable_exc_file writes it: its __module__ when that is a str other than "builtins"
+        # and "__main__", compared as str, not with its own __eq__; "<unknown>" when it isn't a str or can't be read)
         tp = type(exc)
-        mod = getattr(tp, "__module__", None)
+        try:
+            mod = tp.__module__
+        except BaseException:
+            mod = None
         if not isinstance(mod, str):
             file.write("<unknown>")
-        elif mod != "builtins" and mod != "__main__":
+        elif not str.__eq__(mod, "builtins") and not str.__eq__(mod, "__main__"):
             file.write(mod)
             file.write(".")
         file.write(tp.__qualname__)
         file.write(": ")
-        if text is None:
-            try:
-                text = str(exc)
-            except BaseException:
-                text = "<exception str() failed>"
+        # (str(exc), once, as PyFile_WriteObject(exc, Py_PRINT_RAW): a SyntaxError's too, its str() and not
+        # format_exception_only's lines; nothing before this has called it)
+        try:
+            text = str(exc)
+        except BaseException:
+            text = "<exception str() failed>"
         file.write(text)
         file.write("\n")
         file.flush()
@@ -165,34 +171,16 @@ def _frames(exc):
     callback inward (this module's _run_exitfuncs, which stands for CPython's C caller, left out), each
     '  File "name", line N, in func' and its line; the last sys.tracebacklimit of them (1000 when it isn't an int;
     none when it is 0 or less), and a line repeated more than 3 times in a row as "[Previous line repeated N more
-    times]"; and str(exc), as format_exception wrote it, else None (to be called once: CPython calls it once, and a
-    __str__ may count its calls)."""
+    times]".  The exception itself is not formatted here (no str() of it: _report's is the one call, as CPython's)."""
     import sys
-    import traceback
     try:
-        items = traceback.format_exception(exc, limit=sys.maxsize, chain=False)
+        frames = sys._sagebrush_tb_entries(exc)
     except NotImplementedError as e:
         # (the frames can't be told here: said, rather than a traceback that isn't CPython's)
-        return ["  (Sagebrush: this exception's frames are unknown: %s)\n" % (e,)], None
-    text = None
-    if isinstance(exc, SyntaxError):
-        # (its lines are made from its attributes, not str(exc))
-        only = len(traceback.format_exception_only(exc))
-    else:
-        # (one line, "Type: str(exc)", or "Type" alone for an empty one)
-        only = 1
-        tp = type(exc)
-        mod = getattr(tp, "__module__", None)
-        stype = tp.__qualname__ if mod in ("builtins", "__main__") else "%s.%s" % (mod, tp.__qualname__)
-        last = items[-1] if items else ""
-        if last == stype + "\n":
-            text = ""
-        elif last.startswith(stype + ": ") and last.endswith("\n"):
-            text = last[len(stype) + 2:-1]
-    frames = items[1:len(items) - only] if items and items[0].startswith("Traceback") else []
+        return ["  (Sagebrush: this exception's frames are unknown: %s)\n" % (e,)]
     if frames and frames[0].startswith('  File "%s", line ' % (__file__,)) and ", in _run_exitfuncs\n" in frames[0]:
         frames = frames[1:]
-    return _limited(frames), text
+    return _limited(frames)
 
 
 def _limited(frames):

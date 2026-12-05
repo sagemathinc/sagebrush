@@ -373,3 +373,95 @@ test("atexit: a callback's exception is str()'d once in its report, as CPython's
   assert.match(ran.out, /^E: diagnostic 1$/m);
   assert.match(ran.out, /^next diagnostic: 2$/m);
 });
+
+// ---- regressions from the re-review of #1182, compared with CPython 3.14 (python3 -I) as above; the atexit ones
+// under Bun too (sys._getframe is refused there: its frames can't be verified)
+
+test("traceback.format_stack of a frame that has returned gives the line it returned from, never a later call's", () => {
+  const out = sameAsCPython([
+    "import sys, traceback",
+    "def f():",
+    "    return sys._getframe()",
+    "fr = f()",
+    "print(traceback.format_stack(fr, limit=1))",
+    "def record(saved=None):",
+    "    if saved is None:",
+    "        return sys._getframe()",
+    "    line = traceback.format_stack(saved, limit=1)[0]",
+    "    print(line, end='')",
+    "saved = record()",
+    "record(saved)",
+    "x = 1",
+    "print(''.join(traceback.format_stack(saved)), end='')",
+    "def rec(n):",
+    "    if n == 0:",
+    "        return sys._getframe()",
+    "    s = rec(n - 1)",
+    "    print(n, traceback.format_stack(s, limit=1)[0], end='')",
+    "    return s",
+    "rec(2)",
+    "def g():",
+    "    return h()",
+    "def h():",
+    "    return traceback.format_stack(sys._getframe(1), limit=2)",
+    "print(''.join(g()), end='')",
+  ].join("\n"));
+  assert.match(out.out, /line 8, in record\n    return sys\._getframe\(\)\n/);
+});
+
+function sameUnderBun(code: string, want: Ran): void {
+  if (spawnSync("bun", ["--version"], { encoding: "utf8" }).status !== 0) return;
+  const dir = mkdtempSync(join(tmpdir(), "sb-logging-"));
+  try {
+    const file = join(dir, "case.py");
+    writeFileSync(file, code);
+    const r = spawnSync("bun", [CLI, file], { cwd: dir, encoding: "utf8", timeout: 60_000 });
+    // (each run's folder is its own: the file's path is the only other text normalized)
+    const norm = (t: string) => t.replace(ADDR, "0x").replace(/"[^"]*sb-logging-[^/"]+\//g, '"');
+    assert.equal(norm((r.stdout ?? "") + (r.stderr ?? "")), norm(want.out));
+    assert.equal(r.status, want.status);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+for (const [what, lines, want, calls] of [
+  [
+    "a __module__ whose __eq__ raises is <unknown>, and the traceback and message are still printed",
+    ["class M:", "    def __eq__(self, o): raise RuntimeError('eq')", "    __hash__ = object.__hash__", "class E(Exception): pass", "E.__module__ = M()", "def bad(): raise E('message')"],
+    /^Traceback \(most recent call last\):\n.*\n.*\n<unknown>E: message$/m,
+    0,
+  ],
+  [
+    "a renamed module's exception is str()'d once",
+    ["class E(Exception):", "    def __str__(self):", "        n[0] += 1", "        return 'diagnostic %d' % n[0]", "E.__module__ = 'renamed'", "def bad(): raise E()"],
+    /^renamed\.E: diagnostic 1$/m,
+    1,
+  ],
+  [
+    "a SyntaxError is its str(), called once",
+    ["class Diagnostic:", "    def __str__(self):", "        n[0] += 1", "        return 'diagnostic %d' % n[0]", "def bad(): raise SyntaxError(Diagnostic())"],
+    /^SyntaxError: diagnostic 1$/m,
+    1,
+  ],
+  [
+    "a __module__ of None is <unknown>, the exception str()'d once",
+    ["class E(Exception):", "    __module__ = None", "    def __str__(self):", "        n[0] += 1", "        return 'diagnostic %d' % n[0]", "def bad(): raise E()"],
+    /^<unknown>E: diagnostic 1$/m,
+    1,
+  ],
+  [
+    "an empty message, a multiline one and a SyntaxError with a location are written as CPython's",
+    ["def bad():", "    raise SyntaxError('bad', ('f.py', 3, 2, 'x = (', 3, 4))", "def worse(): raise ValueError('multi\\nline')", "def empty(): raise KeyError()", "atexit.register(empty)", "atexit.register(bad)", "atexit.register(worse)"],
+    /^SyntaxError: bad \(f\.py, line 3\)$/m,
+    0,
+  ],
+] as [string, string[], RegExp, number][]) {
+  test(`atexit: ${what}, as CPython's write_unraisable_exc_file, under Node and Bun`, () => {
+    const code = ["import atexit", "n = [0]", "def later(): print('later ran:', n[0])", "atexit.register(later)", ...lines, ...(lines.some((l) => l.startsWith("atexit.register")) ? [] : ["atexit.register(bad)"])].join("\n");
+    const ran = sameAsCPython(code);
+    assert.match(ran.out, want);
+    assert.match(ran.out, new RegExp(`^later ran: ${calls}$`, "m"));
+    sameUnderBun(code, ran);
+  });
+}

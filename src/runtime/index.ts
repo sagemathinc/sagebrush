@@ -1530,11 +1530,18 @@ function formatOne(e: any, caught = false, limit: number | null = null): string[
   if (limit !== null) frames = limit >= 0 ? frames.slice(0, limit) : frames.slice(Math.max(0, frames.length + limit));
   if (frames.length) {
     out.push("Traceback (most recent call last):\n");
-    for (const f of frames) out.push(`  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+    out.push(...entryLines(frames));
   }
   out.push(...exceptionOnly(e));
   return out;
 }
+// (a traceback's entries, each `  File "name", line N, in func` and its line)
+const entryLines = (frames: Frame[]) => frames.map((f) => `  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+
+// The entries of a handled exception's traceback alone, as format_exception lists them between its header and the
+// exception's lines, with no str() of the exception (atexit's report, lib/_atexit.py, writes the frames as
+// PyTraceBack_Print does, then str()s the exception once, as CPython's write_unraisable_exc_file)
+M.sysExtras._sagebrush_tb_entries = Obj.builtin((e: any) => entryLines(Obj.isinstance(e, T.BaseException) ? caughtFrames(e) : []), "_sagebrush_tb_entries");
 
 // The exception's own lines, as traceback.format_exception_only: its type and
 // message; a SyntaxError's with where it was found above (syntaxErrorLines).
@@ -1963,14 +1970,28 @@ M.newBuiltinModule("traceback", (m) => {
     // (innermost first, as walk_stack goes; past a stack that can't be shown complete, the error f_back gives)
     let frames = fr.c.frames.slice(fr.i);
     if (!fr.c.complete) incomplete("_getframe", fr.c.frames.length);
-    // (each frame's line now, as CPython's f_lineno is read when the stack is formatted: a frame saved earlier is
-    // found again on the stack here, the same functions from the outermost in; one that has returned is refused,
-    // its current line unknown, rather than shown at the line it was saved at)
-    const now = f === undefined || f === null ? fr.c : capture("_getframe");
-    const at = now.frames.length - frames.length;
-    if (!now.complete || at < 0 || frames.some((s, k) => now.frames[at + k].fn !== s.fn))
-      raise(T.NotImplementedError, `the frame of ${coName(frames[0])} has returned: its current line is unknown here`);
-    frames = now.frames.slice(at);
+    // (each frame's line as its f_lineno reads when the stack is formatted, as CPython's: a frame still running its
+    // current line, one that has returned the line it was at when it returned.  A frame saved earlier is a
+    // snapshot: it is still running when it is on the stack here, at the same depth from the outermost frame in,
+    // with every frame outside it the same and at the same line (a running frame's callers stay at the call),
+    // and then its line is read there; otherwise it has returned since, and its line is the one it was saved at,
+    // its last one when it was saved by its return (sys._getframe() on a return line), never another call's.
+    // A frame called again from the same line of the same running caller, after the saved call returned, can't
+    // be told from the saved one here: frames are snapshots, with no identity of their call)
+    if (f !== undefined && f !== null) {
+      const now = capture("_getframe");
+      if (now.complete) {
+        const at = now.frames.length - frames.length;
+        const live: Frame[] = [];
+        for (let k = frames.length - 1; k >= 0 && at + k >= 0; k--) {
+          const cur = now.frames[at + k];
+          if (cur.fn !== frames[k].fn) break;
+          live.unshift(cur);
+          if (cur.line !== frames[k].line) break;
+        }
+        frames = frames.slice(0, frames.length - live.length).concat(live);
+      }
+    }
     if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
     frames = frames.reverse();
     const out: string[] = [];
