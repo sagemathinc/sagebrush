@@ -37,3 +37,48 @@ test("test-name-shard: the shards of a test file and its row directory partition
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// X.weights.json beside X.test.ts: the tests it weighs are packed heaviest first into the least-loaded shard, a test
+// it doesn't name goes by its position among those (so one added moves no other), a name it has that is gone is
+// ignored, and a weight that isn't a number of seconds is refused; --weigh records them from a spec reporter's log
+test("test-name-shard: X.weights.json packs the shards by the tests' seconds; new tests go by position", () => {
+  const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const script = join(__dirname, "..", "..", "scripts", "test-name-shard.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "shard-"));
+  try {
+    const main = join(dir, "x.test.ts");
+    const weights = join(dir, "x.weights.json");
+    writeFileSync(main, ["a", "b", "c", "d", "e"].map((n) => `test("${n}", () => {});\n`).join(""));
+    const list = (i: number, n = 2) => {
+      const r = spawnSync(process.execPath, [script, main, "unused.js", `${i}/${n}`, "--list"], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(r.stdout) as string[];
+    };
+    // (by position, without weights: a c e | b d)
+    assert.deepEqual([list(1), list(2)], [["a", "c", "e"], ["b", "d"]]);
+    // (a 10 s, e 9 s, the rest 1 s, and a gone name: heaviest first, each into the least-loaded shard, ties to the
+    // lower shard and in the file's order: a, e, then b to 2 (9), c to 1 (10 = 10), d to 2)
+    writeFileSync(weights, JSON.stringify({ seconds: { a: 10, b: 1, c: 1, d: 1, e: 9, gone: 50 } }));
+    assert.deepEqual([list(1), list(2)], [["a", "c"], ["b", "d", "e"]]);
+    assert.deepEqual([list(1, 3), list(2, 3), list(3, 3)], [["a"], ["e"], ["b", "c", "d"]]);
+    // (two tests added, not weighed: by their own positions, the weighed ones staying where they were)
+    writeFileSync(main, ["a", "b", "new1", "c", "d", "e", "new2"].map((n) => `test("${n}", () => {});\n`).join(""));
+    assert.deepEqual([list(1), list(2)], [["a", "new1", "c"], ["b", "d", "e", "new2"]]);
+    // (a weight that isn't seconds is refused)
+    writeFileSync(weights, JSON.stringify({ seconds: { a: "10" } }));
+    const bad = spawnSync(process.execPath, [script, main, "unused.js", "1/2", "--list"], { encoding: "utf8" });
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr, /not a number of seconds/);
+    // (--weigh: the file's tests' seconds from a log, timestamped or not, passed or failed; other names left out)
+    const log = join(dir, "job.log");
+    writeFileSync(log, "2026-12-04T12:18:33.2279198Z ✔ a (7015.4ms)\n✖ c (1250ms)\n✔ elsewhere (5ms)\n");
+    const w = spawnSync(process.execPath, [script, main, "--weigh", log], { encoding: "utf8" });
+    assert.equal(w.status, 0, w.stderr);
+    assert.deepEqual(JSON.parse(w.stdout), { seconds: { a: 7, c: 1.3 } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
