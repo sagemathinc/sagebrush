@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, int_into_float32
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -378,9 +378,12 @@ class DataFrame(object):
             # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
             return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))
         cols = self._pd_cols
-        if dtype is None and filling and cols and all(int_into_float32(c, na_value) for c in cols):
-            # (an integer into float32 columns: cast first, see int_into_float32)
-            dtype = "float32"
+        if dtype is None and filling and cols and all(c.dtype in INTS or c.dtype in FLOATS for c in cols) and \
+                any(c.dtype in FLOATS for c in cols) and \
+                (any(c.dtype != cols[0].dtype for c in cols) or all(numpy_into_float32(c, na_value) for c in cols)):
+            # (float and integer columns of more than one dtype: pandas interleaves them first, then fills; a NumPy
+            # number into float32 columns: cast first, see numpy_into_float32)
+            dtype = common_dtype(cols)
         if dtype is None:
             cols = [with_na_value(c, na_value) for c in cols] if filling else cols
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)

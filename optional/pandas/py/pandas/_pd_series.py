@@ -191,7 +191,7 @@ class Series(object):
         the dtype); see _export."""
         if kwargs:
             raise _unsupported("Series.to_numpy(**kwargs)")
-        f32 = int_into_float32(self._pd_col, na_value) and (dtype is None or (numeric_kind(dtype) and np.dtype(dtype).kind in "fc"))
+        f32 = numpy_into_float32(self._pd_col, na_value) and (dtype is None or (numeric_kind(dtype) and np.dtype(dtype).kind in "fc"))
         if dtype is None and f32:
             dtype = "float32"
         if dtype is not None and na_value is not RS.NO_VALUE and numeric_kind(dtype) and \
@@ -1321,14 +1321,14 @@ def set_na(a, where, na_value):
         a[where] = v
 
 
-def int_into_float32(col, v):
-    """Whether to_numpy fills a float32 column with a NumPy integer: into a
+def numpy_into_float32(col, v):
+    """Whether to_numpy fills a float32 column with a NumPy number: into a
     float or complex target (or none), pandas casts first and sets the
-    integer in the result, rounded once from its exact value. (A Python int,
-    or a float64 column, is filled first: rounded to the column's dtype, then
-    to the target. Into an integer target pandas' result depends on the
-    value; master's path is kept there.)"""
-    return str(col.dtype) == "float32" and isinstance(v, np.integer)
+    number in the result, rounded once from its exact value. (A Python int
+    or float, or a float64 column, is filled first: rounded to the column's
+    dtype, then to the target. Into an integer target pandas' result depends
+    on the value; master's path is kept there.)"""
+    return str(col.dtype) == "float32" and isinstance(v, (np.integer, np.floating))
 
 
 def na_kept(v, cols):

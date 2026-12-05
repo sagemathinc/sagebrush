@@ -2182,3 +2182,327 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 (('ndarray', 'float64', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
 == nv-readonly.frame-float32-float64-1.0
 (('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1.0, 2.5]], True), [])
+== nv-numpy-f32col.series-None-np.float64(1e+40)
+('ndarray', 'float32', (2,), [1.5, inf])
+== nv-mixed-frame.f32-f64-None-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f64-f32-None-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f32-i64-None-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f64-i64-None-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f32-f32-None-np.float64(1e+40)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-numpy-f32col.series-float32-np.float64(1e+40)
+('ndarray', 'float32', (2,), [1.5, inf])
+== nv-mixed-frame.f32-f64-float32-np.float64(1e+40)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-mixed-frame.f64-f32-float32-np.float64(1e+40)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-mixed-frame.f32-i64-float32-np.float64(1e+40)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [inf, 2.0]])
+== nv-mixed-frame.f64-i64-float32-np.float64(1e+40)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [inf, 2.0]])
+== nv-mixed-frame.f32-f32-float32-np.float64(1e+40)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-numpy-f32col.series-float64-np.float64(1e+40)
+('ndarray', 'float64', (2,), [1.5, 1e+40])
+== nv-mixed-frame.f32-f64-float64-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f64-f32-float64-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f32-i64-float64-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f64-i64-float64-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f32-f32-float64-np.float64(1e+40)
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-numpy-f32col.series-None-np.float64(0.1)
+('ndarray', 'float32', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-None-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f64-f32-None-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f32-i64-None-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f64-i64-None-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f32-f32-None-np.float64(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-numpy-f32col.series-float32-np.float64(0.1)
+('ndarray', 'float32', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-float32-np.float64(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f64-f32-float32-np.float64(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f32-i64-float32-np.float64(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f64-i64-float32-np.float64(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f32-f32-float32-np.float64(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-numpy-f32col.series-float64-np.float64(0.1)
+('ndarray', 'float64', (2,), [1.5, 0.1])
+== nv-mixed-frame.f32-f64-float64-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f64-f32-float64-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f32-i64-float64-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f64-i64-float64-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f32-f32-float64-np.float64(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-numpy-f32col.series-None-0.1
+('ndarray', 'float32', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-None-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f64-f32-None-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f32-i64-None-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f64-i64-None-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f32-f32-None-0.1
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-numpy-f32col.series-float32-0.1
+('ndarray', 'float32', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-float32-0.1
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f64-f32-float32-0.1
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f32-i64-float32-0.1
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f64-i64-float32-0.1
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f32-f32-float32-0.1
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-numpy-f32col.series-float64-0.1
+('ndarray', 'float64', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-float64-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f64-f32-float64-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-mixed-frame.f32-i64-float64-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f64-i64-float64-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.1, 2.0]])
+== nv-mixed-frame.f32-f32-float64-0.1
+('ndarray', 'float64', (2, 2), [[1.5, 0.1], [0.1, 2.5]])
+== nv-numpy-f32col.series-None-1e+40
+('ndarray', 'float32', (2,), [1.5, inf])
+== nv-mixed-frame.f32-f64-None-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f64-f32-None-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f32-i64-None-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f64-i64-None-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f32-f32-None-1e+40
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-numpy-f32col.series-float32-1e+40
+('ndarray', 'float32', (2,), [1.5, inf])
+== nv-mixed-frame.f32-f64-float32-1e+40
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-mixed-frame.f64-f32-float32-1e+40
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-mixed-frame.f32-i64-float32-1e+40
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [inf, 2.0]])
+== nv-mixed-frame.f64-i64-float32-1e+40
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [inf, 2.0]])
+== nv-mixed-frame.f32-f32-float32-1e+40
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-numpy-f32col.series-float64-1e+40
+('ndarray', 'float64', (2,), [1.5, inf])
+== nv-mixed-frame.f32-f64-float64-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f64-f32-float64-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-mixed-frame.f32-i64-float64-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f64-i64-float64-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1e+40, 2.0]])
+== nv-mixed-frame.f32-f32-float64-1e+40
+('ndarray', 'float64', (2, 2), [[1.5, 1e+40], [1e+40, 2.5]])
+== nv-numpy-f32col.series-None--1e+300
+('ndarray', 'float32', (2,), [1.5, -inf])
+== nv-mixed-frame.f32-f64-None--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, -1e+300], [-1e+300, 2.5]])
+== nv-mixed-frame.f64-f32-None--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, -1e+300], [-1e+300, 2.5]])
+== nv-mixed-frame.f32-i64-None--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [-1e+300, 2.0]])
+== nv-mixed-frame.f64-i64-None--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [-1e+300, 2.0]])
+== nv-mixed-frame.f32-f32-None--1e+300
+('ndarray', 'float32', (2, 2), [[1.5, -inf], [-inf, 2.5]])
+== nv-numpy-f32col.series-float32--1e+300
+('ndarray', 'float32', (2,), [1.5, -inf])
+== nv-mixed-frame.f32-f64-float32--1e+300
+('ndarray', 'float32', (2, 2), [[1.5, -inf], [-inf, 2.5]])
+== nv-mixed-frame.f64-f32-float32--1e+300
+('ndarray', 'float32', (2, 2), [[1.5, -inf], [-inf, 2.5]])
+== nv-mixed-frame.f32-i64-float32--1e+300
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [-inf, 2.0]])
+== nv-mixed-frame.f64-i64-float32--1e+300
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [-inf, 2.0]])
+== nv-mixed-frame.f32-f32-float32--1e+300
+('ndarray', 'float32', (2, 2), [[1.5, -inf], [-inf, 2.5]])
+== nv-numpy-f32col.series-float64--1e+300
+('ndarray', 'float64', (2,), [1.5, -inf])
+== nv-mixed-frame.f32-f64-float64--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, -1e+300], [-1e+300, 2.5]])
+== nv-mixed-frame.f64-f32-float64--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, -1e+300], [-1e+300, 2.5]])
+== nv-mixed-frame.f32-i64-float64--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [-1e+300, 2.0]])
+== nv-mixed-frame.f64-i64-float64--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [-1e+300, 2.0]])
+== nv-mixed-frame.f32-f32-float64--1e+300
+('ndarray', 'float64', (2, 2), [[1.5, -1e+300], [-1e+300, 2.5]])
+== nv-numpy-f32col.series-None-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2,), [1.5, inf])
+== nv-mixed-frame.f32-f64-None-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 3.4028235677973366e+38], [3.4028235677973366e+38, 2.5]])
+== nv-mixed-frame.f64-f32-None-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 3.4028235677973366e+38], [3.4028235677973366e+38, 2.5]])
+== nv-mixed-frame.f32-i64-None-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [3.4028235677973366e+38, 2.0]])
+== nv-mixed-frame.f64-i64-None-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [3.4028235677973366e+38, 2.0]])
+== nv-mixed-frame.f32-f32-None-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-numpy-f32col.series-float32-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2,), [1.5, inf])
+== nv-mixed-frame.f32-f64-float32-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-mixed-frame.f64-f32-float32-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-mixed-frame.f32-i64-float32-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [inf, 2.0]])
+== nv-mixed-frame.f64-i64-float32-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [inf, 2.0]])
+== nv-mixed-frame.f32-f32-float32-np.float64(3.4028235677973366e+38)
+('ndarray', 'float32', (2, 2), [[1.5, inf], [inf, 2.5]])
+== nv-numpy-f32col.series-float64-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2,), [1.5, 3.4028235677973366e+38])
+== nv-mixed-frame.f32-f64-float64-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 3.4028235677973366e+38], [3.4028235677973366e+38, 2.5]])
+== nv-mixed-frame.f64-f32-float64-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 3.4028235677973366e+38], [3.4028235677973366e+38, 2.5]])
+== nv-mixed-frame.f32-i64-float64-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [3.4028235677973366e+38, 2.0]])
+== nv-mixed-frame.f64-i64-float64-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [3.4028235677973366e+38, 2.0]])
+== nv-mixed-frame.f32-f32-float64-np.float64(3.4028235677973366e+38)
+('ndarray', 'float64', (2, 2), [[1.5, 3.4028235677973366e+38], [3.4028235677973366e+38, 2.5]])
+== nv-numpy-f32col.series-None-np.uint64(16777217)
+('ndarray', 'float32', (2,), [1.5, 16777216.0])
+== nv-mixed-frame.f32-f64-None-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f64-f32-None-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f32-i64-None-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f64-i64-None-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f32-f32-None-np.uint64(16777217)
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-numpy-f32col.series-float32-np.uint64(16777217)
+('ndarray', 'float32', (2,), [1.5, 16777216.0])
+== nv-mixed-frame.f32-f64-float32-np.uint64(16777217)
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-mixed-frame.f64-f32-float32-np.uint64(16777217)
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-mixed-frame.f32-i64-float32-np.uint64(16777217)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [16777216.0, 2.0]])
+== nv-mixed-frame.f64-i64-float32-np.uint64(16777217)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [16777216.0, 2.0]])
+== nv-mixed-frame.f32-f32-float32-np.uint64(16777217)
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-numpy-f32col.series-float64-np.uint64(16777217)
+('ndarray', 'float64', (2,), [1.5, 16777217.0])
+== nv-mixed-frame.f32-f64-float64-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f64-f32-float64-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f32-i64-float64-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f64-i64-float64-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f32-f32-float64-np.uint64(16777217)
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-numpy-f32col.series-None-16777217
+('ndarray', 'float32', (2,), [1.5, 16777216.0])
+== nv-mixed-frame.f32-f64-None-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f64-f32-None-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f32-i64-None-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f64-i64-None-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f32-f32-None-16777217
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-numpy-f32col.series-float32-16777217
+('ndarray', 'float32', (2,), [1.5, 16777216.0])
+== nv-mixed-frame.f32-f64-float32-16777217
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-mixed-frame.f64-f32-float32-16777217
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-mixed-frame.f32-i64-float32-16777217
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [16777216.0, 2.0]])
+== nv-mixed-frame.f64-i64-float32-16777217
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [16777216.0, 2.0]])
+== nv-mixed-frame.f32-f32-float32-16777217
+('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]])
+== nv-numpy-f32col.series-float64-16777217
+('ndarray', 'float64', (2,), [1.5, 16777216.0])
+== nv-mixed-frame.f32-f64-float64-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f64-f32-float64-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-mixed-frame.f32-i64-float64-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f64-i64-float64-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [16777217.0, 2.0]])
+== nv-mixed-frame.f32-f32-float64-16777217
+('ndarray', 'float64', (2, 2), [[1.5, 16777217.0], [16777217.0, 2.5]])
+== nv-numpy-f32col.series-None-np.float32(0.1)
+('ndarray', 'float32', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-None-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f64-f32-None-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f32-i64-None-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f64-i64-None-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f32-f32-None-np.float32(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-numpy-f32col.series-float32-np.float32(0.1)
+('ndarray', 'float32', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-float32-np.float32(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f64-f32-float32-np.float32(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f32-i64-float32-np.float32(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f64-i64-float32-np.float32(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f32-f32-float32-np.float32(0.1)
+('ndarray', 'float32', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-numpy-f32col.series-float64-np.float32(0.1)
+('ndarray', 'float64', (2,), [1.5, 0.10000000149011612])
+== nv-mixed-frame.f32-f64-float64-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f64-f32-float64-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])
+== nv-mixed-frame.f32-i64-float64-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f64-i64-float64-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 1.0], [0.10000000149011612, 2.0]])
+== nv-mixed-frame.f32-f32-float64-np.float32(0.1)
+('ndarray', 'float64', (2, 2), [[1.5, 0.10000000149011612], [0.10000000149011612, 2.5]])

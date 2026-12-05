@@ -242,3 +242,25 @@ for name, mk in ROF:
     for dt in [None, "float64"]:
         for nv in [np.nan, np.float64("nan"), 1.0]:
             case("nv-readonly.frame-%s-%s-%r" % (name, dt, nv), lambda mk=mk, dt=dt, nv=nv: warned(lambda: mk().to_numpy(dtype=dt, na_value=nv)))
+
+
+def values_only(f):
+    """f's result without its flag and warnings (pandas warns of an overflow in a cast it makes along the way, which
+    Sagebrush doesn't yet, #4103)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a = f()
+    return show(a)[:4]
+
+
+# (a NumPy number into a float32 column is set after the cast, rounded once from its value: np.float64(1e40) into a
+# float64 target stays 1e40; float and integer frame columns of more than one dtype are interleaved, then filled)
+MIX = [("f32-f64", ("float32", "float64")), ("f64-f32", ("float64", "float32")), ("f32-i64", ("float32", "int64")),
+       ("f64-i64", ("float64", "int64")), ("f32-f32", ("float32", "float32"))]
+for v in [np.float64(1e40), np.float64(0.1), 0.1, 1e40, -1e300, np.float64(3.4028235677973366e38), np.uint64(2 ** 24 + 1),
+          2 ** 24 + 1, np.float32(0.1)]:
+    for td in [None, "float32", "float64"]:
+        case("nv-numpy-f32col.series-%s-%r" % (td, v), lambda v=v, td=td: values_only(lambda: pd.Series([1.5, np.nan], dtype="float32").to_numpy(dtype=td, na_value=v)))
+        for name, (d1, d2) in MIX:
+            mk = lambda d1=d1, d2=d2: pd.DataFrame({"a": pd.Series([1.5, np.nan], dtype=d1), "b": pd.Series([np.nan, 2.5] if d2[0] == "f" else [1, 2], dtype=d2)})
+            case("nv-mixed-frame.%s-%s-%r" % (name, td, v), lambda mk=mk, v=v, td=td: values_only(lambda: mk().to_numpy(dtype=td, na_value=v)))
