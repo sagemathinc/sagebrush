@@ -797,11 +797,12 @@ _UNIVERSE_ERRORS = {
 
 
 def _in_ctx(x, k=None):
-    """The k-th element written in [ U | ... ] (k None in a comprehension): a cycle made in U's context is coerced
-    into U (a permutation group), in Magma's words for the collection when it isn't in U (a malformed cycle keeps
-    its own); anything else is admitted by the collection as before."""
+    """The k-th element written in [ U | ... ] (k None in a comprehension): a cycle made in U's context, or a
+    permutation (what arithmetic on cycles there makes, (1, 2, 3)^2), is coerced into U (a permutation group), in
+    Magma's words for the collection when it isn't in U (a malformed cycle keeps its own); anything else is admitted
+    by the collection as before."""
     U, pos, kind = _UNIVS[-1]
-    if isinstance(x, (_MCycle, _MCycles)) and _is_perm_group(U):
+    if (isinstance(x, (_MCycle, _MCycles)) or (isinstance(x, _MPerm) and x.G is not U)) and _is_perm_group(U):
         try:
             return _coerce(U, x)
         except MagmaError as e:
