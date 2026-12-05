@@ -137,8 +137,12 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
   // (per-combination units: a matrix job split, spread across lanes, and folded back into the job's status)
   const jobs = [{ name: "web-sync", runs: 4, timeout_minutes: 40 }, { name: "checks", runs: 1, timeout_minutes: 6 }];
   const u = T.splitUnits(jobs, true);
-  ok(u.map((j) => j.name).join() === "web-sync#0,web-sync#1,web-sync#2,web-sync#3,checks" && u[0].timeout_minutes === 10 && u[0].runs === 1 && u[4].timeout_minutes === 6,
-    "a job of 4 combinations is 4 units of a quarter of its minutes; a job of one run stays whole");
+  ok(u.map((j) => j.name).join() === "web-sync#0,web-sync#1,web-sync#2,web-sync#3,checks" && u[0].timeout_minutes === 40 && u[0].runs === 1 && u[4].timeout_minutes === 6,
+    "a job of 4 combinations is 4 units, each weighing the job's per-run minutes (as the whole job weighed runs times them); a job of one run stays whole");
+  ok(JSON.stringify(T.unitRows("web-sync#2", [{ name: "web-sync", ok: false, seconds: 3 }])) === '[{"name":"web-sync#2","ok":false,"seconds":3}]' && T.unitRows("checks", [{ name: "checks", ok: true, seconds: 1 }])[0].name === "checks",
+    "a unit's report rows take the unit's name; a whole job's keep theirs");
+  const sum = T.summary({ tier: "fast", outcome: "fail", minutes: 9, lanes: 3, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs: { "web-sync": { status: "fail", seconds: 60 } }, units: { "web-sync#0": { status: "pass", seconds: 30 }, "web-sync#1": { status: "fail", seconds: 30 } }, left: [], tails: {}, logs: {} });
+  ok(/fail\s+web-sync#1/.test(sum) && !/web-sync#0/.test(sum), "the summary names a split job's units that didn't pass, and only those");
   ok(T.splitUnits(jobs, false) === jobs, "a ci-local without units: the jobs as they are");
   const lanes = T.planUnits(u, 3);
   ok(lanes.length === 3 && lanes.flatMap((l) => l.jobs).sort().join() === u.map((j) => j.name).sort().join() && lanes.filter((l) => l.jobs.some((n) => n.startsWith("web-sync#"))).length >= 2,
@@ -152,6 +156,8 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
   const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
   ok(/again-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
     "a unit's retry lane is named so the cleanup finds it; its venv and its failure tail go by its job");
+  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(jobs, a\.lanes\)/.test(src) && /jobs: byJob\(st\), units: st/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
+    "the run splits the plan into units when ci-local takes them, packs them, names their rows, and folds them into the report");
 }
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);

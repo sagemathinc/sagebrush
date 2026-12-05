@@ -173,15 +173,18 @@ export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
 }
 
 // A job with a matrix of several combinations, from a ci-local that takes units (job#i), split into one unit per
-// combination, each weighed at its share of the job's minutes: they spread across the lanes, and each is retried
-// alone. A job of one run stays whole.
+// combination: they spread across the lanes, and each is retried alone. A job of one run stays whole. A job's
+// minutes (ci/test-tiers.json, CI's own timings) are per run: each CI shard of a matrix is a job of its own there, so
+// each unit weighs the job's minutes, as the whole job weighed its runs times them.
 export function splitUnits(jobs, units) {
   if (!units) return jobs;
   return jobs.flatMap((j) => (j.runs > 1
-    ? Array.from({ length: j.runs }, (_, i) => ({ ...j, name: `${j.name}#${i}`, runs: 1, timeout_minutes: j.timeout_minutes / j.runs }))
+    ? Array.from({ length: j.runs }, (_, i) => ({ ...j, name: `${j.name}#${i}`, runs: 1 }))
     : [j]));
 }
 export const baseOf = (unit) => unit.split("#")[0];
+// A unit's rows, its one combination's, are the unit's; a whole job's keep their names
+export const unitRows = (job, rows) => (job.includes("#") ? rows.map((r) => ({ ...r, name: job })) : rows);
 // The lanes for the plan's units (planShards takes job names only: the units are packed under stand-in names)
 export function planUnits(jobs, lanes) {
   const ids = jobs.map((j, i) => ({ ...j, name: `u${i}` }));
@@ -267,7 +270,7 @@ async function lane(a, key, jobs, commit, port) {
       let rep = null;
       try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { /* (no report: the job is missing) */ }
       // (a unit's rows, its one combination's, are the unit's)
-      const rows = jobRows(job, rep, code).map((r) => (job.includes("#") ? { ...r, name: job } : r));
+      const rows = unitRows(job, jobRows(job, rep, code));
       if (rows.length > (Array.isArray(rep?.jobs) ? rep.jobs.length : 0)) say(`--- make test: job ${job}: its run didn't end whole (exit ${code}${rep?.interrupted ? `, interrupted: ${rep.interrupted}` : ""}): failed`);
       out.push(...rows);
     }
