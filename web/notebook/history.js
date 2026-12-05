@@ -288,21 +288,26 @@ const PUBLISHED_CLIENT = "S000000000000000";
 class PublishedHistory extends NotebookHistory {
   sessionOptions() { return { ...super.sessionOptions(), clientId: PUBLISHED_CLIENT, clock: () => this.at }; }
 }
-/** The history `h` as it is published ("Include edit history"): its versions as TimeTravel shows them, recorded
- * again one after another, each at its own time, by one anonymous writer.  So nothing of any device's or tab's id is
- * in it, nor the execution journal (whose runs name versions by id); each version's notebook is exactly docAt's.
- * -> {envs (the history's patches), versions (how many)} */
-export async function publishedHistory(h) {
+/** The history `h` as it is published ("Include edit history", and a downloaded .ipynb's history: ipynb-history.js):
+ * its versions as TimeTravel shows them, recorded again one after another, each at its own time, by one anonymous
+ * writer.  So nothing of any device's or tab's id is in it, nor the execution journal (whose runs name versions by
+ * id); each version's notebook is exactly docAt's.  `since` (ms): only the versions from then on, the first of them
+ * recorded whole (so the range's earlier text isn't in it at all).
+ * -> {envs (the history's patches), versions (how many), from, to (the first and last version's times, ms; null
+ * when none)} */
+export async function publishedHistory(h, { since = 0 } = {}) {
   const store = new MemoryPatchStore();
   store.clear = async () => {};
   const out = new PublishedHistory(store);
   out.at = 0;
   await out.init();
   // (each version made from the one before it, which is this replay's head: so each is recorded exactly as it was)
-  let prev = NO_VERSIONS;
+  let prev = NO_VERSIONS, from = null, to = null;
   for (const v of h.versions()) {
-    if (!v.time) continue;
+    if (!v.time || v.ms < since) continue;
     out.at = v.ms;
+    from ??= v.ms;
+    to = v.ms;
     const doc = h.docAt(v.time);
     out.record(doc, prev);
     prev = doc;
@@ -310,5 +315,5 @@ export async function publishedHistory(h) {
   // (no provenance: the session's own user field and source, whatever they hold, left out)
   const envs = (await store.loadInitial()).patches.map(({ userId: _u, source: _s, ...e }) => e);
   out.close();
-  return { envs, versions: envs.length };
+  return { envs, versions: envs.length, from, to };
 }
