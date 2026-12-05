@@ -109,12 +109,31 @@ def shared_first(opt):
     fig, (a, b) = plt.subplots(2, sharex=True)
     a.plot([0, 2], [0, 4])
     b.plot([1, 5], [1, 5])
-    a.axis(opt)
+    if isinstance(opt, tuple):
+        a.axis(opt[0], emit=opt[1])
+    else:
+        a.axis(opt)
     b.plot([1, 10], [1, 5])
     out = (r(a.get_xlim()), r(b.get_xlim()))
     plt.close(fig)
     return out
 
 
-for opt in ("scaled", "tight", "image"):
-    print("shared", opt, "read first", shared_first(opt))
+print("shared scaled read first", shared_first("scaled"))
+print("shared scaled emit False read first", shared_first(("scaled", False)))
+
+
+# 'tight' and 'image' on one of two Axes sharing x, more data on the other, read from the other: autoscaled with it
+def shared_other_first(opt, emit=True):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    a.plot([0, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+    a.axis(opt, emit=emit)
+    b.plot([1, 10], [1, 5])
+    out = (r(b.get_xlim()), r(a.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+for opt in ("tight", "image"):
+    print("shared", opt, "other read first", shared_other_first(opt), shared_other_first(opt, emit=False))

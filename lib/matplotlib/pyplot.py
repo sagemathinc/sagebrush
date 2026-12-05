@@ -2498,15 +2498,20 @@ class Axes:
                 if arg == "equal":
                     set_aspect(self, "equal", "datalim")
                 elif arg in ("scaled", "image", "tight", "square"):
-                    # (the limits kept as they are now, for every Axes sharing them, as matplotlib's autoscaling off)
+                    # (the limits kept as they are now, for every Axes sharing them, as matplotlib's autoscaling off;
+                    # emit= only for 'square', as matplotlib's. 'tight' and 'image' leave an axis shared with another
+                    # Axes autoscaling: matplotlib's shared limits are then lazy, decided by which Axes is read first)
                     if arg != "tight":
                         set_aspect(self, "equal", "box")
                     (x0, x1), (y0, y1) = self.get_xlim(), self.get_ylim()
                     if arg == "square":
                         edge = max(x1 - x0, y1 - y0)
                         x1, y1 = x0 + edge, y0 + edge
-                    self.set_xlim(x0, x1, emit=emit, auto=False)
-                    self.set_ylim(y0, y1, emit=emit, auto=False)
+                    keep = arg in ("scaled", "square")
+                    if keep or len(self._group("x")) < 2:
+                        self.set_xlim(x0, x1, emit=emit if arg == "square" else True, auto=False)
+                    if keep or len(self._group("y")) < 2:
+                        self.set_ylim(y0, y1, emit=emit if arg == "square" else True, auto=False)
             else:
                 raise ValueError("Unrecognized string %r to axis; try 'on' or 'off'" % (arg,))
         else:
