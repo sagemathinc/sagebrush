@@ -385,6 +385,12 @@ def _field_width(width):
 
 def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
     nm = fmt.names_of(x) if names else None
+    if names and nm is None and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        # (a one-dimensional array's dimnames are its names, as names() reads them: format(as.Date(0) +
+        # table(c("a", "b"))) is named a and b, R 4.5.3)
+        from .access import names_or_1d
+        one = names_or_1d(x)
+        nm = one if isinstance(one, RVector) and one.type == "character" else None
     if not x.data:
         return chr_([], {"names": nm} if nm is not None else None)
     n = max(len(x.data), len(patterns))
@@ -412,6 +418,27 @@ def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
             if printer is not None:
                 printer(out)
             return out
+
+
+def writable(day):
+    """Whether a day (or NA) has a date's text: NA, an infinity, or a day in the years R writes."""
+    if day is None or not math.isfinite(day):
+        return True
+    year = _parts(day)[1]
+    if MAX_YEAR < year <= MAX_YEAR + 1900:
+        # (R 4.5.3 errors here, as.character(as.Date(784351576777)) is "invalid format '%d'"; later days keep the
+        # number's text)
+        raise NotSupported("the text of a Date just past the last year R writes")
+    return MIN_YEAR <= year <= MAX_YEAR
+
+
+def year_before_first(day):
+    """A day in the year just before the first one R writes has the text "NA-%m-%d" there (R 4.5.3,
+    as.character(as.Date(-784352321872)) is "NA-01-01"); None for any other day."""
+    if day is None or not math.isfinite(day):
+        return None
+    d, year = _parts(day)
+    return "NA-%02d-%02d" % (d.month, d.day) if year == MIN_YEAR - 1 else None
 
 
 def as_character(x):

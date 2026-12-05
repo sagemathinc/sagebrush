@@ -36,6 +36,16 @@ def _as_chars(v, what):
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data
+    if what != "nchar()" and has_class(v, "Date"):
+        # (as.character() dispatches: a Date's text, R 4.5.3, paste(as.Date(0)) is "1970-01-01"; nchar() counts the
+        # days' digits, nchar(as.Date(0)) is 1. A day outside the years a date can be written in keeps the number's
+        # text, as before: R gives "1e+12" for as.Date(1e12))
+        from .dates import as_character, writable, year_before_first
+        if all(writable(e) for e in v.data):
+            return as_character(v).data
+        plain = coerce(RVector(v.type, v.data), "character")
+        dated = as_character(RVector(v.type, [e if writable(e) else None for e in v.data], {"class": v.attrs["class"]})).data
+        return [d if writable(e) else year_before_first(e) or p for e, d, p in zip(v.data, dated, plain)]
     from .factors import is_factor, labels_of
     if is_factor(v):
         # (a factor's labels, not its codes: R 4.5.3, substring(factor("abc"), 2) is "bc")
@@ -586,6 +596,9 @@ class _Arg:
             elif self.labels is not None:
                 # (a factor's %s is its label, its %d its code: R 4.5.3, sprintf("%s", factor("b")) is "b")
                 s = None if e is None else self.labels[e - 1]
+            elif has_class(self.v, "Date"):
+                # (a Date's %s is its text, its %d its day number: R 4.5.3)
+                s = _as_chars(RVector(self.v.type, [e], {"class": self.v.attrs["class"]}), "sprintf()")[0]
             else:
                 s = _as_chars(RVector(self.v.type, [e]), "sprintf()")[0]
             return _str_pieces("NA" if s is None else s, flags, width, prec)
