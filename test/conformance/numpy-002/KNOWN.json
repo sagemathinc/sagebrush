@@ -1,6 +1,6 @@
 {
   "NP251-C2-linspace-step-004": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K01",
     "reason": "retstep returns a Python float instead of NumPy float64 scalar; array and step numerical values agree.",
     "observed": {
@@ -34,7 +34,7 @@
     }
   },
   "NP251-C2-linspace-step-005": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K02",
     "reason": "retstep returns a Python float instead of NumPy float64 scalar; array and step numerical values agree.",
     "observed": {
@@ -84,7 +84,7 @@
     }
   },
   "NP251-C2-linspace-step-006": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K03",
     "reason": "retstep returns a Python float instead of NumPy float64 scalar; array and step numerical values agree.",
     "observed": {
@@ -134,7 +134,7 @@
     }
   },
   "NP251-C2-meshgrid-001": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K04",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -172,7 +172,7 @@
     }
   },
   "NP251-C2-meshgrid-002": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K05",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -210,7 +210,7 @@
     }
   },
   "NP251-C2-meshgrid-003": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K06",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -268,7 +268,7 @@
     }
   },
   "NP251-C2-meshgrid-004": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K07",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -326,7 +326,7 @@
     }
   },
   "NP251-C2-meshgrid-005": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K08",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -444,7 +444,7 @@
     }
   },
   "NP251-C2-meshgrid-006": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K09",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -552,7 +552,7 @@
     }
   },
   "NP251-C2-meshgrid-007": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K10",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -608,7 +608,7 @@
     }
   },
   "NP251-C2-meshgrid-008": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K11",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -646,7 +646,7 @@
     }
   },
   "NP251-C2-meshgrid-009": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K12",
     "reason": "sparse=True is ignored: dense coordinate shapes are returned; container is a list instead of a tuple.",
     "observed": {
@@ -764,7 +764,7 @@
     }
   },
   "NP251-C2-meshgrid-010": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K13",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -882,7 +882,7 @@
     }
   },
   "NP251-C2-meshgrid-011": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K14",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -1031,7 +1031,7 @@
     }
   },
   "NP251-C2-meshgrid-012": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K15",
     "reason": "sparse=True is ignored: dense coordinate shapes are returned; container is a list instead of a tuple.",
     "observed": {
@@ -1139,7 +1139,7 @@
     }
   },
   "NP251-C2-meshgrid-013": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K16",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -1247,7 +1247,7 @@
     }
   },
   "NP251-C2-meshgrid-014": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K17",
     "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
     "observed": {
@@ -1411,7 +1411,7 @@
     }
   },
   "NP251-C2-meshgrid-errors-001": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K18",
     "reason": "An invalid indexing keyword is silently accepted instead of raising the reference ValueError.",
     "observed": {
@@ -1469,7 +1469,7 @@
     }
   },
   "NP251-C2-stack-006": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K19",
     "reason": "vstack broadcasts unequal input lengths instead of raising a dimension-mismatch ValueError.",
     "observed": {
@@ -1517,7 +1517,7 @@
     }
   },
   "NP251-C2-stack-012": {
-    "owner": "@sagebrush-numeric-lead",
+    "owner": "numeric",
     "backlog": "CONF-NP002-K20",
     "reason": "column_stack broadcasts unequal input lengths instead of raising a dimension-mismatch ValueError.",
     "observed": {
