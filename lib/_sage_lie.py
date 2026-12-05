@@ -4078,29 +4078,45 @@ class WeylCharacterRingElement:
             return self._P._el({})  # (a negative power is 0, as Sage's)
         if k == 0:
             return self._P.one()
+        from _sage_matrix import _allocation_allowance, _check_allocation
+        P = self._P
         ws = self._weights()
-        z = self._P._zero_weight()
+        # (k + 1 layers, admitted before they are made; a term is its weight, key and
+        # coefficient, whose bits grow with the degree, so twice the bare size)
+        what, allowance = "A character power of degree %s" % k, _allocation_allowance()
+        size, term_size = 128 * (k + 1), 2 * (128 + 48 * P._D.dim)
+        _check_allocation(what, size, allowance, "one character power")
+        z = P._zero_weight()
         layers = [{z: 1}] + [{} for _ in range(k)]
+        terms = 1
         # each weight w of multiplicity m, of either sign, multiplies the generating series by
         # (1 + t e^w)^m (exterior) or (1 - t e^w)^(-m) (symmetric), whose t^i terms are e^(i w) times
         # binom(m, i) or (-1)^i binom(-m, i); a negative multiplicity was skipped, so the exterior
         # square of -1 was 0 (Sage: A1(0))
         for w, m in ws.items():
             e = -m if sym else m
+            # (the k + 1 binomials, of at most k * bitlen(|e| + k) bits each, and the
+            # layers' copy, admitted before either is made)
+            held = size + (k + 1) * (32 + k * (abs(e) + k).bit_length() // 8) + 2 * term_size * terms
+            _check_allocation(what, held, allowance, "one character power")
             coef, b = [1], 1
             for i in range(1, k + 1):
                 b = b * (e - i + 1) // i  # (binom(e, i), an integer for e of either sign)
                 coef.append(b * (-1) ** i if sym else b)
             new = [dict(L) for L in layers]
+            added = 0
             for j in range(1, k + 1):
                 for i in range(1, j + 1):
                     if coef[i]:
                         shift = _smul(i, w)
                         for u, c in layers[j - i].items():
                             v = _addv(u, shift)
+                            if v not in new[j]:
+                                added += 1
+                                _check_allocation(what, held + term_size * added, allowance, "one character power")
                             new[j][v] = new[j].get(v, 0) + c * coef[i]
             layers = new
-        P = self._P
+            terms += added
         dec = _decompose(P._D, layers[k])
         return P._el({P._norm(v): c for v, c in dec.items()})
 
@@ -4112,6 +4128,25 @@ class WeylCharacterRingElement:
             sage: B3 = WeylCharacterRing("B3", style="coroots")
             sage: B3(0,0,1).symmetric_power(5)
             B3(0,0,1) + B3(0,0,3) + B3(0,0,5)
+
+        A power's layers and terms are admitted before they are made::
+
+            sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit  # sagebrush only
+            sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE  # sagebrush only
+            sage: A2 = WeylCharacterRing("A2")  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     A2(1,0,0).symmetric_power(10^5)
+            ....: except MemoryError as e:
+            ....:     print(str(e).splitlines()[1].split(" needs")[0])
+            A character power of degree 100000
+            sage: A1 = WeylCharacterRing("A1")  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     A1(1,0).symmetric_power(200)
+            ....: except MemoryError as e:
+            ....:     print(str(e).splitlines()[1].split(" needs")[0])
+            A character power of degree 200
+            sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl  # sagebrush only
+            True
         """
         return self._power(k, True)
 
