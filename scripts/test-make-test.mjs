@@ -183,6 +183,17 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     const r32 = T.reserveCores(T.cpuList("0-31"));
     ok(r32.alone === "28,29,30,31" && r32.packed === T.cpuList("0-27").join() && T.reserveCores(T.cpuList("0-6")) === null && T.reserveCores(T.cpuList("0-7")).alone === "4,5,6,7" && T.reserveCores(null) === null,
       "reserveCores: the last 4 for the alone jobs, the rest the lanes'; none under 8 cores");
+    // (whole cores: on 32 vCPUs where CPU i and i+16 share a core, the last 4 CPUs' cores are 12-15 and 28-31, all 8
+    //  theirs; a core this process can't use whole gives no reservation)
+    const ht = (c) => [c % 16, (c % 16) + 16];
+    const r = T.reserveCores(T.cpuList("0-31"), 4, ht);
+    ok(r.alone === "14,15,30,31" && r.packed.split(",").length === 28 && !r.packed.split(",").some((c) => ["14", "15", "30", "31"].includes(c)),
+      `reserveCores takes whole cores, no lane on a reserved CPU's sibling (${r.alone})`);
+    ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "a core not wholly this process's gives no reservation (then after the lanes)");
+    ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings");
+    // (an alone job's result is folded in like a lane's: a failing alone job fails the run)
+    ok(/for \(const \[n, x, y\] of cores \? await aloneRun : await runAlone\(null\)\) \{\n    shards\.push\(\{ jobs: \[n\] \}\); results\.push\(x\);/.test(src) && src.indexOf("const names = shards.flatMap((s) => s.jobs);") > src.indexOf("shards.push({ jobs: [n] }); results.push(x);"),
+      "each alone job's result joins the lanes' before the run's statuses are read");
     const tf = JSON.parse(readFileSync(join(ROOT, "ci/test-tiers.json"), "utf8")), lg = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
     ok(tf.alone?.includes("interrupt-matrix") && tf.alone.every((n) => lg.includes(`job \`${n}\``) && lg.includes("`alone`")), "interrupt-matrix runs alone, with its line in ci/test-ledger.md");
   }

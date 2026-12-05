@@ -211,11 +211,27 @@ export function cpuList(s) {
   }
   return out;
 }
-// The alone jobs' own cores: the last n of the cores this process may use, the rest everyone else's -> {packed, alone}
-// as taskset lists, or null with fewer than 2n (the alone jobs then run after the lanes, on the whole machine)
-export function reserveCores(allowed, n = 4) {
+// The alone jobs' own cores: whole physical cores from the end of those this process may use, at least n CPUs, so no
+// lane shares a core's hyperthreads with them (siblings(cpu) -> that core's CPUs, Linux's thread_siblings_list; without
+// it each CPU is a core); the rest everyone else's -> {packed, alone} as taskset lists, or null with fewer than 2n
+// (the alone jobs then run after the lanes, on the whole machine)
+export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
   if (!Array.isArray(allowed) || allowed.length < 2 * n) return null;
-  return { packed: allowed.slice(0, -n).join(","), alone: allowed.slice(-n).join(",") };
+  const mine = new Set();
+  for (let k = allowed.length - 1; k >= 0 && mine.size < n; k--) {
+    if (mine.has(allowed[k])) continue;
+    const core = siblings(allowed[k]);
+    // (a core some of whose CPUs this process may not use can't be had whole: none of it)
+    if (!Array.isArray(core) || !core.includes(allowed[k]) || !core.every((c) => allowed.includes(c))) return null;
+    for (const c of core) mine.add(c);
+  }
+  const packed = allowed.filter((c) => !mine.has(c));
+  if (packed.length < n) return null;
+  return { packed: packed.join(","), alone: allowed.filter((c) => mine.has(c)).join(",") };
+}
+// A CPU's core, from /sys: its thread_siblings_list, or the CPU alone when it can't be read
+export function siblingsOf(cpu) {
+  try { return cpuList(readFileSync(`/sys/devices/system/cpu/cpu${cpu}/topology/thread_siblings_list`, "utf8")) ?? [cpu]; } catch { return [cpu]; }
 }
 // At most n of the given tasks at once: limiter(n)(task) -> task's promise, started when a slot is free
 export function limiter(n) {
@@ -431,7 +447,7 @@ async function run(a, now, t0) {
   //  with this process and every child they start keep to the other cores; else after the lanes, on the whole machine)
   let cores = null;
   if (alone.length && process.platform === "linux") {
-    cores = reserveCores(cpuList(/^Cpus_allowed_list:\s*(.*)$/m.exec(readFileSync("/proc/self/status", "utf8"))?.[1]));
+    cores = reserveCores(cpuList(/^Cpus_allowed_list:\s*(.*)$/m.exec(readFileSync("/proc/self/status", "utf8"))?.[1]), 4, siblingsOf);
     if (cores && spawnSync("taskset", ["-a", "-p", "-c", cores.packed, String(process.pid)], { stdio: "ignore" }).status !== 0) cores = null;
   }
   const runAlone = async (pin) => {
