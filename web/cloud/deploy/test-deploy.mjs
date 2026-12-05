@@ -1325,3 +1325,9 @@ test("keys-dev report: absent and 'not attached yet' are no failure; any other k
     { check: ok, npm: "success", deploy: "success", readback: rb, health: null },
   ]) assert.equal(keysReport(s).failed, true, JSON.stringify(s));
 });
+
+test("the release checks that the hosted site serves every file the service worker precaches, after prepare-site", () => {
+  const sh = readFileSync(new URL("./build-release.sh", import.meta.url), "utf8");
+  assert.match(sh, /node web\/site-shell\.mjs web\/dist\/sw\.js web\/cloud\/site\/public \|\| die/);
+  assert.ok(sh.indexOf("node web/site-shell.mjs") > sh.indexOf("node web/cloud/prepare-site.mjs"), "the check reads prepare-site's copy");
+});
