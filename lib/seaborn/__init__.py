@@ -107,19 +107,22 @@ def _label(data, x):
 # ---------------------------------------------------------------- statistics
 
 def _auto_edges(x, lo, hi):
-    # (NumPy's histogram_bin_edges(x, "auto", range): the narrower of the Freedman-Diaconis and Sturges widths of the
-    # values in range, Sturges's where the IQR is 0, over [lo, hi])
+    # (NumPy 2's histogram_bin_edges(x, "auto", range): over [lo, hi], widened by 0.5 each way when lo == hi, the
+    # values in range give the width min(max(FD, sqrt/2), Sturges), where FD = 2 IQR n^(-1/3), sqrt = ptp/sqrt(n),
+    # Sturges = ptp/(log2(n) + 1), ptp the values' own; a zero width, or no values, is one bin)
     if lo == hi:
         lo, hi = lo - 0.5, hi + 0.5
     x = x[(x >= lo) & (x <= hi)]
     n = x.size
-    if n == 0:
-        return np.linspace(lo, hi, 2)
-    sturges = (hi - lo) / (np.log2(n) + 1.0)
-    q75, q25 = np.percentile(x, [75, 25])
-    fd = 2.0 * (q75 - q25) * n ** (-1.0 / 3.0)
-    width = min(fd, sturges) if fd > 0 else sturges
-    nbins = max(int(np.ceil((hi - lo) / width)), 1) if width > 0 else 1
+    nbins = 1
+    if n:
+        ptp = float(x.max() - x.min())
+        sturges = ptp / (np.log2(n) + 1.0)
+        q75, q25 = np.percentile(x, [75, 25])
+        fd = 2.0 * (q75 - q25) * n ** (-1.0 / 3.0)
+        width = min(max(fd, ptp / np.sqrt(n) / 2.0), sturges)
+        if width:
+            nbins = int(np.ceil((hi - lo) / width))
     return np.linspace(lo, hi, nbins + 1)
 
 

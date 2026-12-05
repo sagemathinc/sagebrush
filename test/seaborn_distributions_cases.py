@@ -57,3 +57,16 @@ try:
     sns.set(style="nope")
 except ValueError as e:
     print("ValueError", str(e)[:20])
+# the default bins are NumPy 2's "auto", FD floored at half the sqrt rule's width (TESTS review of a78435f9): small
+# integer, skewed, constant, one-value and two-value data, and a binrange without bins
+rng = np.random.default_rng(23)
+for name, d in (("ints", np.array([1.0, 2, 2, 3, 3, 3, 10])), ("neg", -rng.exponential(2, 40)),
+                ("const", np.full(10, 4.0)), ("one", np.array([2.5])), ("two", np.array([1.0, 2.0])),
+                ("n50", rng.normal(size=50))):
+    for kw in ({}, {"kde": True}, {"stat": "density"}, {"binrange": (-1, 4)}):
+        if kw.get("kde") and name in ("const", "one"):
+            continue
+        fig, ax = plt.subplots()
+        sns.histplot(d, ax=ax, **kw)
+        show("%s auto %s" % (name, sorted(kw.items())), ax)
+        plt.close(fig)
