@@ -553,7 +553,7 @@ def test_sigterm_while_the_kernel_starts_leaves_nothing():
                     o = json.load(open(f))
                 except (OSError, ValueError):
                     continue
-                if o.get("child") == p.pid:
+                if isinstance(o, dict) and o.get("child") == p.pid:  # (another process's record may be anything)
                     return os.path.dirname(f), o
             return None, None
         for _ in range(200):
