@@ -1,0 +1,451 @@
+{
+ "cases": [
+  {
+   "id": "dist3-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 0.0282475249 0.1210608210 0.2334744405 0.2668279320 0.2001209490\n [6] 0.1029193452 0.0367569090 0.0090016920 0.0014467005 0.0001377810\n[11] 0.0000059049\n"
+  },
+  {
+   "id": "dist3-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a       b \n0.15625 0.31250 \n[1] -1.163151\n"
+  },
+  {
+   "id": "dist3-3",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(2.5, 5, 0.5) : non-integer x = 2.500000\n",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "dist3-4",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In dbinom(c(1.5, 2, -2.5), 5, 0.5) : non-integer x = 1.500000\n2: In dbinom(c(1.5, 2, -2.5), 5, 0.5) : non-integer x = -2.500000\n",
+   "stdout": "[1] 0.0000 0.3125 0.0000\n"
+  },
+  {
+   "id": "dist3-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(1, 2.5, 0.5) : NaNs produced\nWarning message:\nIn dbinom(1, -1, 0.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-6",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(1, 5, 1.5) : NaNs produced\nWarning message:\nIn dbinom(1, 5, -0.1) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] 0\n[1] -Inf\n"
+  },
+  {
+   "id": "dist3-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist3-9",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(2 + 2e-09, 5, 0.5) : non-integer x = 2.000000\n",
+   "stdout": "[1] 0.3125\n[1] 0\n"
+  },
+  {
+   "id": "dist3-10",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(1000 + 2e-06, 2000, 0.5) : non-integer x = 1000.000002\nWarning message:\nIn dbinom(2, 5 + 1e-08, 0.5) : NaNs produced\n",
+   "stdout": "[1] 0.01783901\n[1] 0\n[1] 0.3125\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3678794\n[1] 0.02522502\n[1] -6931.472\n"
+  },
+  {
+   "id": "dist3-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.062523502209 0.220320912546 0.323487054135 0.253312613820 0.111578175135\n[6] 0.026212015746 0.002565726409\n"
+  },
+  {
+   "id": "dist3-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]      NA 0.15625     NaN\n[1] NA\n[1] NaN\nnumeric(0)\n"
+  },
+  {
+   "id": "dist3-14",
+   "status": 1,
+   "stderr": "Error in dbinom(1, 5) : argument \"prob\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist3-15",
+   "status": 1,
+   "stderr": "Error in dbinom(factor(1), 5, 0.5) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist3-16",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(2.5, 5, 1.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist3-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.03125 0.18750 0.50000 0.81250 0.96875 1.00000\n[1] 0.3503893\n"
+  },
+  {
+   "id": "dist3-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5\n[1] 0.8125\n[1] 0.5\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist3-19",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pbinom(2, 5.5, 0.5) : non-integer n = 5.500000\n2: In pbinom(2, 5.5, 0.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist3-20",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pbinom(2, 5 + 5e-09, 0.5) : non-integer n = 5.000000\n2: In pbinom(2, 5 + 5e-09, 0.5) : NaNs produced\n",
+   "stdout": "[1] 0.5\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-21",
+   "status": 0,
+   "stderr": "Warning message:\nIn pbinom(2, 5, 1.5) : NaNs produced\nWarning message:\nIn pbinom(2, Inf, 0.5) : NaNs produced\nWarning message:\nIn pbinom(2, -1, 0.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 1 0\n[1] 1\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist3-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -6931.472\n[1] -0.6931472\n"
+  },
+  {
+   "id": "dist3-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -6861.383\n[1] 1\n"
+  },
+  {
+   "id": "dist3-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5002676\n[1] 0.5000892\n"
+  },
+  {
+   "id": "dist3-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.05764801 0.25529833 0.55177381 0.80589565 0.94203235 0.98870779 0.99870967\n[8] 0.99993439 1.00000000\n"
+  },
+  {
+   "id": "dist3-27",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pbinom(2, -1.5, 0.5) : non-integer n = -1.500000\n2: In pbinom(2, -1.5, 0.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist3-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5\n[1] 5\n"
+  },
+  {
+   "id": "dist3-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n[1] 4\n[1] 3\n"
+  },
+  {
+   "id": "dist3-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 5\n[1] 5 0\n[1] 0\n[1] 5\n[1] 0\n"
+  },
+  {
+   "id": "dist3-31",
+   "status": 0,
+   "stderr": "Warning message:\nIn qbinom(1.5, 5, 0.5) : NaNs produced\nWarning message:\nIn qbinom(0.5, -1, 0.5) : NaNs produced\nWarning message:\nIn qbinom(0.5, Inf, 0.5) : NaNs produced\nWarning message:\nIn qbinom(0.5, 5, 1.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-32",
+   "status": 0,
+   "stderr": "Warning message:\nIn qbinom(0.5, 5, 0.5, log.p = TRUE) : NaNs produced\n",
+   "stdout": "[1] 2\n[1] 5\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3033\n[1] 6967\n"
+  },
+  {
+   "id": "dist3-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "dist3-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "dist3-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 299760\n[1] 0 5\n"
+  },
+  {
+   "id": "dist3-37",
+   "status": 0,
+   "stderr": "Warning message:\nIn qbinom(0, -1, 0.5) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist3-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.049787068 0.149361205 0.224041808 0.224041808 0.168031356 0.100818813\n[7] 0.050409407 0.021604031 0.008101512\n[1] -1.495923\n"
+  },
+  {
+   "id": "dist3-39",
+   "status": 0,
+   "stderr": "Warning message:\nIn dpois(2.5, 3) : non-integer x = 2.500000\n",
+   "stdout": "[1] 0\n[1] 0\n[1] 1\n[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist3-40",
+   "status": 0,
+   "stderr": "Warning message:\nIn dpois(1, -1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist3-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0003989422\n[1] -1e+06\n[1]  9.999900e-01 3.287917e-315  0.000000e+00\n"
+  },
+  {
+   "id": "dist3-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.08208499862389880 0.20521249655974699 0.25651562069968376\n[4] 0.21376301724973648 0.13360188578108531 0.06680094289054263\n[7] 0.02783372620439277 0.00994061650156885\n"
+  },
+  {
+   "id": "dist3-43",
+   "status": 1,
+   "stderr": "Error in dpois(1) : argument \"lambda\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist3-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.04978707 0.19914827 0.42319008 0.64723189 0.81526324 0.91608206 0.96649146\n[1] 0.4231901\n[1] 0.6472319\n[1] 0.4231901\n[1] 0\n"
+  },
+  {
+   "id": "dist3-45",
+   "status": 0,
+   "stderr": "Warning message:\nIn ppois(2, -1) : NaNs produced\n",
+   "stdout": "[1] 1\n[1] 0\n[1] 1\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1000\n[1] -1301.453\n[1] 0.000292337\n"
+  },
+  {
+   "id": "dist3-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.1598712 0.5026596 0.8425486\n"
+  },
+  {
+   "id": "dist3-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5\n[1] 0\n[1]   0 Inf\n[1] Inf   0\n"
+  },
+  {
+   "id": "dist3-49",
+   "status": 0,
+   "stderr": "Warning message:\nIn qpois(0.5, -1) : NaNs produced\nWarning message:\nIn qpois(0.5, Inf) : NaNs produced\nWarning message:\nIn qpois(1.5, 3) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "dist3-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1001282\n[1] 6286\n[1] 0\n[1] 2\n"
+  },
+  {
+   "id": "dist3-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "dist3-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] 0.125 0.375\n[2,] 0.375 0.125\n          [,1]      [,2]\n[1,] 0.3678794 0.9196986\n[2,] 0.7357589 0.9810118\n"
+  },
+  {
+   "id": "dist3-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.250000 0.421875 0.010000\n"
+  },
+  {
+   "id": "dist3-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5000005\n"
+  },
+  {
+   "id": "dist3-55",
+   "status": 1,
+   "stderr": "Warning message:\nIn qpois(0.5, 3, log.p = NA) : NaNs produced\nWarning message:\nIn dbinom(1, 5, 0.5, log = \"TRUE\") : NAs introduced by coercion\nError in ppois(\"2\", 3) : Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": "[1] NaN\n[1] -1.856298\n"
+  },
+  {
+   "id": "dist3-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "dist3-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist3-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3678794\n[1] 1.261566e-78\n[1] 3.989423e-78\n[1] 0.7357589\n[1] 0.3678794\n"
+  },
+  {
+   "id": "dist3-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9217\n[1] 32\n[1] 0\n"
+  },
+  {
+   "id": "dist3-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9893\n[1] 107\n"
+  },
+  {
+   "id": "dist3-61",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In qbinom(-1000, 10000, 0.9, lower.tail = FALSE, log.p = TRUE) :\n  pbeta(*, log.p=TRUE) -> bpser(a=9982, b=19, x=0.9,...) underflow to -Inf\n2: In qbinom(-1000, 10000, 0.9, lower.tail = FALSE, log.p = TRUE) :\n  pbeta(*, log.p=TRUE) -> bpser(a=9981, b=20, x=0.9,...) underflow to -Inf\n",
+   "stdout": "[1] 9980\n"
+  },
+  {
+   "id": "dist3-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 0\n[1] TRUE\n"
+  },
+  {
+   "id": "dist3-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    1   14 1434\n[1] -2766.28\n"
+  },
+  {
+   "id": "dist3-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0\n[1] \"0\"  \"-0\" \"-0\"\n[1] \"-0\"\n"
+  },
+  {
+   "id": "dist3-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.6065307\n[1] 0\n[1] -6.347213\n"
+  },
+  {
+   "id": "dist3-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3047122\n[1] 0.02650338\n"
+  },
+  {
+   "id": "dist3-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.6172172\n[1] -0.9602876\n[1] 19 22\n[1] 21\n"
+  },
+  {
+   "id": "dist3-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 902336\n"
+  },
+  {
+   "id": "dist3-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 496031\n"
+  },
+  {
+   "id": "dist3-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "dist3-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "dist3-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "dist3-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+16\n"
+  },
+  {
+   "id": "dist3-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -921.8325\n[1] -741.1522\n[1] -742.6145\n[1] -816.5835\n[1] -458.2144\n[1] -973.665\n[1] 1.333977e-322\n[1] -789.2759\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}
