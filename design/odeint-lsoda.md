@@ -206,3 +206,85 @@ master alongside, a generous bound, and runs on the long tier only.
 2. Codex writes stage 1 (BDF with Newton, section 5), then stage 2 (Adams and switching), from this spec only.
    Claude (a fresh reviewer) reviews each.
 3. PR with stage 1 and 2 by **Dec 9**. If stage 2 slips, stage 1 ships alone, as the fallback.
+
+## 10. Follow-on (design only, not in this PR): a traced-callback fast path
+
+Added at the coordinator's request, with William's "mini compiler" suggestion. This section changes neither the
+Adams/BDF PR's scope nor its Dec 9 date.
+
+**Idea.** Course right-hand sides are small, self-contained arithmetic on `y` and `t`. Call `f` once with tracer
+objects for `y` and `t`, record what it does as an expression DAG, compile the DAG, and let the solver evaluate the
+RHS without the interpreter.
+
+**What the tracer records:**
+- `+ - * / **`, unary minus, and `abs`;
+- the NumPy elementwise math functions on scalars: `np.exp`, `log`, `sin`, `cos`, `tan`, `sqrt`, `tanh`, `arctan`,
+  `power`;
+- `y[i]` with constant `i`, unpacking `x, y, z = Y`, and constants (closed-over floats and ints, read once at
+  trace time);
+- the return value as a list, a tuple or a 1-D array of DAG nodes.
+
+**Bail-outs.** Any of these makes `f` fall back silently to the normal Python call, for the whole solve:
+- `bool()` or a comparison on a tracer (a data-dependent branch);
+- an attribute or call not on the allowlist, which covers user functions called inside `f` unless they too trace;
+- a side effect: any print or I/O, or a write to a global, a closure cell, a container or an attribute;
+- a dtype other than float64, or a shape mismatch;
+- an exception during the trace.
+
+Side effects are detected by running the trace under a guard that records writes.
+
+**Validation.** For the first 3 RHS calls, both the traced and the real `f` run and their results must be identical
+bit for bit. On any mismatch, the solver falls back. Closed-over values that might change between calls are read
+by reference, not snapshotted, or else they trigger a bail-out.
+
+**Compilation.** The pages' Content-Security-Policy has no `unsafe-eval` (and wasm compilation would need
+`wasm-unsafe-eval`). So the default target is a **register bytecode run by a tight interpreter loop in the
+runtime (TypeScript)**: no `new Function`, no codegen. About 20-50 ns per operation, so a 10-operation Lorenz RHS
+evaluates in well under 1 µs. A wasm backend can come later if the policy allows it.
+
+**Exactness.** Bit-identical to the untraced path:
+- the same operation order;
+- IEEE float64 for `+ - * /`;
+- `**` and the math functions dispatched to **the same implementations** the interpreter's NumPy scalars use (one
+  shared function table), so no second libm.
+
+Tests: the oracle corpus, plus a randomized differential test (generated RHS DAGs, random states; traced and
+untraced results must be equal bit for bit).
+
+**Jacobian.** Forward-mode differentiation over the DAG gives the exact $J$ for BDF's Newton matrix. That saves
+$n$ RHS calls per Jacobian (a small share: SciPy's runs show 5-225 Jacobians per solve) and improves Newton
+convergence. Results then differ from finite-difference Jacobians in the last bits; that's within section 3's
+tolerances, but call counts may differ from SciPy's. So it's opt-in until measured.
+
+**Expected speedup, separate from the Adams/BDF change.** Today one RHS call costs about 132 µs, of which:
+- about 49 µs is the RHS's Python arithmetic;
+- about 19 µs is the bridge;
+- about 48 µs is the solver's per-step Python;
+- the rest is overhead.
+
+Two stages:
+1. **The traced RHS called from the Python solver:** the arithmetic and the bridge go (68 µs → under 1 µs), so
+   about **2×** per call. The solver's Python remains.
+2. **The solver core (the Nordsieck update, error test, Newton step, LU) in the runtime, over traced DAGs:** the
+   whole solve runs without the interpreter, at about 1-3 µs per step. That is **faster than CPython's odeint**,
+   which calls a Python RHS from Fortran at about 4 µs per call. It also means a TypeScript port of the stage-1
+   Python core, sharing the tests.
+
+**Which course labs it reaches.**
+- **Course A:** about 15 notebooks (Labs 1-4, 6, 7, 9, 10 and their variants). They call odeint with small
+  arithmetic right-hand sides: the tracer's best case.
+- **Course B:** Labs 1 and 4 and the example code.
+- **Course B's delay-equation helper (`ddeint.py`) does not benefit.** Its RHS queries an interpolated history
+  that it updates on every step: a side effect, so a bail-out. It gets the Adams/BDF speedup only.
+- `solve_ivp`, `quad`, `minimize`, `root` and `curve_fit` take the same tracer for free, but no course notebook
+  uses them today (checked by grep across courses A, B and C).
+
+**Size.**
+- The tracer (Python, in `lib/scipy`): about 300 lines.
+- The bytecode compiler and evaluator (TypeScript, in the runtime): about 400-600 lines, about 4-6 KB gzip in the
+  core bundle. That is a Core API and runtime change, so it needs a size review and the Core API process.
+- Stage 2's solver core in TypeScript: about 800 more lines.
+- No wasm change.
+
+**Order.** After the Adams/BDF PR lands and is measured on the spot VM. Stage 1 first (a small, contained change),
+then stage 2 only if the course table still shows odeint above #4220's target.
