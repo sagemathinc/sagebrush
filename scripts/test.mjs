@@ -191,11 +191,28 @@ export function planUnits(jobs, lanes) {
   const byId = new Map(ids.map((j, i) => [j.name, jobs[i].name]));
   return planShards({ jobs: ids }, lanes, { engineTogether: false }).map((s) => ({ ...s, jobs: s.jobs.map((n) => byId.get(n)) }));
 }
-// The jobs that calibrate against the machine's own timing (ci/test-tiers.json's alone), apart from the rest: they
-// run after every lane and retry, one at a time, with nothing else running, so another lane's load never skews them
+// The jobs that calibrate against the machine's own timing (ci/test-tiers.json's alone), apart from the rest: they run
+// one at a time on cores no lane uses (reserveCores), or after every lane and retry, so another lane's load never
+// skews them
 export function aloneSplit(jobs, alone = []) {
   const set = new Set(alone);
   return { packed: jobs.filter((j) => !set.has(baseOf(j.name))), alone: jobs.filter((j) => set.has(baseOf(j.name))) };
+}
+// A cpu list as Linux writes it ("0-3,8,10-11") -> [0, 1, 2, 3, 8, 10, 11], or null
+export function cpuList(s) {
+  const out = [];
+  for (const p of String(s ?? "").trim().split(",")) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(p);
+    if (!m || Number(m[2] ?? m[1]) < Number(m[1])) return null;
+    for (let i = Number(m[1]); i <= Number(m[2] ?? m[1]); i++) out.push(i);
+  }
+  return out;
+}
+// The alone jobs' own cores: the last n of the cores this process may use, the rest everyone else's -> {packed, alone}
+// as taskset lists, or null with fewer than 2n (the alone jobs then run after the lanes, on the whole machine)
+export function reserveCores(allowed, n = 4) {
+  if (!Array.isArray(allowed) || allowed.length < 2 * n) return null;
+  return { packed: allowed.slice(0, -n).join(","), alone: allowed.slice(-n).join(",") };
 }
 // At most n of the given tasks at once: limiter(n)(task) -> task's promise, started when a slot is free
 export function limiter(n) {
@@ -229,7 +246,7 @@ export const KEEP = ["node_modules", "/engine/target", "/wasm/*.wasm", "/wasm/.i
 // Environment variables the tests read as a case filter (web/workspace/test-workspace-sync-old.mjs and others).
 export const CASE_FILTERS = ["ONLY", "ONLY_TABS", "SKIP", "REPEAT"];
 export const withoutCaseFilters = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !CASE_FILTERS.includes(k)));
-async function lane(a, key, jobs, commit, port) {
+async function lane(a, key, jobs, commit, port, pin = null) {
   const dir = join(a.work, `lane-${key}`), tmp = join(a.tmp, `tmp-${key}`), venv = join(a.work, `venv-${key}`);
   const log = join(a.work, `lane-${key}.log`);
   mkdirSync(tmp, { recursive: true });
@@ -280,7 +297,9 @@ async function lane(a, key, jobs, commit, port) {
       const jenv = a.setupPython?.has(baseOf(job)) ? env : { ...env, VIRTUAL_ENV: process.env.VIRTUAL_ENV ?? "", PATH: process.env.PATH };
       const code = await new Promise((done) => {
         // (ci-local itself on the tools' Python, which has its PyYAML)
-        const child = spawn(TOOLS_PY, jobArgs(a.tier, job, report), { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
+        //  (pinned: on the cores reserved for it, taskset exec'ing it, so the pid is the job's)
+        const child = pin ? spawn("taskset", ["-c", pin, TOOLS_PY, ...jobArgs(a.tier, job, report)], { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] })
+          : spawn(TOOLS_PY, jobArgs(a.tier, job, report), { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
         child.on("close", (c, sig) => done(sig ?? c));
         child.on("error", () => done("error"));
       });
@@ -399,10 +418,32 @@ async function run(a, now, t0) {
   // (every lane has the same engine, so the engine jobs pack like any other)
   const { packed, alone } = aloneSplit(jobs, tiers.alone);
   const shards = planUnits(packed, a.lanes);
-  console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes${alone.length ? `, then ${alone.map((j) => j.name).join(", ")} alone` : ""} (${a.work})`);
+  console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes${alone.length ? `, ${alone.map((j) => j.name).join(", ")} alone` : ""} (${a.work})`);
   // (each failed job or unit runs once more, alone, as soon as its lane is done, while the other lanes still run: the
   //  retries share the machine with the tail instead of waiting for it)
   //  (at most --lanes retries at once, so a mass failure never runs them all together)
+  // (the alone jobs, on Linux with the cores to spare: on 4 cores of their own, from the start, beside the lanes, which
+  //  with this process and every child they start keep to the other cores; else after the lanes, on the whole machine)
+  let cores = null;
+  if (alone.length && process.platform === "linux") {
+    cores = reserveCores(cpuList(/^Cpus_allowed_list:\s*(.*)$/m.exec(readFileSync("/proc/self/status", "utf8"))?.[1]));
+    if (cores && spawnSync("taskset", ["-a", "-p", "-c", cores.packed, String(process.pid)], { stdio: "ignore" }).status !== 0) cores = null;
+  }
+  const runAlone = async (pin) => {
+    const out = [];
+    for (const { name: n } of alone) {
+      const x = await lane(a, `alone-${n.replace("#", "-")}`, [n], snap.commit, port(), pin);
+      let y = null;
+      if (a.retry && statuses([x], [n])[n].status === "fail") {
+        console.log(`make test: ${n} failed; once more, alone`);
+        y = await lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port(), pin);
+      }
+      out.push([n, x, y]);
+    }
+    return out;
+  };
+  const aloneRun = cores ? runAlone(cores.alone) : null;
+  if (alone.length) console.log(cores ? `make test: ${alone.map((j) => j.name).join(", ")} on cores ${cores.alone}, the lanes on ${cores.packed}` : "make test: the alone jobs after the lanes");
   const retries = [];
   const slot = limiter(a.lanes);
   const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port()).then((x) => {
@@ -413,14 +454,9 @@ async function run(a, now, t0) {
     return x;
   })));
   const again = await Promise.all(retries);
-  // (then each alone job, and its retry, with nothing else running)
-  for (const { name: n } of alone) {
-    const x = await lane(a, `alone-${n.replace("#", "-")}`, [n], snap.commit, port());
+  for (const [n, x, y] of cores ? await aloneRun : await runAlone(null)) {
     shards.push({ jobs: [n] }); results.push(x);
-    if (a.retry && statuses([x], [n])[n].status === "fail") {
-      console.log(`make test: ${n} failed; once more, alone`);
-      again.push([n, await lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port())]);
-    }
+    if (y) again.push([n, y]);
   }
   // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
   if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);

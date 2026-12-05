@@ -171,9 +171,16 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     const sp = T.aloneSplit(js, ["interrupt-matrix", "web-sync"]);
     ok(sp.packed.map((j) => j.name).join() === "checks" && sp.alone.map((j) => j.name).join() === "interrupt-matrix,web-sync#0,web-sync#1" && T.aloneSplit(js).packed.length === 4,
       "aloneSplit: the alone jobs (and a split job's units) apart, the rest packed; none named, all packed");
-    const after = src.indexOf("const again = await Promise.all(retries);"), loop = src.indexOf("for (const { name: n } of alone) {");
-    ok(after > 0 && loop > after && /const x = await lane\(a, `alone-/.test(src) && /again\.push\(\[n, await lane\(a, `again-/.test(src) && /aloneSplit\(jobs, tiers\.alone\)/.test(src),
-      "the alone jobs run after every lane and retry, each awaited before the next, their retries too");
+    const lanesAt = src.indexOf("const results = await Promise.all(shards.map("), started = src.indexOf("const aloneRun = cores ? runAlone(cores.alone) : null;"), after = src.indexOf("const again = await Promise.all(retries);");
+    ok(started > 0 && started < lanesAt && src.indexOf("cores ? await aloneRun : await runAlone(null)") > after && /const x = await lane\(a, `alone-[^\n]*, pin\)/.test(src) && /y = await lane\(a, `again-[^\n]*, pin\)/.test(src) && /aloneSplit\(jobs, tiers\.alone\)/.test(src),
+      "the alone jobs start with the lanes on their reserved cores (or after every lane and retry without them), one at a time, their retries on the same cores");
+    ok(/spawn\("taskset", \["-c", pin, TOOLS_PY, \.\.\.jobArgs/.test(src) && /spawnSync\("taskset", \["-a", "-p", "-c", cores\.packed, String\(process\.pid\)\]/.test(src) && /if \(cores && spawnSync[^\n]*\.status !== 0\) cores = null;/.test(src),
+      "the job runs pinned to the alone cores; this process (and so every lane it starts) keeps to the rest, and a failed pin falls back to after the lanes");
+    ok(T.cpuList("0-3,8,10-11").join() === "0,1,2,3,8,10,11" && T.cpuList("5").join() === "5" && T.cpuList("3-1") === null && T.cpuList("a") === null && T.cpuList("") === null,
+      "cpuList reads Linux's lists; a malformed one is null");
+    const r32 = T.reserveCores(T.cpuList("0-31"));
+    ok(r32.alone === "28,29,30,31" && r32.packed === T.cpuList("0-27").join() && T.reserveCores(T.cpuList("0-6")) === null && T.reserveCores(T.cpuList("0-7")).alone === "4,5,6,7" && T.reserveCores(null) === null,
+      "reserveCores: the last 4 for the alone jobs, the rest the lanes'; none under 8 cores");
     const tf = JSON.parse(readFileSync(join(ROOT, "ci/test-tiers.json"), "utf8")), lg = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
     ok(tf.alone?.includes("interrupt-matrix") && tf.alone.every((n) => lg.includes(`job \`${n}\``) && lg.includes("`alone`")), "interrupt-matrix runs alone, with its line in ci/test-ledger.md");
   }
