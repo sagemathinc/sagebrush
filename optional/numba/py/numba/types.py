@@ -4,9 +4,8 @@ signatures made by calling them with types (float64(float64, int64)), as
 numba 0.68.1 has them, so that the signatures and type declarations written in
 a program are accepted; called with one value, a scalar type converts it
 (float64(3) is np.float64(3.0)), as numba's does.  Sagebrush's numba compiles
-nothing, so jit and njit ignore the types; vectorize uses its signatures' types
-(numba.vectorize).  numba's other type names here (optional, deferred_type,
-ffi, ffi_forced_object) raise NotImplementedError when used; the rest of
+nothing, so jit and njit ignore the types.  numba's other type names here
+(optional, deferred_type, ffi, ffi_forced_object) raise NotImplementedError when used; the rest of
 numba.types isn't here (AttributeError)."""
 
 import numpy as _nb_np
@@ -240,20 +239,5 @@ optional = _nb_RefusedType("optional")
 deferred_type = _nb_RefusedType("deferred_type")
 ffi = _nb_RefusedType("ffi")
 ffi_forced_object = _nb_RefusedType("ffi_forced_object")
-
-# (the names a signature's text may use, for vectorize: numba evaluates the text in this module)
-_nb_named = {
-    "int8": int8, "char": int8, "i1": int8, "int16": int16, "short": int16, "i2": int16,
-    "int32": int32, "intc": int32, "i4": int32,
-    "int64": int64, "intp": int64, "ssize_t": int64, "int_": int64, "long_": int64, "longlong": int64, "i8": int64,
-    "uint8": uint8, "byte": uint8, "uchar": uint8, "u1": uint8, "uint16": uint16, "ushort": uint16, "u2": uint16,
-    "uint32": uint32, "uintc": uint32, "u4": uint32,
-    "uint64": uint64, "uintp": uint64, "size_t": uint64, "uint": uint64, "ulong": uint64, "ulonglong": uint64,
-    "u8": uint64,
-    "float32": float32, "f4": float32, "float64": float64, "double": float64, "f8": float64,
-    "complex64": complex64, "c8": complex64, "complex128": complex128, "c16": complex128,
-    "boolean": boolean, "bool_": boolean, "b1": boolean, "bool": boolean,
-    "void": void, "none": void, "unicode_type": unicode_type,
-}
 
 bool = boolean  # (numba's name for it with NumPy 2; last, as it hides the builtin in this module)

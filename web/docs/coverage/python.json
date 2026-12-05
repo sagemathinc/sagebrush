@@ -278,7 +278,7 @@
     },
     {
       "id": "numba",
-      "title": "numba's decorators, as no-ops (jit, njit, prange, vectorize)",
+      "title": "numba's decorators, as no-ops (jit, njit, prange)",
       "catalog": {
         "files": [
           "numba.json"
