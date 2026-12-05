@@ -745,13 +745,28 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     import numpy as np
     from matplotlib.colors import Colormap as _Colormap
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
-    # (an alpha array is matplotlib's own, read when the colors are: changed before the drawing, the colors change;
-    # any other sequence read now)
-    if alpha is not None and not isinstance(alpha, (int, float, np.ndarray)):
+    # (an alpha array, or a memoryview, shares its memory with matplotlib's: read when the colors are, so a change
+    # before the drawing changes them; any other sequence read now; one value per point, flattened)
+    alpha_given = alpha
+
+    def flat(a):
+        if isinstance(a, memoryview):
+            a = a.tolist()
         try:
-            alpha = np.array([float(v) for v in alpha], dtype=float)
+            return np.asarray(a, dtype=float).ravel()
         except (TypeError, ValueError):
-            pass
+            return np.array([float(v) for v in a], dtype=float)
+
+    if alpha is not None and not isinstance(alpha, (int, float)):
+        alpha = flat(alpha)
+
+    def alpha_now():
+        if isinstance(alpha_given, (np.ndarray, memoryview)):
+            try:
+                return flat(alpha_given)
+            except (TypeError, ValueError):  # (a memoryview released: as it was)
+                return alpha
+        return alpha
     sizes = _scatter_sizes_given(s)
     unfilled = _unfilled(marker)
 
@@ -759,13 +774,13 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         # (read now; a color only the drawing understands, 'currentColor', read when asked, its error then)
         try:
             rows = _scatter_rows(c, None)
-            return lambda: rows if isinstance(c, str) and c.lower() == "none" else _scatter_with_alpha(rows, alpha)
+            return lambda: rows if isinstance(c, str) and c.lower() == "none" else _scatter_with_alpha(rows, alpha_now())
         except (ValueError, TypeError):
             try:
                 frozen = copy.deepcopy(c)
             except Exception:
                 frozen = c
-            return lambda: _scatter_rows(frozen, alpha)
+            return lambda: _scatter_rows(frozen, alpha_now())
 
     face_now = None if mapped is not None else given(spec)
     edge_now = None if edgecolors is None or unfilled or (isinstance(edgecolors, str) and edgecolors == "face") \
@@ -790,7 +805,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             # value for a colormap's own)
             own = type(cmap_obj).__call__ is not _Colormap.__call__
             bad = invalid if own else invalid | dropped
-            return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha), dtype=float).reshape(-1, 4)
+            return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha_now()), dtype=float).reshape(-1, 4)
         return face_now().copy()
 
     def edge():
@@ -1471,8 +1486,11 @@ class Axes:
                 # norm or anything else changes)
                 per_point = alpha is not None and not isinstance(alpha, (int, float))
                 if per_point:
-                    alpha = (np.asarray(alpha, dtype=float).ravel() if isinstance(alpha, np.ndarray)
-                             else np.array([float(v) for v in alpha], dtype=float))
+                    try:
+                        alpha = np.asarray(alpha.tolist() if isinstance(alpha, memoryview) else alpha,
+                                           dtype=float).ravel()
+                    except (TypeError, ValueError):
+                        alpha = np.array([float(v) for v in alpha], dtype=float)
                     # (as matplotlib checks it: within [0, 1], one per point)
                     # (a NaN among them makes numpy's min and max NaN: refused too)
                     lo_a, hi_a = (math.nan, math.nan) if np.isnan(alpha).any() else (alpha.min(), alpha.max())
@@ -1486,14 +1504,15 @@ class Axes:
                     alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 cmap = _cmap(cmap)
                 nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
-                if carr.size and not vals.size:
+                finite_c = carr.astype(float).ravel()
+                finite_c = finite_c[np.isfinite(finite_c)]
+                if kw.get("plotnonfinite") and finite_c.size:
+                    # (points at non-finite positions kept, as matplotlib's plotnonfinite: their values in the scaling)
+                    nrm.autoscale_None(finite_c)
+                elif carr.size and not vals.size:
                     # (every value left out: the norm autoscales as from matplotlib's wholly masked array, 0, its own
                     # adjustments too (TwoSlopeNorm's))
                     nrm.autoscale_None(np.array([0.0]))
-                elif kw.get("plotnonfinite"):
-                    # (points at non-finite positions kept, as matplotlib's plotnonfinite: their values in the scaling)
-                    allv = carr.astype(float).ravel()
-                    nrm.autoscale_None(allv[np.isfinite(allv)] if np.isfinite(allv).any() else vals)
                 else:
                     nrm.autoscale_None(vals)
                 # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)

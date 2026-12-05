@@ -214,3 +214,24 @@ print("colormap own call data", rows(nr.get_facecolors()), rows(nr.get_edgecolor
 print("mapped alpha memoryview", rows(mva.get_facecolors()), rows(mva.get_edgecolors()))
 print("alpha array changed", rows(la1.get_facecolors()), rows(la1.get_edgecolors()), rows(la2.get_facecolors()),
       rows(la2.get_edgecolors()))
+# alpha per point as a column array or a nested list; a memoryview whose buffer changes before the drawing
+
+
+class FlatAlpha(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X, alpha=None if alpha is None else np.ravel(alpha), bytes=bytes)
+
+
+fig, ax = plt.subplots()
+ca = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap="gray", alpha=np.array([[0.25], [0.75]]))
+na = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap=FlatAlpha(["black", "white"]), alpha=[[0.25, 0.75]])
+buf = array.array("d", [0.25, 0.75])
+mb = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap="gray", alpha=memoryview(buf))
+buf[0] = 0.5
+# plotnonfinite with every position non-finite: the values still scale the norm
+pa = ax.scatter([float("nan"), float("nan")], [1, 2], c=[1, 2], cmap="gray", plotnonfinite=True)
+fig.canvas.draw()
+print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors()))
+print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
+print("alpha memoryview changed", rows(mb.get_facecolors()), rows(mb.get_edgecolors()))
+print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
