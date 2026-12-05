@@ -2,17 +2,20 @@
 the release train-deploy unpacked (ci/train/ only; nothing else is imported or run).
 
 This first version is SHADOW mode only (section 13, phase 2a): it never merges. Every poll it
-  1. reads master's tip and the first N entries of GitHub's merge queue;
-  2. if no candidate is in flight, builds one from them (build.py: squash chain, refused paths and conflicts left out)
-     and pushes its tip to refs/heads/train/<id> for the pretest service, which runs the full tier against the
-     Train-Base trailer and posts its line on a `pretest` check run;
-  3. when that check completes, records the outcome next to what GitHub's queue did with the same PRs, and deletes the
-     branch.
+  1. retries any train/* branch whose deletion failed earlier;
+  2. if a candidate is in flight: on a timeout (6 h after its push) records it and cleans up, whatever the check API
+     says; otherwise reads the `pretest` check run posted on its tip by the pretest App (a same-name check from any
+     other App never counts) and, once complete, records the outcome, the failed and missing jobs, and what GitHub's
+     queue did with the same PRs, then deletes the branch;
+  3. otherwise builds a candidate from master's tip and the first N entries of GitHub's merge queue (build.py) and
+     pushes its tip to refs/heads/train/<id>, which the pretest service runs against the Train-Base trailer.
+The candidate is saved as "pushing" before the push, so a restart between the push and the next save resumes it.
 State: /var/lib/train-ctl/state.json (rewritten whole) and ledger.jsonl (one line per event). Landing (section 7) is a
 later version, behind its own review; `mode` in config.json must be "shadow" here, anything else stops the controller.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -26,6 +29,7 @@ STATE_DIR = os.environ.get("TRAIN_STATE_DIR", "/var/lib/train-ctl")
 REPO_DIR = os.path.join(STATE_DIR, "repo")
 POLL = 60
 N = 8
+TIMEOUT = 6 * 3600
 
 
 def load_config():
@@ -44,9 +48,13 @@ def ledger(event, **kw):
 def load_state():
     try:
         with open(os.path.join(STATE_DIR, "state.json")) as f:
-            return json.load(f)
+            st = json.load(f)
     except FileNotFoundError:
-        return {"inflight": None, "seq": 0}
+        st = {}
+    st.setdefault("inflight", None)
+    st.setdefault("seq", 0)
+    st.setdefault("cleanup", [])
+    return st
 
 
 def save_state(st):
@@ -56,58 +64,150 @@ def save_state(st):
     os.replace(p + ".tmp", p)
 
 
-def fetch(repo_url, refspecs):
-    if not os.path.isdir(os.path.join(REPO_DIR, ".git")) and not os.path.isfile(os.path.join(REPO_DIR, "HEAD")):
+def remote(cfg):
+    return cfg.get("remote") or f"https://github.com/{cfg['repo']}"
+
+
+def ensure_repo():
+    if not os.path.isfile(os.path.join(REPO_DIR, "HEAD")):
         subprocess.run(["git", "init", "-q", "--bare", REPO_DIR], check=True)
-    # (anonymous https: a public repository; credentials only for the push. A full clone, about 1.2 GiB: a partial one
-    #  could lack blobs the merge or the push needs)
-    subprocess.run(["git", "-C", REPO_DIR, "fetch", "-q", repo_url, *refspecs], check=True)
+
+
+def fetch(url, refspec):
+    # (anonymous: a public repository; credentials only for pushes. A full clone, about 1.2 GiB: a partial one could
+    #  lack blobs the merge or the push needs. One ref per call, so a missing pull ref can't block the others.)
+    return subprocess.run(["git", "-C", REPO_DIR, "fetch", "-q", url, refspec], capture_output=True).returncode == 0
+
+
+def push(gh, cfg, refspec):
+    return subprocess.run(["git", "-C", REPO_DIR, "push", "-q", remote(cfg), refspec], capture_output=True,
+                          env=dict(os.environ, **gh.git_env())).returncode == 0
+
+
+def branch_exists(gh, cfg, cid):
+    r = subprocess.run(["git", "-C", REPO_DIR, "ls-remote", remote(cfg), f"refs/heads/train/{cid}"],
+                       capture_output=True, text=True)
+    return r.returncode == 0 and bool(r.stdout.strip())
 
 
 def start_candidate(gh, cfg, st):
-    entries = [(n, h) for n, h, state in gh.queue_entries(N) if state != "UNMERGEABLE"][:N]
+    queued = gh.queue_entries(N)
+    entries = [(n, h) for n, h, state in queued if state != "UNMERGEABLE"]
+    skipped = [{"pr": n, "head": h, "why": "UNMERGEABLE in GitHub's queue"} for n, h, state in queued
+               if state == "UNMERGEABLE"]
     if not entries:
+        if skipped:
+            ledger("empty", left_out=skipped)
         return
-    url = f"https://github.com/{cfg['repo']}"
-    fetch(url, ["+refs/heads/master:refs/remotes/origin/master"] + [f"+refs/pull/{n}/head:refs/train-src/{n}" for n, _ in entries])
+    ensure_repo()
+    url = remote(cfg)
+    if not fetch(url, "+refs/heads/master:refs/remotes/origin/master"):
+        raise RuntimeError("fetch master failed")
+    for n, _ in entries:
+        subprocess.run(["git", "-C", REPO_DIR, "update-ref", "-d", f"refs/train-src/{n}"], capture_output=True)
+        fetch(url, f"+refs/pull/{n}/head:refs/train-src/{n}")   # (a miss shows as "not fetched" in the build)
     base = build.git(REPO_DIR, "rev-parse", "refs/remotes/origin/master").stdout.strip()
     st["seq"] += 1
     cid = f"{time.strftime('%m%d%H%M', time.gmtime())}-{st['seq']}"
-    cand = build.build(REPO_DIR, base, entries, gh.pr_files, cid)
+    cand = build.build(REPO_DIR, base, entries, cid)
+    cand["left_out"] += skipped
     if not cand["steps"]:
         ledger("empty", id=cid, base=base, left_out=cand["left_out"])
         return
-    subprocess.run(["git", "-C", REPO_DIR, "push", "-q", url, f"{cand['tip']}:refs/heads/train/{cid}"],
-                   check=True, env=dict(os.environ, **gh.git_env()))
-    cand["pushed_at"] = time.time()
+    cand["status"] = "pushing"
     st["inflight"] = cand
-    ledger("candidate", id=cid, base=base, prs=[s["pr"] for s in cand["steps"]], tip=cand["tip"],
-           left_out=cand["left_out"])
+    save_state(st)                                  # (before the push: a restart then resumes this candidate)
+    push_inflight(gh, cfg, st)
+
+
+def push_inflight(gh, cfg, st):
+    cand = st["inflight"]
+    if branch_exists(gh, cfg, cand["id"]) or push(gh, cfg, f"{cand['tip']}:refs/heads/train/{cand['id']}"):
+        cand["status"], cand["pushed_at"] = "pushed", time.time()
+        ledger("candidate", id=cand["id"], base=cand["base"], prs=[s["pr"] for s in cand["steps"]], tip=cand["tip"],
+               left_out=cand["left_out"])
+    else:
+        ledger("error", what=f"push of train/{cand['id']} failed; retried next poll")
+
+
+SUMMARY_LINE = re.compile(r"^- (outcome|fail|missing): (.*)$")
+
+
+def read_result(run):
+    """The pretest line from a completed check run: output.text's JSON when it is an object, else what the summary
+    states (outcome, and the fail and missing job lists). Anything unreadable gives outcome None, never an error."""
+    out = run.get("output") or {}
+    try:
+        j = json.loads(out.get("text") or "null")
+    except ValueError:
+        j = None
+    if isinstance(j, dict):
+        return {"outcome": j.get("outcome"), "jobs": j.get("jobs"), "source": "text"}
+    got = {"outcome": None, "fail": [], "missing": [], "source": "summary"}
+    for line in (out.get("summary") or "").splitlines():
+        m = SUMMARY_LINE.match(line.strip())
+        if not m:
+            continue
+        k, v = m.groups()
+        if k == "outcome":
+            got["outcome"] = v.strip()
+        else:
+            got[k] = [x.strip() for x in re.sub(r" and \d+ more$", "", v).split(",") if x.strip()]
+    return got
+
+
+def queue_outcome(gh, prs):
+    out = {}
+    for n in prs:
+        try:
+            state, merged = gh.pr_state(n)
+            out[str(n)] = "merged" if merged else state
+        except github.GitHubError:
+            out[str(n)] = "unknown"
+    return out
 
 
 def finish_candidate(gh, cfg, st):
     cand = st["inflight"]
-    run = gh.check_run(cand["tip"])
-    if not run or run.get("status") != "completed":
-        if time.time() - cand["pushed_at"] > 6 * 3600:
-            ledger("timeout", id=cand["id"], tip=cand["tip"])
-            done(gh, cfg, st)
+    if cand.get("status") != "pushed":
+        push_inflight(gh, cfg, st)
         return
-    try:
-        line = json.loads((run.get("output") or {}).get("text") or "{}")
-    except ValueError:
-        line = {}
-    ledger("result", id=cand["id"], tip=cand["tip"], outcome=line.get("outcome"), jobs=line.get("jobs"),
-           prs=[s["pr"] for s in cand["steps"]])
+    prs = [s["pr"] for s in cand["steps"]]
+    if time.time() - cand["pushed_at"] > TIMEOUT:   # (first, so a failing check API can't hold a candidate forever)
+        ledger("timeout", id=cand["id"], tip=cand["tip"], queue=queue_outcome(gh, prs))
+        done(gh, cfg, st)
+        return
+    run = gh.check_run(cand["tip"], "pretest", cfg.get("pretest_app", "sagebrush-pretest"))
+    if not run or run.get("status") != "completed":
+        return
+    ledger("result", id=cand["id"], tip=cand["tip"], prs=prs, queue=queue_outcome(gh, prs), **read_result(run))
     done(gh, cfg, st)
 
 
 def done(gh, cfg, st):
-    cand = st["inflight"]
-    url = f"https://github.com/{cfg['repo']}"
-    subprocess.run(["git", "-C", REPO_DIR, "push", "-q", url, f":refs/heads/train/{cand['id']}"],
-                   check=False, env=dict(os.environ, **gh.git_env()))
+    st["cleanup"].append(st["inflight"]["id"])
     st["inflight"] = None
+    retry_cleanup(gh, cfg, st)
+
+
+def retry_cleanup(gh, cfg, st):
+    left = []
+    for cid in st["cleanup"]:
+        if push(gh, cfg, f":refs/heads/train/{cid}") or not branch_exists(gh, cfg, cid):
+            continue
+        left.append(cid)
+    if left:
+        ledger("error", what=f"couldn't delete {len(left)} train branch(es); retried next poll")
+    st["cleanup"] = left
+
+
+def poll(gh, cfg, st):
+    if st["cleanup"]:
+        retry_cleanup(gh, cfg, st)
+    if st["inflight"]:
+        finish_candidate(gh, cfg, st)
+    else:
+        start_candidate(gh, cfg, st)
 
 
 def main():
@@ -119,15 +219,12 @@ def main():
     ledger("start", mode=cfg["mode"])
     while True:
         try:
-            if st["inflight"]:
-                finish_candidate(gh, cfg, st)
-            else:
-                start_candidate(gh, cfg, st)
-            save_state(st)
+            poll(gh, cfg, st)
         except (github.GitHubError, RuntimeError, subprocess.CalledProcessError) as e:
             ledger("error", what=str(e)[:200])
         except Exception as e:  # (anything else is logged by class only and the loop goes on: never exit on a blip)
             ledger("error", what=type(e).__name__)
+        save_state(st)
         time.sleep(POLL)
 
 

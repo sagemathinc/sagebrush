@@ -22,6 +22,7 @@ class Repo:
 
     def __init__(self, d):
         self.d = d
+        os.makedirs(d, exist_ok=True)
         sh(d, "init", "-q", "-b", "master")
         self.write("a.txt", "a\n")
         self.write("b.txt", "b\n")
@@ -56,14 +57,10 @@ class BuildTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def files(self, n):
-        return self.changes[n]
-
     def run_build(self, prs):
-        return build.build(self.r.d, self.r.base, prs, self.files, "t1")
+        return build.build(self.r.d, self.r.base, prs, "t1")
 
     def test_chain_trailer_conflict_and_refused(self):
-        self.changes = {1: ["a.txt"], 2: ["a.txt"], 3: ["b.txt"], 4: ["ci/train/x.py"], 5: [".github/workflows/ci.yml"]}
         h1 = self.r.pr(1, {"a.txt": "a1\n"})
         h2 = self.r.pr(2, {"a.txt": "a2\n"})          # conflicts with #1 ahead of it
         h3 = self.r.pr(3, {"b.txt": "b3\n"})
@@ -85,19 +82,38 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sh(self.r.d, "rev-parse", f"{c['steps'][0]['commit']}^{{tree}}"), c["steps"][0]["tree"])
 
     def test_refused_path_caught_on_the_tree_not_the_file_list(self):
-        # (the REST file list caps at 3000 files: a pull request whose list omits ci/train is still caught on its tree)
-        self.changes = {1: ["a.txt"]}
+        # (checked on the fetched head's own diff, never on an API file list that may describe a newer revision)
         h1 = self.r.pr(1, {"a.txt": "a1\n", "ci/train/evil.py": "x\n"})
         c = self.run_build([(1, h1)])
         self.assertEqual(c["steps"], [])
         self.assertIn("never lands", c["left_out"][0]["why"])
 
+    def test_conflict_names_and_git_errors(self):
+        h1 = self.r.pr(1, {"a.txt": "a1\n", "img.bin": "\x00one\n"})
+        h2 = self.r.pr(2, {"a.txt": "a2\n", "img.bin": "\x00two\n"})
+        c = self.run_build([(1, h1), (2, h2)])
+        self.assertEqual(sorted(c["left_out"][0]["files"]), ["a.txt", "img.bin"])   # (only paths, no git messages)
+        # an unrelated history: a git error, not a conflict
+        sh(self.r.d, "checkout", "-q", "--orphan", "lonely")
+        sh(self.r.d, "rm", "-rfq", ".")
+        self.r.write("z.txt", "z\n")
+        z = self.r.commit("unrelated")
+        sh(self.r.d, "update-ref", "refs/train-src/3", z)
+        sh(self.r.d, "checkout", "-q", "master")
+        c = self.run_build([(3, z)])
+        self.assertIn("git error", c["left_out"][0]["why"])
+
+    def test_missing_ref_is_not_fetched(self):
+        h1 = self.r.pr(1, {"a.txt": "a1\n"})
+        c = self.run_build([(9, "1" * 40), (1, h1)])
+        self.assertEqual(c["left_out"][0]["why"], "not fetched")
+        self.assertEqual([s["pr"] for s in c["steps"]], [1])
+
     def test_moved_head_left_out(self):
-        self.changes = {1: ["a.txt"]}
         self.r.pr(1, {"a.txt": "a1\n"})
         c = self.run_build([(1, "0" * 40)])
         self.assertEqual(c["steps"], [])
-        self.assertEqual(c["left_out"][0]["why"], "head moved")
+        self.assertEqual(c["left_out"][0]["why"], "head moved")  # (a ref exists, at another commit)
         self.assertEqual(c["tip"], self.r.base)
 
     def test_refused_prefixes(self):
@@ -164,6 +180,96 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(env["GIT_CONFIG_KEY_0"], "http.https://github.com/.extraheader")
         self.assertNotIn("TOKEN123", env["GIT_CONFIG_VALUE_0"])  # base64 inside a header value, not a URL
         self.assertIn(base64.b64encode(b"x-access-token:TOKEN123").decode(), env["GIT_CONFIG_VALUE_0"])
+
+
+class FakeGH:
+    """GitHub stand-in for the controller: a fixed queue, scripted check runs, and no credential."""
+
+    def __init__(self, queue, runs=None):
+        self.queue, self.runs, self.check_error = queue, runs or {}, None
+
+    def queue_entries(self, n):
+        return self.queue
+
+    def check_run(self, sha, name, app_slug):
+        if self.check_error:
+            raise github.GitHubError("check-runs: HTTP 503")
+        return self.runs.get((sha, app_slug))
+
+    def pr_state(self, n):
+        return "open", False
+
+    def git_env(self):
+        return {}
+
+
+class ControllerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.src = Repo(os.path.join(d, "src"))
+        self.h1 = self.src.pr(1, {"a.txt": "a1\n"})
+        self.remote = os.path.join(d, "remote.git")
+        subprocess.run(["git", "clone", "-q", "--bare", self.src.d, self.remote], check=True)
+        sh(self.remote, "update-ref", "refs/pull/1/head", self.h1)
+        os.environ["TRAIN_STATE_DIR"] = os.path.join(d, "state")
+        os.makedirs(os.environ["TRAIN_STATE_DIR"])
+        import importlib
+        import controller
+        self.c = importlib.reload(controller)
+        self.cfg = {"mode": "shadow", "repo": "o/r", "remote": self.remote}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def branches(self):
+        return sh(self.remote, "for-each-ref", "--format=%(refname)", "refs/heads/train")
+
+    def ledger(self):
+        with open(os.path.join(os.environ["TRAIN_STATE_DIR"], "ledger.jsonl")) as f:
+            return [json.loads(x) for x in f]
+
+    def test_candidate_result_from_the_pretest_app_only_then_cleanup(self):
+        gh = FakeGH([(1, self.h1, "QUEUED"), (2, "2" * 40, "UNMERGEABLE")])
+        st = self.c.load_state()
+        self.c.poll(gh, self.cfg, st)
+        cand = st["inflight"]
+        self.assertEqual(cand["status"], "pushed")
+        self.assertIn(f"refs/heads/train/{cand['id']}", self.branches())
+        self.assertEqual(cand["left_out"][-1]["why"], "UNMERGEABLE in GitHub's queue")
+        # a same-name check from another App doesn't count
+        gh.runs[(cand["tip"], "other-app")] = {"status": "completed", "output": {"text": '{"outcome": "green"}'}}
+        self.c.poll(gh, self.cfg, st)
+        self.assertIsNotNone(st["inflight"])
+        summary = "- outcome: red\n- jobs: 1 fail, 0 missing, 9 pass\n- fail: node-tests-1"
+        gh.runs[(cand["tip"], "sagebrush-pretest")] = {"status": "completed", "output": {"summary": summary, "text": None}}
+        self.c.poll(gh, self.cfg, st)
+        self.assertIsNone(st["inflight"])
+        res = [e for e in self.ledger() if e["event"] == "result"][0]
+        self.assertEqual((res["outcome"], res["fail"], res["queue"]), ("red", ["node-tests-1"], {"1": "open"}))
+        self.assertEqual(self.branches(), "")
+
+    def test_restart_after_push_resumes_and_timeout_beats_a_failing_check_api(self):
+        gh = FakeGH([(1, self.h1, "QUEUED")])
+        st = self.c.load_state()
+        self.c.start_candidate(gh, self.cfg, st)
+        st2 = self.c.load_state()           # (saved as "pushing" before the push; the push itself happened)
+        st2["inflight"]["status"] = "pushing"
+        self.c.poll(gh, self.cfg, st2)
+        self.assertEqual(st2["inflight"]["status"], "pushed")
+        st2["inflight"]["pushed_at"] -= self.c.TIMEOUT + 1
+        gh.check_error = True
+        self.c.poll(gh, self.cfg, st2)
+        self.assertIsNone(st2["inflight"])
+        self.assertIn("timeout", [e["event"] for e in self.ledger()])
+        self.assertEqual(self.branches(), "")
+
+    def test_read_result_forms(self):
+        self.assertEqual(self.c.read_result({"output": {"text": '{"outcome": "green", "jobs": {}}'}})["outcome"], "green")
+        self.assertEqual(self.c.read_result({"output": {"text": "null"}})["outcome"], None)
+        self.assertEqual(self.c.read_result({"output": None})["outcome"], None)
+        r = self.c.read_result({"output": {"summary": "- outcome: red\n- missing: a, b and 3 more"}})
+        self.assertEqual(r["missing"], ["a", "b"])
 
 
 if __name__ == "__main__":

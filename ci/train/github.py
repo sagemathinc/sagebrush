@@ -123,18 +123,16 @@ class GitHub:
         return [(x["pullRequest"]["number"], x["pullRequest"]["headRefOid"], x["state"])
                 for x in sorted(nodes, key=lambda x: x["position"])]
 
-    def pr_files(self, number):
-        out, page = [], 1
-        while True:
-            batch = self.get(f"/repos/{self.repo}/pulls/{int(number)}/files", per_page=100, page=page)
-            out += [f["filename"] for f in batch] + [f["previous_filename"] for f in batch if f.get("previous_filename")]
-            if len(batch) < 100:
-                return out
-            page += 1
+    def pr_state(self, number):
+        """(state, merged) of a pull request, for the ledger's queue outcome."""
+        j = self.get(f"/repos/{self.repo}/pulls/{int(number)}")
+        return j.get("state"), bool(j.get("merged"))
 
-    def check_run(self, sha, name="pretest"):
-        """The latest check run `name` on sha, or None."""
-        runs = self.get(f"/repos/{self.repo}/commits/{sha}/check-runs", check_name=name, per_page=20)["check_runs"]
+    def check_run(self, sha, name, app_slug):
+        """The latest check run `name` on sha posted by the App `app_slug`, or None: a same-name check from another
+        App never counts."""
+        runs = self.get(f"/repos/{self.repo}/commits/{sha}/check-runs", check_name=name, per_page=50)["check_runs"]
+        runs = [r for r in runs if (r.get("app") or {}).get("slug") == app_slug]
         return max(runs, key=lambda r: r.get("started_at") or "") if runs else None
 
     def git_env(self):
