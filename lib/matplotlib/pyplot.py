@@ -139,11 +139,11 @@ class Line2D:
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
         # the drawn ones skip them)
         p = self._prim
-        return list(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)))
+        return [None if v is None else float(v) for v in getattr(p, "_xgiven", getattr(p, "_xdata", p.xs))]
 
     def get_ydata(self):
         p = self._prim
-        return list(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)))
+        return [None if v is None else float(v) for v in getattr(p, "_ygiven", getattr(p, "_ydata", p.ys))]
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]
@@ -151,14 +151,16 @@ class Line2D:
         self.set_ydata(y)
 
     def set_xdata(self, x):
+        # (drawn as before; the values as given kept for get_xdata)
         p = self._prim
-        p._xgiven = [None if v is None else float(v) for v in _list(x)]
-        p.xs = [None if v is None or v != v or v in (math.inf, -math.inf) else v for v in p._xgiven]
+        p.xs = [None if v is None else float(v) for v in _list(x)]
+        p._xgiven = list(p.xs)
 
     def set_ydata(self, y):
+        # (drawn as before; the values as given kept for get_ydata)
         p = self._prim
-        p._ygiven = [None if v is None else float(v) for v in _list(y)]
-        p.ys = [None if v is None or v != v or v in (math.inf, -math.inf) else v for v in p._ygiven]
+        p.ys = [None if v is None else float(v) for v in _list(y)]
+        p._ygiven = list(p.ys)
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
