@@ -89,3 +89,21 @@ print(sorted(info), info["nqu"], info["nje"], info["message"])
     "",
   ].join("\n"));
 });
+
+test("solve_ivp: a NaN derivative ends the run (status -1), and a one-value state's 2-D derivative is refused", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import solve_ivp
+s = solve_ivp(lambda t, y: [float("nan")], (0.0, 0.25), [1.0])
+print(s.status, s.success)
+try:
+    solve_ivp(lambda t, y: np.array([[-float(y[0])]]), (0.0, 0.25), [1.0])
+except ValueError as e:
+    print("ValueError", e)
+`);
+  assert.equal(out, [
+    "-1 False",
+    "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
+    "",
+  ].join("\n"));
+});

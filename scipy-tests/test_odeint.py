@@ -88,3 +88,23 @@ try:
     odeint(lambda y, t: np.array([[-y[0]]]), [1.0], _t)
 except RuntimeError as e:
     print("odeint 2-d", e)
+import warnings
+# a NaN derivative ends odeint at once, never a hang (Codex review of af683897): SciPy returns NaN with a warning,
+# Sagebrush raises; only the fact of stopping is compared (solve_ivp's case, which SciPy itself never ends, is in
+# test/scipy-integrate.test.ts)
+try:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        odeint(lambda y, t: float("nan"), [1.0], [0.0, 0.25], mxstep=1)
+    print("nan odeint stopped")
+except RuntimeError:
+    print("nan odeint stopped")
+# odeint casts a zero-dimensional array safely: a complex or object one is refused, a real one is a scalar
+import warnings
+for _lab, _v in (("complex 0-d", np.array(2 + 3j)), ("object 0-d", np.array(2.0, dtype=object)), ("int 0-d", np.array(2))):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            print(_lab, np.round(odeint(lambda y, t: _v, [1.0], [0.0, 0.25])[-1], 6).tolist())
+    except TypeError as e:
+        print(_lab, "TypeError", e)
