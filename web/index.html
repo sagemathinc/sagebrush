@@ -3918,6 +3918,7 @@ function drawFileMenu() {
       { key: "marimo", label: "marimo (.py)", title: "A marimo notebook (one function per cell), which marimo opens" },
       { key: "withfiles", label: "with its files (.zip)", title: "The notebook and the files it uses (its helpers, its data), chosen in a list, as one .zip" },
       { key: "bundle", label: "with history (.sbreplay)", title: "The notebook with its TimeTravel history and the files its sessions read: open it in another browser and resume any version" },
+      { key: "gstemplate", label: "Gradescope template…", title: "For instructors: each exercise's pages in every student's PDF, the template PDF and the page list for Gradescope; saved in the notebook, it gives File ▸ PDF for Gradescope…" },
       { key: "allzip", label: "Everything (.zip)…", title: "All your current files, folders, notebooks and boards in one .zip", disabled: none },
     ],
     // (the desktop app's own: disk files, under Upload… and Save a copy…)
@@ -3926,9 +3927,9 @@ function drawFileMenu() {
       // (a public GitHub repository's notebook or folder, by its address: its /gh/ page, which reads GitHub itself)
       { after: "upload", key: "github", label: "Open from GitHub…", title: "A notebook or a folder of a public GitHub repository, by its address" },
       { after: "saveCopy", key: "saveas", label: "Save as…", hidden: true },
-      // (Gradescope: the student's PDF, its pages as the assignment's template has them, and the instructor's template)
-      { after: "print", key: "gradescope", label: "PDF for Gradescope…", title: "A PDF laid out for Gradescope: your name on page 1, then each exercise on its own pages, as the assignment's template has them" },
-      { after: "print", key: "gstemplate", label: "Gradescope template…", title: "For instructors: each exercise's pages in every student's PDF, the template PDF and the page list for Gradescope" },
+      // (Gradescope: the student's PDF, its pages as the assignment's template has them; only on a notebook that has a
+      //  template (gradescopeShown, each time the menu opens). The instructor's template is under Download.)
+      { after: "print", key: "gradescope", label: "PDF for Gradescope…", title: "A PDF laid out for Gradescope: your name on page 1, then each exercise on its own pages, as the assignment's template has them", hidden: true },
       // (whether this notebook's code may change the person's files: no-mutation's one switch, a document's setting)
       // (the person's shares: Your shares, a dialog of its own; not where there is no share server, the CLI's page)
       { after: "share", key: "mine", label: "Your shares…", hidden: !!LOCAL || !!TAURI },
@@ -4085,6 +4086,13 @@ function openEntryHere(e, how) {
   else toBoard(url);
 }
 const toggleFileMenu = menuOf(fileBtn, fileMenu);
+// (File ▸ PDF for Gradescope…: shown only for a notebook with a Gradescope template in its metadata
+// (metadata.sagebrush.gradescope), checked each time the menu opens, so a template just saved shows it at once)
+const gradescopeShown = () => {
+  const b = fileMenu.querySelector('[data-f="gradescope"]');
+  if (b) b.hidden = !(nb.store && nb.snapshot().metadata?.sagebrush?.gradescope);
+};
+new MutationObserver(() => { if (!fileMenu.hidden) gradescopeShown(); }).observe(fileMenu, { attributes: true, attributeFilter: ["hidden"] });
 // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys)
 document.addEventListener("keydown", (e) => {
   const it = fileMenuKey(e);

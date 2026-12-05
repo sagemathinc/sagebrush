@@ -1,5 +1,6 @@
 // ci: web-runner order=598 chrome
-// File ▸ PDF for Gradescope… and Gradescope template… (web/notebook/gradescope) in headless Chromium against the built page, on
+// File ▸ PDF for Gradescope… (shown once the notebook has a template) and File ▸ Download ▸ Gradescope template…
+// (web/notebook/gradescope) in headless Chromium against the built page, on
 // synthetic notebooks only: the PDF Chromium saves from the print view has the template's pages exactly (the cover,
 // then each exercise's budget), at the outline's paper size; an exercise longer than its pages is named with how
 // much, and saving anyway gives a PDF of variable length that says so on its cover; the preflight names an unrun
@@ -54,6 +55,14 @@ const notebook = (metadata, name = "Ada Example") => ({ mode: "python", name: "H
   { id: "c4", code: "x = 3\nx + 1", outputs: [], n: null },
 ] });
 const load = (doc) => ev(`(async () => { await sagebrush.notebook.load(${JSON.stringify(doc)}); return true; })()`);
+// (the File menu, opened and closed: each Gradescope entry's label, "hidden" or "none", and whether the template's is
+// under Download)
+const fileItems = () => ev(`(async () => { document.querySelector("#filebtn").click(); await new Promise((r) => setTimeout(r, 50));
+  const v = (f) => { const b = document.querySelector('#filemenu button[data-f="' + f + '"]'); return b ? (b.hidden ? "hidden" : b.textContent.trim()) : "none"; };
+  const r = { gradescope: v("gradescope"), gstemplate: v("gstemplate"), inDownload: !!document.querySelector('#filemenu [data-group="download"] + * [data-f="gstemplate"]') };
+  document.querySelector("#filebtn").click(); return r; })()`);
+// (an entry chosen from the File menu)
+const fromMenu = (f) => ev(`(() => { document.querySelector("#filebtn").click(); document.querySelector('#filemenu button[data-f="${f}"]').click(); return 1; })()`);
 // (the dialog, opened from the chunk with a print that waits for the test's PDF)
 const openT = () => ev(`(async () => {
   const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
@@ -91,26 +100,23 @@ try {
   await send("Page.navigate", { url });
   ok(await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000), "the notebook page is ready");
 
-  // the File menu offers both, after Print
+  // the File menu: Gradescope template… under Download on any notebook; PDF for Gradescope… only on a notebook with a
+  // template in its metadata
+  await load(notebook({}));
+  let fm = await fileItems();
+  ok(fm.gradescope === "hidden" && fm.gstemplate === "Gradescope template…" && fm.inDownload, `a notebook without a template: no PDF for Gradescope…, and Download ▸ Gradescope template…: ${JSON.stringify(fm)}`);
   await load(notebook(outline([1, 3, 1])));
-  await ev(`document.querySelector("#filebtn").click()`);
-  ok(await until(`!!document.querySelector('#filemenu button[data-f="gradescope"]') && !!document.querySelector('#filemenu button[data-f="gstemplate"]')`, 5000), "File has PDF for Gradescope… and Gradescope template…");
-  const labels = await ev(`["gradescope", "gstemplate"].map((f) => document.querySelector('#filemenu button[data-f="' + f + '"]').textContent.trim())`);
-  ok(JSON.stringify(labels) === JSON.stringify(["PDF for Gradescope…", "Gradescope template…"]), `...by those names: ${JSON.stringify(labels)}`);
-  await ev(`document.querySelector("#filebtn").click()`);
+  fm = await fileItems();
+  ok(fm.gradescope === "PDF for Gradescope…" && fm.inDownload, `a notebook with a template: File ▸ PDF for Gradescope…: ${JSON.stringify(fm)}`);
   // (and Auto, beside it on the bar: 10 s by default, the notebook's and the menu's)
   ok((await ev(`sagebrush.notebook.budget`)) === 10000 && (await ev(`document.querySelector("#autorun").value`)) === "10000", "Auto is 10 s by default");
   // (the instructor's dialog first, from the File menu, in a page where no dialog has been opened: it brings its own style)
-  await ev(`document.querySelector("#filebtn").click()`);
-  await until(`!!document.querySelector('#filemenu button[data-f="gstemplate"]')`, 5000);
-  await ev(`document.querySelector('#filemenu button[data-f="gstemplate"]').click()`);
+  await fromMenu("gstemplate");
   ok(await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4`, 20000), "Gradescope template… opens first, before any other dialog");
   const look = await ev(`(() => { const d = document.querySelector("dialog.gs-tpl"), go = [...d.querySelectorAll("button")].find((b) => b.textContent === "Go to"); return [getComputedStyle(d).borderRadius, getComputedStyle(go).borderStyle]; })()`);
   ok(JSON.stringify(look) === JSON.stringify(["10px", "none"]), `...with the dialogs' style (rounded, Go to a link): ${JSON.stringify(look)}`);
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
-  await ev(`document.querySelector("#filebtn").click()`);
-  await until(`!!document.querySelector('#filemenu button[data-f="gradescope"]')`, 5000);
-  await ev(`document.querySelector('#filemenu button[data-f="gradescope"]').click()`);
+  await fromMenu("gradescope");
   ok(await until(`!!document.querySelector("dialog.gs-dlg[open] button.primary")`, 20000), "File ▸ PDF for Gradescope… opens the dialog, ready to save");
   await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
 
@@ -273,6 +279,7 @@ try {
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     await load(notebook({}));
   }
+  ok((await fileItems()).gradescope === "hidden", "before its template is saved, the handout's File menu has no PDF for Gradescope…");
   await openT();
   await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4`, 20000);
   // edited: Exercise 1 renamed, Exercise 2 given 3 pages; saved into the notebook
@@ -283,6 +290,7 @@ try {
   ok(o && o.v === 1 && o.paper === "letter" && JSON.stringify(o.exercises.map((e) => [e.title, e.cell, e.pages])) === JSON.stringify([["Sums", "e1", 2], ["Exercise 2", "e2", 3], ["Exercise 3", "e3", 2]]), `Save outline writes the outline into the notebook's metadata: ${JSON.stringify(o?.exercises)}`);
   t = await ev(`document.querySelector("dialog.gs-tpl").innerText`);
   ok(/Saved in this notebook \(layout 1·[0-9a-f]{6}\)/.test(t), "...and says it is saved, with its layout's name");
+  ok((await fileItems()).gradescope === "PDF for Gradescope…", "...and the File menu has PDF for Gradescope… from then on");
   await shot("template-dialog");
   ok((await ev(`document.querySelector("dialog.gs-tpl pre.list").textContent`)) === "Name: page 1\nSums: pages 2–3\nExercise 2: pages 4–6\nExercise 3: pages 7–8\n(8 pages)", "the page list, for Gradescope's outline");
   await click("Template PDF…");
@@ -319,6 +327,7 @@ try {
   ok(o?.paper === "a4" && JSON.stringify(o.exercises.map((e) => e.cell)) === JSON.stringify(["e1", "e2", "c3"]), `...saved on A4, the new exercise starting at that cell: ${JSON.stringify(o?.exercises)}`);
   await click("Remove outline");
   ok((await saved()) === "null", "Remove outline takes it out of the notebook's metadata");
+  ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
 
   // nothing to lay out
