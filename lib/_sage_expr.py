@@ -1852,9 +1852,18 @@ class Typeset:
         return self._plain()
 
     def _repr_latex_(self):
+        refused = getattr(self, "_bundle_refused", None)
+        if refused is not None:
+            # (the bundle was refused at the display's limit: its refusal
+            # again, so the value is shown by its text alone, as any value
+            # whose formatter raised, never its LaTeX in a budget of its own,
+            # which would pass the limit together with the text)
+            raise refused
         with _display_budget.display():
             parts = [latex(o) for o in self._objs]
-            _charge(1, 4 + 3 * len(parts), "a _latex_")
+            # (the $$ around it and each " \\ " between, 3 characters: their
+            # exact length)
+            _charge(1, 4 + 3 * max(0, len(parts) - 1), "a _latex_")
             return "$$" + " \\ ".join(parts) + "$$"
 
     def _plain(self):
@@ -1863,16 +1872,35 @@ class Typeset:
             parts = []
             for o in self._objs:
                 parts.append(_repr_charged(o, ()))
-            _charge(1, len(parts))
+            # (the spaces between the parts)
+            _charge(1, max(0, len(parts) - 1))
             return " ".join(parts)
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         # the marker: the notebook typesets what show() asked for, and
         # leaves other values with a LaTeX form (2/3) as text, as Sage.
         # One display: both forms built within one budget (LIMIT-SHOW87-2)
-        with _display_budget.display():
-            return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
-                    "application/vnd.sagebrush.typeset": "1"}
+        # (each display's own attempt: a refusal is kept only until the next
+        # display of the same value)
+        self._bundle_refused = None
+        try:
+            with _display_budget.display():
+                return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
+                        "application/vnd.sagebrush.typeset": "1"}
+        except MemoryError as e:
+            # (a copy, made without a traceback: the frames of the refused
+            # render, and the partial text they hold, are not kept, whatever
+            # the raise below attaches to e itself; made by MemoryError's own
+            # __new__, never a subclass's, whose signature may differ, and
+            # e itself if even that fails, as the refusal must be kept)
+            try:
+                kept = MemoryError.__new__(type(e))
+                kept.args = e.args
+                kept.__dict__.update(e.__dict__)
+            except Exception:
+                kept = e.with_traceback(None)
+            self._bundle_refused = kept
+            raise
 
 
 def show_typeset(*objs):
@@ -7210,19 +7238,25 @@ def _repr_charged(v, path):
         raise RecursionError("maximum recursion depth exceeded while getting the repr of an object")
     path = path + (id(v),)
     parts = []
+    # (the brackets, then each ", " and ": " before its piece: the exact
+    # length, so a display is refused at its limit, never past it)
+    _charge(1, 2)
     if t is dict:
         for k, x in dict.items(v):
-            _charge(1, 4)
+            _charge(1, 4 if parts else 2)
             parts.append(_repr_charged(k, path) + ": " + _repr_charged(x, path))
         return "{" + ", ".join(parts) + "}"
     # (by iteration, as repr: a __repr__ that adds to the list is followed,
     # each entry charged, so endless growth meets the budget; a subclass's
     # entries as its repr reads them, not through an __iter__ of its own)
     for x in (v if type(v) is t else t.__iter__(v)):
-        _charge(1, 2)
+        _charge(1, 2 if parts else 0)
         parts.append(_repr_charged(x, path))
     if t is tuple:
-        return "(" + parts[0] + ",)" if len(parts) == 1 else "(" + ", ".join(parts) + ")"
+        if len(parts) == 1:
+            _charge(1, 1)
+            return "(" + parts[0] + ",)"
+        return "(" + ", ".join(parts) + ")"
     return "[" + ", ".join(parts) + "]"
 
 
@@ -7250,6 +7284,11 @@ def _latex_vector(entries):
     """A vector's LaTeX, as Sage writes it: \\left(1,\\,2\\right)."""
     l, r = latex._vector_delims
     return "%s%s%s" % (_delim(l, "left"), ",\\,".join(latex(x) for x in entries), _delim(r, "right"))
+
+
+# ([display depth, characters] of each _latex_ being run: what latex() made
+# for it at its own depth)
+_latex_frames = []
 
 
 class _Latex:
@@ -7289,7 +7328,12 @@ class _Latex:
         # LIMIT-SHOW87-1/2); a container inside itself or nested past the
         # recursion depth raises RecursionError, as Sage's latex())
         with _display_budget.display():
-            return _LatexExpr(self._of(v, ()))
+            r = _LatexExpr(self._of(v, ()))
+        if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]:
+            # (called by a _latex_ itself, not within a display of its own:
+            # its text is that _latex_'s part)
+            _latex_frames[-1][1] += len(r)
+        return r
 
     def _of(self, v, path):
         # LaTeX already, and the _latex_ protocol (also of a str subclass),
@@ -7297,8 +7341,18 @@ class _Latex:
         if isinstance(v, _LatexExpr):
             return _charged(str(v))
         if hasattr(v, "_latex_"):
-            # (its result as text, as before: a _latex_ may return 7)
-            return _charged(str(v._latex_()), "a _latex_")
+            # (its result as text, as before: a _latex_ may return 7; the
+            # text its own latex() calls made was charged, and is not charged
+            # again, so a vector's LaTeX costs its exact length; a display it
+            # shows meanwhile is charged as well)
+            frame = [_display_budget._depth[0], 0]
+            _latex_frames.append(frame)
+            try:
+                t = str(v._latex_())
+            finally:
+                _latex_frames.pop()
+            _charge(1, max(0, len(t) - frame[1]), "a _latex_")
+            return t
         if isinstance(v, str):
             return _latex_text(v)
         if isinstance(v, _Fraction):
@@ -7315,7 +7369,8 @@ class _Latex:
                 # (the dict's own iterator: a _latex_ that changes its keys
                 # meets its RuntimeError)
                 for k, t in v.items():
-                    _charge(1, 3, "a _latex_")
+                    # (" : ", and the ", " before it)
+                    _charge(1, 5 if parts else 3, "a _latex_")
                     parts.append("%s : %s" % (self._of(k, path), self._of(t, path)))
                 o, c = "\\left\\{", "\\right\\}"
             else:
@@ -7323,10 +7378,11 @@ class _Latex:
                 # _latex_ that adds to the list is followed, each entry
                 # charged, so endless growth meets the budget)
                 for x in v:
-                    _charge(1, 2, "a _latex_")
+                    _charge(1, 2 if parts else 0, "a _latex_")
                     parts.append(self._of(x, path))
                 o, c = ("\\left[", "\\right]") if isinstance(v, list) else ("\\left(", "\\right)")
-            _charge(1, 14, "a _latex_")
+            # (the delimiters' exact length: 15 for a dict's, 13 otherwise)
+            _charge(1, len(o) + len(c), "a _latex_")
             return o + ", ".join(parts) + c
         # Python's own values as Sage writes them: None and booleans upright,
         # numbers as they print, anything else as its text (\\texttt), never
