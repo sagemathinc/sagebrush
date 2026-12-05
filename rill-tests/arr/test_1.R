@@ -137,3 +137,9 @@ a <- array(c(3, 1, 2, 5, 4, 6, 8, 7), c(2, 2, 2), list(c("p", "q"), c("r", "s"),
 d <- as.Date(0) + table(c("a", "b", "b")); d["b"]; d[c("b", "a")]; (d - d)["b"]; x <- d + array(c(1, 2), 2, list(c("x", "y"))); x["b"]; x[c("a", "zz")]; x <- d + (d == d); x["b"]; x <- d + 1:2; x["b"]
 #-- arr-date-table-factor-na-rm
 d <- as.Date(0) + table(c("a", "b", "b")); t <- table(c("a", "b", "b")); sum(d == d, na.rm = factor("a")); max(d == d, t, na.rm = factor("a"))
+#-- arr-date-one-extent-names
+d <- as.Date(0) + table(c("a", "b", "b")); format(d); weekdays(d); months(d); rev(d); rep(d, 2); rep(d, each = 2); rep(d - d, 2); e <- d + array(1:2, 2L); e["b"]; rep(e, 2L); rep(as.Date("2020-01-01"), 2); names(d) <- c("u", "v"); d["v"]; d[1]; d["b"]; d[2:1]; format(d); names(d) <- NULL; d["b"]; d; names(d)
+#-- arr-names-assign-one-extent
+x <- array(1:2, 2, list(c("p", "q"))); names(x) <- c("u", "v"); x; names(x); names(x) <- "z"; x; names(x) <- NULL; x; y <- array(1:8, c(2, 2, 2)); names(y) <- letters[1:8]; names(y); dim(y)
+#-- arr-date-one-extent-kept
+d <- as.Date(0) + table(c("a", "b", "b")); n <- d - d; n; rev(n); n[2:1]; n["b"]; d[2:1] - d; dim(d[2:1]); dim(d[2]); d[c("a", "zz")]; d2 <- as.Date(0) + table(g = c("a", "b", "b")); d2[2:1]; (d2 - d2)[2:1]; d2 - d2

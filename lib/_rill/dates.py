@@ -12,7 +12,7 @@ import re
 
 from . import fmt, mem, seqrep, strings, vecops
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RVector, chr_, dbl, has_class, sym
+from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
 
 EPOCH = datetime.date(1970, 1, 1)
 CYCLE = 146097  # days in 400 Gregorian years
@@ -48,8 +48,35 @@ def bare(x):
     return _without_attrs(x)
 
 
-def _without_attrs(x):
+def one_extent_names(x):
+    """x's names, or for an array of one extent without them its dimnames, as R's names() reads them (R 4.5.3:
+    names(as.Date(0) + table(c("a", "b"))) is "a" "b")."""
     names = fmt.names_of(x)
+    if names is None and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        dimnames = x.attrs.get("dimnames")
+        if dimnames is not None and dimnames.data and dimnames.data[0] is not NULL:
+            return dimnames.data[0]
+    return names
+
+
+def one_extent_kept(out, x):
+    """out, taken from x by `[` or rev(), as an array of one extent again when x was one and out has two elements or
+    more, its names as its dimnames (R 4.5.3: d[2:1] of a Date made from a table has dim 2, d[2] is named)."""
+    if not (x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1) or len(out.data) < 2:
+        return out
+    attrs = {k: v for k, v in (out.attrs or {}).items() if k != "names"}
+    attrs["dim"] = RVector("integer", [len(out.data)])
+    names = fmt.names_of(out)
+    if names is not None:
+        # (the dimnames keep the names of x's, such as a table's: d2[2:1] prints under g)
+        dimnames = x.attrs.get("dimnames")
+        keep = dimnames.attrs if isinstance(dimnames, RList) and dimnames.attrs and "names" in dimnames.attrs else None
+        attrs["dimnames"] = RList([names], {"names": keep["names"]} if keep else None)
+    return RVector(out.type, out.data, attrs)
+
+
+def _without_attrs(x):
+    names = one_extent_names(x)
     return RVector(x.type, x.data, {"names": names} if names is not None else None)
 
 
@@ -384,7 +411,7 @@ def _field_width(width):
 
 
 def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
-    nm = fmt.names_of(x) if names else None
+    nm = one_extent_names(x) if names else None
     if not x.data:
         return chr_([], {"names": nm} if nm is not None else None)
     n = max(len(x.data), len(patterns))
@@ -473,8 +500,20 @@ def print_value(x, write, opts, quote=True):
             if len(x.data) == 1 and "dim" not in x.attrs:
                 write("Time difference of %s %s\n" % (fmt.format_real(x.data, opts.digits, opts.scipen)[0], unit))
             else:
+                shown, heading = _unclassed(x), None
+                dim, dimnames = x.attrs.get("dim"), x.attrs.get("dimnames")
+                if dim is not None and len(dim.data) == 1 and isinstance(dimnames, RList) and dimnames.attrs \
+                        and "names" in dimnames.attrs and dimnames.data[0] is not NULL:
+                    # (one extent with named dimnames, such as d - d of Dates made from a table: the dimnames' name
+                    # on its own line, blank for "", then the labelled differences, R 4.5.3)
+                    heading = dimnames.attrs["names"].data[0] or ""
+                    shown = RVector(shown.type, shown.data, {"names": dimnames.data[0]})
+                if not _printable(shown):
+                    raise NotSupported("printing these time differences")
                 write("Time differences in " + unit + "\n")
-                fmt.print_value(_unclassed(x), write, opts)
+                if heading is not None:
+                    write(heading + "\n")
+                fmt.print_value(shown, write, opts)
     else:
         # (Julian days: the numbers, as a matrix when they have a dim, then their origin, R 4.5.3)
         out = RVector(x.type, x.data, {k: a for k, a in x.attrs.items() if k != "origin"} or None)
@@ -488,6 +527,24 @@ def print_value(x, write, opts, quote=True):
         else:
             with _print_reservation(origin):
                 fmt.print_value(origin, write, opts)
+
+
+def _printable(v):
+    """Whether fmt.print_value prints v rather than giving None: a vector with no attribute but names, a matrix,
+    or an array without named dimnames, of one extent or a short one of three and more."""
+    from .arrays import MAX_PRINT
+    attrs = v.attrs or {}
+    if "dim" not in attrs:
+        return set(attrs) <= {"names"}
+    dims = attrs["dim"].data
+    if not set(attrs) <= {"dim", "dimnames"}:
+        return False
+    if len(dims) == 2:
+        return True
+    dimnames = attrs.get("dimnames")
+    if dimnames is not None and dimnames.attrs and "names" in dimnames.attrs:
+        return False
+    return len(dims) == 1 or not (any(d == 0 for d in dims[2:]) or len(v.data) > MAX_PRINT)
 
 
 def _op_call(op, left="e1", right="e2"):

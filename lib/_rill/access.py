@@ -126,13 +126,8 @@ def index(sess, call, args):
         return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
                     picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
-        from .dates import bare, restore
-        plain = bare(x)
-        dim, dimnames = x.attrs.get("dim"), x.attrs.get("dimnames")
-        if dim is not None and len(dim.data) == 1 and isinstance(dimnames, RList) and dimnames.data[0] is not NULL:
-            # (a Date of one extent, such as one made from a table, is named by its dimnames, R 4.5.3)
-            plain = RVector(x.type, x.data, {"names": dimnames.data[0]})
-        return restore(index(sess, call, [(None, plain), (None, i)]), x)
+        from .dates import bare, one_extent_kept, restore
+        return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)

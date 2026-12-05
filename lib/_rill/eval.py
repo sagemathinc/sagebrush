@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -1269,6 +1269,11 @@ class Session:
                 # yet; a complex array gives a complex Date; both refused, never a wrong value.  A classed value
                 # that already has a dim, a table or Dates made from one, goes on with a real array, as on track/r)
                 raise NotSupported("%s() of a classed value and an array" % name)
+        elif len(args) > 1 and any(_is_plain_array(v) for _, v in args) and \
+                any(k is None and (has_class(v, "Date") or has_class(v, "difftime")) for k, v in args):
+            # (a Date or difftime given with an array to another function: paste() and max() of them take the Date
+            # as its day numbers; refused.  A classed control argument such as na.rm = goes on)
+            raise NotSupported("%s of a Date and an array" % ("%s()" % name if name else "this call"))
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:

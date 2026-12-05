@@ -383,7 +383,8 @@ def _first_count(sess, v, what, call):
 
 
 def _names(v):
-    return v.attrs.get("names") if v.attrs else None
+    from .dates import one_extent_names
+    return one_extent_names(v) if v.attrs else None
 
 
 def _keep_factor(out, x, names, after_names=("class", "levels")):
@@ -465,7 +466,12 @@ def rep(sess, call, args):
             # (a zero-length x to a positive length: NA, as x[1] is; names "")
             return _keep_factor(RVector(x.type, [None] * n), x, RVector("character", [""] * n) if nm is not None else None)
         out = RVector(x.type, [x.data[i] for i in positions()])
-        return _keep_factor(out, x, RVector("character", [nm.data[i] for i in positions()]) if nm is not None else None)
+        out = _keep_factor(out, x, RVector("character", [nm.data[i] for i in positions()]) if nm is not None else None)
+        if has_class(x, "Date") or has_class(x, "difftime"):
+            # (rep() keeps a Date's or difftime's class and units, R 4.5.3: rep(as.Date(0), 2) is two Dates)
+            from .dates import restore
+            return restore(out, x)
+        return out
 
 
 def rep_len(sess, call, args):
@@ -522,6 +528,6 @@ def rev(sess, call, args):
         names = RVector("character", nm.data[::-1]) if nm is not None else None
         out = _keep_factor(out, x, names, ("levels", "class"))
         if has_class(x, "Date") or has_class(x, "difftime"):
-            from .dates import restore
-            return restore(out, x)
+            from .dates import one_extent_kept, restore
+            return restore(one_extent_kept(out, x), x)
         return out

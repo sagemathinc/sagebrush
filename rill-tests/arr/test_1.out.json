@@ -413,6 +413,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "arr-date-one-extent-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b \n\"1970-01-02\" \"1970-01-03\" \n         a          b \n  \"Friday\" \"Saturday\" \n        a         b \n\"January\" \"January\" \n           b            a \n\"1970-01-03\" \"1970-01-02\" \n           a            b            a            b \n\"1970-01-02\" \"1970-01-03\" \"1970-01-02\" \"1970-01-03\" \n           a            a            b            b \n\"1970-01-02\" \"1970-01-02\" \"1970-01-03\" \"1970-01-03\" \nTime differences in days\na b a b \n0 0 0 0 \n           b \n\"1970-01-05\" \n           a            b            a            b \n\"1970-01-03\" \"1970-01-05\" \"1970-01-03\" \"1970-01-05\" \n[1] \"2020-01-01\" \"2020-01-01\"\n           v \n\"1970-01-03\" \n           u \n\"1970-01-02\" \n<NA> \n  NA \n           v            u \n\"1970-01-03\" \"1970-01-02\" \n           u            v \n\"1970-01-02\" \"1970-01-03\" \n[1] NA\n[1] \"1970-01-02\" \"1970-01-03\"\nNULL\n"
+  },
+  {
+   "id": "arr-names-assign-one-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "u v \n1 2 \n[1] \"u\" \"v\"\n   z <NA> \n   1    2 \n[1] 1 2\n[1] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\"\n[1] 2 2 2\n"
+  },
+  {
+   "id": "arr-date-one-extent-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n\na b \n0 0 \nTime differences in days\n\nb a \n0 0 \nTime differences in days\n\nb a \n0 0 \nTime difference of 0 days\nTime differences in days\n\n b  a \n 1 -1 \n[1] 2\nNULL\n           a         <NA> \n\"1970-01-02\"           NA \n           b            a \n\"1970-01-03\" \"1970-01-02\" \nTime differences in days\ng\nb a \n0 0 \nTime differences in days\ng\na b \n0 0 \n"
   }
  ],
  "file": "rill-tests/arr/test_1.R",

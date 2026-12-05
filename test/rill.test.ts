@@ -320,6 +320,20 @@ test("a classed value combined with an array of one or three and more extents is
   }
 });
 
+// (reviews of #3580 at fb33895a and 0bad8cc6) a Date given with an array to a function other than an operator: paste()
+// and max() took it as its day numbers; refused.  A classed control argument such as na.rm = is not a value
+test("a Date given with an array to paste(), max() or c() is refused", () => {
+  for (const src of ["paste(as.Date(0), array(1:2, 2))",
+                     'd <- as.Date(0) + table(c("a", "b", "b")); paste(d, array(1:2, 2L))',
+                     "max(as.Date(0), array(1:2, 2))",
+                     "c(as.Date(0), array(1:2, c(1, 1, 2)))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support (paste|max|c)\(\) of a Date and an array yet/, src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value

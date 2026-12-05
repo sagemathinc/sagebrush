@@ -24,7 +24,7 @@ import math
 from . import mem
 from .access import _positions
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, RList, RVector
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 
@@ -247,8 +247,13 @@ def names_assign(sess, call, args):
         raise NotSupported("names<- of this kind of value")
     n = len(x.data)
     attrs = dict(x.attrs) if x.attrs else {}
+    # (an array of one extent keeps its names as its dimnames, R 4.5.3: names(x) <- c("u", "v") replaces the
+    # dimnames with list(c("u", "v")), and names(x) <- NULL removes them)
+    one_extent = "dim" in attrs and len(attrs["dim"].data) == 1
     if value is NULL:
         attrs.pop("names", None)
+        if one_extent:
+            attrs.pop("dimnames", None)
         return RVector(x.type, x.data, attrs or None)
     if not isinstance(value, RVector):
         raise NotSupported("names<- with this kind of value")
@@ -258,5 +263,9 @@ def names_assign(sess, call, args):
     with mem.reserve(n, "character"):
         names = list(value.data) if value.type == "character" else _coerce(value, "character")
         names.extend(itertools.repeat(None, n - len(value.data)))
-        attrs["names"] = RVector("character", names)
+        if one_extent:
+            attrs.pop("names", None)
+            attrs["dimnames"] = RList([RVector("character", names)])
+        else:
+            attrs["names"] = RVector("character", names)
         return RVector(x.type, x.data, attrs)
