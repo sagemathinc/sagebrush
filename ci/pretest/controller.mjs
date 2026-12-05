@@ -21,7 +21,7 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -66,12 +66,14 @@ export function mergeTree(bare, master, head) {
 }
 
 // ---- the plan: master's ci-local.py --list-json, in the controller's own checkout of master
-export function masterPlan(checkout, bare, master, long = false) {
+// (ciLocal: a trusted ci-local.py laid over the checkout's, for a master older than the one this needs)
+export function masterPlan(checkout, bare, master, long = false, { ciLocal = null } = {}) {
   const f = git(checkout, ["fetch", "--quiet", "--no-tags", bare, master]);
   const co = f.status === 0 ? git(checkout, ["checkout", "--quiet", "--force", "--detach", master]) : f;
   // (nothing left from an earlier checkout can shadow master's own files)
   const c = co.status === 0 ? git(checkout, ["clean", "-ffdxq"]) : co;
   if (c.status !== 0) throw new Error(`master's checkout failed: ${c.stderr.trim()}`);
+  if (ciLocal) copyFileSync(ciLocal, join(checkout, "scripts", "ci-local.py"));
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(long ? ["--long"] : [])], { cwd: checkout, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`master's ci-local.py --list-json failed: ${r.stderr.trim().split("\n").pop()}`);
   const plan = JSON.parse(r.stdout);
@@ -90,8 +92,9 @@ jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
 print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("runs-on"), str) and "\${{" not in j["runs-on"] and not j["runs-on"].startswith("ubuntu-")}))`;
 
 // The plan's jobs in K shards: the engine jobs together and in order, the rest packed by weight (largest first,
-// each into the lightest shard).  Each shard's jobs keep the plan's order.
-export function planShards(plan, k) {
+// each into the lightest shard).  Each shard's jobs keep the plan's order.  With engineTogether false (a run with no
+// engine-wasm, testing the pinned engine), the engine jobs are packed like any other.
+export function planShards(plan, k, { engineTogether = true } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
   const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
@@ -99,8 +102,9 @@ export function planShards(plan, k) {
   const jobs = plan.jobs.filter((j) => !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
   const w = (j) => j.runs * Math.min(j.timeout_minutes, WEIGHT_CAP);
-  const engine = jobs.filter((j) => ENGINE_ORDER.includes(j.name));
-  const units = jobs.filter((j) => !ENGINE_ORDER.includes(j.name)).map((j) => ({ names: [j.name], weight: w(j) }));
+  const together = (j) => engineTogether && ENGINE_ORDER.includes(j.name);
+  const engine = jobs.filter(together);
+  const units = jobs.filter((j) => !together(j)).map((j) => ({ names: [j.name], weight: w(j) }));
   if (engine.length) units.push({ names: engine.map((j) => j.name), weight: engine.reduce((s, j) => s + w(j), 0) });
   units.sort((a, b) => b.weight - a.weight || pos.get(a.names[0]) - pos.get(b.names[0]));
   const shards = Array.from({ length: k }, () => ({ names: [], weight: 0 }));
