@@ -2476,14 +2476,52 @@ class Axes:
         autoscale(self, enable, axis, tight)
 
     def axis(self, arg=None, **kw):
-        if arg == "off":
-            self._opts["axes"] = False
-        elif arg in ("equal", "scaled", "square"):
-            from matplotlib._axes_geometry import axis_equal
-            axis_equal(self, arg)
-        elif isinstance(arg, (list, tuple)) and len(arg) == 4:
-            self.set_xlim(arg[0], arg[1])
-            self.set_ylim(arg[2], arg[3])
+        """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
+        xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
+        'scaled', 'auto', 'image', 'square' (each autoscaling again first; 'tight', 'scaled', 'image' and 'square'
+        then keep the limits as they are); emit= passed on to set_xlim and set_ylim."""
+        emit = kw.pop("emit", True)
+        if isinstance(arg, (str, bool)):
+            arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
+            if arg == "on":
+                self._opts.pop("axes", None)
+            elif arg == "off":
+                self._opts["axes"] = False
+            elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
+                from matplotlib._axes_geometry import set_aspect
+                self.autoscale(True)
+                set_aspect(self, "auto")
+                if arg == "equal":
+                    set_aspect(self, "equal", "datalim")
+                elif arg in ("scaled", "image"):
+                    set_aspect(self, "equal", "box")
+                    self.autoscale(False)
+                elif arg == "tight":
+                    self.autoscale(False)
+                elif arg == "square":
+                    set_aspect(self, "equal", "box")
+                    self.autoscale(False)
+                    (x0, x1), (y0, y1) = self.get_xlim(), self.get_ylim()
+                    edge = max(x1 - x0, y1 - y0)
+                    self.set_xlim(x0, x0 + edge, emit=emit, auto=False)
+                    self.set_ylim(y0, y0 + edge, emit=emit, auto=False)
+            else:
+                raise ValueError("Unrecognized string %r to axis; try 'on' or 'off'" % (arg,))
+        else:
+            if arg is not None:
+                if len(arg) != 4:
+                    raise TypeError("The first argument to axis() must be an iterable of the form "
+                                    "[xmin, xmax, ymin, ymax]")
+                limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
+            else:
+                limits = {a: (kw.pop(a + "min", None), kw.pop(a + "max", None)) for a in ("x", "y")}
+            for a, (lo, hi) in limits.items():
+                # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves it as it is)
+                auto = None if lo is None and hi is None else False
+                (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=auto)
+        if kw:
+            raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
+        return tuple(self.get_xlim()) + tuple(self.get_ylim())
 
     def set(self, **kw):
         for k, v in kw.items():
