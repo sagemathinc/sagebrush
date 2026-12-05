@@ -115,11 +115,15 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(S.readApp(join(d2, "app.json")).installationId === "7" && S.readApp(join(d2, "app.json")).kmsKeyVersion === 1, "its installation's number is kept, and the key version is 1 when it names none");
     writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, kms_key_version: 3 }));
     ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 3 && S.readApp(join(d2, "app.json")).installationId === null, "a named key version is kept; no installation_id: none is checked");
+    ok(S.readApp(join(d2, "app.json")).shadow === false, "no shadow: gating (success or failure)");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, shadow: true }));
+    ok(S.readApp(join(d2, "app.json")).shadow === true, "shadow: true is kept");
     // (the repository's own: the App, its installation, and the key version the controller signs with)
     const mine = S.readApp();
     // (the key version isn't pinned here: a rotation is a one-line change to app.json, and this suite must pass it)
     ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
       `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
+    ok(mine.shadow === true, "ci/pretest/app.json is in shadow mode (until the flip)");
     writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
     ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
     for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
@@ -133,7 +137,8 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       ["a kms_key_version of 2.0", '{"app_id": 1, "kms_key_version": 2.0}'],
       ["an app_id only inside a nested object", '{"x": {"app_id": 5}}'],
       ["a duplicate app_id whose last value is a fraction", '{"app_id": 5, "app_id": 5.5}'],
-      ["an array", "[5]"]]) {
+      ["an array", "[5]"],
+      ...["true", 1, null].map((v) => [`a shadow of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, shadow: v })])]) {
       writeFileSync(join(d2, "bad.json"), body);
       ok(throws(() => S.readApp(join(d2, "bad.json"))), `an app.json that's ${what} stops the service rather than posting as something else`);
     }
@@ -143,7 +148,8 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     const up = S.unitArgs({ appId: "123456" });
     ok(up.post === true && up.appId === "123456" && up.kmsKeyVersion === "1" && up.installationId === undefined, "with the App, it posts as it, signing with key version 1");
     const ui = S.unitArgs({ appId: "123456", installationId: "188830525", kmsKeyVersion: 2 });
-    ok(ui.installationId === "188830525" && ui.kmsKeyVersion === "2", "app.json's installation and key version reach the controller's arguments");
+    ok(ui.installationId === "188830525" && ui.kmsKeyVersion === "2" && ui.shadow === undefined, "app.json's installation and key version reach the controller's arguments; no shadow: gating");
+    ok(S.unitArgs({ appId: "123456", shadow: true }).shadow === true, "shadow: true reaches the controller as --shadow");
     const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
     S.ensureRepos(a2);
     S.ensureRepos(a2);

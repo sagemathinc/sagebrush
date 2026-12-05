@@ -18,6 +18,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import * as C from "./controller.mjs";
+import { conclusionOf } from "./github.mjs";
 
 export const SAME_REPO = "sagemathinc/sagebrush";
 export const API = `https://api.github.com/repos/${SAME_REPO}`;
@@ -162,7 +163,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
   // (the check run completed before the line is written, a few tries; one GitHub never took is written posted: false,
   //  which doesn't make the train done, so a later pass measures it again and completes a check run)
   if (check && !line.chosen) {
-    const body = { status: "completed", conclusion: "neutral", completed_at: new Date(now()).toISOString(), output: text(id, line) };
+    const body = { status: "completed", conclusion: conclusionOf(line.outcome, a.shadow === true), completed_at: new Date(now()).toISOString(), output: text(id, line, { shadow: a.shadow === true }) };
     let ok = false;
     for (let k = 0; !ok && k <= POST_RETRY_MS.length; k++) {
       if (k) await sleep(POST_RETRY_MS[k - 1]);

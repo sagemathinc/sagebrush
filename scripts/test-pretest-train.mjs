@@ -172,13 +172,14 @@ try {
   const lanes = posts.filter((p) => p[0] !== null && p[1].status === undefined).map((p) => p[1].output.title);
   ok(JSON.stringify(lanes) === JSON.stringify(["train 1: running, 1 of 2 lanes done", "train 1: running, 2 of 2 lanes done"]), "it's updated as each lane finishes, in order");
   const last = posts[posts.length - 1];
-  ok(last[0] === 901 && last[1].status === "completed" && last[1].conclusion === "neutral" && JSON.parse(last[1].output.text).outcome === "red" && JSON.parse(last[1].output.text).train === "1",
-    "then completed, neutral, with the line as JSON in text, on the same check run");
+  ok(last[0] === 901 && last[1].status === "completed" && last[1].conclusion === "failure" && JSON.parse(last[1].output.text).outcome === "red" && JSON.parse(last[1].output.text).train === "1",
+    "then completed, a red train a failure, with the line as JSON in text, on the same check run");
 
   execs.length = 0; posts.length = 0;
   const l2 = await T.measureTrain(a, vm, { id: "2", head: t2 }, opts);
   ok(l2.outcome === "green" && JSON.stringify(Object.keys(l2.jobs)) === '["other"]' && execs.length === 1, "Train-Jobs: only its jobs run");
   const last2 = posts[posts.length - 1][1];
+  ok(last2.conclusion === "success" && !/neutral/.test(last2.output.summary), "a green train is a success");
   ok(l2.partial === true && JSON.stringify(l2.requested) === '["other"]' && l1.partial === false && !("requested" in l1) && JSON.parse(last2.output.text).partial === true && /partial/.test(last2.output.title),
     "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
 
