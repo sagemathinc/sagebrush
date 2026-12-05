@@ -56,6 +56,9 @@ const TODAY = "2026-12-03";
   eq(nextList([], p2).length, 1, "a well-formed list");
   eq(plan({ flakes: [], issues: [issue(40, T("a"), [8], TODAY)], list: nextList([], p2), today: TODAY }).add, [], "listed already");
   eq(plan({ flakes: [], issues: [issue(41, { suite: "web", name: "web/x.mjs" }, [8], TODAY)], list: [], today: TODAY }).add, [], "a web suite: its issue only");
+  // (a security web suite's name says nothing: the framing and SignerGate census suites, never listed by the bot)
+  for (const name of ["web/test-frame-ancestors.mjs", "web/keys/test-signer-gate-census.mjs"])
+    eq(plan({ flakes: [], issues: [issue(43, { suite: "web", name }, [8], TODAY)], list: [], today: TODAY }).add, [], `${name}: its issue only`);
   eq(plan({ flakes: [], issues: [issue(40, T("a"), [8], "2026-11-20")], list: [], today: TODAY }).add, [], "past its 7 days, never listed");
 }
 
