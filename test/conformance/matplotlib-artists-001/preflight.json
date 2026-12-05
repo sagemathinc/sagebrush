@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "stage": "historical-stage1",
+  "base": "4c362898d2d3f88d50f148f36f1674ce5f8b52f0",
+  "reference": {
+    "python": "3.14.10",
+    "matplotlib": "3.11.1",
+    "numpy": "2.5.1"
+  },
+  "coordinator_ruling": "d0f7c539",
+  "catalog_matplotlib_versions": {
+    "Matplotlib 3.11.1": 37,
+    "Matplotlib 3.11.2": 1
+  },
+  "catalog_numpy_versions": {
+    "NumPy 2.5.1": 192
+  },
+  "catalog_exception": {
+    "name": "matplotlib.axes.Axes.get_legend",
+    "version": "3.11.2",
+    "disposition": "normalization follow-up; does not govern this corpus"
+  },
+  "target_facade_is_not_reference_pin": true,
+  "input_integrity": {
+    "catalog/python/matplotlib.json": {
+      "sha256": "4f8bc6712cfc278f4e6eee64a634ab73001a189e92e0a3761742ad6302796bc3",
+      "git_blob": "e11cc29e3593862fc29b8d93de619dc046ae8ad3"
+    },
+    "catalog/python/numpy.json": {
+      "sha256": "07daefa14e4761cbc35234dce7dc175de292d787e4b0f7edb5c4da2744ef4015",
+      "git_blob": "b08a84bc4d93d2ff107f9aefbc99ca8f846d9bf5"
+    },
+    "lib/matplotlib/__init__.py": {
+      "sha256": "66fd7e00d44f2ee0a5766c42562bd6a8fca2935b0dccd1489f021ca2883f682f",
+      "git_blob": "5b17f303efb23f1d0e557fdf1c778289c90b0517"
+    },
+    "lib/numpy/__init__.py": {
+      "sha256": "08e358d46ce8efeb2075aa95308b4e0607e87d0b98af7ddab68ac8c31309845a",
+      "git_blob": "0bf69046946960e26243a47e46d67f6d1e90a20b"
+    },
+    "test/conformance/numeric-003/provenance.json": {
+      "sha256": "f25556a46eb5e88e29239a4cd4ebd3de03ac72461dadcaf0494ad0d50b6f333f",
+      "git_blob": "524286a758ae367f284a8e8d57ca8b78e949f935"
+    }
+  },
+  "runtime_counters": {
+    "reference_imports": 0,
+    "reference_recordings": 0,
+    "target_runs": 0,
+    "builds": 0,
+    "installations": 0,
+    "VMs": 0
+  },
+  "golden_present": false,
+  "KNOWN_present": false,
+  "tolerances": [],
+  "superseded_by_execution_base": "ab8bc93742b6d5e12176e0ab3d5f8b48a2812e2c"
+}
