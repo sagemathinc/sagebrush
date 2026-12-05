@@ -2319,7 +2319,7 @@
     },
     "conf-r-001/dimension-add-left": {
       "class": "refusal",
-      "reason": "Matrix arithmetic with dimension attributes is explicitly refused; preserve the independent R result. Master may stop earlier at a missing function.",
+      "reason": "dimnames() not implemented; all prior output matches R",
       "observations": [
         {
           "revisions": [
@@ -2338,6 +2338,16 @@
           "outcome": {
             "stdout": "",
             "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
             "status": 1
           }
         }
@@ -2345,7 +2355,7 @@
     },
     "conf-r-001/dimension-add-right": {
       "class": "refusal",
-      "reason": "Matrix arithmetic with dimension attributes is explicitly refused; preserve the independent R result. Master may stop earlier at a missing function.",
+      "reason": "dimnames() not implemented; all prior output matches R",
       "observations": [
         {
           "revisions": [
@@ -2366,12 +2376,22 @@
             "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
             "status": 1
           }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
         }
       ]
     },
     "conf-r-001/dimension-logical": {
-      "class": "wrong-shape-and-refusal",
-      "reason": "is.na/is.nan lose matrix dimensions (B84r F11); the following dim observer is also unavailable. Master may stop earlier at a missing function.",
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
       "observations": [
         {
           "revisions": [
@@ -2392,12 +2412,22 @@
             "stderr": "Error in dim(x) : \n  could not find function \"dim\" (R has it: not implemented in Sagebrush yet)\n",
             "status": 1
           }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5"
+          ],
+          "outcome": {
+            "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,]  TRUE FALSE\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
         }
       ]
     },
     "conf-r-001/dimension-nan": {
-      "class": "wrong-shape-and-refusal",
-      "reason": "is.na/is.nan lose matrix dimensions (B84r F11); the following dim observer is also unavailable. Master may stop earlier at a missing function.",
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
       "observations": [
         {
           "revisions": [
@@ -2418,12 +2448,22 @@
             "stderr": "Error in dim(x) : \n  could not find function \"dim\" (R has it: not implemented in Sagebrush yet)\n",
             "status": 1
           }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5"
+          ],
+          "outcome": {
+            "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,] FALSE FALSE\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
         }
       ]
     },
     "conf-r-001/dimension-empty": {
       "class": "refusal",
-      "reason": "Matrix arithmetic with dimension attributes is explicitly refused; preserve the independent R result. Master may stop earlier at a missing function.",
+      "reason": "dimnames() not implemented; all prior output matches R",
       "observations": [
         {
           "revisions": [
@@ -2444,12 +2484,22 @@
             "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
             "status": 1
           }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\nNULL\n[1] 0 3\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
         }
       ]
     },
     "conf-r-001/dimension-vector-recycle": {
       "class": "refusal",
-      "reason": "Matrix arithmetic with dimension attributes is explicitly refused; preserve the independent R result. Master may stop earlier at a missing function.",
+      "reason": "dimnames() not implemented; all prior output matches R",
       "observations": [
         {
           "revisions": [
@@ -2468,6 +2518,16 @@
           "outcome": {
             "stdout": "",
             "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]    4    6    8\nNULL\n[1] 2 3\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
             "status": 1
           }
         }

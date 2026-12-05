@@ -21,7 +21,7 @@ function valid(o: any): asserts o is Outcome {
   assert.ok(o.status === 0 || o.status === 1, "invalid exit status");
   assert.doesNotMatch(o.stderr, /Traceback \(most recent|RangeError:|AssertionError:|InternalError:/, "host failure");
 }
-function check(got: Outcome, expected: Outcome, baseline: string, known?: Known): "exact" | "KNOWN" {
+function check(got: Outcome, expected: Outcome, baseline: string | readonly string[], known?: Known): "exact" | "KNOWN" {
   valid(got); valid(expected);
   if (same(got, expected)) return "exact";
   assert.ok(known, `unmarked mismatch: ${JSON.stringify({ got, expected })}`);
@@ -31,29 +31,34 @@ function check(got: Outcome, expected: Outcome, baseline: string, known?: Known)
     assert.ok(obs.revisions.length > 0 && obs.revisions.every(r => /^[a-f0-9]{40}$/.test(r)));
     assert.ok(!same(obs.outcome, expected), "KNOWN signature duplicates the reference");
   }
-  assert.ok(known.observations.some(o => o.revisions.includes(baseline) && same(got, o.outcome)), `KNOWN output drift or unsupported baseline: ${JSON.stringify(got)}`);
+  assert.ok(known.observations.some(o => o.revisions.some(r => (typeof baseline === "string" ? [baseline] : baseline).includes(r)) && same(got, o.outcome)), `KNOWN output drift or unsupported baseline: ${JSON.stringify(got)}`);
   return "KNOWN";
 }
 
 const MASTER = "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5";
 const TRACK = "0784b1aaf153d2d5b6b05078d05898a33940ffc9";
 
-function baselineFor(ancestor: (revision: string) => boolean): string {
-  // The stronger baseline wins on a merge containing both histories.
-  if (ancestor(TRACK)) return TRACK;
-  if (ancestor(MASTER)) return MASTER;
-  throw new Error("unsupported conformance revision: neither recorded baseline is an ancestor");
+type RuntimeProfile = { schema: number; profile: string; runtime_revision: string; runtime_identity: string;
+  observation_revisions: string[]; owner: string; modules: Record<string, string> };
+function validProfile(profile: RuntimeProfile): RuntimeProfile {
+  assert.equal(profile.schema, 1);
+  assert.equal(profile.profile, "rill");
+  assert.equal(profile.owner, "R");
+  assert.equal(profile.runtime_identity, "loader-executed-source-sha256-v1");
+  assert.match(profile.runtime_revision, /^[a-f0-9]{40}$/);
+  assert.notEqual(profile.runtime_revision, MASTER);
+  assert.deepEqual(profile.observation_revisions, [TRACK, profile.runtime_revision]);
+  assert.ok(profile.modules && Object.hasOwn(profile.modules, "_rill") && Object.hasOwn(profile.modules, "_rill.eval") && Object.hasOwn(profile.modules, "_rill.values"));
+  for (const [name, digest] of Object.entries(profile.modules)) {
+    assert.match(name, /^_rill(?:\.[a-z_]+)*$/);
+    assert.match(digest, /^[a-f0-9]{64}$/);
+  }
+  return profile;
 }
-function currentBaseline(): string {
-  return baselineFor(revision => {
-    const result = spawnSync("git", ["merge-base", "--is-ancestor", revision, "HEAD"], {
-      cwd: ROOT, encoding: "utf8", timeout: 10000,
-    });
-    assert.ifError(result.error);
-    assert.ok(result.status === 0 || result.status === 1,
-      `baseline ancestry unavailable; fetch complete master and track/r history: ${result.stderr}`);
-    return result.status === 0;
-  });
+function checkRuntime(proof: any, profile: RuntimeProfile): void {
+  assert.equal(proof?.schema, 1, "missing runtime provenance");
+  assert.equal(proof.invalid, false, "ambiguous runtime provenance");
+  assert.deepEqual(proof.modules, profile.modules, "loaded runtime differs from the committed profile");
 }
 
 test("conf-r-001: harness rejects unmarked mismatch, KNOWN drift and malformed outcomes", () => {
@@ -69,11 +74,16 @@ test("conf-r-001: harness rejects unmarked mismatch, KNOWN drift and malformed o
   }
 });
 
-test("conf-r-001: branch baselines cannot downgrade track progress", () => {
-  assert.equal(baselineFor(r => r === MASTER), MASTER);
-  assert.equal(baselineFor(r => r === TRACK), TRACK);
-  assert.equal(baselineFor(() => true), TRACK);
-  assert.throws(() => baselineFor(() => false), /unsupported conformance revision/);
+test("conf-r-001: committed runtime profile cannot downgrade track progress", () => {
+  const profile = validProfile(JSON.parse(readFileSync(join(DIR, "runtime-profile.json"), "utf8")));
+  assert.throws(() => validProfile({ ...profile, observation_revisions: [MASTER] }));
+  assert.throws(() => validProfile({ ...profile, runtime_revision: MASTER }));
+  checkRuntime({ schema: 1, invalid: false, modules: profile.modules }, profile);
+  for (const bad of [undefined, { schema: 1, invalid: false, modules: {} },
+    { schema: 1, invalid: true, modules: profile.modules },
+    { schema: 1, invalid: false, modules: { ...profile.modules, _rill: "0".repeat(64) } }]) {
+    assert.throws(() => checkRuntime(bad, profile));
+  }
   const fixture = JSON.parse(readFileSync(join(DIR, "golden.json"), "utf8"));
   const known: Record<string, Known> = JSON.parse(readFileSync(join(DIR, "known.json"), "utf8")).cases;
   let rejected = 0;
@@ -111,7 +121,8 @@ test("conf-r-001: numeric/vector boundary goldens", { timeout: 180000 }, async t
   assert.equal(fixture.provenance.version, "R version 4.5.3 (2026-03-11)");
   assert.equal(fixture.inputs_sha256, sha(readFileSync(join(DIR, "inputs.json"))));
   assert.equal(fixture.recorder_sha256, sha(readFileSync(join(DIR, "record.py"))));
-  const baseline = currentBaseline();
+  const profile = validProfile(JSON.parse(readFileSync(join(DIR, "runtime-profile.json"), "utf8")));
+  const baseline = profile.observation_revisions;
   const cases: Case[] = inputs.cases;
   assert.equal(cases.length, 160);
   const ids = cases.map(c => c.id);
@@ -124,14 +135,18 @@ test("conf-r-001: numeric/vector boundary goldens", { timeout: 180000 }, async t
     const path = join(temp, "inputs.json");
     writeFileSync(path, JSON.stringify(cases.map(c => [c.id, c.code])));
     const source = `import json, _rill\nprint(json.dumps(_rill.run_cases(json.load(open(${JSON.stringify(path)})))))\n`;
-    const processResult = spawnSync(process.execPath, [CLI, "-c", source], {
+    const processResult = spawnSync(process.execPath, ["--require", join(DIR, "runtime-provenance.cjs"), CLI, "-c", source], {
       cwd: ROOT, encoding: "utf8", timeout: 120000, maxBuffer: 8 << 20,
     });
     assert.ifError(processResult.error);
     assert.equal(processResult.signal, null, "runtime terminated by signal");
     assert.equal(processResult.status, 0, `harness process failed: ${processResult.stderr}`);
     assert.equal(processResult.stderr, "", "unexpected host stderr");
-    results = JSON.parse(processResult.stdout);
+    const lines = processResult.stdout.trimEnd().split("\n");
+    assert.equal(lines.length, 2, "missing, duplicated or extra runtime envelope");
+    assert.ok(lines[1].startsWith("CONF_R_RUNTIME "), "missing runtime provenance");
+    checkRuntime(JSON.parse(lines[1].slice("CONF_R_RUNTIME ".length)), profile);
+    results = JSON.parse(lines[0]);
     assert.ok(Array.isArray(results), "invalid serialization");
     assert.deepEqual(results.map(r => r.id), ids, "missing, extra, duplicate or reordered runtime output");
   } finally { rmSync(temp, { recursive: true, force: true }); }
@@ -146,5 +161,5 @@ test("conf-r-001: numeric/vector boundary goldens", { timeout: 180000 }, async t
       } else { xfail++; t.diagnostic(`${c.id}: KNOWN ${known[c.id].class}: ${known[c.id].reason}`); }
     });
   }
-  t.diagnostic(`conf-r-001 baseline ${baseline}: ${cases.length} cases; ${exact} exact; ${xfail} KNOWN`);
+  t.diagnostic(`conf-r-001 profile ${profile.profile} runtime ${profile.runtime_revision}: ${cases.length} cases; ${exact} exact; ${xfail} KNOWN`);
 });
