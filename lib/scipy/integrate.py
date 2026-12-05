@@ -1235,7 +1235,14 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         raise ValueError("odeint: mxstep, hmin and hmax must not be negative")
     # (a real number as SciPy takes one: a Decimal or a NumPy scalar too, never a string)
     if isinstance(h0, (str, bytes, bytearray)):
-        raise TypeError("must be real number, not %s" % type(h0).__name__)
+        # (text is a number only through a __float__ of its own type, as SciPy reads one: a str subclass may define
+        # it; a plain str, or numpy.str_, is TypeError, named as CPython names the type)
+        f = getattr(type(h0), "__float__", None)
+        if f is None:
+            t = type(h0)
+            raise TypeError("must be real number, not %s"
+                            % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__))
+        h0 = f(h0)
     h0 = float(h0)
     if h0 and ts[-1] != ts[0] and (h0 < 0) != (ts[-1] < ts[0]):
         # (h0 is signed, as LSODA's: the direction of the integration, so h0=-0.1 integrates t=[1, 0]; one against
