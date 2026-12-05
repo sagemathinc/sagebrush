@@ -162,14 +162,14 @@ def _binop(name, rev=False):
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             return NotImplemented
-        return _np.binary(name, other, self) if rev else _np.binary(name, self, other)
+        return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
     return f
 
 
 def _unop(name):
     def f(self):
-        return getattr(_np, "u_" + name)(self)
+        return getattr(_np, "u_" + name)(self, True)
     return f
 
 
@@ -184,13 +184,16 @@ def _arith(cls):
     # (divmod as NumPy's: floor_divide and remainder, nan and inf, no error)
     fd, rm = _binop("floor_divide"), _binop("remainder")
     rfd, rrm = _binop("floor_divide", True), _binop("remainder", True)
-    def divmod_(f, g):
+    def divmod_(f, g, rev=False):
         def h(self, o):
+            r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
+            if r is not NotImplemented:
+                return r
             q = f(self, o)
             return NotImplemented if q is NotImplemented else (q, g(self, o))
         return h
     cls.__divmod__ = divmod_(fd, rm)
-    cls.__rdivmod__ = divmod_(rfd, rrm)
+    cls.__rdivmod__ = divmod_(rfd, rrm, True)
     cls.__neg__ = _unop("negative")
     cls.__pos__ = _unop("positive")
     cls.__abs__ = _unop("absolute")
@@ -1129,6 +1132,17 @@ class ufunc:
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
                              else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float)) and not isinstance(x, _builtins.bool)
                              else x for x in args)
+        if (where is not True and _builtins.all(isinstance(x, (_builtins.int, _builtins.float, _builtins.complex, generic)) for x in args)
+                and _builtins.any(v != "ignore" for v in _err.values()) and not asarray(where).any()):
+            # (scalar operands (not lists, whose elements take the array path) where= computes in no lane: nothing is
+            # computed that could warn or raise, as NumPy's, so a wide integer's division by zero under
+            # errstate(divide='raise') leaves out as it was; but the inputs are still cast to dtype's loop first,
+            # once, under the error modes in force, as NumPy casts them: a NaN into an int32 loop is its 'invalid value
+            # encountered in cast', a complex one its one ComplexWarning)
+            if dtype is not None and self._op not in _BOOL_OUT:
+                args = tuple(x for x, _ in self._admit(args, self._loop(dtype), casting))
+            with errstate(all="ignore"):
+                return self(*args, out=out, dtype=dtype, where=where, casting=casting, **kw)
         if dtype is not None:
             # (the loop is resolved from dtype before computing, as NumPy's:
             # the inputs cast to it under the casting rule, then the operation
@@ -4437,9 +4451,8 @@ def select(condlist, choicelist, default=0):
     return res
 
 
-# (the floating-point error modes, as NumPy's seterr keeps them. Sagebrush's only floating-point warning is a cast's
-# 'invalid' one (#2149), so 'invalid' is passed to the runtime; the others are kept and returned, with no effect yet.
-# 'call', 'print' and 'log' for 'invalid' are refused as not supported yet)
+# The runtime uses these modes for casts and wide integer scalar operations.
+# A cast's 'invalid' mode supports ignore, warn and raise (#2149).
 _err = {"divide": "warn", "over": "warn", "under": "ignore", "invalid": "warn"}
 
 
@@ -4454,7 +4467,7 @@ def _set_err(new):
     if new["invalid"] not in ("ignore", "warn", "raise"):
         raise NotImplementedError("np.seterr: invalid=%r is not supported yet" % (new["invalid"],))
     _err.update(new)
-    _np._set_invalid_mode(new["invalid"])
+    _np._set_invalid_mode(new["invalid"], new["divide"], new["over"], new["under"])
 
 
 def _err_after(all, divide, over, under, invalid):
@@ -5467,6 +5480,9 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             if c in cols:
                 convs[cols.index(c)] = f
         else:
+            # (NumPy reads its converter list first: a column past the row is IndexError's
+            # "list index out of range", not the assignment's)
+            convs[c]
             convs[c] = f
     out = []
     for fields in kept:
