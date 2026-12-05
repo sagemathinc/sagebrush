@@ -10,7 +10,7 @@ import { consumeCtrlC } from "../src/runtime/interrupt";
 
 // INTR[0] is a word of named bits (src/runtime/interrupt.ts): bit 0 Ctrl-C,
 // bit 1 a CLI frame request, bit 2 a soft stop, bit 3 an armed grading
-// allowance (persistent).  Producers set their bit with Atomics.or and
+// allowance (persistent), bit 4 the page's flush request.  Producers set their bit with Atomics.or and
 // consumers clear their own with Atomics.and, so no one erases another's
 // (plan-prompt-worker r3 §6).
 const DIST = __dirname + "/..";
@@ -44,8 +44,10 @@ test("no source stores to INTR[0]: producers or, consumers and (the census)", ()
   // web/worker.ts makes and announces in `ready`, never the interrupt word; and live data's answer state word,
   // src/live-data.ts writeAnswer's `ctl`, a view of the answer's own SharedArrayBuffer, as input()'s is; and confinement
   // phase 2's epoch word, `epochWord`: a SharedArrayBuffer of its own that web/worker.ts makes and announces in `ready`
-  // (`epoch`), which worker-kernel.js binds as `this.epochWord`, never the interrupt word)
-  const OTHER = new Set(["web/worker.ts ctrl", "web/runner/index.html ctrl", "web/notebook/worker-kernel.js ctl", "web/runner/index.html ctl", "web/worker.ts writableWord", "web/runner/index.html writable", "web/notebook/worker-kernel.js this.writableWord", "src/live-data.ts ctl", "web/worker.ts epochWord", "web/notebook/worker-kernel.js this.epochWord"]);
+  // (`epoch`), which worker-kernel.js binds as `this.epochWord`, never the interrupt word; and the native engine's
+  // control words, src/runtime/engine.ts startNative's `native`: a Uint32Array at NATIVE_CONTROL_BYTE of the same
+  // buffer, past the interrupt word's two Int32 words, whose word 0 is their VERSION, never the interrupt word)
+  const OTHER = new Set(["web/worker.ts ctrl", "web/runner/index.html ctrl", "web/notebook/worker-kernel.js ctl", "web/runner/index.html ctl", "web/worker.ts writableWord", "web/runner/index.html writable", "web/notebook/worker-kernel.js this.writableWord", "src/live-data.ts ctl", "web/worker.ts epochWord", "web/notebook/worker-kernel.js this.epochWord", "src/runtime/engine.ts native"]);
   const bad: string[] = [];
   for (const [f, t] of text)
     t.split("\n").forEach((line, i) => {
@@ -91,6 +93,39 @@ test("the notebook's Stop sets bit 0, keeps the others and word 1, and wakes a s
   assert.ok(m.ms < 5000, JSON.stringify(m));
   assert.equal(consumeCtrlC(flag), true);
   assert.equal(Atomics.load(flag, 0), 14);
+});
+
+// (the page's flush producer, web/notebook/worker-kernel.js, for real: a worker whose ready message hands
+// the page the word; the request comes only while something is in flight, and stops with close())
+test("a page holding the word asks for output every 200 ms while a run is in flight, keeping the other bits", async () => {
+  const copy = join(mkdtempSync(join(tmpdir(), "sb-intr-")), "worker-kernel.mjs");
+  copyFileSync(join(ROOT, "web/notebook/worker-kernel.js"), copy);
+  const { WorkerKernel } = await new Function("u", "return import(u)")(pathToFileURL(copy).href);
+  const w: any = { postMessage() {}, terminate() {}, onmessage: null };
+  const k = new WorkerKernel({ createWorker: () => w });
+  const flag = new Int32Array(new SharedArrayBuffer(8));
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  Atomics.store(flag, 0, 14);
+  Atomics.store(flag, 1, 7);
+  try {
+    k.start();
+    w.onmessage({ data: { ready: true, interrupt: flag.buffer } });
+    // (idle: no request)
+    await sleep(450);
+    assert.equal(Atomics.load(flag, 0), 14, "no request while nothing is in flight");
+    // (a run in flight: the request, bit 4, the other bits and word 1 kept)
+    k.pending.set(1, { stopped() {} });
+    await sleep(450);
+    assert.equal(Atomics.load(flag, 0), 30, "the request while a run is in flight");
+    assert.equal(Atomics.load(flag, 1), 7);
+    // (closed: no more requests)
+    Atomics.and(flag, 0, ~16);
+    k.close();
+    await sleep(450);
+    assert.equal(Atomics.load(flag, 0), 14, "none after close()");
+  } finally {
+    k.close();
+  }
 });
 
 // (an ordinary poll is one load: no read-modify-write while bit 0 is clear)

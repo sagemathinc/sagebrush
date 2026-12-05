@@ -138,6 +138,9 @@ class struct_time(tuple):
     fields' descriptions for details."""
 
     __slots__ = ("_extra",)
+    # (CPython's C struct sequence keeps its extra fields beside the tuple; a Python tuple subclass may not have slots,
+    # so the runtime is told this one emulates the C layout)
+    __sagebrush_native_slots__ = True
     n_sequence_fields = 9
     n_fields = 11
     n_unnamed_fields = 0
@@ -761,6 +764,14 @@ a floating-point number for subsecond precision."""
             raise OverflowError("timestamp out of range for C PyTime_t")
     if seconds < 0:
         raise ValueError("sleep length must be non-negative")
+    if seconds > 0:
+        # (what was printed before it shows while it waits, as in a Jupyter notebook)
+        import sys
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.flush()
+            except Exception:
+                pass
     _time.sleep(seconds)
 
 

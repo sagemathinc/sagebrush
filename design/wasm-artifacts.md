@@ -1,6 +1,12 @@
 # The WebAssembly modules as hash-pinned artifacts
 
-Status: design, for review. No code changes yet.
+Status: implemented (sections 1 to 11), and since Nov 28 2026 section 13: **a pull request never carries a pin**;
+master's CI commits it after the merge. Where an earlier section says a pull request commits its pin, or a stale pin
+fails a run, section 13 replaces it.
+
+**Since the decision-tree kernel (Nov 2026) there are five modules:** `sagebrush-skltree.wasm`, built by
+`scripts/build-skltree.mjs` (engine/skltree), joined the four below under the same rule. Where this design says
+"four", read "five": `pins.json` names exactly the five, and every check covers all five.
 
 The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engine/`:
 
@@ -10,6 +16,7 @@ The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engin
 | `sagebrush-raster.wasm` | `scripts/build-raster.mjs` | 825,587 |
 | `sagebrush-mp.wasm` | `scripts/build-mp.mjs` | 207,943 |
 | `sagebrush-nd.wasm` | `scripts/build-nd.mjs` | 72,841 |
+| `sagebrush-skltree.wasm` | `scripts/build-skltree.mjs` | (added later) |
 
 **Today:**
 - All four are committed, so that building Sagebrush doesn't need Rust.
@@ -62,7 +69,7 @@ All four modules move, under one rule.
 - **The pin is the reference.** Bytes match a pin when their length equals `bytes` exactly and their sha256
   equals `sha256`. The same rule holds everywhere: `wasm/`, the cache, an artifact, a download. The bucket, a
   cache, a mirror or a CDN in between can withhold bytes, but can't substitute them.
-- Exactly these four names; an extra or missing entry is an error.
+- Exactly these five names (four when this was written); an extra or missing entry is an error.
 - `wasm/*.wasm` goes into `.gitignore`.
 - **Size governance is unchanged:** the four modules stay direct governed rows of the size gate. Head and base
   records, ceilings and `.growth` markers stay authoritative; `bytes` in the pin is not a size budget.
@@ -127,8 +134,8 @@ Whether a job waits for `engine-wasm` follows from that decision, never from dis
   covers the engine jobs, `checks` (the size records), node-tests, web-browser and modes, all of which can exercise
   the engine. Then:
   - **the artifact matches the PR's pin:** the jobs run pinned (the artifact is the pinned bytes);
-  - **it doesn't, on a pull request:** only the named engine test jobs (`engine-node`, `engine-language`,
-    `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
+  - **it doesn't, on a pull request:** only the named engine test jobs (`node-tests` and `language-node` on the engine pass, which
+    replaced `engine-node` and `engine-language`, and `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
     gate), and every other reader, fail with "the pin is stale: commit the pins.json lines this run printed".
   - **it doesn't, on a dispatch (the landing gate), a master push or the schedule:** an error, as today's
     `check-fresh-wasm.mjs`.
@@ -163,10 +170,10 @@ there's no race with `wasm-publish`.
 | workflow | reads `wasm/` | change |
 |---|---|---|
 | `ci.yml` | most jobs | `engine-wasm` becomes a call of the producer |
-| `app.yml` (desktop page, on PRs and master pushes for `wasm/**` and more) | `pnpm run build`, `build-cli.mjs`, `web/build.ts` | calls the producer; its path filter's `wasm/**` becomes `wasm/pins.json` |
+| `app.yml` (desktop page, on PRs and master or track pushes for `wasm/**` and more) | `pnpm run build`, `build-cli.mjs`, `web/build.ts` | calls the producer; its path filter's `wasm/**` becomes `wasm/pins.json` |
 | `app-mobile.yml`, `app-mobile-selftest.yml`, `app-ios-selftest.yml` | `build-cli.mjs`, `web/build.ts` | call the producer; their path filters (app files, and web/index.html for the self-tests, today) are unchanged |
 | `optional.yml` | `build-cli.mjs` | calls the producer |
-| `nightly.yml` (schedule) | `build-cli.mjs`, `web/build.ts` | calls the producer |
+| `nightly.yml` (schedule; since removed: its jobs are `ci.yml`'s long tier, `export-controls` and `lookalike-controls`) | `build-cli.mjs`, `web/build.ts` | calls the producer |
 | `release.yml` (`v*` tags) | `build-cli.mjs`, `web/build.ts`, `cdn/build.mjs` | calls the producer; a tag's commit is on master, so its pins are published and fetched, and anything else fails |
 | `pypi.yml`, `pypi-mcp.yml`, `install-timing.yml`, `app-ios-generate.yml` | no | none |
 
@@ -179,9 +186,9 @@ credentials.
 ## 5. Publishing, on a push to master
 
 A new job, `wasm-publish`:
-- **Where it runs:** only for `push` to `master` in `sagemathinc/sagebrush`. It runs in a GitHub environment,
-  `wasm-publish`, whose deployment branches are `master` only and which holds the bucket credentials.
-  `concurrency: wasm-publish`, never cancelled.
+- **Where it runs:** only for `push` to `master` in `sagemathinc/sagebrush`, plus a repair dispatch on master. It runs
+  in a GitHub environment, `wasm-publish`, whose deployment branch is `master` and which holds the bucket credentials.
+  Its concurrency group is global and is never cancelled. Track branches never reach this job or its credential.
 - **Its bytes:** `needs: engine-wasm` of the same run. It takes that run's artifact, checks the manifest (this run,
   this commit), and checks that all four modules match `pins.json`. Otherwise it stops.
 - **For each of the four pins:** a bounded GET of the key (section 6's limits).
@@ -190,20 +197,22 @@ A new job, `wasm-publish`:
   - **Absent:** upload it with a conditional write (only if the key doesn't exist), then GET it back from
     `get.sagebrush.space` and check its length and sha256.
 - **It succeeds** only when all four keys have been read back and match.
-- **Afterwards**, in the same run, `wasm-pins.mjs --verify-published` (`needs: wasm-publish`) checks master's pins
-  again from a cold client.
+- **Afterwards**, in the same run, `wasm-pins.mjs --verify-published` checks that commit's pins again from a cold
+  client.
 
 **The first publication.** The four current modules are published once, before any pin depends on the bucket:
-- by a `workflow_dispatch` of the same workflow, on ref `master` only (the environment's branch rule enforces
+- by a `workflow_dispatch` of the same workflow on master (the environment's branch rule enforces
   that);
 - its `engine-wasm` builds the modules in that run and checks them against the committed files and `pins.json`;
 - `wasm-publish` then runs as above.
 
-This is the only exception to "push to master", and the dispatch stays as the repair path for a failed publish.
+This is the only non-push publication path, and the dispatch stays as the repair path for a failed or newly enabled
+master publication, without requiring a new commit.
 
 **The credentials.** Today the bucket credentials (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) are
 repository-level secrets, and `release.yml`'s job has no environment. As part of step 2 of the rollout:
-- they move into two environments, `wasm-publish` and `releases`, each limited to its ref (`master`, and `v*` tags);
+- they move into two environments, `wasm-publish` and `releases`, limited to their trusted refs (`master` and `v*`
+  tags, respectively);
 - the repository-level copies are deleted;
 - `gh secret list` at repository level then shows none of them.
 
@@ -214,6 +223,12 @@ A maintainer makes these changes.
 An explicit step, never a hook: run by a developer (`pnpm wasm`), by `build-all.sh` and `test-all.sh`, and by the CI
 fetch step. One process handles all four modules: each at most once, at most two downloads at a time. No reader
 fetches on its own.
+
+The size gate has one additional base-only path. A track can contain a pin that has not yet reached master and is
+therefore deliberately unpublished. When `size-base` receives only genuine HTTP 404 responses for a base pin, it
+builds that base commit's engine from its own source and pinned toolchain, then requires all four output lengths and
+sha256 values to equal that base's `wasm/pins.json`. Any other fetch error, or any build/pin mismatch, fails closed.
+This gives track pull requests a valid measured base without exposing the publishing credential to a track.
 
 **For each module:**
 1. **`wasm/<module>` already matches the pin:** done. It's still hashed (a local read of up to 7.3 MB), with no
@@ -285,7 +300,7 @@ the limits without it.
 | `check-fresh-wasm.mjs`: the fresh build equals the committed bytes (an error on master, a dispatch or the schedule; a warning on a PR) | the fresh manifest equals the pins, with section 4's event policy |
 | `build-all.sh`: "byte-identical to the committed wasm" | "matches the pin" |
 | `cdn/build.mjs --check`: builds from the committed wasm | builds from the pinned wasm |
-| none | `wasm-pins.mjs --verify-published` on master pushes (after `wasm-publish`) and on the schedule: every pin at master's tip is in the bucket, with matching length and sha256 |
+| none | `wasm-pins.mjs --verify-published` after master pushes, and on the schedule: every selected commit's pin is in the bucket, with matching length and sha256 |
 | none | the scheduled check also reads the bucket's lifecycle rule: it covers only `dev/` |
 | `ci-paths.mjs`: `wasm/**` and two of the four builders | section 4's routing |
 
@@ -327,8 +342,8 @@ message:
   and the scheduled check notices.
 - **Unpinned bytes** (fresh or local mode) never reach a release, a package, the bucket, the size records or a
   performance measurement (section 3).
-- **Write access:** only `wasm-publish`, in its environment, on `master` (and its dispatch on `master`), can write.
-  It never overwrites a key, and it checks every key by reading it back.
+- **Write access:** only `wasm-publish`, in its environment, on `master` (including a dispatch there),
+  can write. It never overwrites a key, and it checks every key by reading it back.
 - **No new execution path.** The page already loads modules by URL only with their sha256
   (`src/runtime/wasm-asset.ts`; design/security.md, SEC-522-1). The same rule now applies at build time, and the
   page's runtime check is unchanged.
@@ -412,8 +427,6 @@ Removing the `.mjs` changes 1,071 refs: every tag, and every branch whose histor
    explicit list that a maintainer approves. Fewer refs to rewrite.
 6. **Inventory the commit SHAs that files use.** Search tests, scripts and fixtures for SHAs passed to git
    (`git show`, `rev-parse`, `cat-file`, and fields like `"commit"` and `"rev"`). Known so far:
-   - `test/arraybuffer-sites.base.json`'s `header.commit` (`c7f538f9...`), which
-     `test/arraybuffer-sites.test.ts` recomputes and fetches;
    - `07b50cf5` in `web/share/test-share.mjs` and `web/cloud/share/test-share.mjs`, which print SKIP without it;
    - `test/limit-sweep/manifest.json`'s `rev` (`8a0cc5d6...`).
 
@@ -483,3 +496,110 @@ git filter-repo --path cdn/sagebrush-engine.mjs --path-glob 'wasm/*.wasm' --inve
 - **SHAs cited elsewhere** (PR bodies, reviews, `.growth` markers' reasons, memory notes, the dashu fork's
   references, the jsdelivr diagnostic's `f8b80537`) stay valid in the backup bundle. A note in `DEVELOPMENT.md`
   gives the rewrite date and where the commit map is.
+
+## 13. Pins on master only (Nov 28 2026)
+
+Until now an engine pull request had to commit its pin: a first CI run printed it, a second commit carried it, and
+every master merge since made it stale again. Every engine pull request in flight then needed a merge and a new pin,
+and two of them conflicted in `wasm/pins.json`. From here a pull request never carries a pin, and nothing it does
+depends on one.
+
+**The pins record their source.** `wasm/pins.json` gains `"source"`: the sha256 of the git object ids of the paths
+the modules are built from (`SOURCE_PATHS` in `scripts/wasm-modules.mjs`: `engine/`, its toolchain file included,
+the five builders with the installer they import, and what cargo reads above `engine/`: the root `.cargo/` (its
+`config.toml` or legacy `config`; cargo merges every parent's) and a root `Cargo.toml` and `Cargo.lock`, absent today
+and counted as absent. `scripts/engine-cache.mjs` keys its builds by the same paths).
+`wasm/pins.json` isn't one of them, so committing it keeps the source. Any checkout can tell, with no network and no
+build, which state its pins are in (`pinsState`, `node scripts/wasm-pins.mjs --state`):
+- **current:** they record this commit's own source, so they are its build;
+- **pending:** they record another source, or none (an engine change, on a branch or on master before its pin
+  commit).
+
+**The policy** (`wasm-artifact.mjs`, `check-fresh-wasm.mjs`, `wasm-publish.mjs`), on every event:
+
+| the run's build against the pins | current pins | pending pins |
+|---|---|---|
+| equal | pinned | pinned |
+| different | an error: the build isn't reproducible, or the pins were edited by hand | fresh, labelled; every reader uses this run's build and nothing records it as pinned |
+| different, on a tag (a release) | an error | an error: tag the commit after its pin commit |
+
+So a pull request and a merge queue group that change the engine run on their own build with no stale-pin failure,
+and their merge conflicts never involve the pins. Tracks follow the same rule (their pins are pending while their
+engine moves).
+
+**Where the modules come from:**
+- `ci.yml`: the `changes` job builds them (`wasm_build`) for every push, queue group and dispatch, as before, and also
+  for a pull request whose pins are pending, even one that changes no engine file. The published modules of pending
+  pins aren't its engine.
+- The other workflows (`.github/actions/wasm-modules`): with current pins they fetch, as before; with pending pins
+  they build the commit's own modules, labelled fresh. `release.yml`, the TestFlight build, and `app.yml`'s page on
+  a run that may sign (an `app-v` tag, a dispatch with `sign`) pass `release: true` and only fetch: a commit whose pin
+  is pending is refused (`wasm-fetch.mjs --release`). `check-fresh-wasm.mjs` also refuses a pending pin's build on
+  a tag.
+- `size-base`: a base whose pins are pending is built from its own source and measured as built, as a track's base
+  already was. It is never measured with another commit's modules.
+- `engine-cache.mjs` (precheck): the pins are this tree's engine exactly when they are current and the tree has no
+  uncommitted change to its source.
+
+**A pull request doesn't change `wasm/pins.json`** (`wasm-pins.mjs --pr-check`, in the `changes` job). The one
+exception is pins that are current for the merge commit, which CI then checks against its own build: a pins-only pull
+request: the pin's own pull request from `pins/auto` (below), or the manual path while no pins App is configured.
+
+**Master's pin commit** (the `wasm-pins` job, `scripts/wasm-pin-commit.mjs`). After a push to master whose pins aren't
+this commit's build:
+1. `wasm-modules` builds the modules, and `wasm-publish` publishes them: keys are content-addressed, so publishing a
+   build that is never pinned names nothing. A build that differs from current pins is still refused.
+2. `wasm-pins` checks four things, and refuses otherwise:
+   - this is a push to master, and the checkout is that commit;
+   - the artifact is this run's;
+   - the pins don't already record this source with this build (then there is nothing to do);
+   - they don't record this source with other bytes (then a person must look).
+3. It writes `wasm/pins.json` for the build, with the source, and commits exactly that file on the run's commit.
+4. **It sends the commit through the merge queue, never pushing master** (Nov 29 2026: a direct pin push reset every
+   queued group, and threw away 76 minutes of the head group's CI). It uses one branch, `pins/auto`, written only by
+   the App, and at most one open pull request from it:
+   - **The open pull request already has these pins.** If it is queued or has auto-merge on, nothing is done.
+     Otherwise it is queued now, as its head, so a run whose queueing failed is completed by the next run.
+   - **No pull request yet, or one with an older pin.** In this order:
+     - the older pin's entry is dequeued (one already in a merge group can't be, and the force-update drops it);
+     - its auto-merge is turned off;
+     - `pins/auto` is force-updated to the new pin commit and read back;
+     - the pull request is opened, or its text updated;
+     - auto-merge is turned on with `expectedHeadOid` set to the pin commit. The queue then takes exactly the commit
+       checked here, once its checks pass.
+   - **Any failure** fails the job, with nothing queued unchecked: two open pin pull requests, a branch that doesn't
+     read back, or a refused queueing.
+
+   Its concurrency group keeps one job at a time, and the newest pending run always runs.
+5. **The pin's pull request and its queue group.**
+   - On the pull request, `--pr-check` accepts the pins only while they are current for the merge commit. A pin
+     whose source master has since moved past is refused there, and waits for the next push's job to replace it.
+   - In the queue, `ci-paths.mjs` sees a group whose whole diff from its target branch (the group head's diff from
+     its merge-base with `origin/master`, renames as a deletion and an addition) is exactly `wasm/pins.json`
+     (`pin_group`). So no test runs again. Its modules are still built and checked against the pins: pins of this
+     source with other bytes fail.
+   - Its diff from the group's own `base_sha` is not enough. When queue entries are stacked, `base_sha` is the
+     previous entry's head, and the queue merges every entry under a green head. A pin group stacked on entries whose
+     own groups failed would then skip every suite, pass, and merge them all (a census failure reached master that
+     way on Dec 2 2026). Stacked on unmerged entries, the pin group runs the full tier like any other group.
+   - A push to master that changes only `wasm/pins.json` (`pin_commit`), as the merged pin's squash commit does, also
+     runs no test again.
+
+**The pins App.** The job acts as a GitHub App, on this repository only: Contents read and write (for `pins/auto`)
+and Pull requests read and write (the pin's pull request, and its queueing). The job's token requests exactly these two
+permissions. Master moves only through the merge queue, so once the first pin has landed through the queue, the App is
+removed from the ruleset's bypass list. That is a maintainer's change, made with the ruleset JSON before and after.
+Its client id is the repository variable `SB_PINS_APP_CLIENT_ID`. Its private key is the secret `SB_PINS_APP_KEY` of the environment
+`wasm-pins`, whose deployment branches are master only, as with `wasm-publish`. Pull request and queue runs never reach
+the job or the key. A maintainer creates the App and the environment.
+
+**Without the App** (the variable unset) the job doesn't run, and everything else works: master's pins stay pending
+after an engine change, every run builds the modules it reads, and a release is refused until a pins-only pull request
+records the source.
+
+**What this keeps from section 9:**
+- the pin in git is the reference: every pin on master records the source it is the build of, which any checkout can
+  check, and the pin commit's own run rebuilds and checks it;
+- unpinned bytes never reach a release;
+- only master's push publishes, and only the App, from master's push, writes a pin.
+

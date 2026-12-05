@@ -6,25 +6,35 @@ import {
   isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
 } from "./object";
 import * as O from "./ops";
-import { consumeCtrlC } from "./interrupt";
-import { repr, str, format, formatFixed } from "./format";
+import { takeCtrlC } from "./interrupt";
+import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
-import { glibcPow } from "./libm";
 
 const isInt = Number.isInteger;
 
 // ------------------------------------------------------------------ stdout
 
+// The clock the streams' 100 ms rule reads: a host that records the program's clock reads for replay
+// (web/replay-env.ts) gives its real one, so that when output is flushed is never one of the program's reads.
+let streamNow: () => number = () => Date.now();
+export function setStreamClock(now: () => number): void {
+  streamNow = now;
+}
+
 export class StdStream {
   buf: string[] = [];
   size = 0;
+  // (when it was last flushed: a write more than 100 ms later goes out at once, as the Jupyter kernel's output does,
+  // so a long run shows what it prints as it goes)
+  last = 0;
   constructor(public fd: number, public name: string) {}
   write(s: string) {
     this.buf.push(s);
     this.size += s.length;
-    if (this.size > 1 << 16 || this.fd === 2) this.flush();
+    if (this.size > 1 << 16 || this.fd === 2 || streamNow() - this.last > 100) this.flush();
   }
   flush() {
+    this.last = streamNow();
     if (this.fd === 2) stdout.flush();
     if (this.buf.length) {
       const data = this.buf.join("");
@@ -90,6 +100,9 @@ export function writeAll(fd: number, s: string): void {
 }
 // stdin: read synchronously from fd 0.
 let stdinBuf = "", stdinEof = false;
+// (UTF-8 decoded as a stream: a character whose bytes two reads split is one character, not two U+FFFD; a leading
+// byte order mark kept, U+FEFF, as CPython's stdin keeps it)
+const stdinDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 function stdinFill(): boolean {
   if (stdinEof) return false;
   const b = Buffer.alloc(65536);
@@ -100,8 +113,10 @@ function stdinFill(): boolean {
     if (e.code === "EAGAIN") return true;
     n = 0;
   }
-  if (n === 0) stdinEof = true;
-  else stdinBuf += b.toString("utf8", 0, n);
+  if (n === 0) {
+    stdinEof = true;
+    stdinBuf += stdinDecoder.decode();
+  } else stdinBuf += stdinDecoder.decode(new Uint8Array(b.buffer, b.byteOffset, n), { stream: true });
   return n > 0;
 }
 export function stdinReadline(): string {
@@ -232,7 +247,7 @@ function sum(it: any, start: any = 0): any {
       else for (let j = 0; j < c; j++, x += step) acc += BigInt(x);
       acc += BigInt(small);
       k -= c;
-      if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+      if (takeCtrlC()) raise(T.KeyboardInterrupt);
     }
     return O.normBig(acc);
   }
@@ -362,8 +377,9 @@ class CompSum {
 }
 const HALF_SAFE = 2 ** 52;
 
+// (the list made as list(it) makes it, its length hint asked: CPython's PySequence_List)
 function sorted(it: any, key: any = null, reverse: any = false) {
-  const a = O.toArray(it);
+  const a = Ty.listOf(it);
   Ty.sortList(a, key, reverse);
   return a;
 }
@@ -397,12 +413,11 @@ function roundImpl(x: any, nd: any = null): any {
     const n = Number(O.index(nd));
     if (!Number.isFinite(v) || v === 0) return x;
     if (n >= 0) return O.mkfloat(n > 330 ? v : parseFloat(formatFixed(v, n)));
-    if (n < -330) return O.mkfloat(0 * v);
-    const p = glibcPow(10, -n);
-    const q = v / p;
-    let r = Math.round(q);
-    if (Math.abs(q - Math.trunc(q)) === 0.5) r = 2 * Math.round(q / 2);
-    return O.mkfloat(r * p);
+    // Half of 10**309 exceeds the largest finite double.
+    if (n < -308) return O.mkfloat(0 * v);
+    const r = roundToDecimalMultiple(v, -n);
+    if (!Number.isFinite(r)) raise(T.OverflowError, "rounded value too large to represent");
+    return O.mkfloat(r);
   }
   if (lookupType(typeOf(x), "__round__") === undefined) raise(T.TypeError, `type ${typeName(x)} doesn't define __round__ method`);
   const f = O.lookupSpecial(x, "__round__");
@@ -570,7 +585,7 @@ function nextImpl(it: any, dflt: any = undefined): any {
 function powImpl(a: any, b: any, m: any = null): any {
   return O.pow(a, b, m);
 }
-function formatImpl(v: any, spec: any = ""): string {
+function formatImpl(v: any, spec: any = "") {
   return format(v, spec);
 }
 function asciiImpl(x: any): string {

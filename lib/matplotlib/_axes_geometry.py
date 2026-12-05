@@ -331,17 +331,32 @@ def ticklabels(ax, a):
     lo, hi, log = (xlo, xhi, xlog) if a == "x" else (ylo, yhi, ylog)
     pos, labs = ax._opts.get(a + "ticks"), ax._opts.get(a + "ticklabels")
     bins = (p.options.get("tick_bins") or {}).get(a)
+    seq = None
     if pos is None and bins and not log:
         pos = mpl_ticks(min(lo, hi), max(lo, hi), bins)
+        # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
+        seq = ax._opts.get(a + "ticklabels_pos")
+        if seq is not None:
+            labs = [seq[i] if i < len(seq) else "" for i in range(len(pos))]
     if pos is None and log and min(lo, hi) > 0:
         # (matplotlib's LogLocator and LogFormatterSciNotation: decades, as 10^k)
         ks = _log_decades(min(lo, hi), max(lo, hi), _tick_space(ax, a))
         pos, texts = [10.0 ** k for k in ks], ["$\\mathdefault{10^{%d}}$" % k for k in ks]
+        # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
+        seq = ax._opts.get(a + "ticklabels_pos")
+        if seq is not None:
+            texts = [seq[i] if i < len(seq) else "" for i in range(len(pos))]
     elif pos is None:
         pairs = p.ticks(lo, hi, log, None, None, 5, a)
         pos, texts = [v for v, _ in pairs], [re.sub(r"<[^>]*>", "", str(t)) for _, t in pairs]
+    elif labs is not None:
+        texts = list(labs)
+    elif log:
+        # (matplotlib's LogFormatterSciNotation for the ticks set)
+        from _graphics import _mpl_log_format
+        texts = _mpl_log_format(pos, lo, hi)
     else:
-        texts = list(labs) if labs is not None else _mpl_labels(pos)
+        texts = _mpl_labels(pos, lo, hi)
     rot = float(ax._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
     return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
 
@@ -399,21 +414,68 @@ def set_adjustable(ax, adjustable):
     ax._opts["_adjustable"] = adjustable
 
 
-def autoscale(ax, enable, axis):
-    """Axes.autoscale: on (the limits from the data again) or off (the
-    current limits kept)."""
+def autoscale(ax, enable, axis, tight=None):
+    """Axes.autoscale: on (the limits from the data again, in the axis's
+    current direction) or off (the current limits kept); None leaves it on or
+    off as it is (and both axes, as matplotlib's, whatever axis says);
+    tight=True: that axis's margins 0 first, as matplotlib's.
+    An axis shared with other Axes changes for all of them; one without data
+    keeps its view, as matplotlib's autoscale_view."""
+    # (autoscaling again gives matplotlib's once-per-autoscale warnings again, of the axes autoscaled)
+    from matplotlib.pyplot import _unwarn
+    _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
+    # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
+    # of them only autoscaling made and nothing has read, before reading them)
+    auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
+    views = {a: (ax.get_xlim() if a == "x" else ax.get_ylim()) for a in ("x", "y")}
     for a in ("x", "y"):
-        if axis not in ("both", a):
+        # (enable None: both axes, whatever axis says, as matplotlib's)
+        if axis not in ("both", a) and enable is not None:
             continue
-        if enable:
-            for k in (a + "min", a + "max", "_" + a + "view"):
+        group = ax._group(a)
+        if tight and enable is not False:
+            # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
+            ax._opts[a + "margin"] = 0.0
+        if enable is not False:
+            for g in group:
+                g.__dict__["_mfrom_" + a] = ax
+        if enable is None and ax._opts.get("_" + a + "fixed"):
+            continue
+        if enable or enable is None:
+            # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
+            lo, hi = views[a]
+            # (a view only autoscaling made, never set: matplotlib computes it once, lazily, so with tight's margins;
+            # a log axis's was made when its scale was set, as matplotlib's set_xscale autoscales it then)
+            unset = auto_made[a] or (
+                ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
+                and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
+                and not ax._opts.get(a + "invert"))
+            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off"):
                 ax._opts.pop(k, None)
+            ax._opts[a + "invert"] = bool(hi < lo)
+            if not ax._has_data(a):
+                # (no data: a view set before kept, as matplotlib's mutated viewLim; the initial 0 to 1, or a view
+                # only this autoscaling made, autoscaled from nothing finite: -0.05 to 0.05 and the margins, a view
+                # that stays one autoscaling made, as matplotlib computes it once, lazily)
+                if (lo, hi) == (0.0, 1.0) or unset:
+                    from _graphics import _mpl_autoscale
+                    m = ax._opts.get(a + "margin")
+                    lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
+                    ax._opts[a + "invert"] = False
+                    ax._opts["_" + a + "view_auto"] = True
+                ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
             lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
+            ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
+            # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
+            # flag is each Axes' own; their view is this one's again when they autoscale)
+            ax._opts["_" + a + "off"] = True
+            continue
+        ax._sync(a)
 
 
 def axis_equal(ax, arg):

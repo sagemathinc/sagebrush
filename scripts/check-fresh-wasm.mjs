@@ -1,15 +1,19 @@
-// The pins against a fresh build of engine/ (the engine-wasm job, after scripts/build-engine.mjs wrote the four
-// modules into wasm/): a module whose bytes don't match its pin in wasm/pins.json, or whose mode isn't 0644,
-// means the pin is stale.  On a master push, a dispatch (a train's gate, before it lands) or the schedule that is an
-// error: master must never carry a pin that isn't its own source's build.  On a pull request it is a warning: the
-// pull request's own run prints the pins.json lines to commit (the wasm-modules job), so a mismatch mid-review is
-// expected; the train's dispatch catches it before landing.
-//   node scripts/check-fresh-wasm.mjs        (in the engine-wasm job; GITHUB_EVENT_NAME decides)
+// The pins against a fresh build of engine/ (the engine-wasm job, after scripts/build-engine.mjs wrote the five
+// modules into wasm/): a module whose bytes don't match its pin in wasm/pins.json, or whose mode isn't 0644.
+// When the pins record this tree's own source (wasm-modules.mjs's pinsState: "current"), that is an error on every
+// event: the pins must be this source's build, so the build isn't reproducible, or the pins were edited by hand.
+// When they record another source ("pending": a pull request or queue group that changes the engine, or master before
+// its pin commit, design/wasm-artifacts.md section 13), the mismatch is expected and only reported: a pull request
+// never carries a pin, and master's CI commits it after the merge (scripts/wasm-pin-commit.mjs).  Except on a tag: a
+// release ships only a commit whose pins are its own source's build.
+//   node scripts/check-fresh-wasm.mjs        (in the engine-wasm job)
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { MODULES, parsePins, sha256 } from "./wasm-modules.mjs";
+import { MODULES, parsePins, pinsState, sha256 } from "./wasm-modules.mjs";
+import { isTagRun } from "./wasm-artifact.mjs";
 
-export function checkFreshWasm({ cwd = process.cwd(), event = process.env.GITHUB_EVENT_NAME ?? "local" } = {}) {
+// (`state` stands in for pinsState(cwd): a test's fixture without git)
+export function checkFreshWasm({ cwd = process.cwd(), state, env = process.env } = {}) {
   let pins;
   try {
     pins = parsePins(readFileSync(join(cwd, "wasm", "pins.json"), "utf8"));
@@ -31,9 +35,13 @@ export function checkFreshWasm({ cwd = process.cwd(), event = process.env.GITHUB
     else if (mode !== 0o644) stale.push(`${name}: mode ${mode.toString(8)}, not 644`);
   }
   if (!stale.length) return { status: 0, message: "wasm/: every pin equals a fresh build" };
-  const what = "wasm/pins.json differs from a fresh build of engine/ (commit the pins.json lines this run's wasm-modules job printed, or node scripts/wasm-pins.mjs --from-local after the same build)";
-  const strict = event === "push" || event === "workflow_dispatch" || event === "schedule";
-  return strict ? { status: 1, message: `::error::${what}\n${stale.join("\n")}` } : { status: 0, message: `::warning::${what}\n${stale.join("\n")}` };
+  if ((state ?? pinsState(cwd)) === "current") {
+    return { status: 1, message: `::error::wasm/pins.json records this tree's own source, but differs from a fresh build of it: the build isn't reproducible here, or the pins were edited by hand\n${stale.join("\n")}` };
+  }
+  if (isTagRun(env)) {
+    return { status: 1, message: `::error::a release builds only from a commit whose pins are its own source's build, and this commit's pin is pending: tag the commit after master's pin commit\n${stale.join("\n")}` };
+  }
+  return { status: 0, message: `::notice::this source's pin is pending (wasm/pins.json records another source's build): master's CI commits it after the merge, never a pull request\n${stale.join("\n")}` };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

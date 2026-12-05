@@ -67,6 +67,9 @@ export interface R2 {
 export interface ShareEnv {
   SHARE_DB?: D1;
   SHARE_BUCKET?: R2;
+  /** "on" once migration 0016 (budget_claims) is applied here: a holder (the log mirror) may then write its claim on the
+   *  storage budget (claimsWritable).  Counting claims doesn't depend on it: wherever the table exists, they count */
+  BUDGET_CLAIMS?: string;
   /** e.g. https://cocalc.ai; with no origin, sign-in is off */
   COCALC_ORIGIN?: string;
   COCALC_CLIENT_SECRET?: string;
@@ -185,6 +188,8 @@ function cookies(req: Request): Map<string, string> {
   return m;
 }
 const SESSION = "__Host-sb_session";
+/** A session token as this site makes it: 32 random bytes, base64url without padding (43 characters). */
+export const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const OAUTH = "__Host-sb_oauth";
 const cookie = (name: string, value: string, maxAge: number) => `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 
@@ -198,7 +203,9 @@ export function returnPath(p: string | null, origin: string): string {
   try {
     const u = new URL(p, origin);
     // (and checked again as normalized: /%2e%2e//host is //host, another site, SEC-SHARE-1)
-    const out = u.pathname + u.search + u.hash;
+    // (a quick link's cells, a z= or c= fragment, are never kept, as signInUrl drops them in the page: not in the state
+    // cookie, nor in the redirect back)
+    const out = u.pathname + u.search + (/[zc]=[\w-]/.test(u.hash) ? "" : u.hash);
     return u.origin === origin && out.startsWith("/") && !out.startsWith("//") ? out : "/";
   } catch {
     return "/";
@@ -220,6 +227,8 @@ const guard = (db: D1, cond: string, ...binds: unknown[]) => [
 interface Who { id: string; session: string }
 const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?3 AND a.deleting IS NULL)";
 const live = (db: D1, who: Who) => guard(db, LIVE, who.id, who.session, now());
+/** Whether `who`'s session is still live, outside any transaction: what a failed guarded write is answered by. */
+const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
 
 // ---- sessions
 
@@ -237,7 +246,9 @@ async function account(req: Request, env: ShareEnv): Promise<Who | null> {
  */
 export async function sessionOf(req: Request, env: ShareEnv): Promise<{ id: string; session: string; expires: number } | null> {
   const t = cookies(req).get(SESSION);
-  if (!t || !env.SHARE_DB) return null;
+  // (a token not of the shape this site makes is none, before any hash or D1 read: the sync service's failure
+  // limit counts it with no database work)
+  if (!t || !SESSION_TOKEN.test(t) || !env.SHARE_DB) return null;
   const session = await sha256Hex(t);
   const row = await env.SHARE_DB.prepare("SELECT s.account_id, s.expires FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.expires > ?2 AND a.deleting IS NULL").bind(session, now()).first<{ account_id: string; expires: number }>();
   return row ? { id: row.account_id, session, expires: row.expires } : null;
@@ -339,6 +350,29 @@ async function limits(env: ShareEnv, who: Who): Promise<Limits | null> {
 export const SHARING_USED = `(SELECT COALESCE(SUM(size), 0) FROM holdings WHERE account_id = ?1)
   + (SELECT COALESCE(SUM(manifest_bytes), 0) FROM versions WHERE owner = ?1)
   + (SELECT COALESCE(SUM(bytes), 0) FROM reservations WHERE account_id = ?1 AND expires > ?2)`;
+/**
+ * Whether other holders' claims on the budget can exist here: whether the database has budget_claims (migration
+ * 0016).  One way: asked of the database until it says yes, never again after (a table is never dropped).  So a
+ * database without 0016 is never read for claims, and once it has the table every check counts every claim in it,
+ * whatever the bindings say: turning BUDGET_CLAIMS off (which only lets a holder such as the log mirror write) can
+ * never leave a claim uncounted.
+ */
+let claimsTable = false;
+export async function budgetClaims(env: { SHARE_DB?: D1 }): Promise<boolean> {
+  if (claimsTable) return true;
+  if (!env.SHARE_DB) return false;
+  const found = !!(await env.SHARE_DB.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'budget_claims'").first());
+  // (only ever to true: an older probe's "no" that answers after a newer "yes" changes nothing)
+  if (found) claimsTable = true;
+  return claimsTable;
+}
+/** Whether a holder may write a claim here: BUDGET_CLAIMS "on" (a deployment's word that 0016 is applied), and the table there. */
+export async function claimsWritable(env: { SHARE_DB?: D1; BUDGET_CLAIMS?: string }): Promise<boolean> {
+  return env.BUDGET_CLAIMS === "on" && (await budgetClaims(env));
+}
+/** SHARING_USED, and every other holder's claim wherever there can be any (budgetClaims). */
+export const sharingUsed = async (env: { SHARE_DB?: D1 }) =>
+  SHARING_USED + ((await budgetClaims(env)) ? `\n  + (SELECT COALESCE(SUM(bytes), 0) FROM budget_claims WHERE account_id = ?1)` : "");
 /** sharing's clock, in seconds (reservations' expiry) */
 export const nowSeconds = () => now();
 // (the bytes sync has claimed of account ?8's budget (its hash): every byte of it may be in use, so
@@ -346,11 +380,12 @@ export const nowSeconds = () => now();
 // and refuses, §6.1)
 const CLAIM = ` + (SELECT COALESCE(SUM(claim_bytes), 0) FROM sync_accounts WHERE account_hash = ?8 AND state <> 'purged')`;
 // (without sync, ?8 is still named, adding nothing, so every caller binds the same parameters)
-const used = (env: ShareEnv) => SHARING_USED + (env.SYNC_ACCOUNT ? CLAIM : " + 0 * COALESCE(length(?8), 0)");
+const used = async (env: ShareEnv) => (await sharingUsed(env)) + (env.SYNC_ACCOUNT ? CLAIM : " + 0 * COALESCE(length(?8), 0)");
 
 /** What the account's budget has in use: sharing's bytes, and sync's claim where sync is on. */
 async function usage(env: ShareEnv, id: string): Promise<number> {
-  const r = await env.SHARE_DB!.prepare(`SELECT ${used(env)} AS n`).bind(id, now(), null, null, null, null, null, await accountHash(id)).first<{ n: number }>();
+  const u = await used(env);
+  const r = await env.SHARE_DB!.prepare(`SELECT ${u} AS n`).bind(id, now(), null, null, null, null, null, await accountHash(id)).first<{ n: number }>();
   return r?.n ?? 0;
 }
 
@@ -412,7 +447,8 @@ async function reserve(env: ShareEnv, who: Who, bytes: number, limit: number, ke
   const t = now();
   const h = await accountHash(who.id);
   try {
-    const r = (await db.batch([...live(db, who), db.prepare(`INSERT INTO reservations (id, account_id, bytes, key, expires) SELECT ?3, ?1, ?4, ?5, ?6 WHERE ${used(env)} + ?4 <= ?7`).bind(who.id, t, rid, bytes, key, t + RESERVE_SECONDS, limit, h)])) as D1Result<unknown>[];
+    const u = await used(env);
+    const r = (await db.batch([...live(db, who), db.prepare(`INSERT INTO reservations (id, account_id, bytes, key, expires) SELECT ?3, ?1, ?4, ?5, ?6 WHERE ${u} + ?4 <= ?7`).bind(who.id, t, rid, bytes, key, t + RESERVE_SECONDS, limit, h)])) as D1Result<unknown>[];
     if (r[2]?.meta?.changes === 1) return { id: rid, expires: t + RESERVE_SECONDS };
   } catch {
     return null;
@@ -442,7 +478,7 @@ async function check(req: Request, env: ShareEnv, who: Who): Promise<Response> {
   const blobs = body?.blobs;
   if (!Array.isArray(blobs) || blobs.length > MAX_FILES || !blobs.every((b) => b && HEX64.test(b.sha256) && Number.isSafeInteger(b.size) && b.size >= 0)) return err(400, "bad request");
   const lim = await limits(env, who);
-  if (!lim) return err(403, "uploads need a CoCalc account in good standing");
+  if (!lim) return err(403, "uploads need an account in good standing");
   const max = Math.min(lim.max_file_bytes, MAX_PUT);
   const big = blobs.find((b) => b.size > max);
   if (big) return json({ error: "file too large", sha256: big.sha256, max_file_bytes: max }, 413);
@@ -468,7 +504,7 @@ async function putBlob(req: Request, env: ShareEnv, who: Who, sha: string): Prom
   if (!cl || !/^\d{1,12}$/.test(cl)) return err(411, "content-length required");
   const size = Number(cl);
   const lim = await limits(env, who);
-  if (!lim) return err(403, "uploads need a CoCalc account in good standing");
+  if (!lim) return err(403, "uploads need an account in good standing");
   if (size > Math.min(lim.max_file_bytes, MAX_PUT)) return err(413, "file too large");
   const db = env.SHARE_DB!;
   if (await db.prepare("SELECT 1 AS x FROM holdings WHERE account_id = ?1 AND sha256 = ?2").bind(id, sha).first()) return json({ ok: true });
@@ -501,7 +537,7 @@ async function putBlob(req: Request, env: ShareEnv, who: Who, sha: string): Prom
     ]);
   } catch {
     await abandon(env, key, rid);
-    return err(403, "uploads need a CoCalc account in good standing");
+    return err(403, "uploads need an account in good standing");
   }
   return json({ ok: true });
 }
@@ -510,7 +546,7 @@ async function createCollection(env: ShareEnv, who: Who, body: { title?: unknown
   const id = who.id;
   const title = typeof body?.title === "string" ? body.title.trim().slice(0, 200) : "";
   if (!title) return err(400, "a title is required");
-  if (!(await limits(env, who))) return err(403, "uploads need a CoCalc account in good standing");
+  if (!(await limits(env, who))) return err(403, "uploads need an account in good standing");
   const cid = newId();
   const t = now();
   const db = env.SHARE_DB!;
@@ -605,7 +641,7 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
   }
   // (after the receipt: a retry's answer needs no limits, and what follows may wait on CoCalc's)
   const lim = await limits(env, who);
-  if (!lim) return err(403, "uploads need a CoCalc account in good standing");
+  if (!lim) return err(403, "uploads need an account in good standing");
   // every file must be one this account has uploaded, at its stated size
   // (a held file's size can't change: it is the size of bytes with that hash)
   const shas = [...new Set(files.map((f: { sha256: string }) => f.sha256))];
@@ -749,14 +785,19 @@ async function mine(env: ShareEnv, id: string): Promise<Response> {
  * the files no other version of the owner's uses, in one transaction.  Its
  * files stop being served at once; R2 follows (drain).
  */
-async function deleteCollection(env: ShareEnv, account: string, cid: string): Promise<{ bytes: number }> {
+async function deleteCollection(env: ShareEnv, who: Who, cid: string): Promise<{ bytes: number } | "ended" | "gone"> {
   const db = env.SHARE_DB!;
+  const account = who.id;
   const t = now();
   // (held files this collection uses that no other collection of the owner's does)
   const unused = `SELECT h.sha256 FROM holdings h WHERE h.account_id = ?1 AND h.sha256 IN (SELECT vb.sha256 FROM version_blobs vb JOIN versions v ON v.hash = vb.version WHERE v.collection = ?2)
     AND NOT EXISTS (SELECT 1 FROM version_blobs vb JOIN versions v ON v.hash = vb.version WHERE vb.sha256 = h.sha256 AND v.owner = ?1 AND v.collection <> ?2)`;
   const b = await db.prepare(`SELECT COALESCE(SUM(size), 0) AS n FROM holdings WHERE account_id = ?1 AND sha256 IN (${unused})`).bind(account, cid).first<{ n: number }>();
-  await db.batch([
+  // (the session and the ownership checked again inside the transaction: a sign-out, or a twin delete, during the
+  // awaits above leaves everything as it was)
+  const stmts = [
+    ...live(db, who),
+    ...guard(db, "EXISTS (SELECT 1 FROM collections WHERE id = ?2 AND owner = ?1)", account, cid),
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT manifest_key, ?2 FROM versions WHERE collection = ?1").bind(cid, t),
     db.prepare(`INSERT OR IGNORE INTO r2_deletes (key, created) SELECT key, ?3 FROM holdings WHERE account_id = ?1 AND sha256 IN (${unused})`).bind(account, cid, t),
     db.prepare(`DELETE FROM holdings WHERE account_id = ?1 AND sha256 IN (${unused})`).bind(account, cid),
@@ -767,7 +808,14 @@ async function deleteCollection(env: ShareEnv, account: string, cid: string): Pr
     db.prepare("UPDATE upload_receipts SET state = 'retired', retired = ?3 WHERE owner = ?1 AND collection = ?2 AND state = 'committed'").bind(account, cid, t),
     // (and at most RETIRED_RECEIPTS_MAX of them per account, the newest)
     db.prepare("DELETE FROM upload_receipts WHERE owner = ?1 AND state = 'retired' AND rowid NOT IN (SELECT rowid FROM upload_receipts WHERE owner = ?1 AND state = 'retired' ORDER BY retired DESC, rowid DESC LIMIT ?2)").bind(account, RETIRED_RECEIPTS_MAX),
-  ]);
+  ];
+  try {
+    await db.batch(stmts);
+  } catch (e) {
+    if (!(await isLive(db, who))) return "ended";
+    if (!(await db.prepare("SELECT 1 AS x FROM collections WHERE id = ?1 AND owner = ?2").bind(cid, account).first())) return "gone";
+    throw e;
+  }
   return { bytes: b?.n ?? 0 };
 }
 
@@ -852,6 +900,8 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         db.prepare("DELETE FROM accounts WHERE account_id = ?1 AND EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2)").bind(r.account_id, h),
         db.prepare("UPDATE accounts SET deleting = NULL WHERE account_id = ?1 AND NOT EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2)").bind(r.account_id, h),
         db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(r.account_id),
+        // (other holders' claims on the budget, last: each holder's own data went before this batch)
+        ...((await budgetClaims(env)) ? [db.prepare("DELETE FROM budget_claims WHERE account_id = ?1").bind(r.account_id)] : []),
         db.prepare("UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection'").bind(h, now()),
       ]);
     } catch {
@@ -881,18 +931,29 @@ export async function signedWith(req: Request, key: string | undefined, body: st
  * account or operation.  The sync service binds through this too, before it
  * touches any account object (design/sync-server.md §7.1, CORR-E9C-1).
  */
-export async function bindPurge(env: ShareEnv, account: string, rid: string, kind: "admin" | "self"): Promise<"accepted" | "conflict"> {
+export async function bindPurge(env: ShareEnv, account: string, rid: string, kind: "admin" | "self", who?: Who): Promise<"accepted" | "conflict" | "ended"> {
   const db = env.SHARE_DB!;
   const h = await accountHash(account);
-  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, ?4, 'pending', ?5) ON CONFLICT(request_id) DO NOTHING").bind(rid, h, account, kind, now()).run();
+  const insert = db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, ?4, 'pending', ?5) ON CONFLICT(request_id) DO NOTHING").bind(rid, h, account, kind, now());
+  // (a person's own purge is admitted only while the session asking is live, in the same transaction; once admitted it
+  // runs to the end without it, since the purge itself removes it)
+  if (who) {
+    try {
+      await db.batch([...live(db, who), insert]);
+    } catch (e) {
+      if (!(await isLive(db, who))) return "ended";
+      throw e;
+    }
+  } else await insert.run();
   const p = await db.prepare("SELECT account_hash, kind, collection FROM purges WHERE request_id = ?1").bind(rid).first<{ account_hash: string; kind: string; collection: string | null }>();
   // (a request id names one operation: the same id for another account is refused)
   return !p || p.account_hash !== h || p.kind !== kind || p.collection !== null ? "conflict" : "accepted";
 }
 
 /** Start (or resume) deleting all of an account's shared data. */
-async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string, kind: "admin" | "self"): Promise<"accepted" | "conflict"> {
-  if ((await bindPurge(env, account, rid, kind)) === "conflict") return "conflict";
+async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string, kind: "admin" | "self", who?: Who): Promise<"accepted" | "conflict" | "ended"> {
+  const b = await bindPurge(env, account, rid, kind, who);
+  if (b !== "accepted") return b;
   ctx.waitUntil(runPurge(env, rid));
   return "accepted";
 }
@@ -1067,7 +1128,9 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   if (g && m === "DELETE") {
     const c = await env.SHARE_DB.prepare("SELECT owner FROM collections WHERE id = ?1").bind(g[1]).first<{ owner: string }>();
     if (!c || c.owner !== id) return err(404, "no such collection");
-    const r = await deleteCollection(env, id, g[1]);
+    const r = await deleteCollection(env, who, g[1]);
+    if (r === "ended") return err(401, "sign in first");
+    if (r === "gone") return err(404, "no such collection");
     // (a record of it, kept DELETION_RECORD_DAYS and at most DELETION_RECORDS_MAX per account, HARD-SHARE-3)
     const h = await accountHash(id);
     await env.SHARE_DB.batch([
@@ -1081,7 +1144,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     const b = (await req.json().catch(() => null)) as { confirm?: string } | null;
     if (b?.confirm !== "delete") return err(400, 'send {"confirm": "delete"}');
     const rid = crypto.randomUUID();
-    await startPurge(env, ctx, id, rid, "self");
+    if ((await startPurge(env, ctx, id, rid, "self", who)) === "ended") return err(401, "sign in first");
     return json({ ok: true, request_id: rid }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
   return err(404, "not found");
