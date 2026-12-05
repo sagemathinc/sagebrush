@@ -38,15 +38,12 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   // (the notebook page's code is its <script id="app">; the board's is page.ts)
   const appScript = (html) => { const tag = '<script id="app">', at = html.indexOf(tag) + tag.length; return html.slice(at, html.indexOf("</script>", at)); };
   const SKIP = new Set(["loc", "start", "end", "extra", "leadingComments", "trailingComments", "innerComments", "range"]);
-  // every node of the code, with its parent
+  const kids = (n) => Object.keys(n).filter((k) => !SKIP.has(k)).flatMap((k) => (Array.isArray(n[k]) ? n[k] : [n[k]])).filter((c) => c && typeof c.type === "string");
+  // every node of the code, with its parent (null where the code doesn't parse)
   const nodes = (src, ts) => {
     let program;
     try { program = parse(src, { sourceType: "module", plugins: ts ? ["typescript"] : [] }).program; } catch { return null; }
-    const out = [], visit = (n, parent) => {
-      if (!n || typeof n.type !== "string") return;
-      out.push({ n, parent });
-      for (const k of Object.keys(n)) if (!SKIP.has(k)) { const v = n[k]; for (const c of Array.isArray(v) ? v : [v]) if (c && typeof c.type === "string") visit(c, n); }
-    };
+    const out = [], visit = (n, parent) => { out.push({ n, parent }); for (const c of kids(n)) visit(c, n); };
     visit(program, null);
     return out;
   };
@@ -55,19 +52,23 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const call0 = (n, name) => n?.type === "CallExpression" && id(n.callee, name) && n.arguments.length === 0;
   // the terms of an && chain, or null where any || or ?? joins them
   const conj = (n) => n?.type === "LogicalExpression" ? (n.operator === "&&" ? ((a, b) => a && b && [...a, ...b])(conj(n.left), conj(n.right)) : null) : [n];
-  const coi = (n) => n?.type === "BinaryExpression" && n.operator === "===" && n.left?.type === "MemberExpression" && id(n.left.object, "globalThis") && id(n.left.property, "crossOriginIsolated") && n.right?.type === "BooleanLiteral" && n.right.value === true;
-  // a name's one declaration (const, initialised) and no assignment to it anywhere
+  const coi = (n) => n?.type === "BinaryExpression" && n.operator === "===" && n.left?.type === "MemberExpression" && !n.left.computed && id(n.left.object, "globalThis") && id(n.left.property, "crossOriginIsolated") && n.right?.type === "BooleanLiteral" && n.right.value === true;
+  // a name in any form the code can spell it: an identifier (a member, optional or not, or a destructured key), a string
+  // (a computed member, "x" in y) or a template's text
+  const mentions = (all, name) => all.some(({ n }) => (n.type === "Identifier" && n.name === name) || (n.type === "StringLiteral" && n.value.includes(name)) || (n.type === "TemplateElement" && n.value.raw.includes(name)));
+  const binds = (n, name) => id(n, name) || (!!n && typeof n.type === "string" && kids(n).some((c) => binds(c, name)));
+  // a name's one declaration (const, initialised) and no assignment to it anywhere, destructured too
   const onlyDecl = (all, name) => {
     const decls = all.filter(({ n }) => n.type === "VariableDeclarator" && id(n.id, name));
-    const assigned = all.some(({ n }) => (n.type === "AssignmentExpression" && id(n.left, name)) || (n.type === "UpdateExpression" && id(n.argument, name)));
+    const assigned = all.some(({ n }) => (n.type === "AssignmentExpression" && binds(n.left, name)) || (n.type === "UpdateExpression" && id(n.argument, name)));
     return decls.length === 1 && !assigned ? decls[0].n.init : null;
   };
-  const imports = (all, what, from) => all.some(({ n }) => n.type === "ImportDeclaration" && from.test(n.source.value) && n.specifiers.some((s) => s.type === "ImportSpecifier" && id(s.imported, what) && id(s.local, what)));
-  const noUserAgentData = (all) => !all.some(({ n }) => (n.type === "MemberExpression" && !n.computed && id(n.property, "userAgentData")) || (n.type === "BinaryExpression" && n.operator === "in" && n.left?.type === "StringLiteral" && n.left.value === "userAgentData"));
+  // a value import (not import type, nor { type x })
+  const imports = (all, what, from) => all.some(({ n }) => n.type === "ImportDeclaration" && n.importKind !== "type" && from.test(n.source.value) && n.specifiers.some((s) => s.type === "ImportSpecifier" && s.importKind !== "type" && id(s.imported, what) && id(s.local, what)));
   const gateOk = (init, app) => { const t = conj(init); return !!t && t.some((x) => id(x, "RUNNER_BROWSER")) && t.some(coi) && t.some(app); };
 
   const page = {
-    gate: (all) => !!all && gateOk(onlyDecl(all, "RUNNER"), (x) => not(x, (a) => call0(a, "tauri"))) && imports(all, "RUNNER_BROWSER", /^\.\/notebook\/runner-browser\.js$/) && noUserAgentData(all),
+    gate: (all) => !!all && gateOk(onlyDecl(all, "RUNNER"), (x) => not(x, (a) => call0(a, "tauri"))) && imports(all, "RUNNER_BROWSER", /^\.\/notebook\/runner-browser\.js$/) && !mentions(all, "userAgentData"),
     app: (all) => !!all && imports(all, "tauri", /^\.\/tauri-ipc\.ts$/),
     // (a RunnerWorker only in the branch an && chain holding RUNNER itself chooses)
     pick: (all) => {
@@ -81,36 +82,66 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     },
   };
   const board = {
-    gate: (all) => !!all && gateOk(onlyDecl(all, "runnerHere"), (x) => not(x, (a) => id(a, "TAURI"))) && imports(all, "RUNNER_BROWSER", /^\.\.\/notebook\/runner-browser\.js$/) && noUserAgentData(all),
-    app: (all) => !!all && imports(all, "tauri", /^\.\.\/tauri-ipc$/) && call0(onlyDecl(all, "TAURI"), "tauri") &&
-      !all.some(({ n }) => n.type === "MemberExpression" && (n.computed ? n.property?.type === "StringLiteral" && n.property.value === "__TAURI__" : id(n.property, "__TAURI__"))),
+    gate: (all) => !!all && gateOk(onlyDecl(all, "runnerHere"), (x) => not(x, (a) => id(a, "TAURI"))) && imports(all, "RUNNER_BROWSER", /^\.\.\/notebook\/runner-browser\.js$/) && !mentions(all, "userAgentData"),
+    // (TAURI is tauri()'s value, its one assignment; __TAURI__ nowhere in the board's code, in any spelling)
+    app: (all) => !!all && imports(all, "tauri", /^\.\.\/tauri-ipc$/) && call0(onlyDecl(all, "TAURI"), "tauri") && !mentions(all, "__TAURI__"),
     pick: (all) => { if (!all) return false; const calls = all.filter(({ n }) => n.type === "CallExpression" && id(n.callee, "siteEngine")).map(({ n }) => n); return calls.length > 0 && calls.every((c) => c.arguments.length === 2 && id(c.arguments[1], "runnerHere")); },
   };
-  const pageSrc = read("../index.html"), boardSrc = read("../board/page.ts");
-  const P = (html) => nodes(appScript(html), false), B = (ts) => nodes(ts, true);
+  const pageSrc = appScript(read("../index.html")), boardSrc = read("../board/page.ts");
+  const P = (src) => nodes(src, false), B = (src) => nodes(src, true);
   for (const [what, file, checks, all] of [["the notebook page", "index.html", page, P(pageSrc)], ["the board", "board/page.ts", board, B(boardSrc)]]) {
     ok(checks.gate(all), `${what} (${file}) runs code in the runner by RUNNER_BROWSER, never by userAgentData, and never in an app`);
     ok(checks.app(all), `${what} (${file}) knows it is in an app by web/tauri-ipc.ts tauri(), never by window.__TAURI__`);
     ok(checks.pick(all), `${what} (${file}) picks the runner by that gate alone`);
   }
-  // (the checks discriminate: each edit below, made to the real source, refused or, where it changes nothing, accepted)
-  const edit = (src, a, b) => { if (src.split(a).length !== 2) throw new Error(`the mutant's text isn't in the source exactly once: ${a}`); return src.replace(a, b); };
-  const pageGate = "RUNNER && !runnerGaveUp ? new RunnerWorker(";
+
+  // (the checks discriminate: each edit below is made to the real source at the node the parse finds, so the source's
+  // own formatting never matters; refused, or, where it changes nothing, accepted)
+  const at = (src, ts, find, what) => { const all = nodes(src, ts); const hit = all && all.map(({ n }) => n).find(find); if (!hit) throw new Error(`the mutant's node isn't in the source: ${what}`); return hit; };
+  const splice = (src, n, text) => src.slice(0, n.start) + text + src.slice(n.end);
+  const before = (src, n, text) => src.slice(0, n.start) + text + src.slice(n.start);
+  const after = (src, n, text) => src.slice(0, n.end) + text + src.slice(n.end);
+  const text = (src, n) => src.slice(n.start, n.end);
+  // the page's nodes
+  const pRunnerInit = at(pageSrc, false, (n) => n.type === "VariableDeclarator" && id(n.id, "RUNNER"), "RUNNER").init;
+  const pTauriTerm = conj(pRunnerInit).find((x) => not(x, (a) => call0(a, "tauri")));
+  const pCoi = conj(pRunnerInit).find(coi).left;
+  const pRB = conj(pRunnerInit).find((x) => id(x, "RUNNER_BROWSER"));
+  const pPick = at(pageSrc, false, (n) => n.type === "ConditionalExpression" && n.consequent?.type === "NewExpression" && id(n.consequent.callee, "RunnerWorker"), "the RunnerWorker conditional");
+  const pRunnerInTest = conj(pPick.test).find((x) => id(x, "RUNNER"));
+  // the board's nodes
+  const bStmt = (name) => at(boardSrc, true, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, name)), name);
+  const bTauriStmt = bStmt("TAURI"), bTauriInit = bTauriStmt.declarations[0].init;
+  const bHereStmt = bStmt("runnerHere"), bHereInit = bHereStmt.declarations[0].init;
+  const bNotTauri = conj(bHereInit).find((x) => not(x, (a) => id(a, "TAURI")));
+  const bRB = conj(bHereInit).find((x) => id(x, "RUNNER_BROWSER"));
+  const bCall = at(boardSrc, true, (n) => n.type === "CallExpression" && id(n.callee, "siteEngine"), "siteEngine(...)");
+  const bTauriImport = at(boardSrc, true, (n) => n.type === "ImportDeclaration" && n.specifiers.some((s) => id(s.local, "tauri")), "tauri's import");
+  const bRBImport = at(boardSrc, true, (n) => n.type === "ImportDeclaration" && n.specifiers.some((s) => id(s.local, "RUNNER_BROWSER")), "RUNNER_BROWSER's import");
+  const bRBSpec = bRBImport.specifiers.find((s) => id(s.local, "RUNNER_BROWSER"));
   const cases = [
-    ["the notebook page's gate reversed (!RUNNER)", page.pick, P(edit(pageSrc, pageGate, "!RUNNER && !runnerGaveUp ? new RunnerWorker(")), false],
-    ["the notebook page's gate widened (desktopApp() || RUNNER ...)", page.pick, P(edit(pageSrc, pageGate, "desktopApp() || RUNNER && !runnerGaveUp ? new RunnerWorker(")), false],
-    ["the notebook page's RunnerWorker without RUNNER", page.pick, P(edit(pageSrc, pageGate, "!runnerGaveUp ? new RunnerWorker(")), false],
-    ["the notebook page's RUNNER without !tauri()", page.gate, P(edit(pageSrc, "RUNNER_BROWSER && !tauri();", "RUNNER_BROWSER;")), false],
-    ["the notebook page's RUNNER joined by || instead", page.gate, P(edit(pageSrc, "RUNNER_BROWSER && !tauri();", "RUNNER_BROWSER || !tauri();")), false],
-    ["the board's TAURI from window.__TAURI__", board.app, B(edit(boardSrc, "const TAURI = tauri();", "const TAURI = (window as any).__TAURI__;")), false],
-    ["the board without the IPC module's import", board.app, B(edit(boardSrc, 'import { tauri } from "../tauri-ipc";', "")), false],
-    ["the board's tauri() declaration in a comment, a live window.__TAURI__ one beside it", board.app, B(edit(boardSrc, "const TAURI = tauri();", "/*\nconst TAURI = tauri();\n*/\nconst TAURI = (window as any).__TAURI__;")), false],
-    ["the board's TAURI reassigned later", board.app, B(edit(boardSrc, "const TAURI = tauri();", "let TAURI = tauri(); TAURI = null;")), false],
-    ["the board's runnerHere without !TAURI", board.gate, B(edit(boardSrc, "RUNNER_BROWSER && !TAURI;", "RUNNER_BROWSER;")), false],
-    ["the board's engine given more than runnerHere (runnerHere || TAURI)", board.pick, B(edit(boardSrc, 'siteEngine(new URL("../", import.meta.url), runnerHere)', 'siteEngine(new URL("../", import.meta.url), runnerHere || TAURI)')), false],
-    ["the board's declaration without its semicolon", board.app, B(edit(boardSrc, "const TAURI = tauri();", "const TAURI = tauri()")), true],
-    ["the board's engine call wrapped across lines", board.pick, B(edit(boardSrc, 'siteEngine(new URL("../", import.meta.url), runnerHere)', 'siteEngine(new URL("../", import.meta.url),\n      runnerHere)')), true],
-    ["a line comment above the board's TAURI naming an assignment", board.app, B(edit(boardSrc, "const TAURI = tauri();", "// TAURI = tauri() uses the app's IPC helper\nconst TAURI = tauri();")), true],
+    ["the notebook page's gate reversed (!RUNNER)", page.pick, P(splice(pageSrc, pRunnerInTest, "!RUNNER")), false],
+    ["the notebook page's gate widened (desktopApp() || ...)", page.pick, P(splice(pageSrc, pPick.test, "desktopApp() || " + text(pageSrc, pPick.test))), false],
+    ["the notebook page's RunnerWorker without RUNNER", page.pick, P(splice(pageSrc, pPick.test, "!runnerGaveUp")), false],
+    ["the notebook page's RUNNER without !tauri()", page.gate, P(splice(pageSrc, pTauriTerm, "true")), false],
+    ["the notebook page's RUNNER joined by || instead", page.gate, P(splice(pageSrc, pRunnerInit, "(" + text(pageSrc, pRunnerInit) + ") || !tauri()")), false],
+    ["the notebook page's isolation read as a computed key (globalThis[crossOriginIsolated])", page.gate, P(splice(pageSrc, pCoi, "globalThis[crossOriginIsolated]")), false],
+    ["the notebook page's gate requiring navigator?.userAgentData", page.gate, P(splice(pageSrc, pRB, "RUNNER_BROWSER && !!navigator?.userAgentData")), false],
+    ["the notebook page's gate requiring navigator[\"userAgentData\"]", page.gate, P(splice(pageSrc, pRB, 'RUNNER_BROWSER && !!navigator["userAgentData"]')), false],
+    ["the board's TAURI from window.__TAURI__", board.app, B(splice(boardSrc, bTauriInit, "(window as any).__TAURI__")), false],
+    ["the board without the IPC module's import", board.app, B(splice(boardSrc, bTauriImport, "")), false],
+    ["the board's tauri() declaration in a comment, a live window.__TAURI__ one beside it", board.app, B(splice(boardSrc, bTauriStmt, "/*\n" + text(boardSrc, bTauriStmt) + "\n*/\nconst TAURI = (window as any).__TAURI__;")), false],
+    ["the board's TAURI reassigned later", board.app, B(after(boardSrc, bTauriStmt, "\nTAURI = null;")), false],
+    ["the board reading (window as any)?.__TAURI__ elsewhere", board.app, B(after(boardSrc, bTauriStmt, "\nconst viaGlobal = !!(window as any)?.__TAURI__;")), false],
+    ["the board's runnerHere without !TAURI", board.gate, B(splice(boardSrc, bNotTauri, "true")), false],
+    ["the board's runnerHere reassigned by destructuring", board.gate, B(after(boardSrc, bHereStmt, "\n({ runnerHere } = { runnerHere: RUNNER_BROWSER });")), false],
+    ["the board's RUNNER_BROWSER a type-only import (import type)", board.gate, B(splice(boardSrc, bRBImport, text(boardSrc, bRBImport).replace(/^import /, "import type "))), false],
+    ["the board's RUNNER_BROWSER a type-only specifier ({ type RUNNER_BROWSER })", board.gate, B(splice(boardSrc, bRBSpec, "type RUNNER_BROWSER")), false],
+    ["the board's gate requiring a destructured userAgentData", board.gate, B(splice(boardSrc, bRB, "RUNNER_BROWSER && !!(({ userAgentData }: any) => userAgentData)(navigator)")), false],
+    ["the board's engine given more than runnerHere (runnerHere || TAURI)", board.pick, B(splice(boardSrc, bCall.arguments[1], "runnerHere || TAURI")), false],
+    ["the board's TAURI declaration without its semicolon", board.app, B(splice(boardSrc, bTauriStmt, text(boardSrc, bTauriStmt).replace(/;\s*$/, ""))), true],
+    ["the board's engine call wrapped across lines", board.pick, B(before(boardSrc, bCall.arguments[1], "\n      ")), true],
+    ["a line comment above the board's TAURI quoting its declaration", board.app, B(before(boardSrc, bTauriStmt, "// " + text(boardSrc, bTauriStmt) + " (the app's IPC helper)\n")), true],
   ];
   for (const [what, check, all, want] of cases) ok(check(all) === want, `${what}: ${want ? "accepted" : "refused"}`);
 }
