@@ -71,6 +71,10 @@ const git = (cwd, ...args) => {
   ok(d.title.startsWith("train 12: measured: red") && /- fail: y/.test(d.summary) && JSON.parse(d.text).outcome === "red" && JSON.parse(d.text).jobs.y === "fail", "done: the summary, and the whole line as JSON in text");
   const big = G.trainCheck("12", { ...line, jobs: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`job-${i}-${"x".repeat(20)}`, "pass"])) });
   ok(big.text.length <= G.TEXT_MAX && JSON.parse(big.text).truncated === true && JSON.parse(big.text).outcome === "red" && JSON.parse(big.text).partial === false, "a line too long for the field drops its jobs' map, never its outcome");
+  // (a line still too long without its jobs is cut to the outcome, and stays partial unless it said exactly false)
+  const huge = (o) => JSON.parse(G.trainCheck("12", { ...line, ...o, shards: Array.from({ length: 2000 }, (_, i) => ({ jobs: [`job-${i}-${"y".repeat(30)}`], attempts: [] })) }).text);
+  ok(huge({ partial: true }).partial === true && huge({ partial: true }).truncated === true && huge({ partial: undefined }).partial === true && huge({ partial: false }).partial === false,
+    "the cut-down line fails closed: partial unless the line said exactly false");
   const kept = JSON.parse(big.text);
   ok(kept.tree === sha("c") && kept.vm_minutes === 20 && kept.train === "12" && JSON.stringify(kept.jobs) === "{}",
     "the jobs' map goes first: when the rest then fits, the rest of the line is kept whole");
