@@ -743,6 +743,7 @@ def _scatter_with_alpha(rows, alpha):
     return rows
 
 
+# (ported from Matplotlib 3.11.1, matplotlib License: MarkerStyle.filled_markers and MarkerStyle.is_filled)
 _FILLED = frozenset(".,o v^<>8spPhHDdX*".replace(" ", ""))
 
 
@@ -1478,7 +1479,8 @@ class Axes:
         if marker is None:
             marker = rcParams["scatter.marker"]
         if edgecolors is not None and _unfilled(marker):
-            # (as matplotlib's: a marker of lines only takes the face color as its edge)
+            # (as matplotlib's: a marker of lines only takes the face color as its edge; the rule and the warning's text
+            # ported from Matplotlib 3.11.1's Axes.scatter, matplotlib License)
             import warnings
             warnings.warn("You passed an edgecolor/edgecolors (%r) for an unfilled marker (%r).  Matplotlib is ignoring "
                           "the edgecolor in favor of the facecolor.  This behavior may change in the future."
