@@ -15,6 +15,7 @@
 // aren't verified.  With no such rule active, nothing is run and it's logged.  The plan is Train-Base's own, and only
 // when Train-Base is on master and the head descends from it: no train content ever chooses what runs (C3).
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import * as C from "./controller.mjs";
 
@@ -59,13 +60,19 @@ export async function guarded(id, f = fetch) {
   return types.has("creation") && types.has("update");
 }
 
-// ---- the request, from the head commit's message: {base, jobs|null} or {why}
-export function trailers(message) {
-  const paras = String(message).replace(/\r/g, "").trimEnd().split(/\n\s*\n/);
-  const last = paras.length > 1 ? paras[paras.length - 1].split("\n") : [];
+// ---- the request, from the head commit's message: {base, jobs|null} or {why}. Its trailers are git's own reading
+// (git interpret-trailers --parse), so a trailer git recognizes ("Train-Jobs : a", say) is never missed
+export function gitTrailers(message) {
+  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "interpret-trailers", "--parse"], {
+    input: String(message), encoding: "utf8", env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+  });
+  if (r.status !== 0) throw new Error("git interpret-trailers failed");
+  return r.stdout.split("\n").filter(Boolean);
+}
+export function trailers(message, parse = gitTrailers) {
   const base = [], jobs = [];
-  for (const l of last) {
-    const m = /^(Train-Base|Train-Jobs):[ \t]*(.*?)[ \t]*$/i.exec(l);
+  for (const l of parse(message)) {
+    const m = /^(Train-Base|Train-Jobs): ?(.*?)[ \t]*$/i.exec(l);
     if (m) (m[1].toLowerCase() === "train-base" ? base : jobs).push(m[2]);
   }
   if (base.length !== 1) return { why: base.length ? "Train-Base given twice" : "no Train-Base trailer" };
@@ -89,6 +96,7 @@ export function fetchTrain(bare, repo, id) {
   return { master: rev("refs/pretest/master"), head, message: msg.stdout };
 }
 const isAncestor = (bare, a, b) => git(bare, ["merge-base", "--is-ancestor", a, b]).status === 0;
+const isCommit = (bare, sha) => git(bare, ["cat-file", "-t", sha]).stdout.trim() === "commit";
 
 // The plan's jobs, Train-Jobs' only when it names them: -> plan, or {why} for a name the plan doesn't have
 export function filterPlan(plan, jobs) {
@@ -101,9 +109,11 @@ export function filterPlan(plan, jobs) {
 
 // One train, one line (appended to a.out, as the controller's are), its check run kept up to date when check is
 // given: check(id|null, body) -> id|null (github.mjs's checkRun, bound to the App)
-export async function measureTrain(a, vm, { id, head: expect }, { log = console.log, now = Date.now, preflight = C.runPreflight, check = null, text = null } = {}) {
+export const POST_RETRY_MS = [5_000, 30_000];
+export async function measureTrain(a, vm, { id, head: expect }, { log = console.log, now = Date.now, preflight = C.runPreflight, check = null, text = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
-  const run = `train-${id}-${now().toString(36)}`;
+  // (the VMs' run id: lowercase, at most 31 characters, so the train's own id is hashed into it)
+  const run = `t${createHash("sha256").update(id).digest("hex").slice(0, 10)}-${now().toString(36)}`;
   let line, got = {}, runId = null;
   const infra = (why) => ({ v: 1, run, train: id, pr: null, master: got.base ?? null, head: got.head, tree: null, outcome: "infra", why });
   try {
@@ -117,7 +127,8 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
     else {
       got.base = t.base;
       // (the plan is master's own: Train-Base is on master, and the train is built on it)
-      if (!isAncestor(a.bare, t.base, got.master)) line = infra("request: Train-Base isn't on master");
+      if (!isCommit(a.bare, t.base)) line = infra("request: Train-Base isn't a commit");
+      else if (!isAncestor(a.bare, t.base, got.master)) line = infra("request: Train-Base isn't on master");
       else if (!isAncestor(a.bare, t.base, got.head)) line = infra("request: the train isn't built on Train-Base");
       else {
         const m = C.mergeTree(a.bare, t.base, got.head);
@@ -146,11 +157,18 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
     // (a head chosen whose fetch failed: written against the listed head, so the try counts; never posted)
     if (!got.head) Object.assign(line, { head: expect, chosen: true });
   }
-  appendFileSync(a.out, JSON.stringify(line) + "\n");
+  // (the check run completed before the line is written, a few tries; one GitHub never took is written posted: false,
+  //  which doesn't make the train done, so a later pass measures it again and completes a check run)
   if (check && !line.chosen) {
     const body = { status: "completed", conclusion: "neutral", completed_at: new Date(now()).toISOString(), output: text(id, line) };
-    await check(runId, runId == null ? { head_sha: line.head, ...body } : body);
+    let ok = false;
+    for (let k = 0; !ok && k <= POST_RETRY_MS.length; k++) {
+      if (k) await sleep(POST_RETRY_MS[k - 1]);
+      ok = (await check(runId, runId == null ? { head_sha: line.head, ...body } : body)) != null;
+    }
+    if (!ok) line.posted = false;
   }
+  appendFileSync(a.out, JSON.stringify(line) + "\n");
   log(`train ${id}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
   if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (train ${id}): stopped`);
   return line;

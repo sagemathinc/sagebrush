@@ -52,7 +52,9 @@ export function measured(text) {
     const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
     const e = m.get(k) ?? { final: false, tries: 0 };
     // (a train's request that can't be run as asked won't run on a second try either)
-    if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
+    // (a train whose check run GitHub never took isn't done: it's measured again, to complete one)
+    if (train && r.posted === false) e.tries++;
+    else if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
     else e.tries++;
     m.set(k, e);
   }
@@ -71,12 +73,14 @@ const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8")
 
 export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, log = console.log }) {
   const done = readDone(a);
-  if (trains) await passTrains(done, { trains, guard, measureTrain, log });
+  // (a failure looking at the trains is logged, never the end of the PRs' pass)
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  if (trains) await trainsLook(done);
   const todo = pick(await list(), done, a.max);
   let ran = 0;
   for (const [i, p] of todo.entries()) {
     // (and again before each PR after the first: a PR's run can take an hour, and a train shouldn't wait it out)
-    if (trains && i > 0) await passTrains(readDone(a), { trains, guard, measureTrain, log });
+    if (trains && i > 0) await trainsLook(readDone(a));
     let now = null;
     try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
     if (!eligible(now) || now.head.sha !== p.head.sha) {
@@ -91,16 +95,24 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
 }
 
 // The train requests not yet done, oldest id first; each run only while its branch is guarded
-export async function passTrains(done, { trains, guard, measureTrain, log }) {
+// (a train found unguarded isn't asked about again for UNGUARDED_TTL_MS: the anonymous API's 60 calls an hour are
+//  shared with the PR list. A guarded one is always asked again, just before it runs)
+export const UNGUARDED_TTL_MS = 30 * 60_000;
+const unguarded = new Map();
+export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now }) {
   const todo = (await trains()).filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
     .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   for (const t of todo) {
+    const seen = unguarded.get(t.id);
+    if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;
     let ok = false;
     try { ok = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
     if (!ok) {
+      unguarded.set(t.id, now());
       log(`train ${t.id}: no active rule restricts who can create and update train/${t.id}: not run`);
       continue;
     }
+    unguarded.delete(t.id);
     await measureTrain(t);
   }
 }
@@ -172,7 +184,8 @@ export async function serve(a, deps, { sleep, passes = Infinity, log = console.l
 // new request's rules), so a train waits minutes, not a pass
 export const TRAIN_POLL_MS = 2 * 60_000;
 export async function gapWithTrains(a, deps, { sleep, gap, log }) {
-  if (!deps.trains) return sleep(gap);
+  // (no trains in the rights cooldown: nothing starts until a person has looked)
+  if (!deps.trains || gap >= RIGHTS_GAP_MS) return sleep(gap);
   for (let left = gap; left > 0; left -= TRAIN_POLL_MS) {
     await sleep(Math.min(left, TRAIN_POLL_MS));
     try {

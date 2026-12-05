@@ -12,6 +12,7 @@ import { join } from "node:path";
 import * as T from "../ci/pretest/train.mjs";
 import * as S from "../ci/pretest/service.mjs";
 import * as G from "../ci/pretest/github.mjs";
+import { RUN_ID } from "../ci/pretest/vm.mjs";
 
 let failed = 0;
 const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
@@ -28,6 +29,7 @@ const git = (cwd, ...args) => {
   const t = T.trailers(`Train 12: three PRs\n\nbody\n\nTrain-Base: ${sha("a")}\nTrain-Jobs: web-sync, engine-rust,web-sync\n`);
   ok(t.base === sha("a") && JSON.stringify(t.jobs) === '["web-sync","engine-rust"]', "Train-Base and Train-Jobs are read from the last paragraph, the names trimmed and once each");
   ok(T.trailers(`t\n\nTrain-Base: ${sha("a")}`).jobs === null, "no Train-Jobs: the whole plan");
+  ok(JSON.stringify(T.trailers(`t\n\nTrain-Jobs : good\nTrain-Base: ${sha("a")}`).jobs) === '["good"]', "a trailer git recognizes with a space before its colon is read as git reads it, never dropped");
   ok(T.trailers(`t\n\nbody`).why === "no Train-Base trailer" && T.trailers(`Train-Base: ${sha("a")}`).why === "no Train-Base trailer",
     "no Train-Base, or one in the subject (not a trailer paragraph), is refused");
   ok(T.trailers(`t\n\nTrain-Base: ${sha("a")}\nTrain-Base: ${sha("b")}`).why === "Train-Base given twice", "Train-Base twice is refused");
@@ -140,8 +142,9 @@ try {
   git(dir, "init", "-q", checkout);
   const a = { bare, masterCheckout: checkout, out, repo: origin, shards: 2 };
   const execs = [], byName = new Map();
+  const runs = [];
   const vm = {
-    async create({ run, shard }) { return { name: `w-${run}-${shard}`, ready: Promise.resolve() }; },
+    async create({ run, shard }) { runs.push(run); if (!RUN_ID.test(run) || run.endsWith("-")) throw Object.assign(new Error("bad_form"), { code: "bad_form" }); return { name: `w-${run}-${shard}`, ready: Promise.resolve() }; },
     async check() { return true; },
     async exec(name, argv) { execs.push(argv); byName.set(name, argv); return { code: 0 }; },
     async fetch(name) {
@@ -177,6 +180,35 @@ try {
   ok(l2.partial === true && JSON.stringify(l2.requested) === '["other"]' && l1.partial === false && !("requested" in l1) && JSON.parse(last2.output.text).partial === true && /partial/.test(last2.output.title),
     "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
 
+  {
+    // (ids of every form the branch name allows reach the VMs with a run id of the VMs' own form)
+    const forms = ["TrainA", "train.a", "train_a", "x".repeat(30), "Z9-p12"];
+    for (const id of forms) {
+      const h = train(id, `T\n\nTrain-Base: ${base}\nTrain-Jobs: other`);
+      git(origin, "checkout", "-q", "master");
+      runs.length = 0;
+      const l = await T.measureTrain(a, vm, { id, head: h }, opts);
+      ok(l.outcome === "green" && runs.length > 0 && runs.every((r) => RUN_ID.test(r)), `train ${id}: its run id fits the VMs' form, and it runs (${l.outcome}, ${runs[0]})`);
+    }
+    // (a Train-Base that is an annotated tag's own sha, though it points at a master commit, is refused)
+    git(origin, "tag", "-a", "-m", "a tag", "base-tag", base);
+    const tagSha = git(origin, "rev-parse", "base-tag");
+    git(bare, "fetch", "-q", origin, "refs/tags/base-tag:refs/tags/base-tag");
+    const tt = train("tag", `T\n\nTrain-Base: ${tagSha}`);
+    git(origin, "checkout", "-q", "master");
+    execs.length = 0;
+    const lt = await T.measureTrain(a, vm, { id: "tag", head: tt }, opts);
+    ok(lt.outcome === "infra" && /isn't a commit/.test(lt.why) && execs.length === 0, `a tag object as Train-Base runs nothing (${lt.outcome}, ${lt.why})`);
+  }
+  {
+    // (a check run GitHub won't complete: tried again, then the line says so and the train isn't done)
+    const failing = async (id, body) => (body.status === "completed" ? null : (id ?? 4242));
+    const naps = [];
+    const lf = await T.measureTrain(a, vm, { id: "2", head: t2 }, { ...opts, check: failing, sleep: async (ms) => naps.push(ms) });
+    ok(lf.posted === false && JSON.stringify(naps) === JSON.stringify(T.POST_RETRY_MS), "a completion GitHub refuses is tried again, then the line says posted: false");
+    const only = S.measured(JSON.stringify({ ...lf }) + "\n");
+    ok(!only.get(`train:2:${t2}`).final && only.get(`train:2:${t2}`).tries === 1, "an unposted green isn't done: a later pass measures the train again");
+  }
   for (const [id, head, why] of [["3", t3, /not in the plan: nosuch/], ["4", t4, /no Train-Base/], ["5", t5, /Train-Base isn't on master/], ["7", t7, /isn't built on Train-Base/]]) {
     execs.length = 0; posts.length = 0;
     const l = await T.measureTrain(a, vm, { id, head }, opts);
@@ -233,6 +265,23 @@ try {
     ok(slept.reduce((s, x) => s + x, 0) === S.PASS_GAP_MS && slept.every((x) => x <= S.TRAIN_POLL_MS) && looks === slept.length, "between passes, the trains are looked at every TRAIN_POLL_MS");
     const plain = [];
     await S.gapWithTrains(a2, {}, { sleep: async (ms) => plain.push(ms), gap: 5, log: () => {} });
+    // (in the rights cooldown, no train is looked at: one sleep)
+    let looked = 0;
+    const cool = [];
+    await S.gapWithTrains(a2, { trains: async () => (looked++, []), guard: async () => true, measureTrain: async () => null }, { sleep: async (ms) => cool.push(ms), gap: S.RIGHTS_GAP_MS, log: () => {} });
+    ok(looked === 0 && JSON.stringify(cool) === JSON.stringify([S.RIGHTS_GAP_MS]), "after a refused right, the cooldown starts no train");
+    // (a train found unguarded isn't asked about again for a while: the anonymous API's quota is shared)
+    let asked = 0, t = 1_000_000;
+    const look = () => S.passTrains(new Map(), { trains: async () => [{ id: "ung", head: sha("9") }], guard: async () => (asked++, false), measureTrain: async () => null, log: () => {}, now: () => t });
+    await look(); t += 2 * 60_000; await look(); t += S.UNGUARDED_TTL_MS; await look();
+    ok(asked === 2, `an unguarded train's rules are asked again only after UNGUARDED_TTL_MS (${asked} asks)`);
+    // (a failure listing the trains never ends the PRs' pass)
+    const done2 = [];
+    await S.pass({ out: join(dir, "svc2.jsonl"), max: 4 }, {
+      list: async () => [pr(1), pr(2)], get: async (n) => pr(n), measure: async (n) => (done2.push(n), true),
+      trains: async () => { throw new Error("ls-remote failed"); }, guard: async () => true, measureTrain: async () => null, log: () => {},
+    });
+    ok(JSON.stringify(done2) === "[2,1]", "a failure listing the trains is logged, and every PR of the pass is still measured");
     ok(JSON.stringify(plain) === "[5]", "with no trains wired, the gap is one sleep");
   }
 } finally {
