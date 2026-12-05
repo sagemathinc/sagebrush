@@ -234,3 +234,21 @@ except ValueError:
 T2._arm = False
 T2._bad = False
 print(QQ(2) + T2())
+# a proxy that reports a float or complex as its __class__ compares through its own methods
+class Proxy:
+    def __init__(self, value):
+        self.value = value
+    __class__ = property(lambda self: type(self.value))
+    def __getattr__(self, name):
+        return getattr(self.value, name)
+    def __float__(self):
+        return float(self.value)
+    def __complex__(self):
+        return complex(self.value)
+    def __eq__(self, other):
+        return self.value == other
+    def __ne__(self, other):
+        return self.value != other
+for _v in (float("0.5"), complex("0.5")):
+    _p = Proxy(_v)
+    print(QQ(1)/2 == _p, QQ(1)/2 != _p)
