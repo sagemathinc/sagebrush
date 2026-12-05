@@ -1149,7 +1149,7 @@ class Quiver(Primitive):
     screen), or with angles="xy" and scale_units="xy" from (x, y) to (x + u, y + v) in data, its length divided by
     scale. A length is capped at 2**16 shaft widths and a negative one is 0 (a dot), as matplotlib's; an arrow whose
     vector or color value is missing (u or v None) is not drawn. Options: fills, each arrow's (CSS color, opacity)
-    in turn (or None: that arrow not drawn), cycling, none for no arrows; thetas, each arrow's direction in
+    in turn (or None: that arrow not drawn), cycling, none for no arrows, or a function giving them when drawn; thetas, each arrow's direction in
     radians (numeric angles=); pivot "tail", "middle" or "tip"."""
     kind = "quiver"
 
@@ -1206,6 +1206,8 @@ class Quiver(Primitive):
     def svg(self, P):
         o = self.options
         fills = o.get("fills")
+        if callable(fills):  # (mapped colors, at draw time)
+            fills = fills()
         if fills is None:
             fills = [(to_color(o.get("color"), "#000000"), 1.0)]
         angles, su, thetas = o.get("angles", "uv"), o.get("scale_units"), o.get("thetas")

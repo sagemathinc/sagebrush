@@ -582,6 +582,14 @@ def _alpha_checked(alpha):
     return A
 
 
+def _swatch(f):
+    """a legend swatch's CSS color from an arrow's (hex color, opacity), 'none' for None"""
+    if f is None:
+        return "none"
+    css, a = f
+    return css if a >= 1 else "rgba(%d, %d, %d, %s)" % (int(css[1:3], 16), int(css[3:5], 16), int(css[5:7], 16), _fmt_num(a))
+
+
 def _rgba_css(r):
     """an (r, g, b, a) as the SVG's (hex color, opacity)"""
     return "#%02x%02x%02x" % tuple(int(float(v) * 255 + 0.5) for v in r[:3]), float(r[3])
@@ -972,33 +980,39 @@ class Axes:
                 norm.vmin = good.min()
             if good.size and norm.vmax is None:
                 norm.vmax = good.max()
-            ts = [float(t) for t in norm(good).tolist()] if good.size else []
             name = cmap or rcParams["image.cmap"]
             al = None if alpha is None else [float(a) for a in alpha.ravel().tolist()] if isinstance(alpha, np.ndarray) else [float(alpha)]
-            fills, it = [], iter(ts)
-            for i in range(len(vals["C"])):
-                if m and mask[i % m]:
-                    fills.append(None)
-                    continue
-                css = colormap(next(it), name)
-                fills.append((css, al[i % len(al)] if al else 1.0))
+
+            def fills():
+                # (at draw time, as matplotlib maps them: the norm and cmap as they are then; a colormap's own alpha
+                # each arrow's, an explicit alpha replacing it; the legend's next swatch the first arrow's color)
+                out, it = [], iter(norm(good).tolist() if good.size else [])
+                for i in range(len(vals["C"])):
+                    if m and mask[i % m]:
+                        out.append(None)
+                        continue
+                    t = float(next(it))
+                    css, a = (colormap(t, name), 1.0) if isinstance(name, str) else _rgba_css(name(t))
+                    out.append((css, al[i % len(al)] if al else a))
+                p.swatch = _swatch(out[0] if out else None)
+                return out
         else:
             fills = [_rgba_css(r) for r in fc]
         # (each arrow: its tail, and its vector or None where masked)
         us = [None if (m and mask[i % m]) or not k else Uf[i % len(Uf)] for i in range(n)]
         vs = [None if (m and mask[i % m]) or not k else Vf[i % len(Vf)] for i in range(n)]
-        # (the legend's swatch: the first of the colors given, mapped or not, as matplotlib's)
-        swatch = "none" if not fc else ("rgba(%d, %d, %d, %s)" % (tuple(int(v * 255 + 0.5) for v in fc[0][:3]) + (_fmt_num(fc[0][3]),))
-                                        if fc[0][3] < 1 else _rgba_css(fc[0])[0])
+        # (the legend's swatch: the first of the colors given until the arrows are drawn, as matplotlib's)
+        swatch = _swatch(_rgba_css(fc[0]) if fc else None)
         p = Quiver(X.tolist(), Y.tolist(), us, vs, scale_v, width_v, color=swatch, fills=fills, label=label,
                    angles=angles if thetas is None else None, thetas=thetas, scale_units=scale_units, pivot=pivot,
                    headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4])
+        p.swatch = swatch
         art = _Artist(self._add(p), "quiver.Quiver")
         art.N, art.scale, art.width = n, scale_v if scale is None else scale, width_v if width is None else width
         art.X, art.Y, art.XY = X, Y, np.column_stack((X, Y))
-        # (U and V flattened, a masked value 1, as matplotlib's)
+        # (U and V flattened, copies, a masked value 1, as matplotlib's)
         art.U, art.V = [np.where(np.isfinite(a), a, 1) if a.dtype.kind == "f" and not np.all(np.isfinite(a)) else a
-                        for a in (U.ravel(), V.ravel())]
+                        for a in (U.flatten(), V.flatten())]
         art.pivot, art.angles, art.scale_units, art.units = pivot, angles, scale_units, units
         return art
 
@@ -2002,6 +2016,9 @@ class Axes:
             self._opts.pop("legend_title", None)
         self._opts["legend"] = True
         self._opts["legend_entries"] = entries
+        for p, _ in entries:
+            if p.kind == "quiver":  # (its colors as of now: matplotlib's legend copies them when it is made)
+                p.options["color"] = p.swatch
         if loc is not None:
             # (as matplotlib checks it; "best" is drawn upper right)
             if isinstance(loc, str):

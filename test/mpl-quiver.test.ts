@@ -347,3 +347,58 @@ print("origin", e[0], e[3])
     "",
   ].join("\n"));
 });
+
+const cm = `
+from matplotlib.colors import ListedColormap
+cm = ListedColormap([(1, 0, 0, .25), (0, 1, 0, .75)])
+`;
+
+test("quiver: each arrow its colormap's alpha, an explicit alpha replacing it (review round 2: 1)", () => {
+  // (matplotlib 3.11.1's pixels: (255, 143, 143) where the two .25 arrows overlap, (255, 127, 127) in the .5 one)
+  const out = py(setup + cm + `
+plt.figure(); plt.quiver([0, 0], [0, 0], [1, 1], [0, 0], [0, 0], cmap=cm, scale=2, width=.025); print(arrows())
+plt.close("all"); plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], cmap=cm, alpha=.5, scale=2, width=.025); print(arrows())
+`);
+  assert.equal(out, "[('#ff0000', '0.25', 1), ('#ff0000', '0.25', 1)]\n[('#ff0000', '0.5', 1), ('#00ff00', '0.5', 1)]\n");
+});
+
+test("quiver maps C through the norm as it is when drawn (review round 2: 2)", () => {
+  // (matplotlib 3.11.1: the second arrow #fde725)
+  const out = py(setup + `
+n = Normalize(0, 2); plt.figure(); plt.quiver([1, 1], [0, 0], [0, 1], norm=n); n.vmax = 1; print(arrows())
+`);
+  assert.equal(out, "[('#440154', '1', 1), ('#fde725', '1', 1)]\n");
+});
+
+test("quiver's legend swatch: its colors when legend() is called, the first mapped one after a draw (review round 2: 3)", () => {
+  // (matplotlib 3.11.1: #440154ff, #ff0000ff, #21918cff, #44015480, #ff000040, #ff000080, #00000000)
+  const out = py(setup + cm + `
+plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], color="red", label="L"); arrows(); print(swatch())
+plt.close("all"); plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], color="red", label="L"); plt.legend(); arrows()
+plt.gcf().savefig(f); print(re.search(r'width="22" height="10" fill="([^"]*)"', open(f).read()).group(1))
+n = Normalize(0, 2); plt.close("all"); plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [1, 0], norm=n, label="L"); arrows()
+n.vmax = 1; print(swatch())
+for kw in (dict(alpha=.5), dict(cmap=cm), dict(cmap=cm, alpha=.5)):
+    plt.close("all"); plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], label="L", **kw); arrows(); print(swatch())
+plt.close("all"); plt.figure(); plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [nan, 1], label="L"); arrows(); print(swatch())
+`);
+  assert.equal(out, [
+    "#440154",
+    "#ff0000",
+    "#21918c",
+    "rgba(68, 1, 84, 0.5)",
+    "rgba(255, 0, 0, 0.25)",
+    "rgba(255, 0, 0, 0.5)",
+    "none",
+    "",
+  ].join("\n"));
+});
+
+test("quiver copies U and V; X is kept as given (review round 2: 4)", () => {
+  // (matplotlib 3.11.1: [1, 2] [0, 0] [5.0, 2.0], the arrows the original ones)
+  const out = py(setup + `
+u, x = np.array([1, 2]), np.array([0., 2]); plt.figure(); q = plt.quiver(x, [0, 0], u, [0, 0])
+u[0] = 9; x[0] = 5; print(q.U.tolist(), q.V.tolist(), q.X.tolist(), arrows())
+`);
+  assert.equal(out, "[1, 2] [0, 0] [5.0, 2.0] [('#000000', '1', 2)]\n");
+});
