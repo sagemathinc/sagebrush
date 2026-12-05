@@ -373,8 +373,22 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if vectorized:
             a = a.ravel()
         if a.shape != (n,):
-            raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
-                             % (who, tuple(a.shape), n))
+            if who == "odeint":
+                # (odeint's rule, SciPy's: one-dimensional or a scalar, holding y0's number of values; a scalar for a
+                # one-value state, as a course's delay-equation helper returns)
+                if a.ndim > 1:
+                    raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
+                if a.size != n:
+                    raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)."
+                                       % (a.size, n))
+                a = a.reshape(n)
+            elif a.ndim == 0 or (n == 1 and a.size == 1):
+                # (solve_ivp's: SciPy broadcasts what fun returns into y0's shape, so a scalar is every value's
+                # derivative, and any one-value array is a one-value state's)
+                a = np.broadcast_to(a.reshape(()), (n,))
+            else:
+                raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
+                                 % (who, tuple(a.shape), n))
         return a.tolist()
     return g
 

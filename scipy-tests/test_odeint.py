@@ -71,3 +71,20 @@ try:
     odeint(lambda y, t: [-y[0]], [1.0], [0.0, 2.0, 1.0])
 except ValueError as e:
     print("ValueError", e)
+
+# a scalar (or one-value) derivative for a one-value state, as SciPy accepts it: odeint by size, solve_ivp by
+# broadcasting into y0's shape (a course's delay-equation helper returns a scalar)
+from scipy.integrate import solve_ivp
+_t = np.linspace(0, 1, 3)
+for _lab, _y0, _f in (("n1 scalar", [1.0], lambda y: -y[0]), ("n1 0-d", [1.0], lambda y: np.float64(-y[0])),
+                      ("y0 scalar", 1.0, lambda y: -y[0]), ("n2 scalar", [1.0, 2.0], lambda y: -y[0])):
+    try:
+        print(_lab, "odeint", np.round(odeint(lambda y, t: _f(y), _y0, _t)[-1], 6).tolist())
+    except RuntimeError as e:
+        print(_lab, "odeint RuntimeError", e)
+    _s = solve_ivp(lambda t, y: _f(y), (0, 1), np.atleast_1d(_y0), rtol=1e-8, atol=1e-10)
+    print(_lab, "solve_ivp", np.round(_s.y[:, -1], 6).tolist())
+try:
+    odeint(lambda y, t: np.array([[-y[0]]]), [1.0], _t)
+except RuntimeError as e:
+    print("odeint 2-d", e)
