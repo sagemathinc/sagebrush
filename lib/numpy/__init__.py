@@ -251,21 +251,21 @@ def _f64_fast(op, rop):
     fwd = getattr(_F, op)
     slow, rslow = float64.__dict__[op], float64.__dict__[rop]
 
-    def f(self, o):
-        t = type(o)
-        if t is float64 or t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992):
-            v = fwd(self, o)
+    def f(self, other):
+        t = type(other)
+        if t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992):
+            v = fwd(self, other)
             if v - v == 0.0:
                 return _f64new(float64, v)
-        return slow(self, o)
+        return slow(self, other)
 
-    def r(self, o):
-        t = type(o)
-        if t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992):
-            v = fwd(_F(o), self)
+    def r(self, other):
+        t = type(other)
+        if t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992):
+            v = fwd(_F(other), self)
             if v - v == 0.0:
                 return _f64new(float64, v)
-        return rslow(self, o)
+        return rslow(self, other)
     f.__name__, r.__name__ = op, rop
     return f, r
 
@@ -280,21 +280,21 @@ def _f64_truediv_fast():
     slow, rslow = float64.__dict__["__truediv__"], float64.__dict__["__rtruediv__"]
     div = _F.__truediv__
 
-    def f(self, o):
-        t = type(o)
-        if (t is float64 or t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992)) and o != 0:
-            v = div(self, o)
+    def f(self, other):
+        t = type(other)
+        if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__ne__(_F(other), 0.0):
+            v = div(self, other)
             if v - v == 0.0:
                 return _f64new(float64, v)
-        return slow(self, o)
+        return slow(self, other)
 
-    def r(self, o):
-        t = type(o)
-        if (t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992)) and _F.__ne__(self, 0.0):
-            v = div(_F(o), self)
+    def r(self, other):
+        t = type(other)
+        if (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__ne__(self, 0.0):
+            v = div(_F(other), self)
             if v - v == 0.0:
                 return _f64new(float64, v)
-        return rslow(self, o)
+        return rslow(self, other)
     f.__name__, r.__name__ = "__truediv__", "__rtruediv__"
     return f, r
 
@@ -306,11 +306,11 @@ def _f64_cmp_fast(op):
     fwd = getattr(_F, op)
     slow = float64.__dict__[op]
 
-    def f(self, o):
-        t = type(o)
-        if t is float64 or t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992):
-            return True_ if fwd(self, o) else False_
-        return slow(self, o)
+    def f(self, other):
+        t = type(other)
+        if t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992):
+            return True_ if fwd(self, other) else False_
+        return slow(self, other)
     f.__name__ = op
     return f
 
