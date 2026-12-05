@@ -235,6 +235,26 @@ def _line_props(kw):
     return o
 
 
+def _minor_kept(minor, major, lo, hi, log):
+    """the minor ticks not at a major one: within 1e-5 of the view, on the axis's scale, as matplotlib's
+    get_minorticklocs"""
+    # (on a log axis a value at or below 0 transforms to -1000, as matplotlib's LogTransform clips it: one at a
+    # nonpositive major tick goes, one with none there is kept)
+    tr = (lambda v: math.log10(v) if v > 0 else -1000.0) if log else (lambda v: v)
+    tol = abs(tr(hi) - tr(lo)) * 1e-5
+    return [v for v in minor if not any(abs(tr(v) - tr(m)) <= tol for m in major)]
+
+
+def _format_ticks(fmt, pos):
+    """the labels a tick formatter set by set_ticks/set_ticklabels gives the ticks pos: by value ('dict'), by
+    position ('pos'), or none ('null')"""
+    if fmt[0] == "dict":
+        return [fmt[1].get(v, "") for v in pos]
+    if fmt[0] == "pos":
+        return [fmt[1][i] if i < len(fmt[1]) else "" for i in builtin_range(len(pos))]
+    return [""] * len(pos)
+
+
 class _GroupWarned:
     """The once-per-autoscale log warnings given, by key ("x", "y overflow"...), kept for each shared axis by the
     first Axes sharing it: one autoscaling of the shared view, one warning, as matplotlib's"""
@@ -679,12 +699,22 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the minor ticks of the axis joined, as matplotlib's shared axes share the locator and formatter)
+            for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+                if k in other._opts:
+                    ax._opts[k] = other._opts[k]
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
         other._sync(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
+        # (and other's minor locator and formatter, as matplotlib's sharex shares them: its own set before are gone)
+        for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+            if k in other._opts:
+                self._opts[k] = other._opts[k]
+            else:
+                self._opts.pop(k, None)
 
     def _take_fixed(self, a, other):
         if other._opts.get("_" + a + "fixed"):
@@ -838,11 +868,24 @@ class Axes:
             edgecolor=None, tick_label=None, alpha=None, **kw):
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
-        if xs and isinstance(xs[0], str):
-            self._opts["xticks"] = list(range(len(xs)))
-            self._opts["xticklabels"] = xs
-            xs = list(range(len(xs)))
-        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0] * len(xs)
+        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
+        # (x, heights and bottoms broadcast together, as numpy broadcasts them in matplotlib's bar: one of them for
+        # several of another, a bar for each; none of one, no bars; other lengths its shape-mismatch error)
+        # (categories are the x values as given, each a position, 0, 1, ..., in the order first seen, even with no
+        # bars: matplotlib's category axis takes them)
+        cats = list(dict.fromkeys(xs)) if xs and isinstance(xs[0], str) else None
+        args = [("x", xs), ("height", hs), ("y", bs)]
+        n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
+        sized = [(k, v) for k, v in args if len(v) != 1]
+        # (each against the first that gave the shape, as numpy names the pair)
+        for (k1, v1), (k2, v2) in ((sized[0], o) for o in sized[1:]):
+            if len(v1) != len(v2):
+                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                                 "'%s' with shape (%d,) and '%s' with shape (%d,)." % (k1, len(v1), k2, len(v2)))
+        xs, hs, bs = [v * n if len(v) == 1 else v for v in (xs, hs, bs)]
+        if cats is not None:
+            # (a bar at its category's position)
+            xs = [cats.index(v) for v in xs]
         rects = []
         for xi, h, b in zip(xs, hs, bs):
             x0 = float(xi) - width / 2 if align == "center" else float(xi)
@@ -854,8 +897,20 @@ class Axes:
         p = Rects(rects, color=col, colors=colors, label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
         if tick_label is not None:
-            self._opts["xticks"] = [float(v) for v in xs]
-            self._opts["xticklabels"] = list(tick_label)
+            # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
+            labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
+            if len(labels) == 1:  # (one label for every bar, as matplotlib broadcasts it)
+                labels = labels * len(xs)
+            elif len(labels) != len(xs):
+                # (refused before the ticks, their labels or the view change: numpy's broadcast error, as matplotlib's)
+                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                                 "(%d,)  and requested shape (%d,)" % (len(labels), len(xs)))
+        if cats is not None:
+            # (categories: ticks at 0, 1, ... labelled with them)
+            self._opts["xticks"] = list(range(len(cats)))
+            self._opts["xticklabels"] = cats
+        if tick_label is not None:
+            self._set_ticks("x", [float(v) for v in xs], labels, {})
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
@@ -1206,7 +1261,12 @@ class Axes:
             extent = (-0.5, nc - 0.5, nr - 0.5, -0.5) if origin == "upper" else (-0.5, nc - 0.5, -0.5, nr - 0.5)
         left, right, bottom, top = (float(v) for v in extent)
         lo = hi = None
+        live = None  # (a norm object imshow draws through, for get_clim)
         if A.ndim == 3:
+            # (a norm object with vmin or vmax as well: matplotlib's error, RGB(A) data too)
+            if norm is not None and not isinstance(norm, str) and (vmin is not None or vmax is not None):
+                raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                                 "Please pass vmin/vmax as arguments to the norm object when creating it")
             F = A.astype(float)
             if A.dtype.kind in "iu":
                 F = F / 255.0
@@ -1220,16 +1280,80 @@ class Axes:
             finite = F[np.isfinite(F)]
             # (a norm's vmin and vmax each; one it leaves None is set from the data,
             # on the norm itself, as matplotlib's autoscaling does)
-            if norm is not None:
+            t = None
+            if isinstance(norm, str):
+                # (a scale's name, as matplotlib's: 'linear' a Normalize, 'log' a LogNorm, of vmin and vmax if given)
+                from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
+                if norm not in ("linear", "log"):
+                    raise NotImplementedError("imshow(norm=%r): only 'linear' and 'log' are supported by Sagebrush's "
+                                              "matplotlib" % norm)
+                norm = _Normalize(vmin, vmax) if norm == "linear" else _LogNorm(vmin, vmax)
+                vmin = vmax = None
+            if norm is not None and hasattr(norm, "autoscale_None"):
+                # (a Normalize, LogNorm, TwoSlopeNorm or BoundaryNorm: autoscaled from the finite values, then the
+                # pixels from norm(A), the values in their own float dtype (float32 kept), as matplotlib's; vmin or
+                # vmax as well is its error; every value masked, the bounds of a wholly masked array, 0)
+                if vmin is not None or vmax is not None:
+                    raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                                     "Please pass vmin/vmax as arguments to the norm object when creating it")
+                if A.dtype.kind in "iub":
+                    norm.autoscale_None(A)
+                elif finite.size or not F.size:
+                    norm.autoscale_None(finite)
+                else:
+                    norm.autoscale_None(np.array([0.0]))
+                t = np.atleast_1d(np.asarray(norm(A if A.dtype.kind == "f" else F)))
+                lo, hi = norm.vmin, norm.vmax
+                live = norm
+            elif norm is not None:
                 if getattr(norm, "vmin", None) is None and finite.size:
                     norm.vmin = float(finite.min())
                 if getattr(norm, "vmax", None) is None and finite.size:
                     norm.vmax = float(finite.max())
                 vmin = getattr(norm, "vmin", None) if vmin is None else vmin
                 vmax = getattr(norm, "vmax", None) if vmax is None else vmax
-            lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
-            hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
-            px = _image_rgba(F, cmap or "viridis", lo, hi)
+            if t is None:
+                # (no norm object: the shared colormapping of imshow and Sage's matrix_plot)
+                lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
+                hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
+                px = _image_rgba(F, cmap or "viridis", lo, hi)
+            else:
+                # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
+                bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
+                name = cmap or "viridis"
+                from _graphics import cmap_table
+                tab = cmap_table(name) if isinstance(name, str) else None
+                if not isinstance(name, str) and hasattr(name, "_table"):
+                    # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+                    # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+                    if t.dtype.kind in "iu":
+                        # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last)
+                        px = np.asarray(name(t, bytes=True), dtype=np.uint8)
+                        px[bad] = 0
+                    else:
+                        px = np.asarray(name(np.where(bad, np.nan, t), bytes=True), dtype=np.uint8)
+                elif tab is not None:
+                    # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
+                    n = len(tab)
+                    lut = np.zeros((n + 1, 4), dtype=np.uint8)
+                    for i in builtin_range(n):
+                        lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
+                else:
+                    n = 256
+                    lut = np.zeros((257, 4), dtype=np.uint8)
+                    for i in builtin_range(256):
+                        r, g, b = _rgb(colormap(i / 255, name))
+                        lut[i] = (r, g, b, 255)
+                if isinstance(name, str) or not hasattr(name, "_table"):
+                    # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad"
+                    # color, transparent)
+                    if t.dtype.kind in "iu":
+                        idx = np.clip(t, 0, n - 1).astype(int)
+                    else:
+                        # (+-inf, a norm's values past either end (TwoSlopeNorm's), the last or the first color)
+                        idx = np.clip(np.floor(np.where(np.isnan(t), 0.0, t) * n), 0, n - 1).astype(int)
+                    idx = np.where(bad, n, idx)
+                    px = lut[idx]
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
@@ -1260,7 +1384,8 @@ class Axes:
             self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
-        art.get_clim = lambda: art._clim
+        # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
+        art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
         art._ax = self
@@ -1285,6 +1410,13 @@ class Axes:
             self._opts["ylabel_pad"] = float(labelpad) * PT
 
     def tick_params(self, axis="both", labelsize=None, **kw):
+        if axis not in ("x", "y", "both"):
+            raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
+        # (of the major ticks, the minor ones or both: which, 'major' by default, as matplotlib's; checked before
+        # anything changes)
+        which = kw.get("which", "major")
+        if which not in ("major", "minor", "both"):
+            raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         if labelsize is not None:
             self._opts["tick_size"] = _size_px(labelsize, 10)
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
@@ -1292,10 +1424,11 @@ class Axes:
         if kw.get("labelrotation") is not None and axis in ("y", "both"):
             self._opts["_ytick_rotation"] = float(kw["labelrotation"])
         # (labelbottom/labelleft: whether the tick labels are shown)
-        if kw.get("labelbottom") is not None and axis in ("x", "both"):
-            self._opts["xtick_labels"] = bool(kw["labelbottom"])
-        if kw.get("labelleft") is not None and axis in ("y", "both"):
-            self._opts["ytick_labels"] = bool(kw["labelleft"])
+        keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
+        for a, name in (("x", "labelbottom"), ("y", "labelleft")):
+            if kw.get(name) is not None and axis in (a, "both"):
+                for k in keys:
+                    self._opts[a + k] = bool(kw[name])
 
     def set_rasterization_zorder(self, z):
         pass  # (contourf is drawn as a picture already)
@@ -1503,6 +1636,12 @@ class Axes:
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
+        # (the scale's default locators and formatters, as matplotlib's set_xscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
+        for ax in self._group("x"):
+            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
+                ax._opts.pop(k, None)
         old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
         _unwarn(self, "x")
@@ -1511,6 +1650,12 @@ class Axes:
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
+        # (the scale's default locators and formatters, as matplotlib's set_yscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
+        for ax in self._group("y"):
+            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
+                ax._opts.pop(k, None)
         old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s
         _unwarn(self, "y")
@@ -1543,48 +1688,146 @@ class Axes:
         return self.plot(*args, **{k: v for k, v in kwargs.items() if k not in {*dx, *dy}})
 
     def set_xticks(self, ticks, labels=None, **kw):
-        self._opts["_xticks_given"] = list(ticks)
-        self._opts["xticks"] = [float(t) for t in ticks]
-        if labels is not None:
-            self._opts["xticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
-            if kw.get("rotation") is not None:
-                self._opts["xtick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("x", self._opts["xticks"])
+        return self._set_ticks("x", ticks, labels, kw)
 
     def set_yticks(self, ticks, labels=None, **kw):
-        self._opts["_yticks_given"] = list(ticks)
-        self._opts["yticks"] = [float(t) for t in ticks]
+        return self._set_ticks("y", ticks, labels, kw)
+
+    def _set_ticks(self, a, ticks, labels, kw):
+        # (matplotlib's Axis.set_ticks: a fixed locator, major or minor=True; labels set with it, keywords other than
+        # minor only with labels; ticks set later without labels keep the formatter, labels following their values)
+        kw = dict(kw)
+        minor = kw.pop("minor", False)
+        if labels is None and kw:
+            raise ValueError("Incorrect use of keyword argument %r. Keyword arguments other than 'minor' modify the "
+                             "text labels and can only be used if 'labels' are passed as well." % next(iter(kw)))
+        vals = [float(t) for t in ticks]
+        if minor:
+            # (the minor locator of every Axes sharing the axis, as matplotlib's shared axes share it; the view
+            # widened before the labels are checked, as matplotlib sets the locator first)
+            for ax in self._group(a):
+                ax._opts["_" + a + "minor"] = vals
+            self._ticks_view(a, vals)
+            if labels is not None:
+                self._set_ticklabels(a, labels, kw, minor=True)
+            return
+        if self._opts.get("_" + a + "fmt") is None and self._opts.get(a + "ticklabels") is not None \
+                and self._opts.get(a + "ticks") is not None:
+            # (labels another call set with ticks (a bar's tick_label): matplotlib's labels by value)
+            self._opts["_" + a + "fmt"] = ("dict", dict(zip(self._opts[a + "ticks"], self._opts[a + "ticklabels"])))
+        self._opts["_" + a + "ticks_given"] = list(ticks)
+        self._opts[a + "ticks"] = vals
+        self._ticks_view(a, vals)
+        # (the formatter there was labels the new ticks first, as matplotlib's: new labels refused leave those)
+        self._apply_tick_format(a)
         if labels is not None:
-            self._opts["yticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
+            self._set_ticklabels(a, labels, kw)
+
+    def _set_ticklabels(self, a, labels, kw, minor=False):
+        # (matplotlib's Axis.set_ticklabels: no labels, every one empty; with a fixed locator, a label for each of its
+        # ticks by value (a count that differs is its ValueError); with the automatic one, by position, with its
+        # warning)
+        try:
+            labels = [t.get_text() if hasattr(t, "get_text") else str(t) for t in labels]
+        except TypeError:
+            raise TypeError("labels=%r must be a sequence" % (labels,)) from None
+        fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
+        if not labels:
+            fmt = ("null",)
+        elif fixed is not None:
+            if len(fixed) != len(labels):
+                raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
+                                 "not match the number of labels (%d)." % (len(fixed), len(labels)))
+            fmt = ("dict", dict(zip(fixed, labels)))
+        else:
+            import warnings
+            warnings.warn("set_ticklabels() should only be used with a fixed number of ticks, i.e. after set_ticks() "
+                          "or using a FixedLocator. Otherwise, ticks may be mislabeled.", UserWarning, stacklevel=4)
+            fmt = ("pos", labels)
+        if minor:
+            for ax in self._group(a):
+                ax._opts["_" + a + "minorfmt"] = fmt
+            # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
             if kw.get("rotation") is not None:
-                self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("y", self._opts["yticks"])
+                self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
+            return
+        self._opts["_" + a + "fmt"] = fmt
+        # (Text properties for the labels: rotation=45)
+        if kw.get("rotation") is not None:
+            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = _rotation(kw["rotation"])
+        self._apply_tick_format(a)
+
+    def _apply_tick_format(self, a):
+        # (the labels the formatter gives the ticks set; for the automatic ticks, by position, drawn and listed as
+        # the locator places them)
+        fmt = self._opts.get("_" + a + "fmt")
+        if fmt is None:
+            return
+        pos = self._opts.get(a + "ticks")
+        self._opts.pop(a + "ticklabels_pos", None)
+        if pos is not None:
+            self._opts[a + "ticklabels"] = _format_ticks(fmt, pos)
+        else:
+            self._opts.pop(a + "ticklabels", None)
+            self._opts[a + "ticklabels_pos"] = list(fmt[1]) if fmt[0] == "pos" else []
+
+    def _minor_ticks(self, a):
+        """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
+        matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
+        minor = self._opts.get("_" + a + "minor")
+        if not minor:
+            return [], []
+        major = [t._v for t in self._ticklabels(a)]
+        lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+        log = (self.get_xscale() if a == "x" else self.get_yscale()) == "log"
+        keep = _minor_kept(minor, major, lo, hi, log)
+        fmt = self._opts.get("_" + a + "minorfmt")
+        if fmt is not None:
+            return keep, _format_ticks(fmt, keep)
+        if log:
+            from _graphics import _mpl_log_format
+            return keep, _mpl_log_format(keep, lo, hi)
+        return keep, [""] * len(keep)
 
     def _ticks_view(self, a, ticks):
+        # (the view widened, for every Axes sharing the axis)
         from matplotlib._axes_geometry import ticks_view
         ticks_view(self, a, ticks)
+        self._sync(a)
 
     def set_xticklabels(self, labels, **kw):
-        self._opts["xticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["xtick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("x", labels, kw, minor=kw.pop("minor", False))
 
     def set_yticklabels(self, labels, **kw):
-        self._opts["yticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("y", labels, kw, minor=kw.pop("minor", False))
 
     def _ticklabels(self, a):
         from matplotlib._axes_geometry import ticklabels
         return ticklabels(self, a)
 
     def get_xticklabels(self, minor=False, which=None):
-        return self._ticklabels("x")
+        return self._which_ticklabels("x", minor, which)
 
     def get_yticklabels(self, minor=False, which=None):
-        return self._ticklabels("y")
+        return self._which_ticklabels("y", minor, which)
+
+    def _which_ticklabels(self, a, minor, which):
+        # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
+        if which is not None:
+            if which not in ("major", "minor", "both"):
+                raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+            minor = which == "minor"
+            if which == "both":
+                return self._ticklabels(a) + self._minor_ticklabels(a)
+        return self._minor_ticklabels(a) if minor else self._ticklabels(a)
+
+    def _minor_ticklabels(self, a):
+        from matplotlib._axes_geometry import TickText
+        pos, labs = self._minor_ticks(a)
+        rot = float(self._opts.get("_" + a + "minor_rotation") or 0)
+        return [TickText(v, t, rot, a) for v, t in zip(pos, labs)]
 
     def grid(self, visible=True, **kw):
         self._opts["grid"] = bool(visible)
@@ -1751,12 +1994,18 @@ class Axes:
         return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
 
-    def get_xticks(self):
+    def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
-        the limits, as matplotlib's)"""
+        the limits, as matplotlib's); minor=True the minor ones set"""
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("x")[0], dtype=float)
         return self._ticks("x")
 
-    def get_yticks(self):
+    def get_yticks(self, *, minor=False):
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("y")[0], dtype=float)
         return self._ticks("y")
 
     def _ticks(self, axis):
@@ -1825,6 +2074,24 @@ class Axes:
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
+        # (the minor ticks set, with their labels: drawn where no major tick is)
+        for a in ("x", "y"):
+            mn = self._opts.get("_" + a + "minor")
+            if mn:
+                fmt = self._opts.get("_" + a + "minorfmt")
+                # (None: the default formatter's, none on a linear axis, the LogFormatter's on a log one; labels by
+                # position are given out after the minor ticks at a major one are left out, as matplotlib's)
+                if fmt is not None and fmt[0] == "pos":
+                    o[a + "minor_seq"] = list(fmt[1])
+                    o[a + "minor"] = [(v, "") for v in mn]
+                else:
+                    o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
+                if self._opts.get("_" + a + "minor_rotation"):
+                    o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
+            if self._opts.get(a + "ticklabels_pos") is not None:
+                # (how many log decades the axis has room for, for labels set by position on a log axis)
+                from matplotlib._axes_geometry import _tick_space
+                o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = _GroupWarned(self)
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))

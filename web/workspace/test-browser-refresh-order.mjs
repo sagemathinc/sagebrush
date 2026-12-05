@@ -41,6 +41,8 @@ window.rows = () => [...document.querySelectorAll(".frow[data-sel]")].map((r) =>
 // (host.current is read at the end of each refresh's draw: armed, it asks for one more refresh two microtasks later,
 // the step between the last read of whether to read again and the refresh's end (TESTS, #1805))
 window.b = mountBrowser(document.getElementById("box"), { ws, current: () => { if (window.armGap) { window.armGap = false; queueMicrotask(() => queueMicrotask(() => { add("/gap.ipynb", false); window.gapDone = b.refresh().then(() => rows()); })); } return undefined; }, open: () => {} });
+window.mountBrowser = mountBrowser;
+window.ws = ws;
 window.ready = true;
 </script>`);
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
@@ -129,6 +131,21 @@ try {
   check(await until(() => ev("!!window.gapDone"), 5000), "the refresh asked for at the seam was asked for");
   const gapRows = await ev("gapDone");
   check(gapRows?.includes("/gap.ipynb"), "a refresh asked for at a refresh's end: when it ends, the file made before it is shown: " + JSON.stringify(gapRows));
+  // the desktop app's markers (#3620): the sidebar mounted with them set opens and lists the files (a local named
+  // like the imported inApp and read in its own initializer threw a ReferenceError there, before the first list)
+  const inApp = await ev(`(async () => {
+    window.__SB_DESKTOP_APP__ = true;
+    window.__TAURI_INTERNALS__ = { invoke: () => Promise.resolve(null), transformCallback: () => 0 };
+    const box = document.createElement("div");
+    box.style.cssText = "width:272px;height:400px";
+    document.body.append(box);
+    try {
+      const b2 = mountBrowser(box, { ws, current: () => undefined, open: () => {} });
+      await b2.refresh();
+      return [...box.querySelectorAll(".frow[data-sel]")].map((r) => r.dataset.path);
+    } catch (e) { return "threw: " + e; }
+  })()`);
+  check(Array.isArray(inApp) && inApp.length === 4, "in the desktop app (its markers set), the sidebar mounts and lists the files: " + JSON.stringify(inApp));
   for (const e of errors) fails.push("page error: " + e);
   ws.close();
 } catch (e) {

@@ -4,7 +4,10 @@
 // Step 1 posts nothing to GitHub and holds no GitHub credential: the repository is public, read anonymously.
 //
 //   node ci/pretest/controller.mjs --prs 3701,3702 --bare DIR --master-checkout DIR --out runs.jsonl
-//       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long]
+//       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long] [--post --app-id N] [--ledger FILE]
+//
+// With --post, each measured head also gets a neutral `pretest` check run with the measurement (ci/pretest/github.mjs);
+// the line is written first, and a post that fails changes nothing else.
 //
 // Before anything else it runs the §4 preflight (ci/pretest/preflight.mjs), and starts no run unless it passes.
 //
@@ -18,7 +21,7 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -63,12 +66,14 @@ export function mergeTree(bare, master, head) {
 }
 
 // ---- the plan: master's ci-local.py --list-json, in the controller's own checkout of master
-export function masterPlan(checkout, bare, master, long = false) {
+// (ciLocal: a trusted ci-local.py laid over the checkout's, for a master older than the one this needs)
+export function masterPlan(checkout, bare, master, long = false, { ciLocal = null } = {}) {
   const f = git(checkout, ["fetch", "--quiet", "--no-tags", bare, master]);
   const co = f.status === 0 ? git(checkout, ["checkout", "--quiet", "--force", "--detach", master]) : f;
   // (nothing left from an earlier checkout can shadow master's own files)
   const c = co.status === 0 ? git(checkout, ["clean", "-ffdxq"]) : co;
   if (c.status !== 0) throw new Error(`master's checkout failed: ${c.stderr.trim()}`);
+  if (ciLocal) copyFileSync(ciLocal, join(checkout, "scripts", "ci-local.py"));
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(long ? ["--long"] : [])], { cwd: checkout, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`master's ci-local.py --list-json failed: ${r.stderr.trim().split("\n").pop()}`);
   const plan = JSON.parse(r.stdout);
@@ -87,8 +92,9 @@ jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
 print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("runs-on"), str) and "\${{" not in j["runs-on"] and not j["runs-on"].startswith("ubuntu-")}))`;
 
 // The plan's jobs in K shards: the engine jobs together and in order, the rest packed by weight (largest first,
-// each into the lightest shard).  Each shard's jobs keep the plan's order.
-export function planShards(plan, k) {
+// each into the lightest shard).  Each shard's jobs keep the plan's order.  With engineTogether false (a run with no
+// engine-wasm, testing the pinned engine), the engine jobs are packed like any other.
+export function planShards(plan, k, { engineTogether = true } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
   const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
@@ -96,8 +102,9 @@ export function planShards(plan, k) {
   const jobs = plan.jobs.filter((j) => !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
   const w = (j) => j.runs * Math.min(j.timeout_minutes, WEIGHT_CAP);
-  const engine = jobs.filter((j) => ENGINE_ORDER.includes(j.name));
-  const units = jobs.filter((j) => !ENGINE_ORDER.includes(j.name)).map((j) => ({ names: [j.name], weight: w(j) }));
+  const together = (j) => engineTogether && ENGINE_ORDER.includes(j.name);
+  const engine = jobs.filter(together);
+  const units = jobs.filter((j) => !together(j)).map((j) => ({ names: [j.name], weight: w(j) }));
   if (engine.length) units.push({ names: engine.map((j) => j.name), weight: engine.reduce((s, j) => s + w(j), 0) });
   units.sort((a, b) => b.weight - a.weight || pos.get(a.names[0]) - pos.get(b.names[0]));
   const shards = Array.from({ length: k }, () => ({ names: [], weight: 0 }));
@@ -241,10 +248,13 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
 }
 
 export function parseArgs(argv) {
-  const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false };
+  const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--long") a.long = true;
+    else if (k === "--post") a.post = true;
+    else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
+    else if (k === "--ledger" && i + 1 < argv.length) a.ledger = argv[++i];
     else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
   }
@@ -268,7 +278,16 @@ export function parseArgs(argv) {
   const under = (a, b) => { const r = relative(b, a); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
   const inside = (p, dir) => forms(p).some((f) => [resolve(dir), real(dir)].some((d) => under(f, d)));
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
+  if (a.post && !/^[0-9]{1,12}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
   return a;
+}
+
+// ---- the VMs: vm.mjs's pretestVm, with the day's VM-minute ledger in the controller's state directory (DAY_USD is
+// counted from it; vm.mjs refuses to start without one, and an unreadable ledger is no capacity)
+export const LEDGER = "/var/lib/pretest-ctl/ledger.jsonl";
+export function makeVm(vmModule, a) {
+  if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
+  return vmModule.pretestVm({ ledger: a.ledger });
 }
 
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
@@ -278,14 +297,23 @@ export function runPreflight(log = console.log) {
   return r.status === 0;
 }
 
-// ---- step 1: the PRs one after another, each line appended as it's done
-export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight) {
+// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, a neutral check posted)
+export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
+  let wrote = 0;
   for (const pr of a.prs) {
     const run = `${pr}-${now().toString(36)}`;
     let line;
+    // (what was resolved before a failure stays on the error line, so its check still goes to that head: Codex on #3717)
+    let got = {};
     try {
-      const { master, head } = fetchPr(a.bare, a.repo, pr);
+      const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
+      // (a head chosen by the service is measured only if the PR still points at it: else nothing is run or posted,
+      //  and the next pass picks up the new head)
+      if (a.expect?.has(pr) && a.expect.get(pr) !== head) {
+        log(`PR ${pr}: its head moved since it was chosen: not measured`);
+        continue;
+      }
       const m = mergeTree(a.bare, master, head);
       if (m.conflict) {
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
@@ -294,16 +322,43 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
         line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run }, now, sleep);
       }
     } catch (e) {
-      line = { v: 1, run, pr, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
+      // (a head the service chose stays on the line even when its fetch failed, so the try counts against that head's
+      //  limit: never posted, as the controller didn't see it)
+      const chosen = !got.head && a.expect?.has(pr) ? { head: a.expect.get(pr), chosen: true } : {};
+      line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), ...chosen, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
     appendFileSync(a.out, JSON.stringify(line) + "\n");
+    wrote++;
+    if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look)
     if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
   }
+  return wrote;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// The VMs and the poster, as the arguments ask: shared with the service (service.mjs)
+export async function wire(a) {
+  const vmModule = await import(a.vm);
+  const vm = makeVm(vmModule, a);
+  let post = null;
+  if (a.post) {
+    const { kmsSigner, postNeutral } = await import("./github.mjs");
+    const sign = kmsSigner({ token: vmModule.metadataToken });
+    post = (line) => postNeutral(line, { appId: a.appId, sign });
+  }
+  return { vm, post };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+  // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
+  //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
+  //  wait on each other and node exits 13)
+  import("./service.mjs").then((S) => S.unit({ sleep: sleepMs })).catch((e) => {
+    console.error(`controller: ${e.message}`);
+    process.exit(1);
+  });
+} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));
@@ -311,9 +366,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`controller: ${e.message}`);
     process.exit(2);
   }
-  const vm = (await import(a.vm)).pretestVm();
+  let vm, post;
   try {
-    await main(a, vm);
+    ({ vm, post } = await wire(a));
+  } catch (e) {
+    console.error(`controller: ${e.message}`);
+    process.exit(1);
+  }
+  try {
+    await main(a, vm, console.log, Date.now, sleepMs, runPreflight, post);
   } catch (e) {
     console.error(`controller: ${e.message}`);
     process.exit(1);
