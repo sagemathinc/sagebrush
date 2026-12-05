@@ -432,6 +432,15 @@ def writable(day):
     return MIN_YEAR <= year <= MAX_YEAR
 
 
+def year_before_first(day):
+    """A day in the year just before the first one R writes has the text "NA-%m-%d" there (R 4.5.3,
+    as.character(as.Date(-784352321872)) is "NA-01-01"); None for any other day."""
+    if day is None or not math.isfinite(day):
+        return None
+    d, year = _parts(day)
+    return "NA-%02d-%02d" % (d.month, d.day) if year == MIN_YEAR - 1 else None
+
+
 def as_character(x):
     return _formatted(x, ("",), names=False)
 

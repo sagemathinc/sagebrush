@@ -464,3 +464,6 @@ range(use.names = as.Date(1:2))
 range(finite = FALSE, use.names = as.Date(1:2))
 range(use.names = as.Date(1:2), na.rm = TRUE)
 range(5, use.names = as.Date(1)); range(as.Date(5), use.names = as.Date(1))
+#-- date-strings-year-before-first
+paste(as.Date(c(0, -784352321872, 1e12)))
+x <- as.Date(c(-784352321872, -784352321507, -784352321506, -784352321873, -784352321872.5)); paste(x); toupper(x); sprintf("%s", x)
