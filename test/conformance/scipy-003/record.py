@@ -19,6 +19,11 @@ def public_runtime_report(raw):
     redacted = re.sub(r"/(?:[A-Za-z0-9_.+~-]+/?)+", "<absolute-path>", raw)
     return re.sub(r"node='[^']*'", "node='<host>'", redacted)
 
+def public_cpu_report(raw):
+    """Omit the instruction Flags line from public CPU metadata."""
+    return ''.join(line for line in raw.splitlines(keepends=True)
+                   if not line.lstrip().startswith('Flags:'))
+
 root = Path(__file__).resolve().parent
 assert np.__version__ == '2.5.1', np.__version__
 assert scipy.__version__ == '1.18.0', scipy.__version__
@@ -38,12 +43,16 @@ assert "'architecture': 'Haswell'" in report.getvalue(), report.getvalue()
 cases = json.loads((root/'cases.json').read_text())
 rows = [observe(case) for case in cases]
 (root/'expected.json').write_text(json.dumps(rows, indent=2)+'\n')
+cpu_report = subprocess.check_output(['lscpu'], text=True)
 provenance = {
     'reference': 'SciPy', 'version': scipy.__version__, 'numpy_version': np.__version__, 'python': sys.version,
     'api_catalog_pin': 'SciPy 1.18.0', 'general_ci_pin': 'SciPy 1.18.1',
     'pin_conflict': 'Intentional API-catalog pin; general CI pin is NOT substituted.',
     'recorded_utc': datetime.now(timezone.utc).isoformat(), 'case_count': len(cases),
-    'platform': platform.platform(), 'cpu': subprocess.check_output(['lscpu'], text=True),
+    'platform': platform.platform(), 'cpu': public_cpu_report(cpu_report),
+    'cpu_metadata': {'omitted': ['Flags'],
+        'raw_sha256': hashlib.sha256(cpu_report.encode()).hexdigest(),
+        'note': 'Instruction Flags line omitted; CPU identity and runtime dispatch metadata retained.'},
     'environment': required, 'active_dispatch': active, 'raw_cpu_features': __cpu_features__,
     'numpy_config_and_runtime': public_runtime_report(report.getvalue()),
     'runtime_redaction': {'format': 'absolute-path-and-host-redacted-v1',
