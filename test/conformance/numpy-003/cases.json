@@ -1,0 +1,408 @@
+[
+  {
+    "id": "NP251-C3-sum-001",
+    "family": "sum",
+    "feature": "reduction scalar chained sum",
+    "setup": "a=np.array([[2,4],[3,5]],dtype=\"int64\")",
+    "expr": "a.sum(axis=0).sum().sum()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-sum-002",
+    "family": "sum",
+    "feature": "integer scalar sum",
+    "setup": "x=np.int64(7)",
+    "expr": "x.sum()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-sum-003",
+    "family": "sum",
+    "feature": "scalar sum dtype",
+    "setup": "x=np.int64(7)",
+    "expr": "x.sum(dtype=\"float64\")",
+    "comparison": "exact",
+    "argument_control": "x.sum()"
+  },
+  {
+    "id": "NP251-C3-sum-004",
+    "family": "sum",
+    "feature": "scalar sum keepdims",
+    "setup": "x=np.int64(7)",
+    "expr": "x.sum(keepdims=True)",
+    "comparison": "exact",
+    "argument_control": "x.sum()"
+  },
+  {
+    "id": "NP251-C3-sum-005",
+    "family": "sum",
+    "feature": "scalar sum initial",
+    "setup": "x=np.int64(7)",
+    "expr": "x.sum(initial=5)",
+    "comparison": "exact",
+    "argument_control": "x.sum()"
+  },
+  {
+    "id": "NP251-C3-sum-006",
+    "family": "sum",
+    "feature": "scalar sum where",
+    "setup": "x=np.int64(7)",
+    "expr": "x.sum(where=False)",
+    "comparison": "exact",
+    "argument_control": "x.sum()"
+  },
+  {
+    "id": "NP251-C3-sum-007",
+    "family": "sum",
+    "feature": "scalar sum signed zero",
+    "setup": "x=np.float64(-0.0)",
+    "expr": "x.sum()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-sum-008",
+    "family": "sum",
+    "feature": "zero-d sum keepdims",
+    "setup": "x=np.array(7,dtype=\"int64\")",
+    "expr": "x.sum(keepdims=True)",
+    "comparison": "exact",
+    "argument_control": "x.sum()"
+  },
+  {
+    "id": "NP251-C3-mean-001",
+    "family": "mean",
+    "feature": "integer scalar mean",
+    "setup": "x=np.int64(7)",
+    "expr": "x.mean()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-mean-002",
+    "family": "mean",
+    "feature": "float32 scalar mean",
+    "setup": "x=np.float32(1.5)",
+    "expr": "x.mean()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-mean-003",
+    "family": "mean",
+    "feature": "scalar mean dtype",
+    "setup": "x=np.int64(7)",
+    "expr": "x.mean(dtype=\"float32\")",
+    "comparison": "exact",
+    "argument_control": "x.mean()"
+  },
+  {
+    "id": "NP251-C3-mean-004",
+    "family": "mean",
+    "feature": "scalar mean signed zero",
+    "setup": "x=np.float64(-0.0)",
+    "expr": "x.mean()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-mean-005",
+    "family": "mean",
+    "feature": "scalar mean keepdims",
+    "setup": "x=np.float64(3.5)",
+    "expr": "x.mean(keepdims=True)",
+    "comparison": "exact",
+    "argument_control": "x.mean()"
+  },
+  {
+    "id": "NP251-C3-mean-006",
+    "family": "mean",
+    "feature": "zero-d mean keepdims",
+    "setup": "x=np.array(7,dtype=\"int64\")",
+    "expr": "x.mean(keepdims=True)",
+    "comparison": "exact",
+    "argument_control": "x.mean()"
+  },
+  {
+    "id": "NP251-C3-max-001",
+    "family": "max",
+    "feature": "integer scalar max",
+    "setup": "x=np.int64(7)",
+    "expr": "x.max()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-max-002",
+    "family": "max",
+    "feature": "scalar max signed zero",
+    "setup": "x=np.float64(-0.0)",
+    "expr": "x.max()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-max-003",
+    "family": "max",
+    "feature": "scalar max initial",
+    "setup": "x=np.int64(7)",
+    "expr": "x.max(initial=11)",
+    "comparison": "exact",
+    "argument_control": "x.max()"
+  },
+  {
+    "id": "NP251-C3-max-004",
+    "family": "max",
+    "feature": "scalar max where and initial",
+    "setup": "x=np.int64(7)",
+    "expr": "x.max(where=False,initial=-3)",
+    "comparison": "exact",
+    "argument_control": "x.max()"
+  },
+  {
+    "id": "NP251-C3-max-005",
+    "family": "max",
+    "feature": "scalar max keepdims",
+    "setup": "x=np.float64(1.5)",
+    "expr": "x.max(keepdims=True)",
+    "comparison": "exact",
+    "argument_control": "x.max()"
+  },
+  {
+    "id": "NP251-C3-max-006",
+    "family": "max",
+    "feature": "zero-d max keepdims",
+    "setup": "x=np.array(7,dtype=\"int64\")",
+    "expr": "x.max(keepdims=True)",
+    "comparison": "exact",
+    "argument_control": "x.max()"
+  },
+  {
+    "id": "NP251-C3-round-001",
+    "family": "round",
+    "feature": "float64 scalar round decimals",
+    "setup": "x=np.float64(2.675)",
+    "expr": "x.round(2)",
+    "comparison": "exact",
+    "argument_control": "x.round()"
+  },
+  {
+    "id": "NP251-C3-round-002",
+    "family": "round",
+    "feature": "scalar round negative zero",
+    "setup": "x=np.float64(-0.004)",
+    "expr": "x.round(decimals=2)",
+    "comparison": "exact",
+    "argument_control": "x.round()"
+  },
+  {
+    "id": "NP251-C3-round-003",
+    "family": "round",
+    "feature": "integer scalar round negative decimals",
+    "setup": "x=np.int64(125)",
+    "expr": "x.round(-1)",
+    "comparison": "exact",
+    "argument_control": "x.round()"
+  },
+  {
+    "id": "NP251-C3-round-004",
+    "family": "round",
+    "feature": "float32 scalar round",
+    "setup": "x=np.float32(-1.25)",
+    "expr": "x.round(1)",
+    "comparison": "exact",
+    "argument_control": "x.round()"
+  },
+  {
+    "id": "NP251-C3-round-005",
+    "family": "round",
+    "feature": "zero-d round keeps array",
+    "setup": "x=np.array(-0.004,dtype=\"float64\")",
+    "expr": "x.round(decimals=2)",
+    "comparison": "exact",
+    "argument_control": "x.round()"
+  },
+  {
+    "id": "NP251-C3-round-006",
+    "family": "round",
+    "feature": "scalar round out return boxing",
+    "setup": "x=np.float64(1.25); out=np.array(0.0)",
+    "expr": "(x.round(decimals=1,out=out),out)",
+    "comparison": "exact",
+    "argument_control": "(x.round(),out)"
+  },
+  {
+    "id": "NP251-C3-astype-001",
+    "family": "astype",
+    "feature": "scalar astype float64",
+    "setup": "x=np.int64(7)",
+    "expr": "x.astype(\"float64\")",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-astype-002",
+    "family": "astype",
+    "feature": "scalar astype integer",
+    "setup": "x=np.float64(3.75)",
+    "expr": "x.astype(\"int16\")",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-astype-003",
+    "family": "astype",
+    "feature": "scalar astype safe keyword",
+    "setup": "x=np.int16(7)",
+    "expr": "x.astype(\"int64\",casting=\"safe\")",
+    "comparison": "exact",
+    "argument_control": "x.astype(\"int64\")"
+  },
+  {
+    "id": "NP251-C3-astype-004",
+    "family": "astype",
+    "feature": "scalar astype unsafe conversion refuses",
+    "setup": "x=np.float64(1.5)",
+    "expr": "x.astype(\"int64\",casting=\"safe\")",
+    "comparison": "exact",
+    "argument_control": "x.astype(\"int64\")"
+  },
+  {
+    "id": "NP251-C3-astype-005",
+    "family": "astype",
+    "feature": "scalar astype copy keyword negative zero",
+    "setup": "x=np.float64(-0.0)",
+    "expr": "x.astype(\"float32\",copy=False)",
+    "comparison": "exact",
+    "argument_control": "x.astype(\"float32\")"
+  },
+  {
+    "id": "NP251-C3-astype-006",
+    "family": "astype",
+    "feature": "zero-d astype remains array",
+    "setup": "x=np.array(7,dtype=\"int64\")",
+    "expr": "x.astype(\"float64\",copy=False)",
+    "comparison": "exact",
+    "argument_control": "x.astype(\"float64\")"
+  },
+  {
+    "id": "NP251-C3-item-001",
+    "family": "item",
+    "feature": "integer scalar item returns Python int",
+    "setup": "x=np.int64(7)",
+    "expr": "x.item()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-item-002",
+    "family": "item",
+    "feature": "float scalar item returns Python negative zero",
+    "setup": "x=np.float64(-0.0)",
+    "expr": "x.item()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-item-003",
+    "family": "item",
+    "feature": "float32 scalar item returns Python float",
+    "setup": "x=np.float32(1.5)",
+    "expr": "x.item()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-item-004",
+    "family": "item",
+    "feature": "complex scalar item returns Python complex",
+    "setup": "x=np.complex128(2-3j)",
+    "expr": "x.item()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-item-005",
+    "family": "item",
+    "feature": "scalar item flat-index argument",
+    "setup": "x=np.int64(7)",
+    "expr": "x.item(0)",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-item-006",
+    "family": "item",
+    "feature": "zero-d item unwraps to Python int",
+    "setup": "x=np.array(7,dtype=\"int64\")",
+    "expr": "x.item()",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-boxing-001",
+    "family": "boxing",
+    "feature": "bare integer scalar boxing",
+    "setup": "",
+    "expr": "np.int64(17)",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-boxing-002",
+    "family": "boxing",
+    "feature": "bare float scalar boxing",
+    "setup": "",
+    "expr": "np.float64(-0.0)",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-boxing-003",
+    "family": "boxing",
+    "feature": "bare zero-d array boxing",
+    "setup": "",
+    "expr": "np.array(17,dtype=\"int64\")",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-boxing-004",
+    "family": "boxing",
+    "feature": "zero-d empty-tuple indexing gives NumPy scalar",
+    "setup": "x=np.array(17,dtype=\"int64\")",
+    "expr": "x[()]",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-boxing-005",
+    "family": "boxing",
+    "feature": "zero-d ellipsis indexing retains array",
+    "setup": "x=np.array(17,dtype=\"int64\")",
+    "expr": "x[...]",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-boxing-006",
+    "family": "boxing",
+    "feature": "zero-d scalar indexing signed zero",
+    "setup": "x=np.array(-0.0,dtype=\"float64\")",
+    "expr": "x[()]",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-promotion-001",
+    "family": "promotion",
+    "feature": "mixed scalar int64 plus float64 boxing",
+    "setup": "a=np.int64(7); b=np.float64(0.5)",
+    "expr": "a+b",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-promotion-002",
+    "family": "promotion",
+    "feature": "mixed scalar float64 plus int64 boxing",
+    "setup": "a=np.int64(7); b=np.float64(0.5)",
+    "expr": "b+a",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-promotion-003",
+    "family": "promotion",
+    "feature": "zero-d plus NumPy float64 boxing",
+    "setup": "a=np.array(7,dtype=\"int64\"); b=np.float64(0.5)",
+    "expr": "a+b",
+    "comparison": "exact"
+  },
+  {
+    "id": "NP251-C3-promotion-004",
+    "family": "promotion",
+    "feature": "NumPy int64 plus zero-d boxing",
+    "setup": "a=np.int64(7); b=np.array(0.5,dtype=\"float64\")",
+    "expr": "a+b",
+    "comparison": "exact"
+  }
+]
