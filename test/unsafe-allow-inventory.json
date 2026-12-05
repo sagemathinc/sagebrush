@@ -311,9 +311,9 @@
   },
   {
    "file": "engine/interrupt/src/lib.rs",
-   "item": "fn poll_host",
-   "hash": "498e2ae89c8735cb0ba87f3c274698ef0f748a095577f198acee075133618a4f",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "item": "fn poll_tick",
+   "hash": "bdf9ac2b0e55938242fd11f86cb62f592c17a652d5d5487ee75f0b11b17c158a",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag), during which the host may write one u32 into the crate's own tick::CLOCK atomic (the slot clock_slot exports); it then reads that atomic and stores the period in the tick's own atomics. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/interrupt/src/lib.rs",
@@ -749,6 +749,24 @@
   },
   {
    "file": "engine/web/src/lib.rs",
+   "item": "fn sb_panic_ptr",
+   "hash": "06fb44e3793b912e48bd55d57ba2a62475c6f38337a10568889786050fd5138a",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It returns the address of the PANIC static (AtomicU8, u8's layout), which the host reads (sb_panic_len bytes) after a trap."
+  },
+  {
+   "file": "engine/web/src/lib.rs",
+   "item": "fn sb_clock_slot",
+   "hash": "68d5207125461f3d481ecf1c019a1be7367cb119211ad0fac1884be707c4548b",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It returns sagebrush_interrupt::clock_slot(), the address of the tick's clock atomic, where a host writes one u32 during `interrupted`."
+  },
+  {
+   "file": "engine/web/src/lib.rs",
+   "item": "fn sb_panic_len",
+   "hash": "c051d988955b4b3c0e29bf138245f763dbee4e75b8a2f796fbd6f9bbd06e99b0",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It loads PANIC_LEN."
+  },
+  {
+   "file": "engine/web/src/lib.rs",
    "item": "fn sb_alloc",
    "hash": "05d00e630e752ac42d2623b976550cff01d03a96bfee67567f9820e1cf39a2f5",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only create or free the host's byte blocks."
@@ -768,26 +786,26 @@
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_call",
-   "hash": "55deb71d33c1b87ea98907acd56248d206d5db65aea7a54cd5aa8779748c9f3d",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "43aa4570eb79c92254bc98e90371dbc50ea4158f91d3986f9de2e2a50991ff5d",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_sym_call",
-   "hash": "f9851e316a64fe2a6396ef391256a01039ef8541807c996edfbfef7847fe83f8",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "3f4e6681fb52c5e513e9c85fd0062ac912837f5223c48711aff581bec503e610",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_mp_call",
-   "hash": "6c3cb3a42ffb7e1eaa17a929ae8f68b391dc78e4f24da04592204ad10beeaf58",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "a8ff4f50817d0c70c4438a4bced5999edb22e9bdfe54385c36d5913514518d8c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_bin_call",
-   "hash": "07ebba0bc85fbaa266e82f40f95081583662c303c536d2670b5188a6c1f1d0f3",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer, as sb_mp_call's; the call's reservation is taken inside the safe bin_ops::call_bin through the safe ledger API. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "b86a2dd83668397c73edd4ce011b1f3722402ec084ab3f50501bbc8e34347416",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer, as sb_mp_call's; the call's reservation is taken inside the safe bin_ops::call_bin through the safe ledger API. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",

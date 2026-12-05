@@ -1,4 +1,14 @@
 {
+ "engine/web/src/lib.rs ::  :: const PANIC_MAX: usize = 512; #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
+ },
+ "engine/web/src/lib.rs ::  :: static PANIC: [std::sync::atomic::AtomicU8; PANIC_MAX] = [const { std::sync::atomic::AtomicU8::new(0) }; PANIC_MAX]; #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
+ },
  "engine/web/src/lib.rs :: call :: if req.len() > op.max_request { #1": {
   "class": "1+3",
   "disposition": {
@@ -175,9 +185,39 @@
   "owner": "the primes engine (li, prime_pi, zeta zeros)",
   "reason": "one primes call's size: a window of at most 2^24 numbers, so one message's work and reply stay bounded; a caller with more makes several calls"
  },
+ "engine/web/src/lib.rs :: the_record_keeps_its_first_bytes_in_whole_characters :: assert!(put(&\"b\".repeat(PANIC_MAX)).is_ok()); #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
+ },
+ "engine/web/src/lib.rs :: the_record_keeps_its_first_bytes_in_whole_characters :: assert_eq!(panic_record(), \"a\".repeat(PANIC_MAX - 1)); #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
+ },
+ "engine/web/src/lib.rs :: the_record_keeps_its_first_bytes_in_whole_characters :: assert_eq!(panic_record(), \"b\".repeat(PANIC_MAX)); #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
+ },
+ "engine/web/src/lib.rs :: the_record_keeps_its_first_bytes_in_whole_characters :: assert_eq!(sb_panic_len(), PANIC_MAX); #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
+ },
+ "engine/web/src/lib.rs :: the_record_keeps_its_first_bytes_in_whole_characters :: let long = format!(\"{}{}\", \"a\".repeat(PANIC_MAX - 1), \"é tail\"); #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
+ },
  "engine/web/src/lib.rs :: with_rounds :: Some(n) => sagebrush_classgroup::limits::with_round_limit(usize::try_from(n).unwrap_or(usize::MAX), f), #0": {
   "class": "3",
   "owner": "class group/number fields"
+ },
+ "engine/web/src/lib.rs :: write_str :: if self.0 == PANIC_MAX { #0": {
+  "class": "none",
+  "owner": "engine interrupt",
+  "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
  },
  "engine/web/src/lib.rs :: zvec :: pub const NMOD_MAX_BYTES: usize = NMOD_MAX_N * NMOD_MAX_N * 20 + NMOD_MAX_N; #0": {
   "class": "1+3",
