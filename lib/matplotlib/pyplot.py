@@ -935,7 +935,10 @@ class Axes:
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
-        data = [float(v) for v in _list(x) if v == v]
+        # (a NaN is dropped with its weight, as matplotlib's: the weights stay with their values)
+        ws = _list(weights) if weights is not None else None
+        pairs = [(float(v), ws[i] if ws else 1.0) for i, v in enumerate(_list(x)) if v == v]
+        data = [v for v, _ in pairs]
         lo, hi = (min(data), max(data)) if range is None and data else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
@@ -945,12 +948,11 @@ class Axes:
             edges = [float(b) for b in bins]
         nb = len(edges) - 1
         counts = [0.0] * nb
-        ws = _list(weights) if weights is not None else None
-        for i, v in enumerate(data):
+        for v, w in pairs:
             if v < edges[0] or v > edges[-1]:
                 continue
             k = _bisect(edges, v)
-            counts[k] += ws[i] if ws else 1.0
+            counts[k] += w
         if cumulative:
             acc = 0.0
             for i in builtin_range(nb):
