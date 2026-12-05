@@ -21,7 +21,10 @@ Magma-mode rows go in a file of their area under `test/magma/` (for example `tes
 `test`, `assert`, `WALL` and `CLI` from `./_shared`), never appended to `test/magma.test.ts`: that file loads every
 row file there, in sorted order, into its own run, so two PRs adding rows don't edit the same lines.
 `scripts/test-name-shard.mjs` shards the row files' tests with the file's, and every Magma test name must be unique
-(a test in `test/magma.test.ts` checks both).
+(a test in `test/magma.test.ts` checks both). It packs the shards by `test/magma.weights.json` (and
+`test/matlab.weights.json`), the seconds each test took in CI; a new test it doesn't list yet takes its turn by
+position. When a shard runs much longer than the others, record the times again from a run's two-or-more
+`language-node` job logs: `node scripts/test-name-shard.mjs test/magma.test.ts --weigh LOG... > test/magma.weights.json`.
 
 ```js
 // ci: web-runner order=125 runner=bun chrome
@@ -138,7 +141,7 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `changes` | the tier a change needs; core imports no server code | 0.0 min |
 | `census` | the limits census and the limits sweep's manifest | 0.3 min |
 | `node-tests` (2 shards) | the Node tests (`dist/test`, `target`) | 24.0 min |
-| `language-node` (2 shards) | the Magma and MATLAB case tests under Node | 23.2 min |
+| `language-node` (3 shards since Dec 5 2026) | the Magma and MATLAB case tests under Node | 23.2 min |
 | `checks` | security, bundles, generated files and web assets; the size record; the npm package metrics; Mermaid | 3.9 min |
 | `web-sync` | sharing, sync, the engines and the PWA, in Chrome | 22.2 min |
 | `web-runner` | the runner, the workspace and the board frame, in Chrome | 11.8 min (8 cores; below) |

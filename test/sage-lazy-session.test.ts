@@ -154,8 +154,8 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
 });
 
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
-  // (lib/_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
-  const r = sage(`from _interact import input_box
+  // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
+  const r = sage(`from _sage_interact import input_box
 import _sb_check
 a = int(input_box(3).convert("SymmetricGroup(3).order()"))
 _sb_check.prepare("null")
