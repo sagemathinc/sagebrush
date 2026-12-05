@@ -35,7 +35,8 @@ export const MAX_RESULT = 1024 * 1024;
 // (the engine jobs run in this order in one shard: engine-wasm rebuilds the engine that the ones after it test)
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
-export const EXCLUDE = ["wasm-pins"];
+// (jobs never run by a pretest: master's own writes, which commit, push, open PRs or hold publishing secrets)
+export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp"];
 // (a job's weight in the packing: its runs times its timeout, capped, since a timeout is a bound and not a duration;
 // step 1's measurements replace this)
 const WEIGHT_CAP = 45;

@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "r-matched-dexp-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.8124140826802941e-22\n"
+  },
+  {
+   "id": "r-matched-dnorm-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "r-matched-punif-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "r-matched-punif-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "r-matched-punif-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "r-matched-punif-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "r-matched-punif-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "r-matched-qexp-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "r-matched-qpois-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1285\n"
+  },
+  {
+   "id": "r-matched-qpois-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 774\n"
+  }
+ ],
+ "file": "rill-tests/dist-inexact/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}
