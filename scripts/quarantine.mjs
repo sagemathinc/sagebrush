@@ -69,7 +69,7 @@ export function problems(list) {
     if (!SUITES.has(e.suite)) out.push(`${at}: suite must be node, rust or web`);
     if (typeof e.name !== "string" || !e.name.trim() || e.name.length > 300 || /[\0\n\r]/.test(e.name)) out.push(`${at}: name must be one line, 1 to 300 characters`);
     else if (e.suite === "rust" && !RUST_NAME.test(e.name)) out.push(`${at}: a rust name is a test path, a::b::c`);
-    else if (e.suite === "web" && !WEB_SUITE.test(e.name)) out.push(`${at}: a web name is its suite's script, web/**/test-*.mjs or scripts/test-*.mjs`);
+    else if (e.suite === "web" && (!WEB_SUITE.test(e.name) || e.name.split("/").some((seg) => seg === "." || seg === ".."))) out.push(`${at}: a web name is its suite's script, web/**/test-*.mjs or scripts/test-*.mjs`);
     if (e.suite === "node" && !(typeof e.file === "string" && NODE_FILE.test(e.file))) out.push(`${at}: a node entry names its file, dist/test/x.test.js`);
     else if (e.suite === "node" && Object.hasOwn(UNWIRED, e.file)) out.push(`${at}: ${e.file} is also run by ${UNWIRED[e.file]}, which doesn't read the list`);
     if (e.suite !== "node" && "file" in e) out.push(`${at}: file is for node entries`);

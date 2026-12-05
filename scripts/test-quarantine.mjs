@@ -30,6 +30,8 @@ const bad = [
   [{ ...node, suite: "web", name: "web/x/test-a.mjs" }, /file is for node entries/],
   [{ ...node, suite: "web", name: "../web/test-a.mjs", file: undefined }, /a web name is its suite's script/],
   [{ ...node, suite: "web", name: "web/x/helper.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/./test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/../test-a.mjs", file: undefined }, /a web name is its suite's script/],
   [{ ...node, name: "" }, /name must be one line/],
   [{ ...node, name: "a\nb" }, /name must be one line/],
   [{ ...node, name: "x".repeat(301) }, /name must be one line/],
