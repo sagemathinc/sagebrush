@@ -542,8 +542,9 @@ _PIP_FLAG = ("break-system-packages check-build-dependencies compile debug disab
              "no-require-hashes no-user no-warn-conflicts no-warn-script-location only-deps|only-dependencies pre "
              "prefer-binary require-hashes require-virtualenv|require-venv use-pep517 user I:ignore-installed "
              "U:upgrade h:help q:quiet v:verbose")
-# (installing from a file, a folder or elsewhere, or reinstalling: what Sagebrush can't answer for its own modules)
-_PIP_REFUSED = {"requirement", "editable", "group", "requirements-from-script", "target", "force-reinstall",
+# (installing from a file, a folder or elsewhere, constrained by a file, or reinstalling: what Sagebrush can't answer
+# for its own modules)
+_PIP_REFUSED = {"requirement", "constraint", "editable", "group", "requirements-from-script", "target", "force-reinstall",
                 "ignore-installed", "only-deps", "python"}
 
 
@@ -567,11 +568,26 @@ class _PipError(Exception):
 
 def _sh_words(line):
     """A pip line's words as the shell gives them to pip: POSIX quoting (quotes, backslashes), a # at a word's start
-    begins a comment.  Anything else the shell would do (a second command, a redirection, a variable) is refused."""
+    begins a comment.  Anything else the shell would do (a second command, a redirection, a variable) is refused;
+    a comment is never read."""
     import re
-    if re.search(r"[$`{}]", line):
-        raise NotImplementedError("pip in Sagebrush: $name, {expression} and `command` in a pip line are not "
-                                  "expanded, as IPython and the shell would: %s" % line.strip())
+
+    def expanded(text):
+        if re.search(r"[$`{}]", text):
+            raise NotImplementedError("pip in Sagebrush: $name, {expression} and `command` in a pip line are not "
+                                      "expanded, as IPython and the shell would: %s" % line.strip())
+
+    try:
+        words, end = _sh_split(line)
+    except (_PipError, UsageError):
+        expanded(line)
+        raise
+    expanded(line[:end])
+    return words
+
+
+def _sh_split(line):
+    """_sh_words's reading -> (the words, where the comment begins or the line's length)."""
     words, word, inword, i, n = [], [], False, 0, len(line)
     while i < n:
         c = line[i]
@@ -615,7 +631,7 @@ def _sh_words(line):
         i += 1
     if inword:
         words.append("".join(word))
-    return words
+    return words, min(i, n)
 
 
 _PIP_CHOICES = {"upgrade-strategy": "only-if-needed eager", "progress-bar": "auto on off raw",
@@ -751,12 +767,24 @@ def _strip0(release):
 class _Version:
     """A PEP 440 version, ordered as PEP 440 orders them (packaging's ordering)."""
 
+    def __str__(self):
+        """As packaging writes it (its normal form)."""
+        out = ("%d!" % self.epoch if self.epoch else "") + ".".join(map(str, self.release))
+        if self.pre is not None:
+            out += ("a", "b", "rc")[self.pre[0]] + str(self.pre[1])
+        if self.post is not None:
+            out += ".post%d" % self.post
+        if self.dev is not None:
+            out += ".dev%d" % self.dev
+        if self.local is not None:
+            out += "+" + ".".join(str(p[1]) if p[0] else p[2] for p in self.local)
+        return out
+
     def __init__(self, s):
         import re
         m = re.fullmatch(r"\s*" + _VERSION + _LOCAL + r"\s*", s, re.I)
         if m is None:
             raise ValueError(s)
-        self.text = s.strip()
         self.epoch = int(m.group("epoch") or 0)
         self.release = tuple(int(x) for x in m.group("release").split("."))
         letter = m.group("pre_l")
@@ -786,7 +814,8 @@ def _prefix_match(v, epoch, release):
 def _satisfies(v, op, text):
     """Whether version v satisfies the specifier `op text` (PEP 440; an installed pre-release counts, as pip's)."""
     if op == "===":
-        return v.text.lower() == text.lower()
+        # (pip 26.3 compares the installed version as packaging writes it: `===1.2` holds for v1.2, `===v1.2` not)
+        return str(v).lower() == text.lower()
     if text.endswith(".*"):
         spec = _Version(text[:-2])
         hit = _prefix_match(v, spec.epoch, spec.release)

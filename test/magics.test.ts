@@ -224,6 +224,7 @@ test("notebook session: pip install reports available modules without installing
 test("notebook session: a pip line is read as pip 26.3 and the shell read it", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-pip-"));
   writeFileSync(join(dir, "sb_pip_dist.py"), "__version__ = '1.2.3'\n");
+  writeFileSync(join(dir, "sb_pip_v.py"), "__version__ = 'v1.2'\n");
   writeFileSync(join(dir, "sb_pip_broken.py"), "raise RuntimeError('module initialization failed')\n");
   const s = await session();
   await s.run(`import sys\nsys.path.insert(0, ${JSON.stringify(dir)})`);
@@ -240,8 +241,10 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
   r = await s.run("%pip install scikit-learn scikit_learn Scikit.Learn");
   assert.equal((r.out + r.err).split("\n").length, 2, "one line for one distribution");
   assert.match(r.out + r.err, /^(Requirement already satisfied: scikit-learn in |Sagebrush can't install scikit-learn: .*; sklearn is not one of them\.\n$)/);
-  // (2) -r and -e attached, as spaced, and with = or abbreviated: refused as installing nothing
-  for (const line of ["%pip install -rrequirements.txt numpy", "!pip install -e. numpy", "pip install --requirement=r.txt numpy",
+  // (2) -r, -c and -e attached, as spaced, and with = or abbreviated: refused as installing nothing (a constraints
+  // file is never read: pip 26.3 with numpy>=99 in it can't resolve numpy)
+  for (const line of ["%pip install -c constraints.txt numpy", "%pip install --constraint=c.txt numpy", "%pip install -qcc.txt numpy",
+    "%pip install -rrequirements.txt numpy", "!pip install -e. numpy", "pip install --requirement=r.txt numpy",
     "%pip install -qr r.txt numpy", "%pip install --edit . numpy", "%pip install -t /tmp numpy", "%pip install --force-reinstall numpy"]) {
     r = await s.run(line);
     assert.equal(r.failed, true, line);
@@ -252,7 +255,7 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
   assert.match((await s.run('%pip install "numpy >= 1"')).out, sat("numpy>=1"));
   assert.match((await s.run("!pip install 'numpy >=1 , <99' # x")).out, sat("numpy<99,>=1"));
   // (4) an option's value is the option's, never a requirement
-  r = await s.run("%pip install --report report.json -c c.txt -i https://x.example --index-url=u -qU --progress-bar off numpy --no-deps");
+  r = await s.run("%pip install --report report.json -i https://x.example --index-url=u -qU --progress-bar off numpy --no-deps");
   assert.match(r.out, sat("numpy"));
   assert.equal(r.err, "");
   // (5) a module whose import fails: said, and the line and the cell go on
@@ -264,6 +267,12 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
   r = await s.run("!pip install numpy # scipy");
   assert.match(r.out, sat("numpy"));
   assert.equal(r.err, "");
+  // (the comment is never read, $name and {expression} in it included, as the shell gives pip only what is before it)
+  for (const line of ["!pip install numpy # $note", "%pip install numpy #{x} `y`"]) {
+    r = await s.run(line);
+    assert.match(r.out, sat("numpy"), line);
+    assert.equal(r.err, "", line);
+  }
   assert.equal((await s.run("%pip install numpy x#y")).err, "ERROR: Invalid requirement: 'x#y'\n");
   // (7) pip's errors, as pip 26.3 says them (its first line), before any requirement is answered; the cell goes on
   for (const [line, err] of [
@@ -294,12 +303,20 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
   assert.equal(r.err, `Sagebrush can't install numpy>=99: it has numpy ${npv}, and nothing is downloaded.\n` +
     "Sagebrush can't install sb-pip-dist~=1.3: it has sb_pip_dist 1.2.3, and nothing is downloaded.\n");
   assert.match((await s.run("%pip install 'sb-pip-dist~=1.2' 'sb_pip_dist==1.2.*,!=1.2.4' 'sb-pip-dist<=1.2.3,>1.2.3.dev0'")).out, sat("sb-pip-dist~=1.2", "1\\.2\\.3"));
+  // (=== compares the version as packaging writes it, case aside, as pip 26.3 does: an installed v1.2 is ===1.2, not
+  // ===v1.2)
+  assert.match((await s.run("%pip install 'sb-pip-v===1.2'")).out, sat("sb-pip-v===1\\.2", "v1\\.2"));
+  r = await s.run("%pip install 'sb-pip-v===v1.2' 'sb-pip-dist===1.2.3.0'");
+  assert.equal(r.out, "");
+  assert.equal(r.err, "Sagebrush can't install sb-pip-v===v1.2: it has sb_pip_v v1.2, and nothing is downloaded.\n" +
+    "Sagebrush can't install sb-pip-dist===1.2.3.0: it has sb_pip_dist 1.2.3, and nothing is downloaded.\n");
   // (what Sagebrush can't do as pip and the shell would: refused, never answered otherwise)
   for (const [line, err] of [
     ["%pip install numpy; ls", /UsageError: shell commands are not available in Sagebrush: a pip line is pip's words only, not ';'/],
     ["!pip install numpy > log.txt", /UsageError: shell commands are not available in Sagebrush: a pip line is pip's words only, not '>'/],
     ["%pip install $pkg", /NotImplementedError: pip in Sagebrush: \$name, \{expression\} and `command` in a pip line are not expanded/],
     ["%pip install {pkg}", /NotImplementedError: pip in Sagebrush: \$name, \{expression\}/],
+    ["%pip install numpy '#' $x # y", /NotImplementedError: pip in Sagebrush: \$name, \{expression\}/],
     ["%pip install 'numpy; python_version>\"3\"'", /NotImplementedError: pip install .*: environment markers \(after ;\) are not evaluated in Sagebrush/],
     ["%pip install ./pkg", /UsageError: pip install \.\/pkg: Sagebrush installs nothing from a file, a folder or a URL/],
     ["%pip install 'numpy @ https://x.example/numpy.whl'", /UsageError: pip install numpy @ https:\/\/x\.example\/numpy\.whl: Sagebrush installs nothing from a file/],
