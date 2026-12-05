@@ -3,7 +3,7 @@
 // (lib/_rill, fetched as its own lazy group), R prints its own values, variables persist from cell to cell, and a
 // function R has that Sagebrush doesn't implement yet says so on the cell's error output.  With the page's own default
 // (no reactivity set here): an R notebook is not reactive, and its cells are never given to the Python analyzer, so
-// R's own syntax (1L) runs and isn't flagged failed; a share link keeps R (m=r).  Serve web/dist first:
+// R's own syntax (1L) runs and isn't flagged failed; its cells are highlighted as R; a share link keeps R (m=r).  Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh r-notebook
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -50,6 +50,12 @@ try {
   await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells })}), 1)`);
   ok((await ev("sagebrush.notebook.mode")) === "r", "a notebook loaded in R mode is in R mode");
   ok((await ev("sagebrush.notebook.reactiveOn")) === false, "an R notebook is not reactive");
+  // (its cells are highlighted as R: web/notebook/highlight-r.js)
+  const spans = (i) => ev(`[...sagebrush.notebook.cells()[${i}].hl.querySelectorAll('span')].map((e) => e.className + ' ' + e.textContent)`);
+  const hl0 = await spans(0), hl4 = await spans(4);
+  ok(["hk <-", "hf c", "hn 4", "hn 15"].every((t) => hl0.includes(t)), "an R cell is highlighted as R (<-, the called c, numbers): " + J(hl0));
+  ok(["hf plot", 'hs "Weight (1000 lbs)"', "hk <-", "hf lm"].every((t) => hl4.includes(t)) && !hl4.some((t) => t.endsWith(" wt") || t.endsWith(" mtcars")),
+    "...calls, strings and <- are, plain names aren't: " + J(hl4));
   ok(await ev("document.getElementById('autorun').hidden"), "and the page doesn't offer automatic reruns for it");
   await run(0);
   ok(await until(`sagebrush.notebook.cells()[0].out.textContent.includes("[1]  8 16 30")`, 120000), "a cell runs R and prints R's value: " + J(await out(0)));
