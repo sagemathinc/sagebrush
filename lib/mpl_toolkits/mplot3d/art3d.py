@@ -55,6 +55,12 @@ def _cycled(seq, k):
     return seq[k % len(seq)] if seq else None
 
 
+def _width(lws, k):
+    # (an empty list of widths draws at the renderer's default, 1 point, as Matplotlib's SVG does)
+    w = _cycled(lws, k)
+    return 1.0 if w is None else w
+
+
 class Poly3DCollection(ScalarMappable):
     """Polygons in 3-D (each a list of (x, y, z)), drawn far to near by their depth in the view (zsort: the
     average, the min or the max of their vertices'), as Matplotlib's.  Colors as Matplotlib keeps them: faces in one
@@ -100,14 +106,13 @@ class Poly3DCollection(ScalarMappable):
     def _edge_colors(self):
         return self._face_colors() if self._ec == "face" else self._ec
 
-    def _visible(self):
-        """the faces drawn: all, or with axlim_clip only those with every vertex within the limits"""
-        n = len(self._faces)
+    def _shown(self):
+        """each face's vertices drawn: all, or with axlim_clip those within the limits (a face keeps the rest, as
+        Matplotlib masks the vertices outside)"""
         if not self._clip or self.axes is None:
-            return list(range(n))
+            return self._faces
         b = [sorted(self.axes._lim[a]) for a in "xyz"]
-        return [i for i in range(n) if all(b[0][0] <= p[0] <= b[0][1] and b[1][0] <= p[1] <= b[1][1] and
-                                           b[2][0] <= p[2] <= b[2][1] for p in self._faces[i])]
+        return [[p for p in face if all(b[j][0] <= p[j] <= b[j][1] for j in range(3))] for face in self._faces]
 
     def _order(self):
         """the faces' indices far to near in the view the Axes has now, and the depth of the nearest"""
@@ -115,7 +120,8 @@ class Poly3DCollection(ScalarMappable):
         if ax is None or not self._faces:
             return list(range(len(self._faces))), math.nan
         M = ax._projection()
-        z = [[_proj.project(M, *p)[2] for p in face] for face in self._faces]
+        # (a face's depth from its vertices drawn; one with none sorts as NumPy's masked average, 0)
+        z = [[_proj.project(M, *p)[2] for p in face] or [0.0] for face in self._shown()]
         depth = [self._zsort(zs) for zs in z]
         # (numpy's argsort, reversed: the farthest first)
         order = sorted(range(len(depth)), key=lambda i: depth[i])[::-1]
@@ -201,26 +207,24 @@ class Poly3DCollection(ScalarMappable):
         from _graphics import _fmt
         M = ax._projection()
         order, _ = self._order()
-        shown = set(self._visible())
+        shown = self._shown()
         fcs, ecs = self._per_face(self._face_colors(), order), self._per_face(self._edge_colors(), order)
         out, run = [], None
         for k, i in enumerate(order):
-            if i not in shown:
-                continue
             pts = []
-            for p in self._faces[i]:
+            for p in shown[i]:
                 q = _proj.project(M, *p)
                 m = P.map(q[0], q[1], clamp=False) if all(math.isfinite(v) for v in q) else None
                 if m is None:
                     pts = None
                     break
                 pts.append(m)
-            if not pts or len(pts) < 3:
+            # (each color list cycled over the faces drawn, as a collection's)
+            lw = _lw_px(_width(self._lws, k))
+            ec = _cycled(ecs, k)
+            if not pts or len(pts) < (2 if ec is not None and lw > 0 else 3):
                 continue
             d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
-            # (each color list cycled over the faces drawn, as a collection's)
-            lw = _lw_px(_cycled(self._lws, k) or 0)
-            ec = _cycled(ecs, k)
             style = (_css(_cycled(fcs, k)) if fcs else None, _css(ec) if ec is not None and lw > 0 else None, lw)
             # (neighbors drawn one after another in the same colors: one path, the order kept)
             if run is not None and run[0] == style:
@@ -327,7 +331,7 @@ class Line3DCollection:
         for k, line in enumerate(self._lines):
             if not self._colors:
                 break
-            style = (self._colors[k % len(self._colors)], _cycled(self._lws, k), _cycled(self._ls, k))
+            style = (self._colors[k % len(self._colors)], _width(self._lws, k), _cycled(self._ls, k))
             parts, pen = [], False
             for p in line:
                 inside = b is None or all(b[j][0] <= p[j] <= b[j][1] for j in range(3))

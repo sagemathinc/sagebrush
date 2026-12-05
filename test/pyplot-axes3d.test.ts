@@ -103,3 +103,17 @@ test("axlim_clip leaves out what is past the limits; a label's pad and color; wi
   const out = run("import matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1, 2], [0.0, 1, 2])\nax = plt.figure().add_subplot(projection='3d')\nax.set_zlim(0, 1)\nax.plot_wireframe(X, Y, X * 0 + 1.2, axlim_clip=True, color='#00ff00')\nax.plot_surface(X, Y, X * 0 + 1.5, axlim_clip=True, color='#0000ff', shade=False)\nax.set_zlabel('Height', labelpad=70, color='#ff00ff')\nsvg = ax.figure._svg()\nprint('#00ff00' in svg, '#0000ff' in svg, 'fill=\"#ff00ff\"' in svg)\nw = ax.plot_wireframe(X, Y, X * 0 + 0.5, linestyles=['--', ':'], color='#00ff00')\nsvg = ax.figure._svg()\nprint(svg.count('stroke=\"#00ff00\"'), 'stroke-dasharray' in svg)\nprint(type(plt.axes(projection=False)).__name__)");
   assert.equal(out, "False False True\n6 True\nAxes\n");
 });
+
+test("an empty linewidth list draws; set_xlim(emit=False) leaves the Axes sharing it alone, emit=True reaches them; offset tick labels, as matplotlib's", () => {
+  const out = run("import warnings\nimport matplotlib.pyplot as plt, numpy as np\nwarnings.simplefilter('ignore')\nf = lambda t: [round(float(v), 12) for v in t]\nX, Y = np.meshgrid([0.0, 1], [0.0, 1])\nax = plt.figure().add_subplot(projection='3d')\nw = ax.plot_wireframe(X, Y, X, linewidths=[]); ax.figure.savefig('f3d.svg'); print('lw', list(w.get_linewidth()))\nfig = plt.figure(); a = fig.add_subplot(121, projection='3d'); b = fig.add_subplot(122, projection='3d', sharex=a, sharey=a)\na.set_xlim(-3, 7, emit=False); a.set_ylim(2, 4); print('emit', f(a.get_xlim()), f(b.get_xlim()), f(b.get_ylim()))\nb.set_xlim(0, 1); print('emit2', f(a.get_xlim()), f(b.get_xlim()))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xlim(1e12 + 1, 1e12 + 2); ax.set_zlim(5e8, 5e8 + 3)\nax.figure.canvas.draw()\nprint('offset', [t.get_text() for t in ax.get_xticklabels()][:3], [t.get_text() for t in ax.get_zticklabels()][:2])");
+  assert.equal(out,
+    "lw []\n" +
+    "emit [-3.0, 7.0] [-0.020833333333, 1.020833333333] [2.0, 4.0]\n" +
+    "emit2 [0.0, 1.0] [0.0, 1.0]\n" +
+    "offset ['1.0', '1.2', '1.4'] ['0.0', '0.5']\n");
+});
+
+test("axlim_clip draws a face through its vertices within the limits (a triangle here, as matplotlib's); offset texts (+1e12, +5e8) drawn with their tick labels", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1], [0.0, 1])\nax = plt.figure().add_subplot(projection='3d'); ax.set_zlim(0, 1)\nax.plot_surface(X, Y, np.array([[2.0, 0], [0, 0]]), axlim_clip=True, color='#0000ff', shade=False)\nsvg = ax.figure._svg()\ni = svg.find('fill=\"#0000ff\"'); d = svg[svg.rfind('d=\"', 0, i) + 3:i]\nprint(i > 0, d.count('L') + 1)\nax = plt.figure().add_subplot(projection='3d'); ax.set_xlim(1e12 + 1, 1e12 + 2); ax.set_zlim(5e8, 5e8 + 3)\nsvg = ax.figure._svg()\nprint('>+1e12</text>' in svg, '>+5e8</text>' in svg, '>1.0</text>' in svg)");
+  assert.equal(out, "True 3\nTrue True True\n");
+});

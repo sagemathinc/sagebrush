@@ -98,16 +98,12 @@ class Axes3D(Axes):
         self._labelcolor = {a: None for a in _AXES}
         self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
-        if not hasattr(self, "_lim"):
-            # (each axis's view limits and autoscaling, one list for the Axes sharing that axis, as Matplotlib's
-            # shared viewLim: sharex, sharey, sharez)
-            self._lim = {a: [0.0, 1.0] for a in _AXES}
-            self._autos = {a: [True] for a in _AXES}
+        # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
+        # (sharex, sharey, sharez), which a change with emit reaches, as Matplotlib's)
+        self._lim = {a: [0.0, 1.0] for a in _AXES}
+        self._autos = {a: [True] for a in _AXES}
+        if not hasattr(self, "_shared3"):
             self._shared3 = {a: [self] for a in _AXES}
-        else:
-            for a in _AXES:
-                self._lim[a][:] = [0.0, 1.0]
-                self._autos[a][0] = True
         self._datalim = {"x": [1 / 22, 21 / 22], "y": [1 / 22, 21 / 22], "z": [0.0, 1.0]}
         self.autoscale_view()
 
@@ -186,10 +182,16 @@ class Axes3D(Axes):
         # (a range too small for the doubles widened, as Matplotlib's locator's nonsingular; its direction kept)
         rev = lo > hi
         lo, hi = sorted(_mpl_nonsingular(lo, hi, 0.05), reverse=rev)
-        self._lim[a][:] = [lo, hi]
-        if auto is not None:
-            self._autos[a][0] = bool(auto)
+        self._put_lim(a, lo, hi, emit, auto)
         return (lo, hi)
+
+    def _put_lim(self, a, lo, hi, emit=True, auto=None):
+        """axis a's limits, and with emit those of the Axes sharing it (with the autoscaling given), as Matplotlib's
+        Axis._set_lim"""
+        for ax in (self._shared3[a] if emit else [self]):
+            ax._lim[a] = [lo, hi]
+            if auto is not None:
+                ax._autos[a][0] = bool(auto)
 
     def set_xlim(self, left=None, right=None, *, emit=True, auto=False, view_margin=None, xmin=None, xmax=None):
         return self._set_lim3("x", left, right, emit, auto, view_margin, xmin, xmax)
@@ -274,7 +276,7 @@ class Axes3D(Axes):
                 v0, v1 = v0 - d, v1 + d
             if not tight:
                 v0, v1 = _mpl_nonsingular(v0, v1, 0.001)
-            self._lim[a][:] = self._margined(v0, v1)
+            self._put_lim(a, *self._margined(v0, v1))
 
     def get_autoscalex_on(self):
         return self._autos["x"][0]
@@ -291,7 +293,8 @@ class Axes3D(Axes):
         if self._shared3[a] is other._shared3[a]:
             return
         # (it takes the other's view and autoscaling, as Matplotlib's sharex)
-        self._lim[a], self._autos[a] = other._lim[a], other._autos[a]
+        self._lim[a] = list(other._lim[a])
+        self._autos[a] = [other._autos[a][0]]
         other._shared3[a].append(self)
         self._shared3[a] = other._shared3[a]
 
@@ -366,9 +369,9 @@ class Axes3D(Axes):
         if locs:
             lo, hi = self._lim[a]
             if lo < hi:
-                self._lim[a][:] = [min(min(locs), lo), max(max(locs), hi)]
+                self._put_lim(a, min(min(locs), lo), max(max(locs), hi))
             else:
-                self._lim[a][:] = [max(max(locs), lo), min(min(locs), hi)]
+                self._put_lim(a, max(max(locs), lo), min(min(locs), hi))
 
     def set_xticks(self, ticks, labels=None, *, minor=False, **kw):
         self._set_ticks3("x", ticks, labels, minor)
@@ -378,6 +381,15 @@ class Axes3D(Axes):
 
     def set_zticks(self, ticks, labels=None, *, minor=False, **kw):
         self._set_ticks3("z", ticks, labels, minor)
+
+    def _offset_text(self, a):
+        """the offset text of axis a's tick labels, as Matplotlib's ScalarFormatter gives it ('+1e12', '1e\u221210',
+        ''); none with labels set"""
+        if self._fixed_labels.get(a) is not None:
+            return ""
+        from _graphics import _mpl_scalar_format
+        lo, hi = sorted(self._lim[a])
+        return _mpl_scalar_format(self._ticks3(a), lo, hi)[1]
 
     def _tick_labels(self, a, locs):
         fixed = self._fixed_labels.get(a)
@@ -682,6 +694,28 @@ class Axes3D(Axes):
                 lp = _proj.project(M, *_proj.move_from_center(pos, centers, labeldeltas, axmask))
                 texts.append(Text(s, lp[0], lp[1], fontsize=ts, horizontal_alignment="center",
                                   vertical_alignment="top", color=None if tcol == "currentColor" else tcol))
+            # the offset text, at the axis's outer end, turned along it (Matplotlib's _draw_offset_text)
+            offset = self._offset_text(a)
+            if offset:
+                j = _proj.JUGGLED[i]
+                outer, oi = (p0, 0) if j[2] == 2 else (p1, 1)
+                ld = [(self._labelpad[a] + 21.0) * dpp * d for d in deltas]
+                op = _proj.project(M, *_proj.move_from_center(outer, centers, ld, axmask))
+                angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0])))
+                cp = _proj.project(M, *centers)
+                pep = (q0, q1)
+                tdi = (1, 0, 0)[i]
+                even = sum(1 for h in highs if h) % 2 == 0
+                if cp[tdi] > pep[oi][tdi]:
+                    if cp[i] <= pep[oi][i] and even:
+                        align = "left" if list(highs) == [False, True, True] and i in (1, 2) else "right"
+                    else:
+                        align = "left"
+                else:
+                    align = ("right" if i == 2 else "left") if cp[i] > pep[oi][i] and even else "right"
+                texts.append(Text(offset, op[0], op[1], fontsize=ts, horizontal_alignment=align,
+                                  vertical_alignment="center", rotation=angle,
+                                  color=None if tcol == "currentColor" else tcol))
             for major in (True, False):
                 if tds[major]:
                     tw = float(rcParams.get("%stick.%s.width" % (rc, "major" if major else "minor"), 0.8 if major else 0.6)) * PT
