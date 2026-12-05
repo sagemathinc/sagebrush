@@ -252,3 +252,19 @@ class Proxy:
 for _v in (float("0.5"), complex("0.5")):
     _p = Proxy(_v)
     print(QQ(1)/2 == _p, QQ(1)/2 != _p)
+# a proxy reporting complex with an exact rational value compares through its own method, never a rounded rational
+_q3 = QQ(1)/3
+class ExactComplex:
+    __class__ = property(lambda self: complex)
+    real, imag = _q3, 0
+    def __eq__(self, other):
+        if type(other) is complex:
+            if other.imag:
+                return False
+            n, d = other.real.as_integer_ratio()
+            other = QQ(n)/d
+        return self.real == other
+    def __ne__(self, other):
+        return not self == other
+_p3 = ExactComplex()
+print(_q3 == _p3, _p3 == _q3, _q3 != _p3, _p3 != _q3)
