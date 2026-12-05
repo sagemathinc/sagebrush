@@ -481,6 +481,44 @@
     "upstream_version": "Matplotlib 3.11.1"
   },
   {
+    "name": "matplotlib.pyplot.quiver",
+    "kind": "function",
+    "signature": "(*args, color='k', cmap=None, norm=None, label=None, alpha=None, scale=None, scale_units=None, units='width', angles='uv', width=None, headwidth=3, headlength=5, headaxislength=4.5, minshaft=1, minlength=1, pivot='tail', **kw)",
+    "summary": "A field of arrows from (X, Y) along (U, V): autoscaled as matplotlib's, or in data units with angles='xy', scale_units='xy'.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nq = plt.quiver([0, 1, 2], [0, 0, 0], [1, 0, float('nan')], [0, 1, 1], color='g')\nprint(q.N, q.U, q.V)\nplt.close('all')",
+        "expected": "3 [1. 0. 1.] [0 1 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.quiver",
+    "kind": "method",
+    "signature": "(self, *args, color='k', cmap=None, norm=None, label=None, alpha=None, scale=None, scale_units=None, units='width', angles='uv', width=None, headwidth=3, headlength=5, headaxislength=4.5, minshaft=1, minlength=1, pivot='tail', **kw)",
+    "summary": "A field of arrows from (X, Y) along (U, V): autoscaled as matplotlib's, or in data units with angles='xy', scale_units='xy'.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nq = plt.quiver([0, 1, 2], [0, 0, 0], [1, 0, float('nan')], [0, 1, 1], color='g')\nprint(q.N, q.U, q.V)\nplt.close('all')",
+        "expected": "3 [1. 0. 1.] [0 1 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
     "name": "matplotlib.axes.Axes.get_legend",
     "kind": "method",
     "signature": "(self)",
