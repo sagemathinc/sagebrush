@@ -1184,7 +1184,8 @@ function isArrayLike(v: any): boolean {
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
 // (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
 function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined): any {
-  if (isSeq(x) && !protocolSeq(x)) {
+  // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
+  if (method === undefined && isSeq(x) && !protocolSeq(x)) {
     const items = seqItems(x);
     let changed = false;
     const out = items.map((it) => {

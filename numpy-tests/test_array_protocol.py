@@ -323,3 +323,18 @@ for kw in ({"dtype": int, "copy": False},):
         print("object return cast", np.array(_ObjReturn(), **kw).tolist())
     except ValueError as e:
         print("object return cast ValueError")
+
+
+# a list or tuple subclass with the protocol, an explicit object dtype: __array__ looked up once
+for _base in (list, tuple):
+    class _SeqOnce(_base):
+        n = 0
+
+        @property
+        def __array__(self):
+            type(self).n += 1
+            if type(self).n > 1:
+                raise AttributeError("__array__ looked up twice")
+            return lambda dtype=None, copy=None: np.array([1])
+
+    print("sequence subclass lookups", _base.__name__, np.array(_SeqOnce([1]), dtype=object).tolist(), _SeqOnce.n)
