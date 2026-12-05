@@ -1,0 +1,24 @@
+{
+ "recall": 0.8571,
+ "stray": 10,
+ "problems": 3,
+ "strayTokens": [
+  "1\u00d71",
+  "abstract\u00d71",
+  "affiliation\u00d72",
+  "and\u00d71",
+  "cryogenics\u00d71",
+  "key\u00d71",
+  "phrases\u00d71",
+  "widgets\u00d71",
+  "words\u00d71"
+ ],
+ "missingTokens": [
+  "ada\u00d72",
+  "dated\u00d71",
+  "example\u00d72",
+  "org\u00d71"
+ ],
+ "furniture": [],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here"
+}

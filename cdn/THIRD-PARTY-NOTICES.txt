@@ -101,6 +101,10 @@ Copyright (c) 2001 Python Software Foundation. See
 - `src/runtime/casefold-data.ts`: a table of Python 3.14's `str.casefold()`
   (the Unicode 16.0.0 full case folding of `CaseFolding.txt`), generated from
   CPython's own `str.casefold` by `scripts/gen-casefold.py`.
+- `src/runtime/unicodedata-tables.ts`: Unicode 16.0.0 character properties
+  (general category, East Asian width, combining class) and normalization
+  mappings, recorded from CPython 3.14's public `unicodedata` API by
+  `scripts/gen-unicodedata.py`.
 - `src/runtime/ops.ts`, `intTrueDiv`: int / int follows the scheme of
   CPython's `long_true_divide` (`Objects/longobject.c`): the shift, the two
   extra bits and the sticky bit, a single round to even at the result's

@@ -277,6 +277,20 @@
       "search": "sklearn"
     },
     {
+      "id": "numba",
+      "title": "numba's decorators, as no-ops (jit, njit, prange)",
+      "catalog": {
+        "files": [
+          "numba.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/numba/tests"
+      ],
+      "search": "numba"
+    },
+    {
       "id": "mpmath",
       "title": "Arbitrary-precision arithmetic (mpmath)",
       "catalog": {

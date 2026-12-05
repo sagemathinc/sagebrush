@@ -1,0 +1,151 @@
+{
+ "cases": [
+  {
+   "id": "lm-demo",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt + hp + cyl, data = mtcars)\n\nCoefficients:\n(Intercept)           wt           hp          cyl  \n   38.75179     -3.16697     -0.01804     -0.94162  \n\n\nCall:\nlm(formula = mpg ~ wt + hp + cyl, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-3.9290 -1.5598 -0.5311  1.1850  5.8986 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept) 38.75179    1.78686  21.687  < 2e-16 ***\nwt          -3.16697    0.74058  -4.276 0.000199 ***\nhp          -0.01804    0.01188  -1.519 0.140015    \ncyl         -0.94162    0.55092  -1.709 0.098480 .  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 2.512 on 28 degrees of freedom\nMultiple R-squared:  0.8431,\tAdjusted R-squared:  0.8263 \nF-statistic: 50.17 on 3 and 28 DF,  p-value: 2.184e-11\n\n"
+  },
+  {
+   "id": "lm-one-predictor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n     37.285       -5.344  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "lm-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nCoefficients:\n(Intercept)            x  \n       0.05         1.99  \n\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n    1     2     3     4     5 \n 0.06 -0.13  0.18 -0.21  0.10 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  0.05000    0.19807   0.252    0.817    \nx            1.99000    0.05972  33.321 5.94e-05 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.1889 on 3 degrees of freedom\nMultiple R-squared:  0.9973,\tAdjusted R-squared:  0.9964 \nF-statistic:  1110 on 1 and 3 DF,  p-value: 5.942e-05\n\n"
+  },
+  {
+   "id": "lm-aliased",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt + wt2, data = d)\n\nCoefficients:\n(Intercept)           wt          wt2  \n     37.285       -5.344           NA  \n\n\nCall:\nlm(formula = mpg ~ wt + wt2, data = d)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients: (1 not defined because of singularities)\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\nwt2               NA         NA      NA       NA    \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "lm-no-intercept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ 0 + wt, data = mtcars)\n\nCoefficients:\n   wt  \n5.292  \n\n\nCall:\nlm(formula = mpg ~ 0 + wt, data = mtcars)\n\nResiduals:\n     Min       1Q   Median       3Q      Max \n-18.3018  -3.3177   0.7468   7.7538  24.1899 \n\nCoefficients:\n   Estimate Std. Error t value Pr(>|t|)    \nwt   5.2916     0.5932   8.921 4.55e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 11.27 on 31 degrees of freedom\nMultiple R-squared:  0.7197,\tAdjusted R-squared:  0.7106 \nF-statistic: 79.58 on 1 and 31 DF,  p-value: 4.553e-10\n\n"
+  },
+  {
+   "id": "lm-na-omitted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = d)\n\nCoefficients:\n(Intercept)            x  \n     0.2027       2.0090  \n\n\nCall:\nlm(formula = y ~ x, data = d)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-1.2658 -0.2568 -0.2162  0.7297  0.7613 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)   0.2027     0.6018   0.337    0.748    \nx             2.0090     0.1025  19.609 1.14e-06 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.7633 on 6 degrees of freedom\n  (1 observation deleted due to missingness)\nMultiple R-squared:  0.9846,\tAdjusted R-squared:  0.9821 \nF-statistic: 384.5 on 1 and 6 DF,  p-value: 1.14e-06\n\n"
+  },
+  {
+   "id": "lm-five-predictors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt + hp + disp + drat + qsec, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-3.5404 -1.6701 -0.4264  1.1320  5.4996 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)   \n(Intercept) 16.53357   10.96423   1.508  0.14362   \nwt          -4.38546    1.24343  -3.527  0.00158 **\nhp          -0.02060    0.01528  -1.348  0.18936   \ndisp         0.00872    0.01119   0.779  0.44281   \ndrat         2.01578    1.30946   1.539  0.13579   \nqsec         0.64015    0.45934   1.394  0.17523   \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 2.558 on 26 degrees of freedom\nMultiple R-squared:  0.8489,\tAdjusted R-squared:  0.8199 \nF-statistic: 29.22 on 5 and 26 DF,  p-value: 6.892e-10\n\n"
+  },
+  {
+   "id": "lm-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"coefficients\"  \"residuals\"     \"effects\"       \"rank\"         \n [5] \"fitted.values\" \"assign\"        \"qr\"            \"df.residual\"  \n [9] \"xlevels\"       \"call\"          \"terms\"         \"model\"        \n(Intercept)          wt \n  37.285126   -5.344472 \n[1] 30\n[1] 2\n"
+  },
+  {
+   "id": "lm-factor-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = Sepal.Length ~ Species, data = iris)\n\nCoefficients:\n      (Intercept)  Speciesversicolor   Speciesvirginica  \n            5.006              0.930              1.582  \n\n"
+  },
+  {
+   "id": "lm-zero-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nCoefficients:\n(Intercept)            x  \n          3           NA  \n\n[1] 1\n[1] 4\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n        1         2         3         4         5 \n-2.00e+00  2.22e-16 -1.00e+00  2.00e+00  1.00e+00 \n\nCoefficients: (1 not defined because of singularities)\n            Estimate Std. Error t value Pr(>|t|)  \n(Intercept)   3.0000     0.7071   4.243   0.0132 *\nx                 NA         NA      NA       NA  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.581 on 4 degrees of freedom\n\n"
+  },
+  {
+   "id": "lm-zero-column-before",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x + z)\n\nCoefficients:\n(Intercept)            x            z  \n        1.5           NA          0.5  \n\n\nCall:\nlm(formula = y ~ 0 + x + z)\n\nCoefficients:\n     x       z  \n    NA  0.9091  \n\n"
+  },
+  {
+   "id": "lm-zero-residuals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n1 2 3 4 5 \n0 0 0 0 0 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        0          0     NaN      NaN\nx                  0          0     NaN      NaN\n\nResidual standard error: 0 on 3 degrees of freedom\nMultiple R-squared:    NaN,\tAdjusted R-squared:    NaN \nF-statistic:   NaN on 1 and 3 DF,  p-value: NA\n\n"
+  },
+  {
+   "id": "lm-exact-fit-no-intercept",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(y ~ 0 + x)) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "\nCall:\nlm(formula = y ~ 0 + x)\n\nResiduals:\n1 2 3 4 \n0 0 0 0 \n\nCoefficients:\n  Estimate Std. Error t value Pr(>|t|)    \nx        2          0     Inf   <2e-16 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0 on 3 degrees of freedom\nMultiple R-squared:      1,\tAdjusted R-squared:      1 \nF-statistic:   Inf on 1 and 3 DF,  p-value: < 2.2e-16\n\n"
+  },
+  {
+   "id": "lm-intercept-only-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ 1)\n\nResiduals:\n1 2 3 \n0 0 0 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        0          0     NaN      NaN\n\nResidual standard error: 0 on 2 degrees of freedom\n\n"
+  },
+  {
+   "id": "lm-zero-column-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ z + wt, data = d)\n\nCoefficients:\n(Intercept)            z           wt  \n     37.285           NA       -5.344  \n\n\nCall:\nlm(formula = y ~ z + wt, data = d)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients: (1 not defined because of singularities)\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nz                 NA         NA      NA       NA    \nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "lm-zero-response-eight",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   Min     1Q Median     3Q    Max \n     0      0      0      0      0 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        0          0     NaN      NaN\nx                  0          0     NaN      NaN\n\nResidual standard error: 0 on 6 degrees of freedom\nMultiple R-squared:    NaN,\tAdjusted R-squared:    NaN \nF-statistic:   NaN on 1 and 6 DF,  p-value: NA\n\n"
+  },
+  {
+   "id": "lm-saturated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\nALL 2 residuals are 0: no residual degrees of freedom!\n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        1        NaN     NaN      NaN\nx                  2        NaN     NaN      NaN\n\nResidual standard error: NaN on 0 degrees of freedom\nMultiple R-squared:      1,\tAdjusted R-squared:    NaN \nF-statistic:   NaN on 1 and 0 DF,  p-value: NA\n\n"
+  },
+  {
+   "id": "lm-inf-x",
+   "status": 1,
+   "stderr": "Error in lm.fit(x, y, offset = offset, singular.ok = singular.ok, ...) : \n  NA/NaN/Inf in 'x'\nCalls: lm -> lm.fit\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lm-inf-y",
+   "status": 1,
+   "stderr": "Error in lm.fit(x, y, offset = offset, singular.ok = singular.ok, ...) : \n  NA/NaN/Inf in 'y'\nCalls: lm -> lm.fit\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lm-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          a           b           c \n-0.19047619  0.23809524 -0.04761905 \n[1] \"a\" \"b\" \"c\"\n(Intercept)           x \n   2.333333    1.000000 \n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "lm-metadata",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"(Intercept)\" \"wt\"         \n\n[[2]]\n[1] \"(Intercept)\" \"wt\"         \n\n [1] \"call\"          \"terms\"         \"residuals\"     \"coefficients\" \n [5] \"aliased\"       \"sigma\"         \"df\"            \"r.squared\"    \n [9] \"adj.r.squared\" \"fstatistic\"    \"cov.unscaled\" \n[1] \"terms\"   \"formula\"\nlm(formula = y ~ x, data = d)\n"
+  },
+  {
+   "id": "lm-print-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n37.28512617  -5.34447157  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n      Min        1Q    Median        3Q       Max \n-4.543151 -2.364709 -0.125196  1.409561  6.872711 \n\nCoefficients:\n             Estimate Std. Error  t value   Pr(>|t|)    \n(Intercept) 37.285126   1.877627 19.85758 < 2.22e-16 ***\nwt          -5.344472   0.559101 -9.55904  1.294e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.04588 on 30 degrees of freedom\nMultiple R-squared:  0.752833,\tAdjusted R-squared:  0.744594 \nF-statistic: 91.3753 on 1 and 30 DF,  p-value: 1.29396e-10\n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)  37.2851     1.8776  19.858  < 2e-16\nwt           -5.3445     0.5591  -9.559 1.29e-10\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "lm-logical-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x \n 0.51428571  0.08571429 \n"
+  },
+  {
+   "id": "lm-large-offset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n      1       2       3       4       5       6 \n 1.8392 -2.2713  0.3804 -0.9678  0.6839  0.3357 \n\nCoefficients:\n             Estimate Std. Error   t value Pr(>|t|)    \n(Intercept) 1.000e+15  1.487e+00 6.726e+14  < 2e-16 ***\nx           2.348e+00  3.818e-01 6.151e+00  0.00354 ** \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.597 on 4 degrees of freedom\nMultiple R-squared:  0.9126,\tAdjusted R-squared:  0.8908 \nF-statistic: 41.79 on 1 and 4 DF,  p-value: 0.00295\n\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+// ci: checks.6 order=37
+// Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
+// done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
+import * as S from "../ci/pretest/service.mjs";
+
+let failed = 0;
+const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
+const throws = (f) => { try { f(); return false; } catch { return true; } };
+
+const sha = (c) => c.repeat(40);
+const repo = (full_name) => ({ full_name });
+const pr = (number, o = {}) => ({
+  number, state: "open", draft: false, updated_at: `2026-12-04T10:${String(number % 60).padStart(2, "0")}:00Z`,
+  base: { ref: "master", repo: repo(S.SAME_REPO) }, head: { sha: sha("a"), repo: repo(S.SAME_REPO) }, ...o,
+});
+
+// ---- eligible: only open, ready, same-repo PRs against master
+ok(S.eligible(pr(1)), "an open, ready PR from a branch of this repository against master is measured");
+ok(!S.eligible(pr(2, { head: { sha: sha("a"), repo: repo("someone/sagebrush") } })), "a fork's PR is never measured");
+ok(!S.eligible(pr(3, { head: { sha: sha("a"), repo: null } })), "a PR whose head repository is gone (a deleted fork) is never measured");
+ok(!S.eligible(pr(4, { draft: true })) && !S.eligible(pr(5, { state: "closed" })), "a draft or a closed PR isn't");
+ok(!S.eligible(pr(6, { base: { ref: "pretest-post", repo: repo(S.SAME_REPO) } })), "a PR stacked on another branch isn't (its base isn't master)");
+ok(!S.eligible(pr(7, { head: { sha: "a".repeat(39), repo: repo(S.SAME_REPO) } })) && !S.eligible(pr(0)) && !S.eligible(null), "a head that isn't a full sha, a number that isn't a PR's, or nothing, isn't");
+
+// ---- measured: which heads are done, from the controller's lines
+const L = (o) => JSON.stringify({ v: 1, run: "r", master: sha("m"), ...o });
+const text = [
+  L({ pr: 1, head: sha("a"), outcome: "green" }),
+  L({ pr: 2, head: sha("a"), outcome: "infra" }),
+  L({ pr: 3, head: sha("a"), outcome: "error" }), L({ pr: 3, head: sha("a"), outcome: "infra" }),
+  L({ pr: 4, head: sha("a"), outcome: "error" }), L({ pr: 4, head: sha("a"), outcome: "conflict" }),
+  "not json", L({ pr: "5", head: sha("a"), outcome: "green" }), L({ pr: 6, outcome: "error" }),
+].join("\n");
+const done = S.measured(text);
+ok(done.get(`1:${sha("a")}`).final && done.get(`4:${sha("a")}`).final, "a green, red or conflict line makes its head done");
+ok(!done.get(`2:${sha("a")}`).final && done.get(`2:${sha("a")}`).tries === 1 && done.get(`3:${sha("a")}`).tries === 2, "infra and error lines count as tries, not as done");
+ok(done.size === 4, "a line that isn't the controller's (unparsable, a PR that isn't a number, no head) counts for nothing");
+
+// ---- pick
+const pulls = [pr(1), pr(2), pr(3), pr(4), pr(5, { head: { sha: sha("b"), repo: repo(S.SAME_REPO) } }), pr(11),
+  pr(12, { head: { sha: sha("c"), repo: repo("x/y") } })];
+const picked = S.pick(pulls, done, 10).map((p) => p.number);
+ok(!picked.includes(1) && !picked.includes(4), "a done head isn't measured again");
+ok(picked.includes(2) && !picked.includes(3), `an infra head is run again, at most ${S.MAX_TRIES} times in all`);
+ok(picked.includes(5) && picked.includes(11) && !picked.includes(12), "a new head is measured, a fork's never");
+ok(picked.join() === "11,5,2", `the most recently updated first (${picked})`);
+ok(S.pick(pulls, done, 1).length === 1, "at most --max a pass");
+const moved = S.pick([pr(1, { head: { sha: sha("d"), repo: repo(S.SAME_REPO) } })], done, 5);
+ok(moved.length === 1, "a PR whose head moved past a done head is measured again");
+
+// ---- a pass: the re-check at launch
+const dir = mkdtempSync(join(tmpdir(), "pretest-service-"));
+try {
+  const out = join(dir, "runs.jsonl");
+  writeFileSync(out, text + "\n");
+  const now = new Map([[2, pr(2)], [5, pr(5, { head: { sha: sha("e"), repo: repo(S.SAME_REPO) } })], [11, pr(11, { head: { sha: sha("a"), repo: repo("someone/fork") } })]]);
+  const measuredHeads = [];
+  const logs = [];
+  const ran = await S.pass({ out, max: 10 }, {
+    list: async () => pulls,
+    get: async (n) => { if (!now.has(n)) throw new Error("404"); return now.get(n); },
+    measure: async (n, head) => { measuredHeads.push(`${n}:${head}`); return true; },
+    log: (s) => logs.push(s),
+  });
+  ok(ran === 1 && measuredHeads.join() === `2:${sha("a")}`, `only a PR that, re-read at launch, still has the head chosen and is still same-repo is measured (${measuredHeads})`);
+  ok(logs.filter((l) => /changed since/.test(l)).length === 2, "a PR whose head moved, or that turned into a fork's, is skipped and said so");
+  const none = await S.pass({ out: join(dir, "none.jsonl"), max: 10 }, { list: async () => [], get: async () => null, measure: async () => { throw new Error("x"); }, log: () => {} });
+  ok(none === 0, "no output file yet: nothing is done, and an empty list measures nothing");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- arguments
+const base = ["--bare", "/var/lib/pretest-ctl/b.git", "--master-checkout", "/var/lib/pretest-ctl/master", "--out", "/var/lib/pretest-ctl/runs.jsonl"];
+const a = S.parseArgs([...base, "--max", "3", "--shards", "2"]);
+ok(a.max === 3 && a.shards === 2 && a.prs === undefined && a.out === "/var/lib/pretest-ctl/runs.jsonl", "the controller's arguments, plus --max");
+ok(S.parseArgs(base).max === 4, "--max defaults to 4");
+ok(throws(() => S.parseArgs([...base, "--prs", "7"])), "--prs is refused: the service chooses");
+ok(throws(() => S.parseArgs([...base, "--max", "0"])) && throws(() => S.parseArgs([...base, "--max", "x"])), "--max is 1 to 50");
+ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks still hold (--post needs --app-id)");
+
+// ---- the PR list, read anonymously, page by page
+{
+  const calls = [];
+  const fake = async (url, opts) => {
+    calls.push([url, opts?.headers?.authorization]);
+    const page = Number(new URL(url).searchParams.get("page"));
+    return { ok: true, json: async () => (page === 1 ? Array.from({ length: 100 }, (_, i) => pr(i + 1)) : [pr(200)]) };
+  };
+  const got = await S.listOpen(fake);
+  ok(got.length === 101 && calls.length === 2 && calls.every(([u, auth]) => u.startsWith(`${S.API}/pulls?state=open&base=master&sort=updated&direction=desc`) && auth === undefined), "the open PRs against master, most recently updated first (past the last page only the stalest are left out), every page, with no credential");
+  let threw = false;
+  try { await S.listOpen(async () => ({ ok: false, status: 403, json: async () => ({}) })); } catch { threw = true; }
+  ok(threw, "an API refusal stops the pass (nothing is measured on a partial list)");
+  const dup = await S.listOpen(async (url) => {
+    const page = Number(new URL(url).searchParams.get("page"));
+    return { ok: true, json: async () => (page === 1 ? [...Array.from({ length: 99 }, (_, i) => pr(i + 101)), pr(100)] : [pr(100), pr(99)]) };
+  });
+  ok(dup.length === 101 && dup.filter((p) => p.number === 100).length === 1, "a PR on two pages (it moved up between the reads) is listed once");
+}
+
+// ---- the unit's mode: what the controller VM's installed unit runs (controller.mjs with no arguments)
+{
+  const d2 = mkdtempSync(join(tmpdir(), "pretest-unit-"));
+  try {
+    ok(S.readApp(join(d2, "nope.json")) === null, "no ci/pretest/app.json: no App, so nothing is posted");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, installation_id: 7 }));
+    ok(S.readApp(join(d2, "app.json"))?.appId === "123456", "app.json names the App by its number");
+    for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })]]) {
+      writeFileSync(join(d2, "bad.json"), body);
+      ok(throws(() => S.readApp(join(d2, "bad.json"))), `an app.json that's ${what} stops the service rather than posting as something else`);
+    }
+    const u = S.unitArgs(null, "/var/lib/pretest-ctl");
+    ok(u.bare === "/var/lib/pretest-ctl/bare.git" && u.masterCheckout === "/var/lib/pretest-ctl/master" && u.out === "/var/lib/pretest-ctl/runs.jsonl" && u.ledger === "/var/lib/pretest-ctl/ledger.jsonl" && !u.post && u.max === 4,
+      "the unit's paths are the controller VM's state directory, and with no App it doesn't post");
+    const up = S.unitArgs({ appId: "123456" });
+    ok(up.post === true && up.appId === "123456", "with the App, it posts as it");
+    const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
+    S.ensureRepos(a2);
+    S.ensureRepos(a2);
+    ok(existsSync(join(a2.bare, "HEAD")) && existsSync(join(a2.masterCheckout, ".git")), "the bare repository and master's checkout are made the first time, and left as they are after");
+    // passes: one at a time, a gap between, a failed pass logged and the next one as usual; GCP's refusal of a right waits longer
+    const gaps = [], logs = [];
+    let n = 0;
+    await S.serve({ out: join(d2, "runs.jsonl"), max: 1 }, {
+      list: async () => { n++; if (n === 1) throw new Error("GitHub API 403"); if (n === 2) return [pr(5)]; return []; },
+      get: async () => pr(5),
+      measure: async () => { throw new Error("GCP refused a right the controller should have (PR 5): stopped"); },
+    }, { sleep: async (ms) => gaps.push(ms), passes: 4, log: (l) => logs.push(l) });
+    ok(n === 4 && gaps.length === 3, "passes go on after a failed one, with a gap between each and none after the last");
+    ok(gaps[0] === S.PASS_GAP_MS && gaps[1] === S.RIGHTS_GAP_MS && gaps[2] === S.PASS_GAP_MS, `after GCP refused a right the next pass waits an hour; otherwise the usual gap (${gaps})`);
+    ok(S.PASS_GAP_MS >= 10 * 60_000, "a pass at most every 10 minutes: the anonymous API's 60 an hour hold at --max 4");
+    ok(logs.some((l) => /the pass failed: GitHub API 403/.test(l)), "a failed pass says why");
+  } finally {
+    rmSync(d2, { recursive: true, force: true });
+  }
+  // (spawned as the unit runs it: no arguments. Its state directory is put under a plain file, so it stops at making
+  //  its repositories, right after saying it's the service: no network, no VM, whoever runs this)
+  const d3 = mkdtempSync(join(tmpdir(), "pretest-unit-run-"));
+  try {
+    writeFileSync(join(d3, "file"), "");
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL("../ci/pretest/controller.mjs", import.meta.url))], {
+      encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") },
+    });
+    ok(r.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(r.stdout) && /^controller: /m.test(r.stderr) && !/unsettled|Warning: Detected/.test(r.stderr),
+      `controller.mjs with no arguments (the installed unit) starts the service (exit ${r.status}; ${(r.stdout + r.stderr).trim().split("\n").slice(0, 2).join(" | ").slice(0, 160)})`);
+  } finally {
+    rmSync(d3, { recursive: true, force: true });
+  }
+}
+
+// ---- the unit's start, driven with fakes: a relative state directory is made absolute, the repositories are made,
+// and the passes start
+{
+  const d4 = mkdtempSync(join(tmpdir(), "pretest-unit-start-"));
+  try {
+    const rel = relative(process.cwd(), join(d4, "state"));
+    let ran = null, built = null;
+    await S.unit({ state: rel, app: () => null, makeDeps: async (a) => ((built = a), { tag: "deps" }), run: async (a, d) => { ran = [a, d]; }, log: () => {} });
+    ok(ran && ran[1].tag === "deps" && ran[0] === built && ran[0].bare === join(d4, "state", "bare.git") && existsSync(join(d4, "state", "bare.git", "HEAD")),
+      "the unit's start makes a relative state directory absolute, makes its repositories, and starts the passes with its dependencies");
+  } finally {
+    rmSync(d4, { recursive: true, force: true });
+  }
+  // (a head the controller skipped, as it moved before the fetch, isn't counted as measured)
+  const out5 = join(tmpdir(), `pretest-none-${process.pid}.jsonl`);
+  const n5 = await S.pass({ out: out5, max: 5 }, { list: async () => [pr(31)], get: async () => pr(31), measure: async () => false, log: () => {} });
+  ok(n5 === 0, "a head the controller didn't measure (moved before its fetch) isn't counted");
+}
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

@@ -269,6 +269,15 @@ def _v_figsize(key, v):
         _bad(key, "Expected 2 values, not %r" % (v,))
 
 
+def _v_titleloc(key, v):
+    # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
+    # location's own str, whatever the value's __str__ says)
+    for loc in ("left", "center", "right"):
+        if v == loc:
+            return loc
+    _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
+
+
 class MatplotlibDeprecationWarning(DeprecationWarning):
     """matplotlib's warning for what it deprecated"""
 
@@ -279,12 +288,13 @@ _VALIDATE = {
     "ytick.color": _v_color, "grid.color": _v_color, "figure.facecolor": _v_color,
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
-    "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize,
+    "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
 }
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
-_DRAWN = frozenset(_VALIDATE) | {
+# (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi",
 }

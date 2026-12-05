@@ -112,6 +112,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-arith (deps: bigint, interrupt, par, wire) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and it reinterprets an i64 slice as u64 / calls an AVX2-compiled copy of a safe kernel, on its own numeric slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
+   "file": "engine/arith/tests/compose_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the composition's reserved peak against the live heap). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out."
+  },
+  {
    "file": "engine/arith/tests/nmod_fast_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",

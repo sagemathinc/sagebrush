@@ -122,22 +122,22 @@ test("a script file stops at an intrinsic Sagebrush lacks, with exit status 1, a
     const extra = file("print 1;\nb := IsRestrictedLieAlgebra(1);\nprint \"AFTER\";\n");
     assert.equal(extra.status, 1, extra.stdout + extra.stderr);
     assert.match(extra.stdout, /User error: 'IsRestrictedLieAlgebra' is a Magma intrinsic not implemented in Sagebrush\n$/);
-    const type = file("print 1;\nG := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n");
+    const type = file("print 1;\nG := CyclicGroup(GrpMat, 12);\nprint \"AFTER\";\n");
     assert.equal(type.status, 1, type.stdout + type.stderr);
-    assert.match(type.stdout, /\n>> G := CyclicGroup\(GrpPC, 12\);\n {20}\^\nUser error: the Magma type 'GrpPC' is not supported yet\n$/);
+    assert.match(type.stdout, /\n>> G := CyclicGroup\(GrpMat, 12\);\n {20}\^\nUser error: the Magma type 'GrpMat' is not supported yet\n$/);
     // (a name ending in _ is Magma's own name, never the type or intrinsic without it: undeclared, the file goes on)
     for (const nm of ["GrpPC_", "Add_"]) {
       const u = file(`print 1;\nprint ${nm};\nprint "AFTER";\n`);
       assert.equal(u.status, 0, nm + u.stdout + u.stderr);
       assert.match(u.stdout, new RegExp(`Identifier '${nm}' has not been declared or assigned\\nAFTER\\n$`), nm);
     }
-    const typeSession = spawnSync(process.execPath, [cli, "--magma"], { input: "G := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
+    const typeSession = spawnSync(process.execPath, [cli, "--magma"], { input: "G := CyclicGroup(GrpMat, 12);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
     assert.equal(typeSession.status, 0);
-    assert.match(typeSession.stdout, /the Magma type 'GrpPC' is not supported yet\nAFTER\n$/);
+    assert.match(typeSession.stdout, /the Magma type 'GrpMat' is not supported yet\nAFTER\n$/);
     // (a function that names one is made, the error where it is read, as for an intrinsic)
-    const typeInFunction = file("function f(n) return CyclicGroup(GrpPC, n); end function;\nprint 1;\nG := f(12);\nprint \"AFTER\";\n");
+    const typeInFunction = file("function f(n) return CyclicGroup(GrpMat, n); end function;\nprint 1;\nG := f(12);\nprint \"AFTER\";\n");
     assert.equal(typeInFunction.status, 1, typeInFunction.stdout + typeInFunction.stderr);
-    assert.match(typeInFunction.stdout, /^1\n[\s\S]*the Magma type 'GrpPC' is not supported yet\n$/);
+    assert.match(typeInFunction.stdout, /^1\n[\s\S]*the Magma type 'GrpMat' is not supported yet\n$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1314,7 +1314,6 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["x/(x+1);", "dividing polynomials over a finite field (rational functions) is not supported yet"],
     ["x + z;", "arithmetic of a polynomial over a finite field and a RngUPolElt is not supported yet"],
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["Resultant(f, x);", "Resultant of a polynomial over a finite field (or its ring) is not supported yet"],
     ["{x};", "a set of polynomials over a finite field (or of their rings) is not supported yet"],
     ["T<u> := PolynomialRing(GF(49)); x + u;", "arithmetic of polynomials over two finite fields of one characteristic is not supported yet"],
     ["IsSquare([x]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
@@ -1383,7 +1382,8 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["A + Matrix(Integers(), 2, 2, [1, 2, 3, 4]);", "arithmetic of a matrix over a finite field and a AlgMatElt is not supported yet"],
     ["Matrix(F, 0, 0, []);", "a matrix with no rows or no columns is not supported yet"],
     ["ElementaryDivisors(A);", "ElementaryDivisors of a matrix or vector over a finite field is not supported yet"],
-    ["EchelonForm(A);", "EchelonForm of a matrix or vector over a finite field is not supported yet"],
+    ["E, T := EchelonForm(Matrix(GF(7), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
+    ["E, T := EchelonForm(Matrix(Rationals(), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
     ["{A};", "a set of matrices or vectors over a finite field is not supported yet"],
     ["A lt A;", "ordering of polynomials and matrices is not supported yet"],
     ["Matrix(GF(1031, 2), 1, 2, [1, 2]);", "Matrix over a finite field of more than 1048576 elements, not a prime field, is not supported yet"],
@@ -2370,6 +2370,8 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["x := VectorSpace(GF(5), 2);", "VectorSpace over a ring other than the integers or the rationals is not supported yet"],
     ["x := VectorSpace(Rationals(), 10^9);", "a vector space of degree more than"],
     ["x := Basis(VectorSpace(Rationals(), 10^4));", "Basis of a vector space of degree more than"],
+    // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's)
+    ["x := Basis(Parent(Matrix(GF(2), 1, 2000, [])[1]));", "Basis of a vector space of degree more than"],
     ["x := Generators(RSpace(Integers(), 10^4));", "Generators of a vector space of degree more than"],
     ["x := Generators(Sym(3));", "Generators of a GrpPerm is not supported yet"],
     ["V := VectorSpace(Rationals(), 2); x := V![true, false];", "coercion of a sequence of these elements into a vector space is not supported yet"],

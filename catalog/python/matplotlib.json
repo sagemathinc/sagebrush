@@ -479,5 +479,203 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.quiver",
+    "kind": "function",
+    "signature": "(*args, color='k', cmap=None, norm=None, label=None, alpha=None, scale=None, scale_units=None, units='width', angles='uv', width=None, headwidth=3, headlength=5, headaxislength=4.5, minshaft=1, minlength=1, pivot='tail', **kw)",
+    "summary": "A field of arrows from (X, Y) along (U, V): autoscaled as matplotlib's, or in data units with angles='xy', scale_units='xy'.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nq = plt.quiver([0, 1, 2], [0, 0, 0], [1, 0, float('nan')], [0, 1, 1], color='g')\nprint(q.N, q.U, q.V)\nplt.close('all')",
+        "expected": "3 [1. 0. 1.] [0 1 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.quiver",
+    "kind": "method",
+    "signature": "(self, *args, color='k', cmap=None, norm=None, label=None, alpha=None, scale=None, scale_units=None, units='width', angles='uv', width=None, headwidth=3, headlength=5, headaxislength=4.5, minshaft=1, minlength=1, pivot='tail', **kw)",
+    "summary": "A field of arrows from (X, Y) along (U, V): autoscaled as matplotlib's, or in data units with angles='xy', scale_units='xy'.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nq = plt.quiver([0, 1, 2], [0, 0, 0], [1, 0, float('nan')], [0, 1, 1], color='g')\nprint(q.N, q.U, q.V)\nplt.close('all')",
+        "expected": "3 [1. 0. 1.] [0 1 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_legend",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Legend legend() made on these axes (its texts, title, visibility), or None.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(ax.get_legend())\nax.plot([0, 1], label='a')\nax.legend(title='T')\nleg = ax.get_legend()\nprint([t.get_text() for t in leg.get_texts()], leg.get_title().get_text())",
+        "expected": "None\n['a'] T\n[figure 1: Plot: line \"a\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "The Legend has get_texts, get_title, set_title, get_visible, set_visible, remove and legend_handles; Matplotlib's other Legend methods are not in Sagebrush yet."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.2"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_title",
+    "kind": "method",
+    "signature": "(self, loc='center')",
+    "summary": "The title text at a location ('left', 'center' or 'right'), or '' when none was set there.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_title('Left', loc='left')\nax.set_title('Center')\nprint(ax.get_title(), ax.get_title('left'), repr(ax.get_title('right')))",
+        "expected": "Center Left ''\n[figure 1: Plot: \"Center\"; empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_xlabel",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The x-axis label text, or '' when none was set.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xlabel('time (s)')\nprint(repr(ax.get_xlabel()))",
+        "expected": "'time (s)'\n[figure 1: Plot: empty; x (time (s)) from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_ylabel",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The y-axis label text, or '' when none was set.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(repr(ax.get_ylabel()))\nax.set_ylabel('volts')\nprint(repr(ax.get_ylabel()))",
+        "expected": "''\n'volts'\n[figure 1: Plot: empty; x from 0 to 1, y (volts) from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.set_figheight",
+    "kind": "method",
+    "signature": "(self, val, forward=True)",
+    "summary": "Set the figure's height in inches, keeping its width.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig = plt.figure()\nfig.set_figheight(6)\nfig.get_size_inches()",
+        "expected": "array([6.4, 6. ])\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "forward= is accepted and not used: a figure here is drawn when it is shown, at its size then."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.set_figwidth",
+    "kind": "method",
+    "signature": "(self, val, forward=True)",
+    "summary": "Set the figure's width in inches, keeping its height.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig = plt.figure()\nfig.set_figwidth(8)\nfig.get_size_inches()",
+        "expected": "array([8. , 4.8])\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "forward= is accepted and not used: a figure here is drawn when it is shown, at its size then."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.get_figheight",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The figure's height in inches.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.figure(figsize=(5, 3)).get_figheight()",
+        "expected": "np.float64(3.0)\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.get_figwidth",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The figure's width in inches.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.figure(figsize=(5, 3)).get_figwidth()",
+        "expected": "np.float64(5.0)\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.get_size_inches",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The figure's width and height in inches, as an array.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.figure(figsize=(5, 3)).get_size_inches()",
+        "expected": "array([5., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]

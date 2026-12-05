@@ -180,9 +180,15 @@ test("plan, the candidate: an older commit whose deploy tooling isn't M's is pas
   assert.match(d.candidate.skipped[1].reason, /deploy tooling differs from master's \(web\/cloud\/deploy\/gates\.mjs\)/);
   // (M's own tooling is never diffed against itself; each older commit is, against M)
   assert.deepEqual(seen, [DEP, OLD]);
-  assert.deepEqual(TOOLING_PATHS.slice(0, 3), ["web/cloud/deploy", "web/cloud/auto-dev", ".github/workflows"]);
+  assert.deepEqual(TOOLING_PATHS.slice(0, 3), ["web/cloud/deploy", "web/cloud/auto-dev", ".github/workflows/cloud-dev.yml"]);
   // (the same tooling: DEP is the candidate)
   assert.equal((await plan(w)).main, DEP);
+});
+
+test("plan, the candidate: of .github/workflows only cloud-dev.yml is deploy tooling; ci.yml or another workflow changed at M doesn't pass an older commit over", () => {
+  const covered = (f) => TOOLING_PATHS.some((p) => f === p || f.startsWith(p + "/"));
+  assert.ok(covered(".github/workflows/cloud-dev.yml"));
+  for (const f of [".github/workflows/ci.yml", ".github/workflows/app.yml", ".github/workflows/cloud-prod.yml"]) assert.ok(!covered(f), f);
 });
 
 test("plan, the candidate: TOOLING_PATHS holds every script cloud-dev.yml runs from a checkout, and what each imports", () => {
@@ -201,6 +207,8 @@ test("plan, the candidate: TOOLING_PATHS holds every script cloud-dev.yml runs f
   for (const [, f] of yml.matchAll(/\b(?:node|bash)\s+((?:web|scripts)\/[^\s"']+)/g)) visit(f);
   // (a directory the workflow installs npm packages in: its manifest and lockfile pick what then runs, npx cf deploy)
   for (const [, d] of yml.matchAll(/\bcd\s+((?:web|scripts)\/[^\s&;"']+)\s*&&\s*npm\s+ci\b/g)) for (const f of ["package.json", "package-lock.json"]) visit(`${d}/${f}`);
+  // (a local action or reusable workflow, `uses: ./...`, runs from the candidate's checkout too: it must be covered)
+  for (const [, p] of yml.matchAll(/\buses:\s*\.\/([^\s@"']+)/g)) assert.ok(covered(p), `uses: ./${p} isn't in TOOLING_PATHS`);
   assert.ok(seen.has("web/cloud/site/package-lock.json"), [...seen].join(" "));
   for (const p of TOOLING_PATHS) assert.ok(existsSync(join(root, p)), `${p} is in the repository`);
   assert.ok(seen.has("web/cloud/sync/dev-purge-canary.mjs") && seen.has("web/cloud/auto-dev/plan.mjs"), [...seen].join(" "));

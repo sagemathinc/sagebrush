@@ -245,7 +245,8 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
 export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
   "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
-  "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors").split(" "));
+  "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
+  "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -1122,7 +1123,9 @@ class Parser {
       return;
     }
     const tmp = this.fresh();
-    this.emit(`${tmp} = _m._values(${this.all(e.code)}, ${lhs.length}, (${op.line}, ${op.col}))`);
+    // (the values assigned to _: never refused, E, _ := EchelonForm(A))
+    const skip = lhs.flatMap((t, k) => (t.py === "_m_discard" ? [k] : []));
+    this.emit(`${tmp} = _m._values(${this.all(e.code)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`);
     lhs.forEach((t, k) => {
       if (t.py === "_m_discard") return;
       if (t.kind === "gens") return this.nameGens(t, `${tmp}[${k}]`);
@@ -1767,8 +1770,8 @@ class Parser {
         // (S[i, j]: its own helper, as S[<i, j>], a tuple index, is refused)
         e = idx.length === 1 ? `_m._index(${e}, ${idx[0]}, ${at})` : `_m._index_multi(${e}, [${idx.join(", ")}], ${at})`;
       } else if (this.at(".") && this.peek(1).t === "num") {
-        this.next();
-        e = `_m._gen(${e}, ${this.next().v})`;
+        const dot = this.next();
+        e = `_m._gen(${e}, ${this.next().v}, (${dot.line}, ${dot.col}))`;
       } else if (this.at("`")) {
         const f = this.field() as { code: string; line: number; col: number };
         e = `_m._getattr(${e}, ${f.code}, (${f.line}, ${f.col}))`;
@@ -2249,6 +2252,17 @@ class Parser {
       : `((${found} is None and (${unassign}, True)[-1]) or (${assign}, False)[-1])`;
   }
 
+  /** [ U | ... ] and { U | ... } with U a permutation group: the elements are evaluated in U's context, so that a
+   * cycle written there is made and coerced into U, as in G!(1, 2), in a lambda whose finally leaves the context
+   * (lib/_magma.py _universe_ctx). When the elements bind names in this scope (a quantifier's witnesses), which a
+   * lambda would make its own, they are evaluated in place without the context, as before (a cycle there is then
+   * Magma's "no permutation group context"), so that no context can outlive an error. */
+  inUniverse(ctor: string, universe: string, items: string, plain: string, open: string, ot: Tok, w0: number, depth: number, comp: boolean): string {
+    if (this.witnessDepths.slice(w0).some((d) => d === depth)) return `${ctor}(${plain}, universe=${universe})`;
+    const kind = JSON.stringify((open === "[" ? "seq" : open === "{@" ? "iset" : open === "{*" ? "mset" : "set") + (comp ? "-comp" : ""));
+    return `_m._universe_ctx(${universe}, lambda _mu: ${ctor}(${items}, universe=_mu), (${ot.line}, ${ot.col}), ${kind})`;
+  }
+
   /** rep{ e : x in S | P }: the first e, in the order the loops take, for which P holds; Magma's error at rep for
    * none (as Magma 2.18-5 does). */
   rep(): string {
@@ -2290,11 +2304,16 @@ class Parser {
     let h0 = this.uses.length;
     let first = this.expr();
     // [ U | ... ]: a universe
+    // (where the elements' witnesses begin: a collection whose elements bind names in this scope is evaluated in
+    // place, not in a lambda)
+    let w0 = this.witnessDepths.length;
+    const depth = this.capturing;
     if (this.at("|") && !this.at(close, 1)) {
       this.next();
       universe = first;
       if (this.eat(close)) return `${ctor}([], universe=${universe})`;
       h0 = this.uses.length;
+      w0 = this.witnessDepths.length;
       first = this.expr();
     } else if (this.at("|") && this.at(close, 1)) {
       this.next();
@@ -2312,6 +2331,10 @@ class Parser {
       // [ e : x in S, y in T | cond ]
       // (its elements through one bounded collector (HARD-FCC-1))
       const { loops, cond } = this.comprehension(h0, close, true);
+      if (universe !== "None") {
+        const tail = `${loops}${cond ? ` if _m._bool(${cond})` : ""}`;
+        return this.inUniverse(ctor, universe, `_m._collect((_m._in_ctx(${first}) ${tail}))`, `_m._collect((${first} ${tail}))`, open, ot, w0, depth, true);
+      }
       return `${ctor}(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})), universe=${universe})`;
     }
     // x -> y: an arrow pair, as in a map's graph [ 1 -> 30, 2 -> 20 ]
@@ -2319,8 +2342,11 @@ class Parser {
     const elems = [arrow(first)];
     while (this.eat(",")) elems.push(arrow(this.expr()));
     this.expect(close);
+    if (universe !== "None")
+      return this.inUniverse(ctor, universe, `[${elems.map((e, k) => `_m._in_ctx(${e}, ${k + 1})`).join(", ")}]`, `[${elems.join(", ")}]`, open, ot, w0, depth, false);
     return `${ctor}([${elems.join(", ")}], universe=${universe})`;
   }
+
 }
 
 /** The operators &op S reduces with (lib/_magma.py _reduce). */

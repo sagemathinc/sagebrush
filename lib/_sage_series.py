@@ -523,6 +523,43 @@ def _names(R):
     return tuple(R.variable_names()) if hasattr(R, "variable_names") else (R.variable_name(),)
 
 
+def _foreign_nf(o, B):
+    """Whether o is an element of a number field that doesn't coerce into the
+    base B (_foreign_field)."""
+    return type(o).__name__ == "NumberFieldElement" and _foreign_field(o.parent(), B)
+
+
+def _foreign_nf_ring(o, B):
+    """Whether o is an element of a ring over a number field (K['x'] and the
+    like) that doesn't coerce into the base B (_foreign_field): its
+    coefficients convert when rational, but q + K['x'].gen() over QQ[[u]] is a
+    TypeError, as Sage and master."""
+    try:
+        P = o.parent()
+        k = P.base_ring()
+    except Exception:
+        return False
+    if k is P or not _number_field(k) or not _foreign_field(k, B):
+        return False
+    # (a zero series or polynomial converts, as on master: u / L['u'](0) is a
+    # ZeroDivisionError; a zero vector is refused, as master: u + vector(L, [0, 0]))
+    from _sage_nfpoly import _is_zero_elt
+    return not _is_zero_elt(o)
+
+
+def _foreign_field(K, B):
+    """Whether the number field K has no coercion into the base B, where B is
+    QQ, ZZ, a p-adic ring or another number field: their conversion takes a
+    rational element of K (K2(x), QQ(x), Qp(x)), but mixed arithmetic is
+    coercion, which refuses it, as Sage (u + L(3) over K[[u]] or Qp(5)[[u]] is
+    a TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
+    TypeError here as on master).  Other bases convert as they did."""
+    if K is B:
+        return False
+    sa = _sa()
+    return B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B)
+
+
 def _number_field(K):
     """Whether K is a number field (QuadraticField(2), CyclotomicField(3) ...)."""
     return type(K).__name__.startswith("NumberField")
@@ -1160,7 +1197,16 @@ class Series:
                 return Series(self._R, o._v, o._c, o._prec)
             if o._R._laurent and not self._R._laurent and o._R._base == self._R._base:
                 return o
+            # (a series over another number field: its coefficients convert
+            # when rational, but don't coerce: u + S(3), S over L, as Sage)
+            # (raised, as master's failed conversion did: Q(3) == S(3) is not
+            # silently False; a zero series converts, so u / S(0) is still a
+            # ZeroDivisionError)
+            if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
+                raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
             return self._R(o)
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
+            return None
         try:
             return self._R(o)
         except (TypeError, ValueError, ArithmeticError):
@@ -1412,6 +1458,10 @@ class Series:
             # by a scalar: over the fraction field (Sage: T/2 and T/Zp(5)(2)
             # are over Qp; the review's CORR-D9E-2), joined with the
             # scalar's own fraction field
+            # (not another number field's element, which Qp converts when
+            # rational, nor a vector over one: a TypeError, as Sage and master)
+            if _foreign_nf(o, B) or _foreign_nf_ring(o, B):
+                return NotImplemented
             F = B if B._field else B.fraction_field()
             if type(o).__name__ == "pAdicCappedRelativeElement" and o.parent().prime() == B.prime():
                 from _sage_padic import _series_pushout
@@ -1438,7 +1488,10 @@ class Series:
                 return s
         if F is not B and scalar:
             # by a scalar: over the fraction field (Sage: z/2 and z/1 are in
-            # QQ[[z]])
+            # QQ[[z]]); not another number field's element, which QQ(x)
+            # converts when rational (Sage's pushout into it is #3761)
+            if _foreign_nf(o, F):
+                return NotImplemented
             s = self._over(F)
             c = F(o)
             if _is_zero(c):

@@ -1499,6 +1499,15 @@ class Polynomial:
         else:
             (v,) = args
         from _sagebrush_lib import poly
+        if _is_polynomial(v):
+            ring = v._ring
+            if self._ring._base is QQ and ring._base is ZZ:
+                ring = v._qq_ring()
+            if len(self._c) <= 1:
+                # a constant: its value, whatever the argument (which is
+                # not sent to the engine)
+                return Polynomial(ring, list(self._c))
+            return _from_tokens(ring, poly._compose(self._c, v._c))
         # (an exact type, compared by identity only: no hash or equality of
         # the point's class runs while classifying it)
         t, Q = type(v), _sa().Rational
@@ -1515,6 +1524,27 @@ class Polynomial:
             if self._ring._base is QQ or t is Q:
                 return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
             return int(n, 16)
+        if len(self._c) <= 1 and not isinstance(v, (int, _F)):
+            c0 = self._out(self._c[0] if self._c else 0)
+            if v is None:
+                # (Sage: R(c)(None) is R(c) itself)
+                return self
+            nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
+            if callable(nr) and callable(nc):
+                if nr() == nc():
+                    # (a square matrix: c0 times its identity, as Sage's)
+                    return c0 * v ** 0
+                # (a rectangular one has no v^0: evaluated below, as before, a nonzero constant raising as
+                # Sage's; R(0) is the scalar 0, false as Sage's zero matrix is, no 0*inf in its entries)
+            elif hasattr(v, "dot_product"):
+                # (a vector: evaluated below, as before (R(0)(v) is the scalar 0, whose truth value is Sage's;
+                # Sage gives v's zero vector, but Sagebrush's vectors are true when they have entries))
+                pass
+            else:
+                # (a constant at a ring element: c0 v^0, in the common parent
+                # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
+                # is R's zero, not a scalar)
+                return c0 * v ** 0
         r = 0
         for a in reversed(self._c):
             r = r * v + a

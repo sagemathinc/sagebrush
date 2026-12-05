@@ -63,6 +63,13 @@ for f in bake.sh boot.sh ssh-entry.py check-rules.sh build-check.sh rules.v4 rul
   files+="pretest-src-${f//./-}=$HERE/$f,"
 done
 
+# (the builder boots ONE named base image, never the family: an image's family is chosen freely when it is made and IAM
+#  conditions see only names, so an image made into family pretest-base under another name must never become the
+#  builder's start; sec2's C1 on pretest-ops-setup.sh. The newest image in the family must be named pretest-base-*.
+#  A read, so it runs in a dry run too)
+BASE_IMAGE="$(gcloud compute images describe-from-family pretest-base --project="$PROJECT_ID" --format='value(name)' 2>/dev/null || true)"
+[[ "$BASE_IMAGE" =~ ^pretest-base-[a-z0-9-]+$ ]] || { echo "STOP: the newest image in family pretest-base is '${BASE_IMAGE:-none}', not a pretest-base-* image" >&2; exit 1; }
+
 # (on a failure before the image: the builder is deleted and its disk KEPT for a look, said loudly; it must be deleted
 #  by hand after: gcloud compute disks delete imgbuild-<sha8>)
 cleanup() {
@@ -72,7 +79,7 @@ cleanup() {
 trap 'rm -f "$LOADER"; cleanup' EXIT
 
 g compute instances create "$VM" --project="$PROJECT_ID" --zone="$ZONE" --machine-type="$TYPE" \
-  --image-family=pretest-base --image-project="$PROJECT_ID" --boot-disk-size="${DISK_GB}GB" --boot-disk-type=pd-balanced \
+  --image="$BASE_IMAGE" --image-project="$PROJECT_ID" --boot-disk-size="${DISK_GB}GB" --boot-disk-type=pd-balanced \
   --no-boot-disk-auto-delete --network=pretest-net --subnet=pretest-controller --no-address --no-service-account --no-scopes \
   --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring \
   --metadata=enable-guest-attributes=TRUE,enable-oslogin=FALSE,block-project-ssh-keys=TRUE,pretest-worker-sha="$SHA" \
