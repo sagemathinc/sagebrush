@@ -149,3 +149,7 @@ d <- as.Date(0) + array(c(1L, 2L), 2L, list(c("a", "b"))); d["b"]; d; rep(d, 2L)
 d <- as.Date(0) + table(c("a", "b", "b")); paste(d, d == d); paste(d - d, d == d); paste(as.Date(0), array(1:2, 2)); paste(day = as.Date(0), array(1:2, 2L)); x <- as.Date(0) + (d == d); x; x["b"]; rep(x, 2); (d == d) + as.Date(0)
 #-- arr-names-assign-classed
 x <- 1:2; names(x) <- factor(c("a", "b")); x; names(x) <- as.Date(0:1); names(x); y <- array(1:2, 2); names(y) <- factor(c("a", "b")); y; names(y) <- as.Date(c(0, NA)); names(y); z <- array(1:8, c(2, 2, 2)); names(z) <- factor(letters[1:8]); names(z); w <- 1:2; names(w) <- as.Date(0:1) - as.Date(0); names(w)
+#-- arr-as-vector-and-controls
+d <- as.Date(0) + table(c("a", "b", "b")); as.vector(rev(d > as.Date(1L))); as.vector(d == d); as.vector(array(1:8, c(2, 2, 2))); as.vector(matrix(1:4, 2, dimnames = list(c("a", "b"), NULL))); min(d == d, na.rm = as.Date(1)); max(d == d, na.rm = as.Date(1) - as.Date(0)); a <- array(integer(0), 0L); names(a) <- character(0); is.null(names(rev(a))); is.null(names(a))
+#-- arr-date-text-far-days
+x <- as.Date(c(1e6, 2932897, 1e12, -1e12, 1e15, NA, NaN, Inf)); as.character(x); paste(x); a <- 1; names(a) <- as.Date(1e12); names(a); b <- array(1:2, 2); names(b) <- as.Date(c(1e12, 0)); names(b)

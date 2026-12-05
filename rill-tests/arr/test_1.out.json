@@ -449,6 +449,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "a b \n1 2 \n[1] \"1970-01-01\" \"1970-01-02\"\na b \n1 2 \n[1] \"1970-01-01\" NA          \n[1] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\"\n[1] \"0\" \"1\"\n"
+  },
+  {
+   "id": "arr-as-vector-and-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] TRUE TRUE\n[1] 1 2 3 4 5 6 7 8\n[1] 1 2 3 4\n[1] 1\n[1] 1\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "arr-date-text-far-days",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4707-11-29\"  \"10000-01-01\" \"1e+12\"       \"-1e+12\"      \"1e+15\"      \n[6] NA            \"NaN\"         \"Inf\"        \n[1] \"4707-11-29\"  \"10000-01-01\" \"1e+12\"       \"-1e+12\"      \"1e+15\"      \n[6] \"NA\"          \"NaN\"         \"Inf\"        \n[1] \"1e+12\"\n[1] \"1e+12\"      \"1970-01-01\"\n"
   }
  ],
  "file": "rill-tests/arr/test_1.R",

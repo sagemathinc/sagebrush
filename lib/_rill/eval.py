@@ -1266,8 +1266,9 @@ class Session:
                     # (an operator on a classed value and a complex array gives a complex Date, which the Date
                     # functions don't take yet; refused, never a host error)
                     raise NotSupported("%s() of a classed value and an array" % name)
-            elif any(has_class(v, "Date") or has_class(v, "difftime") for _, v in args):
-                # (max() and min() of a Date and an array give the day numbers, not a Date; refused)
+            elif any(k != "na.rm" and (has_class(v, "Date") or has_class(v, "difftime")) for k, v in args):
+                # (max() and min() of a Date and an array give the day numbers, not a Date; refused.  A Date given
+                # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
                 raise NotSupported("%s() of a Date and an array" % name)
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \

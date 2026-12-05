@@ -459,7 +459,18 @@ def year_before_first(day):
 
 
 def as_character(x):
-    return _formatted(x, ("",), names=False)
+    """as.character() of a Date: its text, or for a day too far out to format the number itself, R 4.5.3
+    (as.character(as.Date(1e12)) is "1e+12", where format() gives NA)."""
+    out = _formatted(x, ("",), names=False)
+
+    def far(i, t):
+        v = x.data[i % len(x.data)]
+        return t is None and v is not None and math.isfinite(v)
+    if not any(far(i, t) for i, t in enumerate(out.data)):
+        return out
+    from .base import coerce_elt
+    return RVector("character", [coerce_elt(x.data[i % len(x.data)], x.type, "character") if far(i, t) else t
+                                 for i, t in enumerate(out.data)], out.attrs)
 
 
 def format_date(sess, call, args):

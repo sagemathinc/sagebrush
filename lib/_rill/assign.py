@@ -278,7 +278,10 @@ def names_assign(sess, call, args):
         names.extend(itertools.repeat(None, n - len(value.data)))
         if one_extent:
             attrs.pop("names", None)
-            attrs["dimnames"] = RList([RVector("character", names)])
+            # (no dimnames for an array of no elements, R 4.5.3: names(a) is still NULL)
+            attrs.pop("dimnames", None)
+            if n:
+                attrs["dimnames"] = RList([RVector("character", names)])
         else:
             attrs["names"] = RVector("character", names)
         return RVector(x.type, x.data, attrs)
