@@ -157,7 +157,8 @@ def _empty(v):
 
 def _check_dims(values):
     """numpy's object array of a list or tuple: 2-D when every value is a
-    sequence of the same length, as pandas refuses it."""
+    sequence of the same length, as pandas refuses it; 1-D when their
+    lengths differ."""
     from ._pd_frame import DataFrame
     if not values:
         return
@@ -173,6 +174,9 @@ def _check_dims(values):
         lens.append(n)
     if None in lens:
         raise _unsupported("a list of only arrays, some of more than one dimension")
+    if len(set(lens)) > 1:
+        # (sequences of different lengths: a 1-D object array, each value converted on its own)
+        return
     if all(n == 0 for n in lens):
         raise ValueError("Buffer has wrong number of dimensions (expected 1, got 2)")
     raise _unsupported("nested sequences")

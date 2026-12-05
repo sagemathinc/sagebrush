@@ -4,6 +4,7 @@
 # DataFrame.apply(pd.to_numeric, errors='coerce') on frames read with read_csv and read_excel (index_col=0).
 # Refused cases (ints outside int64, complex values, dtype_backend) are in test_unsupported.py.
 import io
+import math
 import numpy as np
 import pandas as pd
 from _cases import case, dtypes
@@ -214,12 +215,14 @@ class _Empty:
         return 0
 
 
-# a value with a length of 0 is missing; a list of only empty sequences is 2-D to numpy
+# a value with a length of 0 is missing; a list of only empty sequences is 2-D to numpy, of sequences of different
+# lengths 1-D
 _e, _mv = _Empty(), memoryview(b"")
 for v in [[range(0), 1], [bytearray(), 1], [_mv, 1], [pd.Series([], dtype=float), 1], [np.array([]), 1],
           [pd.Index([]), 1], [pd.DataFrame(), 1], [_e, 1], [range(5, 5), "2"], [range(2), 1], [bytearray(b"1"), 1],
           [range(0)], [bytearray()], [[], []], [(), range(0), bytearray(), np.array([])], [[], {}], ([], 1),
-          ["", range(0), "x"], ["x", range(0)]]:
+          ["", range(0), "x"], ["x", range(0)], [range(0), range(1)], [range(1), range(0)], [(), range(2)],
+          [bytearray(), bytearray(b"1")]]:
     label = repr(v).replace(repr(_e), "_Empty()").replace(repr(_mv), "memoryview(b'')")
     case("empty %s" % label, lambda: typed(tn(v)))
     case("empty coerce %s" % label, lambda: typed(tn(v, errors="coerce")))
@@ -248,3 +251,19 @@ case("apply array labels other", lambda: frame(lambda: fo.apply(lambda s: pd.Ser
 case("apply array labels same", lambda: frame(lambda: fo.apply(lambda s: s * 2)))
 case("apply nan labels", lambda: frame(lambda: fn.apply(tn)))
 case("apply datetime labels", lambda: frame(lambda: ft.apply(tn)))
+
+
+# a float label's or name's sign: -0.0 isn't the frame's 0.0, so the func's index is kept
+fz = pd.DataFrame({"a": [1.5, 2.5]}, index=pd.Index([0.0, 1.0], name=0.0))
+fm = pd.DataFrame({"a": [1.5, 2.5]}, index=pd.Index([-0.0, 1.0], name=-0.0))
+
+
+def signs(r):
+    return (frame(lambda: r), [math.copysign(1.0, x) for x in r.index], math.copysign(1.0, r.index.name))
+
+
+case("apply signed zero both", lambda: signs(fz.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([-0.0, 1.0], name=-0.0)))))
+case("apply signed zero label", lambda: signs(fz.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([-0.0, 1.0], name=0.0)))))
+case("apply signed zero name", lambda: signs(fz.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([0.0, 1.0], name=-0.0)))))
+case("apply signed zero positive", lambda: signs(fm.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([0.0, 1.0], name=0.0)))))
+case("apply signed zero same", lambda: signs(fm.apply(tn)))

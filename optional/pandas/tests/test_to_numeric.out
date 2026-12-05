@@ -1460,6 +1460,22 @@ Index: [], 1]
 !! ValueError: Unable to parse string 'x' at position 0
 == empty coerce ['x', range(0, 0)]
 ('array([nan, nan])', 'float64')
+== empty [range(0, 0), range(0, 1)]
+!! TypeError: Invalid object type at position 1
+== empty coerce [range(0, 0), range(0, 1)]
+('array([nan, nan])', 'float64')
+== empty [range(0, 1), range(0, 0)]
+!! TypeError: Invalid object type at position 0
+== empty coerce [range(0, 1), range(0, 0)]
+('array([nan, nan])', 'float64')
+== empty [(), range(0, 2)]
+!! TypeError: Invalid object type at position 1
+== empty coerce [(), range(0, 2)]
+('array([nan, nan])', 'float64')
+== empty [bytearray(b''), bytearray(b'1')]
+!! TypeError: Invalid object type at position 1
+== empty coerce [bytearray(b''), bytearray(b'1')]
+('array([nan, nan])', 'float64')
 == empty series
 
 0    NaN
@@ -1506,3 +1522,28 @@ NaN  1
 (            a
 2020-01-01  1
 2020-01-02  2, DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), Index(['a'], dtype='str'), [('a', 'int64')])
+== apply signed zero both
+((        a
+-0.0     
+-0.0  1.5
+ 1.0  2.5, Index([-0.0, 1.0], dtype='float64', name=-0.0), Index(['a'], dtype='str'), [('a', 'float64')]), [-1.0, 1.0], -1.0)
+== apply signed zero label
+((        a
+0.0      
+-0.0  1.5
+ 1.0  2.5, Index([-0.0, 1.0], dtype='float64', name=0.0), Index(['a'], dtype='str'), [('a', 'float64')]), [-1.0, 1.0], 1.0)
+== apply signed zero name
+((        a
+-0.0     
+0.0   1.5
+1.0   2.5, Index([0.0, 1.0], dtype='float64', name=-0.0), Index(['a'], dtype='str'), [('a', 'float64')]), [1.0, 1.0], -1.0)
+== apply signed zero positive
+((       a
+0.0     
+0.0  1.5
+1.0  2.5, Index([0.0, 1.0], dtype='float64', name=0.0), Index(['a'], dtype='str'), [('a', 'float64')]), [1.0, 1.0], 1.0)
+== apply signed zero same
+((        a
+-0.0     
+-0.0  1.5
+ 1.0  2.5, Index([-0.0, 1.0], dtype='float64', name=-0.0), Index(['a'], dtype='str'), [('a', 'float64')]), [-1.0, 1.0], -1.0)

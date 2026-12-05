@@ -5,6 +5,8 @@ and the row Index, every column of the row Index's length.  Everything
 derived from a frame is an eager copy (Copy-on-Write, r7 §C3).
 """
 
+import math
+
 import numpy as np
 
 from ._pd_errors import unsupported_name
@@ -83,8 +85,8 @@ _PLAIN_LABELS = (int, float, str, bytes, bool, type(None), Timestamp)
 
 
 def _same_label(x, y):
-    """Whether two labels (or names) are the same plain value of the same type:
-    never raises, and False for anything but a plain scalar (an array, an
+    """Whether two labels (or names) are the same plain value of the same type
+    (a float zero's sign included): never raises, and False for anything but a plain scalar (an array, an
     object whose == isn't a bool)."""
     if x is y:
         return True
@@ -94,7 +96,13 @@ def _same_label(x, y):
         same = x == y
         if not isinstance(same, (bool, np.bool_)):
             return False
-        return bool(same) or (isinstance(x, (float, np.floating)) and x != x and y != y)
+        if isinstance(x, (float, np.floating)):
+            # (-0.0 and 0.0 are different labels: the sign kept, as pandas keeps the func's)
+            return (bool(same) and math.copysign(1.0, x) == math.copysign(1.0, y)) or (x != x and y != y)
+        if isinstance(x, np.complexfloating):
+            return bool(same) and all(math.copysign(1.0, p) == math.copysign(1.0, q)
+                                      for p, q in ((x.real, y.real), (x.imag, y.imag)))
+        return bool(same)
     except Exception:
         return False
 
