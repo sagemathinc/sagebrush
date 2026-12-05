@@ -164,7 +164,18 @@ built so far.
 - `varargin` and `varargout` are cells, and `nargin` and `nargout` are
   numbers;
 - local functions anywhere in the file are defined before the script's
-  statements run.
+  statements run;
+- **nested functions** (in a file whose functions end with `end`) are Python
+  closures, defined first in their parent's body. A variable a nested
+  function uses is shared, as a `nonlocal`, when a function it is nested in
+  has it: as an argument or output, by assigning it, or by reading a name a
+  nested function assigns. Otherwise, as are its own arguments and outputs,
+  it is the nested function's own, and so is `ans` (a parent's `ans` is
+  unchanged by its nested functions' expression statements, and a nested
+  function can't read its parent's, as MATLAB R2026b's rows show). Handles
+  to nested functions keep the variables of the call that made them. A file
+  is read with nesting first; if that fails, as a file whose functions don't
+  end with `end`, where each `function` begins the next one.
 
 **Anonymous functions** capture copies of the variables they use when they
 are made (`@(x) x + a`), as MATLAB does. They print as MATLAB writes them
@@ -327,6 +338,61 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     `[3 4 0 0 1 0]` does not depend on the last bits of `hypot`.
   - the warnings are the same whether A, b or both are complex.
   - `inv` of a singular matrix is Inf throughout, with the warning.
+
+## Classes (classdef)
+
+Value classes are supported; the rest of MATLAB's classes come in stages,
+one PR each (value classes, object arrays, operator overloading, handle
+classes, inheritance, indexing overloads, property methods and validation,
+then enumerations, events and dynamic properties).
+
+- **Files:** a class is a classdef file found as a function is: `Name.m` in
+  the current folder or on the path, `@Name/Name.m` (whose other files are
+  its methods), or `+pkg/Name.m` and `+pkg/@Name/Name.m` (`pkg.Name`, or
+  through `import`). The translator (src/matlab.ts) turns the file into
+  Python after a first line `#class`: its methods under their own names
+  (never the file's local functions, so a method named like a built-in
+  doesn't take its calls), and its properties' defaults as functions;
+  lib/_matlab_classdef.py, loaded with the first class, defines the class.
+- **Objects:** an object is `_m.Obj`, its class and its properties' values;
+  an assignment copies it, as a struct is copied. Defaults are evaluated
+  once per class, when it is first used; a property without one is `[]`.
+- **Construction:** `Name(args)` makes an object with the defaults, then
+  runs the constructor with its output already that object. Without a
+  constructor, `Name()` gives the defaults and `Name(x)` is
+  `MATLAB:TooManyInputs`.
+- **Methods:** `obj.m(args)`, `m(obj, args)`, and `obj.m` (called with no
+  arguments) all call a method; static methods are `Name.m(args)` or
+  `obj.m(args)`, and `Constant` properties `Name.p`. A name that a loaded
+  class defines as a method resolves (in `fn`) to a dispatcher: the method
+  of the leftmost object among the arguments, the arguments in their order,
+  or else what the name is otherwise. A generation number, raised as each
+  class loads, makes function handles resolved before then resolve again.
+- **Access:** `Access`, `GetAccess` and `SetAccess` are checked: the class's
+  own methods are compiled with their class, and code elsewhere reading or
+  setting a property it may not gets `MATLAB:class:GetProhibited` or
+  `SetProhibited`.
+- **Display, and the built-ins on objects** (`class`, `isa`, `isobject`,
+  `isprop`, `properties`, `methods`, `fieldnames`, `struct`, `isequal`):
+  as MATLAB R2026b's rows show them (test/matlab-classdef.test.ts).
+- **A property and a method of one name:** the class file declaring both
+  is MATLAB's `MATLAB:class:PropertyInUse`, when the class is first used; a
+  method file of the @-folder may share the name (`obj.p` reads the
+  property, `p(obj)` calls the file).
+- **Refused when the class loads, with a clear error:** superclasses
+  (handle classes and inheritance), events, enumerations, property
+  validation, `Dependent` and `Abstract` members, property get and set
+  methods, and the class attributes `InferiorClasses` and
+  `AllowedSubclasses`.
+- **Arrays of objects** (`_m.ObjArr`, of one class; 1-by-1 is the object
+  itself): made by concatenation, `repmat`, `repelem`, `reshape` and
+  `Name.empty`, indexed, assigned and deleted as struct arrays are, and
+  grown as MATLAB grows them, the gap filled with copies of one object the
+  constructor makes with no arguments. `arr.p` is a comma-separated list,
+  and a method called with an array gets the array. Concatenating an object
+  with values of another class converts them with the leftmost object's
+  class's constructor, and is refused (`MATLAB:UnableToConvert`) only when
+  that constructor fails.
 
 ## Display
 
@@ -897,7 +963,7 @@ The rest:
 - polar axes, lighting and apps (see Graphics);
 - MATLAB in the notebook's and the board's language menus (the session and the Jupyter kernel run it);
 - `eval`;
-- `classdef` and nested functions;
+- nested functions in `classdef` methods, and `classdef` beyond value classes (see Classes);
 - string arrays beyond the basics;
 - `containers.Map`, file I/O beyond `fprintf`, `input`;
 - `randperm(n, k)` with k < n giving MATLAB's numbers (`randperm(n)`

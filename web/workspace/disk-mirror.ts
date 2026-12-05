@@ -31,6 +31,7 @@
 import { TRASH, kindOf, nameOf, parentOf, splitExt, within } from "./paths";
 import { notebookFileText, boardFileText } from "./file-bytes";
 import { Images } from "../board/images";
+import { tauri } from "../tauri-ipc";
 
 export type DiskStat = { path: string; dir: boolean; size: number; mtime: number; sha256?: string | null };
 /** What the page expects a file to be (disk.rs Expect). */
@@ -862,7 +863,7 @@ export async function diskWorkspace(ws: any, invoke: (cmd: string, args?: any, o
   // (another window's changes to the disk, #1541: read again, a moment after the last one told)
   const me = (window as any).__TAURI_INTERNALS__?.metadata?.currentWebview?.label;
   let soon: ReturnType<typeof setTimeout> | null = null;
-  (window as any).__TAURI__?.event?.listen?.("sb-disk-changed", (ev: any) => {
+  tauri()?.event.listen("sb-disk-changed", (ev: any) => {
     if (!me || ev?.payload?.from === me) return;
     if (soon) clearTimeout(soon);
     soon = setTimeout(() => { soon = null; m.pull(); }, 150);
