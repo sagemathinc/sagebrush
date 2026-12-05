@@ -392,3 +392,9 @@ ordinary result
 False False
 [1, 1]
 (Rational Field, '2') (Rational Field, '1/2')
+True True False False
+[1, 1]
+0
+1
+ok
+ok

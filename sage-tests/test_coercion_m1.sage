@@ -196,3 +196,41 @@ class L(list):
 print(QQ(2) * L([1]))
 L.__rmul__ = lambda self, n: (parent(n), str(n))
 print(QQ(2) * L([1]), QQ(1)/2 * L([1]))
+# a float or complex subclass compares as its stored value, not its __float__ or __complex__
+class F(float):
+    def __float__(self):
+        return 0.25
+class C(complex):
+    def __complex__(self):
+        return 0.25j
+q = QQ(1)/2
+print(q == F(0.5), q == C(0.5), q != F(0.5), q != C(0.5))
+# a sequence type's later __rmul__ may be a staticmethod or a classmethod
+class L2(list):
+    pass
+print(QQ(2) * L2([1]))
+L2.__rmul__ = staticmethod(lambda n: 0)
+print(QQ(2) * L2([1]))
+L2.__rmul__ = classmethod(lambda cls, n: 1)
+print(QQ(2) * L2([1]))
+# a hook whose type's hash failed once works again when the hash recovers
+class _HM2(type):
+    def __hash__(cls):
+        if cls.__dict__.get('_bad', False):
+            raise ValueError('unhashable now')
+        return type.__hash__(cls)
+class T2(metaclass=_HM2):
+    _arm = False
+    def __radd__(self, o):
+        if T2._arm:
+            T2._bad = True
+        return 'ok'
+print(QQ(2) + T2())
+T2._arm = True
+try:
+    QQ(2) + T2()
+except ValueError:
+    pass
+T2._arm = False
+T2._bad = False
+print(QQ(2) + T2())
