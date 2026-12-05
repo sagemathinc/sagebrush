@@ -131,7 +131,9 @@ MORE = [("bool-category-bool", lambda: pd.DataFrame({"a": C([True, False]), "b":
         ("same-categories", lambda: pd.DataFrame({"a": C([1, 2]), "b": C([1, 2])})),
         ("two-str", lambda: pd.DataFrame({"a": ["1"], "b": ["2"]})),
         ("one-str", lambda: pd.DataFrame({"a": ["1", "2"]})),
-        ("int-int", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}))]
+        ("int-int", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]})),
+        ("two-object", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}, dtype=object)),
+        ("two-object-mixed", lambda: pd.DataFrame({"a": [1, "2"], "b": [3.5, None]}, dtype=object))]
 for name, mk in MORE:
     for dt in ["int64", "float64", "float32", bool]:
         case("more-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))

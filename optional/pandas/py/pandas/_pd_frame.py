@@ -388,10 +388,10 @@ class DataFrame(object):
         if dtype is None:
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
         a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)", len(self))
-        # (a view of one block: numpy columns of one dtype, or a single column; str and category columns are each
-        # their own block, interleaved into a new array)
+        # (a view of one block: numpy columns of one dtype (object too), or a single column; str and category
+        # columns are each their own block, interleaved into a new array)
         if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols) and \
-                (len(cols) == 1 or cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype == "bool"):
+                (len(cols) == 1 or cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype in ("bool", "object")):
             a.flags.writeable = False
         return a
 
