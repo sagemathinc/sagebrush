@@ -199,3 +199,11 @@ for mk_name, mk in [("str", lambda: pd.Series(["abc", None])), ("str-complete", 
                     ("frame-str", lambda: pd.DataFrame({"a": ["abc", None], "b": ["x", "y"]}))]:
     for nv in ["", "NA", "-"]:
         case("nv-str-%s.%r" % (mk_name, nv), lambda mk=mk, nv=nv: (lambda a: (str(a.dtype), a.tolist()))(mk().to_numpy(dtype=str, na_value=nv)))
+# (a NumPy integer na_value through its exact int, a uint64 past 2**53 too; into a signed dtype the fill keeps its place
+# among the values, so the first bad element raises first)
+for nv in [np.uint64(2 ** 53 + 1), np.uint64(2 ** 64 - 1), np.uint64(300), np.int64(-1)]:
+    for dt in ["float32", "float64", bool, "uint8"]:
+        case("nv-u64-object.%s-%r" % (getattr(dt, "__name__", dt), nv), lambda dt=dt, nv=nv: valued(lambda: pd.Series([0.0, None], dtype=object).to_numpy(dtype=dt, na_value=nv)))
+        case("nv-u64-category.%s-%r" % (getattr(dt, "__name__", dt), nv), lambda dt=dt, nv=nv: valued(lambda: pd.Series([1, None], dtype="category").to_numpy(dtype=dt, na_value=nv)))
+case("nv-order-object.int8-300", lambda: valued(lambda: pd.Series([None, "bad"], dtype=object).to_numpy(dtype="int8", na_value=np.float64(300))))
+case("nv-order-object.int8-bad-first", lambda: valued(lambda: pd.Series(["bad", None], dtype=object).to_numpy(dtype="int8", na_value=np.float64(300))))

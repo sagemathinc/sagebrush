@@ -1248,17 +1248,13 @@ def filled_cast(col, dtype, na_value, what):
     from ._pd_category import CategoricalDtype
     missing = col.isna()
     if col.is_list:
-        if isinstance(na_value, np.generic) and missing.any():
+        if isinstance(na_value, np.generic) and missing.any() and np.dtype(dtype).kind != "i":
             # (a NumPy scalar in an object array is cast as numpy casts it there: unchecked into an unsigned, float,
-            # complex or bool dtype (np.float32(-1.5) into uint8 is 255), checked into a signed one (NaN, 300 into
-            # int8 raise))
+            # complex or bool dtype (np.float32(-1.5) into uint8 is 255); into a signed one it is checked, in place
+            # with the other values (their order of errors), by the general path below)
             vals = [0 if m else v for v, m in zip(col.tolist(), missing.tolist())]
             a = export_as([Column("object", vals)], dtype, what)[:, 0].copy()
-            if a.dtype.kind == "i":
-                fill = np.array([na_value], dtype=object).astype(a.dtype)[0]
-            else:
-                fill = np.array(na_value).astype(a.dtype)[()]
-            a[missing] = fill
+            a[missing] = np_scalar_cast(na_value, a.dtype)
             return a
         vals = [na_value if m else v for v, m in zip(col.tolist(), missing.tolist())]
         return export_as([Column("object", vals)], dtype, what)[:, 0]
@@ -1268,13 +1264,32 @@ def filled_cast(col, dtype, na_value, what):
     return a
 
 
+def np_scalar_cast(v, dtype):
+    """A NumPy scalar cast to dtype as numpy casts it (unchecked); a NumPy
+    integer through its exact Python int (a uint64 past 2**53 too): modulo
+    2**bits into an unsigned dtype, float() into a float one, bool()."""
+    dtype = np.dtype(dtype)
+    if isinstance(v, np.integer):
+        n = int(v)
+        if dtype.kind == "u":
+            return np.array(n % (1 << (8 * dtype.itemsize)), dtype=np.uint64).astype(dtype)[()] if n % (1 << (8 * dtype.itemsize)) < 2 ** 53 \
+                else np.array([n % (1 << (8 * dtype.itemsize))], dtype=object).astype(dtype)[0]
+        if dtype.kind in "fc":
+            return np.array(float(n)).astype(dtype)[()]
+        if dtype.kind == "b":
+            return np.bool_(n != 0)
+    return np.array(v).astype(dtype)[()]
+
+
 def set_na(a, where, na_value):
     """a[where] = na_value as numpy's assignment: the value converted to a's
     dtype even where nothing is selected; a Python value as int() or float()
     would (None into an integer dtype is a TypeError, 300 or -1.5 into uint8
     an OverflowError, "7" is 7), a NumPy scalar by numpy's cast (with its
     warning)."""
-    if isinstance(na_value, np.generic) or (isinstance(na_value, float) and a.dtype.kind in "fc"):
+    if isinstance(na_value, np.generic):
+        v = np_scalar_cast(na_value, a.dtype)
+    elif isinstance(na_value, float) and a.dtype.kind in "fc":
         v = np.array(na_value).astype(a.dtype)[()]
     else:
         v = np.array([na_value], dtype=object).astype(a.dtype)[0]
