@@ -1,0 +1,46 @@
+{
+  "reference": "NumPy",
+  "version": "2.5.1",
+  "python": "3.14.10 (main, Nov 11 2026, 00:18:44) [Clang 23.1.3 ]",
+  "recorded_utc": "2026-12-05T08:14:22.419643+00:00",
+  "case_count": 126,
+  "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
+  "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           46 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  16\nOn-line CPU(s) list:                     0-15\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Xeon(R) CPU @ 2.80GHz\nCPU family:                              6\nModel:                                   85\nThread(s) per core:                      2\nCore(s) per socket:                      8\nSocket(s):                               1\nStepping:                                7\nBogoMIPS:                                5599.99\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               256 KiB (8 instances)\nL1i cache:                               256 KiB (8 instances)\nL2 cache:                                8 MiB (8 instances)\nL3 cache:                                33 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-15\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Mitigation; Aligned branch/return thunks\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Mitigation; Enhanced IBRS\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI SW loop, KVM SW loop\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown\nVulnerability Vmscape:                   Not affected\n",
+  "cpu_metadata": {
+    "omitted": [
+      "Flags"
+    ],
+    "raw_sha256": "055184a0e5c1ae924c85d048eab9f0d86ab722829f3593fc594f0e9d0dd486c3",
+    "note": "Instruction Flags line omitted; CPU identity and runtime dispatch metadata retained."
+  },
+  "environment": {
+    "OPENBLAS_CORETYPE": "Haswell",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "NPY_DISABLE_CPU_FEATURES": "X86_V4 AVX512_ICL AVX512_SPR"
+  },
+  "active_dispatch": [
+    "X86_V3"
+  ],
+  "cpu_feature_metadata": {
+    "omitted": true,
+    "sha256": "b34873517a45568f196301cf3355e5d63342afb9ce82ef210a4c8105aa7d22de",
+    "note": "Raw CPU feature mapping retained privately; public provenance records its hash instead of keys."
+  },
+  "numpy_config_and_runtime": "{\n  \"Compilers\": {\n    \"c\": {\n      \"name\": \"gcc\",\n      \"linker\": \"ld.bfd\",\n      \"version\": \"14.2.1\",\n      \"commands\": \"cc\"\n    },\n    \"cython\": {\n      \"name\": \"cython\",\n      \"linker\": \"cython\",\n      \"version\": \"3.2.8\",\n      \"commands\": \"cython\"\n    },\n    \"c++\": {\n      \"name\": \"gcc\",\n      \"linker\": \"ld.bfd\",\n      \"version\": \"14.2.1\",\n      \"commands\": \"c++\"\n    }\n  },\n  \"Machine Information\": {\n    \"host\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"linux\"\n    },\n    \"build\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"linux\"\n    }\n  },\n  \"Build Dependencies\": {\n    \"blas\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.33.112.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"<absolute-path>\",\n      \"lib directory\": \"<absolute-path>\",\n      \"openblas configuration\": \"OpenBLAS 0.3.33.112.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64\",\n      \"pc file directory\": \"<absolute-path>\"\n    },\n    \"lapack\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.33.112.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"<absolute-path>\",\n      \"lib directory\": \"<absolute-path>\",\n      \"openblas configuration\": \"OpenBLAS 0.3.33.112.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64\",\n      \"pc file directory\": \"<absolute-path>\"\n    }\n  },\n  \"Python Information\": {\n    \"path\": \"<absolute-path>\",\n    \"version\": \"3.14\"\n  },\n  \"SIMD Extensions\": {\n    \"baseline\": [\n      \"X86_V2\"\n    ],\n    \"found\": [\n      \"X86_V3\"\n    ],\n    \"not found\": [\n      \"X86_V4\",\n      \"AVX512_ICL\",\n      \"AVX512_SPR\"\n    ]\n  }\n}\n[{'numpy_version': '2.5.1',\n  'python': '3.14.10 (main, Nov 11 2026, 00:18:44) [Clang 23.1.3 ]',\n  'uname': uname_result(system='Linux', node='<host>', release='7.0.0-1017-gcp', version='#19~24.04.1-Ubuntu SMP PREEMPT Thu Oct 29 22:34:06 UTC 2026', machine='x86_64')},\n {'simd_extensions': {'baseline': ['X86_V2'],\n                      'found': ['X86_V3'],\n                      'not_found': ['X86_V4', 'AVX512_ICL', 'AVX512_SPR']}},\n {'ignore_floating_point_errors_in_matmul': False},\n {'architecture': 'Haswell',\n  'filepath': '<absolute-path>',\n  'internal_api': 'openblas',\n  'num_threads': 1,\n  'prefix': 'libscipy_openblas',\n  'threading_layer': 'pthreads',\n  'user_api': 'blas',\n  'version': '0.3.33.112.0'}]\n",
+  "runtime_redaction": {
+    "format": "absolute-path-and-host-redacted-v1",
+    "raw_sha256": "713d253f98ffb3ec9bf000ee8b26469a9e107f01a506b9d2ec08a6ac388f5f70",
+    "note": "Absolute paths and runtime hostname replaced; versions, CPU and numerical observations unchanged."
+  },
+  "packages": "numpy==2.5.1\nthreadpoolctl==3.8.0\n",
+  "recording_method": "Explicit independently written setups/expressions executed in fresh scopes by real NumPy; observer shared unchanged with replay. No Sagebrush outputs used to obtain golden values.",
+  "comparison": "Dtype/shape/discrete values/warnings/errors exact. Floats exact except case-declared value field tolerances for inverse/eigenpair output. See each tolerance reason. NaN payloads canonicalized.",
+  "sha256": {
+    "cases.json": "052150e43341e383bf1a917eebe791f782c856dd4a4ae2fea27b4002db3e1a73",
+    "observe.py": "a4038b4ee1a7c3690b0793115a8ddd2c6e9073d5ae1ffb0da41492c6709af056",
+    "record.py": "c11bbb00fb40ae4512959badf8898a0488cae14985333f2b908dcba4765839be",
+    "expected.json": "31592fda64e27f56dfd124b3e45f4e629b257d260face93211d68d3d33077beb"
+  },
+  "clean_room": "CLEAN-ROOM: no reference source read."
+}
