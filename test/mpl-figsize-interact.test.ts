@@ -74,3 +74,129 @@ interact(h, s=(0, 10))
   assert.equal(lines[2], "n 7");
   assert.equal(lines[3], "s 5");
 });
+
+// (review fixes) The values below are CPython's with matplotlib 3.11.1 and NumPy 2.5.1 for the same program.
+test("a figure's width or height may be zero, as matplotlib's; a PNG of it is matplotlib's empty-image error", () => {
+  const out = py(`
+import io
+import matplotlib.pyplot as plt
+f = plt.figure(figsize=(5, 4))
+f.set_size_inches(0, 4)
+print(f.get_size_inches(), f.canvas.get_width_height())
+f.set_size_inches(5, 4)
+f.set_figwidth(0)
+print(f.get_size_inches())
+f.set_figheight(0)
+print(f.get_size_inches())
+try:
+    f.savefig(io.BytesIO(), format="png")
+except ValueError as e:
+    print("ValueError", e)
+f.set_size_inches(0.005, 2)
+try:
+    f.savefig(io.BytesIO(), format="png")
+except ValueError as e:
+    print("ValueError", e)
+`);
+  assert.equal(out, ["[0. 4.] (0, 400)", "[0. 4.]", "[0. 0.]", "ValueError cannot write empty image", "ValueError cannot write empty image", ""].join("\n"));
+});
+
+test("set_figwidth / set_figheight / set_size_inches check their values as matplotlib's", () => {
+  const out = py(`
+import numpy as np
+import matplotlib.pyplot as plt
+from decimal import Decimal
+f = plt.figure(figsize=(5, 4))
+for setter, v in [("w", "3"), ("h", np.array([3.0])), ("w", None), ("h", None), ("w", -1), ("w", float("inf")),
+                  ("h", Decimal(3)), ("w", [3])]:
+    f.set_size_inches(5, 4)
+    try:
+        (f.set_figwidth if setter == "w" else f.set_figheight)(v)
+        print("set", f.get_size_inches())
+    except Exception as e:
+        print(type(e).__name__, str(e)[:40] if v is not None or setter == "w" else "")
+for args in [([3], [4]), ((3, 4, 5),), (3,), (None, 4)]:
+    try:
+        f.set_size_inches(*args)
+        print("set", f.get_size_inches())
+    except Exception as e:
+        print(type(e).__name__, str(e)[:40])
+f.set_size_inches(5, 4)
+f.set_figwidth(np.int64(3))
+f.set_figheight(np.float32(2.5))
+print(f.get_size_inches(), f.get_size_inches().dtype)
+f.set_size_inches(-0.0, 1)
+print(f.get_size_inches())
+`);
+  assert.equal(out, [
+    "TypeError ufunc 'isfinite' not supported for the i",
+    "ValueError setting an array element with a sequence",
+    "ValueError Figure.set_size_inches does not accept N",
+    "TypeError ",
+    "ValueError figure size must be positive finite not ",
+    "ValueError figure size must be positive finite not ",
+    "TypeError ufunc 'isfinite' not supported for the i",
+    "ValueError setting an array element with a sequence",
+    "ValueError could not broadcast input array from sha",
+    "ValueError too many values to unpack (expected 2, g",
+    "TypeError cannot unpack non-iterable int object",
+    "ValueError Figure.set_size_inches does not accept N",
+    "[3.  2.5] float64",
+    "[-0.  1.]",
+    "",
+  ].join("\n"));
+});
+
+test("interact: a keyword-only default and a Decimal or Fraction default are held in the slider's range, as ipywidgets 8.1", () => {
+  const out = py(`
+from decimal import Decimal
+from fractions import Fraction
+from ipywidgets import interact
+def kw(*, n=50): print("kw", n)
+interact(kw, n=(0, 10))
+def dec(n=Decimal("50")): print("dec", n, type(n).__name__)
+interact(dec, n=(0, 10))
+def dec2(n=Decimal("3.7")): print("dec2", n, type(n).__name__)
+interact(dec2, n=(0, 10))
+def dec3(n=Decimal("-3.7")): print("dec3", n)
+interact(dec3, n=(0, 10))
+def decnan(n=Decimal("NaN")): print("decnan", n)
+interact(decnan, n=(0, 10))
+def frac(n=Fraction(7, 2)): print("frac", n, type(n).__name__)
+interact(frac, n=(0, 10))
+def fdec(x=Decimal("0.25")): print("fdec", x, type(x).__name__)
+interact(fdec, x=(0.0, 1.0))
+def fdec2(x=Decimal("3.7")): print("fdec2", x)
+interact(fdec2, x=(0.0, 1.0))
+def fstep(x=Decimal("0.33")): print("fstep", x)
+interact(fstep, x=(0.0, 1.0, 0.25))
+def kwfl(*, x=7.5): print("kwfl", x)
+interact(kwfl, x=(0.0, 5.0))
+`);
+  assert.equal(out, ["kw 10", "dec 10 int", "dec2 3 int", "dec3 0", "decnan 5", "frac 3 int", "fdec 0.25 float",
+    "fdec2 1.0", "fstep 0.33", "kwfl 5.0", ""].join("\n"));
+});
+
+test("interact: a float slider's NaN Decimal default is refused, never another start", () => {
+  assert.throws(() => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+from decimal import Decimal
+from ipywidgets import interact
+def f(x=Decimal("NaN")): print(x)
+interact(f, x=(0.0, 1.0))
+`], { encoding: "utf8", stdio: "pipe" }), /NotImplementedError: interact: a float slider's NaN default/);
+});
+
+test("scipy.stats.linregress: a near-perfect fit's r one ulp below 1, as SciPy 1.18.1's (correctly rounded sums)", () => {
+  // (SciPy 1.18.1 on the reviewer's machine: rvalue 0.9999999999999999, pvalue 2.4355054507854153e-142, stderr
+  // 3.512237378548616e-10; the exact values are r = 1 - 3.7e-17, p = 1.33e-146, stderr 2.04e-10, out of float64's
+  // reach through SciPy's formula, whose 1 - r^2 is all rounding error and depends on the BLAS dot's order)
+  const out = py(`
+import scipy.stats as st
+x = list(range(20))
+y = [0.1*i + 0.7 + (1e-8 if i % 2 else 0) for i in x]
+r = st.linregress(x, y)
+print(repr(r.slope), repr(r.intercept), repr(r.rvalue), repr(r.stderr))
+print(abs(r.pvalue / 2.4355054507854153e-142 - 1) < 1e-12)
+`);
+  assert.equal(out, "np.float64(0.10000000007518797) np.float64(0.7000000042857144) np.float64(0.9999999999999999) np.float64(3.512237378548616e-10)\nTrue\n");
+});

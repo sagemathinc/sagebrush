@@ -2086,13 +2086,29 @@ class Figure:
         return FigureCanvas(self)
 
     def set_size_inches(self, w, h=None, forward=True):
+        # (as matplotlib's: the pair made an array, which must be finite and not negative; a zero size is allowed)
+        import numpy as np
         if h is None:
             w, h = w
-        w, h = float(w), float(h)
-        if not (w > 0 and h > 0 and w < float("inf") and h < float("inf")):
-            import numpy as np
-            raise ValueError("figure size must be positive finite not %s" % np.array([w, h]))
-        self._size = (w, h)
+        if w is None or h is None:
+            raise ValueError("Figure.set_size_inches does not accept None; provide both width and height explicitly")
+        size = np.array([w, h])
+        from decimal import Decimal
+        from fractions import Fraction
+        # (NumPy makes a Decimal or a Fraction an object array, which isfinite refuses)
+        if size.dtype.kind in "USO" or isinstance(w, (Decimal, Fraction)) or isinstance(h, (Decimal, Fraction)):
+            raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        if not np.isfinite(size).all():
+            raise ValueError(f'figure size must be positive finite not {size}')
+        if size.dtype.kind == "c":
+            raise NotImplementedError("Figure.set_size_inches: a complex width or height is not supported in Sagebrush")
+        if (size < 0).any():
+            raise ValueError(f'figure size must be positive finite not {size}')
+        if size.shape != (2,):
+            raise ValueError("could not broadcast input array from shape %s into shape (2,)"
+                             % ("(" + ",".join(str(d) for d in size.shape) + ")"))
+        self._size = (float(size[0]), float(size[1]))
 
     def get_size_inches(self):
         import numpy as np
@@ -2105,10 +2121,10 @@ class Figure:
         return self.get_size_inches()[1]
 
     def set_figwidth(self, val, forward=True):
-        self.set_size_inches(val, self._size[1])
+        self.set_size_inches(val, self.get_figheight(), forward=forward)
 
     def set_figheight(self, val, forward=True):
-        self.set_size_inches(self._size[0], val)
+        self.set_size_inches(self.get_figwidth(), val, forward=forward)
 
     def _panels(self):
         for ax in self.axes:
@@ -2226,6 +2242,9 @@ class Figure:
             else:
                 text[k] = v
         import _png
+        # (a figure less than a pixel wide or high, a zero size included: matplotlib's Agg error)
+        if dpi > 0 and math.isfinite(dpi) and (int(min(self._size[0] * dpi, 1.0)) == 0 or int(min(self._size[1] * dpi, 1.0)) == 0):
+            raise ValueError("cannot write empty image")
         png = _png.figure_png(svg, self._size[0], self._size[1], dpi, None if background == "none" else background, list(text.items()))
         _write(fname, png)
 

@@ -434,64 +434,206 @@ def spearmanr(a, b=None, axis=0, nan_policy="propagate", alternative="two-sided"
 
 
 class LinregressResult(tuple):
-    """(slope, intercept, rvalue, pvalue, stderr), with intercept_stderr: SciPy's LinregressResult"""
+    """(slope, intercept, rvalue, pvalue, stderr), with intercept_stderr: SciPy's LinregressResult, a tuple bunch
+    (_make_tuple_bunch): its fields read-only, intercept_stderr an extra field outside the tuple, _asdict(), and copy
+    and pickle through __getnewargs_ex__"""
     _fields = ("slope", "intercept", "rvalue", "pvalue", "stderr")
+    _extra_fields = ("intercept_stderr",)
+    _field_defaults = {}
+    _replace = None
 
-    def __new__(cls, slope, intercept, rvalue, pvalue, stderr, intercept_stderr):
-        self = tuple.__new__(cls, (slope, intercept, rvalue, pvalue, stderr))
-        self.intercept_stderr = intercept_stderr
-        return self
+    def __new__(cls, slope, intercept, rvalue, pvalue, stderr, **extra_fields):
+        return tuple.__new__(cls, (slope, intercept, rvalue, pvalue, stderr))
+
+    def __init__(self, slope, intercept, rvalue, pvalue, stderr, **extra_fields):
+        for key in self._extra_fields:
+            if key not in extra_fields:
+                raise TypeError("missing keyword argument '%s'" % (key,))
+        for key, val in extra_fields.items():
+            if key not in self._extra_fields:
+                raise TypeError("unexpected keyword argument '%s'" % (key,))
+            self.__dict__[key] = val
+
+    def __setattr__(self, key, val):
+        if key in LinregressResult._fields:
+            raise AttributeError("can't set attribute %r of class %r" % (key, self.__class__.__name__))
+        self.__dict__[key] = val
 
     slope = property(lambda self: self[0])
     intercept = property(lambda self: self[1])
     rvalue = property(lambda self: self[2])
     pvalue = property(lambda self: self[3])
     stderr = property(lambda self: self[4])
+    intercept_stderr = property(lambda self: self.__dict__["intercept_stderr"])
+
+    def _asdict(self):
+        out = dict(zip(self._fields, self))
+        out.update(self.__dict__)
+        return out
+
+    def __getnewargs_ex__(self):
+        return tuple(self), dict(self.__dict__)
 
     def __repr__(self):
-        return "LinregressResult(%s, intercept_stderr=%r)" % (
-            ", ".join("%s=%r" % (f, v) for f, v in zip(self._fields, self)), self.intercept_stderr)
+        return "LinregressResult(%s)" % ", ".join("%s=%r" % kv for kv in self._asdict().items())
+
+
+class SmallSampleWarning(RuntimeWarning):
+    """SciPy's warning that a sample is too small for a statistic, whose values are then all NaN
+    (scipy.stats._axis_nan_policy.SmallSampleWarning)"""
+
+
+SmallSampleWarning.__module__ = "scipy.stats._axis_nan_policy"
+
+
+def _flat_items(a):
+    """the elements of a (nested) list or tuple, or of an object array, as Python objects"""
+    if isinstance(a, np.ndarray):
+        return a.reshape(-1).tolist() if a.dtype.kind == "O" else []
+    if isinstance(a, (list, tuple)):
+        out = []
+        for v in a:
+            out.extend(_flat_items(v) if isinstance(v, (list, tuple, np.ndarray)) else [v])
+        return out
+    return [a]
+
+
+def _dot(a, b, f):
+    """a . b in the result type f, as NumPy's dot (BLAS's): below 16 elements a plain sum in order, as BLAS's loop
+    there; from 16, its kernel's lanes, whose order differs between machines: here the correctly rounded sum of the
+    products (float32's multiplied in float64, exactly), which a near-perfect fit's 1 - r^2 needs; an overflow or
+    an infinity of each sign: the plain sum's inf or nan"""
+    if a.size < 16:
+        return f(np.dot(a, b))
+    vals = (np.asarray(a, dtype=float) * np.asarray(b, dtype=float)).tolist()
+    try:
+        return f(_math.fsum(vals))
+    except (OverflowError, ValueError):
+        return f(np.dot(a, b))
 
 
 def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate", keepdims=False):
     """The least-squares line through (x, y), with r, the p-value of a zero slope (t on n - 2 degrees of
-    freedom) and the standard errors of the slope and the intercept, as SciPy's for two 1-d samples"""
+    freedom) and the standard errors of the slope and the intercept, as SciPy's for two 1-d samples (broadcast
+    against each other): its formulas in their order, in the samples' floating type (float32 stays float32); its
+    sample checks (a NaN under nan_policy, too small a sample's SmallSampleWarning and NaNs)."""
+    import warnings
+    from decimal import Decimal
+    from fractions import Fraction
     import scipy.stats as st
-    if axis not in (0, -1) or keepdims:
-        raise NotImplementedError("scipy.stats.linregress: axis=%r, keepdims= are not supported in Sagebrush" % (axis,))
-    _check_nan_policy(nan_policy)
-    if nan_policy != "propagate":
-        raise NotImplementedError("scipy.stats.linregress: nan_policy=%r is not supported in Sagebrush" % (nan_policy,))
-    if alternative not in ("two-sided", "less", "greater"):
-        raise ValueError("`alternative` must be 'less', 'greater', or 'two-sided'.")
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
-    if x.ndim > 1 or y.ndim > 1:
-        raise NotImplementedError("scipy.stats.linregress: 2-d samples are not supported in Sagebrush")
-    x, y = x.reshape(-1), y.reshape(-1)
-    if x.size != y.size:
-        raise ValueError("Array shapes are incompatible for broadcasting.")
-    n = x.size
-    with np.errstate(invalid="ignore", divide="ignore"):
-        xmean, ymean = np.mean(x), np.mean(y)
-        x_, y_ = x - xmean, y - ymean
-        ssxm = np.dot(x_, x_) / n
-        ssym = np.dot(y_, y_) / n
-        ssxym = np.dot(x_, y_) / n
+    if nan_policy not in ("propagate", "omit", "raise"):
+        raise ValueError("nan_policy must be one of {'propagate', 'raise', 'omit'}.")
+    xr, yr = np.asarray(x), np.asarray(y)
+    if axis is None:
+        xr, yr = xr.reshape(-1), yr.reshape(-1)
+    else:
+        if xr.ndim > 1 or yr.ndim > 1:
+            raise NotImplementedError("scipy.stats.linregress: 2-d samples are not supported in Sagebrush")
+        if not isinstance(axis, (int, np.integer)) or isinstance(axis, bool):
+            raise NotImplementedError("scipy.stats.linregress: axis=%r is not supported in Sagebrush" % (axis,))
+        if not -1 <= axis < 1:
+            raise AxisError("source: axis %d is out of bounds for array of dimension 1" % axis)
+    try:
+        shape = tuple(np.broadcast_shapes(xr.shape, yr.shape))
+    except ValueError:
+        raise ValueError("Array shapes are incompatible for broadcasting.") from None
+    n = int(np.prod(shape)) if shape else 1
+    # (SciPy's for a sample NumPy makes an object array: a None fails in the mean's sum, a Decimal or a Fraction in
+    # the dtype check; a complex sample in the p-value's stdtr)
+    for raw in (x, y):
+        items = _flat_items(raw)
+        if any(v is None for v in items):
+            if n <= 1:
+                raise AttributeError("'float' object has no attribute 'dtype'")
+            total = items[0]
+            for v in items[1:]:
+                total = total + v
+        if any(isinstance(v, (Decimal, Fraction)) for v in items):
+            raise AttributeError("'numpy.dtypes.ObjectDType' object has no attribute 'dtype'")
+    if xr.dtype.kind in "US":
+        xr = xr.astype(float)
+    if yr.dtype.kind in "US":
+        yr = yr.astype(float)
+    if xr.dtype.kind == "O":
+        xr = xr.astype(float)
+    if yr.dtype.kind == "O":
+        yr = yr.astype(float)
+    dt = np.result_type(xr, yr)
+    if dt.kind == "c":
+        raise TypeError("ufunc 'stdtr' not supported for the input types, and the inputs could not be safely coerced to "
+                        "any supported types according to the casting rule ''safe''")
+    if dt.kind != "f":
+        dt = np.dtype(np.float64)
+    if dt not in (np.dtype(np.float32), np.dtype(np.float64)):
+        raise NotImplementedError("scipy.stats.linregress: %s samples are not supported in Sagebrush (give float32 or "
+                                  "float64)" % dt)
+    f = dt.type
+    xs = np.broadcast_to(xr.astype(dt), shape).reshape(-1)
+    ys = np.broadcast_to(yr.astype(dt), shape).reshape(-1)
+
+    def result(vals):
+        if keepdims:
+            return LinregressResult(*[np.array([v], dtype=dt) for v in vals[:5]],
+                                    intercept_stderr=np.array([vals[5]], dtype=dt))
+        return LinregressResult(*[f(v) for v in vals[:5]], intercept_stderr=f(vals[5]))
+
+    bad = (xs != xs) | (ys != ys)
+    nans = bool(np.any(bad))
+    if nans and nan_policy == "raise":
+        raise ValueError("The input contains nan values")
+    omitted = False
+    if nans and nan_policy == "omit":
+        xs, ys = xs[~bad], ys[~bad]
+        n, nans, omitted = xs.size, False, True
+    # (a NaN under 'propagate': every field NaN, a sample of one too, with no warning)
+    if nans:
+        return result([_NAN] * 6)
+    if n <= 1:
+        warnings.warn(("After omitting NaNs, one or more sample arguments is too small; " if omitted else
+                       "One or more sample arguments is too small; ") +
+                      "all returned values will be NaN. See documentation for sample size requirements.",
+                      SmallSampleWarning, stacklevel=2)
+        return result([_NAN] * 6)
+
+    # (SciPy's formulas, in their order, in the samples' type)
+    TINY = f(1.0e-20)
+    nf = f(n)
+    with np.errstate(all="ignore"):
+        xmean = f(np.mean(xs))
+        ymean = f(np.mean(ys))
+        x_ = (xs - xmean).astype(dt)
+        y_ = (ys - ymean).astype(dt)
+        # (SciPy's _demean: x's deviations all below its mean's rounding)
+        if xmean != 0 and float(np.max(np.abs(x_))) / abs(float(xmean)) < float(np.finfo(dt).eps) * 10:
+            warnings.warn("Precision loss occurred in moment calculation due to catastrophic cancellation. This "
+                          "occurs when the data are nearly identical. Results may be unreliable.",
+                          RuntimeWarning, stacklevel=2)
+        ssxm = _dot(x_, x_, f) / nf
+        ssym = _dot(y_, y_, f) / nf
+        ssxym = _dot(x_, y_, f) / nf
         if ssxm == 0.0 or ssym == 0.0:
-            r = _NAN if ssxym == 0 else 0.0
+            r = f(_NAN) if ssxym == 0 else f(0.0)
         else:
-            r = float(np.clip(ssxym / np.sqrt(ssxm * ssym), -1.0, 1.0))
-        slope = ssxym / ssxm
-        intercept = ymean - slope * xmean
+            r = f(ssxym / f(np.sqrt(f(ssxm * ssym))))
+            if r == r:
+                r = f(min(max(float(r), -1.0), 1.0))
+        slope = f(ssxym / ssxm)
+        intercept = f(ymean - f(slope * xmean))
         df = n - 2
-        TINY = 1.0e-20
-        t = r * np.sqrt(df / ((1.0 - r + TINY) * (1.0 + r + TINY)))
-        prob = float(_alt_p(st.t, t, alternative, df)) if df > 0 and t == t else _NAN
-        slope_stderr = np.sqrt((1 - r ** 2) * ssym / ssxm / df) if df > 0 else _NAN
-        intercept_stderr = slope_stderr * np.sqrt(ssxm + xmean ** 2)
-    f = lambda v: np.float64(v)
-    return LinregressResult(f(slope), f(intercept), f(r), f(prob), f(slope_stderr), f(intercept_stderr))
+        t = f(r * f(np.sqrt(f(f(df) / f(f(f(f(1.0) - r) + TINY) * f(f(f(1.0) + r) + TINY))))))
+        if alternative not in ("two-sided", "less", "greater"):
+            raise ValueError("`alternative` must be 'less', 'greater', or 'two-sided'.")
+        if df <= 0 or t != t:
+            prob = f(_NAN)
+        elif alternative == "two-sided":
+            prob = f(2) * f(st.t.sf(abs(float(t)), df))
+        elif alternative == "greater":
+            prob = f(st.t.sf(float(t), df))
+        else:
+            prob = f(st.t.cdf(float(t), df))
+        slope_stderr = f(np.sqrt(f(f(f(f(f(1) - f(r * r)) * ssym) / ssxm) / f(df))))
+        intercept_stderr = f(slope_stderr * f(np.sqrt(f(ssxm + f(xmean * xmean)))))
+    return result([slope, intercept, r, prob, slope_stderr, intercept_stderr])
 
 
 # ------------------------------------------------------------------ tests
