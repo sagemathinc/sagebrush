@@ -1,7 +1,8 @@
 """matplotlib.patches for sagebrush: Rectangle, Circle, Ellipse and Polygon,
 drawn by Axes.add_patch as filled polygons (an ellipse by 128 points), with
 matplotlib's defaults: filled with C0 and no visible edge, unless an
-edgecolor is given or fill=False (then the edge is black).
+edgecolor is given or fill=False (then the edge is black); and FancyArrow,
+Axes.arrow's (a black edge by default, as matplotlib's).
 
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
@@ -80,6 +81,15 @@ class Patch:
     def get_label(self):
         return "" if self._label is None else self._label
 
+    def get_alpha(self):
+        return self._alpha
+
+    def get_visible(self):
+        return True
+
+    def get_zorder(self):
+        return 1  # (matplotlib's patches')
+
     def set_label(self, s):
         self._label = s
         # (the shape drawn takes it too, for a legend made after, as matplotlib's)
@@ -150,6 +160,8 @@ class Patch:
         f = self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4")
         # (an RGBA tuple as stored, as matplotlib keeps the one it made when the color was set)
         c = f if isinstance(f, tuple) and len(f) == 4 and self._alpha is None else to_rgba(f, self._alpha)
+        if self._face is None and self._alpha is None and c[3] == 1:
+            c = c[:3] + (1,)  # (the default, 'C0', as matplotlib reads it: an int 1)
         return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
 
     def get_edgecolor(self):
@@ -283,3 +295,129 @@ class Polygon(Patch):
         n = len(self._xy) + (1 if self._closed and self._xy else 0)
         return "Polygon%d((%g, %g) ...)" % ((n,) + self._xy[0]) if self._xy else "Polygon0()"
 
+
+def _hypot(a, b):
+    # (np.hypot's value to the last bit: the square root corrected by its error, as the C library computes it)
+    a, b = abs(a), abs(b)
+    if math.isinf(a) or math.isinf(b):
+        return math.inf
+    if math.isnan(a) or math.isnan(b):
+        return math.nan
+    if a < b:
+        a, b = b, a
+    if b == 0 or b <= a * 2.0 ** -54:
+        return a + b
+    k = 1.0
+    if a > 2.0 ** 500:
+        a, b, k = a * 2.0 ** -600, b * 2.0 ** -600, 2.0 ** 600
+    elif b < 2.0 ** -500:
+        a, b, k = a * 2.0 ** 600, b * 2.0 ** 600, 2.0 ** -600
+    h = math.sqrt(a * a + b * b)
+    if h <= 2.0 * b:
+        d = h - b
+        t1, t2 = a * (2.0 * d - a), (d - 2.0 * (a - b)) * d
+    else:
+        d = h - a
+        t1, t2 = 2.0 * d * (a - 2.0 * b), (4.0 * d - b) * b + d * d
+    return (h - (t1 + t2) / (2.0 * h)) * k
+
+
+def _fma(a, b, c):
+    """a * b + c rounded once, as a fused multiply-add"""
+    if not (math.isfinite(a) and math.isfinite(b) and math.isfinite(c)):
+        return a * b + c
+    from fractions import Fraction
+    r = Fraction(a) * Fraction(b) + Fraction(c)
+    return float(r) if r else a * b + c
+
+
+class FancyArrow(Polygon):
+    """FancyArrow(x, y, dx, dy, width=0.001, ...): an arrow polygon from (x, y)
+    by (dx, dy), as Axes.arrow makes it: its head head_width wide and
+    head_length long (3 * width and 1.5 * head_width by default), after the
+    length unless length_includes_head; shape 'full', 'left' or 'right';
+    overhang the fraction its head's back is swept; head_starts_at_zero."""
+
+    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label"}
+
+    def __init__(self, x, y, dx, dy, *, width=0.001, length_includes_head=False, head_width=None,
+                 head_length=None, shape="full", overhang=0, head_starts_at_zero=False, **kw):
+        for k in kw:
+            if k not in self._KW:
+                raise NotImplementedError("FancyArrow's %s= is not in Sagebrush yet" % k)
+        if kw.get("color") is None and kw.get("edgecolor") is None and kw.get("ec") is None:
+            kw["edgecolor"] = (0.0, 0.0, 0.0, 1.0)  # (matplotlib's FancyArrow: a black edge by default)
+        Patch.__init__(self, **kw)
+        self._closed = True
+        self._x, self._y, self._dx, self._dy = x, y, dx, dy
+        self._width, self._lih, self._shape = width, length_includes_head, shape
+        self._head_width, self._head_length = head_width, head_length
+        self._overhang, self._hsaz = overhang, head_starts_at_zero
+        self._make()
+
+    def _make(self):
+        width = self._width
+        hw = 3 * width if self._head_width is None else self._head_width
+        hl = 1.5 * hw if self._head_length is None else self._head_length
+        if self._shape not in ("full", "left", "right"):
+            raise ValueError("Got unknown shape: %r" % (self._shape,))
+        d = _hypot(self._dx, self._dy)
+        length = d if self._lih else d + hl
+        # (along the arrow, from its end (x + dx, y + dy): the tip, the head's back, its sweep, the tail)
+        xs = []
+        for r in (0.0, -hl, -(1 - self._overhang) * hl, -length):
+            e = r if self._lih else hl + r
+            if self._hsaz:
+                e = e + hl / 2
+            xs.append(e)
+        tip, back, sweep, tail = xs
+        half = [(tip, 0.0), (back, -hw / 2), (sweep, -width / 2), (tail, -width / 2)]
+        if self._shape == "full":
+            pts = half + [(tail, width / 2), (sweep, width / 2), (back, hw / 2), (tip, 0.0)]
+        else:
+            pts = (half if self._shape == "left" else [(u, -v) for u, v in half]) + [(tail, 0.0)]
+        c, s = (self._dx / d, self._dy / d) if d else (0.0, 1.0)
+        ex, ey = self._x + self._dx, self._y + self._dy
+        # (rotated as numpy's matrix product sums: from +0, each term fused)
+        v = [(_fma(b, -s, a * c + 0.0) + ex, _fma(b, c, a * s + 0.0) + ey) for a, b in pts]
+        if v[-1] != v[0]:
+            v.append(v[0])  # (closed, as a Polygon)
+        self._xy = v
+
+    def get_verts(self):
+        return list(self._xy)
+
+    def get_xy(self):
+        import numpy as np
+        return np.array(self._xy)
+
+    def get_path(self):
+        p = self.__dict__.get("_path")
+        if p is None:
+            from matplotlib.path import Path
+            n = len(self._xy)
+            p = self._path = Path(self._xy, [1] + [2] * (n - 2) + [79])
+        return p
+
+    def get_transform(self):
+        if self.axes is None:
+            raise NotImplementedError("the transform of a FancyArrow not on an Axes is not in Sagebrush yet")
+        return self.axes.transData
+
+    def set_data(self, *, x=None, y=None, dx=None, dy=None, width=None, head_width=None, head_length=None):
+        """Change x, y, dx, dy, width, head_width or head_length (None: kept)."""
+        for k, v in (("_x", x), ("_y", y), ("_dx", dx), ("_dy", dy), ("_width", width),
+                     ("_head_width", head_width), ("_head_length", head_length)):
+            if v is not None:
+                setattr(self, k, v)
+        self._make()
+        self.__dict__.pop("_path", None)
+        pr = self._drawn()
+        if pr is not None:
+            from matplotlib.pyplot import _patch_prim
+            q = _patch_prim(self, self._face_default)
+            for k in ("xs", "ys", "_xdata", "_ydata"):
+                setattr(pr, k, getattr(q, k))
+
+    def __str__(self):
+        return "FancyArrow()"

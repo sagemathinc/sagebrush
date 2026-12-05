@@ -9,13 +9,29 @@ and set_text() read and change the legend's entry or title, as matplotlib's.
 """
 
 
-class Text:
-    """A string at (x, y): get_text() and set_text(s)."""
+_HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", "center_baseline")
 
-    def __init__(self, x=0, y=0, text="", **kwargs):
+
+def _check(v, ok, what):
+    if v not in ok:
+        raise ValueError("%r is not a valid value for %s. Supported values are %s" % (v, what, ", ".join(map(repr, ok))))
+    return v
+
+
+class Text:
+    """A string at (x, y): get_text() and set_text(s); its alignments,
+    font size, color and visibility (a table cell's text draws with them)."""
+
+    def __init__(self, x=0, y=0, text="", *, horizontalalignment="left", verticalalignment="baseline", fontsize=None,
+                 color=None, visible=True, **kwargs):
+        from matplotlib import rcParams
         self._x, self._y = x, y
         self._text = "" if text is None else str(text)
         self._get = self._set = None
+        self._ha, self._va = _check(horizontalalignment, _HA, "align"), _check(verticalalignment, _VA, "align")
+        self._size = float(rcParams["font.size"] if fontsize is None else fontsize)
+        self._color = rcParams["text.color"] if color is None else color
+        self._visible = bool(visible)
 
     @classmethod
     def _bound(cls, get, set_):
@@ -35,6 +51,56 @@ class Text:
             self._set(s)
         else:
             self._text = s
+
+    def _own(self, what):
+        if self._get is not None:
+            raise NotImplementedError("set_%s of a legend's text is not in Sagebrush yet" % what)
+
+    def get_horizontalalignment(self):
+        return self._ha
+
+    def set_horizontalalignment(self, align):
+        self._own("horizontalalignment")
+        self._ha = _check(align, _HA, "align")
+
+    def get_verticalalignment(self):
+        return self._va
+
+    def set_verticalalignment(self, align):
+        self._own("verticalalignment")
+        self._va = _check(align, _VA, "align")
+
+    get_ha, set_ha, get_va, set_va = get_horizontalalignment, set_horizontalalignment, get_verticalalignment, set_verticalalignment
+
+    def get_fontsize(self):
+        return self._size
+
+    def set_fontsize(self, size):
+        self._own("fontsize")
+        self._size = float(size)
+
+    def get_color(self):
+        return self._color
+
+    def set_color(self, color):
+        self._own("color")
+        from matplotlib.colors import to_rgba
+        to_rgba(color)  # (an invalid one its ValueError)
+        self._color = color
+
+    def get_visible(self):
+        return self._visible
+
+    def set_visible(self, b):
+        self._own("visible")
+        self._visible = bool(b)
+
+    def get_position(self):
+        return (self._x, self._y)
+
+    def set_position(self, xy):
+        self._own("position")
+        self._x, self._y = xy
 
     def __repr__(self):
         return "Text(%r, %r, %r)" % (self._x, self._y, self.get_text())
