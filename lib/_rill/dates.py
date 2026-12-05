@@ -412,7 +412,8 @@ def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
         # as.Date(0) + 1i prints "1970-01-01"; refused before any output, never a host error.  Only NAs are NA)
         if any(e is not None for e in x.data):
             raise NotSupported("formatting a complex Date")
-        x = RVector("double", list(x.data), x.attrs)
+        # (the same NAs, read as doubles: no copy)
+        x = RVector("double", x.data, x.attrs)
     nm = one_extent_names(x) if names else None
     if not x.data:
         return chr_([], {"names": nm} if nm is not None else None)
@@ -792,6 +793,9 @@ def extreme(sess, call, args, which):
     def is_data(name):
         return name != "na.rm"
 
+    if any(is_data(name) and v is not NULL and not isinstance(v, RVector) for name, v in args):
+        # (a function or a formula among the values: max.default's own error, as on track/r)
+        return _extreme(sess, call, args, which)
     data = [(name, bare(v) if isinstance(v, RVector) else v) for name, v in args]
     for name, v in data:
         if is_data(name) and isinstance(v, RVector) and v.type in ("character", "complex"):
@@ -807,7 +811,7 @@ def extreme(sess, call, args, which):
             # (an empty vector as R writes it, numeric(0); NULL as itself)
             return v if v is NULL or v.type not in empty else Lang(sym(empty[v.type]), [(None, dbl([0]))])
         where = Lang(sym(which + ".default"),
-                     [(None, written(v)) for name, v in data if is_data(name)] + [("na.rm", na_rm)])
+                     [(name, written(v)) for name, v in data if is_data(name)] + [("na.rm", na_rm)])
     out = _extreme(sess, where, data, which)
     return restore(out, next(v for name, v in args if is_data(name)))
 

@@ -346,6 +346,17 @@ test("an operator on a classed value and a complex array is refused", () => {
   }
 });
 
+// (the automatic Codex review of #3580 at c73b4d8b) a function or a formula among a Date's max() values was a host
+// error; refused as on track/r
+test("max() or min() of a Date and a function or formula is refused, not a host error", () => {
+  for (const src of ["max(as.Date(integer(0)), mean)", "max(as.Date(integer(0)), ~x)", "min(as.Date(0), mean)"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support (max|min)\(\) of this kind of value yet/, src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value

@@ -265,7 +265,8 @@ def names_assign(sess, call, args):
     one_extent = "dim" in attrs and len(attrs["dim"].data) == 1
     if value is NULL:
         attrs.pop("names", None)
-        if one_extent:
+        if one_extent and n:
+            # (an array of no elements keeps its list(NULL) dimnames, R 4.5.3)
             attrs.pop("dimnames", None)
         return RVector(x.type, x.data, attrs or None)
     if not isinstance(value, RVector):
