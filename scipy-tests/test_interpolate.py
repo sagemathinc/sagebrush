@@ -58,3 +58,26 @@ for trial in range(12):
     show("rand-cs-%d" % trial, lambda: [s(q).tolist(), s(q, 1).tolist(), s.integrate(xx[0] - 0.5, xx[-1] - 0.1).tolist()])
     show("rand-pchip-%d" % trial, lambda: PchipInterpolator(xx, yy)(q))
     show("rand-lin-%d" % trial, lambda: interp1d(xx, yy, fill_value="extrapolate")(q))
+
+# complex y: the real and imaginary parts splined alike, every bc_type (NUMERIC review of dca2fae3)
+def _r(a):
+    a = np.asarray(a)
+    return (np.round(a.real, 9) + 1j * np.round(a.imag, 9)).tolist()
+_x = np.linspace(0, 2, 6)
+for _y in (np.exp(1j * _x), 1j * _x**2, (1 + 2j) * np.sin(_x)):
+    for _bc in ("not-a-knot", "natural", "clamped", ((1, 0.5j), (2, 1 - 1j))):
+        _cs = CubicSpline(_x, _y, bc_type=_bc)
+        print("complex", _bc, _r(_cs(np.array([.3, 1.1, 2.4]))), _r(_cs(1.3, 1)), _r(_cs.integrate(0, 2)))
+_x3 = np.array([0., 1., 3.])
+print("complex n3", _r(CubicSpline(_x3, 1j * _x3**2)(np.array([.5, 2.5]))))
+print("complex periodic", _r(CubicSpline(_x, np.exp(1j * np.pi * _x), bc_type="periodic")(np.array([.3, 1.7]))))
+# a huge derivative order: answered at once, as SciPy's (SEC review of dca2fae3)
+import warnings
+_p = PPoly(np.array([[1.0], [2.0]]), np.array([0.0, 1.0]))
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    print("derivative 10**9", _p.derivative(10**9).c.tolist(), "derivative 5", _p.derivative(5).c.tolist())
+try:
+    _p(0.5, nu=-10**9)
+except ValueError as e:
+    print("nu -10**9", e)

@@ -476,6 +476,9 @@ class PPoly:
     def __call__(self, x, nu=0, extrapolate=None):
         if extrapolate is None:
             extrapolate = self.extrapolate
+        if nu < 0:
+            # (SciPy's refusal, before any work: a huge negative order looped once per order (SEC review of dca2fae3))
+            raise ValueError("Order of derivative cannot be negative")
         x = np.asarray(x)
         x_shape, x_ndim = x.shape, x.ndim
         x = np.ascontiguousarray(x.ravel(), dtype=np.float64)
@@ -494,12 +497,17 @@ class PPoly:
         """The piecewise polynomial of the derivative of order nu."""
         if nu < 0:
             return self.antiderivative(-nu)
+        if nu >= self.c.shape[0]:
+            # (the order or more: the zero polynomial times SciPy's factor nu!, at once, where _poch would loop nu
+            # times (SEC review of dca2fae3); nu! is inf from 171 on, and 0 * inf NaN with its warning, as SciPy's)
+            c2 = np.zeros((1,) + self.c.shape[1:], dtype=self.c.dtype)
+            if nu > 170:
+                c2 = c2 * np.float64(np.inf)
+            return self.construct_fast(c2, self.x, self.extrapolate, self.axis)
         if nu == 0:
             c2 = self.c.copy()
         else:
             c2 = self.c[:-nu, :].copy()
-        if c2.shape[0] == 0:
-            c2 = np.zeros((1,) + c2.shape[1:], dtype=c2.dtype)
         factor = _poch(np.arange(c2.shape[0], 0, -1), nu)
         c2 = c2 * factor.reshape((c2.shape[0],) + (1,) * (c2.ndim - 1))
         return self.construct_fast(c2, self.x, self.extrapolate, self.axis)
@@ -690,6 +698,12 @@ def _solve_banded_11(ab, b):
     """solve_banded((1, 1), ab, b) for b of shape (n, r): SciPy hands a
     tridiagonal system to LAPACK's dgtsv, Gaussian elimination with partial
     pivoting, here in its order of operations."""
+    if np.iscomplexobj(b):
+        # (a real system, so its complex solve is the real and imaginary parts solved apart, as zgtsv's arithmetic
+        # with real pivots and factors gives them; the float64 copy below would drop the imaginary part:
+        # NUMERIC review of dca2fae3)
+        b = np.asarray(b)
+        return _solve_banded_11(ab, b.real) + 1j * _solve_banded_11(ab, b.imag)
     n = ab.shape[1]
     du = ab[0, 1:].astype(np.float64)
     d = ab[1, :].astype(np.float64)
@@ -768,7 +782,11 @@ class CubicSpline(CubicHermiteSpline):
                 b[1] = 3 * (dxr[0] * slope[1] + dxr[1] * slope[0])
                 b[2] = 2 * slope[1]
                 m = b.shape[0]
-                s = np.linalg.solve(A, b.reshape((m, -1))).reshape(b.shape)
+                bb = b.reshape((m, -1))
+                if np.iscomplexobj(bb):
+                    s = (np.linalg.solve(A, bb.real) + 1j * np.linalg.solve(A, bb.imag)).reshape(b.shape)
+                else:
+                    s = np.linalg.solve(A, bb).reshape(b.shape)
             elif n == 3 and bc[0] == 'periodic':
                 t = (slope / dxr).sum(0) / (1. / dxr).sum(0)
                 s = np.broadcast_to(t, (n,) + y.shape[1:])
