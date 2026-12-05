@@ -5522,7 +5522,11 @@ def _scalar_via_0d(name, npos, kws):
         pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
         dt = kwargs.get("dtype", args[1] if pos else None)
         if dt is not None:
-            # (resolved once, as NumPy does, and the resolved dtype passed on)
+            if not isinstance(dt, (str, type, dtype)):
+                # (an object with a .dtype: NumPy reads it once or twice by the method, so refused by name)
+                raise NotImplementedError("numpy: %s.%s(dtype=) of a %s is not supported yet (a dtype, type or str "
+                                          "is)" % (type(self).__name__, name, type(dt).__name__))
+            # (resolved once and passed on resolved)
             dt = dtype(dt)
             if dt.kind == "c":
                 # (a complex dtype: NumPy's complex product and sums of an infinity differ from a 0-d array's here)

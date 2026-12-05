@@ -54,24 +54,10 @@ for v in [np.int64(2 ** 53 + 1), np.int64(-2 ** 63), np.uint64(2 ** 64 - 1), np.
     print(type(v).__name__, v.item(), show(v.real), show(v.imag), show(v.conjugate()), show(v.conj()))
 
 
-# (a dtype argument resolved once, as NumPy does: an object whose .dtype changes on each read)
-class Spec:
-    def __init__(self, *dts):
-        self.dts, self.reads = list(dts), 0
-
-    @property
-    def dtype(self):
-        self.reads += 1
-        return np.dtype(self.dts[min(self.reads, len(self.dts)) - 1])
-
-
+# (dtype as a str, type or dtype resolved once and passed on resolved; an object with a .dtype is refused by name
+# here, as NumPy reads it once or twice by the method)
 for v, dts in [(np.float64(np.inf), ("float64", "complex64")), (np.float64(2.5), ("int32", "float64")),
                (np.int64(7), ("float32", "int8"))]:
-    for name in ["prod", "sum", "mean"]:
-        for pos in [False, True]:
-            s = Spec(*dts)
-            try:
-                out = show(getattr(v, name)(None, s) if pos else getattr(v, name)(dtype=s))
-            except Exception as e:
-                out = "!! %s" % type(e).__name__
-            print(type(v).__name__, repr(v.item()), name, dts, "positional" if pos else "keyword", "->", out, s.reads)
+    for name in ["prod", "sum", "mean", "std", "var"]:
+        for d in [dts[0], np.dtype(dts[0]), getattr(np, dts[0])]:
+            print(type(v).__name__, repr(v.item()), name, repr(d), "->", show(getattr(v, name)(dtype=d)), show(getattr(v, name)(None, d)))
