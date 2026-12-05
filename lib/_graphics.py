@@ -1002,9 +1002,14 @@ class Polygon(Primitive):
         # (its outline's linestyle, as a line's: circle(..., linestyle='--')
         # was drawn solid, W11)
         dash = DASHES.get(o.get("linestyle", "-"), None) if edge else None
-        return '<path d="%s" fill="%s"%s%s%s/>' % (
+        # (a matplotlib patch's alpha on its edge too, replacing the edge color's own, as matplotlib draws it)
+        ea = o.get("edge_alpha")
+        if edge and ea is not None:
+            edge = _without_alpha(edge)
+        return '<path d="%s" fill="%s"%s%s%s%s/>' % (
             d, _esc(fill), ' fill-opacity="%s"' % _fmt(a) if a is not None else "",
             ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt(o.get("thickness", 1))) if edge else "",
+            ' stroke-opacity="%s"' % _fmt(ea) if edge and ea is not None else "",
             ' stroke-dasharray="%s"' % dash if dash else "")
 
     def describe(self):
@@ -1600,6 +1605,22 @@ class _Placed:
             py = bottom - (y - y0) / dy * h
             out.append((-1e5 if px < -1e5 else 1e5 if px > 1e5 else px, -1e5 if py < -1e5 else 1e5 if py > 1e5 else py))
         return out
+
+
+def _without_alpha(c):
+    """a CSS color without its alpha: '#rrggbbaa' and '#rgba' as '#rrggbb' and '#rgb', 'rgba(r, g, b, a)' as
+    '#rrggbb'; another as it is"""
+    if not c or not isinstance(c, str):
+        return c
+    if c.startswith("#") and len(c) in (5, 9):
+        return c[:len(c) - (1 if len(c) == 5 else 2)]
+    if c.startswith("rgba(") and c.endswith(")"):
+        try:
+            r, g, b = (int(round(float(v))) for v in c[5:-1].split(",")[:3])
+        except ValueError:
+            return c
+        return "#%02x%02x%02x" % (r, g, b)
+    return c
 
 
 def _range(lo, hi, log):
@@ -2523,6 +2544,83 @@ class Panel:
                 out.append('<g font-size="%s"%s>%s</g>' % (_fmt(ts), _fill(c), "".join(lb)))
         return "".join(out)
 
+    def _best_legend_loc(self, P, place, w, h):
+        """matplotlib's loc 'best' (Legend._find_best_position): of its locations in order, the first whose box
+        covers the fewest data vertices, markers and line segments (and bars' boxes)"""
+        verts, segs, boxes = [], [], []
+        for p in self.primitives:
+            if p.options.get("hidden"):
+                continue
+            if isinstance(p, (Line, Points)):
+                pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
+                verts += [q for q in pts if q is not None]
+                if isinstance(p, Line):
+                    segs += [(a, b) for a, b in zip(pts, pts[1:]) if a is not None and b is not None]
+            elif isinstance(p, Rects) or (isinstance(p, Polygon) and p.options.get("box_patch")):
+                # (each bar, and each rectangle patch, its own box, as matplotlib's; a corner outside a log axis's
+                # domain at the box's edge)
+                rects = p.rects if isinstance(p, Rects) else [(b[0], b[2], b[1] - b[0], b[3] - b[2]) for b in [p.bbox()] if b]
+                def at(x, y):
+                    # (a corner at or below 0 on a log axis: at that axis's low edge)
+                    if P.xlog and x <= 0:
+                        x = min(P.xlo, P.xhi)
+                    if P.ylog and y <= 0:
+                        y = min(P.ylo, P.yhi)
+                    return P.map(x, y, clamp=True)
+                for x, y, w_, h_ in rects:
+                    a, c = at(x, y), at(x + w_, y + h_)
+                    if a is not None and c is not None:
+                        boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
+            elif isinstance(p, Polygon):
+                # (another patch: its outline, vertices and edges, as matplotlib's path of it)
+                pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
+                pts = [q for q in pts if q is not None]
+                verts += pts
+                segs += list(zip(pts, pts[1:] + pts[:1]))
+            elif isinstance(p, Patches):
+                b = p.bbox()
+                if b is not None:
+                    a, c = P.map(b[0], b[2], clamp=False), P.map(b[1], b[3], clamp=False)
+                    if a is not None and c is not None:
+                        boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
+            elif isinstance(p, AxLine) and math.isfinite(p.value):
+                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates)
+                f0, f1 = p.span
+                if p.vertical:
+                    q = P.map(p.value, P.ylo, clamp=False)
+                    if q is not None:
+                        segs.append(((q[0], P.top + P.h * (1 - f0)), (q[0], P.top + P.h * (1 - f1))))
+                else:
+                    q = P.map(P.xlo, p.value, clamp=False)
+                    if q is not None:
+                        segs.append(((P.left + P.w * f0, q[1]), (P.left + P.w * f1, q[1])))
+
+        def crosses(a, b, x0, y0, x1, y1):
+            # (a segment meeting the box: an end inside, or crossing one of its sides)
+            if x0 <= a[0] <= x1 and y0 <= a[1] <= y1 or x0 <= b[0] <= x1 and y0 <= b[1] <= y1:
+                return True
+            def cut(p, q, r, s):
+                d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0])
+                if d == 0:
+                    return False
+                t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d
+                u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d
+                return 0 <= t <= 1 and 0 <= u <= 1
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            return any(cut(a, b, corners[i], corners[(i + 1) % 4]) for i in range(4))
+        best, best_bad = "upper right", None
+        for loc in LEGEND_LOCS[1:]:
+            x0, y0 = place(loc)
+            x1, y1 = x0 + w, y0 + h
+            bad = sum(1 for v in verts if x0 <= v[0] <= x1 and y0 <= v[1] <= y1)
+            bad += sum(1 for a, b in segs if crosses(a, b, x0, y0, x1, y1))
+            bad += sum(1 for b in boxes if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0)
+            if best_bad is None or bad < best_bad:
+                best, best_bad = loc, bad
+                if bad == 0:
+                    break
+        return best
+
     def _legend_svg(self, P):
         o = self.options
         if o.get("legend") is False:
@@ -2547,13 +2645,19 @@ class Panel:
         anchor = o.get("legend_anchor")
         if anchor is not None and not isinstance(loc, tuple):
             # (bbox_to_anchor: the legend's loc corner or side at that point, or within that box (x, y, width,
-            # height), in axes fractions, borderaxespad inside it, as matplotlib's; outside the axes as well)
+            # height), in axes fractions, borderaxespad inside it, as matplotlib's; outside the axes as well; 'best'
+            # scored within that box)
             bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
             bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
             by = P.top + (1 - anchor[1]) * P.h - bh
             pad = o.get("legend_pad", 0.5 * 10 * 100 / 72)
-            lx = bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2
-            ly = by + pad if "upper" in loc else by + bh - h - pad if "lower" in loc else by + (bh - h) / 2
+
+            def place_in(loc):
+                return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
+                        by + pad if "upper" in loc else by + bh - h - pad if "lower" in loc else by + (bh - h) / 2)
+            if loc == "best":
+                loc = self._best_legend_loc(P, place_in, w, h)
+            lx, ly = place_in(loc)
         elif isinstance(loc, tuple):  # (its lower left corner at axes fractions)
             lx, ly = P.left + loc[0] * P.w, P.top + (1 - loc[1]) * P.h - h
         else:
@@ -2561,8 +2665,13 @@ class Panel:
             # doesn't name: "center right" is halfway up, "upper center"
             # halfway across)
             pad = o.get("legend_pad", 8)
-            lx = P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2
-            ly = P.top + P.h - h - pad if "lower" in loc else P.top + pad if "upper" in loc else P.top + (P.h - h) / 2
+
+            def place(loc):
+                return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
+                        P.top + P.h - h - pad if "lower" in loc else P.top + pad if "upper" in loc else P.top + (P.h - h) / 2)
+            if loc == "best":
+                loc = self._best_legend_loc(P, place, w, h)
+            lx, ly = place(loc)
         self._legend_box = (lx, ly, w, h)  # (render_svg widens the figure to a legend outside it)
         out = ['<g class="sb-legend"><rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
             _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))]
@@ -2584,10 +2693,17 @@ class Panel:
             elif p.kind == "points":
                 out.append(_marker(p.options.get("marker", "o"), lx + 18, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
             else:
-                ec = to_color(p.options.get("legend_edge"))  # (a swatch's outline, if its entry asks for one)
+                # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
+                ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
+                fc = "none" if p.kind == "polygon" and p.options.get("fill") is False else c
+                al = p.options.get("alpha")
+                if al is not None:
+                    # (the artist's alpha replaces a color's own, as matplotlib's: not applied on top of it)
+                    ec, fc = _without_alpha(ec), _without_alpha(fc)
                 out.append('<rect x="%s" y="%s" width="22" height="10" fill="%s"%s%s/>' % (
-                    _fmt(lx + 7), _fmt(cy - 5), c, ' fill-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else "",
-                    ' stroke="%s" stroke-width="1"' % _esc(ec) if ec else ""))
+                    _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
+                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))
+                     + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="11">%s</text>' % (_fmt(lx + 35), _fmt(cy), mk.svg(s, 11) if mk else _rich(s)))
         out.append("</g>")
         return "".join(out)
