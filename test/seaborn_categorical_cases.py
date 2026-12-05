@@ -52,8 +52,8 @@ for name, groups in sets.items():
             k = KDE(cut=2, gridsize=100)
             d, s = k(g)
             dens.append((s, d))
-        peak = max(d.max() for _, d in dens)
-        curves = [(s, d / peak * 0.4) for s, d in dens]
+        # (wide-form data: seaborn scales each column's violin on its own, its widest density at half the width)
+        curves = [(s, d / d.max() * 0.4) for s, d in dens]
     for i, (s, h) in enumerate(curves):
         s, h = np.asarray(s), np.asarray(h)
         print(name, "violin", i, len(s), r(s[[0, 1, 50, -1]]), r(h[[0, 1, 50, -1]]), round(float(h.max()), 9))

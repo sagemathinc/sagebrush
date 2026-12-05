@@ -35,7 +35,7 @@ def __getattr__(name):
 
 def set_theme(context="notebook", style="darkgrid", palette="deep", font="sans-serif", font_scale=1, color_codes=True,
               rc=None):
-    set_style(style)
+    set_style(style, rc)
 
 
 def set(*args, **kw):
@@ -53,6 +53,9 @@ def set_style(style=None, rc=None):
         # (Sagebrush's note about style settings it doesn't draw yet: seaborn's set prints nothing)
         warnings.filterwarnings("ignore", message="Sagebrush does not draw")
         plt.style.use(_STYLES[style])
+        if rc:
+            # (the overrides, after the style, as seaborn applies them)
+            plt.rcParams.update(rc)
 
 
 # ---------------------------------------------------------------- data
@@ -151,20 +154,30 @@ def _edges(x, bins, binwidth, binrange, discrete):
 def _hist(x, edges, stat):
     counts = np.histogram(x, bins=edges)[0].astype(float)
     widths = np.diff(edges)
-    n = x.size
+    # (seaborn normalizes by the values the bins count: those outside a binrange or explicit bins are left out; none
+    # counted, NaN)
+    n = counts.sum()
     if stat == "count":
         h = counts
     elif stat == "frequency":
         h = counts / widths
     elif stat in ("probability", "proportion"):
-        h = counts / n
+        h = counts / n if n else np.full(counts.size, np.nan)
     elif stat == "percent":
-        h = counts / n * 100
+        h = counts / n * 100 if n else np.full(counts.size, np.nan)
     elif stat == "density":
-        h = counts / n / widths
+        h = counts / n / widths if n else np.full(counts.size, np.nan)
     else:
         raise ValueError("stat must be one of count, frequency, probability, proportion, percent, density")
     return h, widths
+
+
+def _singular(x):
+    # (seaborn skips the density of fewer than two values or of values with no variance)
+    return x.size < 2 or _math.isclose(float(np.var(x)), 0.0)
+
+
+_SINGULAR = "Dataset has 0 variance; skipping density estimate. Pass `warn_singular=False` to disable this warning."
 
 
 def _kde(x, gridsize=200, cut=3, bw_adjust=1.0, clip=None):
@@ -203,9 +216,10 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
     edges = _edges(v, bins, binwidth, binrange, bool(discrete))
     h, widths = _hist(v, edges, stat)
     left = edges[:-1] + (1 - shrink) / 2 * widths
-    bar_kw = {"alpha": kwargs.pop("alpha", 0.75), "edgecolor": kwargs.pop("edgecolor", "white")}
-    if "linewidth" in kwargs:
-        bar_kw["linewidth"] = kwargs.pop("linewidth")
+    bar_kw = {"alpha": kwargs.pop("alpha", 0.75), "edgecolor": kwargs.pop("edgecolor", kwargs.pop("ec", "white"))}
+    lw = kwargs.pop("linewidth", kwargs.pop("lw", None))
+    if lw is not None:
+        bar_kw["linewidth"] = lw
     bar_kw.update(kwargs)
     w = widths * shrink
     if w.size and np.allclose(w, w[0], rtol=1e-9, atol=0):  # (linspace's widths, equal but for rounding)
@@ -215,13 +229,13 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
         for xi, hi, wi in zip(left.tolist(), h.tolist(), w.tolist()):
             ax.bar([xi], [hi], width=wi, align="edge", color=color, **bar_kw)
     _layer(ax, kind="bars", x=left.tolist(), w=(widths * shrink).tolist(), h=h.tolist())
-    if kde:
+    if kde and not _singular(v):  # (a singular density: no line, and no warning, in histplot)
         kw = dict(kde_kws or {})
         kw.setdefault("cut", 0)
         s, d = _kde(v, gridsize=kw.get("gridsize", 200), cut=kw["cut"], bw_adjust=kw.get("bw_adjust", 1.0),
                     clip=kw.get("clip"))
-        d = d * float((h * widths).sum())
-        ax.plot(s, d, color=color, **dict(line_kws or {}))
+        d = d * float(np.nansum(h * widths))
+        ax.plot(s, d, **{"color": color, **dict(line_kws or {})})
         _layer(ax, kind="line", x=s.tolist(), y=d.tolist())
     _labels(ax, _label(data, x), {"count": "Count", "frequency": "Frequency", "probability": "Probability",
                                   "proportion": "Proportion", "percent": "Percent", "density": "Density"}[stat])
@@ -241,12 +255,21 @@ def kdeplot(data=None, *, x=None, y=None, hue=None, weights=None, palette=None, 
     if ax is None:
         ax = plt.gca()
     color = _DEEP[0] if color is None else color
-    s, d = _kde(v, gridsize=gridsize, cut=cut, bw_adjust=bw_adjust, clip=clip)
-    ax.plot(s, d, color=color, **kwargs)
-    if fill:
-        ax.fill_between(s, 0, d, color=color, alpha=0.25)
-    _layer(ax, kind="line", x=s.tolist(), y=d.tolist())
     _labels(ax, _label(data, x), "Density")
+    if _singular(v):
+        if warn_singular:
+            import warnings
+            warnings.warn(_SINGULAR, UserWarning, stacklevel=2)
+        return ax
+    s, d = _kde(v, gridsize=gridsize, cut=cut, bw_adjust=bw_adjust, clip=clip)
+    if fill:
+        # (a filled density is one shape, its alpha 0.25 unless given)
+        a = kwargs.pop("alpha", 0.25)
+        ax.fill_between(s.tolist(), [0.0] * s.size, d.tolist(), color=color, alpha=a, **kwargs)
+        _layer(ax, kind="fill", x=s.tolist(), y=d.tolist(), alpha=a)
+    else:
+        ax.plot(s, d, color=color, **kwargs)
+        _layer(ax, kind="line", x=s.tolist(), y=d.tolist())
     return ax
 
 
@@ -277,9 +300,11 @@ class FacetGrid:
 def displot(data=None, *, x=None, y=None, hue=None, row=None, col=None, weights=None, kind="hist", rug=False,
             rug_kws=None, log_scale=None, legend=True, palette=None, hue_order=None, hue_norm=None, color=None,
             col_wrap=None, row_order=None, col_order=None, height=5, aspect=1, facet_kws=None, **kwargs):
-    for name, value in (("row", row), ("col", col), ("hue", hue)):
+    for name, value in (("row", row), ("col", col), ("hue", hue), ("facet_kws", facet_kws), ("rug_kws", rug_kws)):
         if value is not None:
             raise _unsupported("displot(%s=...)" % name)
+    if rug:
+        raise _unsupported("displot(rug=True)")
     fig = plt.figure(figsize=(height * aspect, height))
     ax = fig.add_subplot(1, 1, 1)
     if kind == "hist":
@@ -293,10 +318,30 @@ def displot(data=None, *, x=None, y=None, hue=None, row=None, col=None, weights=
 
 # ---------------------------------------------------------------- categorical
 
-def _groups(data, x, y, orient):
-    """The categorical plots' groups: (labels, list of value arrays, value axis "y" or "x"). A list or an array is one
-    unlabelled group; a DataFrame or a dict without x and y, one group per column (seaborn's wide form); x and y
-    naming data's columns, one group per category of the categorical one, in order of first appearance."""
+def _null(c):
+    # (a missing category: None or NaN, which seaborn leaves out)
+    return c is None or (isinstance(c, float) and c != c)
+
+
+def _category_order(cats, order):
+    # (seaborn's categorical_order: as given; else numbers sorted, other values in order of first appearance)
+    if order is not None:
+        return list(order)
+    seen = [c for c in dict.fromkeys(cats) if not _null(c)]
+    if seen and all(isinstance(c, (int, float, np.integer, np.floating)) and not isinstance(c, bool) for c in seen):
+        return sorted(seen)
+    return seen
+
+
+def _cat_label(c):
+    return str(c)
+
+
+def _groups(data, x, y, orient, order=None):
+    """The categorical plots' groups: (labels, list of value arrays, value axis "y" or "x", wide, axis names). A list
+    or an array is one unlabelled group; a DataFrame or a dict without x and y, one group per column (seaborn's wide
+    form, each violin scaled on its own); x and y, one group per category of the categorical one, in seaborn's order,
+    missing categories left out."""
     vert = orient not in ("h", "x", "horizontal")
     if x is None and y is None:
         if data is None:
@@ -307,33 +352,40 @@ def _groups(data, x, y, orient):
         elif hasattr(data, "columns") and hasattr(data, "__getitem__"):
             cols = list(data.columns)
         if cols is not None:
+            names = [str(c) for c in cols]
+            byname = dict(zip(names, cols))
+            keep = [str(c) for c in order] if order is not None else names
             groups = []
-            names = []
-            for c in cols:
-                v = np.asarray(data[c], dtype=float).ravel()
+            for nm in keep:
+                v = np.asarray(data[byname[nm]], dtype=float).ravel() if nm in byname else np.zeros(0)
                 groups.append(v[np.isfinite(v)])
-                names.append(str(c))
-            return names, groups, ("y" if vert else "x")
+            return keep, groups, ("y" if vert else "x"), True, (None, None)
         a = np.asarray(data, dtype=float)
         if a.ndim == 2:
             groups = [c[np.isfinite(c)] for c in a.T]
-            return [str(i) for i in range(len(groups))], groups, ("y" if vert else "x")
+            return [str(i) for i in range(len(groups))], groups, ("y" if vert else "x"), True, (None, None)
         a = a.ravel()
-        return [None], [a[np.isfinite(a)]], ("y" if vert else "x")
+        return [None], [a[np.isfinite(a)]], ("y" if vert else "x"), False, (None, None)
     if x is not None and y is not None:
         xs, ys = (data[x], data[y]) if isinstance(x, str) else (x, y)
         xa, ya = list(xs), list(ys)
+        if len(xa) != len(ya):
+            raise ValueError("All arrays must be of the same length")
+        names = (_label(data, x), _label(data, y))
         # (the categories are x's values, vertically; y's, horizontally)
         cats_v, vals_v, axis = (xa, ya, "y") if vert else (ya, xa, "x")
-        order = list(dict.fromkeys(cats_v))
+        cats = _category_order(cats_v, order)
         groups = []
-        for c in order:
-            v = np.asarray([vv for cc, vv in zip(cats_v, vals_v) if cc == c], dtype=float)
+        for c in cats:
+            v = np.asarray([vv for cc, vv in zip(cats_v, vals_v) if not _null(cc) and cc == c], dtype=float)
             groups.append(v[np.isfinite(v)])
-        return [str(c) for c in order], groups, axis
-    v = data[x if x is not None else y] if data is not None and isinstance(x if x is not None else y, str) else (x if x is not None else y)
+        return [_cat_label(c) for c in cats], groups, axis, False, names
+    key = x if x is not None else y
+    v = data[key] if data is not None and isinstance(key, str) else key
     a = np.asarray(v, dtype=float).ravel()
-    return [None], [a[np.isfinite(a)]], ("x" if x is not None else "y")
+    name = _label(data, key)
+    names = (name, None) if x is not None else (None, name)
+    return [None], [a[np.isfinite(a)]], ("x" if x is not None else "y"), False, names
 
 
 def _box_stats(v, whis=1.5):
@@ -351,7 +403,8 @@ def _box_stats(v, whis=1.5):
             "fliers": np.sort(fliers).tolist()}
 
 
-def _cat_axes(ax, labels, axis):
+def _cat_axes(ax, labels, axis, names=(None, None)):
+    _labels(ax, names[0], names[1])
     n = len(labels)
     lim = (-0.5, n - 0.5)
     if axis == "y":
@@ -390,9 +443,12 @@ def boxplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, 
             palette=None, saturation=0.75, fill=True, dodge="auto", width=0.8, gap=0, whis=1.5, linecolor="auto",
             linewidth=None, fliersize=None, hue_norm=None, native_scale=False, log_scale=None, formatter=None,
             legend="auto", ax=None, **kwargs):
-    if hue is not None or log_scale is not None:
-        raise _unsupported("boxplot's hue and log_scale")
-    labels, groups, axis = _groups(data, x, y, orient)
+    if hue is not None or log_scale is not None or native_scale:
+        raise _unsupported("boxplot's hue, log_scale and native_scale")
+    showfliers = kwargs.pop("showfliers", True)
+    if kwargs:
+        raise _unsupported("boxplot(%s=...)" % sorted(kwargs)[0])
+    labels, groups, axis, wide, names = _groups(data, x, y, orient, order)
     if ax is None:
         ax = plt.gca()
     face = _DEEP[0] if color is None else color
@@ -416,12 +472,12 @@ def boxplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, 
         cw = width / 4
         _cross(ax, axis, i - cw, i + cw, st["whislo"], color=edge, linewidth=lw)
         _cross(ax, axis, i - cw, i + cw, st["whishi"], color=edge, linewidth=lw)
-        if st["fliers"]:
+        if st["fliers"] and showfliers:
             pts = [i] * len(st["fliers"])
             xs, ys = (pts, st["fliers"]) if axis == "y" else (st["fliers"], pts)
             ax.plot(xs, ys, linestyle="none", marker="d", markersize=fliersize or 5, color=edge)
-        _layer(ax, kind="box", pos=i, **st)
-    _cat_axes(ax, labels, axis)
+        _layer(ax, kind="box", pos=i, **dict(st, fliers=st["fliers"] if showfliers else []))
+    _cat_axes(ax, labels, axis, names)
     return ax
 
 
@@ -430,52 +486,63 @@ def violinplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=Non
                linewidth=None, linecolor="auto", cut=2, gridsize=100, bw_method="scott", bw_adjust=1,
                density_norm="area", common_norm=False, hue_norm=None, formatter=None, log_scale=None,
                native_scale=False, legend="auto", inner_kws=None, ax=None, **kwargs):
-    if hue is not None or split or bw_method != "scott" or log_scale is not None:
-        raise _unsupported("violinplot's hue, split, bw_method and log_scale")
+    if hue is not None or split or bw_method != "scott" or log_scale is not None or native_scale:
+        raise _unsupported("violinplot's hue, split, bw_method, log_scale and native_scale")
     if density_norm not in ("area", "width"):
         raise _unsupported("violinplot(density_norm=%r)" % density_norm)
-    labels, groups, axis = _groups(data, x, y, orient)
+    if kwargs or inner_kws:
+        raise _unsupported("violinplot(%s=...)" % (sorted(kwargs)[0] if kwargs else "inner_kws"))
+    labels, groups, axis, wide, names = _groups(data, x, y, orient, order)
     if ax is None:
         ax = plt.gca()
-    face = _DEEP[0] if color is None else color
+    main = _DEEP[0] if color is None else color
     edge = "#3f3f3f" if linecolor == "auto" else linecolor
-    curves = []
-    for v in groups:
-        if v.size < 2:
-            curves.append(None)
-            continue
-        curves.append(_kde(v, gridsize=gridsize, cut=cut, bw_adjust=bw_adjust))
-    peak = max((d.max() for c in curves if c is not None for d in [c[1]]), default=1.0)
+    if not fill:
+        # (an unfilled violin: its outline in the main color)
+        edge = main if linecolor == "auto" else linecolor
+    curves = [None if _singular(v) else _kde(v, gridsize=gridsize, cut=cut, bw_adjust=bw_adjust) for v in groups]
+    # (density_norm "area": the widest density at half the width; wide-form data's columns are each scaled on their
+    # own, long-form categories on one scale; "width": each its own)
+    peak = max((c[1].max() for c in curves if c is not None), default=1.0)
     for i, (v, c) in enumerate(zip(groups, curves)):
+        if v.size == 0:
+            continue
         if c is None:
+            # (no density: seaborn's violin is a line across the full width at the value)
+            val = float(v[0])
+            _cross(ax, axis, i - width / 2, i + width / 2, val, color=edge)
+            _layer(ax, kind="violin", pos=i, support=[val], half=[width / 2], singular=True)
             continue
         s, d = c
-        # (seaborn's density_norm: "area", every violin on one scale, the widest density at half the width; "width",
-        # each its own)
-        half = d / (peak if density_norm == "area" else d.max()) * (width / 2)
-        _fill_violin(ax, axis, i, s, half, face)
+        top = d.max() if (density_norm == "width" or wide) else peak
+        half = d / top * (width / 2)
+        if fill:
+            _fill_violin(ax, axis, i, s, half, main)
         if axis == "y":
             ax.plot((i - half).tolist() + (i + half)[::-1].tolist(), s.tolist() + s[::-1].tolist(), color=edge)
         else:
             ax.plot(s.tolist() + s[::-1].tolist(), (i - half).tolist() + (i + half)[::-1].tolist(), color=edge)
         st = _box_stats(v)
-        if inner == "box":
+        if inner is not None and inner.startswith("box"):
             _seg(ax, axis, i, st["whislo"], st["whishi"], color=edge, linewidth=1.5)
             _seg(ax, axis, i, st["q1"], st["q3"], color=edge, linewidth=4.5)
             pt = ([i], [st["med"]]) if axis == "y" else ([st["med"]], [i])
             ax.plot(*pt, linestyle="none", marker="o", markersize=3, color="white")
-        elif inner in ("quart", "quartile"):
+        elif inner is not None and inner.startswith("quart"):
             for q in (st["q1"], st["med"], st["q3"]):
                 w = float(np.interp(q, s, half))
                 _cross(ax, axis, i - w, i + w, q, color=edge, linestyle="--" if q != st["med"] else "-")
-        elif inner in ("stick", "point"):
+        elif inner is not None and inner.startswith("stick"):
             for val in v:
                 w = float(np.interp(val, s, half))
                 _cross(ax, axis, i - w, i + w, val, color=edge, linewidth=0.5)
+        elif inner is not None and inner.startswith("point"):
+            pts = ([float(i)] * v.size, v.tolist()) if axis == "y" else (v.tolist(), [float(i)] * v.size)
+            ax.scatter(pts[0], pts[1], s=4, color=edge)
         elif inner is not None:
-            raise _unsupported("violinplot(inner=%r)" % inner)
-        _layer(ax, kind="violin", pos=i, support=s.tolist(), half=half.tolist(), **st)
-    _cat_axes(ax, labels, axis)
+            raise ValueError("inner must be one of box, quart, stick, point or None")
+        _layer(ax, kind="violin", pos=i, support=s.tolist(), half=half.tolist(), inner=inner, fill=bool(fill), **st)
+    _cat_axes(ax, labels, axis, names)
     return ax
 
 
@@ -498,21 +565,27 @@ def _fill_vertical(ax, i, s, half, face):
 def stripplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, jitter=True, dodge=False,
               orient=None, color=None, palette=None, size=5, edgecolor="face", linewidth=0, hue_norm=None,
               log_scale=None, native_scale=False, formatter=None, legend="auto", ax=None, **kwargs):
-    if hue is not None or log_scale is not None:
-        raise _unsupported("stripplot's hue and log_scale")
-    labels, groups, axis = _groups(data, x, y, orient)
+    if hue is not None or log_scale is not None or native_scale:
+        raise _unsupported("stripplot's hue, log_scale and native_scale")
+    labels, groups, axis, wide, names = _groups(data, x, y, orient, order)
     if ax is None:
         ax = plt.gca()
     face = _DEEP[0] if color is None else color
-    # (seaborn's jitter: 0.1 of the categories' spacing, or the amount given, uniform on either side)
+    # (marker edges: none at linewidth 0, seaborn's default; else the edge color, the face's for "face")
+    if linewidth:
+        kwargs.setdefault("edgecolors", face if edgecolor == "face" else edgecolor)
+        kwargs.setdefault("linewidths", linewidth)
+    # (seaborn's jitter: 0.1 of the categories' spacing, or the amount given, uniform on either side; a lone point
+    # is not jittered)
     jlim = 0.1 if jitter is True else float(jitter or 0)
     for i, v in enumerate(groups):
-        off = np.random.uniform(-jlim, jlim, v.size) if jlim else np.zeros(v.size)
+        off = np.random.uniform(-jlim, jlim, v.size) if jlim and v.size > 1 else np.zeros(v.size)
         pos = i + off
         xs, ys = (pos, v) if axis == "y" else (v, pos)
         ax.scatter(xs.tolist(), ys.tolist(), s=size ** 2, color=face, **kwargs)
-        _layer(ax, kind="points", pos=i, values=v.tolist(), offsets=off.tolist())
-    _cat_axes(ax, labels, axis)
+        _layer(ax, kind="points", pos=i, values=v.tolist(), offsets=off.tolist(),
+               edge=kwargs.get("edgecolors"), linewidth=kwargs.get("linewidths", 0))
+    _cat_axes(ax, labels, axis, names)
     return ax
 
 
@@ -522,9 +595,9 @@ def swarmplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None
     """Points that don't overlap, as seaborn's swarm places them: each value, from the smallest, at the free position
     closest to its category's center. The point's size in data units comes from the default figure's (Sagebrush's
     Axes has no transforms), so the swarm's width can differ from seaborn's by a little."""
-    if hue is not None or log_scale is not None:
-        raise _unsupported("swarmplot's hue and log_scale")
-    labels, groups, axis = _groups(data, x, y, orient)
+    if hue is not None or log_scale is not None or native_scale:
+        raise _unsupported("swarmplot's hue, log_scale and native_scale")
+    labels, groups, axis, wide, names = _groups(data, x, y, orient, order)
     if ax is None:
         ax = plt.gca()
     face = _DEEP[0] if color is None else color
@@ -540,7 +613,7 @@ def swarmplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None
         xs, ys = (pos, v) if axis == "y" else (v, pos)
         ax.scatter(xs.tolist(), ys.tolist(), s=size ** 2, color=face, **kwargs)
         _layer(ax, kind="points", pos=i, values=v.tolist(), offsets=off.tolist())
-    _cat_axes(ax, labels, axis)
+    _cat_axes(ax, labels, axis, names)
     return ax
 
 
@@ -589,12 +662,22 @@ def lineplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, unit
         xs = np.asarray(data[x] if isinstance(x, str) else x, dtype=float).ravel()
         ys = np.asarray(data[y] if isinstance(y, str) else y, dtype=float).ravel()
         xl, yl = _label(data, x), _label(data, y)
-    if len(_builtins.set(xs.tolist())) != xs.size:  # (the builtin: this module defines seaborn.set)
-        raise _unsupported("lineplot with repeated x values (its mean and confidence band)")
+    if xs.size != ys.size:
+        raise ValueError("All arrays must be of the same length")
+    # (rows missing either value are left out, as seaborn drops them)
+    keep = np.isfinite(xs) & np.isfinite(ys)
+    xs, ys = xs[keep], ys[keep]
+    if orient not in ("x", "y"):
+        raise ValueError("`orient` must be either 'x' or 'y', not %r." % (orient,))
+    key = xs if orient == "x" else ys
+    if len(_builtins.set(key.tolist())) != key.size:  # (the builtin: this module defines seaborn.set)
+        raise _unsupported("lineplot with repeated %s values (its mean and confidence band)" % orient)
     if sort:
-        o = np.argsort(xs, kind="mergesort")
+        # (sorted along orient's variable)
+        o = np.argsort(key, kind="mergesort")
         xs, ys = xs[o], ys[o]
-    ax.plot(xs.tolist(), ys.tolist(), color=kwargs.pop("color", _DEEP[0]), **kwargs)
+    # (no color given: the Axes' next one, so each line takes the next color of the cycle)
+    ax.plot(xs.tolist(), ys.tolist(), **kwargs)
     _layer(ax, kind="line", x=xs.tolist(), y=ys.tolist())
     _labels(ax, xl, yl)
     return ax
@@ -618,34 +701,55 @@ class JointGrid:
 def jointplot(data=None, *, x=None, y=None, hue=None, kind="scatter", height=6, ratio=5, space=0.2, dropna=False,
               xlim=None, ylim=None, color=None, palette=None, hue_order=None, hue_norm=None, marginal_ticks=False,
               joint_kws=None, marginal_kws=None, **kwargs):
-    """A scatterplot of y against x with each one's histogram on its margin."""
+    """A scatterplot of y against x with each one's histogram on its margin, the margins sharing the joint Axes'
+    x and y axes."""
     if hue is not None or kind != "scatter":
         raise _unsupported("jointplot's hue and kinds other than scatter")
+    mkw = dict(marginal_kws or {})
+    hist_opts = {k: mkw.pop(k) for k in ("bins", "binwidth", "binrange", "discrete", "stat") if k in mkw}
+    if mkw:
+        raise _unsupported("jointplot(marginal_kws={%r: ...})" % sorted(mkw)[0])
     xs = np.asarray(data[x] if isinstance(x, str) else x, dtype=float).ravel()
     ys = np.asarray(data[y] if isinstance(y, str) else y, dtype=float).ravel()
-    keep = np.isfinite(xs) & np.isfinite(ys)
-    xs, ys = xs[keep], ys[keep]
+    if xs.size != ys.size:
+        raise ValueError("All arrays must be of the same length")
+    # (the scatter takes the pairs with both values; each margin, every value of its own variable)
+    both = np.isfinite(xs) & np.isfinite(ys)
+    mx, my = xs[np.isfinite(xs)], ys[np.isfinite(ys)]
+    if dropna:
+        mx, my = xs[both], ys[both]
     color = _DEEP[0] if color is None else color
     fig = plt.figure(figsize=(height, height))
     total = ratio + 1
-    gs = fig.add_gridspec(total, total)
+    gs = fig.add_gridspec(total, total, wspace=space, hspace=space)
     ax_joint = fig.add_subplot(gs[1:, :-1])
-    ax_marg_x = fig.add_subplot(gs[0, :-1])
-    ax_marg_y = fig.add_subplot(gs[1:, -1])
-    ax_joint.scatter(xs.tolist(), ys.tolist(), color=color, **dict(joint_kws or {}), **kwargs)
-    _layer(ax_joint, kind="scatter", x=xs.tolist(), y=ys.tolist())
-    hx, wx = _hist(xs, _edges(xs, "auto", None, None, False), "count")
-    ex = _edges(xs, "auto", None, None, False)
-    ax_marg_x.bar(ex[:-1].tolist(), hx.tolist(), width=float(wx[0]), align="edge", color=color, alpha=0.75,
-                  edgecolor="white")
+    ax_marg_x = fig.add_subplot(gs[0, :-1], sharex=ax_joint)
+    ax_marg_y = fig.add_subplot(gs[1:, -1], sharey=ax_joint)
+    ax_joint.scatter(xs[both].tolist(), ys[both].tolist(), **{"color": color, **dict(joint_kws or {}), **kwargs})
+    _layer(ax_joint, kind="scatter", x=xs[both].tolist(), y=ys[both].tolist())
+    stat = hist_opts.get("stat", "count")
+    ex = _edges(mx, hist_opts.get("bins", "auto"), hist_opts.get("binwidth"), hist_opts.get("binrange"),
+                bool(hist_opts.get("discrete"))) if mx.size else np.array([0.0, 1.0])
+    hx, wx = _hist(mx, ex, stat)
+    for e, h_, w_ in zip(ex[:-1].tolist(), hx.tolist(), wx.tolist()):
+        ax_marg_x.bar([e], [h_], width=w_, align="edge", color=color, alpha=0.75, edgecolor="white")
     _layer(ax_marg_x, kind="bars", x=ex[:-1].tolist(), w=wx.tolist(), h=hx.tolist())
-    ey = _edges(ys, "auto", None, None, False)
-    hy, wy = _hist(ys, ey, "count")
-    ax_marg_y.barh(ey[:-1].tolist(), hy.tolist(), height=float(wy[0]), align="edge", color=color, alpha=0.75,
-                   edgecolor="white") if _barh_takes_align() else \
-        ax_marg_y.barh([float(e + w / 2) for e, w in zip(ey[:-1], wy)], hy.tolist(), height=float(wy[0]),
-                       color=color, alpha=0.75, edgecolor="white")
+    ey = _edges(my, hist_opts.get("bins", "auto"), hist_opts.get("binwidth"), hist_opts.get("binrange"),
+                bool(hist_opts.get("discrete"))) if my.size else np.array([0.0, 1.0])
+    hy, wy = _hist(my, ey, stat)
+    for e, h_, w_ in zip(ey[:-1].tolist(), hy.tolist(), wy.tolist()):
+        if _barh_takes_align():
+            ax_marg_y.barh([e], [h_], height=w_, align="edge", color=color, alpha=0.75, edgecolor="white")
+        else:
+            ax_marg_y.barh([e + w_ / 2], [h_], height=w_, color=color, alpha=0.75, edgecolor="white")
     _layer(ax_marg_y, kind="bars", x=ey[:-1].tolist(), w=wy.tolist(), h=hy.tolist())
+    # (the margins' shared axes carry no tick labels, nor, without marginal_ticks, their count axes)
+    ax_marg_x.tick_params(labelbottom=False, labelleft=bool(marginal_ticks))
+    ax_marg_y.tick_params(labelleft=False, labelbottom=bool(marginal_ticks))
+    if xlim is not None:
+        ax_joint.set_xlim(*xlim)
+    if ylim is not None:
+        ax_joint.set_ylim(*ylim)
     _labels(ax_joint, _label(data, x), _label(data, y))
     return JointGrid(fig, ax_joint, ax_marg_x, ax_marg_y)
 

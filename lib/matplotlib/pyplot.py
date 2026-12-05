@@ -785,8 +785,10 @@ class Axes:
         col = colors[0] if colors else self._color(color, True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
+        lw = kw.get("linewidth", kw.get("lw"))
         p = Rects(rects, color=col, colors=colors, label=label,
-                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
+                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container",
+                  linewidth=None if lw is None else float(lw))
         if tick_label is not None:
             # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
             labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]

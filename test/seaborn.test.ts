@@ -11,7 +11,7 @@ import { join } from "node:path";
 const ROOT = join(__dirname, "../..");
 const CLI = join(__dirname, "../src/cli.js");
 
-for (const name of ["distributions", "categorical"]) {
+for (const name of ["distributions", "categorical", "options"]) {
   test(`seaborn ${name}: as seaborn 0.13.2 draws them`, () => {
     const cases = join(ROOT, `test/seaborn_${name}_cases.py`);
     const want = readFileSync(join(ROOT, `test/seaborn_${name}_cases.out`), "utf8").split("\n");
@@ -51,4 +51,65 @@ except MemoryError:
     print("MemoryError")
 `], { encoding: "utf8", timeout: 60000 });
   assert.equal(out, "MemoryError\n");
+});
+
+test("seaborn: bar edges, marker edges, filled and unfilled shapes and line colors are drawn as seaborn's (final-round review)", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import io, re, seaborn as sns, matplotlib.pyplot as plt
+def svg(fig):
+    b = io.StringIO()
+    fig.savefig(b, format="svg")
+    return b.getvalue()
+for lw in (0, 5):
+    fig, ax = plt.subplots()
+    sns.histplot([1, 2, 2, 3], edgecolor="red", linewidth=lw, ax=ax)
+    print("hist edge", lw, sorted(set(re.findall(r'<rect[^>]*stroke="red" stroke-width="([^"]+)"', svg(fig)))))
+fig, ax = plt.subplots()
+sns.stripplot([1, 2], edgecolor="red", linewidth=2, ax=ax)
+print("strip edge", ax._sns_layers[0]["edge"], ax._sns_layers[0]["linewidth"])
+fig, ax = plt.subplots()
+sns.lineplot(x=[1, 2, 3], y=[1, 2, 3], ax=ax)
+sns.lineplot(x=[1, 2, 3], y=[3, 2, 1], ax=ax)
+print("line colors", len(set(re.findall(r'<path[^>]*stroke="(#[0-9a-fA-F]{6})"', svg(fig)))))
+fig, ax = plt.subplots()
+sns.violinplot([1, 2, 3], fill=False, inner="point", ax=ax)
+L = ax._sns_layers[0]
+print("violin", L["fill"], L["inner"])
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "hist edge 0 []",
+    "hist edge 5 ['5']",
+    "strip edge red 2",
+    "line colors 2",
+    "violin False point",
+    "",
+  ].join("\n"));
+});
+
+test("seaborn: options not in the subset are refused by name, not ignored (final-round review)", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import seaborn as sns
+for f in (lambda: sns.stripplot(x=[1, 10, 10], y=[1, 2, 3], native_scale=True),
+          lambda: sns.boxplot([1, 2, 3], native_scale=True),
+          lambda: sns.boxplot([1, 2, 3], notch=True),
+          lambda: sns.violinplot([1, 2, 3], saturation=1, linestyle="--"),
+          lambda: sns.displot([1, 2, 3], rug=True),
+          lambda: sns.displot([1, 2, 3], facet_kws={"xlim": (0, 10)}),
+          lambda: sns.jointplot(x=[1, 2], y=[3, 4], marginal_kws={"fill": False})):
+    try:
+        f()
+        print("no error")
+    except NotImplementedError as e:
+        print(str(e).split(" is not")[0])
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "seaborn.stripplot's hue, log_scale and native_scale",
+    "seaborn.boxplot's hue, log_scale and native_scale",
+    "seaborn.boxplot(notch=...)",
+    "seaborn.violinplot(linestyle=...)",
+    "seaborn.displot(rug=True)",
+    "seaborn.displot(facet_kws=...)",
+    "seaborn.jointplot(marginal_kws={'fill': ...})",
+    "",
+  ].join("\n"));
 });
