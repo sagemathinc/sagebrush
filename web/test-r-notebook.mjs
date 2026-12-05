@@ -149,6 +149,19 @@ try {
   const unmarked2 = await ev(`new Promise((res) => { const c = sagebrush.notebook.cells()[1]; let bad = false; const t = setInterval(() => { const cl = c.el.classList; const done = c.out.textContent.includes("[1] 3"); if (!done && !cl.contains("queued") && !cl.contains("running")) bad = true; if (done) { clearInterval(t); res(bad); } }, 5); })`, 120000);
   ok(unmarked2 === false, "after a reopen, the early-run reader still stays queued or running until its R run ends");
   ok((await out(1)) === "[1] 3\n", "…and it ran once: " + J(await out(1)));
+  // (R in Markdown: ```r and ```R fences are highlighted as R in any notebook, an unlabelled fence in an R notebook; the
+  // rendered code is escaped text, the source exactly)
+  const fenceSrc = 'x <- c(1L, 2L) # "<b>&amp;"';
+  const fences = async (mode, labels) => {
+    await ev(`(sagebrush.notebook.load(${J({ mode, cells: labels.map((l, i) => ({ id: "f" + i, type: "markdown", code: "```" + l + "\n" + fenceSrc + "\n```" })) })}), 1)`);
+    await until(`sagebrush.notebook.cells().every((c) => c.el.classList.contains("rendered"))`, 15000);
+    return ev(`sagebrush.notebook.cells().map((c) => { const code = c.md.querySelector("pre code") ?? c.md.querySelector("pre"); return { text: code?.textContent, b: !!c.md.querySelector("b"), spans: [...(code?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent) }; })`);
+  };
+  const asR = (f) => f.text?.replace(/\n$/, "") === fenceSrc && !f.b && ["hk <-", "hf c", "hn 1L", "hn 2L", 'hc # "<b>&amp;"'].every((t) => f.spans.includes(t));
+  const py = await fences("python", ["r", "R"]);
+  ok(py.length === 2 && py.every(asR), "```r and ```R fences in a Python notebook are highlighted as R, as escaped text: " + J(py));
+  const rf = await fences("r", ["", "r", "R"]);
+  ok(rf.length === 3 && rf.every(asR), "...and in an R notebook, an unlabelled fence too: " + J(rf));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
