@@ -1,0 +1,100 @@
+== bare
+(2, 5.0, 'f', 'Add one.', True, True)
+== options
+(4, 6, 'f', True)
+== signatures
+(1.5, 3.0, -4, -1.5, 3.0)
+== call-form
+(True, 16, 9)
+== njit-nopython-warns
+1
+warning RuntimeWarning: nopython is set for njit and is ignored
+== njit-forceobj-warns
+2
+warning RuntimeWarning: forceobj is set for njit and is ignored
+== jit-nopython-false-warns
+3
+warning NumbaDeprecationWarning: The keyword argument 'nopython=False' was supplied. From Numba 0.59.0 the default is True and supplying this argument has no effect.
+== both-modes
+!! ValueError: Only one of 'nopython' or 'forceobj' can be True.
+== nopython-not-bool
+!! TypeError: nopython option must be a bool
+== unknown-option
+!! KeyError: "Unrecognized options: {'paralel'}. Known options are dict_keys(['nopython', 'forceobj', 'looplift', '_nrt', 'debug', 'boundscheck', 'nogil', 'no_rewrites', 'no_cpython_wrapper', 'no_cfunc_wrapper', 'parallel', 'fastmath', 'error_model', 'inline', 'forceinline', '_dbg_extend_lifetimes', '_dbg_optnone'])"
+== argtypes
+!! DeprecationError: Deprecated keyword argument `argtypes`. Signatures should be passed as the first positional argument.
+== not-a-function
+!! TypeError: The decorated object is not a function (got type <class 'int'>).
+== not-a-function-class
+!! TypeError: The decorated object is not a function (got type <class 'type'>).
+== bad-signature
+!! TypeError: expected a signature (its text, such as 'float64(float64)', or a numba type's call, such as float64(float64)), got float
+== gpu-target
+!! NotImplementedError: target='cuda' is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; leave the target out to run the function as Python
+== prange
+([0, 1, 2, 3], [2, 5, 8], [5, 3, 1])
+== prange-nested-sum
+18
+== pndindex
+[(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
+== pndindex-tuple
+[(0, 0), (0, 1), (1, 0), (1, 1)]
+== vectorize
+(np.float64(3.0), array([1., 2., 3.]), array([[2., 3.],
+       [2., 3.]]), array([1, 4, 9]), np.float64(2.25), array([-3, -4]), 'add')
+== vectorize-gpu
+!! NotImplementedError: target='cuda' is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; leave the target out to run the function as Python
+== types
+(float64, True, int64, bool, none, int32, uint8, complex128, unicode_type)
+== array-types
+(array(float64, 1d, A), array(float64, 2d, A), array(float64, 2d, C), array(float64, 2d, F), array(int64, 3d, A))
+== signature-types
+(float64(float64, int64), none(array(float64, 1d, A), array(float64, 1d, A)), array(float64, 1d, A)(array(float64, 1d, A)))
+== type-eq
+(True, False, True, True)
+== bad-index
+!! TypeError: Can only index numba types with slices with no explicit bounds or step other than 1, got slice(1, 3, None)
+== version
+'0.1.0'
+== metadata
+'0.1.0'
+== config
+(1, 1)
+== threads
+(1, None, 0)
+== set-threads-2
+!! ValueError: The number of threads must be between 1 and 1
+== set-threads-str
+!! TypeError: The number of threads specified must be an integer
+== objmode
+4.0
+== literal-unroll
+['int', 'str', 'float']
+== jit-module
+'ok'
+== jit-module-bad
+!! KeyError: "Unrecognized options: {'nogood'}. Known options are dict_keys(['nopython', 'forceobj', 'looplift', '_nrt', 'debug', 'boundscheck', 'nogil', 'no_rewrites', 'no_cpython_wrapper', 'no_cfunc_wrapper', 'parallel', 'fastmath', 'error_model', 'inline', 'forceinline', '_dbg_extend_lifetimes', '_dbg_optnone'])"
+== typed
+([1, 2, 3], [0, 1, 2], [4], {'x': 1.5}, 0)
+== jitclass
+(1.0, 'Counter', 7)
+== errors
+(True, True, True, True)
+== cuda-available
+False
+== cuda-jit
+!! NotImplementedError: numba.cuda.jit is not supported by Sagebrush's numba: Sagebrush has no GPU (numba.cuda.is_available() is False); write the computation with NumPy
+== cfunc
+!! NotImplementedError: numba.cfunc is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; a C callback needs a compiled function's address
+== guvectorize
+!! NotImplementedError: numba.guvectorize is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; call the function with its output array as the last argument, looping over the leading dimensions in Python, or write it with NumPy
+== stencil
+!! NotImplementedError: numba.stencil is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; write the neighborhood computation with array slices
+== typeof
+!! NotImplementedError: numba.typeof is not in Sagebrush's numba 0.x, whose decorators are no-ops (Sagebrush has no JIT compiler)
+== from-import-absent
+!! NotImplementedError: numba.typeof is not in Sagebrush's numba 0.x, whose decorators are no-ops (Sagebrush has no JIT compiler)
+== unknown-name
+!! AttributeError: module 'numba' has no attribute 'no_such_name'
+== from-import-unknown
+!! ImportError: cannot import name 'no_such_name' from 'numba'
