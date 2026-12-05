@@ -81,6 +81,13 @@ def observe(c):
     return out
 
 
+def public_cpu_metadata(raw):
+    """Keep CPU model/topology metadata; omit the instruction flag list."""
+    info=json.loads(raw)
+    info['lscpu']=[entry for entry in info['lscpu'] if entry.get('field','').strip().rstrip(':').lower()!='flags']
+    return json.dumps(info,sort_keys=True,indent=2)+'\n'
+
+
 if __name__=='__main__':
     path=sys.argv[1]
     with open(path) as f:cases=json.load(f)['cases']
@@ -99,5 +106,5 @@ if __name__=='__main__':
         import hashlib,os,platform,datetime,subprocess
         def sha(p):
             with open(p,'rb') as f:return hashlib.sha256(f.read()).hexdigest()
-        result['oracle']={'system':'seaborn','version':sns.__version__,'matplotlib':matplotlib.__version__,'numpy':np.__version__,'pandas':pandas.__version__,'scipy':scipy.__version__,'python':platform.python_version(),'platform':platform.platform(),'libc':list(platform.libc_ver()),'backend':matplotlib.get_backend(),'cpu':subprocess.check_output(['lscpu','-J'],text=True),'environment':{k:os.environ.get(k)for k in['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS']},'pins_sha256':sha(__file__.replace('driver.py','pins.json')),'cases_sha256':sha(path),'driver_sha256':sha(__file__),'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'clean_room':'CLEAN-ROOM: no reference source read.','reference_basis':'No public seaborn/catalog pin exists in the target. 0.13.2 is the explicitly chosen current release pin from PyPI metadata, not a target catalog pin. Other exact dependencies are recorded and asserted.','method':'Fixed public API inputs; errorbar=None disables randomized bootstrap; histogram KDE disabled; structured public artist data, never pixels or target-derived goldens.'}
+        result['oracle']={'system':'seaborn','version':sns.__version__,'matplotlib':matplotlib.__version__,'numpy':np.__version__,'pandas':pandas.__version__,'scipy':scipy.__version__,'python':platform.python_version(),'platform':platform.platform(),'libc':list(platform.libc_ver()),'backend':matplotlib.get_backend(),'cpu':public_cpu_metadata(subprocess.check_output(['lscpu','-J'],text=True)),'cpu_metadata_omits':['Flags'],'environment':{k:os.environ.get(k)for k in['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS']},'pins_sha256':sha(__file__.replace('driver.py','pins.json')),'cases_sha256':sha(path),'driver_sha256':sha(__file__),'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'clean_room':'CLEAN-ROOM: no reference source read.','reference_basis':'No public seaborn/catalog pin exists in the target. 0.13.2 is the explicitly chosen current release pin from PyPI metadata, not a target catalog pin. Other exact dependencies are recorded and asserted.','method':'Fixed public API inputs; errorbar=None disables randomized bootstrap; histogram KDE disabled; structured public artist data, never pixels or target-derived goldens.'}
     print(json.dumps(result,sort_keys=True,indent=2))
