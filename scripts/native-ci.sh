@@ -11,7 +11,8 @@
 # the addon and checks the backend and the goldens.
 set -eu
 cd "$(dirname "$0")/.."
-PART=${1:-all}
+# (all only when no part is given: an empty one, like any unknown part, is refused)
+PART=${1-all}
 case "$PART" in sage|corpora|node|all) ;; *) echo "native-ci.sh: unknown part $PART (sage, corpora, node or all)" >&2; exit 2;; esac
 in_part() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 

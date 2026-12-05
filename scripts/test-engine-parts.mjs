@@ -3,7 +3,7 @@
 // own, so neither is the longest job on make test's critical path): every row runs in exactly one part, and the
 // matrix names exactly the parts the scripts know.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +35,11 @@ ok(new Set(inParts.map((r) => r.row)).size === inParts.length, "no row runs in t
 const always = rows.filter((r) => r.part === null).map((r) => r.row);
 ok(always.length === 1 && always[0].startsWith("run git diff --exit-code -- sage-tests"), "only the goldens' check runs in every part");
 ok(sh.includes('case "$PART" in sage|corpora|node|all) ;; *) echo "native-ci.sh: unknown part $PART (sage, corpora, node or all)" >&2; exit 2;; esac'), "an unknown part is refused, never run as nothing");
+// (an empty part is refused before any setup: the script stops at its part check, exit 2)
+for (const arg of ["", "bogus"]) {
+  const r = spawnSync("sh", [join(root, "scripts/native-ci.sh"), arg], { cwd: root, encoding: "utf8", timeout: 20000 });
+  ok(r.status === 2 && /unknown part/.test(r.stderr), `native-ci.sh ${JSON.stringify(arg)}: refused with exit 2 before setup (${r.status})`);
+}
 for (const p of ["sage", "corpora", "node"]) ok(sh.join("\n").includes(`if in_part ${p}; then`), `native-ci.sh knows part ${p}`);
 // (the hooks addon, which only the panic rows use, is built in the node part only)
 ok(/if in_part node; then\n  \(cd engine\/node && cargo build --release -p sagebrush-node --features test-hooks\)/.test(sh.join("\n")), "the test-hooks addon is built only where the panic rows run");
@@ -49,6 +54,7 @@ const lines = (p) => step(p).flatMap((s) => s.run.split("\n").map((l) => l.trim(
 ok(step("a").length === 1 && step("b").length === 1, "one test step per part");
 const a = lines("a"), b = lines("b");
 ok(a.length >= 15 && b.length >= 15 && a.every((l) => !b.includes(l)), `each part runs its own tests, none in both (${a.length} and ${b.length})`);
+ok(new Set(a).size === a.length && new Set(b).size === b.length, "no test runs twice within a part");
 ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step("b").includes(s) || !/python3 (engine\/py|bench|sage-tests|test)\//.test(s.run)), "no test runs outside the two parts' steps");
 
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
