@@ -2593,10 +2593,28 @@ class Axes:
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
         that of these axes in matplotlib's layout: on a grid, its default
         subplot parameters (left 0.125, right 0.9, bottom 0.11, top 0.88,
-        wspace and hspace 0.2), as if tight_layout were not called."""
+        wspace and hspace 0.2), as if tight_layout were not called; once
+        subplots_adjust set them, those."""
         W, H = self.figure._size
         _, _, w, h = self._rect
         grid = getattr(self, "_grid", None)
+        fig = self.figure
+        if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
+            # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
+            from matplotlib._axes_geometry import position, _uses_grid
+            if _uses_grid(self):
+                # (the box the axes are drawn in, after a fixed aspect shrinks it, as matplotlib's tick space reads it;
+                # the aspect reads the limits, which read the ticks: inside that read, the box before the aspect)
+                if getattr(self, "_tick_box_busy", False):
+                    bb = position(self, original=True)
+                else:
+                    self._tick_box_busy = True
+                    try:
+                        bb = position(self)
+                    finally:
+                        self._tick_box_busy = False
+                # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
+                w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
         if grid is not None and not self._opts.get("exact"):
             nr, nc = grid
             w *= nc * (0.9 - 0.125) / (nc + 0.2 * (nc - 1))
@@ -2818,6 +2836,12 @@ class Figure:
         self._facecolor = facecolor if facecolor is not None else rcParams.get("figure.facecolor", "white")
         self.axes = []
         self._ca = None  # (plt.axes(ax)'s selection, and len(axes) then)
+        # (the subplot parameters subplots_adjust set, or None; and rcParams'
+        # when the figure was made, which it starts from and the grid uses
+        # until then, as matplotlib's SubplotParams)
+        self._subplotpars = None
+        self._subplotpars0 = {k: float(rcParams["figure.subplot." + k]) for k in
+                              ("left", "bottom", "right", "top", "wspace", "hspace")}
         self._suptitle = None
         self._grid = (1, 1)
 
@@ -2881,6 +2905,48 @@ class Figure:
     def tight_layout(self, **kw):
         pass
 
+    def subplots_adjust(self, left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
+        """The subplot parameters of this figure's grid, as matplotlib's: those
+        given change, the others stay (rcParams' when the figure was made, until
+        set); its grid Axes are
+        then drawn where matplotlib puts them, the box the plot area and the
+        labels outside it."""
+        pars = dict(self._subplotpars or self._subplotpars0)
+        for k, v in (("left", left), ("bottom", bottom), ("right", right), ("top", top), ("wspace", wspace), ("hspace", hspace)):
+            if v is not None:
+                pars[k] = float(v)
+        if pars["left"] >= pars["right"]:
+            raise ValueError("left cannot be >= right")
+        if pars["bottom"] >= pars["top"]:
+            raise ValueError("bottom cannot be >= top")
+        # (each subplot goes back to its grid cell, as matplotlib's subplots_adjust puts every subplot where its
+        # subplot spec says, a position set on it before included; spacing that leaves no room raises here, the
+        # parameters and positions as they were)
+        from matplotlib._axes_geometry import position, _uses_grid
+        old = self._subplotpars
+        kept = [(ax, ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None)) for ax in self.axes]
+        self._subplotpars = pars
+        try:
+            for ax in self.axes:
+                cell = getattr(ax, "_grid_cell", None)
+                if cell is not None:
+                    ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
+                    if cell[1]:
+                        ax._opts["exact"] = cell[1]
+                    else:
+                        ax._opts.pop("exact", None)
+                if _uses_grid(ax) and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
+                    position(ax, original=True)
+        except BaseException:
+            self._subplotpars = old
+            for ax, rect, b, exact, cell in kept:
+                ax._rect, ax._bounds, ax._grid_cell = rect, b, cell
+                if exact:
+                    ax._opts["exact"] = exact
+                else:
+                    ax._opts.pop("exact", None)
+            raise
+
     @property
     def canvas(self):
         """The figure's canvas: draw(), get_width_height()."""
@@ -2931,8 +2997,21 @@ class Figure:
     def _panels(self):
         for ax in self.axes:
             ax._apply_aspect()
-        panels = [(ax._panel(), ax._rect) for ax in self.axes]
+        panels = [self._placed(ax) for ax in self.axes]
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
+
+    def _placed(self, ax):
+        """An Axes' panel and where it goes: in the figure's grid as the
+        subplot parameters put it, once subplots_adjust set them (the box the
+        plot area, as matplotlib's); else as before."""
+        p = ax._panel()
+        if self._subplotpars is not None and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
+            from matplotlib._axes_geometry import position, _uses_grid
+            if _uses_grid(ax):
+                bb = position(ax, original=True)
+                p.options["exact"] = True
+                return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
+        return p, ax._rect
 
     def _frame(self):
         """This figure as one animation frame: (SVG body, description)."""
@@ -3284,6 +3363,11 @@ def _flush_figures():
 
 def suptitle(s, **kw):
     gcf().suptitle(s)
+
+
+def subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
+    """The current figure's subplot parameters (Figure.subplots_adjust)."""
+    gcf().subplots_adjust(left, bottom, right, top, wspace, hspace)
 
 
 def tight_layout(**kw):
