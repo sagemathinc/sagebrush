@@ -172,6 +172,33 @@ export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
   return { jobs, left: plan.jobs.filter((j) => !jobs.some((x) => x.name === j.name)).map((j) => j.name) };
 }
 
+// A job with a matrix of several combinations, from a ci-local that takes units (job#i), split into one unit per
+// combination, each weighed at its share of the job's minutes: they spread across the lanes, and each is retried
+// alone. A job of one run stays whole.
+export function splitUnits(jobs, units) {
+  if (!units) return jobs;
+  return jobs.flatMap((j) => (j.runs > 1
+    ? Array.from({ length: j.runs }, (_, i) => ({ ...j, name: `${j.name}#${i}`, runs: 1, timeout_minutes: j.timeout_minutes / j.runs }))
+    : [j]));
+}
+export const baseOf = (unit) => unit.split("#")[0];
+// The lanes for the plan's units (planShards takes job names only: the units are packed under stand-in names)
+export function planUnits(jobs, lanes) {
+  const ids = jobs.map((j, i) => ({ ...j, name: `u${i}` }));
+  const byId = new Map(ids.map((j, i) => [j.name, jobs[i].name]));
+  return planShards({ jobs: ids }, lanes, { engineTogether: false }).map((s) => ({ ...s, jobs: s.jobs.map((n) => byId.get(n)) }));
+}
+// A job's status from its units': fail before missing before flaky before pass; seconds summed
+const RANK = { fail: 3, missing: 2, flaky: 1, pass: 0 };
+export function byJob(st) {
+  const out = {};
+  for (const [u, x] of Object.entries(st)) {
+    const n = baseOf(u), cur = out[n];
+    out[n] = !cur ? { ...x } : { status: RANK[x.status] > RANK[cur.status] ? x.status : cur.status, seconds: cur.seconds + x.seconds };
+  }
+  return out;
+}
+
 // One lane: its own clone at the snapshot, a fresh venv per job, its own TMPDIR (under the system's temp, never under --work or HOME)
 // and port; ci-local over each of its jobs in turn, each job from a fresh checkout (forced, cleaned of everything but
 // the caches: node_modules, the engine's cargo target, the fetched WebAssembly), as each CI job gets a checkout of its
@@ -229,7 +256,7 @@ async function lane(a, key, jobs, commit, port) {
       const jfd = openSync(jlog, "w");
       // (a job with setup-python gets its fresh venv first on PATH; one without gets the tools' Python, as a CI job
       //  without it gets the runner image's python3, PyYAML and all)
-      const jenv = a.setupPython?.has(job) ? env : { ...env, VIRTUAL_ENV: process.env.VIRTUAL_ENV ?? "", PATH: process.env.PATH };
+      const jenv = a.setupPython?.has(baseOf(job)) ? env : { ...env, VIRTUAL_ENV: process.env.VIRTUAL_ENV ?? "", PATH: process.env.PATH };
       const code = await new Promise((done) => {
         // (ci-local itself on the tools' Python, which has its PyYAML)
         const child = spawn(TOOLS_PY, jobArgs(a.tier, job, report), { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
@@ -239,7 +266,8 @@ async function lane(a, key, jobs, commit, port) {
       closeSync(jfd);
       let rep = null;
       try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { /* (no report: the job is missing) */ }
-      const rows = jobRows(job, rep, code);
+      // (a unit's rows, its one combination's, are the unit's)
+      const rows = jobRows(job, rep, code).map((r) => (job.includes("#") ? { ...r, name: job } : r));
       if (rows.length > (Array.isArray(rep?.jobs) ? rep.jobs.length : 0)) say(`--- make test: job ${job}: its run didn't end whole (exit ${code}${rep?.interrupted ? `, interrupted: ${rep.interrupted}` : ""}): failed`);
       out.push(...rows);
     }
@@ -298,6 +326,8 @@ export function statuses(results, names) {
 export function summary(r) {
   const lines = [`make test (${r.tier}): ${r.outcome.toUpperCase()} in ${r.minutes} min, ${r.lanes} lanes, engine ${r.engine}, commit ${r.commit.slice(0, 12)}${r.dirty ? " (the working tree)" : ""}`];
   for (const [n, j] of Object.entries(r.jobs)) lines.push(`  ${j.status.padEnd(7)} ${(j.seconds / 60).toFixed(1).padStart(6)} min  ${n}`);
+  // (a split job's units that didn't pass, by number)
+  for (const [u, x] of Object.entries(r.units ?? {})) if (u.includes("#") && x.status !== "pass") lines.push(`    ${x.status.padEnd(7)} ${u}`);
   if (r.left.length) lines.push(`  not in this tier: ${r.left.join(", ")}`);
   for (const [n, tail] of Object.entries(r.tails)) lines.push("", `==== ${n}: the failing step's last lines (log: ${r.logs[n]})`, ...tail);
   return lines.join("\n") + "\n";
@@ -341,11 +371,13 @@ async function run(a, now, t0) {
   if (sp.status !== 0) throw new Error(`ci.yml's setup-python jobs: ${String(sp.stderr).trim().split("\n").pop()}`);
   a.setupPython = new Set(JSON.parse(sp.stdout));
   const elsewhere = [...otherPlatform(JSON.parse(on.stdout), process.platform), ...(process.platform === "darwin" ? tiers.linux_only ?? [] : [])];
-  const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine, elsewhere });
+  const planned = JSON.parse(pl.stdout);
+  const { jobs: whole, left } = tierPlan(planned, tiers, { tier: a.tier, only: a.only, engine, elsewhere });
+  const jobs = splitUnits(whole, planned.units === true);
   if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);
   // (every lane has the same engine, so the engine jobs pack like any other)
-  const shards = planShards({ jobs }, a.lanes, { engineTogether: false });
-  console.log(`make test: ${jobs.length} jobs in ${shards.length} lanes (${a.work})`);
+  const shards = planUnits(jobs, a.lanes);
+  console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes (${a.work})`);
   const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port())));
   // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
   if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
@@ -359,15 +391,15 @@ async function run(a, now, t0) {
     console.log(`make test: ${failed.length} failed; each once more, alone: ${failed.join(", ")}`);
     for (let k = 0; k < failed.length; k += a.lanes) {
       const batch = failed.slice(k, k + a.lanes);
-      const again = await Promise.all(batch.map((n) => lane(a, `again-${n}`, [n], snap.commit, port())));
+      const again = await Promise.all(batch.map((n) => lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port())));
       batch.forEach((n, i) => { if (statuses([again[i]], [n])[n].status === "pass") st[n].status = "flaky"; });
     }
   }
   const bad = names.filter((n) => st[n].status === "fail" || st[n].status === "missing");
   const r = {
     v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,
-    minutes: Math.round((now() - t0) / 60_000), jobs: st, left, logs,
-    tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], n, 30, 4000)])),
+    minutes: Math.round((now() - t0) / 60_000), jobs: byJob(st), units: st, left, logs,
+    tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], baseOf(n), 30, 4000)])),
   };
   writeFileSync(join(a.work, "test-report.json"), JSON.stringify(r, null, 1));
   // (the clones, venvs and temporary files go; the logs and the report stay)

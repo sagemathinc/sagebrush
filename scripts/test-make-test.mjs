@@ -133,6 +133,26 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
   const runs = (r, n) => JSON.parse(r.stdout).jobs.find((j) => j.name === n)?.runs;
   ok(runs(longPlan, "web-sync") > runs(shortPlan, "web-sync") || runs(longPlan, "mpmath-suite") > runs(shortPlan, "mpmath-suite"), "and the long tier's matrix values (more web-sync or mpmath-suite runs)");
 }
+{
+  // (per-combination units: a matrix job split, spread across lanes, and folded back into the job's status)
+  const jobs = [{ name: "web-sync", runs: 4, timeout_minutes: 40 }, { name: "checks", runs: 1, timeout_minutes: 6 }];
+  const u = T.splitUnits(jobs, true);
+  ok(u.map((j) => j.name).join() === "web-sync#0,web-sync#1,web-sync#2,web-sync#3,checks" && u[0].timeout_minutes === 10 && u[0].runs === 1 && u[4].timeout_minutes === 6,
+    "a job of 4 combinations is 4 units of a quarter of its minutes; a job of one run stays whole");
+  ok(T.splitUnits(jobs, false) === jobs, "a ci-local without units: the jobs as they are");
+  const lanes = T.planUnits(u, 3);
+  ok(lanes.length === 3 && lanes.flatMap((l) => l.jobs).sort().join() === u.map((j) => j.name).sort().join() && lanes.filter((l) => l.jobs.some((n) => n.startsWith("web-sync#"))).length >= 2,
+    `the units are packed across the lanes under their own names, web-sync's spread over more than one (${JSON.stringify(lanes.map((l) => l.jobs))})`);
+  const st = { "web-sync#0": { status: "pass", seconds: 60 }, "web-sync#1": { status: "flaky", seconds: 60 }, "web-sync#2": { status: "pass", seconds: 60 }, checks: { status: "pass", seconds: 30 },
+    "m#0": { status: "flaky", seconds: 1 }, "m#1": { status: "missing", seconds: 0 }, "n#0": { status: "missing", seconds: 0 }, "n#1": { status: "fail", seconds: 2 } };
+  const j = T.byJob(st);
+  ok(j["web-sync"].status === "flaky" && j["web-sync"].seconds === 180 && j.checks.status === "pass" && j.m.status === "missing" && j.n.status === "fail" && j.n.seconds === 2,
+    "a job's status is its worst unit's (fail, then missing, then flaky), its seconds their sum");
+  ok(T.baseOf("web-sync#3") === "web-sync" && T.baseOf("checks") === "checks", "a unit's job is the name before its #");
+  const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+  ok(/again-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
+    "a unit's retry lane is named so the cleanup finds it; its venv and its failure tail go by its job");
+}
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
 
