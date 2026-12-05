@@ -1,5 +1,5 @@
 // The Terminal's bridge probe (the app self-test; plan-native-checks r2.2, its marker grammar
-// app/selftest/probe-grammar.md): ONE text, run twice.  The page imports it as a blob: module and calls probe()
+// app/selftest/probe-grammar.md): ONE text, run twice.  The page imports it (its own file, sagebrush-terminal-probe.js) and calls probe()
 // on itself, the positive: a real transport there must reach the app's native log.  The shell worker gets the
 // same text through worker-boot.js's own protocol ({text, port}), which imports it and calls start(port): there
 // every route must be unavailable, and the fetches refused by the worker's own policy.  Self-contained (no

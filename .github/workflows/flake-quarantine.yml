@@ -1,0 +1,51 @@
+# The automatic flake quarantine's detector (scripts/flake-quarantine.mjs): hourly, the merge-group runs' retry
+# records read, each flake's issue filed or updated, escalations made, and test/quarantine.json's pull request opened
+# or updated by the pins App.  Master's code only (a schedule or a dispatch runs the default branch), on GitHub's
+# machines, never ours: the App's key is in the wasm-pins environment (deployment branches: master), as for ci.yml's
+# wasm-pins job, and no pull request's code runs where it is.
+name: flake-quarantine
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: the merge-group runs created in the last N hours (1 to 72)
+        default: "4"
+permissions:
+  contents: read
+  actions: read
+  issues: write
+concurrency:
+  group: flake-quarantine
+  cancel-in-progress: false
+jobs:
+  detect:
+    if: github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: wasm-pins
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.SB_PINS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SB_PINS_APP_KEY }}
+          # (the token: this repository's contents (pins/quarantine) and pull requests (the list's), nothing else)
+          repositories: sagebrush
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: file the flakes, escalate, propose the list
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          HOURS: ${{ inputs.hours || '4' }}
+        run: node scripts/flake-quarantine.mjs --hours "$HOURS"
