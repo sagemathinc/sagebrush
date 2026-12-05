@@ -1,11 +1,13 @@
 == bare
-(2, 5.0, 'f', 'Add one.', True, True)
+(2, 5.0, 'f', 'Add one.', 'function')
 == options
-(4, 6, 'f', True)
+(4, 6, 'f')
 == signatures
 (1.5, 3.0, -4, -1.5, 3.0)
 == call-form
 (True, 16, 9)
+== no-py-func
+False
 == njit-nopython-warns
 1
 warning RuntimeWarning: nopython is set for njit and is ignored
@@ -18,83 +20,237 @@ warning NumbaDeprecationWarning: The keyword argument 'nopython=False' was suppl
 == both-modes
 !! ValueError: Only one of 'nopython' or 'forceobj' can be True.
 == nopython-not-bool
-!! TypeError: nopython option must be a bool
-== unknown-option
-!! KeyError: "Unrecognized options: {'paralel'}. Known options are dict_keys(['nopython', 'forceobj', 'looplift', '_nrt', 'debug', 'boundscheck', 'nogil', 'no_rewrites', 'no_cpython_wrapper', 'no_cfunc_wrapper', 'parallel', 'fastmath', 'error_model', 'inline', 'forceinline', '_dbg_extend_lifetimes', '_dbg_optnone'])"
+!! AssertionError: nopython option must be a bool
+== misspelled-option
+4
+== unchecked-options
+9
+== unchecked-signature
+5
+== target-keyword
+6
 == argtypes
 !! DeprecationError: Deprecated keyword argument `argtypes`. Signatures should be passed as the first positional argument.
+== restype
+!! DeprecationError: Deprecated keyword argument `restype`. Signatures should be passed as the first positional argument.
+== locals-not-mapping
+!! TypeError: 'int' object is not iterable
+== positional-parameters
+13
+== too-many-positional
+!! TypeError: jit() takes from 0 to 5 positional arguments but 6 were given
 == not-a-function
 !! TypeError: The decorated object is not a function (got type <class 'int'>).
 == not-a-function-class
 !! TypeError: The decorated object is not a function (got type <class 'type'>).
-== bad-signature
-!! TypeError: expected a signature (its text, such as 'float64(float64)', or a numba type's call, such as float64(float64)), got float
-== gpu-target
-!! NotImplementedError: target='cuda' is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; leave the target out to run the function as Python
+== not-a-function-builtin
+!! TypeError: The decorated object is not a function (got type <class 'builtin_function_or_method'>).
+== jit-twice
+8
+== jit-module
+None
+== jit-module-nopython-not-bool
+!! AssertionError: nopython option must be a bool
 == prange
 ([0, 1, 2, 3], [2, 5, 8], [5, 3, 1])
+== prange-is-range
+('range', False)
+== prange-float
+!! TypeError: 'float' object cannot be interpreted as an integer
 == prange-nested-sum
 18
 == pndindex
 [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
 == pndindex-tuple
 [(0, 0), (0, 1), (1, 0), (1, 1)]
+== pndindex-lazy
+(0, 0)
+== pndindex-negative
+!! ValueError: negative dimensions are not allowed
+== pndindex-float
+!! TypeError: 'float' object cannot be interpreted as an integer
+== pndindex-numpy-bool
+!! TypeError: 'numpy.bool' object cannot be interpreted as an integer
+== pndindex-numpy-float
+!! TypeError: 'numpy.float64' object cannot be interpreted as an integer
+== pndindex-list
+!! TypeError: '<' not supported between instances of 'list' and 'int'
+== pndindex-negative-first
+!! ValueError: negative dimensions are not allowed
+== pndindex-empty
+([()], [], [(0,), (1,)])
 == vectorize
 (np.float64(3.0), array([1., 2., 3.]), array([[2., 3.],
-       [2., 3.]]), array([1, 4, 9]), np.float64(2.25), array([-3, -4]), 'add')
-== vectorize-gpu
-!! NotImplementedError: target='cuda' is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; leave the target out to run the function as Python
+       [2., 3.]]), array([-3, -4]), 'add', 2, 1)
+== vectorize-dtypes
+[(dtype('int32'), (0, 2)), array([          9, -1794967296], dtype=int32), array([ 9, 16], dtype=int32), array([1], dtype=int32), [array([-1, -2]), array([-1, -2]), array([-1, -2]), array([-1., -2.]), array([-1., -2.]), array([-1, -1]), array([-1, -2]), array([-1., -2.])], np.int64(-3), np.float64(-3.0), np.int64(-1), array([2., 3.]), np.float64(2.0), array([ 2, -3]), array([-27680], dtype=int16), array([False,  True]), array([0.33333334], dtype=float32), array([0.+2.j]), array([4.+0.j]), np.True_]
+== vectorize-no-loop-int64
+!! TypeError: ufunc 'sq4' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+== vectorize-no-loop-python-int
+!! TypeError: ufunc 'sq4' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+== vectorize-no-loop-float
+!! TypeError: ufunc 'sq4' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+== vectorize-no-loop-complex
+!! TypeError: ufunc 'neg' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+== vectorize-divide-by-zero
+(array([ inf, -inf,  nan]), array([0]))
+== vectorize-broadcast
+array([[1., 2., 3.],
+       [1., 2., 3.]])
+== vectorize-broadcast-mismatch
+!! ValueError: operands could not be broadcast together with shapes (2,3) (4,3) 
+== vectorize-too-few
+!! TypeError: add() takes from 2 to 3 positional arguments but 1 was given
+== vectorize-too-many
+!! TypeError: add() takes from 2 to 3 positional arguments but 4 were given
+== vectorize-unknown-keyword
+!! TypeError: add() got an unexpected keyword argument 'foo'
+== out-keyword
+(array([4, 9]), True)
+== out-positional
+(array([4, 9]), True)
+== out-positional-add
+array([3., 3.])
+== out-tuple
+array([4, 9])
+== out-none
+array([4, 9])
+== out-float64
+array([4., 9.])
+== out-int32
+array([4, 9], dtype=int32)
+== out-broadcast
+array([[4, 9],
+       [4, 9]])
+== out-0d
+array(9)
+== out-cast-refused
+!! UFuncTypeError: Cannot cast ufunc 'add' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+== out-shape
+!! ValueError: operands could not be broadcast together with shapes (2,) (3,) 
+== out-smaller
+!! ValueError: output operand requires a reduction along dimension 1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+== out-size-1
+!! ValueError: output operand requires a reduction along dimension 1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+== out-list
+!! TypeError: return arrays must be of ArrayType
+== out-tuple-2
+!! ValueError: The 'out' tuple must have exactly one entry per ufunc output
+== out-twice
+!! TypeError: cannot specify 'out' as both a positional and keyword argument
+== out-readonly
+!! ValueError: output array is read-only
+== vectorize-unknown-type
+!! NameError: name 'foo' is not defined
+== vectorize-signature-object
+!! TypeError: 'Signature' object is not iterable
+== vectorize-signature-list
+np.float64(3.0)
+== vectorize-signature-tuple
+np.float64(3.0)
+== vectorize-signature-spaces
+np.float64(5.0)
+== vectorize-not-a-function
+!! TypeError: The decorated object is not a function (got type <class 'int'>).
+== vectorize-unknown-option
+!! KeyError: "Unrecognized options: {'foo'}. Known options are dict_keys(['boundscheck', 'fastmath', 'forceobj', 'nopython', 'writable_args'])"
+== vectorize-unknown-target
+!! ValueError: Unsupported target: bogus
+== vectorize-options
+np.float64(1.5)
+== vectorize-repr
+"<numba._DUFunc 'sq8'>"
 == types
-(float64, True, int64, bool, none, int32, uint8, complex128, unicode_type)
+(float64, True, int64, bool, none, int32, uint8, complex128, unicode_type, bool, True, bool)
+== type-classes
+['Float', 'Integer', 'Boolean', 'NoneType', 'Complex', 'UnicodeType', 'Array']
 == array-types
-(array(float64, 1d, A), array(float64, 2d, A), array(float64, 2d, C), array(float64, 2d, F), array(int64, 3d, A))
+(Array(float64, 1, 'A', False, aligned=True), Array(float64, 2, 'A', False, aligned=True), Array(float64, 2, 'C', False, aligned=True), Array(float64, 2, 'F', False, aligned=True), Array(int64, 3, 'A', False, aligned=True), Array(float64, 2, 'F', False, aligned=True), Array(float64, 1, 'A', False, aligned=True))
+== array-type-text
+['array(float64, 1d, A)', 'array(float64, 2d, C)', 'array(float64, 2d, F)']
+== array-attributes
+(2, float64, 'C', 'F', 'array(float64, 1d, A)', True)
+== array-constructor
+(Array(float64, 2, 'C', False, aligned=True), Array(float64, 1, 'C', True, aligned=True), 'readonly array(float64, 1d, C)')
+== array-bad-layout
+!! NumbaValueError: Invalid layout 'X'
 == signature-types
-(float64(float64, int64), none(array(float64, 1d, A), array(float64, 1d, A)), array(float64, 1d, A)(array(float64, 1d, A)))
+((float64, int64) -> float64, (Array(float64, 1, 'A', False, aligned=True), Array(float64, 1, 'A', False, aligned=True)) -> none, (Array(float64, 1, 'A', False, aligned=True),) -> array(float64, 1d, A), () -> float64)
+== signature-text
+('(int64,) -> float64', float64, (int64,))
 == type-eq
-(True, False, True, True)
+(True, False, True, True, True, False)
+== type-cast
+(np.float64(3.0), np.int64(3), np.int8(-5), False, True)
+== type-cast-overflow
+!! OverflowError: Python integer 300 out of bounds for int8
+== type-cast-void
+!! NotImplementedError: 
 == bad-index
-!! TypeError: Can only index numba types with slices with no explicit bounds or step other than 1, got slice(1, 3, None)
-== version
-'0.1.0'
-== metadata
-'0.1.0'
+!! KeyError: 'Can only index numba types with slices with no start or stop, got slice(1, 3, None).'
+== bad-index-int
+!! KeyError: 'Can only index numba types with slices with no start or stop, got 3.'
+== number-attributes
+(64, True, False, 64)
+== star-import
+(116, True)
+== all
+['ByteCodeSupportError', 'CompilerError', 'ConstantInferenceError', 'DeprecationError', 'ForbiddenConstruct', 'ForceLiteralArg', 'IRError', 'InternalError', 'InternalTargetMismatchError', 'LiteralTypingError', 'LoweringError', 'NonexistentTargetError', 'NotDefinedError', 'NumbaAssertionError', 'NumbaAttributeError', 'NumbaDebugInfoWarning', 'NumbaDeprecationWarning', 'NumbaError', 'NumbaExperimentalFeatureWarning', 'NumbaIRAssumptionWarning', 'NumbaIndexError', 'NumbaInvalidConfigWarning', 'NumbaKeyError', 'NumbaNotImplementedError', 'NumbaParallelSafetyWarning', 'NumbaPedanticWarning', 'NumbaPendingDeprecationWarning', 'NumbaPerformanceWarning', 'NumbaRuntimeError', 'NumbaSystemWarning', 'NumbaTypeError', 'NumbaTypeSafetyWarning', 'NumbaValueError', 'NumbaWarning', 'RedefinedError', 'RequireLiteralValue', 'TypingError', 'UnsupportedBytecodeError', 'UnsupportedError', 'UnsupportedParforsError', 'UnsupportedRewriteError', 'UntypedAttributeError', 'VerificationError', 'b1', 'bool', 'bool_', 'boolean', 'byte', 'c16', 'c8', 'cfunc', 'char', 'complex128', 'complex64', 'deferred_type', 'double', 'experimental', 'f4', 'f8', 'ffi', 'ffi_forced_object', 'float32', 'float64', 'from_dtype', 'gdb', 'gdb_breakpoint', 'gdb_init', 'get_num_threads', 'get_parallel_chunksize', 'guvectorize', 'i1', 'i2', 'i4', 'i8', 'int16', 'int32', 'int64', 'int8', 'int_', 'intc', 'intp', 'jit', 'jit_module', 'literal_unroll', 'long_', 'longlong', 'njit', 'none', 'objmode', 'optional', 'parallel_chunksize', 'prange', 'set_num_threads', 'set_parallel_chunksize', 'short', 'size_t', 'ssize_t', 'stencil', 'typeof', 'u1', 'u2', 'u4', 'u8', 'uchar', 'uint', 'uint16', 'uint32', 'uint64', 'uint8', 'uintc', 'uintp', 'ulong', 'ulonglong', 'ushort', 'vectorize', 'void']
+== from-import-bool
+bool
 == config
 (1, 1)
 == threads
 (1, None, 0)
+== set-threads-true
+None
+== set-threads-false
+!! ValueError: The number of threads must be between 1 and 1
+== set-threads-numpy-bool
+!! TypeError: The number of threads specified must be an integer
+== set-threads-numpy-int
+None
 == set-threads-2
 !! ValueError: The number of threads must be between 1 and 1
+== set-threads-0
+!! ValueError: The number of threads must be between 1 and 1
+== set-threads-float
+!! TypeError: The number of threads specified must be an integer
 == set-threads-str
 !! TypeError: The number of threads specified must be an integer
+== config-threads
+(1, 2, 'The number of threads must be between 1 and 1')
 == objmode
 4.0
 == literal-unroll
 ['int', 'str', 'float']
-== jit-module
-'ok'
-== jit-module-bad
-!! KeyError: "Unrecognized options: {'nogood'}. Known options are dict_keys(['nopython', 'forceobj', 'looplift', '_nrt', 'debug', 'boundscheck', 'nogil', 'no_rewrites', 'no_cpython_wrapper', 'no_cfunc_wrapper', 'parallel', 'fastmath', 'error_model', 'inline', 'forceinline', '_dbg_extend_lifetimes', '_dbg_optnone'])"
 == typed
-([1, 2, 3], [0, 1, 2], [4], {'x': 1.5}, 0)
+([1, 2, 3], [0, 1, 2], [4], {'x': 1.5}, 0, 'list', 'dict', False, [1], {})
+== typed-list-two
+!! TypeError: list expected at most 1 argument, got 2
+== typed-dict-keyword
+!! TypeError: Dict.__new__() got an unexpected keyword argument 'a'
 == jitclass
-(1.0, 'Counter', 7)
+(1.0, 'Counter', 'type', 7, 7, 'Empty', <class 'int'>, <class 'dict'>, 3)
+== jitclass-spec-twice
+!! TypeError: 'list' object is not callable
 == errors
-(True, True, True, True)
+(True, True, True, True, True, True)
+== error-classes
+[('ByteCodeSupportError', ['NumbaError']), ('CompilerError', ['NumbaError']), ('ConstantInferenceError', ['NumbaError']), ('DeprecationError', ['NumbaError']), ('ForbiddenConstruct', ['LoweringError']), ('ForceLiteralArg', ['NumbaError']), ('IRError', ['NumbaError']), ('InternalError', ['NumbaError']), ('InternalTargetMismatchError', ['InternalError']), ('LiteralTypingError', ['TypingError']), ('LoweringError', ['NumbaError']), ('NonexistentTargetError', ['InternalError']), ('NotDefinedError', ['IRError']), ('NumbaAssertionError', ['TypingError']), ('NumbaAttributeError', ['TypingError']), ('NumbaDebugInfoWarning', ['NumbaWarning']), ('NumbaDeprecationWarning', ['NumbaWarning', 'DeprecationWarning']), ('NumbaError', ['Exception']), ('NumbaExperimentalFeatureWarning', ['NumbaWarning']), ('NumbaIRAssumptionWarning', ['NumbaPedanticWarning']), ('NumbaIndexError', ['TypingError']), ('NumbaInvalidConfigWarning', ['NumbaWarning']), ('NumbaKeyError', ['TypingError']), ('NumbaNotImplementedError', ['TypingError']), ('NumbaParallelSafetyWarning', ['NumbaWarning']), ('NumbaPedanticWarning', ['NumbaWarning']), ('NumbaPendingDeprecationWarning', ['NumbaWarning', 'PendingDeprecationWarning']), ('NumbaPerformanceWarning', ['NumbaWarning']), ('NumbaRuntimeError', ['NumbaError']), ('NumbaSystemWarning', ['NumbaWarning']), ('NumbaTypeError', ['TypingError']), ('NumbaTypeSafetyWarning', ['NumbaWarning']), ('NumbaValueError', ['TypingError']), ('NumbaWarning', ['Warning']), ('RedefinedError', ['IRError']), ('RequireLiteralValue', ['TypingError']), ('TypingError', ['NumbaError']), ('UnsupportedBytecodeError', ['Exception']), ('UnsupportedError', ['NumbaError']), ('UnsupportedParforsError', ['NumbaError']), ('UnsupportedRewriteError', ['UnsupportedError']), ('UntypedAttributeError', ['TypingError']), ('VerificationError', ['IRError'])]
+== error-messages
+['boom', 't', 'w', "The compiler failed to analyze the bytecode. Variable 'x' is not defined.", 'v', 'm. Raised from None', "Unknown attribute 'foo' of type int64", 'Function being resolved on a target from which it does not inherit. Local target is cpu, declared target class is gpu.', 'Pseudo-exception to force literal arguments in the dispatcher', 'c', 'l']
+== error-module
+(True, 'numba.core.errors', ('w',))
+== warning-needs-message
+!! TypeError: NumbaWarning.__init__() missing 1 required positional argument: 'msg'
+== cuda-not-imported
+!! AttributeError: module 'numba' has no attribute 'cuda'
 == cuda-available
 False
-== cuda-jit
-!! NotImplementedError: numba.cuda.jit is not supported by Sagebrush's numba: Sagebrush has no GPU (numba.cuda.is_available() is False); write the computation with NumPy
-== cfunc
-!! NotImplementedError: numba.cfunc is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; a C callback needs a compiled function's address
-== guvectorize
-!! NotImplementedError: numba.guvectorize is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; call the function with its output array as the last argument, looping over the leading dimensions in Python, or write it with NumPy
-== stencil
-!! NotImplementedError: numba.stencil is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as no-ops; write the neighborhood computation with array slices
-== typeof
-!! NotImplementedError: numba.typeof is not in Sagebrush's numba 0.x, whose decorators are no-ops (Sagebrush has no JIT compiler)
-== from-import-absent
-!! NotImplementedError: numba.typeof is not in Sagebrush's numba 0.x, whose decorators are no-ops (Sagebrush has no JIT compiler)
 == unknown-name
 !! AttributeError: module 'numba' has no attribute 'no_such_name'
+== generated-jit-removed
+!! AttributeError: module 'numba' has no attribute 'generated_jit'
 == from-import-unknown
-!! ImportError: cannot import name 'no_such_name' from 'numba'
+('ImportError', 'numba')

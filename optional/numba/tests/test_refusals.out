@@ -1,0 +1,74 @@
+== vectorize-bare
+!! NotImplementedError: numba.vectorize without signatures is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; give them, as in @vectorize(['float64(float64)']): Sagebrush can't infer the result's type, which numba does for each argument type
+== vectorize-no-signatures
+!! NotImplementedError: numba.vectorize without signatures is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; give them, as in @vectorize(['float64(float64)']): Sagebrush can't infer the result's type, which numba does for each argument type
+== vectorize-options-only
+!! NotImplementedError: numba.vectorize without signatures is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; give them, as in @vectorize(['float64(float64)']): Sagebrush can't infer the result's type, which numba does for each argument type
+== vectorize-empty-list
+!! NotImplementedError: numba.vectorize without signatures is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; give them, as in @vectorize(['float64(float64)']): Sagebrush can't infer the result's type, which numba does for each argument type
+== vectorize-float32
+!! NotImplementedError: vectorize's signature f4(f4) is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; Sagebrush's vectorize has the signatures whose arguments are int8, int16, int32, int64, float64 or complex128 and whose result is one of those, bool or float32
+== vectorize-complex64
+!! NotImplementedError: vectorize's signature c8(c8) is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; Sagebrush's vectorize has the signatures whose arguments are int8, int16, int32, int64, float64 or complex128 and whose result is one of those, bool or float32
+== vectorize-unsigned
+!! NotImplementedError: vectorize's signature u8(u8) is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; Sagebrush's vectorize has the signatures whose arguments are int8, int16, int32, int64, float64 or complex128 and whose result is one of those, bool or float32
+== vectorize-bool-argument
+!! NotImplementedError: vectorize's signature b1(b1) is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; Sagebrush's vectorize has the signatures whose arguments are int8, int16, int32, int64, float64 or complex128 and whose result is one of those, bool or float32
+== vectorize-one-of-several
+!! NotImplementedError: vectorize's signature f4(f4) is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; Sagebrush's vectorize has the signatures whose arguments are int8, int16, int32, int64, float64 or complex128 and whose result is one of those, bool or float32
+== vectorize-void
+!! NotImplementedError: vectorize's signature void(f8) is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; Sagebrush's vectorize has the signatures whose arguments are int8, int16, int32, int64, float64 or complex128 and whose result is one of those, bool or float32
+== vectorize-array-signature
+!! NotImplementedError: vectorize's signature 'f8[:](f8[:])' is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; write it as 'float64(float64, int64)'
+== vectorize-signature-lengths
+!! NotImplementedError: vectorize with signatures of different lengths is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; give each the same arguments
+== vectorize-gpu
+!! NotImplementedError: vectorize(target='cuda') is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; leave the target out
+== ufunc-where
+!! NotImplementedError: the ufunc keyword where= is not supported by Sagebrush's numba.vectorize
+== ufunc-dtype
+!! NotImplementedError: the ufunc keyword dtype= is not supported by Sagebrush's numba.vectorize
+== ufunc-reduce
+!! NotImplementedError: the ufunc's reduce is not supported by Sagebrush's numba.vectorize, which applies the function elementwise
+== ufunc-outer
+!! NotImplementedError: the ufunc's outer is not supported by Sagebrush's numba.vectorize, which applies the function elementwise
+== ufunc-types
+!! NotImplementedError: the ufunc's types is not supported by Sagebrush's numba.vectorize, which applies the function elementwise
+== ufunc-no-attribute
+!! AttributeError: 'DUFunc' object has no attribute 'no_such'
+== returns-tuple
+!! NotImplementedError: vectorize of a function returning tuple is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; a vectorized function returns one number
+== returns-complex
+!! NotImplementedError: vectorize of a function returning a complex number for a float64 signature is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; return a real number, or declare complex128
+== jit-gpu
+!! NotImplementedError: jit(_target='cuda') is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; leave _target out to run the function as Python
+== cfunc
+!! NotImplementedError: numba.cfunc is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; a C callback needs a compiled function's address
+== guvectorize
+!! NotImplementedError: numba.guvectorize is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; call the function with its output array as the last argument, looping over the leading dimensions in Python, or write it with NumPy
+== stencil
+!! NotImplementedError: numba.stencil is not supported by Sagebrush's numba: Sagebrush has no compiler, and numba's decorators run as with NUMBA_DISABLE_JIT=1; write the neighborhood computation with array slices
+== typeof
+!! NotImplementedError: numba.typeof is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== from-dtype
+!! NotImplementedError: numba.from_dtype is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== parallel-chunksize
+!! NotImplementedError: numba.set_parallel_chunksize is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== gdb
+!! NotImplementedError: numba.gdb is not supported by Sagebrush's numba, which has no JIT compiler (its decorators run as numba's with NUMBA_DISABLE_JIT=1)
+== types-optional
+!! NotImplementedError: numba.types.optional is not supported by Sagebrush's numba, which has numba's scalar and array types only
+== types-deferred
+!! NotImplementedError: numba.types.deferred_type is not supported by Sagebrush's numba, which has numba's scalar and array types only
+== from-import-refused
+<numba.typeof: not supported by Sagebrush's numba>
+== numba-np
+!! NotImplementedError: numba.np is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== numba-misc
+!! NotImplementedError: numba.misc is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== numba-extending
+!! NotImplementedError: numba.extending is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== version-info
+!! NotImplementedError: numba.version_info is not in Sagebrush's numba 0.x, which has numba's decorators as they run with NUMBA_DISABLE_JIT=1 (Sagebrush has no JIT compiler)
+== cuda-jit
+!! NotImplementedError: numba.cuda.jit is not supported by Sagebrush's numba: Sagebrush has no GPU (numba.cuda.is_available() is False); write the computation with NumPy

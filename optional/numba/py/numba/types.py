@@ -1,11 +1,19 @@
 """numba.types: numba's scalar type names (float64, int64, f8, boolean, ...),
 the array types made by indexing them (float64[:], int64[:, ::1]) and the
-signatures made by calling them (float64(float64, int64)), as numba 0.68.1
-names them, so that signatures written in a program are accepted.  They are
-names only: Sagebrush's numba compiles nothing, so a signature neither checks
-nor converts the arguments (but vectorize's gives its result's dtype)."""
+signatures made by calling them with types (float64(float64, int64)), as
+numba 0.68.1 has them, so that the signatures and type declarations written in
+a program are accepted; called with one value, a scalar type converts it
+(float64(3) is np.float64(3.0)), as numba's does.  Sagebrush's numba compiles
+nothing, so jit and njit ignore the types; vectorize uses its signatures' types
+(numba.vectorize).  numba's other type names here (optional, deferred_type,
+ffi, ffi_forced_object) raise NotImplementedError when used; the rest of
+numba.types isn't here (AttributeError)."""
 
-import re
+import numpy as _nb_np
+
+from .core import errors as _nb_errors
+
+_nb_builtin_bool = bool
 
 __all__ = [
     "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64",
@@ -14,95 +22,226 @@ __all__ = [
     "bool_", "byte", "char", "uchar", "short", "ushort", "int_", "uint",
     "long_", "ulong", "longlong", "ulonglong", "double", "void", "none",
     "b1", "i1", "i2", "i4", "i8", "u1", "u2", "u4", "u8", "f4", "f8", "c8", "c16",
+    "optional", "ffi_forced_object", "ffi", "deferred_type",
     "bool",
 ]
 
+# (numba's types are interned: one object per type, as numba's float64[:] is float64[:])
+_nb_interned = {}
+
+
+def _nb_intern(t):
+    k = (type(t).__name__, t.key)
+    if k not in _nb_interned:
+        _nb_interned[k] = t
+    return _nb_interned[k]
+
 
 class Type:
-    """A numba type: its name; t[:] is a 1-d array of it, t(a, b) a signature."""
+    """The base of numba's types: t[:] is a 1-d array of t, t(a, b) a signature, t(value) a conversion."""
 
-    def __init__(self, name, dtype=None):
+    mutable = False
+
+    def __init__(self, name):
         self.name = name
-        self._nb_dtype = dtype  # (the NumPy dtype's name, or None)
+
+    @property
+    def key(self):
+        return self.name
 
     def __repr__(self):
         return self.name
 
-    __str__ = __repr__
-
-    def __eq__(self, other):
-        return isinstance(other, Type) and type(other) is type(self) and other.name == self.name
-
-    def __ne__(self, other):
-        return not self == other
+    def __str__(self):
+        return self.name
 
     def __hash__(self):
-        return hash((type(self).__name__, self.name))
+        return hash(self.key)
+
+    def __eq__(self, other):
+        return self.__class__ is other.__class__ and self.key == other.key
+
+    def __ne__(self, other):
+        return not (self == other)
 
     def __call__(self, *args):
+        if len(args) == 1 and not isinstance(args[0], Type):
+            return self.cast_python_value(args[0])
         return Signature(self, args)
 
-    def __getitem__(self, key):
-        dims = key if isinstance(key, tuple) else (key,)
-        for d in dims:
-            if not isinstance(d, slice) or d.start is not None or d.stop is not None or d.step not in (None, 1):
-                raise TypeError("Can only index numba types with slices with no explicit bounds or step "
-                                "other than 1, got %r" % (key,))
-        layout = "A"
-        if dims[-1].step == 1:
-            layout = "C"
-        elif dims[0].step == 1:
-            layout = "F"
-        return Array(self, len(dims), layout)
+    def __getitem__(self, args, /):
+        def validate_slice(s):
+            return isinstance(s, slice) and s.start is None and s.stop is None
+
+        if isinstance(args, (tuple, list)) and all(map(validate_slice, args)):
+            ndim = len(args)
+            if args[0].step == 1:
+                layout = "F"
+            elif args[-1].step == 1:
+                layout = "C"
+            else:
+                layout = "A"
+        elif validate_slice(args):
+            ndim = 1
+            layout = "C" if args.step == 1 else "A"
+        else:
+            raise KeyError(f"Can only index numba types with slices with no start or stop, got {args}.")
+        return Array(dtype=self, ndim=ndim, layout=layout)
+
+    def cast_python_value(self, args, /):
+        raise NotImplementedError
+
+
+class _nb_Number(Type):
+    def __init__(self, name, bitwidth):
+        Type.__init__(self, name)
+        self.bitwidth = bitwidth
+
+    def cast_python_value(self, value):
+        return _nb_np.dtype(self.name).type(value)
+
+
+class Integer(_nb_Number):
+    """numba's integer types (int8 ... uint64)."""
+
+    def __init__(self, name, bitwidth, signed):
+        _nb_Number.__init__(self, name, bitwidth)
+        self.signed = signed
+
+
+class Float(_nb_Number):
+    """numba's float32 and float64."""
+
+
+class Complex(_nb_Number):
+    """numba's complex64 and complex128."""
+
+
+class Boolean(Type):
+    """numba's boolean."""
+
+    def cast_python_value(self, value):
+        return _nb_builtin_bool(value)
+
+
+class NoneType(Type):
+    """numba's none (void)."""
+
+
+class UnicodeType(Type):
+    """numba's unicode_type, a str."""
 
 
 class Array(Type):
-    """numba's array type: array(float64, 1d, C)."""
+    """numba's array type: Array(float64, 1, 'A', False, aligned=True), printed array(float64, 1d, A)."""
 
-    def __init__(self, dtype, ndim, layout):
-        Type.__init__(self, "array(%s, %dd, %s)" % (dtype, ndim, layout))
+    LAYOUTS = frozenset(["C", "F", "CS", "FS", "A"])
+
+    def __new__(cls, dtype, ndim, layout, readonly=False, name=None, aligned=True):
+        if isinstance(dtype, Array):
+            raise _nb_errors.NumbaTypeError(
+                "The dtype of a Buffer type cannot itself be a Buffer type, this is unsupported behaviour."
+                "\nThe dtype requested for the unsupported Buffer was: {}.".format(dtype))
+        if layout not in cls.LAYOUTS:
+            raise _nb_errors.NumbaValueError("Invalid layout '%s'" % layout)
+        self = object.__new__(cls)
         self.dtype = dtype
         self.ndim = ndim
         self.layout = layout
+        self.mutable = not readonly
+        self.aligned = _nb_builtin_bool(aligned)
+        if name is None:
+            type_name = "array"
+            if not self.mutable:
+                type_name = "readonly " + type_name
+            if not self.aligned:
+                type_name = "unaligned " + type_name
+            name = "%s(%s, %sd, %s)" % (type_name, dtype, ndim, layout)
+        self.name = name
+        return _nb_intern(self)
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    @property
+    def key(self):
+        return self.dtype, self.ndim, self.layout, self.mutable, self.aligned
+
+    def __repr__(self):
+        return f"Array({repr(self.dtype)}, {self.ndim}, '{self.layout}', {not self.mutable}, aligned={self.aligned})"
 
 
 class Signature:
-    """A function's type: its return type and its arguments' types."""
+    """A function's type: its return type and its arguments' types, printed (float64, int64) -> float64."""
 
-    def __init__(self, return_type, args):
+    def __init__(self, return_type, args, recvr=None, pysig=None):
         self.return_type = return_type
         self.args = tuple(args)
+        self.recvr = recvr
+        self.pysig = pysig
 
     def __repr__(self):
-        return "%s(%s)" % (self.return_type, ", ".join(str(a) for a in self.args))
-
-    __str__ = __repr__
-
-    def __eq__(self, other):
-        return isinstance(other, Signature) and other.return_type == self.return_type and other.args == self.args
+        return "%s -> %s" % (self.args, self.return_type)
 
     def __hash__(self):
-        return hash((self.return_type, self.args))
+        return hash((self.args, self.return_type))
+
+    def __eq__(self, other):
+        if isinstance(other, Signature):
+            return (self.args == other.args and self.return_type == other.return_type
+                    and self.recvr == other.recvr and self.pysig == other.pysig)
+        return False
+
+    def __ne__(self, other):
+        return not (self == other)
 
 
-int8 = char = i1 = Type("int8", "int8")
-int16 = short = i2 = Type("int16", "int16")
-int32 = intc = i4 = Type("int32", "int32")
-int64 = intp = ssize_t = int_ = long_ = longlong = i8 = Type("int64", "int64")
-uint8 = byte = uchar = u1 = Type("uint8", "uint8")
-uint16 = ushort = u2 = Type("uint16", "uint16")
-uint32 = uintc = u4 = Type("uint32", "uint32")
-uint64 = uintp = size_t = uint = ulong = ulonglong = u8 = Type("uint64", "uint64")
-float32 = f4 = Type("float32", "float32")
-float64 = double = f8 = Type("float64", "float64")
-complex64 = c8 = Type("complex64", "complex64")
-complex128 = c16 = Type("complex128", "complex128")
-boolean = bool_ = b1 = Type("bool", "bool")
-void = none = Type("none")
-unicode_type = Type("unicode_type")
+class _nb_RefusedType:
+    """One of numba's type names that Sagebrush's numba doesn't have: any use raises NotImplementedError."""
 
-# (by every name above, for signatures given as text; numba's type names
-# also as written in a signature string)
+    def __init__(self, name):
+        self._nb_name = name
+
+    def _nb_refuse(self):
+        return NotImplementedError("numba.types.%s is not supported by Sagebrush's numba, which has numba's "
+                                   "scalar and array types only" % self._nb_name)
+
+    def __repr__(self):
+        return "<numba.types.%s: not supported by Sagebrush's numba>" % self._nb_name
+
+    def __call__(self, *args, **kwargs):
+        raise self._nb_refuse()
+
+    def __getitem__(self, key):
+        raise self._nb_refuse()
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise self._nb_refuse()
+
+
+int8 = char = i1 = _nb_intern(Integer("int8", 8, True))
+int16 = short = i2 = _nb_intern(Integer("int16", 16, True))
+int32 = intc = i4 = _nb_intern(Integer("int32", 32, True))
+int64 = intp = ssize_t = int_ = long_ = longlong = i8 = _nb_intern(Integer("int64", 64, True))
+uint8 = byte = uchar = u1 = _nb_intern(Integer("uint8", 8, False))
+uint16 = ushort = u2 = _nb_intern(Integer("uint16", 16, False))
+uint32 = uintc = u4 = _nb_intern(Integer("uint32", 32, False))
+uint64 = uintp = size_t = uint = ulong = ulonglong = u8 = _nb_intern(Integer("uint64", 64, False))
+float32 = f4 = _nb_intern(Float("float32", 32))
+float64 = double = f8 = _nb_intern(Float("float64", 64))
+complex64 = c8 = _nb_intern(Complex("complex64", 64))
+complex128 = c16 = _nb_intern(Complex("complex128", 128))
+boolean = bool_ = b1 = _nb_intern(Boolean("bool"))
+void = none = _nb_intern(NoneType("none"))
+unicode_type = _nb_intern(UnicodeType("unicode_type"))
+optional = _nb_RefusedType("optional")
+deferred_type = _nb_RefusedType("deferred_type")
+ffi = _nb_RefusedType("ffi")
+ffi_forced_object = _nb_RefusedType("ffi_forced_object")
+
+# (the names a signature's text may use, for vectorize: numba evaluates the text in this module)
 _nb_named = {
     "int8": int8, "char": int8, "i1": int8, "int16": int16, "short": int16, "i2": int16,
     "int32": int32, "intc": int32, "i4": int32,
@@ -116,20 +255,5 @@ _nb_named = {
     "boolean": boolean, "bool_": boolean, "b1": boolean, "bool": boolean,
     "void": void, "none": void, "unicode_type": unicode_type,
 }
-_nb_text_return = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(")
-
-
-def _nb_return_dtype(sig):
-    """The NumPy dtype name of a scalar signature's return type (a Signature or
-    its text, "float64(float64, int64)"), or None: an array, no return type, or
-    a name this module doesn't know."""
-    if isinstance(sig, Signature):
-        return sig.return_type._nb_dtype if not isinstance(sig.return_type, Array) else None
-    if isinstance(sig, str):
-        m = _nb_text_return.match(sig)
-        if m is not None and m.group(1) in _nb_named:
-            return _nb_named[m.group(1)]._nb_dtype
-    return None
-
 
 bool = boolean  # (numba's name for it with NumPy 2; last, as it hides the builtin in this module)

@@ -1,31 +1,31 @@
-"""numba.typed: List and Dict, numba's typed containers, as Python's list
-and dict (Sagebrush's numba compiles nothing, so nothing needs their item
-types): List(), List(iterable), List.empty_list(item_type), Dict() and
-Dict.empty(key_type, value_type).  The item types are accepted and not
-checked; the repr is list's and dict's, not numba's ListType[...]([...])."""
+"""numba.typed: List and Dict, numba's typed containers, as numba 0.68.1
+makes them with its JIT disabled (NUMBA_DISABLE_JIT=1): List(...) is
+list(...) and Dict() a new dict, List.empty_list(item_type) and
+Dict.empty(key_type, value_type) an empty list and dict (Python's own; the
+item types are not checked)."""
 
 __all__ = ["List", "Dict"]
 
 
-class List(list):
-    """numba.typed.List, as a Python list."""
+class List:
+    """numba.typed.List: with numba's JIT disabled, Python's list."""
 
-    def __init__(self, iterable=(), lsttype=None, allocated=None):
-        list.__init__(self, iterable)
+    def __new__(cls, *args, lsttype=None, meminfo=None, allocated=-1, **kwargs):
+        return list(*args, **kwargs)
 
     @classmethod
-    def empty_list(cls, item_type, allocated=None):
+    def empty_list(cls, item_type, allocated=-1):
         """An empty list (numba's of items of item_type)."""
-        return cls()
+        return list()
 
 
-class Dict(dict):
-    """numba.typed.Dict, as a Python dict."""
+class Dict:
+    """numba.typed.Dict: with numba's JIT disabled, an empty Python dict."""
 
-    def __init__(self, *args, **kwargs):
-        dict.__init__(self, *args, **kwargs)
+    def __new__(cls, dcttype=None, meminfo=None, n_keys=0):
+        return dict()
 
     @classmethod
     def empty(cls, key_type, value_type, n_keys=0):
         """An empty dict (numba's of key_type keys and value_type values)."""
-        return cls()
+        return dict()
