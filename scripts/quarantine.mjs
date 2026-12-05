@@ -110,14 +110,21 @@ export function shardFiles(files, [k, n], weights = null, slots = 1) {
   const median = known.length ? known[known.length >> 1] : 1;
   const w = (f) => (Number.isFinite(weights[posix(f)]) && weights[posix(f)] >= 0 ? weights[posix(f)] : median);
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  // (more slots than files change nothing, and a huge --test-concurrency mustn't size an array)
+  const m = Math.max(1, Math.min(Number.isFinite(slots) ? Math.floor(slots) : files.length, files.length));
   const finish = (fs) => {
-    const free = Array(slots).fill(0);
-    for (const f of fs) free[free.indexOf(Math.min(...free))] += w(f);
-    return Math.max(...free);
+    const free = Array(m).fill(0);
+    for (const f of fs) {
+      let i = 0;
+      for (let j = 1; j < m; j++) if (free[j] < free[i]) i = j;
+      free[i] += w(f);
+    }
+    return free.reduce((a, b) => Math.max(a, b));
   };
   const shards = Array.from({ length: n }, () => []), load = Array(n).fill(0), at = new Map();
   for (const f of [...files].sort((a, b) => w(b) - w(a) || cmp(a, b))) {
-    const ends = shards.map((fs) => finish([...fs, f].sort((a, b) => cmp(posix(a), posix(b)))));
+    // (one slot: by load itself, so the sums' rounding can't differ from the least-loaded packing)
+    const ends = m === 1 ? load : shards.map((fs) => finish([...fs, f].sort((a, b) => cmp(posix(a), posix(b)))));
     let i = 0;
     for (let j = 1; j < n; j++) if (ends[j] < ends[i] || (ends[j] === ends[i] && load[j] < load[i])) i = j;
     shards[i].push(f);

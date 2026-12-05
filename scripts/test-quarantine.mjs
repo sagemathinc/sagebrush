@@ -129,6 +129,15 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
       for (let k = 1; k <= n; k++) seen.push(...shardFiles(tail, [k, n], tw, slots));
       assert.deepEqual(seen.sort(), [...tail].sort(), `${n} shards of ${slots} slots: each file once`);
     }
+  // (one slot is the least-loaded packing to the bit: fractional seconds summed in another order would tie-break
+  // differently; and any number of slots, past the files, Infinity or a fraction, packs as many as there are files)
+  const frac = ["a", "b", "c", "d", "e"].map(f);
+  const fw = { [f("a")]: 0.4, [f("b")]: 0.4, [f("c")]: 0.2, [f("d")]: 0.1, [f("e")]: 0.2 };
+  assert.deepEqual([1, 2].map((k) => shardFiles(frac, [k, 2], fw, 1)), [[f("a"), f("c"), f("d")], [f("b"), f("e")]], "one slot: by load exactly");
+  for (const slots of [6, 200000, Infinity, 2.5]) {
+    const want = [1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots === 2.5 ? 2 : 6));
+    assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots)), want, `${slots} slots: no crash, as ${slots === 2.5 ? 2 : "the files' count"}`);
+  }
   // (the committed weights at CI's 4 slots: no shard later than by least load, and within 15% of the best any packing
   // could do, the larger of a quarter of a shard's share and the heaviest file)
   const end = (fs) => {
@@ -140,7 +149,7 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   const byEnd = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded, 4))));
   const best = Math.max(Object.values(recorded).reduce((t, v) => t + v, 0) / 16, ...Object.values(recorded));
   assert.ok(byEnd <= byLoad && byEnd <= 1.15 * best, `weights: 4 shards of 4 slots end by ${Math.round(byEnd)} s (by load ${Math.round(byLoad)}, best ${Math.round(best)})`);
-  n += 31;
+  n += 36;
 }
 {
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));
