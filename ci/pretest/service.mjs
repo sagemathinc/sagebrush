@@ -94,7 +94,9 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   return ran;
 }
 
-// The train requests not yet done, oldest id first; each run only while its branch is guarded
+// The train requests not yet done: ones never found unguarded first, then the longest since they were asked, then by
+// id, so the rules budget below never goes to the same unguarded branches while another waits; each run only while its
+// branch is guarded
 // (a train found unguarded isn't asked about again for UNGUARDED_TTL_MS: the anonymous API's 60 calls an hour are
 //  shared with the PR list. A guarded one is always asked again, just before it runs)
 export const UNGUARDED_TTL_MS = 30 * 60_000;
@@ -107,7 +109,7 @@ const asks = [];
 export function resetRulesState() { unguarded.clear(); asks.length = 0; }
 export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now }) {
   const todo = (await trains()).filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
-    .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    .sort((x, y) => (unguarded.get(x.id) ?? -Infinity) - (unguarded.get(y.id) ?? -Infinity) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   for (const t of todo) {
     const seen = unguarded.get(t.id);
     if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;

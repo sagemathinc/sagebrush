@@ -289,6 +289,15 @@ try {
     const before = many;
     await lookAll();
     ok(many > before && many <= 2 * S.RULES_PER_HOUR, `an hour later the budget is there again (${before} -> ${many})`);
+    // (ten unguarded branches sorting first never starve a guarded one: a branch not yet asked goes before them)
+    S.resetRulesState();
+    const ten = Array.from({ length: 10 }, (_, i) => ({ id: `a-${i}`, head: sha("7") }));
+    const ran = [];
+    const lookTen = (extra) => S.passTrains(new Map(), { trains: async () => [...ten, ...extra], guard: async (id) => id === "z-guarded", measureTrain: async (tr) => (ran.push(tr.id), null), log: () => {}, now: () => t });
+    for (let k = 0; k < 30; k++) { await lookTen([]); t += 2 * 60_000; }
+    t += 30 * 60_000;
+    await lookTen([{ id: "z-guarded", head: sha("6") }]);
+    ok(ran.includes("z-guarded"), "a guarded train that sorts after ten unguarded ones is asked about first, and runs");
     S.resetRulesState();
     // (a failure listing the trains never ends the PRs' pass)
     const done2 = [];
