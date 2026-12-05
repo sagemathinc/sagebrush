@@ -234,8 +234,24 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
   ok(/again\$\{\+\+tries\}-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
     "a unit's retry lane is numbered (sample#0 and a job sample-0 never share one) and named so the cleanup finds it; its venv and its failure tail go by its job");
   ok(/if \(baseOf\(job\) === "engine-wasm"\) step\("the pinned engine/.test(src), "an engine-wasm unit builds over the pinned engine, as the whole job does");
-  ok(/git archive "\$1" \| tar -x -C "\$2"/.test(src) && /spawnSync\("python3", listArgs\(a\.tier\), \{ cwd: planDir/.test(src) && src.indexOf("const snap = snapshot(ROOT);") < src.indexOf("const planDir"),
+  ok(/const ar = planTree\(ROOT, snap\.commit, planDir/.test(src) && /spawnSync\("python3", listArgs\(a\.tier\), \{ cwd: planDir/.test(src) && src.indexOf("const snap = snapshot(ROOT);") < src.indexOf("const planDir"),
     "the plan is the snapshot's own (ci-local run in the snapshot's tree): an edit after the snapshot never changes the units");
+  {
+    // (the plan's tree is every tracked file of the commit, export-ignore'd ones included; the repository's own index
+    //  and work tree untouched)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-")), out = mkdtempSync(join(tmpdir(), "plantree-out-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q"); mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "jobs: {}\n"); writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore\n");
+    g("add", "-A"); g("commit", "-qm", "c");
+    const commit = g("rev-parse", "HEAD").stdout.trim();
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "edited after\n");
+    const r = T.planTree(repo, commit, out, join(out, "..", `plantree-${process.pid}.index`));
+    const wf = join(out, ".github", "workflows", "ci.yml");
+    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.trim() === "M .github/workflows/ci.yml",
+      "planTree writes the commit's tree, an export-ignore'd workflow included, as committed; the repository untouched");
+    for (const d of [repo, out, join(out, "..", `plantree-${process.pid}.index`)]) rmSync(d, { recursive: true, force: true });
+  }
   {
     // (a job named like an Object property; seconds summed, then rounded once)
     const st = T.statuses([{ jobs: [{ name: "constructor#0", ok: true, seconds: 2 }, { name: "constructor#1", ok: true, seconds: 1 }] }], ["constructor#0", "constructor#1"]);

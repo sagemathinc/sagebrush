@@ -276,6 +276,10 @@ export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
 export function siblingsOf(cpu) {
   try { return cpuList(readFileSync(`/sys/devices/system/cpu/cpu${cpu}/topology/thread_siblings_list`, "utf8")) ?? [cpu]; } catch { return [cpu]; }
 }
+// A commit's whole tree, every tracked file, written under dir through an index of its own (git archive would leave
+// out export-ignore paths) -> spawnSync's result
+export const planTree = (repo, commit, dir, index) =>
+  spawnSync("sh", ["-c", 'GIT_INDEX_FILE="$3" git read-tree "$1" && GIT_INDEX_FILE="$3" git checkout-index -a -f --prefix="$2/"', "sh", commit, dir, index], { cwd: repo, encoding: "utf8" });
 // At most n of the given tasks at once: limiter(n)(task) -> task's promise, started when a slot is free
 export function limiter(n) {
   let running = 0;
@@ -473,7 +477,8 @@ async function run(a, now, t0) {
   //  value removed say, never changes what the units are)
   const planDir = join(a.tmp, "plan");
   mkdirSync(planDir, { recursive: true });
-  const ar = spawnSync("sh", ["-c", 'git archive "$1" | tar -x -C "$2"', "sh", snap.commit, planDir], { cwd: ROOT, encoding: "utf8" });
+  //  (checked out through an index of its own, every tracked file: git archive would leave out export-ignore paths)
+  const ar = planTree(ROOT, snap.commit, planDir, join(a.tmp, "plan.index"));
   if (ar.status !== 0) throw new Error(`the snapshot's tree for the plan: ${String(ar.stderr).trim().split("\n").pop()}`);
   const pl = spawnSync("python3", listArgs(a.tier), { cwd: planDir, encoding: "utf8" });
   rmSync(planDir, { recursive: true, force: true });
