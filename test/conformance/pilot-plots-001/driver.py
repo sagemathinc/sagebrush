@@ -39,6 +39,8 @@ def observe(c):
         phase='setup'
         try:
             exec(c['setup'],scope)
+            if c.get('axis_limits',False):
+                out['axis_limits']=encode([numbers(scope['ax'].get_xlim()),numbers(scope['ax'].get_ylim())])
             phase='expression'
             v=eval(c['expression'],scope)
         except Exception as e:

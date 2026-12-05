@@ -21,7 +21,7 @@ def main():
         raise RuntimeError('reference exited '+str(result.returncode)+': '+result.stderr.decode('utf-8'))
     d=json.loads(result.stdout.decode('utf-8'))
     inputs=json.loads((root/'cases.json').read_text())
-    assert d['format']==1 and len(d['cases'])==119
+    assert d['format']==1 and len(d['cases'])==120
     assert [c['id'] for c in d['cases']]==[c['id'] for c in inputs['cases']]
     assert d['oracle']['version']=='3.11.1' and d['oracle']['numpy']=='2.5.1' and d['oracle']['python']=='3.14.10'
     for filename,key in [('driver.py','driver_sha256'),('cases.json','cases_sha256')]:

@@ -299,73 +299,85 @@
       "id": "PLOT-scatter-0",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-2.0, 0, 2],[-1, 2, -1],s=8,color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-1",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.75, 0, 2],[0, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-2",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.5, 0, 2],[1, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-3",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.25, 0, 2],[2, 2, -1],s=8,color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-4",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.0, 0, 2],[3, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-5",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.75, 0, 2],[4, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-6",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.5, 0, 2],[5, 2, -1],s=8,color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-7",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.25, 0, 2],[6, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-8",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.0, 0, 2],[7, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-9",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.25, 0, 2],[8, 2, -1],s=8,color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-10",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.5, 0, 2],[9, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-scatter-11",
       "group": "scatter",
       "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.75, 0, 2],[10, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
-      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]"
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
     },
     {
       "id": "PLOT-quiver-0",
@@ -714,6 +726,12 @@
       "group": "histogram-artists",
       "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=5,range=(0,5))",
       "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]"
+    },
+    {
+      "id": "PLOT-hist-inclusive-upper-edge",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([-1,0,1,2,3,4],bins=3,range=(0,3))",
+      "expression": "[[int(v) for v in counts],numbers(edges)]"
     }
   ]
 }

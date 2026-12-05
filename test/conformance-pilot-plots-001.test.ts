@@ -52,7 +52,7 @@ test("pilot plots 001: real Matplotlib 3.11.1 structured artist observations", {
   assert.equal(golden.oracle.system, "Matplotlib"); assert.equal(golden.oracle.version, "3.11.1");
   assert.equal(golden.oracle.numpy, "2.5.1"); assert.equal(golden.oracle.python, "3.14.10");
   assert.equal(golden.oracle.cases_sha256, sha("cases.json")); assert.equal(golden.oracle.driver_sha256, sha("driver.py"));
-  assert.equal(input.cases.length, 119);
+  assert.equal(input.cases.length, 120);
   const ids = input.cases.map((c: any) => c.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(golden.cases.map((r: any) => r.id), ids);
@@ -71,6 +71,7 @@ test("pilot plots 001: real Matplotlib 3.11.1 structured artist observations", {
   for (let i = 0; i < ids.length; i++) {
     const got = actual.cases[i], want = golden.cases[i], entry = known.cases[ids[i]];
     await t.test(ids[i], () => {
+      if (input.cases[i].axis_limits) assert.ok(equal(got.axis_limits, want.axis_limits), "scatter axis limits differ from real reference; artist KNOWN cannot exempt them");
       const state = check(got, want, entry);
       if (state === "KNOWN") { pinned++; t.diagnostic(`KNOWN ${ids[i]}: ${entry.reason}`); }
       else { matched++; if (isDeepStrictEqual(got, want)) bitwise++; if (entry) { fixed++; t.diagnostic(`FIXED ${ids[i]}: remove its annotation`); } }

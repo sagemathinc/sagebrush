@@ -1,6 +1,6 @@
 # Pilot plotting conformance 001
 
-119 independently authored synthetic cases exercise ordinary plotting APIs selected from a private course API-frequency census. No course code, data, names or outputs are reproduced. This is a Matplotlib batch supporting the pilot plotting lane; it does not claim seaborn conformance.
+120 independently authored synthetic cases exercise ordinary plotting APIs selected from a private course API-frequency census. No course code, data, names or outputs are reproduced. This is a Matplotlib batch supporting the pilot plotting lane; it does not claim seaborn conformance.
 
 The real reference is CPython 3.14.10, Matplotlib 3.11.1 and NumPy 2.5.1. Package versions are asserted inside the reference process. The Matplotlib and NumPy versions match their public catalog entries at the recorded source revision. `golden.json` is actual reference JSON stdout; the driver records software, libc, CPU, backend, environment and input/driver hashes. Two independent reference executions reproduced every outcome identically.
 
@@ -25,3 +25,5 @@ python3 test/conformance/pilot-plots-001/record.py --python /path/to/reference/p
 The recorder validates a successful reference result before atomically replacing the selected golden file. A rejected recording leaves the previous file unchanged. Review golden changes against the reference and update provenance/annotations explicitly. The recorder reads no reference implementation source.
 
 CLEAN-ROOM: no reference source read. Public APIs and oracle execution only.
+
+Scatter axis limits are captured before artist getter access and compared with the real reference independently of KNOWN artist-interface gaps. The explicit-range histogram boundary case includes the upper endpoint and expects the reference counts [1, 1, 2].
