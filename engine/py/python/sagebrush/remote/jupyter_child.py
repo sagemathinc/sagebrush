@@ -405,9 +405,14 @@ def _kill_if_marked(pid, child):
     """SIGKILL pid if its environment names `child` (JPY_PARENT_PID).  Through a pidfd where there is one: it is opened
     before the check and the signal goes to it, so a pid reused between the check and the kill is never signalled."""
     fd = None
-    try:
-        if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
+    if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
+        try:
             fd = os.pidfd_open(pid)
+        except ProcessLookupError:
+            return False  # (gone already)
+        except OSError:  # (ENOSYS before Linux 5.3, or a seccomp filter: os.kill, as without pidfd)
+            fd = None
+    try:
         with open("/proc/%d/environ" % pid, "rb") as f:
             if b"JPY_PARENT_PID=%d" % child not in f.read().split(b"\0"):
                 return False

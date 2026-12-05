@@ -497,6 +497,40 @@ def test_the_sweep_leaves_live_sessions_and_unmarked_processes_alone():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_the_sweep_without_a_working_pidfd_still_kills():
+    """tests4 on 9657a1e8: os.pidfd_open present but failing at run time (ENOSYS before Linux 5.3, or seccomp): the
+    sweep falls back to os.kill, so the dead child's marked process is still killed."""
+    if not sys.platform.startswith("linux"):
+        return
+    import errno, tempfile, shutil
+    import sagebrush.remote.jupyter_child as jc
+    root = tempfile.mkdtemp()
+    quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    real = getattr(os, "pidfd_open", None)
+    procs = []
+    try:
+        def enosys(pid, flags=0):
+            raise OSError(errno.ENOSYS, "Function not implemented")
+        os.pidfd_open = enosys
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        member = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0), env=dict(os.environ, JPY_PARENT_PID=str(dead.pid)), **quiet)
+        procs.append(member)
+        d = tempfile.mkdtemp(prefix="sagebrush-jupyter-", dir=root)
+        json.dump({"child": dead.pid, "pgid": member.pid}, open(os.path.join(d, "owner.json"), "w"))
+        jc.sweep_stale(roots=[root])
+        assert gone(member.pid), "the marked process is killed through os.kill when pidfd_open fails"
+        assert not os.path.exists(d), "the directory is removed"
+    finally:
+        if real is not None:
+            os.pidfd_open = real
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_sigterm_while_the_kernel_starts_leaves_nothing():
     """#3813 (3): SIGTERM while the kernel starts (before it is ready): start()'s cleanup takes the directory and the
     kernel away."""
