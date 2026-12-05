@@ -42,8 +42,14 @@ print(float(odeint(f, 1., [0., 1.], h0=Decimal("0.1"))[-1, 0]), float(odeint(f, 
 try:
     odeint(lambda y, t: [1.], 0., [0., 1e-20], h0=np.float32(-1e-30))
 except ValueError as e:
-    print("ValueError", "against the direction" in str(e))`);
+    print("ValueError", "against the direction" in str(e))
+try:
+    odeint(f, 1., [0., 1.], h0="0.1")
+except TypeError as e:
+    print("TypeError", e)`);
   const lines = out.trim().split("\n");
+  // (SciPy 1.18.0: a string h0 is "TypeError: must be real number, not str")
+  assert.equal(lines[3], "TypeError must be real number, not str");
   // (SciPy 1.18.0: the first output time is reached by the step of h0 = -0.125, at 0.875)
   assert.equal(lines[0], "0.875");
   const [a, b] = lines[1].split(" ").map(Number);

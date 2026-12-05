@@ -1233,7 +1233,10 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
             raise ValueError("odeint: %s must not be negative" % name)
     if mxstep < 0 or hmin < 0 or hmax < 0:
         raise ValueError("odeint: mxstep, hmin and hmax must not be negative")
-    h0 = float(h0)  # (a Decimal or a NumPy scalar too, as SciPy takes them)
+    # (a real number as SciPy takes one: a Decimal or a NumPy scalar too, never a string)
+    if isinstance(h0, (str, bytes, bytearray)):
+        raise TypeError("must be real number, not %s" % type(h0).__name__)
+    h0 = float(h0)
     if h0 and ts[-1] != ts[0] and (h0 < 0) != (ts[-1] < ts[0]):
         # (h0 is signed, as LSODA's: the direction of the integration, so h0=-0.1 integrates t=[1, 0]; one against
         # it is LSODA's illegal input, its rows past the first undefined)
