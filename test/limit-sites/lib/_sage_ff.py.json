@@ -85,5 +85,35 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _ff_units_admit :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "the memory guard of nth_root(0, all=True)'s list of a field's units: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_ff.py :: _ff_units_admit :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "the memory guard of nth_root(0, all=True)'s list of a field's units: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_ff.py :: _ff_units_admit :: raise _memguard.memory_guard(\"The list of the %d units of %s\" % (q - 1, K), need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "the memory guard of nth_root(0, all=True)'s list of a field's units: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  }
 }
