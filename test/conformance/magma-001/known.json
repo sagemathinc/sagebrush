@@ -1,38 +1,6 @@
 {
   "base": "177d860e9153b515379ae1d466eeb804f10254e6",
   "cases": {
-    "M001-eval-zz-c0-zero": {
-      "actual": "RngIntElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
-    "M001-eval-zz-c0-one": {
-      "actual": "RngIntElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
-    "M001-eval-zz-c0-generator": {
-      "actual": "RngIntElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
-    "M001-eval-zz-c0-quadratic": {
-      "actual": "RngIntElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
-    "M001-eval-qq-c0-zero": {
-      "actual": "FldRatElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
-    "M001-eval-qq-c0-one": {
-      "actual": "FldRatElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
-    "M001-eval-qq-c0-generator": {
-      "actual": "FldRatElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
-    "M001-eval-qq-c0-quadratic": {
-      "actual": "FldRatElt 0",
-      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
-    },
     "M001-poly-f5-deriv0": {
       "actual": "[ 4, 1 ]\n[ 4, 4, 1, 1 ]\n0\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
       "reason": "Finite-field discriminant is unsupported; resultant now matches the oracle on this case."
