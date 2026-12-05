@@ -1547,3 +1547,36 @@ NaN  1
 -0.0     
 -0.0  1.5
  1.0  2.5, Index([-0.0, 1.0], dtype='float64', name=-0.0), Index(['a'], dtype='str'), [('a', 'float64')]), [-1.0, 1.0], -1.0)
+== apply repeated labels signed zero
+((     a  a
+0.0  1  2
+1.0  3  4, Index([0.0, 1.0], dtype='float64'), Index(['a', 'a'], dtype='str'), [('a', 'int64'), ('a', 'int64')]), [1.0, 1.0])
+== apply repeated labels same
+(     a  a
+0.0  2  4
+1.0  6  8, Index([0.0, 1.0], dtype='float64'), Index(['a', 'a'], dtype='str'), [('a', 'int64'), ('a', 'int64')])
+== apply repeated labels to_numeric
+(     a  a
+0.0  1  2
+1.0  3  4, Index([0.0, 1.0], dtype='float64'), Index(['a', 'a'], dtype='str'), [('a', 'int64'), ('a', 'int64')])
+== apply repeated labels other
+(   a  a
+5  1  2
+6  3  4, Index([5, 6], dtype='int64'), Index(['a', 'a'], dtype='str'), [('a', 'int64'), ('a', 'int64')])
+== apply repeated labels one other
+(       a    a
+0.0  1.0  2.0
+1.0  3.0  NaN
+2.0  NaN  4.0, Index([0.0, 1.0, 2.0], dtype='float64'), Index(['a', 'a'], dtype='str'), [('a', 'float64'), ('a', 'float64')])
+== apply repeated labels one renamed
+(     a  a
+0.0  1  2
+1.0  3  4, Index([0.0, 1.0], dtype='float64'), Index(['a', 'a'], dtype='str'), [('a', 'int64'), ('a', 'int64')])
+== apply repeated labels three other
+(c  a  b  a
+9  1  2  5
+8  3  4  6, Index([9, 8], dtype='int64'), Index(['a', 'b', 'a'], dtype='str', name='c'), [('a', 'int64'), ('b', 'int64'), ('a', 'int64')])
+== apply repeated labels three same
+(c  a  b  a
+0  0  1  4
+1  2  3  5, RangeIndex(start=0, stop=2, step=1), Index(['a', 'b', 'a'], dtype='str', name='c'), [('a', 'int64'), ('b', 'int64'), ('a', 'int64')])

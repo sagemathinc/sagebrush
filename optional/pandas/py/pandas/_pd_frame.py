@@ -649,7 +649,11 @@ class DataFrame(object):
                 # (each column's result on the frame's own labels, as pd.to_numeric gives: the frame's index and
                 # columns, their names and repeated labels kept)
                 return DataFrame._pd_new([r._pd_col.copy() for r in results], self._pd_columns.copy(), self._pd_index.copy())
-            return DataFrame(dict(zip(labels, results)))
+            # (otherwise the results aligned as pandas does, keyed by position so that a repeated label keeps each
+            # of its columns; then the frame's columns put back)
+            out = DataFrame(dict(enumerate(results)))
+            out._pd_columns = self._pd_columns.copy()
+            return out
         if any(isinstance(r, (Series, DataFrame)) for r in results):
             raise _unsupported("DataFrame.apply with a func returning a mix of Series and values")
         return Series._pd_new(column_from(results), index.copy())

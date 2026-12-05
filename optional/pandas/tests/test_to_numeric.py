@@ -267,3 +267,23 @@ case("apply signed zero label", lambda: signs(fz.apply(lambda s: pd.Series(s.tol
 case("apply signed zero name", lambda: signs(fz.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([0.0, 1.0], name=-0.0)))))
 case("apply signed zero positive", lambda: signs(fm.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([0.0, 1.0], name=0.0)))))
 case("apply signed zero same", lambda: signs(fm.apply(tn)))
+
+
+# repeated column labels: every column kept, whether or not each result's index is the frame's
+fd = pd.DataFrame([[1, 2], [3, 4]], index=[0.0, 1.0], columns=["a", "a"])
+fd3 = pd.DataFrame([[1, 2, 5], [3, 4, 6]], columns=pd.Index(["a", "b", "a"], name="c"))
+
+
+def zero_by_column(s):
+    return pd.Series(s.tolist(), index=[-0.0 if s.iloc[0] == 2 else 0.0, 1.0])
+
+
+case("apply repeated labels signed zero", lambda: (frame(lambda: fd.apply(zero_by_column)),
+                                                    [math.copysign(1.0, x) for x in fd.apply(zero_by_column).index]))
+case("apply repeated labels same", lambda: frame(lambda: fd.apply(lambda s: s * 2)))
+case("apply repeated labels to_numeric", lambda: frame(lambda: fd.apply(tn)))
+case("apply repeated labels other", lambda: frame(lambda: fd.apply(lambda s: pd.Series(s.tolist(), index=[5, 6]))))
+case("apply repeated labels one other", lambda: frame(lambda: fd.apply(lambda s: pd.Series(s.tolist(), index=[0.0, 2.0] if s.iloc[0] == 2 else [0.0, 1.0]))))
+case("apply repeated labels one renamed", lambda: frame(lambda: fd.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([0.0, 1.0], name="r" if s.iloc[0] == 2 else None)))))
+case("apply repeated labels three other", lambda: frame(lambda: fd3.apply(lambda s: pd.Series(s.tolist(), index=[9, 8]))))
+case("apply repeated labels three same", lambda: frame(lambda: fd3.apply(lambda s: s - 1)))
