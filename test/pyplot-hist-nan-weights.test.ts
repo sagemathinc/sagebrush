@@ -21,3 +21,16 @@ for x, kw in [([0.2, nan, 1.2], dict(bins=[0, 1, 2], weights=[1, 10, 100])),
     [0.009900990099009901, 0.9900990099009901],
   ]);
 });
+
+test("hist of a long sample with a NaN and weights fits a 96 MiB heap, as before (no list of pairs per sample)", () => {
+  const { spawnSync } = require("node:child_process");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", __dirname + "/../src/cli.js", "-c", `
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+x = [0.5] * 500_000
+x[250_000] = float("nan")
+print(ax.hist(x, bins=[0, 1], weights=[2.0] * len(x))[0].tolist(), ax.hist(x, bins=[0, 1])[0].tolist())`], { encoding: "utf8", timeout: 300000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1) });
+  assert.equal(r.status, 0, r.stderr);
+  // (Matplotlib 3.11.1: [999998.0] and [499999.0])
+  assert.equal(r.stdout, "[999998.0] [499999.0]\n");
+});
