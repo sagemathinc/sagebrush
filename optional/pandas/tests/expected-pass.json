@@ -50,6 +50,7 @@
   "test_sort_values.py",
   "test_str_export.py",
   "test_take_any_index.py",
+  "test_to_numeric.py",
   "test_to_numpy_dtype.py",
   "test_unsupported.py",
   "test_value_counts.py",

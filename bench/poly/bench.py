@@ -15,6 +15,7 @@ import json
 import sys
 import time
 
+sys.tracebacklimit = 0
 SYSTEM = sys.argv[1] if len(sys.argv) > 1 else "sage"
 ONLY = set(sys.argv[2:])
 
@@ -100,7 +101,7 @@ def discriminant(f):
 
 
 def compose(f, g):
-    return f(g) if SYSTEM != "flint" else f(g)
+    return f(g)
 
 
 def is_squarefree(f):
@@ -169,6 +170,11 @@ case(
     lambda fg: compose(*fg),
 )
 case(
+    "compose_qq_dense_24_5",
+    lambda: (qq(qcoeffs(24, 12, 23)), qq(qcoeffs(5, 8, 24))),
+    lambda fg: compose(*fg),
+)
+case(
     "is_squarefree_qq_repeated_128",
     lambda: qq(
         [
@@ -203,10 +209,27 @@ case(
 
 
 def run(name, build, op):
-    x = build()
-    t0 = time.perf_counter()
     try:
+        x = build()
+        t0 = time.perf_counter()
         v = op(x)  # warm-up
+        first = time.perf_counter() - t0
+        best = first
+        # (small cases repeat more: up to 20 runs or about half a second, so a
+        # JIT warm-up or one slow run doesn't set the figure; over 2 s, one run)
+        spent, runs = first, 1
+        while first <= 2 and runs < 20 and (runs < 5 or spent < 0.5):
+            t0 = time.perf_counter()
+            op(x)
+            dt = time.perf_counter() - t0
+            best, spent, runs = min(best, dt), spent + dt, runs + 1
+        if name.startswith("compose_"):
+            # Hash coefficients, independent of polynomial printer syntax.
+            coeff = v.coeffs() if SYSTEM == "flint" else v.list()
+            value = ",".join(str(c) for c in coeff)
+        else:
+            value = answer(v) if v is not None else None
+        check = hashlib.sha256(value.encode()).hexdigest()[:12] if value is not None else None
     except (
         Exception
     ) as ex:  # an unsupported operation or a refusal: recorded, not timed
@@ -216,19 +239,6 @@ def run(name, build, op):
             flush=True,
         )
         return
-    first = time.perf_counter() - t0
-    best = first
-    # (small cases repeat more: up to 20 runs or about half a second, so a
-    # JIT warm-up or one slow run doesn't set the figure; over 2 s, one run)
-    spent, runs = first, 1
-    while first <= 2 and runs < 20 and (runs < 5 or spent < 0.5):
-        t0 = time.perf_counter()
-        op(x)
-        dt = time.perf_counter() - t0
-        best, spent, runs = min(best, dt), spent + dt, runs + 1
-    check = (
-        hashlib.sha256(answer(v).encode()).hexdigest()[:12] if v is not None else None
-    )
     print(
         json.dumps({"case": name, "system": SYSTEM, "seconds": best, "check": check}),
         flush=True,

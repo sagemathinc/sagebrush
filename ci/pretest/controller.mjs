@@ -35,7 +35,8 @@ export const MAX_RESULT = 1024 * 1024;
 // (the engine jobs run in this order in one shard: engine-wasm rebuilds the engine that the ones after it test)
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
-export const EXCLUDE = ["wasm-pins"];
+// (jobs never run by a pretest: master's own writes, which commit, push, open PRs or hold publishing secrets)
+export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp"];
 // (a job's weight in the packing: its runs times its timeout, capped, since a timeout is a bound and not a duration;
 // step 1's measurements replace this)
 const WEIGHT_CAP = 45;
@@ -229,9 +230,12 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
 }
 
 // ---- one PR: M, the shards in parallel, one measurement line
-export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run }, now = Date.now, sleep = sleepMs) {
+// (progress: called with the count of shards done as each one finishes: a train's check run is updated from it)
+export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
-  const results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)));
+  let finished = 0;
+  const results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)
+    .then((r) => { finished++; try { progress?.(finished, shards.length); } catch { /* (a report never costs a result) */ } return r; })));
   const finals = results.map((r) => r.final.outcome);
   const outcome = finals.includes("rights") ? "rights"
     : finals.some((o) => o === "infra" || o === "capacity") ? "infra"
@@ -341,13 +345,15 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
 export async function wire(a) {
   const vmModule = await import(a.vm);
   const vm = makeVm(vmModule, a);
-  let post = null;
+  let post = null, check = null;
   if (a.post) {
-    const { kmsSigner, postNeutral } = await import("./github.mjs");
+    const { checkRun, kmsSigner, postNeutral } = await import("./github.mjs");
     const sign = kmsSigner({ token: vmModule.metadataToken });
     post = (line) => postNeutral(line, { appId: a.appId, sign });
+    // (a train's check run: created, then updated: train.mjs)
+    check = (id, body) => checkRun(id, body, { appId: a.appId, sign, what: "train check" });
   }
-  return { vm, post };
+  return { vm, post, check };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {

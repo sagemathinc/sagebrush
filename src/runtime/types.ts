@@ -716,6 +716,9 @@ getset(bfType, "__module__", (f) => f.__module__ ?? null); // (a module's functi
 // (its docstring where it has one; None, not an AttributeError, where not:
 // functools.cached_property and wraps read it)
 getset(bfType, "__doc__", (f) => f.__doc__ ?? null);
+// (CPython's text signature where one is given, inspect.signature's source for a builtin: time's and atexit's,
+// src/runtime/modules.ts; None where not, as for a C function without one)
+getset(bfType, "__text_signature__", (f) => f.__text_signature__ ?? null);
 callSlot(method(bfType, "__call__", (f: any, ...a: any[]) => f(...a)));
 
 // (pickled as CPython's: by name, getattr(obj, name) when bound)
