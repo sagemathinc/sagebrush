@@ -75,6 +75,16 @@ for ax in (0, -1):
     a = np.linspace(0, 1, 3, dtype=np.float32, axis=ax)
     print("linspace axis %d float32 owns its data" % ax, a.flags.owndata, a.base is None)
 
+
+class _LastAxis:
+    def __index__(self):
+        return -1
+
+
+a = np.linspace(0, 1, 3, dtype=np.float32, axis=_LastAxis())
+print("linspace axis __index__ -1 float32 owns its data", a.tolist(), a.flags.owndata, a.base is None)
+show("linspace axis __index__ 1", lambda: np.linspace(0, 1, 3, axis=type("_One", (), {"__index__": lambda self: 1})()))
+
 # many float progressions, every element to the bit
 rng = random.Random(20261023)
 for k in range(300):
