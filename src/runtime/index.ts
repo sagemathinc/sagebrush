@@ -1165,6 +1165,35 @@ interface Frame {
   kind?: string;
   info: ScriptInfo;
   first?: number; // (the def's line: its function's header, where V8 gives the enclosing position)
+  // (a call marked live while it runs, src/emit.ts namesStack: whether this frame's function is one, and, in a
+  // capture that holds every marked call running, which call this frame is)
+  marked?: boolean;
+  call?: LiveCall;
+}
+
+// The calls of marked functions running (src/emit.ts namesStack: the functions that name a stack function), the
+// outermost first: each entered (R.frameEnter) when its function's code starts, and left (R.frameLeave) when it
+// ends, however it ends.  A call's object is its identity: a frame of a capture that held every marked call
+// running is that call's (readFrames), and it is still running while its object is live.  (Nothing else is
+// recorded per call: an unmarked function pays nothing.)
+interface LiveCall {
+  live: boolean;
+}
+// (the end of a marked function's JS name, src/emit.ts LIVE_MARK's: no Python name's JS name ends with it)
+const LIVE_MARK = "$F$";
+const liveCalls: LiveCall[] = [];
+export function frameEnter(): LiveCall {
+  const t = { live: true };
+  liveCalls.push(t);
+  return t;
+}
+export function frameLeave(t: LiveCall): void {
+  t.live = false;
+  const i = liveCalls.lastIndexOf(t);
+  if (i < 0) return;
+  // (calls inside it have ended with it)
+  for (let k = i + 1; k < liveCalls.length; k++) liveCalls[k].live = false;
+  liveCalls.length = i;
 }
 
 // The frames an exception was raised through, outermost first, and whether
@@ -1214,7 +1243,9 @@ function pyFrames(sites: any[]): Frame[] {
     const pyLine = info.lineMap[cs.getLineNumber()] ?? 0;
     // (a leading $ is the compiler's own function: a module's top level or a
     // comprehension, never a def, whose name comes from a Python identifier)
-    const raw = String(cs.getFunctionName() ?? "");
+    let raw = String(cs.getFunctionName() ?? "");
+    const marked = raw.endsWith(LIVE_MARK);
+    if (marked) raw = raw.slice(0, -LIVE_MARK.length);
     // (a global name's miss, the module's $N helper (src/emit.ts): part of the line that used the name, not a frame)
     if (raw === "$N") continue;
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
@@ -1222,7 +1253,7 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at] });
+    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
 }
@@ -1339,6 +1370,10 @@ function readFrames(sites: any): Capture {
     const ns = frameState.testLostGlobals ? undefined : f.info.globals?.deref();
     globals.push(ns === undefined ? undefined : Ty.globalsOf(ns));
   }
+  // (each marked frame's call, when the marked frames are as many as the marked calls running: the stack holds
+  // every one, in the same order; else none is told)
+  const marked = frames.filter((f) => f.marked);
+  if (marked.length === liveCalls.length) marked.forEach((f, k) => (f.call = liveCalls[liveCalls.length - 1 - k]));
   return { frames, globals, complete: known && frameState.entryDepth >= 1 && markers === frameState.entryDepth, made: [] };
 }
 
@@ -1717,6 +1752,8 @@ export const R: any = {
   siteGet: Obj.siteGet,
   siteSet: Obj.siteSet,
   siteCall: Obj.siteCall,
+  frameEnter,
+  frameLeave,
   callObj: Obj.callObj,
   callKw: Obj.callKw,
   tooManyArgs: Obj.tooManyArgs,
@@ -1952,7 +1989,7 @@ M.newBuiltinModule("traceback", (m) => {
   // repeated more than 3 times in a row as "[Previous line repeated N more times]"; limit as extract_stack's (the
   // innermost `limit`, or with a negative one the outermost -limit), sys.tracebacklimit when None (logging's
   // stack_info and its handleError's call stack print with these)
-  const stackItems = (f: any, limit: any): string[] => {
+  const stackItems = (fn: string, f: any, limit: any): string[] => {
     // (a limit of 0 walks no frame at all, as CPython's islice(walk_stack(f), 0): nothing is read, on any engine)
     const lim = limitOf(limit);
     if (lim === 0) return [];
@@ -1970,28 +2007,14 @@ M.newBuiltinModule("traceback", (m) => {
     // (innermost first, as walk_stack goes; past a stack that can't be shown complete, the error f_back gives)
     let frames = fr.c.frames.slice(fr.i);
     if (!fr.c.complete) incomplete("_getframe", fr.c.frames.length);
-    // (each frame's line as its f_lineno reads when the stack is formatted, as CPython's: a frame still running its
-    // current line, one that has returned the line it was at when it returned.  A frame saved earlier is a
-    // snapshot: it is still running when it is on the stack here, at the same depth from the outermost frame in,
-    // with every frame outside it the same and at the same line (a running frame's callers stay at the call),
-    // and then its line is read there; otherwise it has returned since, and its line is the one it was saved at,
-    // its last one when it was saved by its return (sys._getframe() on a return line), never another call's.
-    // A frame called again from the same line of the same running caller, after the saved call returned, can't
-    // be told from the saved one here: frames are snapshots, with no identity of their call)
-    if (f !== undefined && f !== null) {
-      const now = capture("_getframe");
-      if (now.complete) {
-        const at = now.frames.length - frames.length;
-        const live: Frame[] = [];
-        for (let k = frames.length - 1; k >= 0 && at + k >= 0; k--) {
-          const cur = now.frames[at + k];
-          if (cur.fn !== frames[k].fn) break;
-          live.unshift(cur);
-          if (cur.line !== frames[k].line) break;
-        }
-        frames = frames.slice(0, frames.length - live.length).concat(live);
-      }
-    }
+    // (each frame's line as its f_lineno reads when the stack is formatted, as CPython's.  A frame given is formatted
+    // only when it is provably still running, by identity with a call on the stack here: the nearest marked call
+    // at or inside it in its capture (src/emit.ts namesStack; it calls the frame's function, or is it) still
+    // running, as every frame outside a running call is, the same calls at the same depths outward; its frames
+    // are then read from the stack here, each at its current line.  Otherwise its current line is unknown (frames
+    // are snapshots, with no line kept up to date: one that has returned, or another call of the same function
+    // from the same line, can't be told by its function or lines), and it is refused, not given a wrong line)
+    if (f !== undefined && f !== null) frames = runningFrames(fn, fr);
     if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
     frames = frames.reverse();
     const out: string[] = [];
@@ -2015,9 +2038,26 @@ M.newBuiltinModule("traceback", (m) => {
     if (count > CUTOFF) repeated();
     return out;
   };
-  withKw("format_stack", ["f", "limit"], 0, (g) => stackItems(g.f, g.limit ?? null));
-  withKw("print_stack", ["f", "limit", "file"], 0, (g) => emit(stackItems(g.f, g.limit ?? null), g.file));
+  withKw("format_stack", ["f", "limit"], 0, (g) => stackItems("format_stack", g.f, g.limit ?? null));
+  withKw("print_stack", ["f", "limit", "file"], 0, (g) => emit(stackItems("print_stack", g.f, g.limit ?? null), g.file));
 });
+
+// The frames of a given frame, innermost first, read from the stack here at their current lines, when the frame
+// is proved still running (stackItems); else a NotImplementedError
+function runningFrames(fn: string, fr: PyFrame): Frame[] {
+  const refuse = (): never =>
+    raise(T.NotImplementedError, `traceback.${fn}(f): a frame that is no longer running is not supported in Sagebrush (its current line is not tracked; this frame of ${coName(fr.c.frames[fr.i])} isn't proved to be running here)`);
+  let k = fr.i;
+  while (k >= 0 && !fr.c.frames[k].marked) k--;
+  const call = k >= 0 ? fr.c.frames[k].call : undefined;
+  if (call === undefined || !call.live) return refuse();
+  const now = capture("_getframe");
+  const at = now.frames.findIndex((s) => s.call === call);
+  if (!now.complete || at < 0) return refuse();
+  const j = at + (fr.i - k);
+  if (now.frames.length - j !== fr.c.frames.length - fr.i) return refuse();
+  return now.frames.slice(j);
+}
 
 // The frame that caught a handled exception, as CPython's e.__traceback__.tb_frame (this runtime has no traceback
 // objects): a live frame of the stack, whose f_back is its caller (logging's Handler.handleError walks from it to

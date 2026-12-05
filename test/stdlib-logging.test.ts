@@ -377,36 +377,72 @@ test("atexit: a callback's exception is str()'d once in its report, as CPython's
 // ---- regressions from the re-review of #1182, compared with CPython 3.14 (python3 -I) as above; the atexit ones
 // under Bun too (sys._getframe is refused there: its frames can't be verified)
 
-test("traceback.format_stack of a frame that has returned gives the line it returned from, never a later call's", () => {
-  const out = sameAsCPython([
+test("traceback.format_stack of a live frame given (sys._getframe(1), a caller's f_back) reads its current line, as CPython", () => {
+  sameAsCPython([
     "import sys, traceback",
-    "def f():",
-    "    return sys._getframe()",
-    "fr = f()",
-    "print(traceback.format_stack(fr, limit=1))",
-    "def record(saved=None):",
-    "    if saved is None:",
-    "        return sys._getframe()",
-    "    line = traceback.format_stack(saved, limit=1)[0]",
-    "    print(line, end='')",
-    "saved = record()",
-    "record(saved)",
-    "x = 1",
-    "print(''.join(traceback.format_stack(saved)), end='')",
-    "def rec(n):",
-    "    if n == 0:",
-    "        return sys._getframe()",
-    "    s = rec(n - 1)",
-    "    print(n, traceback.format_stack(s, limit=1)[0], end='')",
-    "    return s",
-    "rec(2)",
     "def g():",
     "    return h()",
     "def h():",
     "    return traceback.format_stack(sys._getframe(1), limit=2)",
     "print(''.join(g()), end='')",
+    "def outer():",
+    "    return inner()",
+    "def inner():",
+    "    fr = sys._getframe().f_back",
+    "    x = 1",
+    "    traceback.print_stack(fr, file=sys.stdout)",
+    "    return x",
+    "outer()",
   ].join("\n"));
-  assert.match(out.out, /line 8, in record\n    return sys\._getframe\(\)\n/);
+});
+
+// (Sagebrush's frames are snapshots with no current line: a frame given that isn't proved still running, by identity
+// with a call on the stack, is refused, never shown at a line that may be wrong)
+test("traceback.format_stack and print_stack of a frame that has returned, or of another call, are a NotImplementedError", () => {
+  const code = [
+    "import sys, traceback",
+    "def f():",
+    "    return sys._getframe()",
+    "def moved():",
+    "    fr = sys._getframe()",
+    "    y = 2",
+    "    return fr",
+    "def record(saved=None):",
+    "    if saved is None:",
+    "        return sys._getframe()",
+    "    return traceback.format_stack(saved, limit=1)",
+    "def rec(n):",
+    "    if n == 0:",
+    "        return sys._getframe()",
+    "    s = rec(n - 1)",
+    "    return traceback.format_stack(s, limit=1)",
+    "def loop():",
+    "    out = []",
+    "    for i in range(2):",
+    "        out.append(record() if i == 0 else record(out[0]))",
+    "    return out",
+    "saved = record()",
+    "for what, call in (('returned', lambda: traceback.format_stack(f(), limit=1)),",
+    "                   ('advanced', lambda: traceback.print_stack(moved(), file=sys.stdout)),",
+    "                   ('second call', lambda: record(saved)),",
+    "                   ('recursion', lambda: rec(2)),",
+    "                   ('loop', loop),",
+    "                   ('module', lambda: traceback.format_stack(saved))):",
+    "    try:",
+    "        print(what, call())",
+    "    except NotImplementedError as e:",
+    "        print(what, 'NotImplementedError', e)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trimEnd().split("\n");
+  assert.equal(lines.length, 6, r.stdout);
+  const fns = ["f", "moved", "record", "rec", "record", "record"];
+  lines.forEach((l, k) => {
+    assert.match(l, /^[a-z ]+ NotImplementedError traceback\.(format|print)_stack\(f\): a frame that is no longer running is not supported in Sagebrush \(its current line is not tracked; /);
+    assert.ok(l.includes(`this frame of ${fns[k]} isn't proved`), l);
+  });
+  assert.match(lines[1], /print_stack/);
 });
 
 function sameUnderBun(code: string, want: Ran): void {
