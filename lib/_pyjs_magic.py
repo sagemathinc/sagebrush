@@ -566,12 +566,12 @@ class _PipError(Exception):
     IPython)."""
 
 
-def _sh_words(line):
+def _sh_words(line, magic=True):
     """A pip line's words as the shell gives them to pip: POSIX quoting (quotes, backslashes), a # at a word's start
-    begins a comment.  What IPython or the shell would expand is refused rather than read unexpanded: IPython's
-    {expression} and $name anywhere in the line, the comment included (it expands them before the shell sees the
-    line, and leaves a line it can't format, a lone { say, as it is), and the shell's $ and `command` before the
-    comment."""
+    begins a comment.  The line is first expanded as IPython expands it: once for !pip (system's var_expand), twice
+    for %pip (run_line_magic's var_expand, then the magic's own call to system).  What would be evaluated is refused
+    rather than read unexpanded: IPython's {expression} and $name anywhere in the line, the comment included, and the
+    shell's $ and `command` before the comment."""
     import re
     import string
 
@@ -579,28 +579,38 @@ def _sh_words(line):
         raise NotImplementedError("pip in Sagebrush: $name, {expression} and `command` in a pip line are not "
                                   "expanded, as IPython and the shell would: %s" % line.strip())
 
-    def ipython_expands(text):
-        # (IPython's DollarFormatter: {fields} as str.format reads them, and $name / $a.b outside single quotes;
-        # $$name is a literal $name; a line str.format can't parse is left alone)
+    def var_expand(text):
+        # (IPython 9's var_expand with its DollarFormatter: str.format's parser read lazily, as FullEvalFormatter's
+        # vformat reads it, each {field} and each $name / $a.b outside single quotes evaluated as it is reached;
+        # $$name is a literal $name, {{ and }} literal braces.  A field reached before a malformed part is still
+        # evaluated (vformat raises only there, and var_expand then keeps the line as it was), so any field reached
+        # is refused; a line whose parse fails before any field is kept as it is)
+        out = []
         try:
-            parts = list(string.Formatter().parse(text))
+            for literal, field, _spec, _conv in string.Formatter().parse(text):
+                txt, cont = "", 0
+                for m in re.finditer(r"(.*?)\$(\$?[\w\.]+)(?=([^']*'[^']*')*[^']*$)", literal):
+                    if not m.group(2).startswith("$"):
+                        refuse()
+                    txt += m.group(1) + m.group(2)
+                    cont = m.end()
+                if field is not None:
+                    refuse()
+                out.append(txt + literal[cont:])
         except ValueError:
-            return False
-        for literal, field, _spec, _conv in parts:
-            if field is not None:
-                return True
-            for m in re.finditer(r"(.*?)\$(\$?[\w\.]+)(?=([^']*'[^']*')*[^']*$)", literal):
-                if not m.group(2).startswith("$"):
-                    return True
-        return False
+            return text
+        return "".join(out)
 
+    text = var_expand(line)
+    if magic:
+        text = var_expand(text)
     try:
-        words, end = _sh_split(line)
+        words, end = _sh_split(text)
     except (_PipError, UsageError):
-        if ipython_expands(line) or re.search(r"[$`]", line):
+        if re.search(r"[$`]", text):
             refuse()
         raise
-    if ipython_expands(line) or re.search(r"[$`]", line[:end]):
+    if re.search(r"[$`]", text[:end]):
         refuse()
     return words
 
@@ -907,15 +917,16 @@ def _requirement(req):
     return name, extras, out
 
 
-def _pip(line):
-    """pip install REQ...: no packages are installed; checking importability may load bundled modules.  A
+def _pip(line, magic=True):
+    """pip install REQ... (as %pip, magic, or as !pip): no packages are installed; checking importability may load
+    bundled modules.  A
     requirement Sagebrush already has (its module imports, at a version its specifiers allow) is said to be
     satisfied, as pip says it, with where it is and its version; one it hasn't gets an honest line, and the next
     requirement goes on.  pip's own errors (an option it hasn't, an invalid requirement) are said as pip says them.
     Installing from a requirements file, a folder or a URL, an uninstall and pip's other commands are refused."""
     import re
     try:
-        words = _sh_words(line)
+        words = _sh_words(line, magic)
         if not words or words[0] != "install":
             if words and words[0] == "uninstall":
                 raise UsageError("Sagebrush can't uninstall packages: the modules it has come with it")
@@ -1090,7 +1101,7 @@ def run_line_magic(name, line):
     if name in ("pip", "pip3"):
         return _pip(line)
     if name == "system" and line.split()[:1] in (["pip"], ["pip3"]):
-        return _pip(line.lstrip()[len(line.split()[0]):])
+        return _pip(line.lstrip()[len(line.split()[0]):], magic=False)
     if name in _NO_SHELL:
         _no_shell(line)
     if name in _NO_INSTALL:

@@ -272,8 +272,28 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
     r = await s.run(line);
     assert.match(r.err, /NotImplementedError: pip in Sagebrush: \$name, \{expression\}/, line);
   }
-  // (what IPython leaves as it is stays a plain comment: a $ not before a name, a lone {, and {{escaped}} braces)
-  for (const line of ["%pip install numpy # price in $", "!pip install numpy # a lone {", "%pip install numpy # {{literal}}", "!pip install numpy # $$note"]) {
+  // (a field before a malformed part is still evaluated: IPython's vformat reads the format lazily, so {hits.append(1)}
+  // runs before the lone { fails and the line is kept as it was; IPython 9 then runs it once under !pip and twice
+  // under %pip. And %pip expands twice (run_line_magic's var_expand, then the magic's call to system): {{x}} is {x}
+  // after the first and evaluated by the second. Each refused, nothing evaluated)
+  await s.run("hits = []\nversion = '1.2'");
+  for (const line of ["%pip install 'sb-pip-dist===1.2' # {hits.append(1)} {", "!pip install 'sb-pip-dist===1.2' # {hits.append(1)} {",
+    "%pip install 'sb-pip-dist===1.2' # {{hits.append(1)}}", "%pip install 'sb-pip-dist==={{version}}'",
+    "%pip install numpy # {{literal}}", "%pip install numpy # $$note"]) {
+    r = await s.run(line);
+    assert.match(r.err, /NotImplementedError: pip in Sagebrush: \$name, \{expression\}/, line);
+    assert.equal((await s.run("print(hits)")).out, "[]\n", line);
+  }
+  // (under !pip one expansion only: {{...}} is a literal {...}, in the comment or in a requirement)
+  r = await s.run("!pip install numpy # {{hits.append(1)}}\nprint(hits)");
+  assert.match(r.out, /^Requirement already satisfied: numpy in \S+ \([^)]+\)\n\[\]\n$/);
+  assert.equal(r.err, "");
+  r = await s.run("!pip install 'sb-pip-dist==={{version}}'");
+  assert.equal(r.err, "Sagebrush can't install sb-pip-dist==={version}: it has sb_pip_dist 1.2.3, and nothing is downloaded.\n");
+  // (what IPython leaves as it is stays a plain comment: a $ not before a name, a lone {, and {{escaped}} braces or
+  // $$name under !pip's one expansion)
+  for (const line of ["%pip install numpy # price in $", "!pip install numpy # a lone {", "%pip install numpy # a lone {",
+    "!pip install numpy # {{literal}}", "!pip install numpy # $$note"]) {
     r = await s.run(line + "\nprint('continued')");
     assert.match(r.out.replace(/continued\n$/, ""), sat("numpy"), line);
     assert.match(r.out, /\ncontinued\n$/, line);
