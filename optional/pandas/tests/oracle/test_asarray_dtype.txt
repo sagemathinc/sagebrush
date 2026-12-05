@@ -906,34 +906,6 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 !! ValueError: Unable to avoid copy while creating an array as requested.
 == catframe-other-categories-missing.array-copy-false-float64
 !! ValueError: Unable to avoid copy while creating an array as requested.
-== catframe-one-category-missing.asarray-int8
-(('ndarray', 'int8', (2, 1), [[1], [0]], True), ['RuntimeWarning'])
-== catframe-one-category-missing.asarray-int64
-(('ndarray', 'int64', (2, 1), [[1], [-9223372036854775808]], True), ['RuntimeWarning'])
-== catframe-one-category-missing.asarray-float64
-(('ndarray', 'float64', (2, 1), [[1.0], [nan]], False), [])
-== catframe-one-category-missing.asarray-bool
-(('ndarray', 'bool', (2, 1), [[True], [True]], True), [])
-== catframe-one-category-missing.array-copy-false-int64
-!! ValueError: Unable to avoid copy while creating an array as requested.
-If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
-For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
-== catframe-one-category-missing.array-copy-false-float64
-(('ndarray', 'float64', (2, 1), [[1.0], [nan]], False), [])
-== catframe-one-category.asarray-int8
-(('ndarray', 'int8', (2, 1), [[1], [2]], True), [])
-== catframe-one-category.asarray-int64
-(('ndarray', 'int64', (2, 1), [[1], [2]], False), [])
-== catframe-one-category.asarray-float64
-(('ndarray', 'float64', (2, 1), [[1.0], [2.0]], True), [])
-== catframe-one-category.asarray-bool
-(('ndarray', 'bool', (2, 1), [[True], [True]], True), [])
-== catframe-one-category.array-copy-false-int64
-(('ndarray', 'int64', (2, 1), [[1], [2]], False), [])
-== catframe-one-category.array-copy-false-float64
-!! ValueError: Unable to avoid copy while creating an array as requested.
-If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
-For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
 == catframe-empty-int-category.asarray-int8
 (('ndarray', 'int8', (0, 2), [], True), [])
 == catframe-empty-int-category.asarray-int64
@@ -1009,6 +981,150 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
 == catframe-empty-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== more-bool-category-bool.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [0, 0]], True), [])
+== more-bool-category-bool.to_numpy-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [0, 0]], True), [])
+== more-bool-category-bool.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [0.0, 0.0]], True), [])
+== more-bool-category-bool.to_numpy-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [0.0, 0.0]], True), [])
+== more-bool-category-bool.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [0.0, 0.0]], True), [])
+== more-bool-category-bool.to_numpy-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [0.0, 0.0]], True), [])
+== more-bool-category-bool.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [False, False]], True), [])
+== more-bool-category-bool.to_numpy-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [False, False]], True), [])
+== more-bool-category-bool.array-copy-True
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [0.0, 0.0]], True), [])
+== more-bool-category-bool.array-copy-False
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== more-bool-category-missing-bool.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [1, 0]], True), [])
+== more-bool-category-missing-bool.to_numpy-int64
+!! ValueError: cannot convert float NaN to integer
+== more-bool-category-missing-bool.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [1.0, 0.0]], True), [])
+== more-bool-category-missing-bool.to_numpy-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [nan, 0.0]], True), [])
+== more-bool-category-missing-bool.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [1.0, 0.0]], True), [])
+== more-bool-category-missing-bool.to_numpy-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [nan, 0.0]], True), [])
+== more-bool-category-missing-bool.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
+== more-bool-category-missing-bool.to_numpy-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
+== more-bool-category-missing-bool.array-copy-True
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [1.0, 0.0]], True), [])
+== more-bool-category-missing-bool.array-copy-False
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== more-bool-category-int.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [0, 2]], True), [])
+== more-bool-category-int.to_numpy-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [0, 2]], True), [])
+== more-bool-category-int.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [0.0, 2.0]], True), [])
+== more-bool-category-int.to_numpy-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [0.0, 2.0]], True), [])
+== more-bool-category-int.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [0.0, 2.0]], True), [])
+== more-bool-category-int.to_numpy-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [0.0, 2.0]], True), [])
+== more-bool-category-int.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [False, True]], True), [])
+== more-bool-category-int.to_numpy-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [False, True]], True), [])
+== more-bool-category-int.array-copy-True
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [0.0, 2.0]], True), [])
+== more-bool-category-int.array-copy-False
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== more-same-categories.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [2, 2]], True), [])
+== more-same-categories.to_numpy-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [2, 2]], True), [])
+== more-same-categories.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== more-same-categories.to_numpy-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== more-same-categories.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== more-same-categories.to_numpy-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== more-same-categories.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== more-same-categories.to_numpy-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== more-same-categories.array-copy-True
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== more-same-categories.array-copy-False
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== more-two-str.asarray-int64
+(('ndarray', 'int64', (1, 2), [[1, 2]], True), [])
+== more-two-str.to_numpy-int64
+(('ndarray', 'int64', (1, 2), [[1, 2]], True), [])
+== more-two-str.asarray-float64
+(('ndarray', 'float64', (1, 2), [[1.0, 2.0]], True), [])
+== more-two-str.to_numpy-float64
+(('ndarray', 'float64', (1, 2), [[1.0, 2.0]], True), [])
+== more-two-str.asarray-float32
+(('ndarray', 'float32', (1, 2), [[1.0, 2.0]], True), [])
+== more-two-str.to_numpy-float32
+(('ndarray', 'float32', (1, 2), [[1.0, 2.0]], True), [])
+== more-two-str.asarray-bool
+(('ndarray', 'bool', (1, 2), [[True, True]], True), [])
+== more-two-str.to_numpy-bool
+(('ndarray', 'bool', (1, 2), [[True, True]], True), [])
+== more-two-str.array-copy-True
+(('ndarray', 'float64', (1, 2), [[1.0, 2.0]], True), [])
+== more-two-str.array-copy-False
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== more-one-str.asarray-int64
+(('ndarray', 'int64', (2, 1), [[1], [2]], True), [])
+== more-one-str.to_numpy-int64
+(('ndarray', 'int64', (2, 1), [[1], [2]], False), [])
+== more-one-str.asarray-float64
+(('ndarray', 'float64', (2, 1), [[1.0], [2.0]], True), [])
+== more-one-str.to_numpy-float64
+(('ndarray', 'float64', (2, 1), [[1.0], [2.0]], False), [])
+== more-one-str.asarray-float32
+(('ndarray', 'float32', (2, 1), [[1.0], [2.0]], True), [])
+== more-one-str.to_numpy-float32
+(('ndarray', 'float32', (2, 1), [[1.0], [2.0]], False), [])
+== more-one-str.asarray-bool
+(('ndarray', 'bool', (2, 1), [[True], [True]], True), [])
+== more-one-str.to_numpy-bool
+(('ndarray', 'bool', (2, 1), [[True], [True]], False), [])
+== more-one-str.array-copy-True
+(('ndarray', 'float64', (2, 1), [[1.0], [2.0]], True), [])
+== more-one-str.array-copy-False
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== more-int-int.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], False), [])
+== more-int-int.to_numpy-int64
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], False), [])
+== more-int-int.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== more-int-int.to_numpy-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], False), [])
+== more-int-int.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== more-int-int.to_numpy-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], False), [])
+== more-int-int.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== more-int-int.to_numpy-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], False), [])
+== more-int-int.array-copy-True
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== more-int-int.array-copy-False
 !! ValueError: Unable to avoid copy while creating an array as requested.
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.

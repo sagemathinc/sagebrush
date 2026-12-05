@@ -98,8 +98,8 @@ for name, mk in CATS:
     for dt in ["float64", "int8"]:
         case("category-%s.array-copy-false-%s" % (name, dt), lambda mk=mk, dt=dt: warned(lambda: np.array(mk(), dtype=dt, copy=False)))
 # (category columns among others: a category column brings its categories' dtype to the interleave, float64 for one of
-# only missing values; one category dtype in every column interleaves as object; one category column alone is its
-# categories' values, a view where they have the dtype)
+# only missing values; one category dtype in every column interleaves as object. A frame of one category column alone
+# is pandas' view of its values, which Sagebrush doesn't give while numpy.asarray drops copy= (#4101): not here)
 C = lambda v: pd.Series(v, dtype="category")
 CATFRAMES = [("int-category", lambda: pd.DataFrame({"a": [3, 4], "b": C([1, 2])})),
              ("int-category-missing", lambda: pd.DataFrame({"a": [3, 4], "b": C([1, None])})),
@@ -113,8 +113,6 @@ CATFRAMES = [("int-category", lambda: pd.DataFrame({"a": [3, 4], "b": C([1, 2])}
              ("same-categories-missing", lambda: pd.DataFrame({"a": C([1, None]), "b": C([1, None])})),
              ("other-categories", lambda: pd.DataFrame({"a": C([1, 2]), "b": C([3, 4])})),
              ("other-categories-missing", lambda: pd.DataFrame({"a": C([1, None]), "b": C([3, 4])})),
-             ("one-category-missing", lambda: pd.DataFrame({"a": C([1, None])})),
-             ("one-category", lambda: pd.DataFrame({"a": C([1, 2])})),
              ("empty-int-category", lambda: pd.DataFrame({"a": pd.Series([], dtype="int64"), "b": C([])})),
              ("empty-bool-int", lambda: pd.DataFrame({"a": pd.Series([], dtype="bool"), "b": pd.Series([], dtype="int64")})),
              ("empty-str-int", lambda: pd.DataFrame({"a": pd.Series([], dtype="str"), "b": pd.Series([], dtype="int64")})),
@@ -125,3 +123,18 @@ for name, mk in CATFRAMES:
         case("catframe-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))
     for dt in ["int64", "float64"]:
         case("catframe-%s.array-copy-false-%s" % (name, dt), lambda mk=mk, dt=dt: warned(lambda: np.array(mk(), dtype=dt, copy=False)))
+# (bool categories in the interleave: NaN cast to bool is True; to_numpy's view is of one block only: numpy columns of
+# one dtype or a single column, not two str or category columns)
+MORE = [("bool-category-bool", lambda: pd.DataFrame({"a": C([True, False]), "b": [True, False]})),
+        ("bool-category-missing-bool", lambda: pd.DataFrame({"a": C([True, None]), "b": [True, False]})),
+        ("bool-category-int", lambda: pd.DataFrame({"a": C([True, False]), "b": [1, 2]})),
+        ("same-categories", lambda: pd.DataFrame({"a": C([1, 2]), "b": C([1, 2])})),
+        ("two-str", lambda: pd.DataFrame({"a": ["1"], "b": ["2"]})),
+        ("one-str", lambda: pd.DataFrame({"a": ["1", "2"]})),
+        ("int-int", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}))]
+for name, mk in MORE:
+    for dt in ["int64", "float64", "float32", bool]:
+        case("more-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))
+        case("more-%s.to_numpy-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: mk().to_numpy(dtype=dt)))
+    for cp in [True, False]:
+        case("more-%s.array-copy-%s" % (name, cp), lambda mk=mk, cp=cp: warned(lambda: np.array(mk(), dtype="float64", copy=cp)))

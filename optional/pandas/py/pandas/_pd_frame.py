@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, category_numbers
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -388,7 +388,10 @@ class DataFrame(object):
         if dtype is None:
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
         a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)", len(self))
-        if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols):
+        # (a view of one block: numpy columns of one dtype, or a single column; str and category columns are each
+        # their own block, interleaved into a new array)
+        if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols) and \
+                (len(cols) == 1 or cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype == "bool"):
             a.flags.writeable = False
         return a
 
@@ -400,13 +403,6 @@ class DataFrame(object):
             view = bool(cols) and not mixed and all(holds_as(c, target) for c in cols)
             from ._pd_category import CategoricalDtype
             cats = [isinstance(c.dtype, CategoricalDtype) for c in cols]
-            # (one category column: pandas' values are its categories' values, float64 where some are missing, and
-            # those are a view when they already have the dtype)
-            one_cat = category_numbers(cols[0]) if len(cols) == 1 and cats[0] else None
-            if one_cat is not None and not n and not len(cols[0].dtype.categories):
-                one_cat = None  # (no rows and no categories: pandas' object values)
-            if one_cat is not None:
-                view = one_cat.dtype == target
             if copy is False:
                 # (pandas' rule, checked before any cast so that a refused copy warns of nothing: a non-empty frame that
                 # is not one block (mixed dtypes, or more than one str or category column, each its own block) raises
@@ -414,7 +410,8 @@ class DataFrame(object):
                 own = [c.dtype is STR or k for c, k in zip(cols, cats)]
                 if n and (mixed or (len(cols) > 1 and any(own))):
                     raise ValueError(NO_COPY.split("\n")[0])
-                base = one_cat.dtype if one_cat is not None else common_dtype(cols)
+                # (one category column with rows: never taken as a view here, numpy's message)
+                base = None if n and any(cats) else common_dtype(cols)
                 # (base is None first: numpy's dtype equals None as float64)
                 if base is None or base != target:
                     raise ValueError(NO_COPY)

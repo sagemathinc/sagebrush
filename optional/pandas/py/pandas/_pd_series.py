@@ -1281,7 +1281,13 @@ def interleaved(cols, n, what):
     if common is not None:
         a = np.empty((n, len(cols)), dtype=common)
         for j, c in enumerate(cols):
-            a[:, j] = (category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else c._pd_values).astype(common)
+            vals = category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else c._pd_values
+            if vals is None:
+                # (bool categories with missing values: their object values cast, NaN to True as numpy's bool())
+                vals = np.empty(len(c), dtype=object)
+                for i, v in enumerate(c.tolist()):
+                    vals[i] = v
+            a[:, j] = vals.astype(common)
         return a
     o = np.empty((n, len(cols)), dtype=object)
     for j, c in enumerate(cols):
@@ -1291,16 +1297,19 @@ def interleaved(cols, n, what):
 
 
 def category_numbers(c):
-    """A category column's values as pandas takes them from numeric (or no)
-    categories: in the categories' dtype, or float64 with NaN where values
-    are missing; None for other categories."""
+    """A category column's values as pandas takes them from numeric or bool
+    (or no) categories: in the categories' dtype, or float64 with NaN where
+    values are missing; None for other categories, and for bool ones with
+    missing values (object)."""
     cats = c.dtype.categories._pd_column()
     codes = c._pd_codes
     if not len(cats):
         return np.full(len(codes), np.nan)
-    if cats.is_list or not (cats.dtype in INTS or cats.dtype in FLOATS):
+    if cats.is_list or not (cats.dtype in INTS or cats.dtype in FLOATS or cats.dtype == "bool"):
         return None
     missing = codes < 0
+    if cats.dtype == "bool" and missing.any():
+        return None
     vals = cats._pd_values[np.where(missing, 0, codes)]
     if missing.any():
         vals = vals.astype("float64")
