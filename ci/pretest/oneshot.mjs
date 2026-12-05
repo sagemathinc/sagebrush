@@ -31,7 +31,7 @@
 // --pr 0 is the CONTROL: master itself (--head must be --master), run the same way, so the table can tell a job that
 // fails on master too (the environment) from one the PR broke.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { masterPlan, mergeTree, planShards } from "./controller.mjs";
@@ -116,8 +116,8 @@ function lane(a, base, i, jobs, tree, extraEnv, wasmDir = null) {
 }
 
 // M's five modules, built once (CI's wasm-modules job, or its composite action on pending pins: build-engine, then
-// check-fresh-wasm) in a clone of M of their own, within engine-wasm's own time bound (each step in its own process
-// group, all of it killed at the bound): -> {ok, dir (its wasm/), log, why}
+// check-fresh-wasm) in a clone of M of their own, within engine-wasm's own time bound (runSteps): -> {ok, dir (its
+// wasm/), log, why}
 export const BUILD_STEPS = [["scripts/build-engine.mjs"], ["scripts/check-fresh-wasm.mjs"]];
 export const BUILD_MINUTES = 60;
 export async function buildModules(a, base, tree, { steps = BUILD_STEPS, timeoutMs = BUILD_MINUTES * 60_000 } = {}) {
@@ -129,54 +129,82 @@ export async function buildModules(a, base, tree, { steps = BUILD_STEPS, timeout
   const commit = must(c, "commit-tree");
   must(git(dir, ["checkout", "-q", "--force", "--detach", commit]), "checkout");
   const fd = openSync(log, "w");
-  const end = Date.now() + timeoutMs;
   try {
-    for (const s of steps) {
-      const left = end - Date.now();
-      const x = left > 0 ? await stepIn(s, { cwd: dir, env: { ...process.env, SAGEBRUSH_CPUS: String(a.cpus) }, fd, timeoutMs: left }) : { timedOut: true };
-      if (x.timedOut) {
-        writeFileSync(fd, `--- oneshot: the build passed its bound (${Math.round(timeoutMs / 60_000)} min) and was killed\n`);
-        return { ok: false, dir: null, log, why: "M's engine build timed out" };
-      }
-      if (x.code !== 0) return { ok: false, dir: null, log, why: "M's engine didn't build" };
+    const x = await runSteps(steps, { cwd: dir, env: { ...process.env, SAGEBRUSH_CPUS: String(a.cpus) }, fd, timeoutMs });
+    if (x.timedOut) {
+      writeFileSync(fd, `--- oneshot: the build passed its bound (${Math.round(timeoutMs / 60_000)} min) and was killed\n`);
+      return { ok: false, dir: null, log, why: "M's engine build timed out" };
     }
+    if (x.code !== 0) return { ok: false, dir: null, log, why: "M's engine didn't build" };
   } finally {
     closeSync(fd);
   }
   return { ok: true, dir: join(dir, "wasm"), log };
 }
-// One build step in a process group of its own, the whole group killed at the bound; then every process the step
-// started, wherever it went (a helper in a session or group of its own too), found by a token in its environment and
-// killed, as ci-local does for a job's steps: -> {code, timedOut}
-async function stepIn(args, { cwd, env, fd, timeoutMs }) {
-  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const r = await new Promise((done) => {
-    const child = spawn(process.execPath, args, { cwd, env: { ...env, ONESHOT_BUILD_STEP: token }, stdio: ["ignore", fd, fd], detached: true });
-    let timedOut = false;
-    const t = setTimeout(() => { timedOut = true; try { process.kill(-child.pid, "SIGKILL"); } catch { /* (gone) */ } }, timeoutMs);
-    child.on("close", (code, sig) => { clearTimeout(t); done({ code: sig ?? code, timedOut }); });
-    child.on("error", () => { clearTimeout(t); done({ code: "error", timedOut }); });
+// The build's steps, one after another, under a Python that is the subreaper of everything they start (Linux's
+// PR_SET_CHILD_SUBREAPER, as ci-local.py is for a job's steps): what a step leaves runs on into the next step, and
+// at the end, or when the bound sends TERM, every process left under it, by ancestry (a helper in a session or group
+// of its own, or with an environment of its own, too), is killed and reaped
+export const STEPS_RUNNER = `import ctypes, json, os, signal, subprocess, sys, time
+if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
+    sys.exit("can't become the subreaper of the build's processes")
+def descendants():
+    kids = {}
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                with open(f"/proc/{p}/stat") as f:
+                    ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                continue
+            kids.setdefault(ppid, []).append(int(p))
+    out, todo = [], [os.getpid()]
+    while todo:
+        for c in kids.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out
+def sweep():
+    for _ in range(20):
+        left = descendants()
+        if not left:
+            return
+        for p in left:
+            try:
+                os.kill(p, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        while True:
+            try:
+                if os.waitpid(-1, os.WNOHANG) == (0, 0):
+                    break
+            except ChildProcessError:
+                break
+        time.sleep(0.05)
+def term(*_):
+    sweep()
+    os._exit(124)
+signal.signal(signal.SIGTERM, term)
+code = 0
+for step in json.loads(sys.argv[1]):
+    code = subprocess.call(step)
+    if code != 0:
+        break
+sweep()
+sys.exit(code)`;
+function runSteps(steps, { cwd, env, fd, timeoutMs }) {
+  return new Promise((done) => {
+    const child = spawn("python3", ["-I", "-c", STEPS_RUNNER, JSON.stringify(steps.map((s) => [process.execPath, ...s]))], { cwd, env, stdio: ["ignore", fd, fd], detached: true });
+    let timedOut = false, hard = null;
+    const t = setTimeout(() => {
+      timedOut = true;
+      try { process.kill(child.pid, "SIGTERM"); } catch { /* (gone) */ }
+      // (the runner ends what's under it on TERM; its own group is killed if it doesn't end)
+      hard = setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* (gone) */ } }, 30_000);
+    }, timeoutMs);
+    child.on("close", (code, sig) => { clearTimeout(t); clearTimeout(hard); done({ code: sig ?? code, timedOut }); });
+    child.on("error", () => { clearTimeout(t); clearTimeout(hard); done({ code: "error", timedOut }); });
   });
-  killTagged(token);
-  return r;
-}
-// Every process of this account whose environment carries ONESHOT_BUILD_STEP=token, killed (Linux's /proc)
-export function killTagged(token, proc = "/proc") {
-  const want = Buffer.from(`ONESHOT_BUILD_STEP=${token}\0`);
-  let killed = 0;
-  for (let round = 0; round < 3; round++) {
-    let found = 0;
-    for (const p of readdirSync(proc)) {
-      if (!/^[0-9]+$/.test(p) || Number(p) === process.pid) continue;
-      let env;
-      try { env = readFileSync(join(proc, p, "environ")); } catch { continue; }
-      if (env.indexOf(want) < 0) continue;
-      try { process.kill(Number(p), "SIGKILL"); found++; } catch { /* (gone) */ }
-    }
-    killed += found;
-    if (!found) break;
-  }
-  return killed;
 }
 
 // The modules a retry of job n lays in: the run's own build when it rebuilt the engine (engine-wasm builds its own)
