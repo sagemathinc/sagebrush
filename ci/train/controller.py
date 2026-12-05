@@ -4,9 +4,10 @@ the release train-deploy unpacked (ci/train/ only; nothing else is imported or r
 This first version is SHADOW mode only (section 13, phase 2a): it never merges. Every poll it
   1. retries any train/* branch whose deletion failed earlier;
   2. if a candidate is in flight: on a timeout (6 h after its push) records it and cleans up, whatever the check API
-     says; otherwise reads the `pretest` check run posted on its tip by the pretest App (a same-name check from any
-     other App never counts) and, once complete, records the outcome, the failed and missing jobs, and what GitHub's
-     queue did with the same PRs, then deletes the branch;
+     says; otherwise reads the `pretest` check run on exactly its tip posted by the pretest App, bound by its numeric id
+     (config pretest_app_id; a same-name check from any other App, or on another head, never counts) and, once
+     complete, records the outcome, the failed and missing jobs, and what GitHub's queue did with the same PRs, then
+     deletes the branch;
   3. otherwise builds a candidate from master's tip and the first N entries of GitHub's merge queue (build.py) and
      pushes its tip to refs/heads/train/<id>, which the pretest service runs against the Train-Base trailer.
 The candidate is saved as "pushing" before the push, so a restart between the push and the next save resumes it.
@@ -177,7 +178,7 @@ def finish_candidate(gh, cfg, st):
         ledger("timeout", id=cand["id"], tip=cand["tip"], queue=queue_outcome(gh, prs))
         done(gh, cfg, st)
         return
-    run = gh.check_run(cand["tip"], "pretest", cfg.get("pretest_app", "sagebrush-pretest"))
+    run = gh.check_run(cand["tip"], "pretest", cfg["pretest_app_id"])
     if not run or run.get("status") != "completed":
         return
     ledger("result", id=cand["id"], tip=cand["tip"], prs=prs, queue=queue_outcome(gh, prs), **read_result(run))

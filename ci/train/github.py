@@ -128,11 +128,12 @@ class GitHub:
         j = self.get(f"/repos/{self.repo}/pulls/{int(number)}")
         return j.get("state"), bool(j.get("merged"))
 
-    def check_run(self, sha, name, app_slug):
-        """The latest check run `name` on sha posted by the App `app_slug`, or None: a same-name check from another
-        App never counts."""
+    def check_run(self, sha, name, app_id):
+        """The latest check run `name` on exactly sha posted by the App with id `app_id`, or None. Bound by the App's
+        numeric id (a slug can be taken by another App) and by head_sha (the API can list runs whose head differs):
+        the pretest flip condition F1 (the pretest security re-review, Dec 5)."""
         runs = self.get(f"/repos/{self.repo}/commits/{sha}/check-runs", check_name=name, per_page=50)["check_runs"]
-        runs = [r for r in runs if (r.get("app") or {}).get("slug") == app_slug]
+        runs = [r for r in runs if (r.get("app") or {}).get("id") == int(app_id) and r.get("head_sha") == sha]
         return max(runs, key=lambda r: r.get("started_at") or "") if runs else None
 
     def git_env(self):

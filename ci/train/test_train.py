@@ -174,6 +174,26 @@ class GitHubTest(unittest.TestCase):
         with self.assertRaises(github.GitHubError):
             github.GitHub("o/r", lambda: ("T", 4e9), session=S({"data": None})).queue_entries()
 
+    def test_check_run_binds_app_id_and_exact_head(self):
+        sha = "a" * 40
+
+        class R:
+            status_code = 200
+
+            def json(self):
+                return {"check_runs": [
+                    {"id": 1, "app": {"id": 999, "slug": "sagebrush-pretest"}, "head_sha": sha, "started_at": "3"},
+                    {"id": 2, "app": {"id": 6050750, "slug": "x"}, "head_sha": "b" * 40, "started_at": "4"},
+                    {"id": 3, "app": {"id": 6050750, "slug": "sagebrush-pretest"}, "head_sha": sha, "started_at": "1"},
+                    {"id": 4, "app": None, "head_sha": sha, "started_at": "5"}]}
+
+        class S:
+            def get(self, *a, **k):
+                return R()
+        g = github.GitHub("o/r", lambda: ("T", 4e9), session=S())
+        self.assertEqual(g.check_run(sha, "pretest", 6050750)["id"], 3)   # (not the slug impostor or the other head)
+        self.assertIsNone(g.check_run(sha, "pretest", 7))
+
     def test_git_env_keeps_the_token_out_of_argv(self):
         g = github.GitHub("o/r", lambda: ("TOKEN123", 4e9))
         env = g.git_env()
@@ -191,10 +211,10 @@ class FakeGH:
     def queue_entries(self, n):
         return self.queue
 
-    def check_run(self, sha, name, app_slug):
+    def check_run(self, sha, name, app_id):
         if self.check_error:
             raise github.GitHubError("check-runs: HTTP 503")
-        return self.runs.get((sha, app_slug))
+        return self.runs.get((sha, app_id))
 
     def pr_state(self, n):
         return "open", False
@@ -217,7 +237,7 @@ class ControllerTest(unittest.TestCase):
         import importlib
         import controller
         self.c = importlib.reload(controller)
-        self.cfg = {"mode": "shadow", "repo": "o/r", "remote": self.remote}
+        self.cfg = {"mode": "shadow", "repo": "o/r", "remote": self.remote, "pretest_app_id": 6050750}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -238,11 +258,11 @@ class ControllerTest(unittest.TestCase):
         self.assertIn(f"refs/heads/train/{cand['id']}", self.branches())
         self.assertEqual(cand["left_out"][-1]["why"], "UNMERGEABLE in GitHub's queue")
         # a same-name check from another App doesn't count
-        gh.runs[(cand["tip"], "other-app")] = {"status": "completed", "output": {"text": '{"outcome": "green"}'}}
+        gh.runs[(cand["tip"], 1234)] = {"status": "completed", "output": {"text": '{"outcome": "green"}'}}
         self.c.poll(gh, self.cfg, st)
         self.assertIsNotNone(st["inflight"])
         summary = "- outcome: red\n- jobs: 1 fail, 0 missing, 9 pass\n- fail: node-tests-1"
-        gh.runs[(cand["tip"], "sagebrush-pretest")] = {"status": "completed", "output": {"summary": summary, "text": None}}
+        gh.runs[(cand["tip"], 6050750)] = {"status": "completed", "output": {"summary": summary, "text": None}}
         self.c.poll(gh, self.cfg, st)
         self.assertIsNone(st["inflight"])
         res = [e for e in self.ledger() if e["event"] == "result"][0]
