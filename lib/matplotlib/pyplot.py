@@ -2708,7 +2708,11 @@ class _AxesArray:
             return self._rows[i[0]][i[1]]
         if self._1d:
             return self._flat()[i]
-        return _AxesArray([self._rows[i]], True) if len(self._rows[i]) > 1 else self._rows[i][0]
+        # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
+        # has shape (1,); a slice of rows is a grid)
+        if isinstance(i, slice):
+            return _AxesArray(self._rows[i], False)
+        return _AxesArray([self._rows[i]], True)
 
     def __iter__(self):
         if self._1d:
