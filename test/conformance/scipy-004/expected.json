@@ -1,0 +1,2457 @@
+[
+  {
+    "id": "SP004-bq-sqrt2",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "3ff6a09e667f3c87"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-reversed",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "bffb5c0fbcfec3ce"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-left-zero",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "bff0000000000000"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-right-zero",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "4008000000000000"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-args",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "3ffaaaaaaaaaaaaa"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-kwargs-closure",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "3ff4000000000000"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-full",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "3ffbb67ae8584caa"
+        },
+        {
+          "kind": "RootResults",
+          "type": "scipy.optimize._zeros_py.RootResults",
+          "public_isinstance": true,
+          "keys": [
+            "converged",
+            "flag",
+            "function_calls",
+            "iterations",
+            "method",
+            "root"
+          ],
+          "fields": {
+            "root": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3ffbb67ae8584caa"
+            },
+            "iterations": {
+              "kind": "int",
+              "type": "builtins.int",
+              "value": "8"
+            },
+            "function_calls": {
+              "kind": "int",
+              "type": "builtins.int",
+              "value": "9"
+            },
+            "converged": {
+              "kind": "bool",
+              "type": "builtins.bool",
+              "value": true
+            },
+            "flag": {
+              "kind": "str",
+              "type": "builtins.str",
+              "value": "converged"
+            },
+            "method": {
+              "kind": "str",
+              "type": "builtins.str",
+              "value": "brentq"
+            }
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-tight",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "4001e3779b97f4ae"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-float32",
+    "value": {
+      "kind": "float",
+      "type": "builtins.float",
+      "bits": "3fd333334999998d"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-no-sign-change",
+    "error": {
+      "type": "builtins.ValueError",
+      "message": "f(a) and f(b) must have different signs",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-bad-xtol",
+    "error": {
+      "type": "builtins.ValueError",
+      "message": "xtol too small (0 <= 0)",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-bad-rtol",
+    "error": {
+      "type": "builtins.ValueError",
+      "message": "rtol too small (0 < 8.88178e-16)",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-maxiter-disp",
+    "error": {
+      "type": "builtins.RuntimeError",
+      "message": "Failed to converge after 1 iterations.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-bq-maxiter-result",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "3ff0000000000000"
+        },
+        {
+          "kind": "RootResults",
+          "type": "scipy.optimize._zeros_py.RootResults",
+          "public_isinstance": true,
+          "keys": [
+            "converged",
+            "flag",
+            "function_calls",
+            "iterations",
+            "method",
+            "root"
+          ],
+          "fields": {
+            "root": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3ff0000000000000"
+            },
+            "iterations": {
+              "kind": "int",
+              "type": "builtins.int",
+              "value": "1"
+            },
+            "function_calls": {
+              "kind": "int",
+              "type": "builtins.int",
+              "value": "3"
+            },
+            "converged": {
+              "kind": "bool",
+              "type": "builtins.bool",
+              "value": false
+            },
+            "flag": {
+              "kind": "str",
+              "type": "builtins.str",
+              "value": "convergence error"
+            },
+            "method": {
+              "kind": "str",
+              "type": "builtins.str",
+              "value": "brentq"
+            }
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-auto",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "40052a7fa9d2f8ea"
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "8"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "9"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": true
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "converged"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "brentq"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-brentq",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "3ffe9b5dba58189e"
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "9"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "10"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": true
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "converged"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "brentq"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-bisect",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "3ffbb67ae8585000"
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "41"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "43"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": true
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "converged"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "bisect"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-args",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "3ffc000000000000"
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "2"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "3"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": true
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "converged"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "brentq"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-newton",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "scalar",
+          "type": "numpy.float64",
+          "dtype": "float64",
+          "value": {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3ff6a09e667f3bcc"
+          }
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "6"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "12"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": true
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "converged"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "newton"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-secant",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "scalar",
+          "type": "numpy.float64",
+          "dtype": "float64",
+          "value": {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3ff6a09e667f3bcd"
+          }
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "7"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "8"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": true
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "converged"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "secant"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-packed-derivative",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "scalar",
+          "type": "numpy.float64",
+          "dtype": "float64",
+          "value": {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3ff6a09e667f3bcc"
+          }
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "6"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "6"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": true
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "converged"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "newton"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-maxiter",
+    "value": {
+      "kind": "RootResults",
+      "type": "scipy.optimize._zeros_py.RootResults",
+      "public_isinstance": true,
+      "keys": [
+        "converged",
+        "flag",
+        "function_calls",
+        "iterations",
+        "method",
+        "root"
+      ],
+      "fields": {
+        "root": {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "3ff0000000000000"
+        },
+        "iterations": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "1"
+        },
+        "function_calls": {
+          "kind": "int",
+          "type": "builtins.int",
+          "value": "3"
+        },
+        "converged": {
+          "kind": "bool",
+          "type": "builtins.bool",
+          "value": false
+        },
+        "flag": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "convergence error"
+        },
+        "method": {
+          "kind": "str",
+          "type": "builtins.str",
+          "value": "brentq"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-rs-missing-bracket",
+    "error": {
+      "type": "builtins.ValueError",
+      "message": "Bracket needed for brentq",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-vector",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "bfb9999999999998"
+          },
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "4003333333333333"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-single",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float32",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "bfb9999a00000000"
+          },
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "4003333340000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-matrix-rhs",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        2,
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "bfd9999999999999"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000001"
+              }
+            ]
+          },
+          {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "4001999999999999"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "bff0000000000001"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-complex",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "complex64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "complex",
+            "type": "builtins.complex",
+            "real": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fd0a3d720000000"
+            },
+            "imag": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fea3d70a0000000"
+            }
+          },
+          {
+            "kind": "complex",
+            "type": "builtins.complex",
+            "real": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3ff4ccccc0000000"
+            },
+            "imag": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fb9999980000000"
+            }
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-transposed",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3ff3333333333333"
+          },
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "bff6666666666666"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-upper-pos",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3fdd1745d1745d17"
+          },
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3fc745d1745d1746"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-lower-pos",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3fdd1745d1745d17"
+          },
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3fc745d1745d1746"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-singular",
+    "error": {
+      "type": "numpy.linalg.LinAlgError",
+      "message": "A singular matrix detected: slice(s) [0] are singular.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-nonfinite",
+    "error": {
+      "type": "builtins.ValueError",
+      "message": "array must not contain infs or NaNs",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-solve-shape",
+    "error": {
+      "type": "builtins.ValueError",
+      "message": "incompatible shapes: a1.shape=(2, 2) and b1.shape=(3, 1)",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-inv-single",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float32",
+      "shape": [
+        2,
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3fd9999980000000"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "bfc9999940000000"
+              }
+            ]
+          },
+          {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "bfc9999940000000"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3fe3333320000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-inv-complex",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "complex128",
+      "shape": [
+        2,
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "complex",
+                "type": "builtins.complex",
+                "real": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fd999999999999a"
+                },
+                "imag": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "bfc999999999999a"
+                }
+              },
+              {
+                "kind": "complex",
+                "type": "builtins.complex",
+                "real": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "bfc1eb851eb851eb"
+                },
+                "imag": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3f947ae147ae147a"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "complex",
+                "type": "builtins.complex",
+                "real": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "0000000000000000"
+                },
+                "imag": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "0000000000000000"
+                }
+              },
+              {
+                "kind": "complex",
+                "type": "builtins.complex",
+                "real": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fd3333333333333"
+                },
+                "imag": {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fb9999999999999"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-inv-one",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        1,
+        1
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3fd0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-inv-empty",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        0,
+        0
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": []
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-inv-singular",
+    "error": {
+      "type": "numpy.linalg.LinAlgError",
+      "message": "A singular matrix detected: slice(s) [0] are singular.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-inv-nonsquare",
+    "error": {
+      "type": "builtins.ValueError",
+      "message": "Expected square matrix, got a1.shape=(2, 3)",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-det-single",
+    "value": {
+      "kind": "scalar",
+      "type": "numpy.float64",
+      "dtype": "float64",
+      "value": {
+        "kind": "float",
+        "type": "builtins.float",
+        "bits": "4024000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-det-complex",
+    "value": {
+      "kind": "scalar",
+      "type": "numpy.complex128",
+      "dtype": "complex128",
+      "value": {
+        "kind": "complex",
+        "type": "builtins.complex",
+        "real": {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "401c000000000000"
+        },
+        "imag": {
+          "kind": "float",
+          "type": "builtins.float",
+          "bits": "3ff0000000000000"
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-det-singular",
+    "value": {
+      "kind": "scalar",
+      "type": "numpy.float64",
+      "dtype": "float64",
+      "value": {
+        "kind": "float",
+        "type": "builtins.float",
+        "bits": "0000000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-det-stack",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "float64",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "4014000000000000"
+          },
+          {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "c020000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-eigvals-direct",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "complex128",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "complex",
+            "type": "builtins.complex",
+            "real": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "4000000000000000"
+            },
+            "imag": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "0000000000000000"
+            }
+          },
+          {
+            "kind": "complex",
+            "type": "builtins.complex",
+            "real": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "4008000000000000"
+            },
+            "imag": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "0000000000000000"
+            }
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-eig-symmetric",
+    "value": {
+      "kind": "eigensystem",
+      "type": "builtins.tuple",
+      "arity": 2,
+      "original_contracts": [
+        {
+          "type": "numpy.ndarray",
+          "dtype": "complex128",
+          "shape": [
+            2
+          ]
+        },
+        {
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2,
+            2
+          ]
+        }
+      ],
+      "eigenvalues": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "complex128",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff61c8864680b58"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              }
+            },
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "400cf1bbcdcbfa54"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              }
+            }
+          ]
+        }
+      },
+      "right_norms": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float64",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fefffffffffffff"
+            },
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fefffffffffffff"
+            }
+          ]
+        }
+      },
+      "right": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float64",
+        "shape": [
+          2,
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "bfe0d2ca0da1530c"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3feb38880b4603e4"
+                }
+              ]
+            },
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3feb38880b4603e4"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fe0d2ca0da1530c"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-eig-conjugate",
+    "value": {
+      "kind": "eigensystem",
+      "type": "builtins.tuple",
+      "arity": 2,
+      "original_contracts": [
+        {
+          "type": "numpy.ndarray",
+          "dtype": "complex128",
+          "shape": [
+            2
+          ]
+        },
+        {
+          "type": "numpy.ndarray",
+          "dtype": "complex128",
+          "shape": [
+            2,
+            2
+          ]
+        }
+      ],
+      "eigenvalues": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "complex128",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "c000000000000001"
+              }
+            },
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "4000000000000001"
+              }
+            }
+          ]
+        }
+      },
+      "right_norms": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float64",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3ff0000000000000"
+            },
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3ff0000000000000"
+            }
+          ]
+        }
+      },
+      "right": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "complex128",
+        "shape": [
+          2,
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "complex",
+                  "type": "builtins.complex",
+                  "real": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "0000000000000000"
+                  },
+                  "imag": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "bfe6a09e667f3bcc"
+                  }
+                },
+                {
+                  "kind": "complex",
+                  "type": "builtins.complex",
+                  "real": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "0000000000000000"
+                  },
+                  "imag": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "3fe6a09e667f3bcc"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "complex",
+                  "type": "builtins.complex",
+                  "real": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "3fe6a09e667f3bcd"
+                  },
+                  "imag": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "0000000000000000"
+                  }
+                },
+                {
+                  "kind": "complex",
+                  "type": "builtins.complex",
+                  "real": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "3fe6a09e667f3bcd"
+                  },
+                  "imag": {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "0000000000000000"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-eig-values-only",
+    "value": {
+      "kind": "array",
+      "type": "numpy.ndarray",
+      "dtype": "complex128",
+      "shape": [
+        2
+      ],
+      "values": {
+        "kind": "sequence",
+        "type": "builtins.list",
+        "items": [
+          {
+            "kind": "complex",
+            "type": "builtins.complex",
+            "real": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "4014000000000000"
+            },
+            "imag": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "0000000000000000"
+            }
+          },
+          {
+            "kind": "complex",
+            "type": "builtins.complex",
+            "real": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "4000000000000000"
+            },
+            "imag": {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "0000000000000000"
+            }
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-eig-both",
+    "value": {
+      "kind": "eigensystem",
+      "type": "builtins.tuple",
+      "arity": 3,
+      "original_contracts": [
+        {
+          "type": "numpy.ndarray",
+          "dtype": "complex128",
+          "shape": [
+            2
+          ]
+        },
+        {
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2,
+            2
+          ]
+        },
+        {
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2,
+            2
+          ]
+        }
+      ],
+      "eigenvalues": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "complex128",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000000"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              }
+            },
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "4008000000000000"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              }
+            }
+          ]
+        }
+      },
+      "left_norms": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float64",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3ff0000000000000"
+            },
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fefffffffffffff"
+            }
+          ]
+        }
+      },
+      "left": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float64",
+        "shape": [
+          2,
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "0000000000000000"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fe6a09e667f3bcc"
+                }
+              ]
+            },
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3ff0000000000000"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fe6a09e667f3bcc"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "right_norms": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float64",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fefffffffffffff"
+            },
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3ff0000000000000"
+            }
+          ]
+        }
+      },
+      "right": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float64",
+        "shape": [
+          2,
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fe6a09e667f3bcc"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3ff0000000000000"
+                }
+              ]
+            },
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "bfe6a09e667f3bcc"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "0000000000000000"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-eig-single",
+    "value": {
+      "kind": "eigensystem",
+      "type": "builtins.tuple",
+      "arity": 2,
+      "original_contracts": [
+        {
+          "type": "numpy.ndarray",
+          "dtype": "complex64",
+          "shape": [
+            2
+          ]
+        },
+        {
+          "type": "numpy.ndarray",
+          "dtype": "float32",
+          "shape": [
+            2,
+            2
+          ]
+        }
+      ],
+      "eigenvalues": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "complex64",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff61c8860000000"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              }
+            },
+            {
+              "kind": "complex",
+              "type": "builtins.complex",
+              "real": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "400cf1bbc0000000"
+              },
+              "imag": {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              }
+            }
+          ]
+        }
+      },
+      "right_norms": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float32",
+        "shape": [
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fefffffe0000000"
+            },
+            {
+              "kind": "float",
+              "type": "builtins.float",
+              "bits": "3fefffffe0000000"
+            }
+          ]
+        }
+      },
+      "right": {
+        "kind": "array",
+        "type": "numpy.ndarray",
+        "dtype": "float32",
+        "shape": [
+          2,
+          2
+        ],
+        "values": {
+          "kind": "sequence",
+          "type": "builtins.list",
+          "items": [
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "bfe0d2ca00000000"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3feb388800000000"
+                }
+              ]
+            },
+            {
+              "kind": "sequence",
+              "type": "builtins.list",
+              "items": [
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3feb388800000000"
+                },
+                {
+                  "kind": "float",
+                  "type": "builtins.float",
+                  "bits": "3fe0d2ca00000000"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-lstsq-vector",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3feaaaaaaaaaaaa7"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ffd555555555556"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [],
+          "values": {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3fb555555555554b"
+          }
+        },
+        {
+          "kind": "scalar",
+          "type": "numpy.int64",
+          "dtype": "int64",
+          "value": {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "2"
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ffbb67ae8584caa"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000000"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-lstsq-matrix",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2,
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "sequence",
+                "type": "builtins.list",
+                "items": [
+                  {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "3feaaaaaaaaaaaa7"
+                  },
+                  {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "3ffaaaaaaaaaaaa7"
+                  }
+                ]
+              },
+              {
+                "kind": "sequence",
+                "type": "builtins.list",
+                "items": [
+                  {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "3ffd555555555556"
+                  },
+                  {
+                    "kind": "float",
+                    "type": "builtins.float",
+                    "bits": "bfd5555555555552"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3fb555555555554b"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3fd5555555555555"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "scalar",
+          "type": "numpy.int64",
+          "dtype": "int64",
+          "value": {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "2"
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ffbb67ae8584caa"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000000"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-lstsq-under",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            3
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3cb08654a2d4f6db"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000002"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            0
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": []
+          }
+        },
+        {
+          "kind": "scalar",
+          "type": "numpy.int64",
+          "dtype": "int64",
+          "value": {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "2"
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ffbb67ae8584caa"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000000"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-lstsq-rank-cutoff",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            0
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": []
+          }
+        },
+        {
+          "kind": "scalar",
+          "type": "numpy.int64",
+          "dtype": "int64",
+          "value": {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "1"
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ee4f8b588e368f1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-lstsq-gelsy",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3feaaaaaaaaaaaa9"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ffd555555555555"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float64",
+          "shape": [
+            0
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": []
+          }
+        },
+        {
+          "kind": "scalar",
+          "type": "numpy.int64",
+          "dtype": "int64",
+          "value": {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "2"
+          }
+        },
+        {
+          "kind": "none",
+          "type": "builtins.NoneType"
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP004-lstsq-single",
+    "value": {
+      "kind": "sequence",
+      "type": "builtins.tuple",
+      "items": [
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float32",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3feaaaaba0000000"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ffd555560000000"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float32",
+          "shape": [],
+          "values": {
+            "kind": "float",
+            "type": "builtins.float",
+            "bits": "3fb5555700000000"
+          }
+        },
+        {
+          "kind": "scalar",
+          "type": "numpy.int64",
+          "dtype": "int64",
+          "value": {
+            "kind": "int",
+            "type": "builtins.int",
+            "value": "2"
+          }
+        },
+        {
+          "kind": "array",
+          "type": "numpy.ndarray",
+          "dtype": "float32",
+          "shape": [
+            2
+          ],
+          "values": {
+            "kind": "sequence",
+            "type": "builtins.list",
+            "items": [
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ffbb67aa0000000"
+              },
+              {
+                "kind": "float",
+                "type": "builtins.float",
+                "bits": "3ff0000020000000"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warnings": []
+  }
+]
