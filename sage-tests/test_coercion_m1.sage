@@ -152,3 +152,47 @@ show("QQ(2) == Both()", lambda: QQ(2) == Both())
 show("QQ(2) != Both()", lambda: QQ(2) != Both())
 show("QQ(2) != EqOnly()", lambda: QQ(2) != EqOnly())
 show("QQ(2) != NeOnly()", lambda: QQ(2) != NeOnly())
+# a hook's cleanup that fails leaves later arithmetic working
+class _HM(type):
+    def __hash__(cls):
+        if cls.__dict__.get('_bad', False):
+            raise ValueError('unhashable now')
+        return type.__hash__(cls)
+def _make():
+    class T(metaclass=_HM):
+        def __radd__(self, o):
+            if type(self).__dict__.get('_warm', False):
+                type(self)._bad = True
+            return 'r'
+    return T
+_ts = [_make() for _ in range(64)]
+for T in _ts:
+    QQ(2) + T()
+    T._warm = True
+for T in _ts:
+    try:
+        QQ(2) + T()
+    except Exception:
+        pass
+class Ordinary:
+    def __radd__(self, o):
+        return 'ordinary result'
+print(QQ(2) + Ordinary())
+# a reflected != gets an operand of its own type's value, never a converted float of another type
+class TaggedFloat(float):
+    def __ne__(self, other):
+        if type(other) is not type(self) and type(other) in (float, complex):
+            return True
+        return float.__ne__(self, other)
+class TaggedComplex(complex):
+    def __ne__(self, other):
+        if type(other) is not type(self) and type(other) in (float, complex):
+            return True
+        return complex.__ne__(self, other)
+print(QQ(1)/2 != TaggedFloat(0.5), QQ(1)/2 != TaggedComplex(0.5))
+# a sequence's reflected method assigned after a product was cached receives the original rational
+class L(list):
+    pass
+print(QQ(2) * L([1]))
+L.__rmul__ = lambda self, n: (parent(n), str(n))
+print(QQ(2) * L([1]), QQ(1)/2 * L([1]))

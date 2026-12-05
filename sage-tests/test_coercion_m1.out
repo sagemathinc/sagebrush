@@ -388,3 +388,7 @@ QQ(2) == Both() | True
 QQ(2) != Both() | True
 QQ(2) != EqOnly() | False
 QQ(2) != NeOnly() | 'custom'
+ordinary result
+False False
+[1, 1]
+(Rational Field, '2') (Rational Field, '1/2')
