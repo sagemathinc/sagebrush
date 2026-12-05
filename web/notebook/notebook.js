@@ -1328,6 +1328,10 @@ export function createNotebook(root, opts = {}) {
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
+        // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet) is marked
+        // failed, as a cell with an error is: whoever checks the notebook, a person or an agent, sees it (graph()'s
+        // "error"), and Run all stops there (runInOrder); a warning isn't an error)
+        if (!reactive() && mode === "r" && info?.error && !info?.interrupted) cell.el.classList.add("error");
         announce(`Cell ${index(cell) + 1} ${failed || info?.error ? "raised an error" : "finished"}`);
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
@@ -1386,7 +1390,16 @@ export function createNotebook(root, opts = {}) {
   // (the kernel runs them in order; the reactive notebook in graph order)
   // (`gesture`: a person's Run all: their consent to every code cell as shown)
   // (refused: nothing ran, so no report, as a page reading one (a version's recompute) expects)
-  const runAll = (gesture = false) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}) : Promise.all(cells().map((c) => run(c))));
+  const runAll = (gesture = false) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}) : runInOrder());
+  // (outside the reactive notebook: every cell, in order; an R notebook's runs one at a time and stops at the first
+  // that fails or is stopped, as Jupyter's Run all does, the cells after it left as they were)
+  async function runInOrder() {
+    if (mode !== "r") return Promise.all(cells().map((c) => run(c)));
+    for (const c of cells()) {
+      const r = await run(c);
+      if (r && r.ok === false) return;
+    }
+  }
 
   // ---------------------------------------------------------- the reactive notebook
   // (design/reactive-notebook.md; the scheduler is src/notebook-reactive.ts,
@@ -3060,7 +3073,7 @@ export function createNotebook(root, opts = {}) {
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
     await ready;
-    const report = reactive() ? await engine().runAll() : (await Promise.all(cells().map((c) => run(c))), null);
+    const report = reactive() ? await engine().runAll() : (await runInOrder(), null);
     const same = [], changed = [];
     for (const c of cells()) {
       if (c.type !== "code") continue;
