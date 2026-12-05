@@ -180,3 +180,11 @@ for dt in ["int8", "float32", bool]:
             {"a": ["1", "nan"], "b": pd.Series([3, None], dtype=object), "c": C2([1, None]), "d": [1.5, np.nan]}).to_numpy(dtype=dt, na_value=nv)))
 case("nv-frame-object-str-nan.float32-0", lambda: valued(lambda: pd.DataFrame({"a": ["1", "nan"], "b": ["3", "nan"]}, dtype=object).to_numpy(dtype="float32", na_value=0)))
 case("reshape.frame-to_numpy-nan-to-int", lambda: valued(lambda: pd.DataFrame({"a": [1.5, np.nan]}).to_numpy(dtype="int64", na_value=0)))
+# (na_value as numpy's assignment converts it: a NumPy scalar by numpy's cast, unchecked; a category column converts it
+# even with no value missing, so an invalid one raises; a frame's NaN-free float result leaves it unconverted)
+for nv in [np.float32(-1.5), np.float64(np.nan), np.int64(300), "bad", -1.5, 300]:
+    for dt in ["uint8", "int8", "float64"]:
+        case("nv-assign-category-big.%s-%r" % (dt, nv), lambda dt=dt, nv=nv: valued(lambda: pd.DataFrame(
+            {"a": C2([9007199254740991, None])}).to_numpy(dtype=dt, na_value=nv)))
+        case("nv-assign-category-complete.%s-%r" % (dt, nv), lambda dt=dt, nv=nv: valued(lambda: C2([1, 2]).to_numpy(dtype=dt, na_value=nv)))
+        case("nv-assign-float-complete.%s-%r" % (dt, nv), lambda dt=dt, nv=nv: valued(lambda: pd.DataFrame({"a": [1.5, 2.5]}).to_numpy(dtype=dt, na_value=nv)))

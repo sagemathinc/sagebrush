@@ -392,7 +392,8 @@ class DataFrame(object):
                 a[:, j] = filled_cast(c, a.dtype, na_value, what) if e else export_as([c], a.dtype, what)[:, 0]
         else:
             a = export_as(cols, dtype, what, len(self))
-        if na_value is not RS.NO_VALUE and a.dtype.kind in "fc":
+        if na_value is not RS.NO_VALUE and a.dtype.kind in "fc" and (a != a).any():
+            # (pandas sets na_value where a float result is NaN)
             set_na(a, a != a, na_value)
         # (read-only only where pandas' is certainly a view of one block: numeric columns of one dtype, or one str or
         # category column, without na_value. Object columns are one block or several in pandas depending on how the

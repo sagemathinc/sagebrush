@@ -1228,24 +1228,34 @@ def is_numpy_numeric(col):
 def filled_cast(col, dtype, na_value, what):
     """to_numpy(dtype=, na_value=) of one column, in pandas' order, as a new
     1-D array: a str or object column fills its missing values first, then
-    numpy casts it (checked); a category column (an extension array), and a
-    numeric one whose values can't hold na_value (None, a str), are cast
-    first, then na_value is set where values are missing (see set_na)."""
+    numpy casts it (checked); a category column (an extension array) is cast
+    first, then na_value is set where values are missing, converted even
+    when none are (so an invalid na_value raises, as pandas'); a numeric one
+    whose values can't hold na_value (None, a str) is cast first, then
+    na_value set if any are missing (see set_na)."""
+    from ._pd_category import CategoricalDtype
     missing = col.isna()
     if col.is_list:
         vals = [na_value if m else v for v, m in zip(col.tolist(), missing.tolist())]
         return export_as([Column("object", vals)], dtype, what)[:, 0]
     a = export_as([col], dtype, what)[:, 0].copy()
-    set_na(a, missing, na_value)
+    if isinstance(col.dtype, CategoricalDtype) or missing.any():
+        set_na(a, missing, na_value)
     return a
 
 
 def set_na(a, where, na_value):
-    """a[where] = na_value as numpy's assignment of a Python value: converted
-    to a's dtype with numpy's checked cast first (None into an integer dtype
-    is a TypeError, 300 into int8 an OverflowError, "7" is 7)."""
+    """a[where] = na_value as numpy's assignment: the value converted to a's
+    dtype even where nothing is selected; a Python value as int() or float()
+    would (None into an integer dtype is a TypeError, 300 or -1.5 into uint8
+    an OverflowError, "7" is 7), a NumPy scalar by numpy's cast (with its
+    warning)."""
+    if isinstance(na_value, np.generic) or (isinstance(na_value, float) and a.dtype.kind in "fc"):
+        v = np.array(na_value).astype(a.dtype)[()]
+    else:
+        v = np.array([na_value], dtype=object).astype(a.dtype)[0]
     if where.any():
-        a[where] = np.array([na_value], dtype=object).astype(a.dtype)[0]
+        a[where] = v
 
 
 def na_kept(v, dtype):

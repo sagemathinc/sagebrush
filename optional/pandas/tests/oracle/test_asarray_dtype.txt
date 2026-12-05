@@ -1614,3 +1614,111 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 (('ndarray', 'float32', (2, 2), [[1.0, 3.0], [0.0, 0.0]]), [])
 == reshape.frame-to_numpy-nan-to-int
 (('ndarray', 'int64', (2, 1), [[1], [-9223372036854775808]]), ['RuntimeWarning'])
+== nv-assign-category-big.uint8-np.float32(-1.5)
+(('ndarray', 'uint8', (2, 1), [[0], [255]]), ['RuntimeWarning'])
+== nv-assign-category-complete.uint8-np.float32(-1.5)
+(('ndarray', 'uint8', (2,), [1, 2]), [])
+== nv-assign-float-complete.uint8-np.float32(-1.5)
+(('ndarray', 'uint8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.int8-np.float32(-1.5)
+(('ndarray', 'int8', (2, 1), [[0], [-1]]), ['RuntimeWarning'])
+== nv-assign-category-complete.int8-np.float32(-1.5)
+(('ndarray', 'int8', (2,), [1, 2]), [])
+== nv-assign-float-complete.int8-np.float32(-1.5)
+(('ndarray', 'int8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.float64-np.float32(-1.5)
+(('ndarray', 'float64', (2, 1), [[9007199254740991.0], [-1.5]]), [])
+== nv-assign-category-complete.float64-np.float32(-1.5)
+(('ndarray', 'float64', (2,), [1.0, 2.0]), [])
+== nv-assign-float-complete.float64-np.float32(-1.5)
+(('ndarray', 'float64', (2, 1), [[1.5], [2.5]]), [])
+== nv-assign-category-big.uint8-np.float64(nan)
+(('ndarray', 'uint8', (2, 1), [[0], [0]]), ['RuntimeWarning'])
+== nv-assign-category-complete.uint8-np.float64(nan)
+(('ndarray', 'uint8', (2,), [1, 2]), ['RuntimeWarning'])
+== nv-assign-float-complete.uint8-np.float64(nan)
+(('ndarray', 'uint8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.int8-np.float64(nan)
+(('ndarray', 'int8', (2, 1), [[0], [0]]), ['RuntimeWarning'])
+== nv-assign-category-complete.int8-np.float64(nan)
+(('ndarray', 'int8', (2,), [1, 2]), ['RuntimeWarning'])
+== nv-assign-float-complete.int8-np.float64(nan)
+(('ndarray', 'int8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.float64-np.float64(nan)
+(('ndarray', 'float64', (2, 1), [[9007199254740991.0], [nan]]), [])
+== nv-assign-category-complete.float64-np.float64(nan)
+(('ndarray', 'float64', (2,), [1.0, 2.0]), [])
+== nv-assign-float-complete.float64-np.float64(nan)
+(('ndarray', 'float64', (2, 1), [[1.5], [2.5]]), [])
+== nv-assign-category-big.uint8-np.int64(300)
+(('ndarray', 'uint8', (2, 1), [[0], [44]]), ['RuntimeWarning'])
+== nv-assign-category-complete.uint8-np.int64(300)
+(('ndarray', 'uint8', (2,), [1, 2]), [])
+== nv-assign-float-complete.uint8-np.int64(300)
+(('ndarray', 'uint8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.int8-np.int64(300)
+(('ndarray', 'int8', (2, 1), [[0], [44]]), ['RuntimeWarning'])
+== nv-assign-category-complete.int8-np.int64(300)
+(('ndarray', 'int8', (2,), [1, 2]), [])
+== nv-assign-float-complete.int8-np.int64(300)
+(('ndarray', 'int8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.float64-np.int64(300)
+(('ndarray', 'float64', (2, 1), [[9007199254740991.0], [300.0]]), [])
+== nv-assign-category-complete.float64-np.int64(300)
+(('ndarray', 'float64', (2,), [1.0, 2.0]), [])
+== nv-assign-float-complete.float64-np.int64(300)
+(('ndarray', 'float64', (2, 1), [[1.5], [2.5]]), [])
+== nv-assign-category-big.uint8-'bad'
+!! ValueError: invalid literal for int() with base 10: 'bad'
+== nv-assign-category-complete.uint8-'bad'
+!! ValueError: invalid literal for int() with base 10: 'bad'
+== nv-assign-float-complete.uint8-'bad'
+(('ndarray', 'uint8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.int8-'bad'
+!! ValueError: invalid literal for int() with base 10: 'bad'
+== nv-assign-category-complete.int8-'bad'
+!! ValueError: invalid literal for int() with base 10: 'bad'
+== nv-assign-float-complete.int8-'bad'
+(('ndarray', 'int8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.float64-'bad'
+!! ValueError: could not convert string to float: 'bad'
+== nv-assign-category-complete.float64-'bad'
+!! ValueError: could not convert string to float: 'bad'
+== nv-assign-float-complete.float64-'bad'
+(('ndarray', 'float64', (2, 1), [[1.5], [2.5]]), [])
+== nv-assign-category-big.uint8--1.5
+!! OverflowError: Python integer -1 out of bounds for uint8
+== nv-assign-category-complete.uint8--1.5
+!! OverflowError: Python integer -1 out of bounds for uint8
+== nv-assign-float-complete.uint8--1.5
+(('ndarray', 'uint8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.int8--1.5
+(('ndarray', 'int8', (2, 1), [[0], [-1]]), ['RuntimeWarning'])
+== nv-assign-category-complete.int8--1.5
+(('ndarray', 'int8', (2,), [1, 2]), [])
+== nv-assign-float-complete.int8--1.5
+(('ndarray', 'int8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.float64--1.5
+(('ndarray', 'float64', (2, 1), [[9007199254740991.0], [-1.5]]), [])
+== nv-assign-category-complete.float64--1.5
+(('ndarray', 'float64', (2,), [1.0, 2.0]), [])
+== nv-assign-float-complete.float64--1.5
+(('ndarray', 'float64', (2, 1), [[1.5], [2.5]]), [])
+== nv-assign-category-big.uint8-300
+!! OverflowError: Python integer 300 out of bounds for uint8
+== nv-assign-category-complete.uint8-300
+!! OverflowError: Python integer 300 out of bounds for uint8
+== nv-assign-float-complete.uint8-300
+(('ndarray', 'uint8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-assign-category-complete.int8-300
+!! OverflowError: Python integer 300 out of bounds for int8
+== nv-assign-float-complete.int8-300
+(('ndarray', 'int8', (2, 1), [[1], [2]]), [])
+== nv-assign-category-big.float64-300
+(('ndarray', 'float64', (2, 1), [[9007199254740991.0], [300.0]]), [])
+== nv-assign-category-complete.float64-300
+(('ndarray', 'float64', (2,), [1.0, 2.0]), [])
+== nv-assign-float-complete.float64-300
+(('ndarray', 'float64', (2, 1), [[1.5], [2.5]]), [])
