@@ -133,6 +133,92 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
   const runs = (r, n) => JSON.parse(r.stdout).jobs.find((j) => j.name === n)?.runs;
   ok(runs(longPlan, "web-sync") > runs(shortPlan, "web-sync") || runs(longPlan, "mpmath-suite") > runs(shortPlan, "mpmath-suite"), "and the long tier's matrix values (more web-sync or mpmath-suite runs)");
 }
+{
+  // (per-combination units: a matrix job split, spread across lanes, and folded back into the job's status)
+  const jobs = [{ name: "web-sync", runs: 4, timeout_minutes: 40 }, { name: "checks", runs: 1, timeout_minutes: 6 }];
+  const u = T.splitUnits(jobs, true);
+  ok(u.map((j) => j.name).join() === "web-sync#0,web-sync#1,web-sync#2,web-sync#3,checks" && u[0].timeout_minutes === 40 && u[0].runs === 1 && u[4].timeout_minutes === 6,
+    "a job of 4 combinations is 4 units, each weighing the job's per-run minutes (as the whole job weighed runs times them); a job of one run stays whole");
+  ok(JSON.stringify(T.unitRows("web-sync#2", [{ name: "web-sync", ok: false, seconds: 3 }])) === '[{"name":"web-sync#2","ok":false,"seconds":3}]' && T.unitRows("checks", [{ name: "checks", ok: true, seconds: 1 }])[0].name === "checks",
+    "a unit's report rows take the unit's name; a whole job's keep theirs");
+  const sum = T.summary({ tier: "fast", outcome: "fail", minutes: 9, lanes: 3, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs: { "web-sync": { status: "fail", seconds: 60 } }, units: { "web-sync#0": { status: "pass", seconds: 30 }, "web-sync#1": { status: "fail", seconds: 30 } }, left: [], tails: {}, logs: {} });
+  ok(/fail\s+web-sync#1/.test(sum) && !/web-sync#0/.test(sum), "the summary names a split job's units that didn't pass, and only those");
+  ok(T.splitUnits(jobs, false) === jobs, "a ci-local without units: the jobs as they are");
+  const lanes = T.planUnits(u, 3);
+  ok(lanes.length === 3 && lanes.flatMap((l) => l.jobs).sort().join() === u.map((j) => j.name).sort().join() && lanes.filter((l) => l.jobs.some((n) => n.startsWith("web-sync#"))).length >= 2,
+    `the units are packed across the lanes under their own names, web-sync's spread over more than one (${JSON.stringify(lanes.map((l) => l.jobs))})`);
+  const st = { "web-sync#0": { status: "pass", seconds: 60 }, "web-sync#1": { status: "flaky", seconds: 60 }, "web-sync#2": { status: "pass", seconds: 60 }, checks: { status: "pass", seconds: 30 },
+    "m#0": { status: "flaky", seconds: 1 }, "m#1": { status: "missing", seconds: 0 }, "n#0": { status: "missing", seconds: 0 }, "n#1": { status: "fail", seconds: 2 } };
+  const j = T.byJob(st);
+  ok(j["web-sync"].status === "flaky" && j["web-sync"].seconds === 180 && j.checks.status === "pass" && j.m.status === "missing" && j.n.status === "fail" && j.n.seconds === 2,
+    "a job's status is its worst unit's (fail, then missing, then flaky), its seconds their sum");
+  ok(T.baseOf("web-sync#3") === "web-sync" && T.baseOf("checks") === "checks", "a unit's job is the name before its #");
+  const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+  ok(/slot\(\(\) => lane\(a, i, s\.jobs, snap\.commit, port\(\)\)\)\.then\(\(x\) => \{\n    if \(a\.retry\) for \(const n of s\.jobs\) if \(statuses\(\[x\], \[n\]\)\[n\]\.status !== "pass"\)/.test(src) && /for \(const \[n, y\] of again\) if \(st\[n\]\.status !== "pass" && statuses\(\[y\], \[n\]\)\[n\]\.status === "pass"\) st\[n\]\.status = "flaky"/.test(src),
+    "a job or unit that didn't pass (failed, or missing: an interrupted combination) is retried as soon as its lane ends; not passed, then passed, is flaky");
+  {
+    // (the retries' limiter: at most n at once, each started when a slot frees, every result delivered)
+    const slot = T.limiter(2);
+    let live = 0, peak = 0;
+    const task = (v) => () => new Promise((r) => { live++; peak = Math.max(peak, live); setTimeout(() => { live--; r(v); }, 20); });
+    const got = await Promise.all([1, 2, 3, 4, 5].map((v) => slot(task(v))));
+    ok(got.join() === "1,2,3,4,5" && peak === 2, `at most 2 retries at once, every one run (peak ${peak}, ${got.join()})`);
+    ok(/slot\(\(\) => lane\(a, `again\$\{\+\+tries\}-/.test(src) && /slot\(\(\) => lane\(a, i, s\.jobs/.test(src) && /const slot = limiter\(a\.lanes\)/.test(src), "the lanes and the retries share one limiter of --lanes: never more than --lanes jobs at once");
+    ok(/const p = slot\([^\n]*\n[^\n]*\n\s*p\.catch\(\(\) => \{\}\);\n\s*retries\.push\(p\);/.test(src), "a retry's setup error is held for the run (await Promise.all(retries)), never an unhandled rejection");
+  }
+  ok(/again\$\{\+\+tries\}-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
+    "a unit's retry lane is numbered (sample#0 and a job sample-0 never share one) and named so the cleanup finds it; its venv and its failure tail go by its job");
+  ok(/if \(baseOf\(job\) === "engine-wasm"\) step\("the pinned engine/.test(src), "an engine-wasm unit builds over the pinned engine, as the whole job does");
+  ok(/const ar = planTree\(ROOT, snap\.commit, planDir/.test(src) && /spawnSync\("python3", listArgs\(a\.tier\), \{ cwd: planDir/.test(src) && src.indexOf("const snap = snapshot(ROOT);") < src.indexOf("const planDir"),
+    "the plan is the snapshot's own (ci-local run in the snapshot's tree): an edit after the snapshot never changes the units");
+  {
+    // (the plan's tree is every tracked file of the commit, export-ignore'd ones included; the repository's own index
+    //  and work tree untouched)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-")), out = mkdtempSync(join(tmpdir(), "plantree-out-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q"); mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "jobs: {}\n"); writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore\n");
+    g("add", "-A"); g("commit", "-qm", "c");
+    const commit = g("rev-parse", "HEAD").stdout.trim();
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "edited after\n");
+    // (and, after the commit, a smudge filter set on the workflow in the work tree: a checkout would run it)
+    writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore filter=drop\n");
+    g("config", "filter.drop.smudge", "sed s/jobs/gone/"); g("config", "filter.drop.required", "true");
+    const r = T.planTree(repo, commit, out);
+    const wf = join(out, ".github", "workflows", "ci.yml");
+    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.split("\n").filter(Boolean).map((l) => l.trim()).sort().join() === "M .gitattributes,M .github/workflows/ci.yml",
+      "planTree writes the commit's tree as committed: an export-ignore'd workflow included, no filter the work tree set after it run; the repository untouched");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
+  }
+  {
+    // (paths kept as their bytes: two names differing in a non-UTF-8 byte stay two files, and a link to one reads it;
+    //  an executable stays executable)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-b-")), out = mkdtempSync(join(tmpdir(), "plantree-bo-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q");
+    const fe = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xfe])]), ff = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xff])]);
+    writeFileSync(fe, "first\n"); writeFileSync(ff, "second\n"); symlinkSync(Buffer.from([0x61, 0xfe]), join(repo, "link"));
+    writeFileSync(join(repo, "run.sh"), "#!/bin/sh\n"); chmodSync(join(repo, "run.sh"), 0o755);
+    g("add", "-A"); g("commit", "-qm", "c");
+    const r = T.planTree(repo, g("rev-parse", "HEAD").stdout.trim(), out);
+    ok(r.status === 0 && readFileSync(join(out, "link"), "utf8") === "first\n" && readFileSync(Buffer.concat([Buffer.from(out + "/a"), Buffer.from([0xff])]), "utf8") === "second\n" && (statSync(join(out, "run.sh")).mode & 0o111) !== 0,
+      "planTree keeps paths as bytes (a\\xfe and a\\xff two files, the link reads the first) and the exec bit");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
+  }
+  {
+    // (a job named like an Object property; seconds summed, then rounded once)
+    const st = T.statuses([{ jobs: [{ name: "constructor#0", ok: true, seconds: 2 }, { name: "constructor#1", ok: true, seconds: 1 }] }], ["constructor#0", "constructor#1"]);
+    const jobs = T.rounded(T.byJob(st));
+    ok(jobs.constructor?.status === "pass" && jobs.constructor.seconds === 3 && Object.keys(jobs).join() === "constructor" && /pass\s+0\.1 min\s+constructor/.test(T.summary({ tier: "fast", outcome: "pass", minutes: 1, lanes: 1, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs, units: T.rounded(st), left: [], tails: {}, logs: {} })),
+      "a job named constructor: its status and seconds, and the summary");
+    const five = T.statuses([{ jobs: [0, 1, 2, 3, 4].map((i) => ({ name: `s#${i}`, ok: true, seconds: 0.29 })) }], [0, 1, 2, 3, 4].map((i) => `s#${i}`));
+    ok(T.rounded(T.byJob(five)).s.seconds === 1, `a job's seconds are its units' summed, then rounded (5 x 0.29 s -> ${T.rounded(T.byJob(five)).s.seconds})`);
+    const pu = T.planUnits(T.splitUnits([{ name: "sample", runs: 2, timeout_minutes: 8 }], true), 2);
+    ok(pu.every((l) => !l.runs || Object.keys(l.runs).every((k) => l.jobs.includes(k))), `a lane's runs are keyed by its units' names (${JSON.stringify(pu.map((l) => l.runs))})`);
+  }
+  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(jobs, a\.lanes\)/.test(src) && /jobs: rounded\(byJob\(st\)\), units: rounded\(st\)/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
+    "the run splits the plan into units when ci-local takes them, packs them, names their rows, and folds them into the report");
+}
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
 
