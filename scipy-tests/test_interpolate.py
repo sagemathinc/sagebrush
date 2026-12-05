@@ -81,3 +81,17 @@ try:
     _p(0.5, nu=-10**9)
 except ValueError as e:
     print("nu -10**9", e)
+# copy=False keeps the caller's arrays: a later change to y shows in the values (Codex review of ea62ff5a)
+_yc = np.array([0., 1.])
+_fc = interp1d(np.array([0., 1.]), _yc, copy=False, assume_sorted=True)
+_yc[0] = 10.
+print("copy=False", _fc(0.5).tolist(), interp1d([0., 1.], [0., 1.], copy=False)(0.25).tolist())
+_yt = np.array([0., 1.])
+_ft = interp1d([0., 1.], _yt)
+_yt[0] = 10.
+print("copy=True", _ft(0.5).tolist())
+# a complex integral beyond the breakpoints without extrapolation: NaN in both parts, complex dtype
+_pc = PPoly(np.array([[1 + 2j]]), np.array([0., 1.]), extrapolate=False)
+_ic = _pc.integrate(0, 2)
+print("complex integral out of range", _ic.dtype, repr(complex(_ic)), _pc.integrate(0, 1).tolist())
+print("real integral out of range", repr(float(PPoly(np.array([[1.]]), np.array([0., 1.]), extrapolate=False).integrate(0, 2))))

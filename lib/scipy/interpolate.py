@@ -162,8 +162,9 @@ class interp1d(_Interpolator1D):
         elif kind not in ('linear', 'nearest', 'nearest-up', 'previous', 'next'):
             raise NotImplementedError(f"{kind} is unsupported: Use fitpack "
                                       "routines for other types.")
-        x = np.array(x, copy=True)
-        y = np.array(y, copy=True)
+        # copy=False keeps the caller's arrays when no conversion is needed, as SciPy does
+        x = np.array(x, copy=True) if copy else np.asarray(x)
+        y = np.array(y, copy=True) if copy else np.asarray(y)
         if not assume_sorted:
             ind = np.argsort(x, kind="mergesort")
             x = x[ind]
@@ -399,6 +400,9 @@ def _ppoly_integrate(c, x, a, b, extrapolate):
     ia, va_ok = _find_intervals(x, xa, extrapolate)
     ib, vb_ok = _find_intervals(x, xb, extrapolate)
     if not (va_ok[0] and vb_ok[0]):
+        # SciPy integrates the real and imaginary parts apart: both are NaN
+        if np.iscomplexobj(c):
+            return np.full(c.shape[2], complex(np.nan, np.nan), dtype=c.dtype)
         return np.full(c.shape[2], np.nan)
     start, end = int(ia[0]), int(ib[0])
     out = np.zeros(c.shape[2], dtype=c.dtype)
