@@ -154,8 +154,8 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     "a job's status is its worst unit's (fail, then missing, then flaky), its seconds their sum");
   ok(T.baseOf("web-sync#3") === "web-sync" && T.baseOf("checks") === "checks", "a unit's job is the name before its #");
   const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
-  ok(/lane\(a, i, s\.jobs, snap\.commit, port\(\)\)\.then\(\(x\) => \{\n    if \(a\.retry\)/.test(src) && /for \(const \[n, y\] of again\) if \(st\[n\]\.status === "fail" && statuses\(\[y\], \[n\]\)\[n\]\.status === "pass"\) st\[n\]\.status = "flaky"/.test(src),
-    "a failed job or unit is retried as soon as its lane ends, alongside the other lanes; failed then passed is flaky");
+  ok(/slot\(\(\) => lane\(a, i, s\.jobs, snap\.commit, port\(\)\)\)\.then\(\(x\) => \{\n    if \(a\.retry\) for \(const n of s\.jobs\) if \(statuses\(\[x\], \[n\]\)\[n\]\.status !== "pass"\)/.test(src) && /for \(const \[n, y\] of again\) if \(st\[n\]\.status !== "pass" && statuses\(\[y\], \[n\]\)\[n\]\.status === "pass"\) st\[n\]\.status = "flaky"/.test(src),
+    "a job or unit that didn't pass (failed, or missing: an interrupted combination) is retried as soon as its lane ends; not passed, then passed, is flaky");
   {
     // (the retries' limiter: at most n at once, each started when a slot frees, every result delivered)
     const slot = T.limiter(2);
@@ -163,11 +163,26 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     const task = (v) => () => new Promise((r) => { live++; peak = Math.max(peak, live); setTimeout(() => { live--; r(v); }, 20); });
     const got = await Promise.all([1, 2, 3, 4, 5].map((v) => slot(task(v))));
     ok(got.join() === "1,2,3,4,5" && peak === 2, `at most 2 retries at once, every one run (peak ${peak}, ${got.join()})`);
-    ok(/slot\(\(\) => lane\(a, `again-/.test(src) && /const slot = limiter\(a\.lanes\)/.test(src), "the retries go through a limiter of --lanes");
+    ok(/slot\(\(\) => lane\(a, `again\$\{\+\+tries\}-/.test(src) && /slot\(\(\) => lane\(a, i, s\.jobs/.test(src) && /const slot = limiter\(a\.lanes\)/.test(src), "the lanes and the retries share one limiter of --lanes: never more than --lanes jobs at once");
+    ok(/const p = slot\([^\n]*\n[^\n]*\n\s*p\.catch\(\(\) => \{\}\);\n\s*retries\.push\(p\);/.test(src), "a retry's setup error is held for the run (await Promise.all(retries)), never an unhandled rejection");
   }
-  ok(/again-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
-    "a unit's retry lane is named so the cleanup finds it; its venv and its failure tail go by its job");
-  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(jobs, a\.lanes\)/.test(src) && /jobs: byJob\(st\), units: st/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
+  ok(/again\$\{\+\+tries\}-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
+    "a unit's retry lane is numbered (sample#0 and a job sample-0 never share one) and named so the cleanup finds it; its venv and its failure tail go by its job");
+  ok(/if \(baseOf\(job\) === "engine-wasm"\) step\("the pinned engine/.test(src), "an engine-wasm unit builds over the pinned engine, as the whole job does");
+  ok(/git archive "\$1" \| tar -x -C "\$2"/.test(src) && /spawnSync\("python3", listArgs\(a\.tier\), \{ cwd: planDir/.test(src) && src.indexOf("const snap = snapshot(ROOT);") < src.indexOf("const planDir"),
+    "the plan is the snapshot's own (ci-local run in the snapshot's tree): an edit after the snapshot never changes the units");
+  {
+    // (a job named like an Object property; seconds summed, then rounded once)
+    const st = T.statuses([{ jobs: [{ name: "constructor#0", ok: true, seconds: 2 }, { name: "constructor#1", ok: true, seconds: 1 }] }], ["constructor#0", "constructor#1"]);
+    const jobs = T.rounded(T.byJob(st));
+    ok(jobs.constructor?.status === "pass" && jobs.constructor.seconds === 3 && Object.keys(jobs).join() === "constructor" && /pass\s+0\.1 min\s+constructor/.test(T.summary({ tier: "fast", outcome: "pass", minutes: 1, lanes: 1, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs, units: T.rounded(st), left: [], tails: {}, logs: {} })),
+      "a job named constructor: its status and seconds, and the summary");
+    const five = T.statuses([{ jobs: [0, 1, 2, 3, 4].map((i) => ({ name: `s#${i}`, ok: true, seconds: 0.29 })) }], [0, 1, 2, 3, 4].map((i) => `s#${i}`));
+    ok(T.rounded(T.byJob(five)).s.seconds === 1, `a job's seconds are its units' summed, then rounded (5 x 0.29 s -> ${T.rounded(T.byJob(five)).s.seconds})`);
+    const pu = T.planUnits(T.splitUnits([{ name: "sample", runs: 2, timeout_minutes: 8 }], true), 2);
+    ok(pu.every((l) => !l.runs || Object.keys(l.runs).every((k) => l.jobs.includes(k))), `a lane's runs are keyed by its units' names (${JSON.stringify(pu.map((l) => l.runs))})`);
+  }
+  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(jobs, a\.lanes\)/.test(src) && /jobs: rounded\(byJob\(st\)\), units: rounded\(st\)/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
     "the run splits the plan into units when ci-local takes them, packs them, names their rows, and folds them into the report");
 }
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])

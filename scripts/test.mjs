@@ -189,7 +189,9 @@ export const unitRows = (job, rows) => (job.includes("#") ? rows.map((r) => ({ .
 export function planUnits(jobs, lanes) {
   const ids = jobs.map((j, i) => ({ ...j, name: `u${i}` }));
   const byId = new Map(ids.map((j, i) => [j.name, jobs[i].name]));
-  return planShards({ jobs: ids }, lanes, { engineTogether: false }).map((s) => ({ ...s, jobs: s.jobs.map((n) => byId.get(n)) }));
+  return planShards({ jobs: ids }, lanes, { engineTogether: false }).map((s) => ({
+    ...s, jobs: s.jobs.map((n) => byId.get(n)), ...(s.runs ? { runs: Object.fromEntries(Object.entries(s.runs).map(([n, r]) => [byId.get(n), r])) } : {}),
+  }));
 }
 // At most n of the given tasks at once: limiter(n)(task) -> task's promise, started when a slot is free
 export function limiter(n) {
@@ -206,12 +208,13 @@ export function limiter(n) {
 // A job's status from its units': fail before missing before flaky before pass; seconds summed
 const RANK = { fail: 3, missing: 2, flaky: 1, pass: 0 };
 export function byJob(st) {
-  const out = {};
+  // (no prototype: a job may be named constructor or toString)
+  const out = Object.create(null);
   for (const [u, x] of Object.entries(st)) {
     const n = baseOf(u), cur = out[n];
     out[n] = !cur ? { ...x } : { status: RANK[x.status] > RANK[cur.status] ? x.status : cur.status, seconds: cur.seconds + x.seconds };
   }
-  return out;
+  return Object.fromEntries(Object.entries(out));
 }
 
 // One lane: its own clone at the snapshot, a fresh venv per job, its own TMPDIR (under the system's temp, never under --work or HOME)
@@ -259,7 +262,7 @@ async function lane(a, key, jobs, commit, port) {
       // (the tree's own engine, built once before the lanes, for every job but engine-wasm, which builds it itself
       //  over the pinned one, as on CI)
       if (a.built) {
-        if (job === "engine-wasm") step("the pinned engine, for engine-wasm to build over", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
+        if (baseOf(job) === "engine-wasm") step("the pinned engine, for engine-wasm to build over", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
         else for (const m of WASM) copyFileSync(join(a.built, m), join(dir, "wasm", m));
       }
       const report = join(a.work, `lane-${key}.${job}.report.json`);
@@ -329,14 +332,17 @@ function buildEngine(a, commit) {
 
 // Per job: pass (every run passed), fail, or missing (never ran)
 export function statuses(results, names) {
-  const st = {}, secs = {};
+  const st = Object.create(null), secs = Object.create(null);
   for (const r of results) for (const j of r?.jobs ?? []) {
     if (!names.includes(j.name)) continue;
     st[j.name] = st[j.name] === "fail" || !j.ok ? "fail" : "pass";
     secs[j.name] = (secs[j.name] ?? 0) + j.seconds;
   }
-  return Object.fromEntries(names.map((n) => [n, { status: st[n] ?? "missing", seconds: Math.round(secs[n] ?? 0) }]));
+  // (seconds unrounded: a job's are its units' summed, then rounded once, in the report)
+  return Object.fromEntries(names.map((n) => [n, { status: st[n] ?? "missing", seconds: secs[n] ?? 0 }]));
 }
+// Seconds rounded for the report, once, after any sum
+export const rounded = (m) => Object.fromEntries(Object.entries(m).map(([n, x]) => [n, { ...x, seconds: Math.round(x.seconds) }]));
 
 export function summary(r) {
   const lines = [`make test (${r.tier}): ${r.outcome.toUpperCase()} in ${r.minutes} min, ${r.lanes} lanes, engine ${r.engine}, commit ${r.commit.slice(0, 12)}${r.dirty ? " (the working tree)" : ""}`];
@@ -375,7 +381,14 @@ async function run(a, now, t0) {
   //  source and the tree doesn't change engine/; with pending pins, the pinned modules are an older engine's)
   const pinsState = spawnSync("node", ["scripts/wasm-pins.mjs", "--state"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
   const engine = touchesEngine(ROOT, snap.commit) || pinsState !== "current" ? "rebuilt" : "pinned";
-  const pl = spawnSync("python3", listArgs(a.tier), { cwd: ROOT, encoding: "utf8" });
+  // (the plan is the snapshot's own, the commit every lane runs: an edit to the tree after the snapshot, a matrix
+  //  value removed say, never changes what the units are)
+  const planDir = join(a.tmp, "plan");
+  mkdirSync(planDir, { recursive: true });
+  const ar = spawnSync("sh", ["-c", 'git archive "$1" | tar -x -C "$2"', "sh", snap.commit, planDir], { cwd: ROOT, encoding: "utf8" });
+  if (ar.status !== 0) throw new Error(`the snapshot's tree for the plan: ${String(ar.stderr).trim().split("\n").pop()}`);
+  const pl = spawnSync("python3", listArgs(a.tier), { cwd: planDir, encoding: "utf8" });
+  rmSync(planDir, { recursive: true, force: true });
   if (pl.status !== 0) throw new Error(`ci-local.py --list-json: ${String(pl.stderr).trim().split("\n").pop()}`);
   const tiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
   const on = spawnSync("python3", ["-I", "-c", RUNS_ON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });
@@ -396,12 +409,19 @@ async function run(a, now, t0) {
   // (each failed job or unit runs once more, alone, as soon as its lane is done, while the other lanes still run: the
   //  retries share the machine with the tail instead of waiting for it)
   //  (at most --lanes retries at once, so a mass failure never runs them all together)
+  //  (the lanes and the retries share --lanes slots: never more than --lanes jobs at once)
+  //  (a job or unit that didn't pass, failed or missing, an interrupted combination say, is retried)
+  //  (each retry has a lane of its own, numbered: sample#0 and a job sample-0 never share a checkout)
   const retries = [];
   const slot = limiter(a.lanes);
-  const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port()).then((x) => {
-    if (a.retry) for (const n of s.jobs) if (statuses([x], [n])[n].status === "fail") {
-      console.log(`make test: ${n} failed; once more, alone`);
-      retries.push(slot(() => lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port())).then((y) => [n, y]));
+  let tries = 0;
+  const results = await Promise.all(shards.map((s, i) => slot(() => lane(a, i, s.jobs, snap.commit, port())).then((x) => {
+    if (a.retry) for (const n of s.jobs) if (statuses([x], [n])[n].status !== "pass") {
+      console.log(`make test: ${n} didn't pass; once more, alone`);
+      const p = slot(() => lane(a, `again${++tries}-${n.replace("#", "-")}`, [n], snap.commit, port())).then((y) => [n, y]);
+      // (a retry's setup error is the run's error, when the lanes are done: never an unhandled rejection meanwhile)
+      p.catch(() => {});
+      retries.push(p);
     }
     return x;
   })));
@@ -413,11 +433,11 @@ async function run(a, now, t0) {
   const st = statuses(results, names);
   for (const [i, x] of results.entries()) if (x.error) console.log(`make test: lane ${i}: ${x.error} (log: ${x.log})`);
   // (failed twice is a failure; failed, then passed alone, is flaky)
-  for (const [n, y] of again) if (st[n].status === "fail" && statuses([y], [n])[n].status === "pass") st[n].status = "flaky";
+  for (const [n, y] of again) if (st[n].status !== "pass" && statuses([y], [n])[n].status === "pass") st[n].status = "flaky";
   const bad = names.filter((n) => st[n].status === "fail" || st[n].status === "missing");
   const r = {
     v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,
-    minutes: Math.round((now() - t0) / 60_000), jobs: byJob(st), units: st, left, logs,
+    minutes: Math.round((now() - t0) / 60_000), jobs: rounded(byJob(st)), units: rounded(st), left, logs,
     tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], baseOf(n), 30, 4000)])),
   };
   writeFileSync(join(a.work, "test-report.json"), JSON.stringify(r, null, 1));
