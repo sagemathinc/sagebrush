@@ -6,7 +6,7 @@
 // commit carrying the trailers
 //   Train-Base: <sha>      required, once: the master commit the train was built on
 //   Train-Jobs: a,b        optional, once: only these jobs of the plan (a name not in the plan makes the run infra);
-//                          absent, the whole plan, the long tier included
+//                          absent, the whole plan, the long tier included (the line's partial says which)
 // The result: the check run is in progress from the start, updated as each lane finishes, then completed (neutral)
 // with the summary and the controller's whole line as raw JSON in output.text.
 //
@@ -121,6 +121,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
       else if (!isAncestor(a.bare, t.base, got.head)) line = infra("request: the train isn't built on Train-Base");
       else {
         const m = C.mergeTree(a.bare, t.base, got.head);
+        // (can't conflict: the train descends from Train-Base. Kept so a merge that isn't the train's own tree never runs)
         if (m.conflict) line = infra("request: the train conflicts with Train-Base");
         else {
           const plan = filterPlan(C.masterPlan(a.masterCheckout, a.bare, t.base, true), t.jobs);
@@ -131,7 +132,9 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
             // (each lane's update after the one before: GitHub sees them in order)
             let chain = Promise.resolve();
             const progress = (done, of) => { if (check && runId != null) chain = chain.then(() => check(runId, { output: text(id, null, { done, of }) })); };
-            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress }, now)), train: id };
+            // (a Train-Jobs run is partial, its jobs named: its green covers only them, never the whole plan)
+            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress }, now)), train: id,
+              partial: !!t.jobs, ...(t.jobs ? { requested: t.jobs } : {}) };
             await chain;
           }
         }

@@ -129,8 +129,9 @@ export function trainCheck(id, line, { done = null, of = null } = {}) {
   let text = JSON.stringify(line);
   // (too long for the field: the jobs' map is dropped, never the outcome; the summary still counts every job)
   if (text.length > TEXT_MAX) text = JSON.stringify({ ...line, jobs: {}, seconds: {}, truncated: true });
-  if (text.length > TEXT_MAX) text = JSON.stringify({ v: line.v, train: line.train, head: line.head, master: line.master, outcome: line.outcome, truncated: true });
-  return { title: `train ${tid}: ${title}`.slice(0, 200), summary: `Train ${tid}.\n${summary}`, text };
+  if (text.length > TEXT_MAX) text = JSON.stringify({ v: line.v, train: line.train, head: line.head, master: line.master, outcome: line.outcome, partial: line.partial !== false, truncated: true });
+  const part = line.partial === true ? " (partial: Train-Jobs only)" : "";
+  return { title: `train ${tid}${part}: ${title}`.slice(0, 200), summary: `Train ${tid}${part}.\n${summary}`, text };
 }
 
 // One write to a check run: a new one (id null: POST, -> its id) or an update (PATCH, -> the id), or null with only a

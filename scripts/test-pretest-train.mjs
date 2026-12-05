@@ -31,6 +31,7 @@ const git = (cwd, ...args) => {
   ok(T.trailers(`t\n\nbody`).why === "no Train-Base trailer" && T.trailers(`Train-Base: ${sha("a")}`).why === "no Train-Base trailer",
     "no Train-Base, or one in the subject (not a trailer paragraph), is refused");
   ok(T.trailers(`t\n\nTrain-Base: ${sha("a")}\nTrain-Base: ${sha("b")}`).why === "Train-Base given twice", "Train-Base twice is refused");
+  ok(T.trailers(`t\n\nTrain-Base: ${sha("a")}\nTrain-Jobs: a\nTrain-Jobs: b`).why === "Train-Jobs given twice", "Train-Jobs twice is refused");
   ok(T.trailers(`t\n\nTrain-Base: ${"a".repeat(39)}`).why === "Train-Base isn't a full sha", "a short Train-Base is refused");
   ok(T.trailers(`t\n\nTrain-Base: ${sha("a")}\nTrain-Jobs: a b`).why && T.trailers(`t\n\nTrain-Base: ${sha("a")}\nTrain-Jobs: `).why && T.trailers(`t\n\nTrain-Base: ${sha("a")}\nTrain-Jobs: a,,b`).why,
     "Train-Jobs that isn't a list of job names is refused");
@@ -63,13 +64,16 @@ const git = (cwd, ...args) => {
 
 // ---- the check run's text and its writes
 {
-  const line = { v: 1, train: "12", master: sha("a"), head: sha("b"), tree: sha("c"), outcome: "red", jobs: { x: "pass", y: "fail" }, wall_seconds: 600, vm_minutes: 20 };
+  const line = { v: 1, train: "12", partial: false, master: sha("a"), head: sha("b"), tree: sha("c"), outcome: "red", jobs: { x: "pass", y: "fail" }, wall_seconds: 600, vm_minutes: 20 };
   const p = G.trainCheck("12", null, { done: 1, of: 3 });
   ok(p.title === "train 12: running, 1 of 3 lanes done" && p.text === undefined, "in progress: the lanes done, and no JSON yet");
   const d = G.trainCheck("12", line);
   ok(d.title.startsWith("train 12: measured: red") && /- fail: y/.test(d.summary) && JSON.parse(d.text).outcome === "red" && JSON.parse(d.text).jobs.y === "fail", "done: the summary, and the whole line as JSON in text");
   const big = G.trainCheck("12", { ...line, jobs: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`job-${i}-${"x".repeat(20)}`, "pass"])) });
-  ok(big.text.length <= G.TEXT_MAX && JSON.parse(big.text).truncated === true && JSON.parse(big.text).outcome === "red", "a line too long for the field drops its jobs' map, never its outcome");
+  ok(big.text.length <= G.TEXT_MAX && JSON.parse(big.text).truncated === true && JSON.parse(big.text).outcome === "red" && JSON.parse(big.text).partial === false, "a line too long for the field drops its jobs' map, never its outcome");
+  const kept = JSON.parse(big.text);
+  ok(kept.tree === sha("c") && kept.vm_minutes === 20 && kept.train === "12" && JSON.stringify(kept.jobs) === "{}",
+    "the jobs' map goes first: when the rest then fits, the rest of the line is kept whole");
 
   const calls = [];
   const f = async (url, o) => {
@@ -165,6 +169,9 @@ try {
   execs.length = 0; posts.length = 0;
   const l2 = await T.measureTrain(a, vm, { id: "2", head: t2 }, opts);
   ok(l2.outcome === "green" && JSON.stringify(Object.keys(l2.jobs)) === '["other"]' && execs.length === 1, "Train-Jobs: only its jobs run");
+  const last2 = posts[posts.length - 1][1];
+  ok(l2.partial === true && JSON.stringify(l2.requested) === '["other"]' && l1.partial === false && !("requested" in l1) && JSON.parse(last2.output.text).partial === true && /partial/.test(last2.output.title),
+    "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
 
   for (const [id, head, why] of [["3", t3, /not in the plan: nosuch/], ["4", t4, /no Train-Base/], ["5", t5, /Train-Base isn't on master/], ["7", t7, /isn't built on Train-Base/]]) {
     execs.length = 0; posts.length = 0;
