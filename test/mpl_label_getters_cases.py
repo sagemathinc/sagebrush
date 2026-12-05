@@ -53,3 +53,41 @@ fig, (a, b) = plt.subplots(1, 2)
 a.set_xlabel("first")
 b.set_title("second")
 print("two axes", repr((labels(a), labels(b))))
+# a location read as matplotlib reads it: case-insensitive, a numpy string, None or a number its AttributeError
+import numpy as np
+case("loc uppercase", lambda ax: (ax.set_title("T", loc="LEFT"), ax.get_title("left"), ax.get_title("LEFT"))[1:])
+case("loc numpy str", lambda ax: (ax.set_title("T", loc=np.str_("right")), ax.get_title(np.str_("Right")))[-1])
+case("bad loc case", lambda ax: ax.get_title("MIDDLE"))
+case("get_title None", lambda ax: ax.get_title(None))
+case("set_title loc 3", lambda ax: ax.set_title("t", loc=3))
+
+
+# clearing the Axes clears its titles and labels
+def cleared(ax, how):
+    ax.set_title("L", loc="left")
+    ax.set_title("C")
+    ax.set_title("R", loc="right")
+    ax.set_xlabel("x")
+    how(ax)
+    return labels(ax)
+
+
+case("clear", lambda ax: cleared(ax, lambda a: a.clear()))
+case("cla", lambda ax: cleared(ax, lambda a: a.cla()))
+case("plt.cla", lambda ax: cleared(ax, lambda a: plt.cla()))
+
+
+# an invalid rcParams['axes.titlelocation'] is refused when set, and titles still work after
+def bad_rc(ax):
+    out = []
+    for v in ("middle", "LEFT"):
+        try:
+            matplotlib.rcParams["axes.titlelocation"] = v
+        except ValueError as e:
+            out.append(str(e))
+    ax.set_title("T")
+    out.append((matplotlib.rcParams["axes.titlelocation"], ax.get_title()))
+    return out
+
+
+case("bad rc titlelocation", bad_rc)

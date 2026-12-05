@@ -83,8 +83,12 @@ def _rc_size(key, default):
 
 
 def _check_title_loc(loc):
+    """a title location as matplotlib reads it: lowercased (so 'LEFT' and a numpy string are 'left'; None or a number
+    its AttributeError), then one of the three or its ValueError"""
+    loc = str(loc.lower())
     if loc not in ("left", "center", "right"):
         raise ValueError("%r is not a valid value for loc. Supported values are 'left', 'center', 'right'" % (loc,))
+    return loc
 
 _MARKERS = set(".,ov^<>spP*hH+xXDd|_")
 _LINESTYLES = ("--", "-.", "-", ":")
@@ -1596,17 +1600,17 @@ class Axes:
         # matplotlib's Text)
         loc = kw.pop("loc", None)
         loc = rcParams["axes.titlelocation"] if loc is None else loc
-        _check_title_loc(loc)
+        loc = _check_title_loc(loc)
         s = "" if s is None else str(s)
-        self._titles = dict(getattr(self, "_titles", {}), **{loc: s})
+        # (in the options, so clearing the Axes clears them)
+        self._opts.setdefault("_titles", {})[loc] = s
         self._opts["title"] = s
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
 
     def get_title(self, loc="center"):
         """the title at loc ('left', 'center' or 'right'), '' when none was set there, as matplotlib's"""
-        _check_title_loc(loc)
-        return getattr(self, "_titles", {}).get(loc, "")
+        return self._opts.get("_titles", {}).get(_check_title_loc(loc), "")
 
     def set_xlabel(self, s, fontsize=None, **kw):
         self._opts["xlabel"] = "" if s is None else str(s)
