@@ -599,11 +599,11 @@ class _LegendQuiver:
         self.options = ChainMap({"color": p.swatch}, p.options)
 
 
-_raster = [False]  # (while a figure is drawn for a PNG, its arrows' backdrop "white" or "clear": set by _drawn)
+_raster = [False]  # (True while a figure is drawn for a PNG: set by _drawn)
 
 
 def _drawn(raster, draw):
-    """draw(), its colors rounded for a PNG (raster: "white" or "clear") or an SVG; a draw inside it keeps its own"""
+    """draw(), its colors rounded for a PNG (raster) or an SVG; a draw inside it keeps its own"""
     old, _raster[0] = _raster[0], raster
     try:
         return draw()
@@ -612,20 +612,11 @@ def _drawn(raster, draw):
 
 
 def _rgba_css(r):
-    """an (r, g, b, a) as the SVG's (hex color, opacity): rounded as matplotlib's to_hex, or in a PNG so that the
-    rasterizer's blend over white gives Agg's (its byte int(v * 255 + .5), blended by its plain rgba blender; over
-    a transparent PNG that byte)"""
+    """an (r, g, b, a) as the SVG's (hex color, opacity): rounded as matplotlib's to_hex, or an opaque color in a PNG
+    as its Agg (int(v * 255 + .5))"""
     a = float(r[3])
-    if not _raster[0]:
-        return "#%02x%02x%02x" % tuple(round(float(v) * 255) for v in r[:3]), a
-    A, out = int(a * 255 + 0.5), []
-    for v in r[:3]:
-        c = int(float(v) * 255 + 0.5)
-        if 0 < A < 255 and _raster[0] == "white":  # (Agg's pixel over white; the rasterizer's is round(b * A / 255) + its white's share)
-            t = (((c << 8) - 65025) * A + 16646400) // (A + 65280) - ((255 * (255 - A) + 255) >> 8)
-            c = min(range(256), key=lambda b: (abs((2 * b * A + 255) // 510 - t), abs(b - c)))
-        out.append(c)
-    return "#%02x%02x%02x" % tuple(out), a
+    return "#%02x%02x%02x" % tuple(int(float(v) * 255 + 0.5) if _raster[0] and a >= 1 else round(float(v) * 255)
+                                   for v in r[:3]), a
 
 
 class Axes:
@@ -2533,7 +2524,7 @@ class Figure:
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
         try:
-            svg = self._svg(background=False, grow=False, raster="clear" if transparent else "white")
+            svg = self._svg(background=False, grow=False, raster=True)
         finally:
             if old is not None:
                 _pixel_size(old)

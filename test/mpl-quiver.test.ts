@@ -442,10 +442,11 @@ plt.close("all"); plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], color
   assert.equal(out, line + "\n" + line + "\n");
 });
 
-test("quiver: translucent colors in a PNG as Agg blends them; a save inside another keeps its own rounding (review round 5)", () => {
+test("quiver: translucent colors in a PNG as Agg blends them; a save inside another keeps its own rounding (review rounds 5, 6)", () => {
   // (matplotlib 3.11.1: alpha .5 over white (165, 127, 127) and (127, 216, 127); an SVG saved, or a PNG saved or
   // failing, from a colormap called while another figure is drawn for a PNG: #4c0000 and #00b200, and the outer
-  // PNG still (77, 0, 0) and (0, 179, 0))
+  // PNG still (77, 0, 0) and (0, 179, 0); RGB (50, 101, 152) / 255, axes off, alpha 5 / 255 on a transparent PNG
+  // (50, 101, 152, 5), alpha 100.5 / 255 - 1e-8 over white (174, 194, 214): a translucent color within one unit)
   const out = py(setup + `
 from matplotlib.colors import ListedColormap
 tup = [(.3, 0, 0), (0, .7, 0)]
@@ -480,6 +481,15 @@ for hook in (inner_svg, inner_png):
             return super().__call__(*a, **k)
     F = plt.figure(); plt.quiver([0, 0], [0, 1], [1, 1], [0, 0], [0., 1.], cmap=Spy(tup), scale=2, width=.025)
     print(png(F, opaque))
+c = (50 / 255, 101 / 255, 152 / 255)
+for alpha, bg, want in ((5 / 255, "none", (50, 101, 152, 5)), (100.5 / 255 - 1e-8, "white", (174, 194, 214, 255))):
+    for how in ("cmap", "color"):
+        plt.close("all"); plt.figure(); plt.axis("off")
+        kw = dict(cmap=ListedColormap([c])) if how == "cmap" else dict(color=[c])
+        plt.quiver([0], [0], [1], [0], *([[0.]] if how == "cmap" else []), scale=2, width=.1, alpha=alpha, **kw)
+        p = f[:-3] + "png"; plt.gcf().savefig(p, facecolor=bg)
+        img = np.round(plt.imread(p) * 255).astype(int)
+        print(how, bg, int((np.abs(img - want).max(axis=-1) <= 1).sum() > 100))
 `);
   assert.equal(out, [
     "[(165, 127, 127), (127, 216, 127)]",
@@ -488,6 +498,10 @@ for hook in (inner_svg, inner_png):
     "[(77, 0, 0), (0, 179, 0)]",
     "caught bad",
     "[(77, 0, 0), (0, 179, 0)]",
+    "cmap none 1",
+    "color none 1",
+    "cmap white 1",
+    "color white 1",
     "",
   ].join("\n"));
 });
