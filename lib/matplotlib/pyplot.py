@@ -2003,6 +2003,14 @@ class Axes:
     def set_rasterization_zorder(self, z):
         pass  # (contourf is drawn as a picture already)
 
+    def _draw_rect(self):
+        """where the panel is drawn, (left, top, width, height) fractions of the figure, after _panel(): its rect;
+        a colorbar's beside a 3-D Axes (placed as matplotlib places it) where matplotlib puts it"""
+        if getattr(self, "_cb_exact", False):
+            b = self.get_position()
+            return (b.x0, 1 - b.y1, b.width, b.height)
+        return self._rect
+
     def get_position(self, original=False):
         """Where the Axes is, a Bbox in figure coordinates (matplotlib's)."""
         from matplotlib._axes_geometry import position
@@ -2825,9 +2833,10 @@ class Figure:
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
 
     def add_axes(self, rect, **kw):
-        """Axes at [left, bottom, width, height] (fractions of the figure)."""
+        """Axes at [left, bottom, width, height] (fractions of the figure); projection='3d' a 3-D Axes."""
+        cls = _projection_class(kw, "add_axes")
         l, b, w, h = [float(v) for v in rect]
-        ax = Axes(self, (l, 1 - b - h, w, h))
+        ax = cls(self, (l, 1 - b - h, w, h))
         ax._bounds = (l, b, w, h)
         ax._opts["exact"] = True
         self.axes.append(ax)
@@ -2841,7 +2850,8 @@ class Figure:
         return _colorbar(self, mappable, cax, ax, **kw)
 
     def add_subplot(self, nrows=1, ncols=1, index=1, **kw):
-        ax = self._add_subplot(nrows, ncols, index)
+        # (projection='3d': mpl_toolkits.mplot3d's Axes3D)
+        ax = self._add_subplot(nrows, ncols, index, _projection_class(kw, "add_subplot"))
         # (sharex=/sharey=: the new Axes joins that one's axis)
         if kw.get("sharex") is not None:
             ax.sharex(kw["sharex"])
@@ -2849,9 +2859,10 @@ class Figure:
             ax.sharey(kw["sharey"])
         return ax
 
-    def _add_subplot(self, nrows, ncols, index):
+    def _add_subplot(self, nrows, ncols, index, cls=None):
+        cls = cls or Axes
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
-            ax = Axes(self, nrows.get_position(self))
+            ax = cls(self, nrows.get_position(self))
             ax._opts["exact"] = True
             self.axes.append(ax)
             return ax
@@ -2859,12 +2870,18 @@ class Figure:
             nrows, ncols, index = nrows // 100, (nrows // 10) % 10, nrows % 10
         r, c = (index - 1) // ncols, (index - 1) % ncols
         rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
-        for a in self.axes:
+        at = len(self.axes)
+        for k, a in enumerate(self.axes):
             if a._rect == rect:
-                return a
-        ax = Axes(self, rect)
+                if type(a) is cls:
+                    return a
+                # (another kind of Axes asked for in its place, a 3-D one: it replaces this one)
+                del self.axes[k]
+                at = k
+                break
+        ax = cls(self, rect)
         ax._grid = (nrows, ncols)
-        self.axes.append(ax)
+        self.axes.insert(at, ax)
         return ax
 
     def gca(self):
@@ -2931,7 +2948,7 @@ class Figure:
     def _panels(self):
         for ax in self.axes:
             ax._apply_aspect()
-        panels = [(ax._panel(), ax._rect) for ax in self.axes]
+        panels = [(ax._panel(), ax._draw_rect()) for ax in self.axes]
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
 
     def _frame(self):
@@ -3171,10 +3188,13 @@ def _share_mode(v, name):
     return v
 
 
-def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, **kw):
+def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None,
+             subplot_kw=None, **kw):
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
     fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor)
-    rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
+    # (subplot_kw's projection: each Axes a 3-D one for '3d')
+    proj = {k: subplot_kw[k] for k in ("projection", "polar") if k in subplot_kw} if subplot_kw else {}
+    rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
     # (shared as matplotlib's: each Axes joins the first of its row, column
     # or grid; and the tick labels a shared axis repeats are left to the
     # bottom row and the first column, its label_outer)
@@ -3198,7 +3218,26 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
 
 
 def subplot(nrows=1, ncols=1, index=1, **kw):
-    return gcf().add_subplot(nrows, ncols, index, **{k: kw[k] for k in ("sharex", "sharey") if k in kw})
+    return gcf().add_subplot(nrows, ncols, index, **{k: kw[k] for k in ("sharex", "sharey", "projection", "polar") if k in kw})
+
+
+def _projection_class(kw, where):
+    """The Axes class projection= (or polar=True) asks for, taken out of kw: the rectilinear Axes, or
+    mpl_toolkits.mplot3d's Axes3D for '3d'; another of matplotlib's projections raises NotImplementedError, a name
+    matplotlib doesn't have its ValueError."""
+    proj, polar = kw.pop("projection", None), kw.pop("polar", False)
+    if polar:
+        if proj not in (None, "polar"):
+            raise ValueError("polar=%s, yet projection=%r. Only one of these arguments should be supplied." % (polar, proj))
+        proj = "polar"
+    if proj in (None, "rectilinear"):
+        return Axes
+    if proj == "3d":
+        from mpl_toolkits.mplot3d.axes3d import Axes3D
+        return Axes3D
+    if proj in ("polar", "aitoff", "hammer", "lambert", "mollweide"):
+        raise NotImplementedError("%s(projection=%r): Sagebrush draws rectilinear and 3-D Axes only" % (where, proj))
+    raise ValueError("Unknown projection %r" % (proj,))
 
 
 def axes(arg=None, **kw):
@@ -3206,10 +3245,7 @@ def axes(arg=None, **kw):
     matplotlib's); plt.axes([left, bottom, width, height]) at that place
     (Figure.add_axes); an Axes made current. Keywords are Axes properties
     (xlim=, ylim=, xlabel=, title=, ...), set through Axes.set."""
-    for k in ("projection", "polar"):
-        if kw.get(k) not in (None, False, "rectilinear"):
-            raise NotImplementedError("plt.axes(%s=%r): Sagebrush draws rectilinear Axes only" % (k, kw[k]))
-        kw.pop(k, None)
+    cls = _projection_class(kw, "plt.axes")
     if isinstance(arg, Axes):
         fig = arg.figure
         if fig not in _figs:
@@ -3221,13 +3257,13 @@ def axes(arg=None, **kw):
         ax = arg
     elif arg is None:
         fig = gcf()
-        ax = Axes(fig, (0.0, 0.0, 1.0, 1.0))
+        ax = cls(fig, (0.0, 0.0, 1.0, 1.0))
         ax._grid = (1, 1)
         fig.axes.append(ax)
     else:
         if isinstance(arg, str) or len(arg) != 4:
             raise TypeError("plt.axes(rect): rect is [left, bottom, width, height], not %r" % (arg,))
-        ax = gcf().add_axes(arg)
+        ax = gcf().add_axes(arg, projection="3d" if cls is not Axes else None)
     ax.set(**kw)
     return ax
 
@@ -3576,6 +3612,9 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         parent._rect = (fx, fy, fw * 0.82, fh)
         cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
         cax._opts["exact"] = parent._opts.get("exact", False)
+        if getattr(parent, "name", None) == "3d":
+            # (a 3-D Axes is placed as matplotlib places it: its colorbar too)
+            cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
         fig.axes.append(cax)

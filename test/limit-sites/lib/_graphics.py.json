@@ -209,5 +209,10 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
+ },
+ "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "the axis view interval vmin/vmax that MaxNLocator ticks (and a 3-D Axes' flag), not a resource cap"
  }
 }
