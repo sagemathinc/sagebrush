@@ -34,6 +34,10 @@ import { preparse } from "./sagepre";
 const LINE_MAGIC = /^(\s*)%([A-Za-z_][\w.]*)(.*)$/;
 const CELL_MAGIC = /^%%([A-Za-z_][\w.]*)(.*)$/;
 const SHELL = /^(\s*)!(.*)$/;
+// Sage mode's `time STATEMENT` at the start of a statement, as Sage's `%time`: only when what follows `time`
+// starts a statement (a name, a number or a string), never a use of the name `time` that is valid Python
+// (`time = 3`, `time(...)`, `time.x`, `time[0]`, `time - 1`, `time in s`, `time if c else d`, ...)
+const SAGE_TIME = /^(\s*)time[ \t]+(?!(?:in|is|and|or|not|if|else)(?![\p{L}\p{N}_]))(?=[\p{L}\p{N}_'"])(.*)$/u;
 // magics whose argument (or body) is code, expanded into the tree
 const CODE_MAGICS = new Set(["time", "timeit"]);
 
@@ -41,6 +45,76 @@ const CODE_MAGICS = new Set(["time", "timeit"]);
 export const MAGIC_PRE = "import sys as _s\n_a = _s.modules.get('_pyjs_magic')\nif _a is not None: _a.pre_run_cell()\n";
 // (after code that imported sys as _s)
 export const MAGIC_POST = "_a = _s.modules.get('_pyjs_magic')\nif _a is not None: _a.post_run_cell()\n";
+// IPython's output history, for a notebook and the Jupyter kernel (never a script or the REPL, where CPython's
+// builtins._ stays): _, __ and ___, the last three values shown ('' at first), and with an execution count, _N
+// and Out[N] (Out, also _oh).  As IPython's displayhook: None and Out itself are not recorded, and once the user
+// assigns _, __ or ___ (or a builtin _ exists, as gettext.install makes) the namespace's three are left alone.
+// The displayhooks call builtins.__pyjs_record_output__(value[, count]).
+// A reactive notebook's run (src/notebook-session.ts) also calls begin(above) and end(key): each cell's last shown
+// value is kept by its key, and before a run _, __ and ___ are the values shown by the 1st, 2nd and 3rd nearest
+// cells above it that showed one (`above`: the keys of the cells above, nearest first), whatever ran in between.
+export const outputHistory = (counted: boolean) =>
+  [
+    "import builtins as _b, __main__ as _m",
+    // (IPython's DisplayHook output cache, get_ipython().displayhook: cache_size 1000 and cull_fraction 0.2 as
+    // IPython 9's; cache_size 0 turns it off; full, the oldest fifth of Out and their _N go, with IPython's warning)
+    "class _sb_OutputCache:",
+    "    cache_size = 1000",
+    "    cull_fraction = 0.2",
+    "    def __init__(self, ns, counted):",
+    "        self.ns, self.counted, self.shown = ns, counted, ['', '', '']",
+    "        self.by_cell, self.run_shown = {}, None",
+    "        ns['_'] = ns['__'] = ns['___'] = ''",
+    "        if counted:",
+    "            ns['Out'] = ns['_oh'] = {}",
+    "    def __call__(self, value, count=None):",
+    "        ns, shown = self.ns, self.shown",
+    "        if value is None or (self.counted and value is ns.get('_oh')):",
+    "            return",
+    "        self.run_shown = [value]",
+    "        if not self.cache_size:",
+    "            return",
+    "        if count is not None and len(ns.get('_oh', ())) >= self.cache_size:",
+    "            self.cull_cache()",
+    "        mine = all(ns.get(u, s) is s for u, s in zip(('_', '__', '___'), shown))",
+    "        shown[2], shown[1], shown[0] = shown[1], shown[0], value",
+    "        if mine and '_' not in __import__('builtins').__dict__:",
+    "            ns['_'], ns['__'], ns['___'] = shown",
+    "        if count is not None:",
+    "            ns['_%d' % count] = value",
+    "            ns.setdefault('_oh', {})[count] = value",
+    "    def begin(self, above):",
+    "        self.run_shown = None",
+    "        if above is None or not self.cache_size or '_' in __import__('builtins').__dict__:",
+    "            return",
+    "        ns, by = self.ns, self.by_cell",
+    "        if not all(ns.get(u, s) is s for u, s in zip(('_', '__', '___'), self.shown)):",
+    "            return",
+    "        vals = [by[k] for k in above if k in by][:3]",
+    "        self.shown[:] = vals + [''] * (3 - len(vals))",
+    "        ns['_'], ns['__'], ns['___'] = self.shown",
+    "    def end(self, key):",
+    "        r, self.run_shown = self.run_shown, None",
+    "        if r is None:",
+    "            self.by_cell.pop(key, None)",
+    "            return False",
+    "        self.by_cell[key] = r[0]",
+    "        return True",
+    "    def cull_cache(self):",
+    "        oh = self.ns.get('_oh', {})",
+    "        sz = len(oh)",
+    "        cull_count = max(int(sz * self.cull_fraction), 2)",
+    "        __import__('warnings').warn('Output cache limit (currently {sz} entries) hit.\\nFlushing oldest {cull_count} entries.'.format(sz=sz, cull_count=cull_count))",
+    "        for i, n in enumerate(sorted(oh)):",
+    "            if i >= cull_count:",
+    "                break",
+    "            self.ns.pop('_%i' % n, None)",
+    "            oh.pop(n, None)",
+    `_b.__pyjs_record_output__ = _sb_OutputCache(_m.__dict__, ${counted ? "True" : "False"})`,
+    "del _b, _m, _sb_OutputCache",
+    "",
+  ].join("\n");
+
 export const GET_IPYTHON = "import builtins as _b\ndef get_ipython():\n    from _pyjs_magic import get_ipython as _g\n    return _g()\n_b.get_ipython = get_ipython\ndel _b, get_ipython\n";
 
 // Python string literals as JSON gives them, which Python reads the same
@@ -145,8 +219,8 @@ export function splitTimeit(args: string): [string, string] {
   return [opts.join(" "), words.slice(i).join(" ")];
 }
 
-export function magicSyntax(src: string): string {
-  if (!src.includes("%") && !src.includes("!")) return src;
+export function magicSyntax(src: string, sage = false): string {
+  if (!src.includes("%") && !src.includes("!") && !(sage && src.includes("time"))) return src;
   const lines = src.split("\n");
   const first = lines.findIndex((l) => l.trim() !== "");
   const before = lines.slice(0, Math.max(first, 0));
@@ -160,21 +234,23 @@ export function magicSyntax(src: string): string {
       // on their own lines (expandMagics); other cell magics' bodies are text.
       if (CODE_MAGICS.has(name) && !(name === "time" && args !== "")) {
         // (its body's own line magics too, as IPython runs them)
-        return head(`__pyjs_cell_magic__(${lit(name)}, ${lit(args)})`).concat(lineMagics(lines.slice(first + 1))).join("\n");
+        return head(`__pyjs_cell_magic__(${lit(name)}, ${lit(args)})`).concat(lineMagics(lines.slice(first + 1), sage)).join("\n");
       }
       return head(`__pyjs_cell_magic__(${lit(name)}, ${lit(args)}, ${lit(lines.slice(first + 1).join("\n"))})`).join("\n");
     }
   }
-  return lineMagics(lines).join("\n");
+  return lineMagics(lines, sage).join("\n");
 }
 
-function lineMagics(lines: string[]): string[] {
+function lineMagics(lines: string[], sage = false): string[] {
   const lex = new Lexer();
   const out: string[] = [];
   for (const line of lines) {
     if (lex.atStatement()) {
       let m = LINE_MAGIC.exec(line);
       if (m) { out.push(`${m[1]}__pyjs_magic__(${lit(m[2])}, ${lit(m[3].trim())})`); continue; }
+      m = sage ? SAGE_TIME.exec(line) : null;
+      if (m) { out.push(`${m[1]}__pyjs_magic__("time", ${lit(m[2].trim())})`); continue; }
       m = SHELL.exec(line);
       if (m && !m[2].startsWith("=")) { out.push(`${m[1]}__pyjs_magic__("system", ${lit(m[2].trim())})`); continue; }
     }
