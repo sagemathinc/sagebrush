@@ -188,6 +188,10 @@ class _AxLine2D(Line2D):
     set_xdata = set_ydata = set_data
 
 
+# (its type's name matplotlib's: axhline's line and its legend handle are Line2D objects)
+_AxLine2D.__name__ = _AxLine2D.__qualname__ = "Line2D"
+
+
 # Line2D's properties (matplotlib.lines.Line2D.set): those a line drawn here
 # takes, and the rest, which are not supported
 _LINE2D_PROPS = {"agg_filter", "alpha", "animated", "antialiased", "aa", "clip_box", "clip_on", "clip_path", "color", "c",
@@ -229,6 +233,164 @@ def _line_props(kw):
         o["label"] = None if str(o["label"]).startswith("_") else str(o["label"])
     o["visible"] = bool(o["visible"])
     return o
+
+
+def _default_cmap():
+    """the colormap used when none is given: rcParams['image.cmap'], as matplotlib's"""
+    return rcParams["image.cmap"]
+
+
+def _cmap_size(cmap):
+    """a colormap's number of colors N: a colormap object's, or matplotlib's for one by name"""
+    if hasattr(cmap, "N"):
+        return cmap.N
+    from _graphics import cmap_size
+    return cmap_size(cmap) or 256
+
+
+def _cmap_object(cmap):
+    """a colormap object for a colormap or a name (matplotlib's own colormaps by name)"""
+    from matplotlib.cm import _colormaps
+    return cmap if isinstance(cmap, _Colormap) else _colormaps[cmap]
+
+
+def _scatter_c(c, n):
+    """(mapped, values) for scatter's c, as matplotlib's _parse_scatter_color_args: numbers as many as the points
+    (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
+    errors otherwise)"""
+    import numpy as np
+    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+        # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's; a 0-d one is
+        # one value, matplotlib's count error for more points)
+        if c.ndim == 0 and n != 1:
+            raise ValueError("'c' argument has 1 elements, which is inconsistent with 'x' and 'y' with size %d." % n)
+        c = c.tolist()
+    strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
+    valid, csize = True, None
+    if not strings:
+        try:
+            arr = np.asarray(c, dtype=float)
+        except (ValueError, TypeError):
+            arr = None
+        if arr is not None:
+            csize = arr.size
+            if arr.shape in ((1, 4), (1, 3)):
+                valid = arr.size == n
+            elif arr.size == n:
+                return True, arr.ravel()
+            else:
+                if arr.shape in ((3,), (4,)):
+                    import warnings
+                    warnings.warn("*c* argument looks like a single numeric RGB or RGBA sequence, which should be avoided "
+                                  "as value-mapping will have precedence in case its length matches with *x* & *y*.  Please "
+                                  "use the *color* keyword-argument or provide a 2D array with a single row if you intend "
+                                  "to specify the same RGB or RGBA value for all points.", UserWarning, stacklevel=4)
+                valid = False
+    try:
+        cols = _rgba_list(c)
+    except (TypeError, ValueError) as err:
+        if "RGBA values should be within 0-1 range" in str(err):
+            raise
+        if not valid:
+            raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d."
+                             % (csize, n)) from err
+        raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r" % (c,)) from err
+    if len(cols) not in (0, 1, n):
+        raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d." % (len(cols), n))
+    # (the colors as given, names kept ('none' an unfilled marker), checked as RGBA above)
+    specs = [c] if isinstance(c, str) else list(c) if strings else cols
+    return False, specs * n if len(specs) == 1 else specs
+
+
+def _rgba_list(c):
+    """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple) or a sequence of them, as RGBA tuples"""
+    import numpy as np
+    if isinstance(c, str):
+        return [_to_rgba(c)]
+    try:
+        # (a sequence with a string in it is colors one by one: "0.5" a gray level, not a number)
+        arr = None if isinstance(c, (list, tuple)) and any(isinstance(v, str) for v in c) else np.asarray(c, dtype=float)
+    except (ValueError, TypeError):
+        arr = None
+    if arr is not None:
+        if arr.ndim == 1 and arr.size in (3, 4):
+            rows = [tuple(arr.tolist())]
+        elif arr.ndim == 2 and arr.shape[1] in (3, 4):
+            rows = [tuple(r) for r in arr.tolist()]
+        elif arr.size == 0:
+            return []
+        else:
+            raise ValueError("Invalid RGBA argument: %r" % (c,))
+        if any(not 0 <= v <= 1 for r in rows for v in r):
+            raise ValueError("RGBA values should be within 0-1 range")
+        return [_to_rgba(r) for r in rows]
+    return [_to_rgba(v if isinstance(v, str) else tuple(v)) for v in c]
+
+
+def _mapped_css(t, cmap, alpha=None):
+    """the CSS colors of normalized values t through a colormap object, as drawn: 'none' (no fill) for the
+    transparent "bad" color (a value the norm masked, or a map of no colors); alpha, if given, replacing each color's
+    but the bad one's, as matplotlib's (a transparent entry of the map is black at that alpha)"""
+    import numpy as np
+    if not len(t):
+        return []
+    if alpha is not None and np.ndim(alpha):
+        # (an alpha per value: each color's alpha replaced, the bad color (a value the norm masked) left transparent)
+        rgba = np.array(cmap(np.asarray(t)), dtype=float).reshape(-1, 4)
+        rgba[:, 3] = np.clip(np.asarray(alpha, dtype=float).ravel(), 0, 1)
+        tt = np.asarray(t).ravel()
+        if tt.dtype.kind == "f":
+            rgba[np.isnan(tt)] = 0.0
+    else:
+        rgba = np.asarray(cmap(np.asarray(t), alpha=alpha), dtype=float).reshape(-1, 4)
+    out = []
+    for r, g, b, a in rgba.tolist():
+        if a == 0 and r == 0 and g == 0 and b == 0:
+            out.append("none")  # (no fill, the marker's edge still drawn, as matplotlib's)
+        elif a < 1:
+            out.append("rgba(%d, %d, %d, %s)" % (round(r * 255), round(g * 255), round(b * 255), ("%.6f" % a).rstrip("0").rstrip(".") or "0"))
+        else:
+            out.append("#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255)))
+    return out
+
+
+def _norm_for(norm, vmin, vmax):
+    """matplotlib's _scale_norm: a norm object (a scale's name 'linear' or 'log' made one), or a Normalize of vmin and
+    vmax; a norm object with vmin or vmax too is its ValueError"""
+    from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
+    if isinstance(norm, str):
+        # (a scale's name: its norm, of vmin and vmax if given)
+        if norm not in ("linear", "log"):
+            raise NotImplementedError("norm=%r: only 'linear' and 'log' are supported by Sagebrush's matplotlib" % norm)
+        return _Normalize(vmin, vmax) if norm == "linear" else _LogNorm(vmin, vmax)
+    if norm is None:
+        return _Normalize(vmin, vmax)
+    if not hasattr(norm, "autoscale_None"):
+        raise TypeError("'norm' must be an instance of matplotlib.colors.Norm, str or None, not a %s" % type(norm).__name__)
+    if vmin is not None or vmax is not None:
+        raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                         "Please pass vmin/vmax as arguments to the norm object when creating it")
+    return norm
+
+
+def _minor_kept(minor, major, lo, hi, log):
+    """the minor ticks not at a major one: within 1e-5 of the view, on the axis's scale, as matplotlib's
+    get_minorticklocs"""
+    # (on a log axis a value at or below 0 transforms to -1000, as matplotlib's LogTransform clips it: one at a
+    # nonpositive major tick goes, one with none there is kept)
+    tr = (lambda v: math.log10(v) if v > 0 else -1000.0) if log else (lambda v: v)
+    tol = abs(tr(hi) - tr(lo)) * 1e-5
+    return [v for v in minor if not any(abs(tr(v) - tr(m)) <= tol for m in major)]
+
+
+def _format_ticks(fmt, pos):
+    """the labels a tick formatter set by set_ticks/set_ticklabels gives the ticks pos: by value ('dict'), by
+    position ('pos'), or none ('null')"""
+    if fmt[0] == "dict":
+        return [fmt[1].get(v, "") for v in pos]
+    if fmt[0] == "pos":
+        return [fmt[1][i] if i < len(fmt[1]) else "" for i in builtin_range(len(pos))]
+    return [""] * len(pos)
 
 
 class _GroupWarned:
@@ -308,6 +470,108 @@ def _same_limits(lo, hi, axis):
                       % axis, UserWarning, stacklevel=4)
 
 
+def _snapshot(p):
+    """a copy of the primitive p with its options as they are now: what a legend draws its swatch from"""
+    import copy
+    q = copy.copy(p)
+    q.options = type(p.options)(p.options)
+    return q
+
+
+def _handle_artist(p):
+    """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line, a Rectangle
+    with the shape's face, edge, fill and alpha for a patch, as matplotlib's legend handles"""
+    if p.kind == "line":
+        return Line2D(p)
+    if p.kind == "polygon":
+        from matplotlib.patches import Rectangle as _PRect
+        o = p.options
+        # (the colors as the patch was given them (an RGBA tuple kept exactly), else as drawn, a drawn 'rgba(...)' read
+        # back as RGBA)
+        face = o.get("face_given") if o.get("face_given") is not None else _css_rgba(o.get("color"))
+        edge = o.get("edge_given") if o.get("edge_given") is not None else _css_rgba(o.get("edgecolor"))
+        r = _PRect((0, 0), 1, 1, fill=o.get("fill", True),
+                   alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
+                   label=o.get("label_given", o.get("label")))
+        # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
+        r._face, r._edge = face, edge
+        r._prim = p
+        return r
+    if p.kind == "axline":
+        return _AxLine2D(p)
+    return _Artist(p, "patches.Rectangle")
+
+
+def _css_rgba(c):
+    """a drawn CSS color 'rgba(r, g, b, a)' as an RGBA tuple; another as it is"""
+    if isinstance(c, str) and c.startswith("rgba(") and c.endswith(")"):
+        try:
+            r, g, b, a = (float(v) for v in c[5:-1].split(","))
+        except ValueError:
+            return c
+        return (r / 255, g / 255, b / 255, a)
+    return c
+
+
+def _given_rgba(c, alpha=None):
+    """a color a patch was given, as RGBA when it was set, as matplotlib stores it: a list changed later, or a 'C0'
+    under another color cycle, doesn't change it; None stays None (one it can't read, as it is)"""
+    from numbers import Real as _Real
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real) and isinstance(c[0], str) \
+            and c[0].lower() == "none":
+        c = c[0]  # (a ('none', alpha) pair is 'none', transparent under any alpha)
+    if c is None or (isinstance(c, str) and c.lower() == "none"):
+        # ('none' stays 'none': transparent under any alpha, as matplotlib's to_rgba('none', alpha))
+        return c
+    if alpha is None and type(c).__name__ == "_Resolved":
+        return tuple(c)  # (a color matplotlib's to_rgba already read when it was set, kept as it is)
+    from matplotlib.colors import to_rgba as _rgba
+    try:
+        return _rgba(c, alpha)
+    except (ValueError, TypeError, NotImplementedError):
+        return c
+
+
+def _patch_prim(p, face_default):
+    """the filled polygon a matplotlib.patches shape draws, as add_patch draws it: its face (face_default without
+    one), no edge unless one is given or it isn't filled (then black)"""
+    from matplotlib.patches import Rectangle as _PRect
+    vs = p.get_verts()
+    def css(c):
+        # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
+        # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
+        if p._alpha is not None and not isinstance(c, str):
+            from numbers import Real as _Real
+            if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real) and not isinstance(c[0], _Real):
+                c = c[0]
+                if isinstance(c, str) and c.lower() != "none":
+                    # (a name read as matplotlib reads it, 'C0' from the current color cycle)
+                    c = _to_rgba(c)[:3]
+            else:
+                if hasattr(c, "tolist"):
+                    c = c.tolist()
+                if isinstance(c, list) and len(c) == 1 and isinstance(c[0], list):
+                    c = c[0]
+                if hasattr(c, "__len__") and len(c) == 4:
+                    c = tuple(c[i] for i in range(3))
+        return to_color(c)
+    face = css(p._face) if p._face is not None else face_default
+    edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
+    lab = p._label
+    # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
+    opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
+            "linewidth": p._lw, "face_given": _given_rgba(p._face), "edge_given": _given_rgba(p._edge),
+            "label": None if lab is None or str(lab).startswith("_") else str(lab),
+            # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
+            "box_patch": isinstance(p, _PRect)}
+    if edge is not None:
+        opts["edgecolor"] = edge
+        opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
+        if p._alpha is not None:
+            opts["edge_alpha"] = p._alpha
+    return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
+
+
 def _lim_args(axis, lo, hi, kw):
     """set_xlim/set_ylim's arguments as matplotlib's: (lo, hi) as one pair, the aliases xmin/xmax (ymin/ymax), emit,
     auto (default False), any other keyword a TypeError; a NaN or infinite limit refused.  Returns (lo, hi, auto,
@@ -358,10 +622,13 @@ def _lim_result(log, given, kept, view):
 
 
 def _handle_prim(h):
-    """The primitive a legend handle (what plot, bar, axhline... returned) draws"""
+    """The primitive a legend handle (what plot, bar, axhline... returned) draws; a patch not added to an Axes the
+    shape it would draw, as matplotlib's legend takes it"""
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
     p = getattr(h, "_prim", None)
+    if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
+        p = _patch_prim(h, "#1f77b4")
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p
@@ -570,12 +837,22 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the minor ticks of the axis joined, as matplotlib's shared axes share the locator and formatter)
+            for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+                if k in other._opts:
+                    ax._opts[k] = other._opts[k]
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
         other._sync(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
+        # (and other's minor locator and formatter, as matplotlib's sharex shares them: its own set before are gone)
+        for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+            if k in other._opts:
+                self._opts[k] = other._opts[k]
+            else:
+                self._opts.pop(k, None)
 
     def _take_fixed(self, a, other):
         if other._opts.get("_" + a + "fixed"):
@@ -694,24 +971,66 @@ class Axes:
                           UserWarning, stacklevel=2)
             marker = "s"
         colors = clim = None
-        if c is not None and not isinstance(c, str) and not (isinstance(c, tuple) and len(c) in (3, 4)):
-            cl = list(c.tolist() if hasattr(c, "tolist") else c)
-            if cl and isinstance(cl[0], (int, float)):
+        if c is not None and color is None:
+            # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
+            # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
+            # finite is left out, of the drawing, the data limits and the norm's autoscaling)
+            import numpy as np
+            mapped, carr = _scatter_c(c, n)
+            if mapped:
+                keep = [math.isfinite(float(a)) and math.isfinite(float(b)) and math.isfinite(v)
+                        for a, b, v in zip(xs, ys, carr.tolist())]
+                if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
+                    keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
+                    s = [v for v, k in zip(_list(s), keep) if k]
+                xs = [v for v, k in zip(xs, keep) if k]
+                ys = [v for v, k in zip(ys, keep) if k]
+                vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
+                # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
+                # norm or anything else changes)
+                per_point = alpha is not None and not isinstance(alpha, (int, float))
+                if per_point:
+                    alpha = np.asarray(alpha, dtype=float).ravel()
+                    # (as matplotlib checks it: within [0, 1], one per point)
+                    # (a NaN among them makes numpy's min and max NaN: refused too)
+                    lo_a, hi_a = (math.nan, math.nan) if np.isnan(alpha).any() else (alpha.min(), alpha.max())
+                    if alpha.size and not (lo_a >= 0 and hi_a <= 1):
+                        raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s"
+                                         % (lo_a, hi_a))
+                    if alpha.size != len(keep):
+                        raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
+                                         "occur with the deprecated behavior of the \"flat\" shading option, in which a "
+                                         "row and/or column of the data array is dropped." % (len(keep), alpha.size))
+                    alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 cmap = _cmap(cmap)
-                lo = min(cl) if vmin is None else vmin
-                hi = max(cl) if vmax is None else vmax
-                colors = [colormap((v - lo) / (hi - lo) if hi > lo else 0.5, cmap or "viridis") for v in cl]
-                clim = (float(lo), float(hi))
+                nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
+                if carr.size and not vals.size:
+                    # (every value left out: the norm autoscales as from matplotlib's wholly masked array, 0, its own
+                    # adjustments too (TwoSlopeNorm's))
+                    nrm.autoscale_None(np.array([0.0]))
+                else:
+                    nrm.autoscale_None(vals)
+                # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
+                t = nrm(vals)
+                colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
+                if per_point:
+                    alpha = None
+                clim = (nrm.vmin, nrm.vmax)
             else:
-                colors = [to_color(v) for v in cl]
+                colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
+                          for v in carr]
+                if not colors:
+                    # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
+                    # still outlines each, unfilled)
+                    colors = [None if edgecolors in (None, "face", "none") else "none"] * len(xs)
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:
-            col = colors[0] if colors else self._cycle()[0]
+            col = colors[0] if colors and colors[0] is not None else self._cycle()[0]
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
         if alpha is not None:
-            col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
+            col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
@@ -721,19 +1040,40 @@ class Axes:
         art = _Artist(self._add(p), "collections.PathCollection")
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
-            art.cmap, art._clim, art._ax = (cmap or "viridis"), clim, self
-            art.get_clim = lambda: art._clim
+            art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
+            # (the norm's bounds as they are now, as matplotlib's get_clim reads its norm)
+            art.get_clim = lambda: (nrm.vmin, nrm.vmax)
+            art.get_cmap = lambda: _cmap_object(art.cmap)
+        else:
+            # (colors given: the colormap the default was when the points were made, a cmap given ignored, as
+            # matplotlib's collection keeps it)
+            art.get_clim = lambda: (None, None)
+            cm0 = _default_cmap()
+            art.get_cmap = lambda: _cmap_object(cm0)
         return art
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
             edgecolor=None, tick_label=None, alpha=None, **kw):
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
-        if xs and isinstance(xs[0], str):
-            self._opts["xticks"] = list(range(len(xs)))
-            self._opts["xticklabels"] = xs
-            xs = list(range(len(xs)))
-        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0] * len(xs)
+        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
+        # (x, heights and bottoms broadcast together, as numpy broadcasts them in matplotlib's bar: one of them for
+        # several of another, a bar for each; none of one, no bars; other lengths its shape-mismatch error)
+        # (categories are the x values as given, each a position, 0, 1, ..., in the order first seen, even with no
+        # bars: matplotlib's category axis takes them)
+        cats = list(dict.fromkeys(xs)) if xs and isinstance(xs[0], str) else None
+        args = [("x", xs), ("height", hs), ("y", bs)]
+        n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
+        sized = [(k, v) for k, v in args if len(v) != 1]
+        # (each against the first that gave the shape, as numpy names the pair)
+        for (k1, v1), (k2, v2) in ((sized[0], o) for o in sized[1:]):
+            if len(v1) != len(v2):
+                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                                 "'%s' with shape (%d,) and '%s' with shape (%d,)." % (k1, len(v1), k2, len(v2)))
+        xs, hs, bs = [v * n if len(v) == 1 else v for v in (xs, hs, bs)]
+        if cats is not None:
+            # (a bar at its category's position)
+            xs = [cats.index(v) for v in xs]
         rects = []
         for xi, h, b in zip(xs, hs, bs):
             x0 = float(xi) - width / 2 if align == "center" else float(xi)
@@ -745,8 +1085,20 @@ class Axes:
         p = Rects(rects, color=col, colors=colors, label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
         if tick_label is not None:
-            self._opts["xticks"] = [float(v) for v in xs]
-            self._opts["xticklabels"] = list(tick_label)
+            # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
+            labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
+            if len(labels) == 1:  # (one label for every bar, as matplotlib broadcasts it)
+                labels = labels * len(xs)
+            elif len(labels) != len(xs):
+                # (refused before the ticks, their labels or the view change: numpy's broadcast error, as matplotlib's)
+                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                                 "(%d,)  and requested shape (%d,)" % (len(labels), len(xs)))
+        if cats is not None:
+            # (categories: ticks at 0, 1, ... labelled with them)
+            self._opts["xticks"] = list(range(len(cats)))
+            self._opts["xticklabels"] = cats
+        if tick_label is not None:
+            self._set_ticks("x", [float(v) for v in xs], labels, {})
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
@@ -825,6 +1177,13 @@ class Axes:
         col = self._color(color if color is not None else kw.get("facecolor"), True)
         p = Polygon([q[0] for q in pts], [q[1] for q in pts], color=col if alpha is None else _opaque(col),
                     alpha=alpha, label=label)
+        # (the color as given, for a legend handle's getters: exact, not read back from its CSS)
+        given = color if color is not None else kw.get("facecolor")
+        if given is not None:
+            import numpy as np
+            g = _given_rgba(given)
+            # (numpy floats, as a collection's facecolors are an array)
+            p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
         return _Artist(self._add(p), "collections.PolyCollection")
 
     def add_patch(self, p):
@@ -843,14 +1202,8 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
-        vs = p.get_verts()
-        face = to_color(p._face) if p._face is not None else self._cycle()[0]
-        edge = to_color(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
-        opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label": p._label}
-        if edge is not None:
-            opts["edgecolor"] = edge
-            opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
-        self._add(Polygon([v[0] for v in vs], [v[1] for v in vs], **opts))
+        p._face_default = self._cycle()[0]
+        p._prim = self._add(_patch_prim(p, p._face_default))
         p.axes = self
         return p
 
@@ -1090,13 +1443,21 @@ class Axes:
         A = np.asarray(X)
         if A.ndim not in (2, 3) or (A.ndim == 3 and A.shape[2] not in (3, 4)):
             raise TypeError("Invalid shape %s for image data" % (tuple(A.shape),))
+        if A.ndim == 3 and A.size == 0:
+            # (an empty RGB(A) image: matplotlib's reduction over no values, refused)
+            raise ValueError("zero-size array to reduction operation minimum which has no identity")
         nr, nc = int(A.shape[0]), int(A.shape[1])
         origin = origin or "upper"
         if extent is None:
             extent = (-0.5, nc - 0.5, nr - 0.5, -0.5) if origin == "upper" else (-0.5, nc - 0.5, -0.5, nr - 0.5)
         left, right, bottom, top = (float(v) for v in extent)
         lo = hi = None
+        live = None  # (a norm object imshow draws through, for get_clim)
         if A.ndim == 3:
+            # (a norm object with vmin or vmax as well: matplotlib's error, RGB(A) data too)
+            if norm is not None and not isinstance(norm, str) and (vmin is not None or vmax is not None):
+                raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                                 "Please pass vmin/vmax as arguments to the norm object when creating it")
             F = A.astype(float)
             if A.dtype.kind in "iu":
                 F = F / 255.0
@@ -1110,21 +1471,87 @@ class Axes:
             finite = F[np.isfinite(F)]
             # (a norm's vmin and vmax each; one it leaves None is set from the data,
             # on the norm itself, as matplotlib's autoscaling does)
-            if norm is not None:
+            t = None
+            if isinstance(norm, str) or (norm is not None and hasattr(norm, "autoscale_None")):
+                # (a Normalize, LogNorm, TwoSlopeNorm or BoundaryNorm, or a scale's name (of vmin and vmax if given):
+                # autoscaled from the finite values, then the pixels from norm(A), the values in their own float dtype
+                # (float32 kept), as matplotlib's; a norm object with vmin or vmax too is its error; every value
+                # masked, the bounds of a wholly masked array, 0; an empty image isn't drawn, nor its norm called)
+                norm = _norm_for(norm, vmin, vmax)
+                if A.dtype.kind in "iub":
+                    norm.autoscale_None(A)
+                elif finite.size or not F.size:
+                    norm.autoscale_None(finite)
+                else:
+                    norm.autoscale_None(np.array([0.0]))
+                t = np.atleast_1d(np.asarray(norm(A if A.dtype.kind == "f" else F))) if F.size else np.zeros(F.shape)
+                lo, hi = norm.vmin, norm.vmax
+                live = norm
+            elif norm is not None:
                 if getattr(norm, "vmin", None) is None and finite.size:
                     norm.vmin = float(finite.min())
                 if getattr(norm, "vmax", None) is None and finite.size:
                     norm.vmax = float(finite.max())
                 vmin = getattr(norm, "vmin", None) if vmin is None else vmin
                 vmax = getattr(norm, "vmax", None) if vmax is None else vmax
-            lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
-            hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
-            px = _image_rgba(F, cmap or "viridis", lo, hi)
+            if t is None:
+                # (no norm object: the shared colormapping of imshow and Sage's matrix_plot)
+                lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
+                hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
+                if not F.size:
+                    # (an empty image: its clim the bounds given, unset ones None, as matplotlib's; not drawn, so
+                    # Normalize's refusal of vmin above vmax isn't raised)
+                    lo = None if vmin is None else float(vmin)
+                    hi = None if vmax is None else float(vmax)
+                    px = np.zeros(F.shape + (4,), dtype=np.uint8)
+                else:
+                    px = _image_rgba(F, cmap or _default_cmap(), lo, hi)
+            else:
+                # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
+                bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
+                name = cmap or _default_cmap()
+                from _graphics import cmap_table
+                tab = cmap_table(name) if isinstance(name, str) else None
+                if not isinstance(name, str) and hasattr(name, "_table"):
+                    # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+                    # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+                    if t.dtype.kind in "iu":
+                        # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last)
+                        px = np.asarray(name(t, bytes=True), dtype=np.uint8)
+                        px[bad] = 0
+                    else:
+                        px = np.asarray(name(np.where(bad, np.nan, t), bytes=True), dtype=np.uint8)
+                elif tab is not None:
+                    # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
+                    n = len(tab)
+                    lut = np.zeros((n + 1, 4), dtype=np.uint8)
+                    for i in builtin_range(n):
+                        lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
+                else:
+                    n = 256
+                    lut = np.zeros((257, 4), dtype=np.uint8)
+                    for i in builtin_range(256):
+                        r, g, b = _rgb(colormap(i / 255, name))
+                        lut[i] = (r, g, b, 255)
+                if isinstance(name, str) or not hasattr(name, "_table"):
+                    # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad"
+                    # color, transparent)
+                    if t.dtype.kind in "iu":
+                        idx = np.clip(t, 0, n - 1).astype(int)
+                    else:
+                        # (+-inf, a norm's values past either end (TwoSlopeNorm's), the last or the first color)
+                        idx = np.clip(np.floor(np.where(np.isnan(t), 0.0, t) * n), 0, n - 1).astype(int)
+                    idx = np.where(bad, n, idx)
+                    px = lut[idx]
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
-        prim = Image(_png_url(px), left, right, bottom, top, first_row_y=top if origin == "upper" else bottom,
-                     first_col_x=left, pixelated=sharp, what="image %d by %d" % (nr, nc))
+        # (an image of no rows or no columns: nothing drawn, as matplotlib's, its extent still the axes' limits)
+        prim = Image(_png_url(px) if nr and nc else None, left, right, bottom, top,
+                     first_row_y=top if origin == "upper" else bottom, first_col_x=left, pixelated=sharp,
+                     what="image %d by %d" % (nr, nc))
+        if not (nr and nc):
+            prim.options["hidden"] = True
         self._add(prim)
         # (the axes' limits are the extent: y inverted when bottom > top, as with origin 'upper')
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
@@ -1149,8 +1576,10 @@ class Axes:
             self._opts.pop("aspect_ratio", None)
             self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
-        art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
-        art.get_clim = lambda: art._clim
+        art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
+        # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
+        art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
+        art.get_cmap = lambda: _cmap_object(art.cmap)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
         art._ax = self
@@ -1175,6 +1604,13 @@ class Axes:
             self._opts["ylabel_pad"] = float(labelpad) * PT
 
     def tick_params(self, axis="both", labelsize=None, **kw):
+        if axis not in ("x", "y", "both"):
+            raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
+        # (of the major ticks, the minor ones or both: which, 'major' by default, as matplotlib's; checked before
+        # anything changes)
+        which = kw.get("which", "major")
+        if which not in ("major", "minor", "both"):
+            raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         if labelsize is not None:
             self._opts["tick_size"] = _size_px(labelsize, 10)
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
@@ -1182,10 +1618,11 @@ class Axes:
         if kw.get("labelrotation") is not None and axis in ("y", "both"):
             self._opts["_ytick_rotation"] = float(kw["labelrotation"])
         # (labelbottom/labelleft: whether the tick labels are shown)
-        if kw.get("labelbottom") is not None and axis in ("x", "both"):
-            self._opts["xtick_labels"] = bool(kw["labelbottom"])
-        if kw.get("labelleft") is not None and axis in ("y", "both"):
-            self._opts["ytick_labels"] = bool(kw["labelleft"])
+        keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
+        for a, name in (("x", "labelbottom"), ("y", "labelleft")):
+            if kw.get(name) is not None and axis in (a, "both"):
+                for k in keys:
+                    self._opts[a + k] = bool(kw[name])
 
     def set_rasterization_zorder(self, z):
         pass  # (contourf is drawn as a picture already)
@@ -1393,6 +1830,12 @@ class Axes:
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
+        # (the scale's default locators and formatters, as matplotlib's set_xscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
+        for ax in self._group("x"):
+            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
+                ax._opts.pop(k, None)
         old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
         _unwarn(self, "x")
@@ -1401,6 +1844,12 @@ class Axes:
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
+        # (the scale's default locators and formatters, as matplotlib's set_yscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
+        for ax in self._group("y"):
+            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
+                ax._opts.pop(k, None)
         old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s
         _unwarn(self, "y")
@@ -1433,48 +1882,146 @@ class Axes:
         return self.plot(*args, **{k: v for k, v in kwargs.items() if k not in {*dx, *dy}})
 
     def set_xticks(self, ticks, labels=None, **kw):
-        self._opts["_xticks_given"] = list(ticks)
-        self._opts["xticks"] = [float(t) for t in ticks]
-        if labels is not None:
-            self._opts["xticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
-            if kw.get("rotation") is not None:
-                self._opts["xtick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("x", self._opts["xticks"])
+        return self._set_ticks("x", ticks, labels, kw)
 
     def set_yticks(self, ticks, labels=None, **kw):
-        self._opts["_yticks_given"] = list(ticks)
-        self._opts["yticks"] = [float(t) for t in ticks]
+        return self._set_ticks("y", ticks, labels, kw)
+
+    def _set_ticks(self, a, ticks, labels, kw):
+        # (matplotlib's Axis.set_ticks: a fixed locator, major or minor=True; labels set with it, keywords other than
+        # minor only with labels; ticks set later without labels keep the formatter, labels following their values)
+        kw = dict(kw)
+        minor = kw.pop("minor", False)
+        if labels is None and kw:
+            raise ValueError("Incorrect use of keyword argument %r. Keyword arguments other than 'minor' modify the "
+                             "text labels and can only be used if 'labels' are passed as well." % next(iter(kw)))
+        vals = [float(t) for t in ticks]
+        if minor:
+            # (the minor locator of every Axes sharing the axis, as matplotlib's shared axes share it; the view
+            # widened before the labels are checked, as matplotlib sets the locator first)
+            for ax in self._group(a):
+                ax._opts["_" + a + "minor"] = vals
+            self._ticks_view(a, vals)
+            if labels is not None:
+                self._set_ticklabels(a, labels, kw, minor=True)
+            return
+        if self._opts.get("_" + a + "fmt") is None and self._opts.get(a + "ticklabels") is not None \
+                and self._opts.get(a + "ticks") is not None:
+            # (labels another call set with ticks (a bar's tick_label): matplotlib's labels by value)
+            self._opts["_" + a + "fmt"] = ("dict", dict(zip(self._opts[a + "ticks"], self._opts[a + "ticklabels"])))
+        self._opts["_" + a + "ticks_given"] = list(ticks)
+        self._opts[a + "ticks"] = vals
+        self._ticks_view(a, vals)
+        # (the formatter there was labels the new ticks first, as matplotlib's: new labels refused leave those)
+        self._apply_tick_format(a)
         if labels is not None:
-            self._opts["yticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
+            self._set_ticklabels(a, labels, kw)
+
+    def _set_ticklabels(self, a, labels, kw, minor=False):
+        # (matplotlib's Axis.set_ticklabels: no labels, every one empty; with a fixed locator, a label for each of its
+        # ticks by value (a count that differs is its ValueError); with the automatic one, by position, with its
+        # warning)
+        try:
+            labels = [t.get_text() if hasattr(t, "get_text") else str(t) for t in labels]
+        except TypeError:
+            raise TypeError("labels=%r must be a sequence" % (labels,)) from None
+        fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
+        if not labels:
+            fmt = ("null",)
+        elif fixed is not None:
+            if len(fixed) != len(labels):
+                raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
+                                 "not match the number of labels (%d)." % (len(fixed), len(labels)))
+            fmt = ("dict", dict(zip(fixed, labels)))
+        else:
+            import warnings
+            warnings.warn("set_ticklabels() should only be used with a fixed number of ticks, i.e. after set_ticks() "
+                          "or using a FixedLocator. Otherwise, ticks may be mislabeled.", UserWarning, stacklevel=4)
+            fmt = ("pos", labels)
+        if minor:
+            for ax in self._group(a):
+                ax._opts["_" + a + "minorfmt"] = fmt
+            # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
             if kw.get("rotation") is not None:
-                self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("y", self._opts["yticks"])
+                self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
+            return
+        self._opts["_" + a + "fmt"] = fmt
+        # (Text properties for the labels: rotation=45)
+        if kw.get("rotation") is not None:
+            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = _rotation(kw["rotation"])
+        self._apply_tick_format(a)
+
+    def _apply_tick_format(self, a):
+        # (the labels the formatter gives the ticks set; for the automatic ticks, by position, drawn and listed as
+        # the locator places them)
+        fmt = self._opts.get("_" + a + "fmt")
+        if fmt is None:
+            return
+        pos = self._opts.get(a + "ticks")
+        self._opts.pop(a + "ticklabels_pos", None)
+        if pos is not None:
+            self._opts[a + "ticklabels"] = _format_ticks(fmt, pos)
+        else:
+            self._opts.pop(a + "ticklabels", None)
+            self._opts[a + "ticklabels_pos"] = list(fmt[1]) if fmt[0] == "pos" else []
+
+    def _minor_ticks(self, a):
+        """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
+        matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
+        minor = self._opts.get("_" + a + "minor")
+        if not minor:
+            return [], []
+        major = [t._v for t in self._ticklabels(a)]
+        lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+        log = (self.get_xscale() if a == "x" else self.get_yscale()) == "log"
+        keep = _minor_kept(minor, major, lo, hi, log)
+        fmt = self._opts.get("_" + a + "minorfmt")
+        if fmt is not None:
+            return keep, _format_ticks(fmt, keep)
+        if log:
+            from _graphics import _mpl_log_format
+            return keep, _mpl_log_format(keep, lo, hi)
+        return keep, [""] * len(keep)
 
     def _ticks_view(self, a, ticks):
+        # (the view widened, for every Axes sharing the axis)
         from matplotlib._axes_geometry import ticks_view
         ticks_view(self, a, ticks)
+        self._sync(a)
 
     def set_xticklabels(self, labels, **kw):
-        self._opts["xticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["xtick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("x", labels, kw, minor=kw.pop("minor", False))
 
     def set_yticklabels(self, labels, **kw):
-        self._opts["yticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("y", labels, kw, minor=kw.pop("minor", False))
 
     def _ticklabels(self, a):
         from matplotlib._axes_geometry import ticklabels
         return ticklabels(self, a)
 
     def get_xticklabels(self, minor=False, which=None):
-        return self._ticklabels("x")
+        return self._which_ticklabels("x", minor, which)
 
     def get_yticklabels(self, minor=False, which=None):
-        return self._ticklabels("y")
+        return self._which_ticklabels("y", minor, which)
+
+    def _which_ticklabels(self, a, minor, which):
+        # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
+        if which is not None:
+            if which not in ("major", "minor", "both"):
+                raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+            minor = which == "minor"
+            if which == "both":
+                return self._ticklabels(a) + self._minor_ticklabels(a)
+        return self._minor_ticklabels(a) if minor else self._ticklabels(a)
+
+    def _minor_ticklabels(self, a):
+        from matplotlib._axes_geometry import TickText
+        pos, labs = self._minor_ticks(a)
+        rot = float(self._opts.get("_" + a + "minor_rotation") or 0)
+        return [TickText(v, t, rot, a) for v, t in zip(pos, labs)]
 
     def grid(self, visible=True, **kw):
         self._opts["grid"] = bool(visible)
@@ -1499,7 +2046,8 @@ class Axes:
     def legend(self, *args, loc=None, **kw):
         """A legend of the labelled artists (labels starting with _ left out),
         or legend(labels), legend(handles, labels), legend(handles=...),
-        as matplotlib's; its entries are those of the moment it is called."""
+        as matplotlib's; its entries are those of the moment it is called,
+        each artist as it is then.  Returns the Legend (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
             labels = args[0]
@@ -1522,26 +2070,20 @@ class Axes:
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
+        # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
         if anchor is not None:
             # (bbox_to_anchor: a point (x, y) or a box (x, y, width, height), in axes fractions)
-            a = [float(v) for v in (anchor.bounds if hasattr(anchor, "bounds") else anchor)]
-            if len(a) not in (2, 4):
-                raise ValueError("Invalid bbox: %r" % (anchor,))
-            self._opts["legend_anchor"] = tuple(a)
-        else:
-            self._opts.pop("legend_anchor", None)
-        if pad is not None:
-            self._opts["legend_pad"] = float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
-        else:
-            self._opts.pop("legend_pad", None)
-        if title is not None:
-            self._opts["legend_title"] = str(title)
-        else:
-            self._opts.pop("legend_title", None)
-        self._opts["legend"] = True
-        self._opts["legend_entries"] = entries
+            anchor = [float(v) for v in (anchor.bounds if hasattr(anchor, "bounds") else anchor)]
+            if len(anchor) not in (2, 4):
+                # (matplotlib's Bbox.from_bounds(x0, y0, width, height) of what was given)
+                if len(anchor) > 4:
+                    raise TypeError("Bbox.from_bounds() takes 4 positional arguments but %d were given" % len(anchor))
+                miss = ["'%s'" % n for n in ("x0", "y0", "width", "height")[len(anchor):]]
+                names = miss[0] if len(miss) == 1 else " and ".join(miss) if len(miss) == 2 else ", ".join(miss[:-1]) + ", and " + miss[-1]
+                raise TypeError("Bbox.from_bounds() missing %d required positional argument%s: %s"
+                                % (len(miss), "" if len(miss) == 1 else "s", names))
         if loc is not None:
-            # (as matplotlib checks it; "best" is drawn upper right)
+            # (as matplotlib checks it; "best" placed where it covers the least data)
             if isinstance(loc, str):
                 if loc not in _LEGEND_LOCS:
                     raise ValueError("%r is not a valid value for loc." % loc)
@@ -1551,7 +2093,19 @@ class Axes:
                 loc = _LEGEND_LOCS[loc]
             else:
                 raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
-            self._opts["legend_loc"] = loc if loc != "best" else "upper right"
+        # (every value made before the Axes changes: a title whose str() fails leaves the legend there was)
+        title = None if title is None else str(title)
+        pad = None if pad is None else float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
+        # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
+        from matplotlib.legend import Legend
+        leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
+                     None if anchor is None else tuple(anchor), pad)
+        self.__dict__["_legend_obj"] = leg
+        return leg
+
+    def get_legend(self):
+        """The Legend legend() made, or None."""
+        return self.__dict__.get("_legend_obj")
 
     def set_aspect(self, aspect, **kw):
         """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'."""
@@ -1591,6 +2145,7 @@ class Axes:
 
     def cla(self):
         self._prims, self._opts, self._ci, self._pi = [], {}, 0, 0
+        self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: an Axes that
         # joined another takes that one's view again; the one the others
         # joined puts the view of them all back to (0, 1), autoscaled again
@@ -1633,12 +2188,18 @@ class Axes:
         return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
 
-    def get_xticks(self):
+    def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
-        the limits, as matplotlib's)"""
+        the limits, as matplotlib's); minor=True the minor ones set"""
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("x")[0], dtype=float)
         return self._ticks("x")
 
-    def get_yticks(self):
+    def get_yticks(self, *, minor=False):
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("y")[0], dtype=float)
         return self._ticks("y")
 
     def _ticks(self, axis):
@@ -1707,6 +2268,24 @@ class Axes:
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
+        # (the minor ticks set, with their labels: drawn where no major tick is)
+        for a in ("x", "y"):
+            mn = self._opts.get("_" + a + "minor")
+            if mn:
+                fmt = self._opts.get("_" + a + "minorfmt")
+                # (None: the default formatter's, none on a linear axis, the LogFormatter's on a log one; labels by
+                # position are given out after the minor ticks at a major one are left out, as matplotlib's)
+                if fmt is not None and fmt[0] == "pos":
+                    o[a + "minor_seq"] = list(fmt[1])
+                    o[a + "minor"] = [(v, "") for v in mn]
+                else:
+                    o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
+                if self._opts.get("_" + a + "minor_rotation"):
+                    o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
+            if self._opts.get(a + "ticklabels_pos") is not None:
+                # (how many log decades the axis has room for, for labels set by position on a log axis)
+                from matplotlib._axes_geometry import _tick_space
+                o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = _GroupWarned(self)
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
@@ -1730,6 +2309,9 @@ class Axes:
         for k, v in self._style.items():
             if not k.startswith("_"):
                 o.setdefault(k, v)
+        leg = self.__dict__.get("_legend_obj")
+        if leg is not None:
+            o.update(leg._options())
         if o.get("legend") is None:
             o["legend"] = False  # matplotlib shows a legend only when asked
         prims = [p for p in self._prims if not p.options.get("hidden")]
@@ -1888,10 +2470,46 @@ class Figure:
         from matplotlib._axes_geometry import FigureCanvas
         return FigureCanvas(self)
 
-    def set_size_inches(self, w, h=None):
+    def set_size_inches(self, w, h=None, forward=True):
+        # (as matplotlib's: the pair made an array, which must be finite and not negative; a zero size is allowed)
+        import numpy as np
         if h is None:
             w, h = w
-        self._size = (float(w), float(h))
+        if w is None or h is None:
+            raise ValueError("Figure.set_size_inches does not accept None; provide both width and height explicitly")
+        size = np.array([w, h])
+        from decimal import Decimal
+        from fractions import Fraction
+        # (NumPy makes a Decimal or a Fraction an object array, which isfinite refuses)
+        if size.dtype.kind in "USO" or isinstance(w, (Decimal, Fraction)) or isinstance(h, (Decimal, Fraction)):
+            raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        if not np.isfinite(size).all():
+            raise ValueError(f'figure size must be positive finite not {size}')
+        if size.dtype.kind == "c":
+            raise NotImplementedError("Figure.set_size_inches: a complex width or height is not supported in Sagebrush")
+        if (size < 0).any():
+            raise ValueError(f'figure size must be positive finite not {size}')
+        if size.shape != (2,):
+            raise ValueError("could not broadcast input array from shape %s into shape (2,)"
+                             % ("(" + ",".join(str(d) for d in size.shape) + ")"))
+        self._size = (float(size[0]), float(size[1]))
+
+    def get_size_inches(self):
+        import numpy as np
+        return np.array(self._size)
+
+    def get_figwidth(self):
+        return self.get_size_inches()[0]
+
+    def get_figheight(self):
+        return self.get_size_inches()[1]
+
+    def set_figwidth(self, val, forward=True):
+        self.set_size_inches(val, self.get_figheight(), forward=forward)
+
+    def set_figheight(self, val, forward=True):
+        self.set_size_inches(self.get_figwidth(), val, forward=forward)
 
     def _panels(self):
         for ax in self.axes:
@@ -2009,6 +2627,9 @@ class Figure:
             else:
                 text[k] = v
         import _png
+        # (a figure less than a pixel wide or high, a zero size included: matplotlib's Agg error)
+        if dpi > 0 and math.isfinite(dpi) and (int(min(self._size[0] * dpi, 1.0)) == 0 or int(min(self._size[1] * dpi, 1.0)) == 0):
+            raise ValueError("cannot write empty image")
         png = _png.figure_png(svg, self._size[0], self._size[1], dpi, None if background == "none" else background, list(text.items()))
         _write(fname, png)
 
@@ -2369,7 +2990,8 @@ def get_cmap(name=None, lut=None):
     if not isinstance(name, str) or name not in _colormaps:
         raise ValueError(_invalid(name, "name", sorted(_NAMES_ALL)))
     if lut is not None:
-        raise NotImplementedError("get_cmap(name, lut): a colormap resampled to lut colors is not in Sagebrush yet")
+        # (matplotlib's: the colormap resampled to lut colors)
+        return _colormaps[name].resampled(lut)
     return _colormaps[name]
 
 
@@ -2445,7 +3067,7 @@ class ContourSet:
             cl = [colors] if isinstance(colors, str) else list(colors)
             band = [to_color(cl[i % len(cl)]) for i in builtin_range(n)]
         else:
-            band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or "viridis") for m in mids]
+            band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
         self._band = band
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
         rgb = [_rgb(c) for c in band]
@@ -2489,7 +3111,7 @@ class Colorbar:
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((256, 1, 4), dtype=np.uint8)
             for i in builtin_range(256):
-                r, g, b = _rgb(colormap((255 - i) / 255, cmap or "viridis"))
+                r, g, b = _rgb(colormap((255 - i) / 255, cmap or _default_cmap()))
                 px[i, 0] = (r, g, b, 255)
             cax._prims = [Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar from %s to %s" % (_short(lo), _short(hi)))]
         self.vmin, self.vmax = lo, hi

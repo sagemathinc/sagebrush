@@ -51,10 +51,12 @@ export const sysRef: { m: any } = { m: null };
 export const stderr = new StdStream(2, "<stderr>");
 const streamType = builtinType("TextIOWrapper", [T.object], () => raise(T.TypeError, "cannot create 'TextIOWrapper' instances"), "_io");
 Ty.bindClass(StdStream, streamType);
+// (a str subclass's value, as CPython's TextIOWrapper.write takes any str: none of its own methods called)
 Ty.method(streamType, "write", (s: StdStream, x: any) => {
-  if (typeof x !== "string") raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
-  s.write(x);
-  return x.length;
+  if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
+  const t: string = typeof x === "string" ? x : unbox(x);
+  s.write(t);
+  return t.length;
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
