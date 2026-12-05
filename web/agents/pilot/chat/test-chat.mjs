@@ -163,7 +163,7 @@ try {
   await key("Escape"); check(await until("!document.querySelector('.rd-full')"), "…Esc leaves full screen");
   await ev("document.querySelector('[data-mode=log]').click()"); check(await until("!document.querySelector('.pc-stream').hidden && document.querySelector('.pc-reader').hidden"), "the chat log again, one click");
   // (questions: a bar and a card above the chat; the card kept while its set is unchanged; answered, the bar stays)
-  await ev(`pilot.questions.ask(pilot.agents[0].id, "Which branch?", [{ id: "a", header: "Branch", text: "Where should it go?", kind: "single", options: [{ label: "main", recommended: true }, { label: "dev" }], other: false }])`);
+  await ev(`pilot.qstore.ask(pilot.agents[0].id, "Which branch?", [{ id: "a", header: "Branch", text: "Where should it go?", kind: "single", options: [{ label: "main", recommended: true }, { label: "dev" }], other: false }])`);
   check(await until("!document.querySelector('.pc-qbar').hidden && /asks you 1 question/.test(document.querySelector('.pc-qbar').textContent) && !!document.querySelector('.pc-qpanel .qopt')"), "a question: the bar says so, and its card is above the chat");
   await ev("window.qcard = document.querySelector('.pc-qpanel').firstElementChild"); await sleep(400);
   check(await ev("document.querySelector('.pc-qpanel').firstElementChild === window.qcard"), "…its card is not redrawn while the set is unchanged (typing isn't interrupted)");
