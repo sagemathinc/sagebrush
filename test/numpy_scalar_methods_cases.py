@@ -63,3 +63,25 @@ for v, dts in [(np.float64(np.inf), ("float64", "complex64")), (np.float64(2.5),
             print(type(v).__name__, repr(v.item()), name, repr(d), "->", show(getattr(v, name)(dtype=d)), show(getattr(v, name)(None, d)))
     for d in [float, int, bool]:
         print(type(v).__name__, repr(v.item()), repr(d), [show(getattr(v, n)(dtype=d)) for n in ["prod", "sum", "mean", "std", "var"]])
+
+
+# (under np.errstate 'raise', where NumPy raises a FloatingPointError, Sagebrush refuses by name: either raises, never
+# a silent inf or nan; an argument's __index__ switching the state counts too)
+class _Decimals:
+    def __index__(self):
+        np.seterr(over="raise")
+        return 2
+
+
+for label, f in [("sum f32 overflow", lambda: np.float64(1e300).sum(dtype=np.float32)),
+                 ("std of inf", lambda: np.float64(np.inf).std(dtype=float)),
+                 ("round via __index__", lambda: np.float64(1e308).round(_Decimals()))]:
+    old = np.geterr()
+    try:
+        with np.errstate(over="raise", invalid="raise") if label != "round via __index__" else np.errstate(over="warn"):
+            f()
+        print(label, "-> no error")
+    except (FloatingPointError, NotImplementedError):
+        print(label, "-> raises")
+    finally:
+        np.seterr(**old)

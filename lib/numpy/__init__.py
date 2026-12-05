@@ -5545,6 +5545,10 @@ def _scalar_via_0d(name, npos, kws):
             else:
                 args = args[:1] + (dt,) + args[2:]
         r = getattr(array(self), name)(*args, **kwargs)
+        if _builtins.any(v in ("raise", "call") for v in geterr().values()):
+            # (again after the call: an argument's __index__ or __float__ may have changed the error state)
+            raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
+                                      % (type(self).__name__, name))
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
     f.__name__ = name
     return f
