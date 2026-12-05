@@ -480,6 +480,11 @@
       "id": "PD310-table-summary-011",
       "family": "table-summary",
       "expression": "pd.DataFrame({'u':[0.0,-2.0],'v':[4.0,2.0]}).describe()"
+    },
+    {
+      "id": "PD310-selection-interior-loc-000",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[11,22,33,44]}, index=['a','b','c','d']).loc['b':'c',['u']]"
     }
   ]
 }

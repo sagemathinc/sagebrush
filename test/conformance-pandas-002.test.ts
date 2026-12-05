@@ -22,7 +22,7 @@ function validateFixtures(inputs: any, golden: any, known: any, provenance: any,
   assert.equal(golden.oracle.system, "pandas"); assert.equal(golden.oracle.version, "3.1.0");
   assert.equal(golden.oracle.numpy, "2.5.1"); assert.equal(golden.oracle.python, "3.14.10");
   assert.equal(golden.oracle.implementation, "CPython");
-  assert.equal(inputs.cases.length, 96);
+  assert.equal(inputs.cases.length, 97);
   const ids = inputs.cases.map((c: Input) => c.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(inputs.cases.map((c: Input) => c.expression)).size, ids.length);
@@ -53,7 +53,7 @@ function assess(inputs: Input[], actual: Row[], expected: Row[], known: Known) {
   return { exact, pinned, fixed };
 }
 
-test("pandas 3.1.0: independent small numerical tables (96 recorded cases)", async t => {
+test("pandas 3.1.0: independent small numerical tables (97 recorded cases)", async t => {
   const inputs = read("cases.json"), golden = read("golden.json"), known = read("KNOWN.json"), provenance = read("provenance.json");
   validateFixtures(inputs, golden, known, provenance, raw("golden.json"));
   // An explicit checkout-local prefix: this test never derives cleanup from a temporary-directory environment setting.
@@ -76,7 +76,7 @@ test("pandas 3.1.0: independent small numerical tables (96 recorded cases)", asy
         else assert.deepEqual(observed.cases[i], golden.cases[i], c.expression);
       });
     }
-    console.log(`pandas-002: cases=96 exact=${counts.exact.length} KNOWN=${counts.pinned.length} newly-exact=${counts.fixed.length}`);
+    console.log(`pandas-002: cases=97 exact=${counts.exact.length} KNOWN=${counts.pinned.length} newly-exact=${counts.fixed.length}`);
     if (counts.fixed.length) console.log(`pandas-002 newly exact (remove obsolete KNOWN after review): ${counts.fixed.join(", ")}`);
   } finally {
     assert.ok(own.startsWith(prefix) && own.length > prefix.length, "cleanup only the private directory this test created");

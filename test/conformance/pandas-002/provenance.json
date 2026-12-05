@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "base_sha": "c97b34dc634a453e67e22159b7240f4ef0cac194",
-  "case_count": 96,
-  "recorded_utc": "2026-12-05T07:21:21.909439+00:00",
+  "base_sha": "f7be63399d1308f3478358fbebf99eab25d47369",
+  "case_count": 97,
+  "recorded_utc": "2026-12-05T18:12:45.355493+00:00",
   "oracle": {
     "implementation": "CPython",
     "machine": "x86_64",
@@ -13,8 +13,10 @@
     "system_platform": "Linux",
     "version": "3.1.0"
   },
-  "cases_sha256": "db034a16908399823ec2d768ecab4ec382550b67914ac8a64403069e2317fd8c",
-  "recorder_sha256": "ecd39858ac64f9a85b22e933c2a9a09279f1e9d56a67bf7d34b33a0a0a9deb04",
-  "golden_sha256": "f62d1474d18c11dd18abb28f32679c87e1e4a83a53dd423618e5d59caa0faac5",
-  "recording_method": "Real CPython execution of record.py --oracle; exact package and interpreter version assertions; no reference source used."
+  "cases_sha256": "36c70f0412837f9032e400a6076b5fe2cd8795b0a900260231336c824fb59c80",
+  "recorder_sha256": "367c570ba2ceeb62b82a6e6874412dca2967817ee4ded19b5db5aa67c16565f7",
+  "golden_sha256": "1ba81f07126675de27d44df32a4c95c6c702a8b404a8dca9c7f5c4a5c7a2aa7a",
+  "recording_method": "Real CPython execution of record.py --oracle; exact package and interpreter version assertions; no reference source used.",
+  "repeat_reference_identical": true,
+  "prior_value_observations_preserved": 96
 }
