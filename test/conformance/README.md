@@ -1,6 +1,6 @@
 # Conformance recorder validation
 
-`python3 test/conformance_asserts.py` parses every Python source under this directory with Python's AST. Recorders, observers and generators have explicit roles; every other filename is an operational helper by default. Bare `assert` is rejected with its relative file, line and role, including multiline assertions and assertions inside functions. Comments and strings are not assertions. Syntax errors also fail the gate.
+`python3 test/conformance_asserts.py` parses every Python source under this directory with Python's AST. Recorders, observers and generators have explicit roles; every other filename is an operational helper by default. Bare `assert` is rejected with its relative file, line and role, including multiline assertions and assertions inside functions. Comments and strings are not assertions. Syntax errors also fail the gate. Symbolic files and directories, including a symbolic root, are rejected before descent; their targets are never scanned.
 
 Operational version, environment, schema and before-write validation must use explicit exceptions so Python optimization cannot remove it. There are currently no assertion exemptions. `TEST_ASSERT_ALLOWLIST` is reserved for exact paths of actual assertion-based test files, with a documented test role; operational debt must never be allowlisted. The gate and its controlled fixtures run through `test/conformance-asserts.test.ts` in the normal Node test/CI path.
 

@@ -123,6 +123,56 @@ class ConformanceGuards(unittest.TestCase):
                 self.assertIn('new-corpus/record.py:1:', malformed.stdout)
                 path.unlink()
 
+    def test_symbolic_paths(self):
+        records = []
+        with tempfile.TemporaryDirectory(prefix='assert-links-', dir=ROOT) as private:
+            parent = Path(private)
+            root = parent / 'corpora'
+            root.mkdir()
+            outside = parent / 'synthetic-outside-root'
+            outside.mkdir()
+            (outside / 'record.py').write_text('assert False, "synthetic invalid pin"\n')
+            for mode in MODES:
+                for kind, target, link in [
+                    ('directory', outside, root / 'linked-corpus'),
+                    ('file', outside / 'record.py', root / 'record.py'),
+                    ('broken', parent / 'missing', root / 'broken'),
+                    ('cycle', root, root / 'cycle'),
+                    ('root', root, parent / 'root-link'),
+                ]:
+                    with self.subTest(mode=mode[0], kind=kind):
+                        link.symlink_to(target)
+                        try:
+                            scanned = link if kind == 'root' else root
+                            result = command(ROOT / 'conformance_asserts.py', ['--root', str(scanned)], mode)
+                            records.append(dict(mode=mode[0], control=kind, exit=result.returncode,
+                                                diagnostic=result.stdout))
+                            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                            relative = '.' if kind == 'root' else link.name
+                            self.assertIn(relative + ':1:', result.stdout)
+                            self.assertIn('symbolic', result.stdout)
+                            # The outside recorder is never parsed or executed.
+                            self.assertNotIn('bare assert', result.stdout)
+                            self.assertEqual(len(result.stdout.splitlines()), 1)
+                        finally:
+                            link.unlink()
+                # Restore a regular corpus at the former directory-link path.
+                regular = root / 'linked-corpus'
+                regular.mkdir()
+                source = regular / 'record.py'
+                source.write_text('# assert in a comment\n"assert in a string"\nif not True:\n    raise ValueError("invalid profile")\n')
+                positive = command(ROOT / 'conformance_asserts.py', ['--root', str(root)], mode)
+                records.append(dict(mode=mode[0], control='restored-regular', exit=positive.returncode))
+                self.assertEqual(positive.returncode, 0, positive.stdout + positive.stderr)
+                source.write_text('assert False, "synthetic invalid pin"\n')
+                ordinary = command(ROOT / 'conformance_asserts.py', ['--root', str(root)], mode)
+                records.append(dict(mode=mode[0], control='ordinary-assert', exit=ordinary.returncode))
+                self.assertEqual(ordinary.returncode, 1, ordinary.stdout + ordinary.stderr)
+                self.assertIn('linked-corpus/record.py:1: recorder: bare assert', ordinary.stdout)
+                source.unlink()
+                regular.rmdir()
+        print(json.dumps(dict(scope='synthetic traversal controls only', records=records)))
+
     def test_current_and_historical_integrity(self):
         manifest = json.loads((CORPORA / 'script-integrity.json').read_text())
         self.assertEqual(manifest['schema'], 1)

@@ -16,11 +16,21 @@ ROLES = {'record.py': 'recorder', 'observe.py': 'observer', 'generate.py': 'gene
 
 def check(root):
     problems = []
-    for path in sorted(root.rglob('*.py')):
+    # Inspect each directory entry before deciding to descend. rglob('*.py')
+    # omits symbolic directories, so a per-Python-file check alone is incomplete.
+    pending = [root]
+    while pending:
+        path = pending.pop()
         relative = path.relative_to(root).as_posix()
         role = ROLES.get(path.name, 'operational helper')
         if path.is_symlink():
-            problems.append(f'{relative}:1: {role}: symbolic Python file is not an owned source file')
+            kind = 'symbolic Python file' if path.suffix == '.py' else 'symbolic path'
+            problems.append(f'{relative}:1: {role}: {kind} is not an owned source path')
+            continue
+        if path.is_dir():
+            pending.extend(reversed(sorted(path.iterdir())))
+            continue
+        if path.suffix != '.py':
             continue
         try:
             tree = ast.parse(path.read_text(), filename=relative)
@@ -39,7 +49,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent / 'conformance')
     args = parser.parse_args()
-    if not args.root.is_dir():
+    if not args.root.is_symlink() and not args.root.is_dir():
         parser.error('conformance source root must be an existing directory')
     problems = check(args.root)
     for problem in problems:
