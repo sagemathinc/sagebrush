@@ -55,6 +55,8 @@ def set(*args, **kw):
 
 def set_style(style=None, rc=None):
     if style is None:
+        if rc:
+            plt.rcParams.update({k: v for k, v in rc.items() if k in _STYLE_KEYS})
         return
     if style not in _STYLES:
         raise ValueError("style must be one of %s" % ", ".join(_STYLES))
@@ -363,9 +365,12 @@ def _groups(data, x, y, orient, order=None):
             cols = list(data.columns)
         if cols is not None:
             # (columns named alike as strings are one category, as seaborn's: {1: ..., "1": ...} draws both under
-            # one tick)
+            # one tick; only the columns order= keeps are read, so a text column left out is never converted)
+            wanted = None if order is None else {str(c) for c in order}
             vals = {}
             for c in cols:
+                if wanted is not None and str(c) not in wanted:
+                    continue
                 v = np.asarray(data[c], dtype=float).ravel()
                 vals.setdefault(str(c), []).append(v[np.isfinite(v)])
             names = list(vals)
@@ -389,7 +394,10 @@ def _groups(data, x, y, orient, order=None):
         cats_v, vals_v, axis = (xa, ya, "y") if vert else (ya, xa, "x")
         src = xs if cats_v is xa else ys
         # (an ordered or unordered pandas category: its levels, unobserved ones too, as seaborn's order)
+        # (a Series of categories has them at .cat.categories, a Categorical at .categories)
         levels = getattr(getattr(src, "cat", None), "categories", None)
+        if levels is None and type(src).__name__ == "Categorical":
+            levels = getattr(src, "categories", None)
         cats = list(order) if order is not None else (list(levels) if levels is not None else _category_order(cats_v, None))
         groups = []
         for c in cats:

@@ -490,10 +490,23 @@ def _fmt_num(v):
 
 
 def _scalar_lw(v):
-    """A scalar edge width as a float; None for none given or a sequence."""
-    if v is None or isinstance(v, (list, tuple)) or getattr(v, "ndim", 0):
+    """A scalar edge width as a float; None for none given or anything that isn't one number."""
+    if v is None or isinstance(v, str):
         return None
-    return float(v)
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _lw_each(v):
+    """Edge widths, one per artist, from a sequence of numbers (bar's per-bar linewidth); None otherwise."""
+    if v is None or isinstance(v, str) or _scalar_lw(v) is not None:
+        return None
+    try:
+        return [float(w) for w in v]
+    except (TypeError, ValueError):
+        return None
 
 class Axes:
     __sagebrush_missing__ = _missing("Axes")
@@ -794,10 +807,13 @@ class Axes:
         if alpha is not None:
             col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
         # (a scalar edge width; a per-bar sequence isn't drawn per bar here: the default width, as before)
-        lw = _scalar_lw(kw.get("linewidth", kw.get("lw")))
+        lwv = kw.get("linewidth", kw.get("lw"))
+        # (a per-bar sequence of widths, each bar its own, as matplotlib's)
+        lw = _scalar_lw(lwv)
+        lws = _lw_each(lwv)
         p = Rects(rects, color=col, colors=colors, label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container",
-                  linewidth=lw)
+                  linewidth=lw, linewidths=lws)
         if tick_label is not None:
             # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
             labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]

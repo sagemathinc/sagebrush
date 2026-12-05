@@ -152,3 +152,6 @@ sns.set_theme(style="white")
 _before = plt.rcParams["axes.labelsize"]
 sns.set_style("whitegrid", rc={"axes.facecolor": "pink", "axes.labelsize": 40})
 print("style rc filtered", plt.rcParams["axes.facecolor"], plt.rcParams["axes.labelsize"] == _before)
+sns.set_theme(style="white")
+sns.set_style(style=None, rc={"axes.facecolor": "pink"})
+print("style rc no style", plt.rcParams["axes.facecolor"])

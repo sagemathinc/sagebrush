@@ -69,8 +69,15 @@ for lw in (1, 2, 5):
     sns.stripplot([1, 2], edgecolor="red", linewidth=lw, ax=ax)
     print("strip edge", lw, sorted(set(re.findall(r'stroke="red" stroke-width="([^"]+)"', svg(fig)))))
 fig, ax = plt.subplots()
-ax.bar([0, 1], [2, 3], edgecolor="none", linewidth=[1, 3])
-print("bar widths list", len(re.findall(r'<rect[^>]*fill="#[0-9a-f]{6}"', svg(fig))) >= 2)
+ax.bar([0, 1], [2, 3], edgecolor="red", linewidth=[1, 3])
+print("bar widths list", re.findall(r'<rect[^>]*stroke="red" stroke-width="([^"]+)"', svg(fig)))
+fig, ax = plt.subplots()
+ax.bar([0, 1], [2, 3], edgecolor="red", linewidth=range(1, 3))
+ax.scatter([0, 1], [2, 3], edgecolors="red", linewidths=range(1, 3))
+print("width ranges drawn", len(re.findall(r'stroke="red"', svg(fig))) >= 2)
+fig, ax = plt.subplots()
+sns.stripplot({"a": [1, 2], "text": ["x", "y"]}, order=["a"], jitter=False, ax=ax)
+print("wide order skips text", [L["values"] for L in ax._sns_layers])
 fig, ax = plt.subplots()
 sns.lineplot(x=[1, 2, 3], y=[1, 2, 3], ax=ax)
 sns.lineplot(x=[1, 2, 3], y=[3, 2, 1], ax=ax)
@@ -88,7 +95,9 @@ print("violin outline closed", len(outline) == 1 and outline[0][0] == outline[0]
     "strip edge 1 ['1']",
     "strip edge 2 ['2']",
     "strip edge 5 ['5']",
-    "bar widths list True",
+    "bar widths list ['1', '3']",
+    "width ranges drawn True",
+    "wide order skips text [[1.0, 2.0]]",
     "line colors 2",
     "violin outline closed True points True filled False",
     "",

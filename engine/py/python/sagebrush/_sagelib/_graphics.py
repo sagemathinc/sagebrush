@@ -1037,6 +1037,7 @@ class Rects(Primitive):
         edge = to_color(o.get("edgecolor"))
         # (the edge's width, matplotlib's linewidth: none at 0)
         lw = o.get("linewidth")
+        lws = o.get("linewidths")
         if lw is not None and lw <= 0:
             edge = None
         lw = 0.8 if lw is None else lw
@@ -1052,7 +1053,8 @@ class Rects(Primitive):
             c = colors[i % len(colors)] if colors else fill
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % lw) if edge else ""))
+                ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % (lws[i % len(lws)] if lws else lw))
+                if edge and (lws[i % len(lws)] if lws else lw) > 0 else ""))
         return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):

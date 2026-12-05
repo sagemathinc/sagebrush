@@ -28,3 +28,4 @@ theme rc pink 30.0
 style rc pink
 theme rc no style pink 30.0
 style rc filtered pink True
+style rc no style pink
