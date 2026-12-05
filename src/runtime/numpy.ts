@@ -6127,6 +6127,11 @@ newBuiltinModule("_numpy", (m) => {
     if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
     return fromPy(obj, dtype, undefined, true);
   });
+  fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
+    if (src instanceof ObjArray) return false;
+    const len = src instanceof StrArray ? src.dt.n : defaultLen(src.dt);
+    return len <= dst.dt.n;
+  });
   fn("empty", (shape: any, dtype: any = null) => {
     // (an object array's elements start as None, as NumPy's)
     if (objSpec(dtype)) return objEmpty(shapeOf(shape, OBJ_DT.itemsize));
@@ -6574,8 +6579,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)
-  fn("_own", (a: any) => {
-    if (!(a instanceof NDArray)) raise(T.TypeError, "_own: an ndarray is required");
+  fn("_own", (a: any, allDtypes = false) => {
+    if (!(a instanceof NDArray) && !(allDtypes && anyArray(a))) raise(T.TypeError, "_own: an ndarray is required");
     a.base = null;
     return a;
   });
