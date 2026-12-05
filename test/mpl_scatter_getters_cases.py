@@ -187,3 +187,30 @@ class NoCopy(list):
 fig, ax = plt.subplots()
 show("alpha list subclass", ax.scatter([1, 2], [3, 4], color="red", alpha=NoCopy([0.25, 0.75])))
 show("alpha memoryview", ax.scatter([1, 2], [3, 4], color="red", alpha=memoryview(array.array("d", [0.25, 0.75]))))
+# plotnonfinite: the value of a point at a non-finite position in the norm's scaling
+fig, ax = plt.subplots()
+pn2 = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 2, 1], cmap="gray", plotnonfinite=True)
+# a colormap's own call on a left-out point: its value as data, not NaN
+
+
+class NanRed(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        a = np.asarray(X, dtype=float).ravel()
+        return np.array([[1.0, 0.0, 0.0, 1.0] if np.isnan(v) else [0.0, 0.0, 1.0, 1.0] for v in a])
+
+
+nr = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap=NanRed(["k"]))
+# alpha per point: a memoryview with mapped colors; a numpy array changed before the drawing
+mva = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap="gray", alpha=memoryview(array.array("d", [0.25, 0.75])))
+al1 = np.array([0.25, 0.75])
+la1 = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap="gray", alpha=al1)
+al1[0] = 0.5
+al2 = np.array([0.25, 0.75])
+la2 = ax.scatter([1, 2], [3, 4], color="red", alpha=al2)
+al2[0] = 0.5
+fig.canvas.draw()
+print("plotnonfinite scaling", rows(pn2.get_facecolors()), rows(pn2.get_edgecolors()))
+print("colormap own call data", rows(nr.get_facecolors()), rows(nr.get_edgecolors()))
+print("mapped alpha memoryview", rows(mva.get_facecolors()), rows(mva.get_edgecolors()))
+print("alpha array changed", rows(la1.get_facecolors()), rows(la1.get_edgecolors()), rows(la2.get_facecolors()),
+      rows(la2.get_edgecolors()))
