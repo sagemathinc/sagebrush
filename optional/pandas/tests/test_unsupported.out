@@ -602,3 +602,23 @@
 !! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
 == apply.changing-frame-partial-write-axis1
 !! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== qcut.category
+!! NotImplementedError: pandas.qcut of a category column is not in Sagebrush's pandas 0.x subset
+== qcut.datetime
+!! NotImplementedError: pandas.qcut of a datetime64 column is not in Sagebrush's pandas 0.x subset
+== qcut.object
+!! NotImplementedError: pandas.qcut of an object column is not in Sagebrush's pandas 0.x subset
+== qcut.float32
+!! NotImplementedError: pandas.qcut of float32 values is not in Sagebrush's pandas 0.x subset
+== qcut.int32-column
+!! NotImplementedError: pandas.qcut of int32 values is not in Sagebrush's pandas 0.x subset
+== qcut.list-none
+!! NotImplementedError: pandas.qcut of a list or tuple holding None (use NaN) is not in Sagebrush's pandas 0.x subset
+== interval.str-ends
+!! NotImplementedError: pandas.Interval of str and str ends (numbers only) is not in Sagebrush's pandas 0.x subset
+== interval.dtype-new
+!! NotImplementedError: pandas.IntervalDtype(...) is not in Sagebrush's pandas 0.x subset
+== interval.index-new
+!! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-list
+!! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset

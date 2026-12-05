@@ -459,3 +459,16 @@ def _partial_write():
 
 
 case("apply.changing-frame-partial-write-axis1", _partial_write)
+
+# qcut's refusals: inputs whose bins pandas computes from types the subset doesn't hold here, and the interval
+# constructors beyond qcut's
+case("qcut.category", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("category"), 2))
+case("qcut.datetime", lambda: pd.qcut(pd.to_datetime(pd.Series(["2020-01-01", "2020-02-01"])), 2))
+case("qcut.object", lambda: pd.qcut(pd.Series([1, 2.5, True], dtype=object), 2))
+case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
+case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
+case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))
+case("interval.str-ends", lambda: pd.Interval("a", "b"))
+case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
+case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
+case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
