@@ -61,3 +61,17 @@ print("a after import", _main.a, "Q bound", hasattr(_main, "Q"))
 print((_X * _Y).subs([(_X, _Y), (_Y, 2)]), (_X * _Y).subs({_X: _Y, _Y: 2}), (_X * _Y).subs({_Y: _X, _X: 3}),
       (_X**2 * _Y).subs([(_Y, _X), (_X, 3)]))
 print((_X + 1).subs([(_X, 1), (_X, 2)]), (_X * _Y).subs([(_X, 2), (_X, 5), (_Y, _X)]))
+
+# a dict's pairs in SymPy's order, the larger old first (Codex review: (X*Y).subs({X: 2, X*Y: 5}) was 2*Y), then
+# its sort key; a list keeps its order
+print((_X * _Y).subs({_X: 2, _X * _Y: 5}), (_X * _Y).subs([(_X, 2), (_X * _Y, 5)]), (_X + 2).subs({_X: 2, 2: 3}),
+      (_X**2 + _Y).subs({_Y: 1, 1 / _Y: 2, _X**2: 3}), (2 * _Y**9).subs({2 * _Y: 5, _Y**-2: _X}))
+# products and powers substituted algebraically, as SymPy's (Codex review: (6*X*Y).subs(2*X, 5) was 6*X*Y,
+# (X**4 + X**2).subs(X**2, Y) was X**4 + Y)
+from sympy.abc import Z as _Z
+print((6 * _X * _Y).subs(2 * _X, 5), (_X**4 + _X**2).subs(_X**2, _Y), (_X * _Y * _Z).subs(_X * _Y, 5),
+      (_X**2 * _Y**2).subs(_X * _Y, 5), (_X**6).subs(_X**2, _Y), (1 / _X**4).subs(_X**2, _Y), (_X**3).subs(_X**2, _Y))
+print((_X + _Y + _Z).subs(_X + _Y, 5), (2 * _X + 2 * _Y).subs(_X + _Y, 5), (4 * _X).subs(2 * _X, 5),
+      (3 * _X).subs(2 * _X, 5), (-_X * _Y).subs(-_X, 5), (_X * _Y).subs(-_X, 5), (_X * _Y**2).subs(_X * _Y, 5))
+print((_X**3.2).subs(_X**1.6, _Y), (_X**2.5 * _Y**2).subs(_X**2.5 * _Y, _Z), _Y.subs(1 / _Y, _Z),
+      (4 * _Y + 1).subs(-1, _Z), (2 * _X).subs(2, 5), (_X**2).subs(2, 5), (3 / _X).subs(1, 5))

@@ -39,19 +39,29 @@ class Matrix(object):
                 yield x
 
     def __getitem__(self, k):
+        # (as SymPy's: M[i, j] an entry, a slice or a list of indices in either place a Matrix, M[:, 0] a
+        # column; M[k] the flat entry, M[a:b] a list of them)
         if isinstance(k, tuple):
             i, j = k
-            return self._m[i][j]
-        return list(self)[k]
+            if isinstance(i, (slice, list)) or isinstance(j, (slice, list)):
+                rows, cols = _indices(i, self.rows), _indices(j, self.cols)
+                return _sized([[self._m[r][c] for c in cols] for r in rows], len(rows), len(cols))
+            return self._m[_index(i, self.rows)][_index(j, self.cols)]
+        if isinstance(k, slice):
+            return list(self)[k]
+        n = len(self)
+        i = _index(k, n, "index out of range")
+        return self._m[i // self.cols][i % self.cols]
 
     def tolist(self):
         return [list(r) for r in self._m]
 
     def applyfunc(self, f):
-        return Matrix([[f(x) for x in r] for r in self._m])
+        return _sized([[f(x) for x in r] for r in self._m], self.rows, self.cols)
 
     def subs(self, *args):
-        return self.applyfunc(lambda x: x.subs(*args) if isinstance(x, _s.Expr) else x)
+        # (each entry, a number too: Matrix([2, X]).subs(2, 5) has 5, as SymPy's)
+        return _sized([[x.subs(*args) for x in r] for r in self._m], self.rows, self.cols)
 
     def jacobian(self, X):
         """The Jacobian of this vector of functions with respect to the
@@ -72,10 +82,17 @@ class Matrix(object):
     __hash__ = None
 
     def __array__(self, dtype=None, copy=None):
+        # (SymPy's matrix2numpy: an array of the matrix's shape, (0, 0) for Matrix([]), each entry assigned, so
+        # an integer is converted exactly, not through a float)
         import numpy as np
-        if dtype is None:
-            dtype = object
-        return np.array([[x if dtype is object else float(x) for x in r] for r in self._m], dtype=dtype)
+        if copy is not None and not copy:
+            raise TypeError("Cannot implement copy=False when converting Matrix to ndarray")
+        a = np.empty(self.shape, dtype=object if dtype is None else dtype)
+        entries = a.dtype.kind == "O"
+        for i, r in enumerate(self._m):
+            for j, x in enumerate(r):
+                a[i, j] = x if entries or not isinstance(x, int) else int(x)
+        return a
 
     def _entry(self, x, latex):
         if isinstance(x, _s.Expr):
@@ -85,6 +102,8 @@ class Matrix(object):
         return str(x)
 
     def __str__(self):
+        if not self.rows or not self.cols:
+            return "Matrix(%d, %d, [])" % self.shape
         return "Matrix([%s])" % ", ".join("[%s]" % ", ".join(self._entry(x, False) for x in r) for r in self._m)
 
     __repr__ = __str__
@@ -95,3 +114,32 @@ class Matrix(object):
 
     def _repr_latex_(self):
         return "$\\displaystyle %s$" % self._latex()
+
+
+def _sized(rows, nrows, ncols):
+    """A Matrix of these rows, its shape given (a slice can have no rows)."""
+    m = Matrix(rows)
+    m.rows, m.cols = nrows, ncols
+    return m
+
+
+def _index(i, n, msg=None):
+    """Index i of an axis of length n, a negative one from the end."""
+    import operator
+    try:
+        k = operator.index(i)
+    except TypeError:
+        raise IndexError("Invalid index a[%r]" % (i,))
+    if k < 0:
+        k += n
+    if not 0 <= k < n:
+        raise IndexError(msg or "Index out of range: a[%s]" % (k,))
+    return k
+
+
+def _indices(i, n):
+    if isinstance(i, slice):
+        return list(range(*i.indices(n)))
+    if isinstance(i, list):
+        return [_index(k, n) for k in i]
+    return [_index(i, n)]

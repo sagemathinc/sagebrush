@@ -282,3 +282,19 @@ tw("legacy copy False, the method not run again", lambda: counted(False))
 tw("legacy default copy, the method run once", lambda: counted(True))
 tw("legacy copy False, a raising body", lambda: np.array(RaiseBody(), copy=False))
 tw("legacy copy False, a body returning a list", lambda: np.array(ListBody(), copy=False))
+
+
+# an object array from the method: kept, with dtype=object too (the method given the object dtype), its shape the
+# method's (sympy's Matrix gives a 2-D object array; it was a 0-d array of the object itself)
+class ObjBody:
+    def __array__(self, dtype=None, copy=None):
+        print("called with", dtype)
+        a = np.empty((2, 1), dtype=object)
+        a[0, 0] = "x"
+        a[1, 0] = 1
+        return a
+
+
+for f in [lambda: np.array(ObjBody()), lambda: np.array(ObjBody(), dtype=object), lambda: np.asarray(ObjBody(), dtype=object)]:
+    r = f()
+    print(r.shape, r.dtype, r.tolist())

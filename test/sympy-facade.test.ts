@@ -79,3 +79,35 @@ except TypeError:
 `);
   assert.equal(out, "NotImplementedError sympy.solve is not part of Sagebrush's sympy\nTypeError\n");
 });
+
+test("sympy: what SymPy computes but this sympy can't is refused, never a different answer (Codex review)", () => {
+  // (SymPy gives 16777216.0 for the float32 case, computing at its precision; exact int64 entries beyond 2**53
+  // aren't in Sagebrush's NumPy; a dict whose sums of one size SymPy orders by a sort key that isn't here, giving
+  // different results in different orders; a symbolic exponent with the same base)
+  const out = py(`
+import numpy as np
+from sympy import Matrix, Float
+from sympy.abc import X, Y, Z
+for f in [lambda: float((X + 1).subs(X, np.float32(2**24))),
+          lambda: X + np.float32(1.5),
+          lambda: Float(2.5) * np.float32(1.5),
+          lambda: np.array(Matrix([2**54 + 1]), dtype=np.int64),
+          lambda: (X + Y + Z).subs({X + Y: 1, Y + Z: 2}),
+          lambda: (X**Y).subs(X**2, Z)]:
+    try:
+        print("no error", f())
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not")[0])
+print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float64(2**24))))
+`);
+  assert.equal(out, [
+    "NotImplementedError a NumPy float32",
+    "NotImplementedError a NumPy float32",
+    "NotImplementedError a NumPy float32",
+    "NotImplementedError int64 values beyond 2**53 are not supported yet",
+    "NotImplementedError subs with a dict whose keys of the same size give different results in different orders (SymPy orders them by its sort key; pass a list of pairs)",
+    "NotImplementedError subs of X**2 in X**Y (a symbolic exponent)",
+    "Z + 1 16777217.0",
+    "",
+  ].join("\n"));
+});

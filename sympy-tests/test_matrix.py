@@ -35,3 +35,24 @@ try:
     print("no error")
 except TypeError:
     print("TypeError")
+
+# a number entry substituted too (Codex review: Matrix([2, X]).subs(2, 5) kept 2)
+show("subs number", Matrix([2, X]).subs(2, 5))
+show("subs dict", Matrix([[X * Y, X], [2, Y]]).subs({X: 2, X * Y: 5}))
+# 2-D indexing as SymPy's: a slice or a list of indices gives a Matrix (Codex review: M[:, 0] was [X, 3])
+M = Matrix([[X, 3], [4, Y]])
+for k in [(slice(None), 0), (0, slice(None)), (1, [0, 1, 0]), ([1, 0], 1), (slice(None, None, -1), 0),
+          (slice(None), slice(None)), (slice(0, 0), slice(None)), (-1, -1), (np.int64(1), 0), -1, slice(1, 3)]:
+    show("M%r" % (k,), M[k])
+for k in [(2, 0), (0, -3), 4]:
+    try:
+        M[k]
+    except IndexError as e:
+        print("IndexError", e)
+show("empty", Matrix([]))
+# NumPy arrays of a Matrix have its 2-D shape, integers exactly (Codex review: Matrix([]) gave (0,), an object
+# dtype a 0-d array of the Matrix)
+for m, dt in [(Matrix([]), float), (Matrix([X, 1]), object), (Matrix([[1, 2]]), np.int64), (Matrix([2**53 - 1, 3]), int),
+              (Matrix([2**60 + 1]), object), (Matrix([[1, 2.5]]), None)]:
+    a = np.array(m) if dt is None else np.array(m, dtype=dt)
+    print(a.shape, a.dtype, a.tolist())

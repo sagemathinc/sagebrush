@@ -1181,7 +1181,8 @@ function protocolSeq(x: any): boolean {
 function isArrayLike(v: any): boolean {
   return v instanceof NDArray || Array.isArray(v) || hasArrayProtocol(v);
 }
-function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
+// (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
+function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false): any {
   if (isSeq(x) && !protocolSeq(x)) {
     const items = seqItems(x);
     let changed = false;
@@ -1215,6 +1216,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
     }
   }
   if (r instanceof StrArray) throw STRS;
+  if (objOK && r instanceof ObjArray) return legacy && O.truth(copyKw) ? objCopy(r) : r;
   if (!(r instanceof NDArray)) raise(T.ValueError, "object __array__ method not producing an array");
   // (a method that can't promise a copy: np.array's copy=True copies its result)
   if (legacy && O.truth(copyKw)) r = copy(r);
@@ -1232,6 +1234,18 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   const kinds = { dt: null as DType | null };
   const given = dtype !== null && dtype !== undefined;
   if (x instanceof ObjArray) objRefuse();
+  // (an object dtype for an object with the protocol, at the top: its array, the dtype passed to the method as
+  // NumPy's, as an object array; sympy's Matrix([X, 1]) gives a (2, 1) one, not itself as one element)
+  if (given && objSpec(dtype) && strOK && arrayMethod(x) !== undefined && (!isSeq(x) || protocolSeq(x))) {
+    let y: any;
+    try {
+      y = viaArrayProtocol(x, OBJ_DT as any, copyKw, true);
+    } catch (e) {
+      if (e !== STRS) throw e;
+    }
+    if (y instanceof ObjArray) return y as any;
+    if (y instanceof NDArray) return toObj(y) as any;
+  }
   if (given && objSpec(dtype)) return strOK ? (objFromPy(x) as any) : objRefuse();
   if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
@@ -1260,12 +1274,14 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     if (e !== PROTOCOL) throw e;
     let y: any;
     try {
-      y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw);
+      y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw, strOK);
     } catch (e2) {
       if (e2 === STRS) return strs();
       if (e2 === OBJS) return objs();
       throw e2;
     }
+    // (an object array from the method, for a caller that takes one: kept, or cast to the dtype given)
+    if (y instanceof ObjArray) return (given ? objAstype(y, dtype) : y) as any;
     if (y instanceof NDArray) return asarray(y, dtype);
     return fromPy(y, dtype, undefined, strOK);
   }
