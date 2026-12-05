@@ -469,11 +469,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/questions/index.html :: feedback :: function feedback(el, kind, html) { el.className = `fb ${kind}`; el.innerHTML = mathHtml(html); typeset(el); } #0": {
-   "kind": "rich",
-   "owner": "phase-5",
-   "readers": []
-  },
   "web/questions/index.html :: proofEditor :: root.innerHTML = `<div class=\"proof-fallback${opts.readOnly ? \" ro\" : \"\"}\">${opts.readOnly ? \"\" : `<textarea spellcheck=\"false\" aria-label=\"Your proof (LaTeX)\"></textarea>`}<div class=\"proof-prev\"></div></div>`; #0": {
    "kind": "host",
    "owner": "host"
@@ -541,11 +536,6 @@
   "web/questions/index.html :: renderItem :: box.innerHTML = `<h2>Question ${n}<span class=\"pts\"></span></h2><div class=\"prompt\"></div><div class=\"fig\"></div><div class=\"ans\"></div><div class=\"fb\"></div><div class=\"fbfig\"></div><div class=\"attempts\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
-  },
-  "web/questions/index.html :: setMath :: function setMath(el, s) { el.innerHTML = mathHtml(s); typeset(el); } #0": {
-   "kind": "rich",
-   "owner": "phase-5",
-   "readers": []
   },
   "web/questions/index.html :: showTotal :: document.getElementById(\"scoreparts\").innerHTML = parts.join(\" · \"); #0": {
    "kind": "host",

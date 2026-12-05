@@ -749,8 +749,11 @@ class Polynomial_nf:
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
-        if not self._c:
-            return self._ring._base(0) if not isinstance(x, Polynomial_nf) else Polynomial_nf(x._ring, [])
+        if len(self._c) <= 1:
+            # (a constant: c0 x^0, in the common parent of the field and the
+            # argument's ring, as Sage's: R(1)(x) is R's one, not a field
+            # element)
+            return (self._c[0] if self._c else self._ring._base(0)) * x ** 0
         r = self._c[-1]
         for c in reversed(self._c[:-1]):
             r = r * x + c
@@ -959,9 +962,12 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 - 5).is_squarefree(), ((y - a)^2).is_squarefree()
             (True, False)
+            sage: R(0).is_squarefree(), R(a).is_squarefree()
+            (True, True)
         """
         if len(self._c) <= 1:
-            return bool(self._c)
+            # (a constant is squarefree, zero included, as Sage's over a field)
+            return True
         return self.gcd(self.derivative()).degree() == 0
 
     def factor(self):
