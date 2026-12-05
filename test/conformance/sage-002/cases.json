@@ -1,0 +1,4542 @@
+[
+  {
+    "id": "S002-empty-zz-0x0",
+    "family": "empty-ambient",
+    "ring": "ZZ",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-zz-0x1",
+    "family": "empty-ambient",
+    "ring": "ZZ",
+    "shape": [
+      0,
+      1
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-zz-0x3",
+    "family": "empty-ambient",
+    "ring": "ZZ",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-zz-1x0",
+    "family": "empty-ambient",
+    "ring": "ZZ",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-zz-3x0",
+    "family": "empty-ambient",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-kernel-zz-0",
+    "family": "kernel-bases",
+    "ring": "ZZ",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-zz-1",
+    "family": "kernel-bases",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-zz-2",
+    "family": "kernel-bases",
+    "ring": "ZZ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      3,
+      2,
+      4,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-zz-3",
+    "family": "kernel-bases",
+    "ring": "ZZ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-zz-4",
+    "family": "kernel-bases",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4,
+      3,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-zz-5",
+    "family": "kernel-bases",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-zz-6",
+    "family": "kernel-bases",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      3,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-solve-zz-0",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-1",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-2",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-3",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      2
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-4",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "8",
+          "3",
+          "4",
+          "18"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "2",
+          "8"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "11",
+          "14",
+          "18",
+          "22"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "7",
+          "11"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-5",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "4",
+          "5",
+          "10",
+          "11"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "4",
+          "5"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "4",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "2",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-6",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "5",
+          "10",
+          "11",
+          "22"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "5",
+          "10"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "7",
+          "10",
+          "14",
+          "20"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "5",
+          "10"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-7",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "3",
+          "5",
+          "4",
+          "9",
+          "11"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "3",
+          "5"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "4",
+          "6",
+          "8",
+          "10",
+          "5",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "3",
+          "5",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-8",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      1,
+      3
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "2",
+          "6"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "20",
+          "26"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "13"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-zz-9",
+    "family": "consistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "13",
+          "31"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "13"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4",
+          "1",
+          "2",
+          "3",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-inconsistent-zz-0",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-zz-1",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      2,
+      1
+    ],
+    "entries": [
+      0,
+      0
+    ],
+    "rhs": [
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-zz-2",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1,
+      0,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-zz-3",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-zz-4",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-zz-5",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-zz-6",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      0
+    ],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-zz-7",
+    "family": "inconsistent-solves",
+    "ring": "ZZ",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-empty-qq-0x0",
+    "family": "empty-ambient",
+    "ring": "QQ",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-qq-0x1",
+    "family": "empty-ambient",
+    "ring": "QQ",
+    "shape": [
+      0,
+      1
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-qq-0x3",
+    "family": "empty-ambient",
+    "ring": "QQ",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-qq-1x0",
+    "family": "empty-ambient",
+    "ring": "QQ",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-qq-3x0",
+    "family": "empty-ambient",
+    "ring": "QQ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-kernel-qq-0",
+    "family": "kernel-bases",
+    "ring": "QQ",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-qq-1",
+    "family": "kernel-bases",
+    "ring": "QQ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-qq-2",
+    "family": "kernel-bases",
+    "ring": "QQ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      3,
+      2,
+      4,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-qq-3",
+    "family": "kernel-bases",
+    "ring": "QQ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-qq-4",
+    "family": "kernel-bases",
+    "ring": "QQ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4,
+      3,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-qq-5",
+    "family": "kernel-bases",
+    "ring": "QQ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-qq-6",
+    "family": "kernel-bases",
+    "ring": "QQ",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      3,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-solve-qq-0",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-1",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-2",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-3",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      2
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-4",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "8",
+          "3",
+          "4",
+          "18"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "2",
+          "8"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "11",
+          "14",
+          "18",
+          "22"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "7",
+          "11"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-5",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "4",
+          "5",
+          "10",
+          "11"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "4",
+          "5"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "4",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "2",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-6",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "5",
+          "10",
+          "11",
+          "22"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "5",
+          "10"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "7",
+          "10",
+          "14",
+          "20"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "5",
+          "10"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-7",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "3",
+          "5",
+          "4",
+          "9",
+          "11"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "3",
+          "5"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "4",
+          "6",
+          "8",
+          "10",
+          "5",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "3",
+          "5",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-8",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      1,
+      3
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "2",
+          "6"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "20",
+          "26"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "13"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-qq-9",
+    "family": "consistent-solves",
+    "ring": "QQ",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "13",
+          "31"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "13"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4",
+          "1",
+          "2",
+          "3",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-inconsistent-qq-0",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-qq-1",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      2,
+      1
+    ],
+    "entries": [
+      0,
+      0
+    ],
+    "rhs": [
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-qq-2",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1,
+      0,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-qq-3",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-qq-4",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-qq-5",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-qq-6",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      0
+    ],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-qq-7",
+    "family": "inconsistent-solves",
+    "ring": "QQ",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-empty-f2-0x0",
+    "family": "empty-ambient",
+    "ring": "GF(2)",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f2-0x1",
+    "family": "empty-ambient",
+    "ring": "GF(2)",
+    "shape": [
+      0,
+      1
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f2-0x3",
+    "family": "empty-ambient",
+    "ring": "GF(2)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f2-1x0",
+    "family": "empty-ambient",
+    "ring": "GF(2)",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f2-3x0",
+    "family": "empty-ambient",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-kernel-f2-0",
+    "family": "kernel-bases",
+    "ring": "GF(2)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f2-1",
+    "family": "kernel-bases",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f2-2",
+    "family": "kernel-bases",
+    "ring": "GF(2)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      3,
+      2,
+      4,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f2-3",
+    "family": "kernel-bases",
+    "ring": "GF(2)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f2-4",
+    "family": "kernel-bases",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4,
+      3,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f2-5",
+    "family": "kernel-bases",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f2-6",
+    "family": "kernel-bases",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      3,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-solve-f2-0",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-1",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-2",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-3",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      2
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-4",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "0",
+          "0",
+          "1",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "1"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-5",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "1",
+          "0",
+          "1"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "1"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "0",
+          "1",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "0",
+          "1"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-6",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "0",
+          "1",
+          "0"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "0"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "0"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-7",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "1",
+          "1",
+          "0",
+          "1",
+          "1"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "1",
+          "1"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "1",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "1",
+          "1"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-8",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      1,
+      3
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "1",
+          "1",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "1",
+          "1"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f2-9",
+    "family": "consistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "1"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "1",
+          "1"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-inconsistent-f2-0",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f2-1",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      2,
+      1
+    ],
+    "entries": [
+      0,
+      0
+    ],
+    "rhs": [
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f2-2",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1,
+      0,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f2-3",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f2-4",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f2-5",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f2-6",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      0
+    ],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f2-7",
+    "family": "inconsistent-solves",
+    "ring": "GF(2)",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-empty-f5-0x0",
+    "family": "empty-ambient",
+    "ring": "GF(5)",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f5-0x1",
+    "family": "empty-ambient",
+    "ring": "GF(5)",
+    "shape": [
+      0,
+      1
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f5-0x3",
+    "family": "empty-ambient",
+    "ring": "GF(5)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f5-1x0",
+    "family": "empty-ambient",
+    "ring": "GF(5)",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f5-3x0",
+    "family": "empty-ambient",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-kernel-f5-0",
+    "family": "kernel-bases",
+    "ring": "GF(5)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f5-1",
+    "family": "kernel-bases",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f5-2",
+    "family": "kernel-bases",
+    "ring": "GF(5)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      3,
+      2,
+      4,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f5-3",
+    "family": "kernel-bases",
+    "ring": "GF(5)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f5-4",
+    "family": "kernel-bases",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4,
+      3,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f5-5",
+    "family": "kernel-bases",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f5-6",
+    "family": "kernel-bases",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      3,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-solve-f5-0",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-1",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-2",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-3",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      2
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-4",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "3",
+          "3",
+          "4",
+          "3"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "2",
+          "3"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "4",
+          "3",
+          "2"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2",
+          "1"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-5",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "4",
+          "0",
+          "0",
+          "1"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "4",
+          "0"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "4",
+          "1"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "2",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-6",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "1",
+          "2"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "0",
+          "4",
+          "0"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-7",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "3",
+          "0",
+          "4",
+          "4",
+          "1"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "3",
+          "0"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "4",
+          "1",
+          "3",
+          "0",
+          "0",
+          "1"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "3",
+          "0",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-8",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      1,
+      3
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "2",
+          "1"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "1"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "3"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f5-9",
+    "family": "consistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "3",
+          "1"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "3"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4",
+          "1",
+          "2",
+          "3",
+          "1"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-inconsistent-f5-0",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f5-1",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      2,
+      1
+    ],
+    "entries": [
+      0,
+      0
+    ],
+    "rhs": [
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f5-2",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1,
+      0,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f5-3",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f5-4",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f5-5",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f5-6",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      0
+    ],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f5-7",
+    "family": "inconsistent-solves",
+    "ring": "GF(5)",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-empty-f7-0x0",
+    "family": "empty-ambient",
+    "ring": "GF(7)",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f7-0x1",
+    "family": "empty-ambient",
+    "ring": "GF(7)",
+    "shape": [
+      0,
+      1
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f7-0x3",
+    "family": "empty-ambient",
+    "ring": "GF(7)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f7-1x0",
+    "family": "empty-ambient",
+    "ring": "GF(7)",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-empty-f7-3x0",
+    "family": "empty-ambient",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "empty"
+  },
+  {
+    "id": "S002-kernel-f7-0",
+    "family": "kernel-bases",
+    "ring": "GF(7)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f7-1",
+    "family": "kernel-bases",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f7-2",
+    "family": "kernel-bases",
+    "ring": "GF(7)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      3,
+      2,
+      4,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f7-3",
+    "family": "kernel-bases",
+    "ring": "GF(7)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f7-4",
+    "family": "kernel-bases",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4,
+      3,
+      6
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f7-5",
+    "family": "kernel-bases",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-kernel-f7-6",
+    "family": "kernel-bases",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      3,
+      1
+    ],
+    "operation": "kernels"
+  },
+  {
+    "id": "S002-solve-f7-0",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      0,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-1",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      0,
+      3
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [],
+        "shape": [
+          0,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [],
+        "shape": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-2",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [],
+        "shape": [
+          2,
+          0
+        ]
+      },
+      "left_vector": {
+        "entries": [],
+        "shape": [
+          1,
+          0
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "0",
+          "0"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-3",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      2
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-4",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "1",
+          "3",
+          "4",
+          "4"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "2",
+          "1"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "4",
+          "0",
+          "4",
+          "1"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "0",
+          "4"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-5",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "4",
+          "5",
+          "3",
+          "4"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "4",
+          "5"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "4",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "1",
+          "2",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-6",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      2,
+      2,
+      4
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "5",
+          "3",
+          "4",
+          "1"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "5",
+          "3"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "0",
+          "3",
+          "0",
+          "6"
+        ],
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "5",
+          "3"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-7",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      3
+    ],
+    "entries": [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "1",
+          "3",
+          "5",
+          "4",
+          "2",
+          "4"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "1",
+          "3",
+          "5"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "4",
+          "6",
+          "1",
+          "3",
+          "5",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "3",
+          "5",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-8",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      1,
+      3
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "2",
+          "1",
+          "3",
+          "4",
+          "2",
+          "6"
+        ],
+        "shape": [
+          2,
+          3
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          1,
+          3
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "6",
+          "5"
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "6"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-solve-f7-9",
+    "family": "consistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      2,
+      1,
+      3
+    ],
+    "operation": "solve",
+    "solve_rhs": {
+      "left_matrix": {
+        "entries": [
+          "6",
+          "3"
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "left_vector": {
+        "entries": [
+          "6"
+        ],
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "right_matrix": {
+        "entries": [
+          "2",
+          "4",
+          "1",
+          "2",
+          "3",
+          "6"
+        ],
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "right_vector": {
+        "entries": [
+          "2",
+          "1",
+          "3"
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "id": "S002-inconsistent-f7-0",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      2,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f7-1",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      2,
+      1
+    ],
+    "entries": [
+      0,
+      0
+    ],
+    "rhs": [
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f7-2",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1,
+      0,
+      0
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f7-3",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      2
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f7-4",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      1,
+      0
+    ],
+    "entries": [],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f7-5",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      2,
+      3
+    ],
+    "entries": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f7-6",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      1,
+      1
+    ],
+    "entries": [
+      0
+    ],
+    "rhs": [
+      1
+    ],
+    "operation": "inconsistent"
+  },
+  {
+    "id": "S002-inconsistent-f7-7",
+    "family": "inconsistent-solves",
+    "ring": "GF(7)",
+    "shape": [
+      3,
+      1
+    ],
+    "entries": [
+      1,
+      0,
+      0
+    ],
+    "rhs": [
+      0,
+      1,
+      0
+    ],
+    "operation": "inconsistent"
+  }
+]

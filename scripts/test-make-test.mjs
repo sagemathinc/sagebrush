@@ -253,11 +253,29 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     g("add", "-A"); g("commit", "-qm", "c");
     const commit = g("rev-parse", "HEAD").stdout.trim();
     writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "edited after\n");
-    const r = T.planTree(repo, commit, out, join(out, "..", `plantree-${process.pid}.index`));
+    // (and, after the commit, a smudge filter set on the workflow in the work tree: a checkout would run it)
+    writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore filter=drop\n");
+    g("config", "filter.drop.smudge", "sed s/jobs/gone/"); g("config", "filter.drop.required", "true");
+    const r = T.planTree(repo, commit, out);
     const wf = join(out, ".github", "workflows", "ci.yml");
-    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.trim() === "M .github/workflows/ci.yml",
-      "planTree writes the commit's tree, an export-ignore'd workflow included, as committed; the repository untouched");
-    for (const d of [repo, out, join(out, "..", `plantree-${process.pid}.index`)]) rmSync(d, { recursive: true, force: true });
+    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.split("\n").filter(Boolean).map((l) => l.trim()).sort().join() === "M .gitattributes,M .github/workflows/ci.yml",
+      "planTree writes the commit's tree as committed: an export-ignore'd workflow included, no filter the work tree set after it run; the repository untouched");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
+  }
+  {
+    // (paths kept as their bytes: two names differing in a non-UTF-8 byte stay two files, and a link to one reads it;
+    //  an executable stays executable)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-b-")), out = mkdtempSync(join(tmpdir(), "plantree-bo-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q");
+    const fe = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xfe])]), ff = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xff])]);
+    writeFileSync(fe, "first\n"); writeFileSync(ff, "second\n"); symlinkSync(Buffer.from([0x61, 0xfe]), join(repo, "link"));
+    writeFileSync(join(repo, "run.sh"), "#!/bin/sh\n"); chmodSync(join(repo, "run.sh"), 0o755);
+    g("add", "-A"); g("commit", "-qm", "c");
+    const r = T.planTree(repo, g("rev-parse", "HEAD").stdout.trim(), out);
+    ok(r.status === 0 && readFileSync(join(out, "link"), "utf8") === "first\n" && readFileSync(Buffer.concat([Buffer.from(out + "/a"), Buffer.from([0xff])]), "utf8") === "second\n" && (statSync(join(out, "run.sh")).mode & 0o111) !== 0,
+      "planTree keeps paths as bytes (a\\xfe and a\\xff two files, the link reads the first) and the exec bit");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
   }
   {
     // (a job named like an Object property; seconds summed, then rounded once)

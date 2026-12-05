@@ -1,0 +1,4515 @@
+[
+  {
+    "id": "SP1180-O3-constant-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-005",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-006",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-007",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fd0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe8000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-008",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfd999999999999a"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-009",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-010",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff7ffffffffffff"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffffffffffffffe"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "4002000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-011",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb333333333333"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fd0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-012",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffc000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffc000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "4002000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-013",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff8000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "c000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-014",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe999999999999c"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "4000000000000001"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-015",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "c000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-016",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe8000000000001"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfd0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe8000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-017",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "4000666666666666"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "400a000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-constant-018",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fd0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fd0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe8000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff094a11126e840"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe6ca9387d26cee"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e5089e17a362"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffaff46f4d71fc5"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "40052b8530dffad2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb7dd79c2488bd"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb7dd79c2488bd"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e5089e8f97a4"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfda87682003cbe6"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfd23ba93aae737d"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfce3b410bb52c87"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-005",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe599058f97428f"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0ef9dba708af5"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-006",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfd5fe45f0608345"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfd5fe45f0608345"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfce3b410c7a4f70"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-007",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-008",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-009",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-010",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-011",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-012",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-013",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff61a799dbb68c1"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffaff46f1a8a578"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffdd62475217227"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-014",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff10af9ee765e68"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fead013d696dd58"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-015",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff86d9501fee400"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff86d9501fee400"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffdd624755bef54"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-016",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe1aec7b184c7c7"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe599058cc99e39"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe7de8391eda185"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-017",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfdb44c31c1c313c"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfd57342e58ebc27"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-018",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe38add9a45ee89"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe38add9a45ee89"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe7de83921eb2c6"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fec3d6a31cb2694"
+              },
+              {
+                "kind": "float",
+                "bits": "4001082b56f16ad6"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe5fe460f1cae4a"
+              },
+              {
+                "kind": "float",
+                "bits": "40034cb816e28faa"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe368b30274e92c"
+              },
+              {
+                "kind": "float",
+                "bits": "40048b5e3be62ca3"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff38add9bf23aa1"
+              },
+              {
+                "kind": "float",
+                "bits": "3ffcf46d9b5f1004"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffa61298e694322"
+              },
+              {
+                "kind": "float",
+                "bits": "3ff8ebefa012c401"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe8ebefa63ae351"
+              },
+              {
+                "kind": "float",
+                "bits": "40022160452945ce"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe8ebefa63ae351"
+              },
+              {
+                "kind": "float",
+                "bits": "40022160452945ce"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe368b302ace372"
+              },
+              {
+                "kind": "float",
+                "bits": "40048b5e3bf57378"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfec3d6a31cb2694"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe5fe460f1cae4a"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe368b30274e92c"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-005",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff38add9bf23aa1"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bffa61298e694322"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-006",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe8ebefa63ae351"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe8ebefa63ae351"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bfe368b302ace372"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-007",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3ff5fe461e6bcca5"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3fe4c71b300f1187"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3fdc8f877d8889d7"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-008",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "400d276612fb0bc9"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4021ed3ff32ca18d"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-009",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3fee3b40fcf59e30"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3fee3b40fcf59e30"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3fdc8f877fcd1c23"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-010",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-011",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-diagonal-012",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-oscillator-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fefc0155340c3fd"
+              },
+              {
+                "kind": "float",
+                "bits": "bfbfeaaeb2582f82"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fedc6b7ed4a6649"
+              },
+              {
+                "kind": "float",
+                "bits": "bfd7710245b59a7b"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fec152801f6361b"
+              },
+              {
+                "kind": "float",
+                "bits": "bfdeaee85f004660"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-oscillator-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fef5cb4950e76f6"
+              },
+              {
+                "kind": "float",
+                "bits": "3fc96dff0255b0a2"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fec152800aac1c8"
+              },
+              {
+                "kind": "float",
+                "bits": "3fdeaee85d92874a"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-oscillator-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fef0154a061ef5d"
+              },
+              {
+                "kind": "float",
+                "bits": "bfcfaaeeb4dfd15b"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fef0154a061ef5d"
+              },
+              {
+                "kind": "float",
+                "bits": "bfcfaaeeb4dfd15b"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fec152801a874fb"
+              },
+              {
+                "kind": "float",
+                "bits": "bfdeaee85ea8d034"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-oscillator-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fedc6b7ec7d87b0"
+              },
+              {
+                "kind": "float",
+                "bits": "bfd771024510bc56"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fdb9865823605de"
+              },
+              {
+                "kind": "float",
+                "bits": "bfecdf603e351fe9"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fb21bd65422ad55"
+              },
+              {
+                "kind": "float",
+                "bits": "bfefeb7a91344740"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-oscillator-005",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fea692638dc0a06"
+              },
+              {
+                "kind": "float",
+                "bits": "3fe2118d0923dc4e"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fb21bd65186cbaa"
+              },
+              {
+                "kind": "float",
+                "bits": "3fefeb7a8caa6f49"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-oscillator-006",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe769fecb91d5bb"
+              },
+              {
+                "kind": "float",
+                "bits": "bfe5cffc096b51bb"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe769fecb91d5bb"
+              },
+              {
+                "kind": "float",
+                "bits": "bfe5cffc096b51bb"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fb21bd6530c31ec"
+              },
+              {
+                "kind": "float",
+                "bits": "bfefeb7a8f510336"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tfirst-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff094a11126e840"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe6ca9387d26cee"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e5089e17a362"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tfirst-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fec3d6a31cb2694"
+              },
+              {
+                "kind": "float",
+                "bits": "4001082b56f16ad6"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe5fe460f1cae4a"
+              },
+              {
+                "kind": "float",
+                "bits": "40034cb816e28faa"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe368b30274e92c"
+              },
+              {
+                "kind": "float",
+                "bits": "40048b5e3be62ca3"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tfirst-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffaff46f4d71fc5"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "40052b8530dffad2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tfirst-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff38add9bf23aa1"
+              },
+              {
+                "kind": "float",
+                "bits": "3ffcf46d9b5f1004"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ffa61298e694322"
+              },
+              {
+                "kind": "float",
+                "bits": "3ff8ebefa012c401"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tfirst-005",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb7dd79c2488bd"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb7dd79c2488bd"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e5089e8f97a4"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tfirst-006",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        5,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe8ebefa63ae351"
+              },
+              {
+                "kind": "float",
+                "bits": "40022160452945ce"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe8ebefa63ae351"
+              },
+              {
+                "kind": "float",
+                "bits": "40022160452945ce"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe368b302ace372"
+              },
+              {
+                "kind": "float",
+                "bits": "40048b5e3bf57378"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        0,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": []
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        0,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": []
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        1,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        1,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-005",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-006",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff136d3285df076"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe5f3d4c5dbcf46"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e50892d43383"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff136d43b623e5d"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe5f3d595858436"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e508370a6f86"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff136cd90862fb3"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe5f3e23712d8da"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e50c09d5d508"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "4000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb8aeb78a4e484"
+              },
+              {
+                "kind": "float",
+                "bits": "40013f03735d9f8f"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe368b3028721f8"
+              },
+              {
+                "kind": "float",
+                "bits": "40048b5e3c0f4d14"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-005",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb7dd79c2488bd"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e5089e8f97a4"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-006",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3feb7dd79c2488bd"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fe2e5089e8f97a4"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-full-output-001",
+    "value": {
+      "kind": "full-output",
+      "solution": {
+        "kind": "array",
+        "dtype": "float64",
+        "shape": [
+          3,
+          1
+        ],
+        "values": {
+          "kind": "list",
+          "items": [
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ff4000000000000"
+                }
+              ]
+            },
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3feb7dd79c2488bd"
+                }
+              ]
+            },
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3fe2e5089e8f97a4"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "info_keys": [
+        "hu",
+        "imxer",
+        "leniw",
+        "lenrw",
+        "message",
+        "mused",
+        "nfe",
+        "nje",
+        "nqu",
+        "nst",
+        "tcur",
+        "tolsf",
+        "tsw"
+      ],
+      "message": {
+        "kind": "str",
+        "value": "Integration successful."
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-full-output-002",
+    "value": {
+      "kind": "full-output",
+      "solution": {
+        "kind": "array",
+        "dtype": "float64",
+        "shape": [
+          3,
+          2
+        ],
+        "values": {
+          "kind": "list",
+          "items": [
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ff0000000000000"
+                },
+                {
+                  "kind": "float",
+                  "bits": "4000000000000000"
+                }
+              ]
+            },
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ff48b5e3ad0d46f"
+                },
+                {
+                  "kind": "float",
+                  "bits": "3ffc3d6a26616658"
+                }
+              ]
+            },
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ffa61298e694322"
+                },
+                {
+                  "kind": "float",
+                  "bits": "3ff8ebefa012c401"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "info_keys": [
+        "hu",
+        "imxer",
+        "leniw",
+        "lenrw",
+        "message",
+        "mused",
+        "nfe",
+        "nje",
+        "nqu",
+        "nst",
+        "tcur",
+        "tolsf",
+        "tsw"
+      ],
+      "message": {
+        "kind": "str",
+        "value": "Integration successful."
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-full-output-003",
+    "value": {
+      "kind": "full-output",
+      "solution": {
+        "kind": "array",
+        "dtype": "float64",
+        "shape": [
+          1,
+          1
+        ],
+        "values": {
+          "kind": "list",
+          "items": [
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ff4000000000000"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "info_keys": [
+        "hu",
+        "imxer",
+        "leniw",
+        "lenrw",
+        "message",
+        "mused",
+        "nfe",
+        "nje",
+        "nqu",
+        "nst",
+        "tcur",
+        "tolsf",
+        "tsw"
+      ],
+      "message": {
+        "kind": "str",
+        "value": "Nothing was done; the integration time was 0."
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-full-output-004",
+    "error": {
+      "class": "ValueError",
+      "message": "negative dimensions are not allowed",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-full-output-005",
+    "value": {
+      "kind": "full-output",
+      "solution": {
+        "kind": "array",
+        "dtype": "float64",
+        "shape": [
+          3,
+          1
+        ],
+        "values": {
+          "kind": "list",
+          "items": [
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ff4000000000000"
+                }
+              ]
+            },
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ff4000000000000"
+                }
+              ]
+            },
+            {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "float",
+                  "bits": "3ff4000000000000"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "info_keys": [
+        "hu",
+        "imxer",
+        "leniw",
+        "lenrw",
+        "message",
+        "mused",
+        "nfe",
+        "nje",
+        "nqu",
+        "nst",
+        "tcur",
+        "tolsf",
+        "tsw"
+      ],
+      "message": {
+        "kind": "str",
+        "value": "Nothing was done; the integration time was 0."
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-errors-001",
+    "error": {
+      "class": "ValueError",
+      "message": "The values in t must be monotonically increasing or monotonically decreasing; repeated values are allowed.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-errors-002",
+    "error": {
+      "class": "ValueError",
+      "message": "Output times t must be one-dimensional.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-errors-003",
+    "error": {
+      "class": "ValueError",
+      "message": "Initial condition y0 must be one-dimensional.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-errors-004",
+    "error": {
+      "class": "error",
+      "message": "Extra arguments must be in a tuple.",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-errors-005",
+    "error": {
+      "class": "RuntimeError",
+      "message": "The size of the array returned by func (2) does not match the size of y0 (1).",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-001",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "8000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-002",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        3,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-003",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0400000200004"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff2400000200004"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000200004"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-004",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0400000200004"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff2400000200004"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff4000000200004"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  }
+]

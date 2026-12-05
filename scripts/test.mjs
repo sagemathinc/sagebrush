@@ -27,8 +27,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { availableParallelism, homedir, tmpdir } from "node:os";
-import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planShards } from "../ci/pretest/controller.mjs";
 import { NOT_ALONE, tailOf } from "../ci/pretest/oneshot.mjs";
@@ -281,10 +281,44 @@ export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
 export function siblingsOf(cpu) {
   try { return cpuList(readFileSync(`/sys/devices/system/cpu/cpu${cpu}/topology/thread_siblings_list`, "utf8")) ?? [cpu]; } catch { return [cpu]; }
 }
-// A commit's whole tree, every tracked file, written under dir through an index of its own (git archive would leave
-// out export-ignore paths) -> spawnSync's result
-export const planTree = (repo, commit, dir, index) =>
-  spawnSync("sh", ["-c", 'GIT_INDEX_FILE="$3" git read-tree "$1" && GIT_INDEX_FILE="$3" git checkout-index -a -f --prefix="$2/"', "sh", commit, dir, index], { cwd: repo, encoding: "utf8" });
+// A commit's whole tree written under dir as its raw blobs: every tracked file, byte for byte as committed, read
+// straight from the object store (git ls-tree, cat-file --batch). No attribute applies, the work tree's included:
+// git archive would leave out export-ignore paths, and a checkout would run a filter an edit after the snapshot set.
+// -> {status, stderr}
+export function planTree(repo, commit, dir) {
+  const opts = { cwd: repo, maxBuffer: 1 << 30 };
+  const ls = spawnSync("git", ["ls-tree", "-r", "-z", "--full-tree", commit], opts);
+  if (ls.status !== 0) return { status: ls.status ?? 1, stderr: String(ls.stderr) };
+  // (mode, type, sha and path of each entry; the path kept as its bytes, never decoded: two names differing in a byte
+  //  that isn't UTF-8 stay two files. A submodule's commit has no blob here and is left out, as on CI's checkout)
+  const entries = [];
+  for (let at = 0; at < ls.stdout.length;) {
+    const end = ls.stdout.indexOf(0, at), tab = ls.stdout.indexOf(9, at);
+    if (end < 0 || tab < 0 || tab > end) return { status: 1, stderr: "ls-tree: an entry without its path" };
+    const m = /^(\d+) (\w+) ([0-9a-f]+)$/.exec(ls.stdout.subarray(at, tab).toString("latin1"));
+    if (!m) return { status: 1, stderr: "ls-tree: an entry not mode, type and sha" };
+    if (m[2] === "blob") entries.push({ mode: m[1], sha: m[3], path: ls.stdout.subarray(tab + 1, end) });
+    at = end + 1;
+  }
+  const cat = spawnSync("git", ["cat-file", "--batch"], { ...opts, input: entries.map((e) => e.sha).join("\n") + "\n" });
+  if (cat.status !== 0) return { status: cat.status ?? 1, stderr: String(cat.stderr) };
+  const out = cat.stdout, base = Buffer.from(dir + "/");
+  let at = 0;
+  for (const e of entries) {
+    const nl = out.indexOf(10, at);
+    const [sha, type, size] = out.subarray(at, nl).toString("latin1").split(" ");
+    if (sha !== e.sha || type !== "blob") return { status: 1, stderr: "cat-file: an entry not its blob" };
+    const body = out.subarray(nl + 1, nl + 1 + Number(size));
+    at = nl + 1 + Number(size) + 1;
+    // (git refuses tree paths with . or .. parts, so every one is under dir; paths as bytes, which fs takes as given)
+    const f = Buffer.concat([base, e.path]);
+    const slash = f.lastIndexOf(0x2f);
+    mkdirSync(f.subarray(0, slash), { recursive: true });
+    if (e.mode === "120000") symlinkSync(body, f);
+    else writeFileSync(f, body, { mode: e.mode === "100755" ? 0o755 : 0o644 });
+  }
+  return { status: 0, stderr: "" };
+}
 // At most n of the given tasks at once: limiter(n)(task) -> task's promise, started when a slot is free
 export function limiter(n) {
   let running = 0;
@@ -483,7 +517,7 @@ async function run(a, now, t0) {
   const planDir = join(a.tmp, "plan");
   mkdirSync(planDir, { recursive: true });
   //  (checked out through an index of its own, every tracked file: git archive would leave out export-ignore paths)
-  const ar = planTree(ROOT, snap.commit, planDir, join(a.tmp, "plan.index"));
+  const ar = planTree(ROOT, snap.commit, planDir);
   if (ar.status !== 0) throw new Error(`the snapshot's tree for the plan: ${String(ar.stderr).trim().split("\n").pop()}`);
   const pl = spawnSync("python3", listArgs(a.tier), { cwd: planDir, encoding: "utf8" });
   rmSync(planDir, { recursive: true, force: true });
