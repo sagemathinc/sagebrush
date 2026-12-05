@@ -488,6 +488,13 @@ def _fmt_num(v):
     return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
+
+def _scalar_lw(v):
+    """A scalar edge width as a float; None for none given or a sequence."""
+    if v is None or isinstance(v, (list, tuple)) or getattr(v, "ndim", 0):
+        return None
+    return float(v)
+
 class Axes:
     __sagebrush_missing__ = _missing("Axes")
 
@@ -747,7 +754,8 @@ class Axes:
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None)
+                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
+                   linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
@@ -785,10 +793,11 @@ class Axes:
         col = colors[0] if colors else self._color(color, True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
-        lw = kw.get("linewidth", kw.get("lw"))
+        # (a scalar edge width; a per-bar sequence isn't drawn per bar here: the default width, as before)
+        lw = _scalar_lw(kw.get("linewidth", kw.get("lw")))
         p = Rects(rects, color=col, colors=colors, label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container",
-                  linewidth=None if lw is None else float(lw))
+                  linewidth=lw)
         if tick_label is not None:
             # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
             labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]

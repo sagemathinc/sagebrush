@@ -64,24 +64,33 @@ for lw in (0, 5):
     fig, ax = plt.subplots()
     sns.histplot([1, 2, 2, 3], edgecolor="red", linewidth=lw, ax=ax)
     print("hist edge", lw, sorted(set(re.findall(r'<rect[^>]*stroke="red" stroke-width="([^"]+)"', svg(fig)))))
+for lw in (1, 2, 5):
+    fig, ax = plt.subplots()
+    sns.stripplot([1, 2], edgecolor="red", linewidth=lw, ax=ax)
+    print("strip edge", lw, sorted(set(re.findall(r'stroke="red" stroke-width="([^"]+)"', svg(fig)))))
 fig, ax = plt.subplots()
-sns.stripplot([1, 2], edgecolor="red", linewidth=2, ax=ax)
-print("strip edge", ax._sns_layers[0]["edge"], ax._sns_layers[0]["linewidth"])
+ax.bar([0, 1], [2, 3], edgecolor="none", linewidth=[1, 3])
+print("bar widths list", len(re.findall(r'<rect[^>]*fill="#[0-9a-f]{6}"', svg(fig))) >= 2)
 fig, ax = plt.subplots()
 sns.lineplot(x=[1, 2, 3], y=[1, 2, 3], ax=ax)
 sns.lineplot(x=[1, 2, 3], y=[3, 2, 1], ax=ax)
 print("line colors", len(set(re.findall(r'<path[^>]*stroke="(#[0-9a-fA-F]{6})"', svg(fig)))))
 fig, ax = plt.subplots()
-sns.violinplot([1, 2, 3], fill=False, inner="point", ax=ax)
-L = ax._sns_layers[0]
-print("violin", L["fill"], L["inner"])
+sns.violinplot([1, 2, 3], fill=False, inner="point", cut=0, ax=ax)
+s = svg(fig)
+outline = re.findall(r'<path d="M([0-9.]+ [0-9.]+)L[^"]*L([0-9.]+ [0-9.]+)"[^>]*stroke="#4c72b0"', s)
+print("violin outline closed", len(outline) == 1 and outline[0][0] == outline[0][1],
+      "points", len(re.findall(r'<circle', s)) >= 3, "filled", bool(re.search(r'<path[^>]*fill="#4c72b0"', s)))
 `], { encoding: "utf8" });
   assert.equal(out, [
     "hist edge 0 []",
     "hist edge 5 ['5']",
-    "strip edge red 2",
+    "strip edge 1 ['1']",
+    "strip edge 2 ['2']",
+    "strip edge 5 ['5']",
+    "bar widths list True",
     "line colors 2",
-    "violin False point",
+    "violin outline closed True points True filled False",
     "",
   ].join("\n"));
 });

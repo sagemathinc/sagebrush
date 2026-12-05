@@ -13,6 +13,8 @@ box labels ['group', 'value'] ['B', 'A']
 numeric categories [(0.0, 2.0), (0.0, 4.0), (1.0, 1.0), (1.0, 3.0)] ['10', '20']
 missing category [(0.0, 1.0), (1.0, 3.0)] ['A', 'B']
 lone points [(0.0, 1.0), (1.0, 2.0)]
+wide order [(0.0, 10.0), (0.0, 20.0), (1.0, 1.0), (1.0, 2.0)] ['1', '0']
+wide same name [(0.0, 1.0), (0.0, 2.0), (0.0, 10.0), (0.0, 20.0)] ['1']
 fliers [0]
 violin singular [([3.0], [0.4])]
 violin singular [([3.0], [0.4])]
@@ -24,3 +26,5 @@ joint limits [0.0, 10.0] [0.0, 10.0] [0.0, 20.0]
 joint bins 1 1
 theme rc pink 30.0
 style rc pink
+theme rc no style pink 30.0
+style rc filtered pink True

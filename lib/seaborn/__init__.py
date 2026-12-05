@@ -15,6 +15,13 @@ __version__ = "0.13.2"
 _DEEP = ["#4c72b0", "#dd8452", "#55a868", "#c44e52", "#8172b3",
          "#937860", "#da8bc3", "#8c8c8c", "#ccb974", "#64b5cd"]
 
+# (the parameters seaborn's set_style sets, and so the only ones its rc= may override)
+_STYLE_KEYS = ("axes.facecolor", "axes.edgecolor", "axes.grid", "axes.axisbelow", "axes.labelcolor", "figure.facecolor",
+               "grid.color", "grid.linestyle", "text.color", "xtick.color", "ytick.color", "xtick.direction",
+               "ytick.direction", "lines.solid_capstyle", "patch.edgecolor", "patch.force_edgecolor", "image.cmap",
+               "font.family", "font.sans-serif", "xtick.bottom", "xtick.top", "ytick.left", "ytick.right",
+               "axes.spines.left", "axes.spines.bottom", "axes.spines.right", "axes.spines.top")
+
 _STYLES = {"darkgrid": "seaborn-v0_8-darkgrid", "whitegrid": "seaborn-v0_8-whitegrid", "dark": "seaborn-v0_8-dark",
            "white": "seaborn-v0_8-white", "ticks": "seaborn-v0_8-ticks"}
 
@@ -35,7 +42,10 @@ def __getattr__(name):
 
 def set_theme(context="notebook", style="darkgrid", palette="deep", font="sans-serif", font_scale=1, color_codes=True,
               rc=None):
-    set_style(style, rc)
+    set_style(style)
+    if rc:
+        # (set_theme's overrides: every key, after the style, as seaborn applies them)
+        plt.rcParams.update(rc)
 
 
 def set(*args, **kw):
@@ -54,8 +64,8 @@ def set_style(style=None, rc=None):
         warnings.filterwarnings("ignore", message="Sagebrush does not draw")
         plt.style.use(_STYLES[style])
         if rc:
-            # (the overrides, after the style, as seaborn applies them)
-            plt.rcParams.update(rc)
+            # (set_style's overrides: only the style's own parameters, as seaborn's)
+            plt.rcParams.update({k: v for k, v in rc.items() if k in _STYLE_KEYS})
 
 
 # ---------------------------------------------------------------- data
@@ -352,20 +362,23 @@ def _groups(data, x, y, orient, order=None):
         elif hasattr(data, "columns") and hasattr(data, "__getitem__"):
             cols = list(data.columns)
         if cols is not None:
-            names = [str(c) for c in cols]
-            byname = dict(zip(names, cols))
-            keep = [str(c) for c in order] if order is not None else names
-            groups = []
-            for nm in keep:
-                v = np.asarray(data[byname[nm]], dtype=float).ravel() if nm in byname else np.zeros(0)
-                groups.append(v[np.isfinite(v)])
-            return keep, groups, ("y" if vert else "x"), True, (None, None)
-        a = np.asarray(data, dtype=float)
-        if a.ndim == 2:
-            groups = [c[np.isfinite(c)] for c in a.T]
-            return [str(i) for i in range(len(groups))], groups, ("y" if vert else "x"), True, (None, None)
-        a = a.ravel()
-        return [None], [a[np.isfinite(a)]], ("y" if vert else "x"), False, (None, None)
+            # (columns named alike as strings are one category, as seaborn's: {1: ..., "1": ...} draws both under
+            # one tick)
+            vals = {}
+            for c in cols:
+                v = np.asarray(data[c], dtype=float).ravel()
+                vals.setdefault(str(c), []).append(v[np.isfinite(v)])
+            names = list(vals)
+        else:
+            a = np.asarray(data, dtype=float)
+            if a.ndim != 2:
+                a = a.ravel()
+                return [None], [a[np.isfinite(a)]], ("y" if vert else "x"), False, (None, None)
+            vals = {str(i): [c[np.isfinite(c)]] for i, c in enumerate(a.T)}
+            names = list(vals)
+        keep = [str(c) for c in order] if order is not None else names
+        groups = [np.concatenate(vals[nm]) if nm in vals else np.zeros(0) for nm in keep]
+        return keep, groups, ("y" if vert else "x"), True, (None, None)
     if x is not None and y is not None:
         xs, ys = (data[x], data[y]) if isinstance(x, str) else (x, y)
         xa, ya = list(xs), list(ys)
@@ -374,7 +387,10 @@ def _groups(data, x, y, orient, order=None):
         names = (_label(data, x), _label(data, y))
         # (the categories are x's values, vertically; y's, horizontally)
         cats_v, vals_v, axis = (xa, ya, "y") if vert else (ya, xa, "x")
-        cats = _category_order(cats_v, order)
+        src = xs if cats_v is xa else ys
+        # (an ordered or unordered pandas category: its levels, unobserved ones too, as seaborn's order)
+        levels = getattr(getattr(src, "cat", None), "categories", None)
+        cats = list(order) if order is not None else (list(levels) if levels is not None else _category_order(cats_v, None))
         groups = []
         for c in cats:
             v = np.asarray([vv for cc, vv in zip(cats_v, vals_v) if not _null(cc) and cc == c], dtype=float)
@@ -518,10 +534,15 @@ def violinplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=Non
         half = d / top * (width / 2)
         if fill:
             _fill_violin(ax, axis, i, s, half, main)
+        # (the outline, closed back to its first point)
+        across = (i - half).tolist() + (i + half)[::-1].tolist()
+        along = s.tolist() + s[::-1].tolist()
+        across.append(across[0])
+        along.append(along[0])
         if axis == "y":
-            ax.plot((i - half).tolist() + (i + half)[::-1].tolist(), s.tolist() + s[::-1].tolist(), color=edge)
+            ax.plot(across, along, color=edge)
         else:
-            ax.plot(s.tolist() + s[::-1].tolist(), (i - half).tolist() + (i + half)[::-1].tolist(), color=edge)
+            ax.plot(along, across, color=edge)
         st = _box_stats(v)
         if inner is not None and inner.startswith("box"):
             _seg(ax, axis, i, st["whislo"], st["whishi"], color=edge, linewidth=1.5)
