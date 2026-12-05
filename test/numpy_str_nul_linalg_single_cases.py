@@ -202,6 +202,10 @@ for ax in ((0, 1, 2**31), (0, 1, 3), (0, 1, 2), (), (0, 0, 0), (-9, 1, 2, 0)):
 for n_ in (1.5, 2.0, np.float64(2), np.float32(-1), "2", None, True, False, np.int8(2), np.int64(-1), np.uint8(3)):
     show(f"matrix_power n={n_!r}", lambda: L.matrix_power(np.array([[1., 2.], [3., 4.]]), n_))
 show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.5))
+# an array exponent: only a zero-dimensional integer one is an index (one element of rank 1 or 2 is not)
+for lab, n_ in (("array(2)", np.array(2)), ("array([2])", np.array([2])), ("array([[2]])", np.array([[2]])),
+                ("array(2.0)", np.array(2.0)), ("array([True])", np.array([True]))):
+    show(f"matrix_power n={lab}", lambda: L.matrix_power(np.array([[0., 1.], [1., 0.]]), n_))
 import time
 for n in (40_000, 200_000):
     s = "a" + "\0" * n + "b"

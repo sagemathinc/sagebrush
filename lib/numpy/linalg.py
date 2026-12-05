@@ -202,7 +202,10 @@ def _inv(a):
 def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
-    # (as NumPy's: the exponent through operator.index, anything else its TypeError)
+    # (as NumPy's: the exponent through operator.index, anything else its TypeError; an array of one or more
+    # dimensions is no index there, even with one integer element)
+    if isinstance(n, _np.ndarray) and n.ndim != 0:
+        raise TypeError("exponent must be an integer") from TypeError("only integer scalar arrays can be converted to a scalar index")
     try:
         n = _operator.index(n)
     except TypeError as e:
