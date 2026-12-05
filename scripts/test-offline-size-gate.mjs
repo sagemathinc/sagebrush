@@ -57,7 +57,7 @@ function dist({ files = 3, stored = 300, maxEntry = 200, transfer = 100, invRaw,
   const digests = { "docs-index-python.json": { sha256: sha(docs), size: docs.length, headers: {} }, "offline-inventory.json": { sha256: sha(readFileSync(join(d, "offline-inventory.json"))), size: 1, headers: {} },
     ...Object.fromEntries(lazy.map((p, i) => [p, { sha256: build == null ? "0".repeat(64) : h(`s${i}`, 64), size: sizes[i], headers: {} }])),
     ...(build == null ? {} : { "./": { sha256: h(".", 64), size: 10, headers: { "Content-Security-Policy": `script-src 'self' 'sha256-${createHash("sha256").update(build).digest("base64")}'` } } }) };
-  const shell = build == null ? [] : ["./", `sagebrush-engine.wasm?h=${h("w", 16)}`];
+  const shell = build == null ? [] : ["./", `sagebrush-engine.wasm?h=${h("w", 16)}`, `lib/core.pre.${h("p", 16)}.json`, `lib/tzdata/${h("t", 64)}.tzif`, `lib/tzdata/index-${h("i", 64)}.json`];
   const swHead = `const VERSION = "${sha(commit).slice(0, 16)}";\nconst SHELL = ${JSON.stringify(shell)};\nconst LAZY = ${JSON.stringify(lazy)};\nconst DIGESTS = ${JSON.stringify(digests)};\nconst CACHE = "sagebrush-" + VERSION;\n//`;
   const read = (n) => readFileSync(join(d, n));
   writeFileSync(join(d, "sw.js"), sized({ prefix: swHead, suffix: "\n", raw: swRaw ?? swHead.length + 10, gz: swGz, norm: (b) => normalizeSw(b, read) }));
@@ -143,7 +143,22 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
     const np = normalizeSw(swOf(p), rd(p)), sp = swOf(p).toString("utf8");
     ok(!swOf(p).equals(swOf(q)) && np.equals(normalizeSw(swOf(q), rd(q))), "two builds of the same code (chunk names, ?h=, DIGESTS sha256 and CSP hashes all differ): the same normalized bytes");
     const n = np.toString("utf8");
-    ok(/"sagebrush-engine\.wasm\?h=0{16}"/.test(n) && /\.src\.0{16}\.json"/.test(n) && !/"sha256":"(?!0{64})/.test(n) && /'sha256-0{43}='/.test(n), "each content hash form is zeroed: ?h=, .src. names, DIGESTS sha256, the CSP's sha256 source");
+    ok(/"sagebrush-engine\.wasm\?h=0{16}"/.test(n) && /\.src\.0{16}\.json"/.test(n) && /"lib\/core\.pre\.0{16}\.json"/.test(n) && /"lib\/tzdata\/0{64}\.tzif"/.test(n) && /"lib\/tzdata\/index-0{64}\.json"/.test(n) && !/"sha256":"(?!0{64})/.test(n) && /'sha256-0{43}='/.test(n),
+      "each content hash form is zeroed: ?h=, .src. and .pre. names, the tz data's .tzif and index names, DIGESTS sha256, the CSP's sha256 source");
+    // (each form alone: a build differing only there measures the same)
+    for (const [what, re, n] of [[".pre. name", /(lib\/core\.pre\.)[0-9a-f]{16}/, 16], ["tz .tzif name", /(lib\/tzdata\/)[0-9a-f]{64}(?=\.tzif)/, 64], ["tz index name", /(lib\/tzdata\/index-)[0-9a-f]{64}/, 64]]) {
+      const other = sp.replace(re, `$1${"f".repeat(n)}`);
+      ok(other !== sp && normalizeSw(Buffer.from(other), rd(p)).equals(np), `a build differing only in its ${what} hash measures the same`);
+    }
+    // (code after a literal, on its line, is code: never touched, hash-shaped strings included)
+    for (const name of ["SHELL", "LAZY", "DIGESTS"]) {
+      const tail = ` globalThis.u = "x?h=0123456789abcdef"; globalThis.v = "${"ab".repeat(32)}";`;
+      const withCode = sp.replace(new RegExp(`^(const ${name} = .*;)$`, "m"), `$1${tail}`);
+      const out = normalizeSw(Buffer.from(withCode), rd(p)).toString("utf8");
+      ok(withCode !== sp && out.includes(tail), `code after the ${name} literal on its line is untouched, its hash-shaped strings too`);
+    }
+    ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^(const LAZY = \[.*\]);$/m, "$1 ;")), rd(p)), /LAZY is not a one-line JSON literal followed by ;/), "refused: a literal not followed by ;");
+    ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^const SHELL = \[/m, "const SHELL = [\n")), rd(p)), /SHELL is not a one-line JSON literal/), "refused: a literal over two lines");
     const still = (name, f) => ok(!normalizeSw(Buffer.from(f(sp)), rd(p)).equals(np), "survives the normalization: " + name);
     still("a LAZY file's size", (s) => s.replace('"size":200', '"size":201'));
     still("a chunk's name", (s) => s.replace("lib/g1.src.", "lib/h1.src."));

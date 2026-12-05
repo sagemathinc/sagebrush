@@ -32,13 +32,32 @@ function literal(sw, name) {
 // sha256 of docs-index-python.json (its source links name the commit) and of offline-inventory.json (its transfer
 // estimate compresses that index).  Anything missing, repeated, malformed or not matching its dist file fails closed.
 // Then (Rule A-2, Dec 5: the same code measures the same on any machine) every content hash the build writes into the
-// SHELL, LAZY and DIGESTS lines is zeroed too: each DIGESTS sha256, the 16 hex of a name's ?h= and of a lib chunk's
-// .src./.pre. name, and a header's 'sha256-...' source.  They move with the bytes a toolchain or a rebuilt engine emits
-// (a few gzip bytes either way), not with sw.js's code; the names, sizes, headers and code are measured as they are.
-export const NORMALIZED = "rule-A-2/V4: VERSION + DIGESTS sha256 of docs-index-python.json, offline-inventory.json zeroed; every content hash in SHELL, LAZY and DIGESTS zeroed";
-/** the content hashes of Rule A-2, each [prefix, hash, what must follow] */
-export const HASHES = [/("sha256":")([0-9a-f]{64})(?=")/g, /(\?h=)([0-9a-f]{16})(?=")/g, /(\.(?:src|pre)\.)([0-9a-f]{16})(?=\.json")/g, /('sha256-)([A-Za-z0-9+/]{43})(?==')/g];
+// SHELL, LAZY and DIGESTS literals is zeroed too: any run of exactly 16 or 64 lowercase hex digits standing alone (each
+// DIGESTS sha256, a name's ?h=, a lib chunk's .src./.pre. name, the tz data's <sha>.tzif and index-<sha>.json, and any
+// name form to come), and a header's 'sha256-...' source.  They move with the bytes a toolchain or a rebuilt engine
+// emits (a few gzip bytes either way), not with sw.js's code.  Only the JSON literal after `const NAME = ` is read, up
+// to its own closing bracket: code after it on the line is never touched.  Names, sizes, headers and code count as
+// they are.
+export const NORMALIZED = "rule-A-2/V4.1: VERSION + DIGESTS sha256 of docs-index-python.json, offline-inventory.json zeroed; every 16- or 64-hex run and CSP sha256 source in the SHELL, LAZY and DIGESTS literals zeroed";
+/** the content hashes of Rule A-2, each (prefix)(hash) */
+export const HASHES = [/((?<![0-9A-Za-z]))([0-9a-f]{64}|[0-9a-f]{16})(?![0-9A-Za-z])/g, /('sha256-)([A-Za-z0-9+/]{43})(?==')/g];
 export const HASHED_LINES = ["SHELL", "LAZY", "DIGESTS"];
+/** the end (exclusive) of the JSON array or object that starts at s[i], or -1: brackets counted outside strings */
+export function literalEnd(s, i) {
+  if (s[i] !== "[" && s[i] !== "{") return -1;
+  let depth = 0, str = false;
+  for (let k = i; k < s.length; k++) {
+    const c = s[k];
+    if (str) {
+      if (c === "\\") k++;
+      else if (c === '"') str = false;
+    } else if (c === '"') str = true;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") { if (--depth === 0) return k + 1; }
+    else if (c === "\n") return -1;
+  }
+  return -1;
+}
 // (the span topology is pinned per ceiling record, never inferred, daybreak3: the merge base predates
 // offline-inventory.json, so its record names the legacy topology, where the inventory's file and DIGESTS entry must
 // both be absent; the head's names the inventory topology, where both must be present, exact-once and authenticated)
@@ -89,9 +108,13 @@ export function normalizeSw(swBytes, read, topology = "inventory-3span", authVer
   //  among them, zeroed once)
   const lines = [];
   for (const name of HASHED_LINES) {
-    const l = one(new RegExp(`^const ${name} = .*;$`, "gm"), `${name} lines`);
-    lines.push([at(l.index), at(l.index + l[0].length)]);
-    for (const re of HASHES) for (const m of l[0].matchAll(re)) spans.push([at(l.index + m.index + m[1].length), Buffer.byteLength(m[2])]);
+    const l = one(new RegExp(`^const ${name} = `, "gm"), `${name} lines`);
+    const start = l.index + l[0].length, end = literalEnd(sw, start);
+    if (end < 0 || sw[end] !== ";") throw new Error(`sw.js: ${name} is not a one-line JSON literal followed by ;`);
+    const lit = sw.slice(start, end);
+    try { JSON.parse(lit); } catch { throw new Error(`sw.js: ${name}'s literal is not JSON`); }
+    lines.push([at(start), at(end)]);
+    for (const re of HASHES) for (const m of lit.matchAll(re)) spans.push([at(start + m.index + m[1].length), Buffer.byteLength(m[2])]);
   }
   const out = Buffer.from(swBytes);
   for (const [i, n] of spans) out.fill(0x30, i, i + n);
