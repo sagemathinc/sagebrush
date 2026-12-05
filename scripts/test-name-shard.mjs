@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 // (--list: print the shard's test names, one JSON array, and run nothing.  --weigh: print the seconds each of SOURCE's
 //  tests took in the given logs of node --test's spec reporter, CI's job logs, as X.weights.json, below, holds them)
@@ -39,6 +40,12 @@ for (const file of [sourceFile, ...rowFiles]) {
 // (a name twice would match in both shards' patterns: each test must be selected by exactly one shard)
 const duplicate = names.find((name, position) => names.indexOf(name) !== position);
 if (duplicate !== undefined) throw new Error(`${sourceFile}: duplicate test name ${JSON.stringify(duplicate)}`);
+// (a test's key in X.weights.json: its name's SHA-256, 16 hex digits, not the name itself, so the file copies no test
+//  name's text (scripts/public-text.mjs checks every tracked file); two names with one key are refused)
+const key = (name) => createHash("sha256").update(name).digest("hex").slice(0, 16);
+const keys = names.map(key);
+const clash = keys.find((k, position) => keys.indexOf(k) !== position);
+if (clash !== undefined) throw new Error(`${sourceFile}: two test names have the key ${clash}`);
 if (weigh) {
   // (a passed or failed test's line: "✔ NAME (12.3ms)", after the log's timestamp if it has one)
   const known = new Set(names), seconds = {};
@@ -48,11 +55,11 @@ if (weigh) {
       if (m && known.has(m[1])) seconds[m[1]] = Math.round(Number(m[2]) / 100) / 10;
     }
   }
-  console.log(JSON.stringify({ seconds: Object.fromEntries(names.filter((n) => n in seconds).map((n) => [n, seconds[n]])) }, null, 1));
+  console.log(JSON.stringify({ seconds: Object.fromEntries(names.filter((n) => n in seconds).map((n) => [key(n), seconds[n]])) }, null, 1));
   process.exit(0);
 }
 // (the shards' times: X.weights.json beside X.test.ts, the seconds its tests took (--weigh), packs the tests it names
-//  heaviest first, each into the shard with the least time so far, so that the shards take about as long; without
+//  (by key, below) heaviest first, each into the shard with the least time so far, so that the shards take about as long; without
 //  it, or for a test it doesn't name (one added since), the I-th of those goes to shard I mod N.  So a test added
 //  moves no other between shards, and a name it has that is gone (renamed or removed) is ignored)
 const weightsFile = sourceFile.endsWith(".test.ts") ? sourceFile.slice(0, -".test.ts".length) + ".weights.json" : null;
@@ -61,12 +68,13 @@ for (const [name, s] of Object.entries(weights)) {
   if (!(typeof s === "number" && s >= 0)) throw new Error(`${weightsFile}: ${JSON.stringify(name)}: not a number of seconds`);
 }
 const shardOf = new Map(), load = Array(total).fill(0);
-const weighed = names.filter((n) => Object.hasOwn(weights, n));
+const weight = (n) => weights[key(n)];
+const weighed = names.filter((n) => Object.hasOwn(weights, key(n)));
 // (heaviest first, ties in the file's order; into the least-loaded shard, ties to the lowest)
-for (const n of [...weighed].sort((a, b) => weights[b] - weights[a] || names.indexOf(a) - names.indexOf(b))) {
+for (const n of [...weighed].sort((a, b) => weight(b) - weight(a) || names.indexOf(a) - names.indexOf(b))) {
   const k = load.indexOf(Math.min(...load));
   shardOf.set(n, k);
-  load[k] += weights[n];
+  load[k] += weight(n);
 }
 names.filter((n) => !shardOf.has(n)).forEach((n, position) => shardOf.set(n, position % total));
 const selected = names.filter((n) => shardOf.get(n) === index - 1);

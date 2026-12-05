@@ -51,6 +51,10 @@ test("test-name-shard: X.weights.json packs the shards by the tests' seconds; ne
   try {
     const main = join(dir, "x.test.ts");
     const weights = join(dir, "x.weights.json");
+    // (keyed by the name's SHA-256, 16 hex digits)
+    const { createHash } = require("node:crypto");
+    const key = (n: string) => createHash("sha256").update(n).digest("hex").slice(0, 16);
+    const keyed = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([n, s]) => [key(n), s]));
     writeFileSync(main, ["a", "b", "c", "d", "e"].map((n) => `test("${n}", () => {});\n`).join(""));
     const list = (i: number, n = 2) => {
       const r = spawnSync(process.execPath, [script, main, "unused.js", `${i}/${n}`, "--list"], { encoding: "utf8" });
@@ -61,14 +65,14 @@ test("test-name-shard: X.weights.json packs the shards by the tests' seconds; ne
     assert.deepEqual([list(1), list(2)], [["a", "c", "e"], ["b", "d"]]);
     // (a 10 s, e 9 s, the rest 1 s, and a gone name: heaviest first, each into the least-loaded shard, ties to the
     // lower shard and in the file's order: a, e, then b to 2 (9), c to 1 (10 = 10), d to 2)
-    writeFileSync(weights, JSON.stringify({ seconds: { a: 10, b: 1, c: 1, d: 1, e: 9, gone: 50 } }));
+    writeFileSync(weights, JSON.stringify({ seconds: keyed({ a: 10, b: 1, c: 1, d: 1, e: 9, gone: 50 }) }));
     assert.deepEqual([list(1), list(2)], [["a", "c"], ["b", "d", "e"]]);
     assert.deepEqual([list(1, 3), list(2, 3), list(3, 3)], [["a"], ["e"], ["b", "c", "d"]]);
     // (two tests added, not weighed: by their own positions, the weighed ones staying where they were)
     writeFileSync(main, ["a", "b", "new1", "c", "d", "e", "new2"].map((n) => `test("${n}", () => {});\n`).join(""));
     assert.deepEqual([list(1), list(2)], [["a", "new1", "c"], ["b", "d", "e", "new2"]]);
     // (a weight that isn't seconds is refused)
-    writeFileSync(weights, JSON.stringify({ seconds: { a: "10" } }));
+    writeFileSync(weights, JSON.stringify({ seconds: keyed({ a: "10" }) }));
     const bad = spawnSync(process.execPath, [script, main, "unused.js", "1/2", "--list"], { encoding: "utf8" });
     assert.notEqual(bad.status, 0);
     assert.match(bad.stderr, /not a number of seconds/);
@@ -77,7 +81,7 @@ test("test-name-shard: X.weights.json packs the shards by the tests' seconds; ne
     writeFileSync(log, "2026-12-04T12:18:33.2279198Z ✔ a (7015.4ms)\n✖ c (1250ms)\n✔ elsewhere (5ms)\n");
     const w = spawnSync(process.execPath, [script, main, "--weigh", log], { encoding: "utf8" });
     assert.equal(w.status, 0, w.stderr);
-    assert.deepEqual(JSON.parse(w.stdout), { seconds: { a: 7, c: 1.3 } });
+    assert.deepEqual(JSON.parse(w.stdout), { seconds: keyed({ a: 7, c: 1.3 }) });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
