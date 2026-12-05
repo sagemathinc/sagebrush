@@ -590,9 +590,18 @@ def _swatch(f):
     return css if a >= 1 else "rgba(%d, %d, %d, %s)" % (int(css[1:3], 16), int(css[3:5], 16), int(css[5:7], 16), _fmt_num(a))
 
 
+class _LegendQuiver:
+    """a quiver as one legend's entry: its swatch color as of legend(), its other options the quiver's own"""
+    kind = "quiver"
+
+    def __init__(self, p):
+        from collections import ChainMap
+        self.options = ChainMap({"color": p.swatch}, p.options)
+
+
 def _rgba_css(r):
     """an (r, g, b, a) as the SVG's (hex color, opacity)"""
-    return "#%02x%02x%02x" % tuple(int(float(v) * 255 + 0.5) for v in r[:3]), float(r[3])
+    return "#%02x%02x%02x" % tuple(round(float(v) * 255) for v in r[:3]), float(r[3])  # (as matplotlib's to_hex)
 
 
 class Axes:
@@ -991,9 +1000,10 @@ class Axes:
                     if m and mask[i % m]:
                         out.append(None)
                         continue
-                    t = float(next(it))
-                    css, a = (colormap(t, name), 1.0) if isinstance(name, str) else _rgba_css(name(t))
-                    out.append((css, al[i % len(al)] if al else a))
+                    t, ai = float(next(it)), al[i % len(al)] if al else None
+                    # (a colormap's: alpha as its __call__ applies it, a "bad" (NaN) value's zeros kept)
+                    css, a = (colormap(t, name), 1.0 if ai is None else ai) if isinstance(name, str) else _rgba_css(name(t, alpha=ai))
+                    out.append((css, a))
                 p.swatch = _swatch(out[0] if out else None)
                 return out
         else:
@@ -2015,10 +2025,8 @@ class Axes:
         else:
             self._opts.pop("legend_title", None)
         self._opts["legend"] = True
-        self._opts["legend_entries"] = entries
-        for p, _ in entries:
-            if p.kind == "quiver":  # (its colors as of now: matplotlib's legend copies them when it is made)
-                p.options["color"] = p.swatch
+        # (a quiver's swatch its colors as of now, this legend's own: matplotlib's legend copies them when it is made)
+        self._opts["legend_entries"] = [(_LegendQuiver(p), s) if p.kind == "quiver" else (p, s) for p, s in entries]
         if loc is not None:
             # (as matplotlib checks it; "best" is drawn upper right)
             if isinstance(loc, str):

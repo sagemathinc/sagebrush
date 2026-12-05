@@ -402,3 +402,26 @@ u[0] = 9; x[0] = 5; print(q.U.tolist(), q.V.tolist(), q.X.tolist(), arrows())
 `);
   assert.equal(out, "[1, 2] [0, 0] [5.0, 2.0] [('#000000', '1', 2)]\n");
 });
+
+test("quiver: each legend its own swatch; alpha keeps a bad value transparent; hex colors as to_hex rounds (review round 3)", () => {
+  // (matplotlib 3.11.1: the swatches #ff0000 then #440154; the second arrow (C normalized to NaN) white at
+  // (1.45, 0); to_hex's #4c0000 and #00b200)
+  const out = py(setup + `
+from matplotlib.colors import ListedColormap
+def legs():
+    plt.gcf().savefig(f); return re.findall(r'width="22" height="10" fill="([^"]*)"', open(f).read())
+fig, (a1, a2) = plt.subplots(1, 2); q = a1.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0, 1], color="red")
+a1.legend([q], ["first"]); print(legs()); a2.legend([q], ["second"]); print(legs())
+plt.close("all"); plt.figure()
+plt.quiver([0, 1], [0, 0], [1, 1], [0, 0], [0., 1e308], norm=Normalize(-1e308, 1e308), cmap=ListedColormap([(1, 0, 0, 0), (0, 1, 0, .75)]),
+           alpha=.5, scale=2, width=.025); print(arrows())
+plt.close("all"); plt.figure(); plt.quiver([1, 1], [0, 0], [0., 1.], cmap=ListedColormap([(.3, 0, 0), (0, .7, 0)])); print(arrows())
+`);
+  assert.equal(out, [
+    "['#ff0000']",
+    "['#ff0000', '#440154']",
+    "[('#ff0000', '0.5', 1), ('#000000', '0', 1)]",
+    "[('#4c0000', '1', 1), ('#00b200', '1', 1)]",
+    "",
+  ].join("\n"));
+});
