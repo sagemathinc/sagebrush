@@ -187,11 +187,15 @@ class GitHubTest(unittest.TestCase):
                     {"id": 3, "app": {"id": 6050750, "slug": "sagebrush-pretest"}, "head_sha": sha, "started_at": "1"},
                     {"id": 4, "app": None, "head_sha": sha, "started_at": "5"}]}
 
+        seen = []
+
         class S:
             def get(self, *a, **k):
+                seen.append(k.get("params"))
                 return R()
         g = github.GitHub("o/r", lambda: ("T", 4e9), session=S())
         self.assertEqual(g.check_run(sha, "pretest", 6050750)["id"], 3)   # (not the slug impostor or the other head)
+        self.assertEqual(seen[0]["app_id"], 6050750)                      # (and asked of GitHub server-side)
         self.assertIsNone(g.check_run(sha, "pretest", 7))
 
     def test_git_env_keeps_the_token_out_of_argv(self):

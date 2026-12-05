@@ -132,7 +132,9 @@ class GitHub:
         """The latest check run `name` on exactly sha posted by the App with id `app_id`, or None. Bound by the App's
         numeric id (a slug can be taken by another App) and by head_sha (the API can list runs whose head differs):
         the pretest flip condition F1 (the pretest security re-review, Dec 5)."""
-        runs = self.get(f"/repos/{self.repo}/commits/{sha}/check-runs", check_name=name, per_page=50)["check_runs"]
+        # (app_id is filtered server-side too, so other Apps' same-name runs can't crowd the one page out)
+        runs = self.get(f"/repos/{self.repo}/commits/{sha}/check-runs", check_name=name, app_id=int(app_id),
+                        per_page=50)["check_runs"]
         runs = [r for r in runs if (r.get("app") or {}).get("id") == int(app_id) and r.get("head_sha") == sha]
         return max(runs, key=lambda r: r.get("started_at") or "") if runs else None
 
