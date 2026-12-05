@@ -1,7 +1,7 @@
 // What the hosted site must serve of the service worker's lists: every SHELL entry is precached when the worker
 // installs, so one the site lacks fails the install (no offline) and, for KaTeX's stylesheet, the page's math.
-// Checked when web/build.ts stages the site, and again on the release artifact (web/cloud/deploy/build-release.sh),
-// not only by the post-deploy smoke (Dec 5: katex/ and icons/ were never copied into the site after the cloud move).
+// Checked when web/build.ts stages the site, and again on the hosted release artifact,
+// not only by the post-deploy smoke (Dec 5: katex/ and icons/ were never copied into the hosted site after it moved into this repository).
 
 /** a SHELL entry's file: "./" is the page, a "?h=" query is dropped */
 export const shellFile = (p) => (p === "./" ? "index.html" : p.split("?")[0]);

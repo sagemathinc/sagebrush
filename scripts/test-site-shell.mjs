@@ -36,9 +36,9 @@ r = cli([join(d, "sw.js"), join(d, "public")]);
 ok(r.status === 0, "the CLI passes a site with every SHELL file");
 rmSync(d, { recursive: true, force: true });
 
-// (the build copies KaTeX and the icons into the site and checks SHELL; the release checks it again)
-const build = readFileSync(join(root, "web", "build.ts"), "utf8"), release = readFileSync(join(root, "web", "cloud", "deploy", "build-release.sh"), "utf8");
+// (the build copies KaTeX and the icons into the site and checks SHELL)
+const build = readFileSync(join(root, "web", "build.ts"), "utf8");
 ok(/if \(hasSite\) for \(const f of KATEX\) copyFileSync\(join\(here, "dist", f\), join\(siteDir, "public", f\)\);/.test(build) && /if \(hasSite\) for \(const f of ICONS\) copyFileSync\(join\(here, "dist", f\), join\(siteDir, "public", f\)\);/.test(build), "web/build.ts copies KaTeX's files and the icons into the site");
 ok(/const miss = missingShell\(SHELL, \(f\) => existsSync\(join\(siteDir, "public", f\)\)\);\n\s*if \(miss\.length\) throw/.test(build) && build.indexOf("missingShell(SHELL") > build.indexOf("for (const f of SITE_FILES) {"), "web/build.ts refuses a site without a SHELL file, after the site's files are copied");
-ok(/node web\/site-shell\.mjs web\/dist\/sw\.js web\/cloud\/site\/public \|\| die/.test(release) && release.indexOf("node web/site-shell.mjs") > release.indexOf("node web/cloud/prepare-site.mjs"), "the release checks the hosted site's copy after prepare-site");
+// (the release's own check of the hosted copy is pinned by the hosted service's tests, beside its script)
 console.log(`site shell: ${n} checks ok`);
