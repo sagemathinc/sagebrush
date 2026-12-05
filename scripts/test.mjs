@@ -27,7 +27,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { availableParallelism, homedir, tmpdir } from "node:os";
-import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planShards } from "../ci/pretest/controller.mjs";
@@ -214,7 +214,6 @@ export const PORTS = join("/tmp", `sagebrush-make-test-ports-${typeof process.ge
 export const portFree = (p) => spawnSync("python3", ["-I", "-c", "import socket, sys\ns = socket.socket()\ntry:\n    s.bind(('127.0.0.1', int(sys.argv[1])))\nexcept OSError:\n    sys.exit(1)", String(p)]).status === 0;
 // A run's port claimer: claim() -> the next port from start (wrapping within 20000-32767) that no live run has claimed
 // and nothing holds; claim.release() drops this run's claims
-export const STALE_TAKEOVER_MS = 10_000;
 export function portClaimer(dir, start, { pid = process.pid, free = portFree, uid } = {}) {
   if (uid === undefined) privateDir(dir, "the lane ports' directory");
   else privateDir(dir, "the lane ports' directory", uid);
@@ -233,10 +232,9 @@ export function portClaimer(dir, start, { pid = process.pid, free = portFree, ui
       //  lockWork's takeover; a run that can't get the takeover skips the port)
       if (!ok) {
         const owner = readOwner(f);
-        // (a takeover whose run died holding it, older than a takeover ever lasts, is cleared first: else that port would
-        //  be skipped for good)
-        const t = `${f}.takeover`, held = readOwner(t);
-        if (held !== null && !alive(held)) { try { if (Date.now() - statSync(t).mtimeMs > STALE_TAKEOVER_MS && readOwner(t) === held) rmSync(t, { force: true }); } catch {} }
+        // (a takeover file left by a run killed while holding it is never cleared: clearing one races a live run's fresh
+        //  one, and two runs could then share a port; that port is skipped instead, one port of the range lost)
+        const t = `${f}.takeover`;
         if (owner !== null && !alive(owner) && take(t)) {
           try { if (readOwner(f) === owner) { rmSync(f, { force: true }); ok = take(f); } } finally { rmSync(`${f}.takeover`, { force: true }); }
         }

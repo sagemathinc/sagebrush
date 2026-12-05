@@ -195,15 +195,13 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       writeFileSync(join(dir, "22006"), "999999999"); writeFileSync(join(dir, "22006.takeover"), String(process.ppid));
       const c2 = three();
       ok(c2 === 22007 && readFileSync(join(dir, "22006"), "utf8") === "999999999", `a stale claim under another run's takeover is skipped (${c2})`);
-      // (a takeover its run died holding: cleared once older than any takeover lasts, then the port is had; a young one
-      //  is left to its run)
+      // (a takeover its run died holding is left, old or young: that port is skipped, never claimed twice)
       writeFileSync(join(dir, "22008"), "999999999"); writeFileSync(join(dir, "22008.takeover"), "999999998");
-      writeFileSync(join(dir, "22009"), "999999999"); writeFileSync(join(dir, "22009.takeover"), "999999998");
-      const old = (Date.now() - T.STALE_TAKEOVER_MS - 5000) / 1000;
+      const old = (Date.now() - 60_000) / 1000;
       utimesSync(join(dir, "22008.takeover"), old, old);
       const four = T.portClaimer(dir, 22008, { pid: process.pid, free: () => true });
-      const c3 = [four(), four()];
-      ok(c3.join() === "22008,22010" && !existsSync(join(dir, "22008.takeover")) && existsSync(join(dir, "22009.takeover")), `a dead run's old takeover is cleared and its port had; a young one is left (${c3})`);
+      const c3 = four();
+      ok(c3 === 22009 && existsSync(join(dir, "22008.takeover")) && !/rmSync\(t\b/.test(src), `a dead run's takeover is left and its port skipped (${c3})`);
       ok(/if \(owner !== null && !alive\(owner\) && take\(t\)\) \{\n\s*try \{ if \(readOwner\(f\) === owner\)/.test(src), "a takeover is exclusive and re-checks the claim's owner while held");
       // (the directory is this account's own and private: a link, or another account's, is refused)
       const target = mkdtempSync(join(tmpdir(), "ports-target-")), link = join(tmpdir(), `ports-link-${process.pid}`);
