@@ -23,3 +23,14 @@ The CPython-only recorder-contract-controls.py exercises normal/-O/PYTHONOPTIMIZ
 The frozen Stage1 preflight commit81c35e8e and its immutable packet retain the original draft/history. No34-case program, expression, ID, intent or feature changed: Stage2 only removed unrecorded top-level input flags. Before final recording, the observer avoided unnecessary exported scalar-class dependencies, installed source-free warnings, replaced unsupported target argparse with explicit CLI parsing, distinguished lazy qcut-lookup refusal, and closed its own file handles. Preliminary captures contained recorder-owned ResourceWarnings; they remain private, unchanged and hash-bound as superseded diagnostics. The final pair preserves all34 case answers/metadata while removing those recorder-owned warnings; genuine API warning capture remains enabled. Canonical goldens were not hand-edited or numerically reconstructed.
 
 CLEAN-ROOM: no upstream pandas/NumPy or other reference implementation/dependency source was read, searched or introspected. Only known owned code/metadata, synthetic fixtures and real public API execution were used. No product implementation change is made; the pandas area retains issue4162. Author READY requires independent correctness and TESTS review; it is not self-CLEAR.
+
+
+## Narrow review carry
+
+Two focused contracts extend the original 34 rows: integer `q=7` on eight consecutive values and a category label larger than the exact binary64 integer range. Original programs and IDs are unchanged. `history/round0` preserves the original cases, golden, provenance and generating recorder byte for byte. Final references were genuinely repeated with the pinned releases after the observer change.
+
+Original integer scalar payloads now use `integer` with a canonical decimal string, after their original type/dtype is captured. This applies recursively to NumPy payloads, categories, indexes and shape dimensions; booleans retain boolean payloads. JSON parsing never rounds these original integers. Row, category, code, index and bin order remain exact.
+
+The focused public-API wrong-grid and rounded-label controls replay through the ordinary harness with the capability registration retained. Reference/replay positives are controls, not target qcut agreement. The real target still has one lookup capability gap under pandas issue #4162. No observer failure is registered as a new exemption.
+
+Deferred review backlog: duplicate-edge label counts, zero integer q, constant data with one quantile, nullable integer input, datetime input and positive warning coverage. Previously noted harness self-test gaps, pinning observer failures, historical metadata hashes and typography remain disclosed rather than silently broadened into this carry.

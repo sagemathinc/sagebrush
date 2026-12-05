@@ -31,3 +31,11 @@ Positive controls after a real unmutated baseline is confirmed green: replay a f
 Anchor each runtime mutation to the exact intended function/site and prove it changes the selected original observation before assessing the harness. Use the actual full harness and fresh baseline, not an isolated comparator or fabricated observed object as a substitute. Restore exact input/recorder/golden/KNOWN/provenance bytes and source-matched artifact hashes after every control. Use per-command process-group deadlines and Node test timeout; enumerate and stop all owned descendants on timeout. No persistent watcher/sensor or process may remain.
 
 When released, use at most the explicitly granted owned spot slot, record rate and conservative disk-inclusive estimate, provider self-DELETE timer and auto-delete disk, hard stop below $5, no restart/replacement to evade the cap, and provider-verify deletion. A preflight grants none of those actions. Independent correctness and TESTS review, rather than the author, decide acceptance.
+
+
+## Focused blocking review controls
+
+- Real integer-q wrapper: replace an integer q by the unadjusted public NumPy linspace grid, then call the original public qcut. Require only PD310Q-035 to differ, and require ordinary-harness rejection with the lookup capability still registered. Restore a real reference replay and require success.
+- Real large-label wrapper: replace only integer label 9007199254740993 by 9007199254740992 before the original public qcut call. Require only PD310Q-036 to differ and the same ordinary-harness rejecting/restored-positive checks.
+- Exact original integer payloads use decimal strings recursively with their original type/dtype metadata. The harness self-test rejects the one-unit tag change. Separate direct real public-API probes cover Python/NumPy scalars, a large-integer Index/name and the actual categorical result through JSON/Node transport.
+- Recorder prewrite guards and the complete observer-control runner execute normally, with -O, and with PYTHONOPTIMIZE=1/2. The -O CLI flag is now explicitly propagated to child reference calls; earlier optimization evidence remains historical with its original limits. No operational Python validation uses assert.

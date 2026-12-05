@@ -51,7 +51,9 @@
         "PD310Q-031",
         "PD310Q-032",
         "PD310Q-033",
-        "PD310Q-034"
+        "PD310Q-034",
+        "PD310Q-035",
+        "PD310Q-036"
       ],
       "acceptance": "Provide qcut semantics against immutable real-reference contracts; preserve original return/index/category/code/interval/bin/error metadata; remove capability exemption only after review"
     }
