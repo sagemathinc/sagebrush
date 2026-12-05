@@ -15,6 +15,7 @@ this revision was re-measured on Dec 5 (section 3.0 lists the inputs; section 6 
 | numeric N2: the cost of 100,001 output points | Every requested time inside one step is evaluated together, vectorized. That cost is in the projection, and the timing test has a per-output-point budget. | 4.9, 6.3, 8.4 |
 | numeric N3: which "Lorenz" ends on BDF | The course system ends on BDF and chaotic Lorenz stays on Adams. Section 6 is relabelled. Chaotic Lorenz over $[0, 1000]$ (284,355 calls) moves to the full tier. | 3.3, 6, 8.3 |
 | numeric gaps | LU for every $n$ (a measured cutoff), descending and repeated `t`, a non-finite RHS, and per-solve calls on a delay-equation driver | 4.6, 3.5, 3.6, 6.4 |
+| coordinator: path to 2× | A cumulative table of steps, projected ratios and dates for both odeint labs, naming the step that crosses 2× | 6.5 |
 | numeric section 10 notes | Dispatch by operand type, warning and errstate parity, the side-effect guard, constants versus `args`, coverage, the 132 µs vs 67-74 µs reconciliation, the output cost, and a differential test for a TypeScript port | 10 |
 | Codex 1: pin every row | The literal RHS, `y0`, `t`, `args`, tolerances and `mxstep` of every row, re-measured, with how sensitive the counts are | 3.0, 6.1 |
 | Codex 2: the fallback's release criteria | Accuracy, work and method reporting. 2× stays the full solver's upper bound. Wall-time claims need paired end-to-end runs. | 5, 6.3 |
@@ -636,6 +637,37 @@ must come from per-call and per-solve costs (#4191 B, section 10). Requirements:
 - a per-solve setup budget (validation, tolerance vectors, info arrays, the first step) of **≤ 100 µs wall** on
   F17;
 - F16's wall time ≤ **1.25×** master's (paired, 6.3). That is, no regression on the lab this change can't speed up.
+
+### 6.5 Path to 2× (#4220) for the two odeint labs
+
+Requested by the coordinator. All ratios are **estimates** and are cumulative. They are built from 6.2-6.4's
+per-component costs on the development host (wall time) and are confirmed only by paired runs (6.3).
+
+**The Lorenz lab** (the F3 loop: 4 solves of 100,001 points; CPython 0.077 s on this host)
+
+| step | per solve, est. | F3 loop vs CPython | date |
+|---|---|---|---|
+| today | 1.36-2.03 s | 76× | |
+| 1. Adams/BDF (this spec) | 0.13-0.31 s | 7-16× | PR Dec 9 |
+| 2. + #4191 B (`np.float64` arithmetic in the RHS: about 25 → 10 µs per call) | 0.12-0.29 s | 6-15× | Dec 6-7 |
+| 3. + output in the runtime (4.9's batches written by TypeScript: 0.08-0.13 s → about 2 ms) | 0.04-0.18 s | 2-9× | Dec 13 |
+| 4. + the step loop in the runtime, with the RHS still a Python call (section 10 stage 2 without tracing: per step 1-3 µs; per call the bridge and the RHS, 10-25 µs) | 0.01-0.04 s | **0.5-2×** | Dec 18 |
+| 5. + traced RHS (section 10 stage 1) | about 0.005 s | below 1× | after Dec 20 |
+
+**Step 4 is the one that crosses 2×**, and only at the favourable end of its range. It is the TypeScript port of the
+Python core (about 900 lines with a differential test against the Python core, 10.4), so it is code that hasn't
+been written against a core that doesn't exist yet. With the PR on Dec 9 and Codex writing, Dec 18 is possible but
+**at risk**. Steps 3 and 4 are runtime changes and need size and Core API review.
+
+**The delay-equation lab** (F16-shaped: about 3,000 short solves, an RHS that calls `np.interp` on a growing history;
+25-60× per cell today). Call counts don't improve (6.4), so steps 1 and 3 give it nothing. Step 2 and per-solve
+setup (6.4's 100 µs budget) help per call, and step 4 helps per solve. The estimate is **10-25× by Dec 20; 2× is not
+reachable by Dec 20 on this path**. It also needs a cheap scalar `np.interp` (numpy side, mine) and a cheaper bridge
+per short solve. A profile of one delay cell on Dec 7 will replace this estimate with measured shares.
+
+**The notebook cells.** #4276's spot-VM cell is 114 s in Sagebrush, but the same four solves take 5.8 s on the
+development host. So most of that cell is not odeint, or the VM's build or host differs. Until that cell is profiled
+(Dec 6, with the paired runs of 6.3), **no notebook-level ratio can be promised from the odeint work alone.**
 
 ## 7. Size and wasm impact
 
