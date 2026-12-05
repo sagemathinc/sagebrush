@@ -492,6 +492,41 @@ for (const [what, lines, want, calls] of [
     /^SyntaxError: bad \(f\.py, line 3\)$/m,
     0,
   ],
+  [
+    "a str subclass returned by __str__ is written whole, the exception str()'d once",
+    ["class Message(str): pass", "class Diagnostic(Exception):", "    def __str__(self):", "        n[0] += 1", "        return Message('diagnostic %d' % n[0])", "def bad(): raise Diagnostic()"],
+    /^Diagnostic: diagnostic 1$/m,
+    1,
+  ],
+  [
+    "a str subclass's own __str__, __add__, __len__ and __format__ are not called",
+    [
+      "class Odd(str):",
+      "    def __str__(self): n[0] += 100; return 'odd-str'",
+      "    def __add__(self, o): n[0] += 1000; return 'odd-add'",
+      "    def __len__(self): n[0] += 10000; return 0",
+      "    def __format__(self, s): n[0] += 100000; return 'odd-fmt'",
+      "class Diagnostic(Exception):",
+      "    def __str__(self):",
+      "        n[0] += 1",
+      "        return Odd('odd %d' % n[0])",
+      "def bad(): raise Diagnostic()",
+    ],
+    /^Diagnostic: odd 1$/m,
+    1,
+  ],
+  [
+    "a __str__ returning a non-str is <exception str() failed>, an empty one is empty",
+    ["class N(Exception):", "    def __str__(self):", "        n[0] += 1", "        return 42", "class E(Exception):", "    def __str__(self):", "        n[0] += 1", "        return ''", "def bad(): raise N()", "def empty(): raise E()", "atexit.register(empty)", "atexit.register(bad)"],
+    /^N: <exception str\(\) failed>\n(.*\n)*E: \n/m,
+    2,
+  ],
+  [
+    "a __module__ and __qualname__ that are str subclasses are written whole",
+    ["class Message(str): pass", "class E(Exception):", "    def __str__(self):", "        n[0] += 1", "        return Message('m')", "E.__module__ = Message('renamed')", "E.__qualname__ = Message('Q')", "def bad(): raise E()"],
+    /^renamed\.Q: m$/m,
+    1,
+  ],
 ] as [string, string[], RegExp, number][]) {
   test(`atexit: ${what}, as CPython's write_unraisable_exc_file, under Node and Bun`, () => {
     const code = ["import atexit", "n = [0]", "def later(): print('later ran:', n[0])", "atexit.register(later)", ...lines, ...(lines.some((l) => l.startsWith("atexit.register")) ? [] : ["atexit.register(bad)"])].join("\n");

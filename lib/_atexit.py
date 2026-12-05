@@ -149,14 +149,14 @@ def _report(func, exc):
         if not isinstance(mod, str):
             file.write("<unknown>")
         elif not str.__eq__(mod, "builtins") and not str.__eq__(mod, "__main__"):
-            file.write(mod)
+            file.write(_plain(mod))
             file.write(".")
-        file.write(tp.__qualname__)
+        file.write(_plain(tp.__qualname__))
         file.write(": ")
         # (str(exc), once, as PyFile_WriteObject(exc, Py_PRINT_RAW): a SyntaxError's too, its str() and not
         # format_exception_only's lines; nothing before this has called it)
         try:
-            text = str(exc)
+            text = _plain(str(exc))
         except BaseException:
             text = "<exception str() failed>"
         file.write(text)
@@ -164,6 +164,12 @@ def _report(func, exc):
         file.flush()
     except BaseException:
         pass
+
+
+def _plain(s):
+    """A str subclass's text as a str (its own __str__, __len__ or other methods not called), as CPython writes it
+    (the stream's write takes its characters); a str as it is."""
+    return s if type(s) is str else str.__str__(s)
 
 
 def _frames(exc):
