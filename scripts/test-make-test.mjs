@@ -191,6 +191,18 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       const three = T.portClaimer(dir, 22000, { pid: process.pid, free: (p) => p !== 22001 });
       const c1 = [three(), three(), three()];
       ok(c1.join() === "22000,22004,22005", `released ports are free again, a dead run's claim is taken over, a busy port skipped (${c1})`);
+      // (the directory is this account's own and private: a link, or another account's, is refused)
+      const target = mkdtempSync(join(tmpdir(), "ports-target-")), link = join(tmpdir(), `ports-link-${process.pid}`);
+      rmSync(link, { force: true }); symlinkSync(target, link);
+      ok(throws(() => T.portClaimer(link, 22000, { free: () => true })) && readdirSync(target).length === 0, "a ports directory that is a link is refused, nothing written through it");
+      const theirs = mkdtempSync(join(tmpdir(), "ports-theirs-"));
+      ok(throws(() => T.portClaimer(theirs, 22000, { free: () => true, uid: (process.getuid?.() ?? 0) + 1 })), "a ports directory of another account is refused");
+      const loose = mkdtempSync(join(tmpdir(), "ports-loose-")); chmodSync(loose, 0o755);
+      T.portClaimer(loose, 22000, { free: () => true });
+      ok((statSync(loose).mode & 0o077) === 0, "the ports directory is made private (0700)");
+      ok(T.PORTS.endsWith(`/sagebrush-make-test-ports-${process.getuid?.() ?? "user"}`), `the ports directory is per account (${T.PORTS})`);
+      for (const d of [target, theirs, loose]) rmSync(d, { recursive: true, force: true });
+      rmSync(link, { force: true });
       rmSync(dir, { recursive: true, force: true });
     }
     ok(T.cpuList("0-3,8,10-11").join() === "0,1,2,3,8,10,11" && T.cpuList("5").join() === "5" && T.cpuList("3-1") === null && T.cpuList("a") === null && T.cpuList("") === null,

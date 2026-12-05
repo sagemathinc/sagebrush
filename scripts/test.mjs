@@ -39,15 +39,16 @@ const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
 // The work directory, made if it isn't there: a real directory (not a link) owned by this account and writable by no
 // one else, made 0700; anything else is refused, as its owner could swap a lane's checkout under a run
-export function ownWorkDir(dir) {
+export function privateDir(dir, what, uid = typeof process.getuid === "function" ? process.getuid() : null) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const st = lstatSync(dir);
-  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`--work ${dir} isn't a directory of its own (a link?)`);
-  if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new Error(`--work ${dir} belongs to another account`);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`${what} ${dir} isn't a directory of its own (a link?)`);
+  if (uid !== null && st.uid !== uid) throw new Error(`${what} ${dir} belongs to another account`);
   chmodSync(dir, 0o700);
-  if ((lstatSync(dir).mode & 0o077) !== 0) throw new Error(`--work ${dir} can't be made private (0700)`);
+  if ((lstatSync(dir).mode & 0o077) !== 0) throw new Error(`${what} ${dir} can't be made private (0700)`);
   return dir;
 }
+export const ownWorkDir = (dir) => privateDir(dir, "--work");
 
 // The work directory's lock: one run at a time in it (another run's clean would delete this one's live lanes). Taken
 // with an exclusive create holding this pid. A lock whose pid is gone is a dead run's, and taken over, but only by
@@ -202,15 +203,18 @@ export function aloneSplit(jobs, alone = []) {
 }
 // The first port a run tries: 20000 to 29980 by pid, below Linux's ephemeral range at 32768
 export const portBase = (pid) => 20000 + (pid % 500) * 20;
-// Where runs claim their lane ports: one file per port, the run's pid in it, so two runs on this machine never take the
-// same one (a pid-derived start alone collides for pids 500 apart)
-export const PORTS = "/tmp/sagebrush-make-test-ports";
+// Where this account's runs claim their lane ports: one file per port, the run's pid in it, so two runs never take the
+// same one (a pid-derived start alone collides for pids 500 apart). Per account and private, checked as --work is
+// (a shared /tmp path another account could own, link or fill: the SEC hold); another account's ports are still
+// skipped by the bind probe
+export const PORTS = join(process.env.XDG_RUNTIME_DIR || tmpdir(), `sagebrush-make-test-ports-${typeof process.getuid === "function" ? process.getuid() : "user"}`);
 // Whether nothing on this machine holds the port (a bind on 127.0.0.1 succeeds)
 export const portFree = (p) => spawnSync("python3", ["-I", "-c", "import socket, sys\ns = socket.socket()\ntry:\n    s.bind(('127.0.0.1', int(sys.argv[1])))\nexcept OSError:\n    sys.exit(1)", String(p)]).status === 0;
 // A run's port claimer: claim() -> the next port from start (wrapping within 20000-32767) that no live run has claimed
 // and nothing holds; claim.release() drops this run's claims
-export function portClaimer(dir, start, { pid = process.pid, free = portFree } = {}) {
-  mkdirSync(dir, { recursive: true });
+export function portClaimer(dir, start, { pid = process.pid, free = portFree, uid } = {}) {
+  if (uid === undefined) privateDir(dir, "the lane ports' directory");
+  else privateDir(dir, "the lane ports' directory", uid);
   const mine = [];
   let next = start;
   const take = (f) => { try { writeFileSync(f, String(pid), { flag: "wx" }); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } };
