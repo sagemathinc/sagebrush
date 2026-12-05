@@ -51,9 +51,9 @@ test("test-name-shard: X.weights.json packs the shards by the tests' seconds; ne
   try {
     const main = join(dir, "x.test.ts");
     const weights = join(dir, "x.weights.json");
-    // (keyed by the name's SHA-256, 16 hex digits)
+    // (keyed by the SHA-256 of the name's JSON string, 16 hex digits)
     const { createHash } = require("node:crypto");
-    const key = (n: string) => createHash("sha256").update(n).digest("hex").slice(0, 16);
+    const key = (n: string) => createHash("sha256").update(JSON.stringify(n)).digest("hex").slice(0, 16);
     const keyed = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([n, s]) => [key(n), s]));
     writeFileSync(main, ["a", "b", "c", "d", "e"].map((n) => `test("${n}", () => {});\n`).join(""));
     const list = (i: number, n = 2) => {
@@ -82,6 +82,40 @@ test("test-name-shard: X.weights.json packs the shards by the tests' seconds; ne
     const w = spawnSync(process.execPath, [script, main, "--weigh", log], { encoding: "utf8" });
     assert.equal(w.status, 0, w.stderr);
     assert.deepEqual(JSON.parse(w.stdout), { seconds: keyed({ a: 7, c: 1.3 }) });
+    // (Codex's round 2 on e6f29859: zero weights leave no shard empty; a decimal tie is a tie; no log is a usage error;
+    // a test named __proto__ is weighed; a duration that isn't plain digits, or isn't finite, is skipped)
+    writeFileSync(main, ["a", "b", "c"].map((n) => `test("${n}", () => {});\n`).join(""));
+    writeFileSync(weights, JSON.stringify({ seconds: keyed({ a: 0, b: 0, c: 0 }) }));
+    assert.deepEqual([list(1, 3), list(2, 3), list(3, 3)], [["a"], ["b"], ["c"]]);
+    writeFileSync(main, ["a", "b", "c", "d"].map((n) => `test("${n}", () => {});\n`).join(""));
+    writeFileSync(weights, JSON.stringify({ seconds: keyed({ a: 0.9, b: 0.6, c: 0.3, d: 0.2 }) }));
+    assert.deepEqual([list(1), list(2)], [["a", "d"], ["b", "c"]]);
+    const none = spawnSync(process.execPath, [script, main, "--weigh"], { encoding: "utf8" });
+    assert.equal(none.status, 2);
+    writeFileSync(main, ["a", "__proto__", "c", "d"].map((n) => `test("${n}", () => {});\n`).join(""));
+    writeFileSync(log, "✔ __proto__ (750ms)\n✔ a (7..2ms)\n✔ c (1e400ms)\n✔ d (12ms)\n");
+    const odd = spawnSync(process.execPath, [script, main, "--weigh", log], { encoding: "utf8" });
+    assert.equal(odd.status, 0, odd.stderr);
+    assert.deepEqual(JSON.parse(odd.stdout), { seconds: keyed(JSON.parse(`{"__proto__": 0.8, "d": 0}`)) });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (two names that differ only in a lone surrogate have different keys: their JSON strings differ, their UTF-8 doesn't)
+test("test-name-shard: names with lone surrogates are told apart", () => {
+  const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const script = join(__dirname, "..", "..", "scripts", "test-name-shard.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "shard-"));
+  try {
+    const main = join(dir, "x.test.ts");
+    writeFileSync(main, 'test("ordinary", () => {});\ntest("\\ud800", () => {});\ntest("\\udc00", () => {});\n');
+    const r = spawnSync(process.execPath, [script, main, "unused.js", "1/2", "--list"], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), ["ordinary", "\udc00"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
