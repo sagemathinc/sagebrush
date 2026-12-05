@@ -686,3 +686,20 @@ class _NoneAxis:
 o99 = np.array(99)
 show("add.reduce axis=__index__ None", lambda: np.add.reduce(np.array([[2, 3], [4, 8]]), axis=_NoneAxis(), initial=1, out=o99))
 print("out after the TypeError", o99.tolist())
+# initial's own conversion keeps the caller's errstate: an __int__ that catches its overflow saturates, and the sum
+# then adds it without a warning (Codex review of 7b9ffe12)
+class _SaturatingInitial:
+    def __int__(self):
+        try:
+            return int(np.int64(2**62) + np.int64(2**62))
+        except FloatingPointError:
+            return 2**63 - 1
+
+    def __radd__(self, other):
+        return other + np.int64(int(self))
+
+
+with np.errstate(over="raise"):
+    print("saturating initial", repr(np.sum(np.array([0], dtype=np.int64), initial=_SaturatingInitial())))
+with np.errstate(over="raise"):
+    print("wrapping initial", repr(np.sum(np.array([2**62], dtype=np.int64), initial=2**62)))
