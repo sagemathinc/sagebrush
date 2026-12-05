@@ -78,7 +78,7 @@ def cell_snapshot(cell, phase):
     fields['vertices'] = capture(lambda: cell.get_path().vertices, phase)
     fields['codes'] = capture(lambda: cell.get_path().codes, phase)
     fields['text_type'] = capture(lambda: cell.get_text(), phase, lambda x: {'kind': 'class', 'type': typ(x)})
-    for name in ['get_text', 'get_horizontalalignment', 'get_verticalalignment']:
+    for name in ['get_text', 'get_horizontalalignment', 'get_verticalalignment', 'get_visible']:
         fields['text.' + name] = capture(lambda name=name: getattr(cell.get_text(), name)(), phase)
     return {'kind': 'cell', 'type': typ(cell), 'fields': fields}
 
@@ -92,10 +92,11 @@ def cell_map(value, phase):
             'entries': [{'key': encode(k), 'cell': cell_snapshot(value[k], phase)} for k in keys]}
 
 
-def artist_snapshot(artist, family, phase, mutant):
+def artist_snapshot(artist, family, phase, mutant, ax):
     fields = {}
     for name in ['get_label', 'get_visible', 'get_zorder']:
         fields[name] = capture(lambda name=name: getattr(artist, name)(), phase)
+    fields['registered_identity'] = capture(lambda: any(artist is item for item in getattr(ax, 'patches' if family == 'arrow' else 'tables')), phase)
     if family == 'arrow':
         for name in ['get_closed', 'get_fill', 'get_facecolor', 'get_edgecolor', 'get_linewidth', 'get_alpha']:
             fields[name] = capture(lambda name=name: getattr(artist, name)(), phase)
@@ -106,6 +107,9 @@ def artist_snapshot(artist, family, phase, mutant):
         fields['path_type'] = capture(path, phase, lambda x: {'kind': 'class', 'type': typ(x)})
         fields['vertices'] = capture(lambda: path().vertices, phase)
         fields['codes'] = capture(lambda: path().codes, phase)
+        fields['transform_type'] = capture(lambda: artist.get_transform(), phase, lambda x: {'kind': 'class', 'type': typ(x)})
+        # Public transform composition cancels display coordinates: no pixels or font metrics.
+        fields['data_vertices'] = capture(lambda: (artist.get_transform() - ax.transData).transform(path().vertices), phase)
     else:
         fields['cells'] = capture(lambda: artist.get_celld(), phase, lambda x: cell_map(x, phase))
     return {'status': 'ok', 'type': typ(artist), 'fields': fields}
@@ -130,7 +134,11 @@ def observe(case, mutant=None):
             if mutant == 'wrong-text' and case['id'] == 'MA001-T01': operation = operation.replace("'A'", "'lost'")
             if mutant == 'wrong-bbox' and case['id'] == 'MA001-T01': operation = operation.replace('0.8, 0.5', '0.4, 0.5')
             if mutant == 'wrong-alignment' and case['id'] == 'MA001-T05': operation = operation.replace("cellLoc='left'", "cellLoc='right'")
+            if mutant == 'wrong-current-axes' and case['id'] == 'MA001-A18': operation = operation.replace('plt.arrow(', 'other_ax.arrow(')
             exec(operation, scope)
+            if mutant in ['copy-arrow-return', 'copy-table-return'] and case['id'] == ('MA001-A01' if mutant == 'copy-arrow-return' else 'MA001-T01'):
+                import copy
+                scope['artist'] = copy.copy(scope['artist'])
         except Exception as e: row['operation'] = {'status': 'error', 'error': error(e, phase)}
         else: row['operation'] = {'status': 'ok', 'type': typ(scope['artist'])}
         row['warnings'].extend([{'type': {'module': w.category.__module__, 'name': w.category.__name__}, 'message': str(w.message), 'phase': 'operation'} for w in caught])
@@ -139,6 +147,10 @@ def observe(case, mutant=None):
         if 'artist' in scope:
             try:
                 exec(case['after'], scope)
+                if mutant == 'translated-arrow' and case['id'] == 'MA001-A01':
+                    from matplotlib.transforms import Affine2D
+                    scope['artist'].set_transform(Affine2D().translate(1, 0) + scope['artist'].get_transform())
+                if mutant == 'hidden-cell-text' and case['id'] == 'MA001-T01': scope['artist'].get_celld()[(0, 0)].get_text().set_visible(False)
                 if mutant == 'drop-cell' and case['id'] == 'MA001-T01': scope['artist'].get_celld().pop((0, 0))
                 if mutant == 'wrong-key' and case['id'] == 'MA001-T01':
                     cells = scope['artist'].get_celld(); cells[(9, 9)] = cells.pop((0, 0))
@@ -150,10 +162,11 @@ def observe(case, mutant=None):
         caught.clear()
         row['axes_after'] = axes(ax, 'after')
         row['axes_counts'] = counts(ax, 'after')
+        row['other_axes_counts'] = counts(scope['other_ax'], 'after') if 'other_ax' in scope else {'status': 'not-applicable'}
         row['warnings'].extend([{'type': {'module': w.category.__module__, 'name': w.category.__name__}, 'message': str(w.message), 'phase': 'axes-after'} for w in caught])
         caught.clear()
         phase = 'artist'
-        row['artist'] = artist_snapshot(scope['artist'], case['family'], phase, mutant) if 'artist' in scope else {'status': 'not-applicable'}
+        row['artist'] = artist_snapshot(scope['artist'], case['family'], phase, mutant, ax) if 'artist' in scope else {'status': 'not-applicable'}
         row['warnings'].extend([{'type': {'module': w.category.__module__, 'name': w.category.__name__}, 'message': str(w.message), 'phase': 'artist'} for w in caught])
         caught.clear()
         phase = 'layout'
@@ -163,7 +176,7 @@ def observe(case, mutant=None):
             except Exception as e: row['layout'] = {'status': 'error', 'error': error(e, phase)}
             else: row['layout'] = {'status': 'ok'}
             row['axes_after_layout'] = axes(ax, 'after-layout')
-            row['artist_after_layout'] = artist_snapshot(scope['artist'], case['family'], phase, mutant) if 'artist' in scope else {'status': 'not-applicable'}
+            row['artist_after_layout'] = artist_snapshot(scope['artist'], case['family'], phase, mutant, ax) if 'artist' in scope else {'status': 'not-applicable'}
         else:
             row['layout'] = {'status': 'not-applicable'}
             row['axes_after_layout'] = {'status': 'not-applicable'}
@@ -194,7 +207,7 @@ def main():
     if cases_sha and digest(cases_path) != cases_sha: raise ValueError('cases integrity mismatch')
     if observer_sha and digest(__file__) != observer_sha: raise ValueError('observer integrity mismatch')
     with open(cases_path) as f: cases = json.load(f)['cases']
-    ids = ['MA001-A%02d' % i for i in range(1, 18)] + ['MA001-T%02d' % i for i in range(1, 16)]
+    ids = ['MA001-A%02d' % i for i in range(1, 19)] + ['MA001-T%02d' % i for i in range(1, 16)]
     if [c['id'] for c in cases] != ids: raise ValueError('case inventory mismatch')
     import matplotlib
     import numpy as np

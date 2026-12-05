@@ -394,6 +394,30 @@
       ]
     },
     {
+      "id": "MA001-A18",
+      "family": "arrow",
+      "issue": 4157,
+      "contract": "pyplot.arrow registers on the current second subplot and returns that registered artist.",
+      "prepare": "fig, axes_pair = plt.subplots(1, 2, figsize=(4, 3), dpi=100)\nother_ax, ax = axes_pair",
+      "operation": "plt.sca(ax)\nartist = plt.arrow(0, 1, 1, 2)",
+      "after": "",
+      "artist_phase": "construction",
+      "input_kind": "ordinary",
+      "observe": [
+        "operation",
+        "warnings",
+        "axes_before",
+        "axes_after",
+        "axes_counts",
+        "artist"
+      ],
+      "sensitivity": [
+        "wrong-current-axes",
+        "missing-registration",
+        "distinct-copy-return"
+      ]
+    },
+    {
       "id": "MA001-T01",
       "family": "table",
       "issue": 4158,

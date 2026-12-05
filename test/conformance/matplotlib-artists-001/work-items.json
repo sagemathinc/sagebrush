@@ -6,9 +6,9 @@
     4158
   ],
   "accounting": {
-    "rows": 32,
+    "rows": 33,
     "exact": 0,
-    "capability_gap_rows": 32,
+    "capability_gap_rows": 33,
     "wrong_artist_geometry_observations": 0,
     "tolerance_rows": 0
   },
@@ -32,9 +32,11 @@
         "MA001-A14",
         "MA001-A15",
         "MA001-A16",
-        "MA001-A17"
+        "MA001-A17",
+        "MA001-A18",
+        "MA001-A18"
       ],
-      "gap": "Axes.arrow / pyplot.arrow entry-point refusals; existing facade available."
+      "gap": "Axes.arrow / pyplot.arrow entry-point refusals; existing facade available. A18 additionally records unavailable pyplot.sca prerequisite. A18 additionally records unavailable pyplot.sca prerequisite."
     },
     {
       "issue": 4158,
@@ -91,7 +93,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A02",
@@ -117,7 +119,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A03",
@@ -143,7 +145,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A04",
@@ -169,7 +171,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A05",
@@ -195,7 +197,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A06",
@@ -221,7 +223,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A07",
@@ -247,7 +249,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A08",
@@ -273,7 +275,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A09",
@@ -299,7 +301,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A10",
@@ -325,7 +327,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A11",
@@ -351,7 +353,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A12",
@@ -377,7 +379,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A13",
@@ -403,7 +405,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A14",
@@ -429,7 +431,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A15",
@@ -455,7 +457,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A16",
@@ -481,7 +483,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-A17",
@@ -505,7 +507,34 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A18",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation",
+        "other_axes_counts"
+      ],
+      "operation": {
+        "error": {
+          "message": "module 'matplotlib.pyplot' has no attribute 'sca': matplotlib's pyplot.sca is not in Sagebrush yet (to find what is: sagebrush --search sca --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual pyplot.sca prerequisite refusal before pyplot.arrow; neither current-axes routing nor artist geometry agrees. Both axes counts remain independently observed as getter gaps."
     },
     {
       "id": "MA001-T01",
@@ -533,7 +562,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T02",
@@ -561,7 +590,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T03",
@@ -589,7 +618,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T04",
@@ -615,7 +644,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T05",
@@ -643,7 +672,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T06",
@@ -671,7 +700,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T07",
@@ -699,7 +728,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T08",
@@ -727,7 +756,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T09",
@@ -755,7 +784,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T10",
@@ -783,7 +812,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T11",
@@ -809,7 +838,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T12",
@@ -835,7 +864,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T13",
@@ -863,7 +892,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T14",
@@ -887,7 +916,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     },
     {
       "id": "MA001-T15",
@@ -911,7 +940,7 @@
         },
         "status": "error"
       },
-      "disposition": "Entry-point refusal contributes zero artist agreement. Complete exact current signature is pinned; independent axes channel drift fails rather than being excused."
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
     }
   ]
 }

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, mkdtempSync, rmSync, readdirSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawnSync, spawn } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 
 const root = join(__dirname, "..", "..");
@@ -50,7 +50,7 @@ test("Matplotlib 3.11.1 arrow/table: original structured artists and independent
   assert.equal(sha("reference-first.json"), provenance.repeated_recording_sha256);
   assert.equal(sha("reference-second.json"), provenance.repeated_recording_sha256);
   assert.equal(sha("golden.json"), provenance.repeated_recording_sha256);
-  const ids = input.cases.map((c: any) => c.id); assert.equal(ids.length, 32); assert.equal(new Set(ids).size, 32);
+  const ids = input.cases.map((c: any) => c.id); assert.equal(ids.length, 33); assert.equal(new Set(ids).size, 33);
   assert.deepEqual(golden.cases.map((c: any) => c.id), ids); schema(golden, true);
   assert.equal(known.format, 1);
   for (const id of Object.keys(known.cases)) assert.ok(ids.includes(id), "orphan KNOWN");
@@ -70,8 +70,48 @@ test("Matplotlib 3.11.1 arrow/table: original structured artists and independent
   t.diagnostic(JSON.stringify({ execution: refControl ? "reference runtime control; not target agreement" : "actual target", ...counts }));
 });
 
-test("artist recorder validates and preserves all four artifacts in four optimization modes", { timeout: 180000 }, () => {
-  const r = spawnSync(process.env.PYTHON || "python3", [join(folder, "guard_checks.py"), "--scratch", folder], { cwd: root, encoding: "utf8", timeout: 150000, maxBuffer: 4 * 1024 * 1024 });
+// Explicit private system-temp parent, independent of TMPDIR and the corpus.
+// Cleanup is constrained to the exact owned mkdtemp result, never its dirname.
+async function guardScratch(run: (parent: string) => Promise<void>) {
+  const parent = mkdtempSync("/tmp/sagebrush-mpl-artists-");
+  try { await run(parent); }
+  finally {
+    assert.equal(dirname(parent), "/tmp"); assert.ok(parent.startsWith("/tmp/sagebrush-mpl-artists-"));
+    rmSync(parent, { recursive: true, force: true });
+  }
+}
+
+test("interrupted guard leaves fixture-named files only in its owned external scratch", { timeout: 35000 }, async () => {
+  const before = readdirSync(folder).sort();
+  await guardScratch(async parent => {
+    const child = spawn(process.env.PYTHON || "python3", [join(folder, "guard_checks.py"), "--scratch", parent, "--interruption-probe"],
+      { cwd: root, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let exited = false; const closed = new Promise<void>(resolve => child.once("close", () => { exited = true; resolve(); }));
+    try {
+      const ready: any = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("interruption probe not ready")), 25000);
+        let output = "";
+        child.once("error", e => { clearTimeout(timer); reject(e); });
+        child.stdout!.on("data", chunk => {
+          output += chunk.toString();
+          if (output.includes("\n")) { clearTimeout(timer); try { resolve(JSON.parse(output.split("\n")[0])); } catch (e) { reject(e); } }
+        });
+        child.once("close", () => { clearTimeout(timer); reject(new Error("probe exited before interruption")); });
+      });
+      assert.equal(ready.ready, true); assert.equal(dirname(ready.scratch), parent);
+      assert.ok(ready.scratch.startsWith(join(parent, "mpl-artists-guards-")));
+      process.kill(-child.pid!, "SIGKILL"); await closed;
+      for (const name of ["golden.json", "reference-first.json", "reference-second.json", "provenance.json"])
+        assert.ok(existsSync(join(ready.scratch, name)), "interruption witness must retain seeded files outside corpus");
+      assert.deepEqual(readdirSync(folder).sort(), before, "interrupted guard contaminated corpus");
+    } finally { if (!exited && child.pid) { process.kill(-child.pid, "SIGKILL"); await closed; } }
+  });
+});
+
+test("artist recorder validates and preserves all four artifacts in four optimization modes", { timeout: 180000 }, async () => {
+  await guardScratch(async parent => {
+  const r = spawnSync(process.env.PYTHON || "python3", [join(folder, "guard_checks.py"), "--scratch", parent], { cwd: root, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" }, encoding: "utf8", timeout: 150000, maxBuffer: 4 * 1024 * 1024 });
   assert.ifError(r.error); assert.equal(r.status, 0, r.stderr); const result = JSON.parse(r.stdout);
-  assert.equal(result.checks, 56); assert.equal(result.passed, 56);
+  assert.equal(result.checks, 92); assert.equal(result.passed, 92);
+  });
 });

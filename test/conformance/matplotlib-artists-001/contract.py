@@ -1,8 +1,8 @@
 """Fail-closed operational validation; safe under optimized Python."""
 import re
-IDS = ['MA001-A%02d' % i for i in range(1, 18)] + ['MA001-T%02d' % i for i in range(1, 16)]
+IDS = ['MA001-A%02d' % i for i in range(1, 19)] + ['MA001-T%02d' % i for i in range(1, 16)]
 AXES = ['get_xlim', 'get_ylim', 'get_autoscalex_on', 'get_autoscaley_on']
-ROW = ['id', 'operation', 'mutation', 'axes_before', 'axes_after', 'axes_counts', 'artist', 'layout', 'axes_after_layout', 'artist_after_layout', 'warnings']
+ROW = ['id', 'operation', 'mutation', 'axes_before', 'axes_after', 'axes_counts', 'other_axes_counts', 'artist', 'layout', 'axes_after_layout', 'artist_after_layout', 'warnings']
 
 
 def require(condition, message):
@@ -73,9 +73,9 @@ def validate_fields(v, names):
     for x in v.values(): channel(x)
 
 
-CELL_FIELDS = ['get_xy', 'get_width', 'get_height', 'get_facecolor', 'get_edgecolor', 'get_linewidth', 'visible_edges', 'path_type', 'vertices', 'codes', 'text_type', 'text.get_text', 'text.get_horizontalalignment', 'text.get_verticalalignment']
-ARROW_FIELDS = ['get_label', 'get_visible', 'get_zorder', 'get_closed', 'get_fill', 'get_facecolor', 'get_edgecolor', 'get_linewidth', 'get_alpha', 'path_type', 'vertices', 'codes']
-TABLE_FIELDS = ['get_label', 'get_visible', 'get_zorder', 'cells']
+CELL_FIELDS = ['get_xy', 'get_width', 'get_height', 'get_facecolor', 'get_edgecolor', 'get_linewidth', 'visible_edges', 'path_type', 'vertices', 'codes', 'text_type', 'text.get_text', 'text.get_horizontalalignment', 'text.get_verticalalignment', 'text.get_visible']
+ARROW_FIELDS = ['get_label', 'get_visible', 'get_zorder', 'get_closed', 'get_fill', 'get_facecolor', 'get_edgecolor', 'get_linewidth', 'get_alpha', 'path_type', 'vertices', 'codes', 'registered_identity', 'transform_type', 'data_vertices']
+TABLE_FIELDS = ['get_label', 'get_visible', 'get_zorder', 'cells', 'registered_identity']
 
 
 def simple(v, operation=False):
@@ -97,6 +97,22 @@ def row(v, case):
     simple(v['operation'], True); simple(v['mutation']); simple(v['layout'])
     validate_fields(v['axes_before'], AXES); validate_fields(v['axes_after'], AXES)
     validate_fields(v['axes_counts'], ['patches', 'tables']); artist(v['artist'], case['family'])
+    if case['id'] == 'MA001-A18': validate_fields(v['other_axes_counts'], ['patches', 'tables'])
+    else:
+        keys(v['other_axes_counts'], ['status']); require(v['other_axes_counts']['status'] == 'not-applicable', 'unexpected other axes')
+    if v['operation']['status'] == 'ok':
+        require(v['artist']['status'] == 'ok', 'successful operation requires artist')
+        require(v['operation']['type'] == v['artist']['type'], 'returned artist type differs from operation type')
+        require(v['mutation']['status'] in ['ok', 'error'], 'successful operation requires attempted mutation')
+        if case['artist_phase'] == 'layout': require(v['artist_after_layout']['status'] == 'ok', 'successful operation requires post-layout artist')
+    if v['artist']['status'] == 'not-applicable': require(v['mutation']['status'] == 'not-applicable', 'mutation without artist')
+    else: require(v['mutation']['status'] in ['ok','error'], 'artist requires attempted mutation')
+    if case['artist_phase'] == 'layout':
+        require(v['layout']['status'] in ['ok', 'error'], 'layout case requires attempted draw')
+        require(v['artist_after_layout']['status'] == v['artist']['status'], 'layout must retain artist applicability')
+    else:
+        require(v['layout']['status'] == 'not-applicable', 'construction case must not draw')
+        require(v['artist_after_layout']['status'] == 'not-applicable', 'construction case has no post-layout artist')
     if case['artist_phase'] == 'layout': validate_fields(v['axes_after_layout'], AXES); artist(v['artist_after_layout'], case['family'])
     else: keys(v['axes_after_layout'], ['status']); require(v['axes_after_layout']['status'] == 'not-applicable', 'unexpected layout axes'); artist(v['artist_after_layout'], case['family'])
     require(isinstance(v['warnings'], list), 'missing warnings')
