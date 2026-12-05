@@ -1,0 +1,91 @@
+{
+ "cases": [
+  {
+   "id": "sprintf-long-string-with-literals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8194\n[1] 8194\n[1] 8195\n[1] 16386\n"
+  },
+  {
+   "id": "sprintf-decorated-string-limit",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%8193s\", \"\") : \n  required resulting string length 8193 is greater than maximal 8192\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-negative-precision-nonfinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Inf\"  \"-Inf\" \"NaN\"  \"NA\"  \n[1] \"[    +Inf]\" \"[    -Inf]\" \"[     NaN]\" \"[      NA]\"\n"
+  },
+  {
+   "id": "sprintf-negative-precision-still-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"%.0-1f\" \"%.0-1f\"\n[1] \"%.0-1s\"\n[1] \"%.0-1s\"\n"
+  },
+  {
+   "id": "print-right-missing",
+   "status": 1,
+   "stderr": "Error in print.default(1:3, right = NA) : invalid 'right' argument\nCalls: print -> print.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "print-right-empty",
+   "status": 1,
+   "stderr": "Error in print.default(1:3, right = logical()) : invalid 'right' argument\nCalls: print -> print.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "print-right-null",
+   "status": 1,
+   "stderr": "Error in print.default(1:3, right = NULL) : invalid 'right' argument\nCalls: print -> print.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "print-right-invalid-string",
+   "status": 1,
+   "stderr": "Error in print.default(1:3, right = \"bad\") : invalid 'right' argument\nCalls: print -> print.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "print-right-valid-coercions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 1 2 3\n[1] 1 2 3\n"
+  },
+  {
+   "id": "formatC-negative-carry",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"10000\" \"1000\"  \" 100\" \n[1] \"+10000\" \"+1000\"  \"+100\"  \n"
+  },
+  {
+   "id": "formatC-negative-noncarry",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" -10\"   \"  -1\"   \"-0.1\"   \"-12346\"\n"
+  },
+  {
+   "id": "complex-format-component-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1002\n[1] 1000  999\n[1] 1002  999\n[1] 1002  999\n"
+  },
+  {
+   "id": "complex-format-small-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"    1+    2i\" \"   10-   20i\" \"          NA\"\n[1] 2\n[1] 4\n[1] 999\n"
+  },
+  {
+   "id": "complex-format-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] 1 2\n"
+  }
+ ],
+ "file": "rill-tests/print/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

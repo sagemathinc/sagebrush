@@ -1,360 +1,840 @@
 {
- "format": 1,
  "cases": {
   "rill-tests/access/test_1.R#as-complex-chr-form-refused": {
    "class": "not-implemented",
    "reason": "complex syntax in a string (as.complex(\"1+2i\")), deferred by A1.2's scope (A1.6)",
-   "sha256": "8ef052b2eab4a333cd9c3df6165052164bc2fc52f38724440cb4bdfc8541f984"
+   "sha256": "74fd597f0e953dde245fc7ec65981647bba08aaf4ca7daa4b4ce1e3d4af353b7"
   },
   "rill-tests/access/test_1.R#as-integer-cplx-refused": {
    "class": "not-implemented",
    "reason": "complex to integer, double or logical and its warning, deferred by A1.2's scope (A1.6)",
-   "sha256": "bea53114dfa283e7a94da5837b147b72ce9dd4f35c039d938f5ecfb7ca330e7f"
+   "sha256": "c19594a6bb3348bfd66483436e79e17ce32bd156e65f86ac2aeaf5852a17786f"
   },
   "rill-tests/access/test_1.R#as-raw-refused": {
    "class": "not-implemented",
    "reason": "raw vectors, deferred by A1.2's scope (A1.6)",
-   "sha256": "f074f134713781323612b037e5f78b77ddf932bcb106c1ac4c91f572632dbaad"
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
   "rill-tests/access/test_1.R#as-raw-refused-first": {
    "class": "not-implemented",
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
-   "sha256": "f074f134713781323612b037e5f78b77ddf932bcb106c1ac4c91f572632dbaad"
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
   "rill-tests/access/test_1.R#cat-fill-refused": {
    "class": "not-implemented",
    "reason": "cat()'s fill, labels and append, deferred by A1.2's scope (A1.6)",
-   "sha256": "0b2eb88e502b9ae31c69bfe17ccc009ed0f491ded86ad781aa1a03e2509704a0"
+   "sha256": "c0341f3f037c697af2371cfc89528c7d56808a69f9e5d3bfda735418cf4222e6"
   },
   "rill-tests/access/test_1.R#complex-chr-part-refused": {
    "class": "not-implemented",
    "reason": "complex() of character or complex parts, deferred by A1.2's scope (A1.6)",
-   "sha256": "018f9f2215190ab10341e86db0bd46e6f3fcdcb91ac656ee39a5834d750617e1"
+   "sha256": "5e344385ff8a2a1f482ece228fb9cf76fb252a6689c7244be34b16b9c684b227"
   },
   "rill-tests/access/test_1.R#complex-negative-zero-deparse": {
    "class": "not-implemented",
    "reason": "deparse() as an R function, a later builtin (A1.6); Rill's internal deparse already gives 1+0i",
-   "sha256": "7afb77ac18ef76789ac9ca7156de24293469b9499af150134d70f997ca6bc955"
+   "sha256": "87a9edf889233857f2518d7adc48d97b244c1651ff8504992a76fc732cf71e25"
   },
   "rill-tests/access/test_1.R#complex-negative-zero-dput": {
    "class": "not-implemented",
    "reason": "dput() as an R function, a later builtin (A1.6); Rill's internal deparse gives the same text (pinned in test/rill.test.ts)",
-   "sha256": "14da7fd28315c7387d66dc6b6843859b96473f8702596ad53aa6db3f9d8071ce"
+   "sha256": "2841949047068761461adba8b20c968bccfd8da00b08d69f0376d25859f3a6ba"
   },
   "rill-tests/access/test_1.R#complex-negative-zero-dput-one": {
    "class": "not-implemented",
    "reason": "dput() as an R function, a later builtin (A1.6); Rill's internal deparse gives the same text (pinned in test/rill.test.ts)",
-   "sha256": "f739167060cb9d137a8525d14651eb17536e9b5ac4db296be2ab9cd368ed176e"
+   "sha256": "f2e261e7ae9821d2d1eaf6d52fd5d1922cca9401880465a50ed2804ed01ad406"
   },
   "rill-tests/access/test_1.R#index-cplx-refused": {
    "class": "not-implemented",
    "reason": "a complex index and its error, deferred by A1.2's scope (A1.6)",
-   "sha256": "a411a304c5fcef7474ab5324af0d796fb3b4de4e9ed3952afdd12f158a02c29c"
+   "sha256": "9b8cde19d747070e09134d57280d442266d9d7e54303d79a54d5b01b78803801"
   },
   "rill-tests/access/test_1.R#options-unnamed-refused-first": {
    "class": "not-implemented",
    "reason": "options() with an unnamed argument, refused before any argument runs (A1.6)",
-   "sha256": "a43577c55c892d0e7464a78ff9e9d1e7d8558cdcf057153f058568c3070d20f7"
-  },
-  "rill-tests/access/test_1.R#options-width-refused": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, deferred by A1.2's scope (A1.6)",
-   "sha256": "13ee84633e8746d0eba3ce186d95c3962f011ec4d4e1249fdedea98b921b0fa6"
-  },
-  "rill-tests/access/test_1.R#options-width-refused-first": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, refused before any argument runs (A1.6)",
-   "sha256": "13ee84633e8746d0eba3ce186d95c3962f011ec4d4e1249fdedea98b921b0fa6"
+   "sha256": "3a25a8a6383fee7049d8012ae6353e3f448efaeb99de88e59a8059acf0505ceb"
   },
   "rill-tests/access/test_1.R#print-missing-x-first": {
    "class": "not-implemented",
    "reason": "print() without x needs print's S3 dispatch (print.default evaluates digits = first), refused before any argument runs (A1.3)",
-   "sha256": "d969b592d340914b8b70908009cb6dc4005390307afe107b8af4958d70702864"
+   "sha256": "991914c9158d610c6e2a691108202739db2069b902785895aae70f25de414e82"
   },
   "rill-tests/access/test_1.R#raw-refused": {
    "class": "not-implemented",
    "reason": "raw vectors, deferred by A1.2's scope (A1.6)",
-   "sha256": "f074f134713781323612b037e5f78b77ddf932bcb106c1ac4c91f572632dbaad"
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
   "rill-tests/access/test_1.R#raw-refused-first": {
    "class": "not-implemented",
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
-   "sha256": "f074f134713781323612b037e5f78b77ddf932bcb106c1ac4c91f572632dbaad"
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
-   "sha256": "e823d2a0fb9447f7f0a0f25a57ba8284a20ce6cb553f52051adfa705e96208d6"
+   "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
-  "rill-tests/core/test_1.R#colon-chr-bad": {
+  "rill-tests/arith/test_3.R#as-character-15-digits-correctly-rounded": {
+   "class": "r-inexact",
+   "reason": "R's 15-digit as.character is not correctly rounded here; Rill's is (documented deviation, design/rill.md section 14)",
+   "sha256": "ce681c26ab0f02ca91d443dd0895445d66d4384720813a548013dff1cede2265"
+  },
+  "rill-tests/arith/test_3.R#decimal-literal-correctly-rounded": {
+   "class": "r-inexact",
+   "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
+   "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
+  },
+  "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "0e1ace60880761d57c6bdaa37f08c8f4675223cf4f19bfc22b399ca7a04c0cc7"
+   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
+   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-libm-17-digits": {
+   "class": "libm-rounding",
+   "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
+   "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
+  },
+  "rill-tests/arith/test_5.R#mat-dimnames-all-null-first": {
+   "class": "not-implemented",
+   "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
+   "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
+  },
+  "rill-tests/closures/test_1.R#apply-zero-extent": {
+   "class": "not-implemented",
+   "reason": "The zero-extent array callback rules (A3).",
+   "sha256": "61b037aefd7c8a8e693ac6d0fe5714550ae86d526d3cfe1acede6729d10a957a"
+  },
+  "rill-tests/closures/test_1.R#docs-sapply-array": {
+   "class": "not-implemented",
+   "reason": "Simplification of array-valued callback output (A3).",
+   "sha256": "5014d2bd211fb19e5c605ca1f489cac54cb23f7440f486a0baf4efa626d9a521"
+  },
+  "rill-tests/closures/test_1.R#fh-043-apply": {
+   "class": "not-implemented",
+   "reason": "The apply calls are exact; rowSums and colMeans are A3 matrix summaries.",
+   "sha256": "c32b22a182e426bcb7666948616788d7761ad3d8de892b149e3375624a8aa44b"
+  },
+  "rill-tests/closures/test_1.R#trycatch-finally-handler": {
+   "class": "not-implemented",
+   "reason": "General condition handling and finally expressions (A1.4).",
+   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
   },
   "rill-tests/core/test_2.R#cat-file-effect": {
    "class": "not-implemented",
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
-   "sha256": "edf4b5f6a469f742e6bf8c35f6fee42d44e23108b80eeb02f898a5672e966310"
+   "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
-  "rill-tests/parse/test_1.R#arg-empty-name": {
+  "rill-tests/df/test_11.R#agg-factor-mean": {
    "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
+   "reason": "aggregate() of a factor with a summary FUN: refused until the summaries give a factor R's result (#3563; A3)",
+   "sha256": "29c5871c4a0f56104a4a6097f07df4847be075a5a5d843a4c40f7571c5b9c57c"
+  },
+  "rill-tests/df/test_1.R#df-13": {
+   "class": "not-implemented",
+   "reason": "colMeans() and sapply() (A3: apply family)",
+   "sha256": "6116c2852e6817d2488e5756dd6ae555498d3d7d60fc2082c14e66a11e913bb1"
+  },
+  "rill-tests/df/test_1.R#df-16": {
+   "class": "not-implemented",
+   "reason": "tapply() (A3: apply family); with() itself is supported (rill-tests/env/test_2.R)",
+   "sha256": "20b79ab08cfdc612577a30d7d356356256cb075141095356c672bc987b671f79"
+  },
+  "rill-tests/df/test_1.R#df-17": {
+   "class": "not-implemented",
+   "reason": "subset(), which evaluates its condition in the frame (A3: subset)",
+   "sha256": "feda21e6023b45f7160b487cbf232ab75393c1d91170ea70a9009dd8726dce76"
+  },
+  "rill-tests/df/test_4.R#df-columns-infinite": {
+   "class": "not-implemented",
+   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "1565b5e263378836e41b48b907b9318f4a53341665ce76765e53914f39797943"
+  },
+  "rill-tests/df/test_4.R#df-columns-long-mask": {
+   "class": "not-implemented",
+   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "a6d339a84c4bac3966a36cfa86c01709801daf0f3960d2fbe401aa4129589207"
+  },
+  "rill-tests/df/test_4.R#df-rows-infinite": {
+   "class": "not-implemented",
+   "reason": "selecting rows with Inf or NaN, which R answers with a row of NAs named NA (A3: data frame row selection); Rill refuses",
+   "sha256": "977a3f852aded7a22385f0021856c1e49daf941d7dce81213ead8664ba977a90"
+  },
+  "rill-tests/df/test_4.R#head-nan": {
+   "class": "not-implemented",
+   "reason": "R's invalid 'n' error names the S3 method head.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "0be9908ed9b9db313a2b3c2789d4e37f4c32afe03921ddaca52b7728902cfab4"
+  },
+  "rill-tests/df/test_5.R#df-columns-mixed-inf": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "36928dd3291d2e13946ddc8ff9123adcd16cbe655e04ca2cd4ccca6e8f62034c"
+  },
+  "rill-tests/df/test_5.R#df-columns-mixed-nan": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "b91236497cd6ddb0691aa32a3f687e084dd28a95625b3759ff7cc107379f6413"
+  },
+  "rill-tests/df/test_6.R#df-columns-fraction-inf": {
+   "class": "not-implemented",
+   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "5a44b86b73b815dd240d435506f14cd046ceba64f245b41e3486796478c97123"
+  },
+  "rill-tests/df/test_6.R#df-columns-mixed-signs": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "0759406848b52c32f7f89553a7b41c8e8e4afde335cfa37a16df7b0646276121"
+  },
+  "rill-tests/df/test_7.R#df-double-bracket-past-end": {
+   "class": "not-implemented",
+   "reason": "R's subscript out of bounds names its internal call .subset2(x, i, exact = exact), with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "822787db9e6bb1488fe9f58c208d04ae91e2c1216350d5c50c59ed515ecae1c6"
+  },
+  "rill-tests/df/test_8.R#dim-1d-array": {
+   "class": "not-implemented",
+   "reason": "array() (A3: arrays, after the matrices core)",
+   "sha256": "6967c2379a262acf7932fe33f94b369ca3563b1e2b25355a455c58c303c36c4b"
+  },
+  "rill-tests/df/test_8.R#dim-array": {
+   "class": "not-implemented",
+   "reason": "array() (A3: arrays, after the matrices core)",
+   "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
+  },
+  "rill-tests/df/test_9.R#csv-doubles-r-inexact": {
+   "class": "r-inexact",
+   "reason": "R reads 0.00000491, 0.089687956026, -5.63635e-5, 7.966e-23 to a neighbouring double; Rill's read.csv rounds correctly, as its literals do (design/rill.md section 14)",
+   "sha256": "b04f09bb33483bf263d676a23f9b9dfa2ab1696b6689b6745970f2d7626bf12b"
+  },
+  "rill-tests/distributions/test_1.R#dist-16": {
+   "class": "not-implemented",
+   "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
+   "sha256": "893efb059a7b91d6799e380237628917bb62f8a3aa903db1012beed368762471"
+  },
+  "rill-tests/distributions/test_1.R#dist-7": {
+   "class": "not-implemented",
+   "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
+   "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
+  },
+  "rill-tests/df/test_12.R#merge-composite-print-alike": {
+   "class": "r-inexact",
+   "reason": "R matches several keys by their printed text, so 0.1 + 0.2 meets 0.3: Rill matches values and refuses where the text would differ",
+   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+  },
+  "rill-tests/df/test_12.R#merge-composite-na-text": {
+   "class": "r-inexact",
+   "reason": "R matches several keys by their printed text, so NA meets \"NA\": Rill matches values and refuses where the text would differ",
+   "sha256": "6c0f5aa25f3587f6afbabe5991f79d753526ce6c8e0de71050a3c3374ce66aff"
+  },
+  "rill-tests/df/test_12.R#merge-by-row-names": {
+   "class": "not-implemented",
+   "reason": "merge(by = 0), by the row names (A3: merge and aggregate)",
+   "sha256": "edb546fa956d06b296cebf6a827065bfc6854f075ae0a153f2b2c437e512e95a"
+  },
+  "rill-tests/df/test_12.R#merge-composite-int-double": {
+   "class": "r-inexact",
+   "reason": "R matches several keys by their printed text, so 1000000L meets 1000000 + 2^-32: Rill matches values and refuses where the text would differ",
+   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+  },
+  "rill-tests/df/test_12.R#merge-cross-empty": {
+   "class": "not-implemented",
+   "reason": "merge() of no keys with no rows: R gives a matrix with a row.names attribute, refused (A3: merge and aggregate)",
+   "sha256": "de41bf7fec9aa0d729ddc836c15ba2f16e68c1aeaf784fc90ccbd0ae787f2391"
+  },
+  "rill-tests/df/test_12.R#merge-composite-cr": {
+   "class": "r-inexact",
+   "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",
+   "sha256": "2895225944cb2f3f20f7360349b7881a3fba25b9e27453ce674083799f6f38b5"
+  },
+  "rill-tests/distributions/test_3.R#dist3-33": {
+   "class": "not-implemented",
+   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
+   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
+  },
+  "rill-tests/distributions/test_3.R#dist3-42": {
+   "class": "not-implemented",
+   "reason": "dpois's last bits at 15 digits: Loader's published method, within about 1e-15 of R's own refinement, which its documentation doesn't give (A3)",
+   "sha256": "2d43e4a8b2fcb83a8aa1af9aee2b09ce844ad0467963e7549afba12fff522554"
+  },
+  "rill-tests/distributions/test_3.R#dist3-54": {
+   "class": "not-implemented",
+   "reason": "a binomial or Poisson tail of more than 200,000 terms (a size or lambda with a standard deviation past about 2e4) needs the incomplete beta or gamma function (A3)",
+   "sha256": "33345d77c574ac942b5615ce4661050d963d3218ed6f5e73de9cde536d6b9dfc"
+  },
+  "rill-tests/distributions/test_3.R#dist3-61": {
+   "class": "not-implemented",
+   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
+   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
+  },
+  "rill-tests/distributions/test_3.R#dist3-68": {
+   "class": "r-inexact",
+   "reason": "R's pbinom(902335, 1e6, .9) is 0x1.fffffffffffe6p-1, 1 ulp below exact ...fe7 (Rill's), R's quantile one step up",
+   "sha256": "89665abb92518d7b29e6a17b646b1a1f540ae1dbdeabc8d648a1d51ae0e4df12"
+  },
+  "rill-tests/distributions/test_3.R#dist3-69": {
+   "class": "r-inexact",
+   "reason": "R's upper pbinom(496031, 1e6, .5) is 0x1.ffffffffffff6p-1, 1 ulp below exact ...ff7 (Rill's, equal to p), R stops two steps lower",
+   "sha256": "f3f2214ed74bf6f519b9ef0a9f5d23542eb59c6d151d4494c1f047bf32f88652"
+  },
+  "rill-tests/distributions/test_3.R#dist3-70": {
+   "class": "r-inexact",
+   "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_3.R#dist3-71": {
+   "class": "r-inexact",
+   "reason": "R's upper pbinom(0, 2, 1e-15) is 0x1.203af9ee75622p-49, 15 ulps above exact ...613 (Rill's within 1 ulp), R's quantile one step up",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_3.R#dist3-72": {
+   "class": "r-inexact",
+   "reason": "R's log ppois(0, 1e-300) is -0x1.56e1fc2f8f3e8p-997, 143 ulps below exact ...359 (Rill's), R's quantile one step up",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_3.R#dist3-73": {
+   "class": "not-implemented",
+   "reason": "a binomial quantile past 2^53, where counts have no integer neighbours and R's own search lands on 9999999999999998 (A3)",
+   "sha256": "25f2a85c26a5811a7dca4f7dd441d4c40d22cf7e6cdb74f963fbc7fd8faec510"
+  },
+  "rill-tests/distributions/test_4.R#f-inexact-tail-precision": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 is 6.381 ulps from the 200-bit reference 2.959587950740988983169618114914452e-10",
+   "sha256": "eb6b600221ae4244a9bbcfcb5713324810fcec72d024e1e04ebcd02da5e8a626"
+  },
+  "rill-tests/distributions/test_4.R#finite-df-range-refusal": {
+   "class": "not-implemented",
+   "reason": "the central t and F kernels cover finite positive degrees in [2^-24, 2^24] and the infinite limits (A3)",
+   "sha256": "f3b9730aab8ec59e7b01c1cc54fe3644e89565e8114203fe6f64a4b81e41dcbe"
+  },
+  "rill-tests/distributions/test_4.R#noncentral-f-refusal": {
+   "class": "not-implemented",
+   "reason": "finite non-centrality selects the noncentral F algorithm (A3)",
+   "sha256": "7820cf82c5c3284e7d330cee2755a68848cad6037509d5b7ffe3e1b00fd6246b"
+  },
+  "rill-tests/distributions/test_4.R#noncentral-t-refusal": {
+   "class": "not-implemented",
+   "reason": "finite non-centrality selects the noncentral Student t algorithm, including ncp = 0 (A3)",
+   "sha256": "36f5addb29588cbfb5c62772c481bfc5d2d30158581c7de8ecf1b841042ce5cb"
+  },
+  "rill-tests/distributions/test_4.R#qf-huge-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 0.9989334, whose pf is 0.0144; Rill's 0.9984922 has pf = 0.001 (R's quantile search is inexact at df 2^24)",
+   "sha256": "bfd2a292aeb02d2df2d896454beab58f36c7ccb0a501fd8ae4386b3e806cfdb8"
+  },
+  "rill-tests/distributions/test_4.R#qf-tiny-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 5.344696e+40 with a qbeta precision warning; by symmetry the median of F(d, d) is exactly 1, which Rill prints",
+   "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-half-deep-quantile": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints Inf; the 200-bit reference is 5.698481122837078063576700366661943e33",
+   "sha256": "086b8679fa75a8453f85cba64736c6f9f9ce3652137e756f5c93e98dbdd96a11"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-half-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints 2.573045e-16; by symmetry the median is 0, confirmed at 200 bits",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-log-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints 0; for the input double interpreted as log(p), the 200-bit reference is 3.054538916227602545616213496331134e-17",
+   "sha256": "bad0155069507bf980156e448d897e36c57aaaa8fac88e8ce4c69de8bd7f7b3b"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-tail-precision": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
+   "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
+  },
+  "rill-tests/fac/test_1.R#fac-12": {
+   "class": "not-implemented",
+   "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
+   "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
+  },
+  "rill-tests/vec/test_7.R#mean-trim-null": {
+   "class": "not-implemented",
+   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
+   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
+  },
+  "rill-tests/vec/test_7.R#mean-trim-list": {
+   "class": "not-implemented",
+   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
+   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
+  },
+  "rill-tests/vec/test_7.R#range-factor-not-first": {
+   "class": "not-implemented",
+   "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
+   "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-coerced": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-string": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-na": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-nan": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-na-real": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-na-integer": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-na-string": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-two": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-empty": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-null": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-list": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-chr": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-chr-two": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#range-na-rm-error-lgl": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#outer-range-na-rm": {
+   "class": "not-implemented",
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
+   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/fac/test_1.R#fac-9": {
+   "class": "not-implemented",
+   "reason": "tapply() (A3: merge and aggregate)",
+   "sha256": "9ed6f8409bf8250d519c6282ed1032cd556739809666b173e44f59a324496e8f"
+  },
+  "rill-tests/fac/test_4.R#cut-infinite-range": {
+   "class": "not-implemented",
+   "reason": "R's error comes from seq.int inside the S3 method, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "e5c7b183e159b4632bb6fc93b76ce0e67926429636443fcd0c16660b716960fd"
+  },
+  "rill-tests/fac/test_4.R#fac-nlevels-missing-x": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line (nlevels -> levels), a traceback Rill doesn't print yet (A1.3); the message itself is R's",
+   "sha256": "211ad6b2c7e53534588385f2840fdfb735fe85cb928a9d90ebfd418dcfeaf155"
+  },
+  "rill-tests/fac/test_5.R#cut-dig-lab-infinite": {
+   "class": "not-implemented",
+   "reason": "R's error from the S3 method (negative length vectors), naming cut.default (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "3cb644c53a312805da667b54e244baee3f77bf7100833fd2a47ae7fe4a355c5b"
+  },
+  "rill-tests/fac/test_5.R#cut-dig-lab-nan": {
+   "class": "not-implemented",
+   "reason": "R's error from dig.lab's sequence inside the S3 method (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "3cb644c53a312805da667b54e244baee3f77bf7100833fd2a47ae7fe4a355c5b"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-infinite": {
+   "class": "not-implemented",
+   "reason": "R's error from seq.int inside the S3 method, with a coercion warning (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-invalid": {
+   "class": "not-implemented",
+   "reason": "R's invalid number of intervals names cut.default (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-too-many": {
+   "class": "not-implemented",
+   "reason": "R's error from seq.int inside the S3 method, with a coercion warning (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_9.R#fac-ordered-arith-codes": {
+   "class": "not-implemented",
+   "reason": "max() of an ordered factor whose codes arithmetic left non-integer: refused, never a level picked from them (A3)",
+   "sha256": "cb753c4b6f93d682375366901bec48bc7b11ddee7cd9e36ae4ef6f2b8b0cb109"
+  },
+  "rill-tests/fac/test_6.R#fac-exclude-keeps-na": {
+   "class": "not-implemented",
+   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
+   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
+  },
+  "rill-tests/fac/test_6.R#fac-exclude-keeps-na-print": {
+   "class": "not-implemented",
+   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
+   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
+  },
+  "rill-tests/formula/test_2.R#mf-as-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-as-formula-quote-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "f5fbce4f975e60a61519ae5f546b06966bfc307e81358ccdc2c42d0d134292e6"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-text-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-in-with-null-variable-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mf-inside-with-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mf-nested-assignment-refused": {
+   "class": "not-implemented",
+   "reason": "a nested model frame's assignment runs in its data's own environment in R; refused until environments land (B)",
+   "sha256": "806a2006fbbac8dc98c8339c2879485d81b0fcc6434e51452f0ab2171723aaf0"
+  },
+  "rill-tests/formula/test_2.R#mf-variable-loop-refused": {
+   "class": "not-implemented",
+   "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
+   "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
+  },
+  "rill-tests/formula/test_2.R#mm-in-with-null-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "446c5ba35230159264a1c1c248c92ca6b0879c1405e581cffafe66854fd9cc3c"
+  },
+  "rill-tests/formula/test_3.R#mm-removed-one-level-refused": {
+   "class": "not-implemented",
+   "reason": "R's contrasts error for a factor of one level, in model.matrix.default's call to contrasts<-; refused as for a factor in a term (B)",
+   "sha256": "76e045594aa7ef8c46546ac71d8e1a0805f3d553e2e90586357c739984946de7"
+  },
+  "rill-tests/graphics/test_1.R#abline-before-plot-in-print-error": {
+   "class": "not-implemented",
+   "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
+   "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
+  },
+  "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
+   "class": "not-implemented",
+   "reason": "arguments a builtin never uses are evaluated before it runs, then refused: lazy arguments, with closures (A1.3)",
+   "sha256": "bc4e268c5de5f7902670f06ec382a3aa6b9d37d19169d88ccf09200f4a283d36"
+  },
+  "rill-tests/inspect/test_3.R#str-object-empty": {
+   "class": "not-implemented",
+   "reason": "an explicitly empty argument (object = ) reaching a builtin's missing-argument error: empty arguments, with argument matching (A1.3)",
+   "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
+  },
+  "rill-tests/inspect/test_3.R#str-object-twice": {
+   "class": "not-implemented",
+   "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
+   "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
+  },
+  "rill-tests/list/test_1.R#list-4": {
+   "class": "not-implemented",
+   "reason": "str() and list replacement ($<-), later A3 PRs",
+   "sha256": "c517aaaf641cfb967513e5993aaf3db1bf0ee0518323aea89432fea9383155fa"
+  },
+  "rill-tests/mat/test_2.R#mat2-12": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "14ee3c77b296cd3f7ae304df51a962fe6512f87c7a8aeacb4e206e2a55c61b10"
+  },
+  "rill-tests/mat/test_2.R#mat2-2": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
+  },
+  "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
+   "class": "lapack-rounding",
+   "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/mat/test_3.R#mat3-21": {
+   "class": "not-implemented",
+   "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
+   "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
+  },
+  "rill-tests/mat/test_4.R#outer-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
+   "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
   "rill-tests/parse/test_1.R#bracket-missing": {
    "class": "not-implemented",
    "reason": "lists and matrices (A1.6)",
-   "sha256": "d023e58adae18602366101c849a725461a3edb2e7e1323804c4aaec3266ba34d"
-  },
-  "rill-tests/parse/test_1.R#dollar-string": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "2c6e30982046e5df8981674c49d22a8ef8b6013f34c99667f9b1bd4ad1675590"
-  },
-  "rill-tests/parse/test_1.R#dots-index": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_1.R#err-else-top": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_1.R#formula-one-sided": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "8e3833453005bf568085fb256d89b3521f6280bf8029570c77a0b979f8cb3a4e"
-  },
-  "rill-tests/parse/test_1.R#formula-print": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "fb92658ac50cf9c4306b003a055bcb60da48bf90b3726f4e503c63eaee384fcc"
-  },
-  "rill-tests/parse/test_1.R#function-newline-body": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_1.R#if-else-in-brace": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_1.R#if-else-in-paren": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_1.R#keyword-in-backticks": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_1.R#lambda": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "632f469c0c1a07f1b4d2d66188963ed0ce484684d0e06b43cceff74c5f85ee0b"
+   "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
   },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "632f469c0c1a07f1b4d2d66188963ed0ce484684d0e06b43cceff74c5f85ee0b"
+   "reason": "Namespace resolution for qualified calls (A2).",
+   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
   },
   "rill-tests/parse/test_1.R#ns-triple-colon": {
    "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "632f469c0c1a07f1b4d2d66188963ed0ce484684d0e06b43cceff74c5f85ee0b"
-  },
-  "rill-tests/parse/test_1.R#pipe": {
-   "class": "not-implemented",
-   "reason": "the builtins sum and sqrt (A1.2b)",
-   "sha256": "0dc3a6e900c55a349fb849ee62f1bd143202c28746033ace6ee7f35c01800045"
-  },
-  "rill-tests/parse/test_1.R#pipe-placeholder": {
-   "class": "not-implemented",
-   "reason": "the builtin rep (A1.2b)",
-   "sha256": "947c6963a4811915e950d8e0947ccc04157574ba0922a73f4790caa82924a096"
-  },
-  "rill-tests/parse/test_1.R#prec-in": {
-   "class": "not-implemented",
-   "reason": "the builtin %in% (A1.2b)",
-   "sha256": "fbebb689e42813ab26855f666a06f94dd95f05fdf36005b70cefc2ba9c152376"
-  },
-  "rill-tests/parse/test_2.R#tok-arg-name-backtick": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_2.R#tok-arg-name-string": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_2.R#tok-assign-in-arg": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_2.R#tok-bracket-chain": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "ad3d905780795fe4c238aa0e66f148a2da7f8cd278a6d0ed15c86935ef991720"
-  },
-  "rill-tests/parse/test_2.R#tok-dollar-call": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "d268e048fabe723067787046d055ba0ad671f092078afb3903babbca37c8b51f"
-  },
-  "rill-tests/parse/test_2.R#tok-else-in-function": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_2.R#tok-for-in-paren-newline": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "df4dc0ee5d5e44ba917e12e95b4d0f4ed91741d95b766117923d82b52f9c7a89"
-  },
-  "rill-tests/parse/test_2.R#tok-if-else-chain": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_2.R#tok-nested-function-default": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_2.R#tok-pipe-lambda": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "632f469c0c1a07f1b4d2d66188963ed0ce484684d0e06b43cceff74c5f85ee0b"
+   "reason": "Namespace resolution for qualified calls (A2).",
+   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
   },
   "rill-tests/parse/test_2.R#tok-question": {
    "class": "help-system",
    "reason": "R's help system (help.search): Rill's help is its own, from A2's docsearch",
-   "sha256": "c1eb58f9c1392100c4bc200aafdf2be068196401c9c816b783f206c1bf4555a9"
-  },
-  "rill-tests/parse/test_2.R#tok-repeat-break": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "fcb0c935182af6930e9bd764e481a73632cc1c7994946557ca6f8727a9512d59"
-  },
-  "rill-tests/parse/test_2.R#tok-while-next": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "a738a84738afe3e563d178a304bf11aadd3021f5eb2ed0d874d5f34c3aed1f60"
-  },
-  "rill-tests/parse/test_3.R#tok-arrow-in-arg": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_3.R#tok-assign-in-for-cond": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "df4dc0ee5d5e44ba917e12e95b4d0f4ed91741d95b766117923d82b52f9c7a89"
-  },
-  "rill-tests/parse/test_3.R#tok-bb-close-single": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "6e3e0d17cc570452d8fe50d690faf4f443894c3f458d802765d979ab09b833e0"
-  },
-  "rill-tests/parse/test_3.R#tok-formals-dots-default": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_3.R#tok-function-body-eq": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_3.R#tok-if-body-eq": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_3.R#tok-placeholder-in-call": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_3.R#tok-placeholder-pipe-extract": {
-   "class": "not-implemented",
-   "reason": "lists: list() and $ on a list (A1.6)",
-   "sha256": "abd75ca23f48987bae7fe988510f28b5f850412aa2a6df2fac7f5506c30fa484"
-  },
-  "rill-tests/parse/test_3.R#tok-string-bell-etc": {
-   "class": "not-implemented",
-   "reason": "the builtin nchar (A1.2b)",
-   "sha256": "c7927cd0e24502a886b7dbad93e4716a60e76962825712483d39e5e5503f56e1"
-  },
-  "rill-tests/parse/test_3.R#tok-unmatched-close-bb": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "6e3e0d17cc570452d8fe50d690faf4f443894c3f458d802765d979ab09b833e0"
-  },
-  "rill-tests/parse/test_5.R#depth-for-4996": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_5.R#depth-function-1999": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "96c52fe39ca65608693c3ea50caf0cdaf007333786211b9acb3022142cc4c4b1"
-  },
-  "rill-tests/parse/test_5.R#depth-if-4998": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_5.R#depth-ifelse-2498": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
+   "sha256": "56e651c7efdf2bb7ea8c0eb33a41d906956fea5cc30b68ebe2917c483290ca5e"
   },
   "rill-tests/parse/test_6.R#c-leading-empty": {
    "class": "not-implemented",
    "reason": "empty arguments, with argument matching: closures and control flow (A1.3)",
-   "sha256": "63956289c0de498bda10deee64fce48344b4169c183a26ce7d069bee75086a34"
+   "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
   },
   "rill-tests/parse/test_6.R#c-trailing-empty": {
    "class": "not-implemented",
    "reason": "empty arguments, with argument matching: closures and control flow (A1.3)",
-   "sha256": "63956289c0de498bda10deee64fce48344b4169c183a26ce7d069bee75086a34"
-  },
-  "rill-tests/parse/test_6.R#else-newline": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
-  },
-  "rill-tests/parse/test_6.R#else-newline-brace": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "2721b417d91554f248fab63832fc589e9ef4055e30a0b993d76c7bbf2b0b86bb"
+   "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
   },
   "rill-tests/parse/test_6.R#surrogate-U": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
-   "sha256": "1a37b5debf4a08a2b385e3f8686ce8844deb2afa834dea00da07b56f529f628e"
+   "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
   "rill-tests/parse/test_6.R#surrogate-u": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
-   "sha256": "1a37b5debf4a08a2b385e3f8686ce8844deb2afa834dea00da07b56f529f628e"
+   "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
+  },
+  "rill-tests/dates/test_1.R#date-clock-day": {
+   "class": "not-implemented",
+   "reason": "A3 explicitly refuses the nondeterministic current date.",
+   "sha256": "b650a60ef745627e5ad27e1278dc3173114a6a6009bc47620bd801ac87b4550b"
+  },
+  "rill-tests/dates/test_1.R#date-clock-time": {
+   "class": "not-implemented",
+   "reason": "A3 explicitly refuses the nondeterministic current clock.",
+   "sha256": "1718632543ce0437c7e737847aa4aa43e5b0cee995c37163f0d0779858644d76"
+  },
+  "rill-tests/dates/test_1.R#date-custom-incomplete": {
+   "class": "not-implemented",
+   "reason": "A3 Date parsing of incomplete formats can consult the current date, so it is refused.",
+   "sha256": "3fbe325908f6927d823d614545fa8c2d34a9812fb71b649e1f3a365238c7f190"
+  },
+  "rill-tests/dates/test_1.R#date-parse-unknown-format": {
+   "class": "not-implemented",
+   "reason": "A3 ISO week-year, week and weekday input directives are not fitted.",
+   "sha256": "2f7218b63efbe8abaeaf78f17f06039e02c7049b0bdb7cc3cccba3fc68a0d9cf"
+  },
+  "rill-tests/dates/test_1.R#date-range-empty": {
+   "class": "not-implemented",
+   "reason": "A1.4 multiple warnings are not fitted. An empty Date range needs both min and max warnings.",
+   "sha256": "61e7574f2b1867b7f926a99b2c550e199695192e2c92612e408979a807c98347"
+  },
+  "rill-tests/dates/test_1.R#date-strftime-zone": {
+   "class": "not-implemented",
+   "reason": "A3 formatting Date values with named time zones outside UTC and GMT is not fitted.",
+   "sha256": "6d04183c376164edc5c8b6d3fe5ad0b0b366aa3415d0d8df644c8f158d8731bf"
+  },
+  "rill-tests/dates/test_1.R#date-c-use-names-refused": {
+   "class": "not-implemented",
+   "reason": "c.Date takes use.names as one more date; refused until c()'s dispatch passes it as data (B)",
+   "sha256": "42bb34e7e38008e20d65c6de1ceb0aea484c39ba2ce53640a8a66d323adc5d3d"
+  },
+  "rill-tests/dates/test_1.R#format-asis-date-refused": {
+   "class": "not-implemented",
+   "reason": "format() of I(d) is R's format.AsIs, which formats element by element with toString (R 4.5.3 gives the full dates and ignores format =); refused until that method is fitted (B)",
+   "sha256": "080521ffe50102f16e9a1462642bdc50bb6f1a2c9cdf4667016c66e2b46ab15c"
+  },
+  "rill-tests/dates/test_1.R#date-factor-arith-refused": {
+   "class": "not-implemented",
+   "reason": "R finds both -.Date and Ops.factor, warns of incompatible methods and does the internal arithmetic keeping both operands' attributes; refused until that is fitted (B)",
+   "sha256": "4a2cedf0893adb814eea46b47704ea617a005f155b9d73ed62da81103f079947"
+  },
+  "rill-tests/dates/test_1.R#pretty-date-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",
+   "sha256": "0ed81343f3c5eee83de15549f8f81255440264205bf62d135533386e6b19cfcd"
+  },
+  "rill-tests/dates/test_1.R#date-print-max-refused": {
+   "class": "not-implemented",
+   "reason": "printing Dates beyond max.print: R prints the first max.print dates and counts the rest; refused rather than printed in full (B)",
+   "sha256": "2996540c8d6872687409ea797a598f632f83752147d0657c120ee55508e5fda3"
+  },
+  "rill-tests/dates/test_1.R#plot-date-refused": {
+   "class": "not-implemented",
+   "reason": "plot() of Dates: R labels the axis with calendar dates; refused rather than drawn with day numbers (B)",
+   "sha256": "ded77d4543de5c4862402af31a0de1eb67491e9ae646b5f59e3cefb5272dc37d"
+  },
+  "rill-tests/dates/test_1.R#date-named-array-refused": {
+   "class": "not-implemented",
+   "reason": "a Date array with element names: R keeps the names through + and julian() but not through -; refused in arithmetic and julian() until fitted (B)",
+   "sha256": "54c2daaf9f83da49926ba1cce0631bc782c6323cb891da110ca465c81e89f01d"
   },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
-   "sha256": "1a37b5debf4a08a2b385e3f8686ce8844deb2afa834dea00da07b56f529f628e"
+   "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
   "rill-tests/parse/test_6.R#surrogate-u-low": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
-   "sha256": "1a37b5debf4a08a2b385e3f8686ce8844deb2afa834dea00da07b56f529f628e"
+   "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
+  },
+  "rill-tests/parse/test_8.R#surrogate-run-after-statement": {
+   "class": "not-implemented",
+   "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
+   "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
+  },
+  "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-scalar-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-vector-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_4.R#pval-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
+  },
+  "rill-tests/print/test_5.R#coefmat-dig-tst-22-5": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-fractional-dig-tst": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-fractional-dig-tst-pvalue": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
+  },
+  "rill-tests/props/test_1.R#public-round-trip": {
+   "class": "not-implemented",
+   "reason": "Public parse/deparse are not implemented yet (A1.6).",
+   "sha256": "f07dc52d4c3e7fd225a369eb4de327ecad1d8d9a065cd092f72511141bfe56c5"
+  },
+  "rill-tests/props/test_1.R#quoted-formals": {
+   "class": "not-implemented",
+   "reason": "Quoted formal names are not yet preserved by the deparser (A1.3).",
+   "sha256": "005b1245022e2b4262d8b5283eb6be6edf751b1c5b4943a06b7506acface1400"
+  },
+  "rill-tests/stats/test_5.R#lm-factor-refused": {
+   "class": "not-implemented",
+   "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
+   "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
+  },
+  "rill-tests/str/test_1.R#str-10": {
+   "class": "not-implemented",
+   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
+   "sha256": "4dc6a8baffc4fce2eb7218109b5dc8ff1c83e6f535082591848c682145a96701"
+  },
+  "rill-tests/str/test_1.R#str-9": {
+   "class": "not-implemented",
+   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
+   "sha256": "33f8ecf75c06d455302ed8a03936d52cf46b95ee8349dee605278c3e4e3e5353"
+  },
+  "rill-tests/str/test_3.R#sprintf-s-precision-mid-character": {
+   "class": "not-implemented",
+   "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
+   "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-cumsum": {
+   "class": "not-implemented",
+   "reason": "cumsum() of a table keeps the levels as names (A3: table methods; refused until checked)",
+   "sha256": "17d7ec7a845addb06dc81294a2fc0c46ad59c7ede06d89842a56191e44520226"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-index": {
+   "class": "not-implemented",
+   "reason": "[[ and [ on a table (A3: table methods; refused until checked)",
+   "sha256": "513db8ca0c518d5be1bf147b8d76cba59a9ad201930b277c6e60d599f8e67905"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-rev": {
+   "class": "not-implemented",
+   "reason": "rev() of a table keeps it a table (A3: table methods; refused until checked)",
+   "sha256": "78b3e81d32b9b336be5f7790a43168d868534170519c63e024508534231e8b87"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-sort": {
+   "class": "not-implemented",
+   "reason": "sort() of a table keeps it a table (A3: table methods; refused until checked)",
+   "sha256": "68271ff45ab89e2c77a23b94bf8fec79924e1d5236ee2c990ef3230c6c73940f"
+  },
+  "rill-tests/table/test_3.R#tabarith-refused-longer": {
+   "class": "not-implemented",
+   "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
+   "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
+  },
+  "rill-tests/vec/test_8.R#rank-list": {
+   "class": "not-implemented",
+   "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",
+   "sha256": "31c145cd25f0f9f9239228005011a55c8dc9941de551ad92d558d330a5af8887"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-before-x": {
+   "class": "not-implemented",
+   "reason": "rank checks na.last before it forces x, which needs lazily evaluated arguments (promises, A3); Rill evaluates x first",
+   "sha256": "59061d8961b045895b978925c176894363a84e5eb974c78ad2cb841a914d5760"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-symbol": {
+   "class": "not-implemented",
+   "reason": "a language object as rank's na.last (R's is.na() warns about it), refused (A1.6)",
+   "sha256": "746d89b59d9e6cd465535ed8789646b9ba6caa3cc713ba22e099b3baf6e90992"
+  },
+  "rill-tests/vec/test_8.R#rank-random": {
+   "class": "rng-stream",
+   "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
+   "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
   }
- }
+ },
+ "format": 1
 }
