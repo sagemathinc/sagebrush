@@ -795,7 +795,7 @@ class Points(Primitive):
 
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None):
     # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
-    ew = 0.8 if ew is None else ew
+    ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
     pts = P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -1036,11 +1036,12 @@ class Rects(Primitive):
         fill = to_color(o.get("color"), "#1f77b4")
         edge = to_color(o.get("edgecolor"))
         # (the edge's width, matplotlib's linewidth: none at 0)
+        # (a width of 0 draws no edge; a negative one is drawn at its size, as matplotlib's renderer still draws it)
         lw = o.get("linewidth")
-        lws = o.get("linewidths")
-        if lw is not None and lw <= 0:
+        lws = [abs(w) for w in o.get("linewidths") or []]
+        if lw is not None and lw == 0:
             edge = None
-        lw = 0.8 if lw is None else lw
+        lw = 0.8 if lw is None else abs(lw)
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
             if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
@@ -1054,7 +1055,7 @@ class Rects(Primitive):
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
                 ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % (lws[i % len(lws)] if lws else lw))
-                if edge and (lws[i % len(lws)] if lws else lw) > 0 else ""))
+                if edge and (lws[i % len(lws)] if lws else lw) != 0 else ""))
         return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
