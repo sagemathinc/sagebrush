@@ -57,7 +57,7 @@ test("numpy-002 corpus and immutable oracle integrity", () => {
     assert.ok(entry.owner && entry.backlog && entry.reason && entry.observed, "incomplete KNOWN entry " + id);
   }
   for (const c of cases) for (const t of c.tolerances) {
-    assert.ok(["value.values", "value.eigenvalues", "value.eigenvectors"].includes(t.path), c.id);
+    assert.ok(["value.values", "value.eigenvalues", "value.eigenvectors", "value.raw_column_norms"].includes(t.path), c.id);
     assert.ok(Number.isFinite(t.rtol) && t.rtol >= 0 && t.rtol <= 1e-12, c.id);
     assert.ok(Number.isFinite(t.atol) && t.atol >= 0 && t.atol <= 2e-14 && t.reason, c.id);
   }

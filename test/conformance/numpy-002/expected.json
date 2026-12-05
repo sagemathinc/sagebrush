@@ -4031,6 +4031,23 @@
         "kind": "str",
         "value": "eigensystem"
       },
+      "result_type": {
+        "kind": "str",
+        "value": "EigResult"
+      },
+      "raw_column_norms": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "float",
+            "bits": "3ff0000000000000"
+          },
+          {
+            "kind": "float",
+            "bits": "3ff0000000000000"
+          }
+        ]
+      },
       "values_dtype": {
         "kind": "str",
         "value": "complex128"
@@ -4156,6 +4173,23 @@
       "kind": {
         "kind": "str",
         "value": "eigensystem"
+      },
+      "result_type": {
+        "kind": "str",
+        "value": "EigResult"
+      },
+      "raw_column_norms": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "float",
+            "bits": "3fefffffffffffff"
+          },
+          {
+            "kind": "float",
+            "bits": "3fefffffffffffff"
+          }
+        ]
       },
       "values_dtype": {
         "kind": "str",
@@ -4283,6 +4317,23 @@
         "kind": "str",
         "value": "eigensystem"
       },
+      "result_type": {
+        "kind": "str",
+        "value": "EigResult"
+      },
+      "raw_column_norms": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "float",
+            "bits": "3ff0000000000000"
+          },
+          {
+            "kind": "float",
+            "bits": "3fefffffffffffff"
+          }
+        ]
+      },
       "values_dtype": {
         "kind": "str",
         "value": "complex128"
@@ -4409,6 +4460,19 @@
         "kind": "str",
         "value": "eigensystem"
       },
+      "result_type": {
+        "kind": "str",
+        "value": "EigResult"
+      },
+      "raw_column_norms": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "float",
+            "bits": "3ff0000000000000"
+          }
+        ]
+      },
       "values_dtype": {
         "kind": "str",
         "value": "complex128"
@@ -4485,6 +4549,23 @@
       "kind": {
         "kind": "str",
         "value": "eigensystem"
+      },
+      "result_type": {
+        "kind": "str",
+        "value": "EigResult"
+      },
+      "raw_column_norms": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "float",
+            "bits": "3fefffffffffffff"
+          },
+          {
+            "kind": "float",
+            "bits": "3fefffffffffffff"
+          }
+        ]
       },
       "values_dtype": {
         "kind": "str",
@@ -4611,6 +4692,14 @@
       "kind": {
         "kind": "str",
         "value": "eigensystem"
+      },
+      "result_type": {
+        "kind": "str",
+        "value": "EigResult"
+      },
+      "raw_column_norms": {
+        "kind": "list",
+        "items": []
       },
       "values_dtype": {
         "kind": "str",

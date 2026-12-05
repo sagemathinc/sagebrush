@@ -26,8 +26,13 @@ atol 2e-14 on small, well-conditioned inputs. All other fields compare exactly.
 In approximate fields opposite signs of zero are mathematically equivalent.
 
 Eigenpairs are canonicalized by ordering eigenvalues, normalizing each vector,
-and making its first non-negligible coordinate positive real. This removes
-ordering, norm and phase freedom; it does not recompute or validate eig using
+and making its first non-negligible coordinate positive real. Before any
+rescaling, the observer records raw returned column norms aligned to that
+same eigenpair order. These norms use rtol 1e-12/atol 2e-14, so a length
+regression cannot be hidden by canonicalization. It also records the exact
+result type name and reads the actual eigenvalues/eigenvectors named fields;
+a plain tuple therefore fails. Legacy numerical fields remain unchanged.
+Canonicalization removes representation freedom only after this capture; it does not recompute or validate eig using
 target NumPy. Canonicalization uses scalar Python operations, unchanged in both
 runtimes. Only matrices with distinct eigenvalues, a singleton and an empty
 matrix are included, avoiding arbitrary bases of repeated eigenspaces.
@@ -38,7 +43,7 @@ pnpm run build
 node --test --test-reporter=tap dist/test/conformance-numpy-002.test.js
 ```
 
-Every current mismatch has a `KNOWN.json` entry naming its owning lead, backlog
+Every current mismatch has a `KNOWN.json` entry naming its owning area, backlog
 ID, reason and exact observed output. A KNOWN must still fail its reference
 comparison and must still equal the pinned observation. A different failure,
 or a now-correct result, is a red KNOWN-drift test, requiring deliberate triage.
@@ -53,8 +58,11 @@ NPY_DISABLE_CPU_FEATURES='X86_V4 AVX512_ICL AVX512_SPR' python3 record.py
 ```
 
 The recorder verifies NumPy's version, Haswell BLAS and active dispatch groups.
-Raw CPU feature metadata also describes physical features; only dispatch groups
-that remain enabled determine whether NumPy can choose an AVX-512 loop.
+Public CPU metadata omits the instruction Flags line; raw CPU hashes and the
+omission are annotated. Machine paths and the runtime hostname are redacted.
+The raw CPU feature mapping is kept privately and represented publicly by its
+SHA-256; CPU model, runtime dispatch and BLAS profile remain public evidence.
+Only enabled dispatch groups determine whether NumPy can choose an AVX-512 loop.
 Reference execution is unnecessary in CI: the checked-in golden is immutable,
 and its hashes are checked before testing.
 

@@ -18,6 +18,11 @@ def public_runtime_report(raw):
     redacted = re.sub(r"/(?:[A-Za-z0-9_.+~-]+/?)+", "<absolute-path>", raw)
     return re.sub(r"node='[^']*'", "node='<host>'", redacted)
 
+def public_cpu_report(raw):
+    """Omit the instruction Flags line from public CPU metadata."""
+    return ''.join(line for line in raw.splitlines(keepends=True)
+                   if not line.lstrip().startswith('Flags:'))
+
 root = Path(__file__).resolve().parent
 assert np.__version__ == '2.5.1', np.__version__
 required = {'OPENBLAS_CORETYPE': 'Haswell', 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1',
@@ -35,11 +40,17 @@ assert "'architecture': 'Haswell'" in report.getvalue(), report.getvalue()
 cases = json.loads((root/'cases.json').read_text())
 rows = [observe(case) for case in cases]
 (root/'expected.json').write_text(json.dumps(rows, indent=2)+'\n')
+cpu_report = subprocess.check_output(['lscpu'], text=True)
 provenance = {
     'reference': 'NumPy', 'version': np.__version__, 'python': sys.version,
     'recorded_utc': datetime.now(timezone.utc).isoformat(), 'case_count': len(cases),
-    'platform': platform.platform(), 'cpu': subprocess.check_output(['lscpu'], text=True),
-    'environment': required, 'active_dispatch': active, 'raw_cpu_features': __cpu_features__,
+    'platform': platform.platform(), 'cpu': public_cpu_report(cpu_report),
+    'cpu_metadata': {'omitted': ['Flags'],
+        'raw_sha256': hashlib.sha256(cpu_report.encode()).hexdigest(),
+        'note': 'Instruction Flags line omitted; CPU identity and runtime dispatch metadata retained.'},
+    'environment': required, 'active_dispatch': active, 'cpu_feature_metadata': {'omitted': True,
+        'sha256': hashlib.sha256(json.dumps(__cpu_features__, sort_keys=True).encode()).hexdigest(),
+        'note': 'Raw CPU feature mapping retained privately; public provenance records its hash instead of keys.'},
     'numpy_config_and_runtime': public_runtime_report(report.getvalue()),
     'runtime_redaction': {'format': 'absolute-path-and-host-redacted-v1',
         'raw_sha256': hashlib.sha256(report.getvalue().encode()).hexdigest(),

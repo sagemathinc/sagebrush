@@ -863,6 +863,12 @@
         "rtol": 1e-12,
         "atol": 2e-14,
         "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
       }
     ]
   },
@@ -883,6 +889,12 @@
         "rtol": 1e-12,
         "atol": 2e-14,
         "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
       }
     ]
   },
@@ -903,6 +915,12 @@
         "rtol": 1e-12,
         "atol": 2e-14,
         "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
       }
     ]
   },
@@ -923,6 +941,12 @@
         "rtol": 1e-12,
         "atol": 2e-14,
         "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
       }
     ]
   },
@@ -943,6 +967,12 @@
         "rtol": 1e-12,
         "atol": 2e-14,
         "reason": "Distinct, well-conditioned eigenpairs; canonical order/unit norm/phase removes representation freedom, leaving binary64 eigensolver error."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
       }
     ]
   },
@@ -963,6 +993,12 @@
         "rtol": 1e-12,
         "atol": 2e-14,
         "reason": "Same eigensystem comparison policy; empty values contain no approximate comparisons."
+      },
+      {
+        "path": "value.raw_column_norms",
+        "rtol": 1e-12,
+        "atol": 2e-14,
+        "reason": "Raw returned column norms before any rescaling, aligned with canonical eigenpair sorting; only binary64 norm-rounding freedom."
       }
     ]
   }

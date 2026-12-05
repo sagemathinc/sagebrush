@@ -36,18 +36,26 @@ def encode(v):
 def canonical_eig(a):
     # Canonicalize only eigenpair representation; never recompute target math
     # with target NumPy. Both oracles run the same Python scalar operations.
-    w, v = np.linalg.eig(a)
+    result = np.linalg.eig(a)
+    result_type = type(result).__name__
+    # Read the actual named fields: a plain tuple must not satisfy this API.
+    w = result.eigenvalues
+    v = result.eigenvectors
     values = w.tolist()
     vectors = v.tolist()
     order = sorted(range(len(values)), key=lambda j: (float(complex(values[j]).real), float(complex(values[j]).imag)))
     columns = []
+    raw_column_norms = []
     for j in order:
         column = [complex(row[j]) for row in vectors]
         norm = math.sqrt(sum(abs(x)**2 for x in column))
+        # Capture the returned length before legacy phase/unit normalization.
+        raw_column_norms.append(norm)
         pivot = next(x for x in column if abs(x) > 1e-12)
         phase = pivot.conjugate() / abs(pivot)
         columns.append([x * phase / norm for x in column])
-    return {'kind': 'eigensystem', 'values_dtype': str(w.dtype), 'vectors_dtype': str(v.dtype),
+    return {'kind': 'eigensystem', 'result_type': result_type, 'raw_column_norms': raw_column_norms,
+            'values_dtype': str(w.dtype), 'vectors_dtype': str(v.dtype),
             'values_shape': list(w.shape), 'vectors_shape': list(v.shape),
             'eigenvalues': [complex(values[j]) for j in order], 'eigenvectors': columns}
 
