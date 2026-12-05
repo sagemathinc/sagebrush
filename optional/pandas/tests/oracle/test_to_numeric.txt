@@ -1056,3 +1056,471 @@ q     NaN  3.0  4.0
 r     2.0  NaN  1.0)
 == excel apply coerce index
 Index(['p', 'q', 'r'], dtype='str', name='name')
+== big scalar None
+('np.int64(9007199254740993)', 'int64')
+== big scalar negative None
+('np.int64(-9007199254740993)', 'int64')
+== big scalar integer
+('np.int64(9007199254740993)', 'int64')
+== big scalar negative integer
+('np.int64(-9007199254740993)', 'int64')
+== big scalar signed
+('np.int64(9007199254740993)', 'int64')
+== big scalar negative signed
+('np.int64(-9007199254740993)', 'int64')
+== big scalar unsigned
+('np.uint64(9007199254740993)', 'uint64')
+== big scalar negative unsigned
+('np.int64(-9007199254740993)', 'int64')
+== big scalar float
+('np.float32(9.007199e+15)', 'float32')
+== big scalar negative float
+('np.float32(-9.007199e+15)', 'float32')
+== big list float ['9007199254740993']
+('array([9.007199e+15], dtype=float32)', 'float32')
+== big list float ['9007199254740993', '1']
+('array([9.007199e+15, 1.000000e+00], dtype=float32)', 'float32')
+== big list float ['9223372036854775807']
+('array([9.223372e+18], dtype=float32)', 'float32')
+== big list float ['-9223372036854775808', '2']
+('array([-9.223372e+18,  2.000000e+00], dtype=float32)', 'float32')
+== big list float [4611686018427387905]
+('array([4.611686e+18], dtype=float32)', 'float32')
+== big list float ['123456789012345678']
+('array([1.23456789e+17])', 'float64')
+== big list float ['9007199254740993', 'x']
+('array([9.007199e+15,          nan], dtype=float32)', 'float32')
+== big list float64
+('array([9.00719925e+15, 1.50000000e+00])', 'float64')
+== big series float
+
+a    9.007199e+15
+b    1.000000e+00
+Name: z, dtype: float32
+== index int8
+Index([1, 2], dtype='int8')
+== index float32
+Index([1.0, 2.5], dtype='float32')
+== index uint16 signed
+Index([1, 300], dtype='int16')
+== index int8 integer
+Index([1, 2], dtype='int8')
+== index int integer
+Index([1, 2], dtype='int8', name='n')
+== index float integer
+Index([1.5, 2.0], dtype='float64')
+== index str integer
+Index([1, 70000], dtype='int32', name='s')
+== index bool empty integer
+Index([], dtype='int8')
+== series bool empty integer
+
+Series([], dtype: int8)
+== index int signed
+Index([1, 2], dtype='int8', name='n')
+== index float signed
+Index([1.5, 2.0], dtype='float64')
+== index str signed
+Index([1, 70000], dtype='int32', name='s')
+== index bool empty signed
+Index([], dtype='int8')
+== series bool empty signed
+
+Series([], dtype: int8)
+== index int unsigned
+Index([1, 2], dtype='uint8', name='n')
+== index float unsigned
+Index([1.5, 2.0], dtype='float64')
+== index str unsigned
+Index([1, 70000], dtype='uint32', name='s')
+== index bool empty unsigned
+Index([], dtype='uint8')
+== series bool empty unsigned
+
+Series([], dtype: uint8)
+== index int float
+Index([1.0, 2.0], dtype='float32', name='n')
+== index float float
+Index([1.5, 2.0], dtype='float32')
+== index str float
+Index([1.0, 70000.0], dtype='float32', name='s')
+== index bool empty float
+Index([], dtype='bool')
+== series bool empty float
+
+Series([], dtype: bool)
+== downcast bound integer [-128.000000009]
+('array([-128], dtype=int16)', 'int16')
+== downcast bound signed [-128.000000009]
+('array([-128], dtype=int16)', 'int16')
+== downcast bound unsigned [-128.000000009]
+('array([-128.00000001])', 'float64')
+== downcast bound integer [-127.999999991]
+('array([-127.99999999])', 'float64')
+== downcast bound signed [-127.999999991]
+('array([-127.99999999])', 'float64')
+== downcast bound unsigned [-127.999999991]
+('array([-127.99999999])', 'float64')
+== downcast bound integer [-32768.000000009]
+('array([-32768], dtype=int32)', 'int32')
+== downcast bound signed [-32768.000000009]
+('array([-32768], dtype=int32)', 'int32')
+== downcast bound unsigned [-32768.000000009]
+('array([-32768.00000001])', 'float64')
+== downcast bound integer [-2147483648.0]
+('array([-2147483648], dtype=int32)', 'int32')
+== downcast bound signed [-2147483648.0]
+('array([-2147483648], dtype=int32)', 'int32')
+== downcast bound unsigned [-2147483648.0]
+('array([-2.14748365e+09])', 'float64')
+== downcast bound integer [127.000000009]
+('array([127], dtype=int8)', 'int8')
+== downcast bound signed [127.000000009]
+('array([127], dtype=int8)', 'int8')
+== downcast bound unsigned [127.000000009]
+('array([127], dtype=uint8)', 'uint8')
+== downcast bound integer [127.999999999]
+('array([128.])', 'float64')
+== downcast bound signed [127.999999999]
+('array([128.])', 'float64')
+== downcast bound unsigned [127.999999999]
+('array([128.])', 'float64')
+== downcast bound integer [255.000000009]
+('array([255], dtype=int16)', 'int16')
+== downcast bound signed [255.000000009]
+('array([255], dtype=int16)', 'int16')
+== downcast bound unsigned [255.000000009]
+('array([255], dtype=uint8)', 'uint8')
+== downcast bound integer [-9e-09]
+('array([0], dtype=int8)', 'int8')
+== downcast bound signed [-9e-09]
+('array([0], dtype=int8)', 'int8')
+== downcast bound unsigned [-9e-09]
+('array([-9.e-09])', 'float64')
+== downcast bound integer [32767.5]
+('array([32767.5])', 'float64')
+== downcast bound signed [32767.5]
+('array([32767.5])', 'float64')
+== downcast bound unsigned [32767.5]
+('array([32767.5])', 'float64')
+== downcast bound integer [-129.0, 1.000000009]
+('array([-129,    1], dtype=int16)', 'int16')
+== downcast bound signed [-129.0, 1.000000009]
+('array([-129,    1], dtype=int16)', 'int16')
+== downcast bound unsigned [-129.0, 1.000000009]
+('array([-129.        ,    1.00000001])', 'float64')
+== downcast bound integer [1.152921504606847e+18]
+('array([1152921504606846976])', 'int64')
+== downcast bound signed [1.152921504606847e+18]
+('array([1152921504606846976])', 'int64')
+== downcast bound unsigned [1.152921504606847e+18]
+('array([1152921504606846976], dtype=uint64)', 'uint64')
+== downcast bound integer [-9.223372036854776e+18]
+('array([-9223372036854775808])', 'int64')
+== downcast bound signed [-9.223372036854776e+18]
+('array([-9223372036854775808])', 'int64')
+== downcast bound unsigned [-9.223372036854776e+18]
+('array([-9.22337204e+18])', 'float64')
+== downcast bound series
+
+0   -128
+1      1
+dtype: int16
+== array downcast integer [] bool
+('array([], dtype=int8)', 'int8')
+== array downcast signed [] bool
+('array([], dtype=int8)', 'int8')
+== array downcast unsigned [] bool
+('array([], dtype=uint8)', 'uint8')
+== array downcast float [] bool
+('array([], dtype=bool)', 'bool')
+== array downcast integer [True, False] bool
+('array([ True, False])', 'bool')
+== array downcast signed [True, False] bool
+('array([ True, False])', 'bool')
+== array downcast unsigned [True, False] bool
+('array([ True, False])', 'bool')
+== array downcast float [True, False] bool
+('array([ True, False])', 'bool')
+== array downcast integer [(1+0j)] complex128
+('array([1.+0.j])', 'complex128')
+== array downcast signed [(1+0j)] complex128
+('array([1.+0.j])', 'complex128')
+== array downcast unsigned [(1+0j)] complex128
+('array([1.+0.j])', 'complex128')
+== array downcast float [(1+0j)] complex128
+('array([1.], dtype=float32)', 'float32')
+== array downcast integer [(1+1j)] complex128
+('array([1.+1.j])', 'complex128')
+== array downcast signed [(1+1j)] complex128
+('array([1.+1.j])', 'complex128')
+== array downcast unsigned [(1+1j)] complex128
+('array([1.+1.j])', 'complex128')
+== array downcast float [(1+1j)] complex128
+('array([1.+1.j])', 'complex128')
+== array downcast integer [(1.5+0j), (2+0j)] complex128
+('array([1.5+0.j, 2. +0.j])', 'complex128')
+== array downcast signed [(1.5+0j), (2+0j)] complex128
+('array([1.5+0.j, 2. +0.j])', 'complex128')
+== array downcast unsigned [(1.5+0j), (2+0j)] complex128
+('array([1.5+0.j, 2. +0.j])', 'complex128')
+== array downcast float [(1.5+0j), (2+0j)] complex128
+('array([1.5, 2. ], dtype=float32)', 'float32')
+== array downcast integer [] complex128
+('array([], dtype=int8)', 'int8')
+== array downcast signed [] complex128
+('array([], dtype=int8)', 'int8')
+== array downcast unsigned [] complex128
+('array([], dtype=uint8)', 'uint8')
+== array downcast float [] complex128
+('array([], dtype=float32)', 'float32')
+== array downcast integer [(1+1e-09j)] complex128
+('array([1.+1.e-09j])', 'complex128')
+== array downcast signed [(1+1e-09j)] complex128
+('array([1.+1.e-09j])', 'complex128')
+== array downcast unsigned [(1+1e-09j)] complex128
+('array([1.+1.e-09j])', 'complex128')
+== array downcast float [(1+1e-09j)] complex128
+('array([1.], dtype=float32)', 'float32')
+== array downcast integer [(1+1e-06j)] complex128
+('array([1.+1.e-06j])', 'complex128')
+== array downcast signed [(1+1e-06j)] complex128
+('array([1.+1.e-06j])', 'complex128')
+== array downcast unsigned [(1+1e-06j)] complex128
+('array([1.+1.e-06j])', 'complex128')
+== array downcast float [(1+1e-06j)] complex128
+('array([1.], dtype=float32)', 'float32')
+== array downcast integer [(1e+300+0j)] complex128
+('array([1.e+300+0.j])', 'complex128')
+== array downcast signed [(1e+300+0j)] complex128
+('array([1.e+300+0.j])', 'complex128')
+== array downcast unsigned [(1e+300+0j)] complex128
+('array([1.e+300+0.j])', 'complex128')
+== array downcast float [(1e+300+0j)] complex128
+('array([1.e+300])', 'float64')
+== array downcast integer [(inf+0j), (nan+0j)] complex128
+('array([inf+0.j, nan+0.j])', 'complex128')
+== array downcast signed [(inf+0j), (nan+0j)] complex128
+('array([inf+0.j, nan+0.j])', 'complex128')
+== array downcast unsigned [(inf+0j), (nan+0j)] complex128
+('array([inf+0.j, nan+0.j])', 'complex128')
+== array downcast float [(inf+0j), (nan+0j)] complex128
+('array([inf, nan], dtype=float32)', 'float32')
+== array downcast integer [(nan+1j)] complex128
+('array([nan+1.j])', 'complex128')
+== array downcast signed [(nan+1j)] complex128
+('array([nan+1.j])', 'complex128')
+== array downcast unsigned [(nan+1j)] complex128
+('array([nan+1.j])', 'complex128')
+== array downcast float [(nan+1j)] complex128
+('array([nan], dtype=float32)', 'float32')
+== array downcast integer [(inf+1j)] complex128
+('array([inf+1.j])', 'complex128')
+== array downcast signed [(inf+1j)] complex128
+('array([inf+1.j])', 'complex128')
+== array downcast unsigned [(inf+1j)] complex128
+('array([inf+1.j])', 'complex128')
+== array downcast float [(inf+1j)] complex128
+('array([inf+1.j])', 'complex128')
+== array downcast integer [(1+0j)] complex64
+('array([1.+0.j], dtype=complex64)', 'complex64')
+== array downcast signed [(1+0j)] complex64
+('array([1.+0.j], dtype=complex64)', 'complex64')
+== array downcast unsigned [(1+0j)] complex64
+('array([1.+0.j], dtype=complex64)', 'complex64')
+== array downcast float [(1+0j)] complex64
+('array([1.], dtype=float32)', 'float32')
+== array downcast integer [(0.10000000149011612+0j)] complex64
+('array([0.1+0.j], dtype=complex64)', 'complex64')
+== array downcast signed [(0.10000000149011612+0j)] complex64
+('array([0.1+0.j], dtype=complex64)', 'complex64')
+== array downcast unsigned [(0.10000000149011612+0j)] complex64
+('array([0.1+0.j], dtype=complex64)', 'complex64')
+== array downcast float [(0.10000000149011612+0j)] complex64
+('array([0.1], dtype=float32)', 'float32')
+== long int 4501
+!! ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 4501 digits; use sys.set_int_max_str_digits() to increase the limit at position 0
+== long int coerce 4501
+('np.float64(nan)', 'float64')
+== long int 4302
+!! ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use sys.set_int_max_str_digits() to increase the limit at position 0
+== long int coerce 4302
+('np.float64(nan)', 'float64')
+== long int 4302
+('np.int64(0)', 'int64')
+== long int coerce 4302
+('np.int64(0)', 'int64')
+== long int 4503
+('np.float64(1.5)', 'float64')
+== long int coerce 4503
+('np.float64(1.5)', 'float64')
+== long int 4503
+('np.float64(100.0)', 'float64')
+== long int coerce 4503
+('np.float64(100.0)', 'float64')
+== long int 4501
+!! ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 4501 digits; use sys.set_int_max_str_digits() to increase the limit at position 0
+== long int coerce 4501
+('np.float64(nan)', 'float64')
+== long int list
+!! ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 4501 digits; use sys.set_int_max_str_digits() to increase the limit at position 1
+== long int list coerce
+('array([ 1., nan])', 'float64')
+== long int list coerce integer
+('array([ 1., nan])', 'float64')
+== long int series
+!! ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 4501 digits; use sys.set_int_max_str_digits() to increase the limit at position 1
+== surrogate '\udcff'
+!! TypeError: function takes exactly 5 arguments (1 given)
+== surrogate coerce '\udcff'
+('np.float64(nan)', 'float64')
+== surrogate '1\udcff'
+!! TypeError: function takes exactly 5 arguments (1 given)
+== surrogate coerce '1\udcff'
+('np.float64(nan)', 'float64')
+== surrogate ' inf\ud800'
+!! TypeError: function takes exactly 5 arguments (1 given)
+== surrogate coerce ' inf\ud800'
+('np.float64(nan)', 'float64')
+== surrogate ['1', '\udcff']
+!! TypeError: function takes exactly 5 arguments (1 given)
+== surrogate coerce ['1', '\udcff']
+('array([ 1., nan])', 'float64')
+== surrogate ['x', '\udcff']
+!! ValueError: Unable to parse string 'x' at position 0
+== surrogate coerce ['x', '\udcff']
+('array([nan, nan])', 'float64')
+== surrogate ['\udcff', 'x']
+!! TypeError: function takes exactly 5 arguments (1 given)
+== surrogate coerce ['\udcff', 'x']
+('array([nan, nan])', 'float64')
+== surrogate series
+!! TypeError: function takes exactly 5 arguments (1 given)
+== surrogate array
+!! TypeError: function takes exactly 5 arguments (1 given)
+== empty [range(0, 0), 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [range(0, 0), 1]
+('array([nan,  1.])', 'float64')
+== empty [bytearray(b''), 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [bytearray(b''), 1]
+('array([nan,  1.])', 'float64')
+== empty [memoryview(b''), 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [memoryview(b''), 1]
+('array([nan,  1.])', 'float64')
+== empty [Series([], dtype: float64), 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [Series([], dtype: float64), 1]
+('array([nan,  1.])', 'float64')
+== empty [array([], dtype=float64), 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [array([], dtype=float64), 1]
+('array([nan,  1.])', 'float64')
+== empty [Index([], dtype='object'), 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [Index([], dtype='object'), 1]
+('array([nan,  1.])', 'float64')
+== empty [Empty DataFrame
+Columns: []
+Index: [], 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [Empty DataFrame
+Columns: []
+Index: [], 1]
+('array([nan,  1.])', 'float64')
+== empty [_Empty(), 1]
+('array([nan,  1.])', 'float64')
+== empty coerce [_Empty(), 1]
+('array([nan,  1.])', 'float64')
+== empty [range(5, 5), '2']
+('array([nan,  2.])', 'float64')
+== empty coerce [range(5, 5), '2']
+('array([nan,  2.])', 'float64')
+== empty [range(0, 2), 1]
+!! TypeError: Invalid object type at position 0
+== empty coerce [range(0, 2), 1]
+('array([nan,  1.])', 'float64')
+== empty [bytearray(b'1'), 1]
+!! TypeError: Invalid object type at position 0
+== empty coerce [bytearray(b'1'), 1]
+('array([nan,  1.])', 'float64')
+== empty [range(0, 0)]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty coerce [range(0, 0)]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty [bytearray(b'')]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty coerce [bytearray(b'')]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty [[], []]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty coerce [[], []]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty [(), range(0, 0), bytearray(b''), array([], dtype=float64)]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty coerce [(), range(0, 0), bytearray(b''), array([], dtype=float64)]
+!! ValueError: Buffer has wrong number of dimensions (expected 1, got 2)
+== empty [[], {}]
+('array([nan, nan])', 'float64')
+== empty coerce [[], {}]
+('array([nan, nan])', 'float64')
+== empty ([], 1)
+('array([nan,  1.])', 'float64')
+== empty coerce ([], 1)
+('array([nan,  1.])', 'float64')
+== empty ['', range(0, 0), 'x']
+!! ValueError: Unable to parse string 'x' at position 2
+== empty coerce ['', range(0, 0), 'x']
+('array([nan, nan, nan])', 'float64')
+== empty ['x', range(0, 0)]
+!! ValueError: Unable to parse string 'x' at position 0
+== empty coerce ['x', range(0, 0)]
+('array([nan, nan])', 'float64')
+== empty series
+
+0    NaN
+1    1.0
+dtype: float64
+== apply index renamed
+(            a  b
+returned        
+1         1.5  3
+2         2.5  4, Index([1, 2], dtype='int64', name='returned'), Index(['a', 'b'], dtype='str'), [('a', 'float64'), ('b', 'int64')])
+== apply index float
+(         a  b
+input        
+1.0    1.5  3
+2.0    2.5  4, Index([1.0, 2.0], dtype='float64', name='input'), Index(['a', 'b'], dtype='str'), [('a', 'float64'), ('b', 'int64')])
+== apply index bool
+(         a
+input     
+True   1.5
+False  2.5, Index([True, False], dtype='bool', name='input'), Index(['a'], dtype='str'), [('a', 'float64')])
+== apply index equal
+(         a  b
+input        
+1      1.5  3
+2      2.5  4, Index([1, 2], dtype='int64', name='input'), Index(['a', 'b'], dtype='str'), [('a', 'float64'), ('b', 'int64')])
+== apply index unnamed
+(     a  b
+1  1.5  3
+2  2.5  4, Index([1, 2], dtype='int64'), Index(['a', 'b'], dtype='str'), [('a', 'float64'), ('b', 'int64')])
+== apply array labels other
+(      a
+10  1.5
+20  2.5, Index([10, 20], dtype='int64'), Index(['a'], dtype='str'), [('a', 'float64')])
+== apply array labels same
+(          a
+[1, 2]  3.0
+[3, 4]  5.0, Index([[1, 2], [3, 4]], dtype='object'), Index(['a'], dtype='str'), [('a', 'float64')])
+== apply nan labels
+(     a
+f     
+NaN  1
+1.0  2, Index([nan, 1.0], dtype='float64', name='f'), Index(['a'], dtype='str'), [('a', 'int64')])
+== apply datetime labels
+(            a
+2020-01-01  1
+2020-01-02  2, DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), Index(['a'], dtype='str'), [('a', 'int64')])

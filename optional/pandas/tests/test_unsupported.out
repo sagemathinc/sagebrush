@@ -530,7 +530,9 @@
 !! NotImplementedError: pandas.to_numeric of a 0-d array with downcast= is not in Sagebrush's pandas 0.x subset
 == num.series-uint64
 !! NotImplementedError: pandas.to_numeric of a Series to uint64 is not in Sagebrush's pandas 0.x subset
-== num.index-float32
-!! NotImplementedError: pandas.to_numeric of an Index to float32 is not in Sagebrush's pandas 0.x subset
+== num.int64-beyond-2-53
+!! NotImplementedError: pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset
+== num.int64-beyond-2-53-integer
+!! NotImplementedError: pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset
 == num.frame-apply-axis1
 !! NotImplementedError: pandas.DataFrame.apply(axis=1) with a func returning a Series is not in Sagebrush's pandas 0.x subset

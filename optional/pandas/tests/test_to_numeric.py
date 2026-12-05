@@ -150,3 +150,101 @@ xl = pd.read_excel(io.BytesIO(workbook([("S", sheet)])), index_col=0)
 case("excel frame", lambda: (dtypes(xl), xl))
 case("excel apply coerce", lambda: (dtypes(xl.apply(tn, errors="coerce")), xl.apply(tn, errors="coerce")))
 case("excel apply coerce index", lambda: xl.apply(tn, errors="coerce").index)
+
+# an integer past 2**53 within int64: a scalar is np.int64 (np.uint64 with downcast='unsigned'), and downcast='float'
+# gives float32 or float64 (an int64 array of one is refused: test_unsupported.py)
+big = "9007199254740993"
+for d in [None, "integer", "signed", "unsigned", "float"]:
+    case("big scalar %s" % d, lambda: typed(tn(big, downcast=d)))
+    case("big scalar negative %s" % d, lambda: typed(tn("-" + big, downcast=d)))
+for v in [[big], [big, "1"], ["9223372036854775807"], ["-9223372036854775808", "2"], [2 ** 62 + 1], ["123456789012345678"],
+          [big, "x"]]:
+    case("big list float %r" % (v,), lambda: typed(tn(v, downcast="float", errors="coerce")))
+case("big list float64", lambda: typed(tn([big, 1.5])))
+case("big series float", lambda: typed(tn(pd.Series([big, "1"], index=["a", "b"], name="z"), downcast="float")))
+
+# an Index of a smaller dtype keeps it, and a downcast Index takes the smaller dtype
+case("index int8", lambda: typed(tn(pd.Index([1, 2]).astype("int8"))))
+case("index float32", lambda: typed(tn(pd.Index([1.0, 2.5]).astype("float32"))))
+case("index uint16 signed", lambda: typed(tn(pd.Index([1, 300]).astype("uint16"), downcast="signed")))
+case("index int8 integer", lambda: typed(tn(pd.Index([1, 2]).astype("int8"), downcast="integer")))
+for d in ["integer", "signed", "unsigned", "float"]:
+    case("index int %s" % d, lambda: typed(tn(pd.Index([1, 2], name="n"), downcast=d)))
+    case("index float %s" % d, lambda: typed(tn(pd.Index([1.5, 2.0]), downcast=d)))
+    case("index str %s" % d, lambda: typed(tn(pd.Index(["1", "70000"], name="s"), downcast=d)))
+    case("index bool empty %s" % d, lambda: typed(tn(pd.Index([], dtype=bool), downcast=d)))
+    case("series bool empty %s" % d, lambda: typed(tn(pd.Series([], dtype=bool), downcast=d)))
+
+# a float goes to an integer dtype only when every value is >= its min and < its max + 1 before truncation
+for v in [[-128.000000009], [-127.999999991], [-32768.000000009], [-2147483648.000000009], [127.000000009],
+          [127.999999999], [255.000000009], [-0.000000009], [32767.5], [-129.0, 1.000000009], [2.0 ** 60], [-2.0 ** 63]]:
+    for d in ["integer", "signed", "unsigned"]:
+        case("downcast bound %s %r" % (d, v), lambda: typed(tn(v, downcast=d)))
+case("downcast bound series", lambda: typed(tn(pd.Series([-128.000000009, 1.0]), downcast="integer")))
+
+# numpy arrays: an empty bool array goes to int8 or uint8; a complex one to float32 or float64 when within the
+# tolerance of its real part (an empty one to any candidate), else it stays complex
+for arr in [np.array([], dtype=bool), np.array([True, False]), np.array([1 + 0j]), np.array([1 + 1j]), np.array([1.5 + 0j, 2]),
+            np.array([], dtype=complex), np.array([1 + 1e-9j]), np.array([1 + 1e-6j]), np.array([1e300 + 0j]),
+            np.array([np.inf + 0j, np.nan + 0j]), np.array([np.nan + 1j]), np.array([np.inf + 1j]),
+            np.array([1 + 0j], dtype=np.complex64), np.array([0.1 + 0j], dtype=np.complex64)]:
+    for d in ["integer", "signed", "unsigned", "float"]:
+        case("array downcast %s %r %s" % (d, arr.tolist(), arr.dtype), lambda: typed(tn(arr, downcast=d)))
+
+# an integer string of more than 4300 digits: CPython's ValueError with the position, or NaN with errors='coerce'
+long_int = "0" * 4500 + "1"
+for v in [long_int, "-" + "0" * 4300 + "1", " " + "0" * 4300 + " ", "0" * 4500 + "1.5", "0" * 4500 + "1e2", long_int.encode()]:
+    case("long int %d" % len(v), lambda: typed(tn(v)))
+    case("long int coerce %d" % len(v), lambda: typed(tn(v, errors="coerce")))
+case("long int list", lambda: typed(tn(["1", long_int])))
+case("long int list coerce", lambda: typed(tn(["1", long_int], errors="coerce")))
+case("long int list coerce integer", lambda: typed(tn(["1", long_int], errors="coerce", downcast="integer")))
+case("long int series", lambda: typed(tn(pd.Series(["1", long_int], dtype=object))))
+
+# a string with a lone surrogate: pandas' TypeError, or NaN with errors='coerce'
+for v in ["\udcff", "1\udcff", " inf\ud800", ["1", "\udcff"], ["x", "\udcff"], ["\udcff", "x"]]:
+    case("surrogate %r" % (v,), lambda: typed(tn(v)))
+    case("surrogate coerce %r" % (v,), lambda: typed(tn(v, errors="coerce")))
+case("surrogate series", lambda: typed(tn(pd.Series(["1", "\udcff"], dtype=object))))
+case("surrogate array", lambda: typed(tn(np.array(["1", "\udcff"]))))
+
+
+class _Empty:
+    def __len__(self):
+        return 0
+
+
+# a value with a length of 0 is missing; a list of only empty sequences is 2-D to numpy
+_e, _mv = _Empty(), memoryview(b"")
+for v in [[range(0), 1], [bytearray(), 1], [_mv, 1], [pd.Series([], dtype=float), 1], [np.array([]), 1],
+          [pd.Index([]), 1], [pd.DataFrame(), 1], [_e, 1], [range(5, 5), "2"], [range(2), 1], [bytearray(b"1"), 1],
+          [range(0)], [bytearray()], [[], []], [(), range(0), bytearray(), np.array([])], [[], {}], ([], 1),
+          ["", range(0), "x"], ["x", range(0)]]:
+    label = repr(v).replace(repr(_e), "_Empty()").replace(repr(_mv), "memoryview(b'')")
+    case("empty %s" % label, lambda: typed(tn(v)))
+    case("empty coerce %s" % label, lambda: typed(tn(v, errors="coerce")))
+case("empty series", lambda: typed(tn(pd.Series([range(0), "1"], dtype=object))))
+
+# DataFrame.apply with a func returning Series: the frame's labels kept only when the result's index is the frame's
+# (the same name, dtype and labels), else the results aligned as before
+fi = pd.DataFrame({"a": [1.5, 2.5], "b": [3, 4]}, index=pd.Index([1, 2], name="input"))
+fb = pd.DataFrame({"a": [1.5, 2.5]}, index=pd.Index([1, 0], name="input"))
+fo = pd.DataFrame({"a": [1.5, 2.5]}, index=pd.Index([np.array([1, 2]), np.array([3, 4])], dtype=object))
+fn = pd.DataFrame({"a": ["1", "2"]}, index=pd.Index([np.nan, 1.0], name="f"))
+ft = pd.DataFrame({"a": ["1", "2"]}, index=pd.to_datetime(["2020-01-01", "2020-01-02"]))
+
+
+def frame(f):
+    r = f()
+    return (r, r.index, r.columns, dtypes(r))
+
+
+case("apply index renamed", lambda: frame(lambda: fi.apply(lambda s: pd.Series(s.tolist(), index=s.index.copy(name="returned")))))
+case("apply index float", lambda: frame(lambda: fi.apply(lambda s: pd.Series(s.tolist(), index=s.index.astype("float64")))))
+case("apply index bool", lambda: frame(lambda: fb.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([True, False], name="input")))))
+case("apply index equal", lambda: frame(lambda: fi.apply(lambda s: pd.Series(s.tolist(), index=pd.Index([1, 2], name="input")))))
+case("apply index unnamed", lambda: frame(lambda: fi.apply(lambda s: pd.Series(s.tolist(), index=[1, 2]))))
+case("apply array labels other", lambda: frame(lambda: fo.apply(lambda s: pd.Series(s.tolist(), index=[10, 20]))))
+case("apply array labels same", lambda: frame(lambda: fo.apply(lambda s: s * 2)))
+case("apply nan labels", lambda: frame(lambda: fn.apply(tn)))
+case("apply datetime labels", lambda: frame(lambda: ft.apply(tn)))

@@ -1317,9 +1317,14 @@
       "reason": "downcast='unsigned' of values past uint32 (here a datetime column's int64 microseconds) gives uint64, a dtype the subset's Series doesn't hold"
     },
     {
-      "case": "num.index-float32",
-      "message": "pandas.to_numeric of an Index to float32 is not in Sagebrush's pandas 0.x subset",
-      "reason": "a downcast Index of a smaller dtype (float32, int8, ...): pandas keeps that dtype in the Index, which the subset's Index doesn't hold"
+      "case": "num.int64-beyond-2-53",
+      "message": "pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset",
+      "reason": "an integer string (or int) past 2**53 but within int64: pandas gives an int64 array, and Sagebrush's numpy can't hold that value in an int64 array yet; a scalar gives pandas' np.int64, and downcast='float' gives pandas' float32 or float64 array"
+    },
+    {
+      "case": "num.int64-beyond-2-53-integer",
+      "message": "pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the same with downcast='integer' (or 'signed', 'unsigned', or none) of a Series: pandas keeps int64 (or makes uint64), which Sagebrush's numpy can't hold past 2**53"
     },
     {
       "case": "num.frame-apply-axis1",

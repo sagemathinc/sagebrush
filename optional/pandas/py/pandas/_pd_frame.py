@@ -13,7 +13,7 @@ from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions
-from ._pd_datetime import DT, to_us
+from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
 from . import _pd_reduce as R
@@ -77,6 +77,42 @@ def _column_of(values, dtype):
     if dtype is DT:
         return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
     return Column(dtype, list(values))
+
+
+_PLAIN_LABELS = (int, float, str, bytes, bool, type(None), Timestamp)
+
+
+def _same_label(x, y):
+    """Whether two labels (or names) are the same plain value of the same type:
+    never raises, and False for anything but a plain scalar (an array, an
+    object whose == isn't a bool)."""
+    if x is y:
+        return True
+    if type(x) is not type(y) or not (isinstance(x, _PLAIN_LABELS) or isinstance(x, (np.number, np.bool_))):
+        return False
+    try:
+        same = x == y
+        if not isinstance(same, (bool, np.bool_)):
+            return False
+        return bool(same) or (isinstance(x, (float, np.floating)) and x != x and y != y)
+    except Exception:
+        return False
+
+
+def _same_index(a, b):
+    """Whether index a is index b, or an equal one: the same class, name,
+    dtype and labels (each the same plain value of the same type). Never
+    raises: anything it can't compare safely counts as different."""
+    if a is b:
+        return True
+    try:
+        if type(a) is not type(b) or len(a) != len(b) or not _same_label(a.name, b.name):
+            return False
+        if type(a.dtype) is not type(b.dtype) or str(a.dtype) != str(b.dtype):
+            return False
+        return all(_same_label(x, y) for x, y in zip(a.tolist(), b.tolist()))
+    except Exception:
+        return False
 
 
 class DataFrame(object):
@@ -601,8 +637,7 @@ class DataFrame(object):
         if results and all(isinstance(r, Series) for r in results):
             if axis not in (0, "index", "rows"):
                 raise _unsupported("DataFrame.apply(axis=1) with a func returning a Series")
-            rows = self._pd_index.tolist()
-            if all(r._pd_index.tolist() == rows for r in results):
+            if all(_same_index(r._pd_index, self._pd_index) for r in results):
                 # (each column's result on the frame's own labels, as pd.to_numeric gives: the frame's index and
                 # columns, their names and repeated labels kept)
                 return DataFrame._pd_new([r._pd_col.copy() for r in results], self._pd_columns.copy(), self._pd_index.copy())
