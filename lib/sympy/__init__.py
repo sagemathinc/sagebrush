@@ -820,18 +820,19 @@ def _subs_all(e, args):
         # a power of one) is tried in every order, and the results must agree)
         seq.sort(key=lambda p: (-_nodes(p[0]), _class_key(p[0])))
         choices = []
+        total = 1
         for _, g in itertools.groupby(seq, key=lambda p: (_nodes(p[0]), _class_key(p[0]))):
             g = list(g)
             ks = [_sort_key(p[0]) for p in g]
             if None not in ks:
                 choices.append([tuple(p for _, _, p in sorted(zip(ks, range(len(g)), g), key=lambda t: t[:2]))])
             else:
+                # (the orders are counted before any is built: at most 24 in all)
+                total *= (1, 1, 2, 6, 24)[len(g)] if len(g) < 5 else 25
+                if total > 24:
+                    raise _subs_refused("with a dict of %d expressions of the same size (pass a list of pairs)"
+                                        % len(seq))
                 choices.append(list(itertools.permutations(g)))
-        total = 1
-        for ch in choices:
-            total *= len(ch)
-        if total > 24:
-            raise _subs_refused("with a dict of %d expressions of the same size (pass a list of pairs)" % len(seq))
         orders = [[p for g in combo for p in g] for combo in itertools.product(*choices)]
         # (an infinite new value first, as SymPy's)
         orders = [[p for p in s if p[2]] + [p for p in s if not p[2]] for s in orders]

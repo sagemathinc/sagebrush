@@ -45,6 +45,11 @@ class Matrix(object):
             i, j = k
             if isinstance(i, (slice, list)) or isinstance(j, (slice, list)):
                 rows, cols = _indices(i, self.rows), _indices(j, self.cols)
+                # (index lists can repeat entries: the result's cells are admitted before it is built, up to the
+                # source's own size or 65536, whichever is larger)
+                if len(rows) * len(cols) > max(self.rows * self.cols, 1 << 16):
+                    raise MemoryError("Matrix indexing would build %d x %d entries from a %d x %d matrix"
+                                      % (len(rows), len(cols), self.rows, self.cols))
                 return _sized([[self._m[r][c] for c in cols] for r in rows], len(rows), len(cols))
             return self._m[_index(i, self.rows)][_index(j, self.cols)]
         if isinstance(k, slice):

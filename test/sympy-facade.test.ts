@@ -111,3 +111,27 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
     "",
   ].join("\n"));
 });
+
+test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
+  // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
+  // 5000-entry lists would be 25 million entries, refused before they are built)
+  const out = py(`
+from sympy import Matrix, Symbol
+xs = [Symbol("a%d" % i) for i in range(10)]
+try:
+    print("no error", sum(xs).subs({xs[i] + xs[(i + 1) % 10]: i for i in range(10)}))
+except NotImplementedError as e:
+    print("NotImplementedError", str(e).split(" (pass")[0])
+try:
+    print("no error", Matrix([[1]])[[0] * 5000, [0] * 5000].shape)
+except MemoryError as e:
+    print("MemoryError", e)
+print(Matrix([[1, 2], [3, 4]])[[1, 1, 0], [0, 0]])
+`);
+  assert.equal(out, [
+    "NotImplementedError subs with a dict of 10 expressions of the same size",
+    "MemoryError Matrix indexing would build 5000 x 5000 entries from a 1 x 1 matrix",
+    "Matrix([[3, 3], [3, 3], [1, 1]])",
+    "",
+  ].join("\n"));
+});
