@@ -490,8 +490,9 @@ def _fmt_num(v):
 
 
 def _scalar_lw(v):
-    """A scalar edge width as a float; None for none given or anything that isn't one number."""
-    if v is None or isinstance(v, str):
+    """A scalar edge width as a float (a numeric string too, as matplotlib takes it); None for none given or
+    anything that isn't one number."""
+    if v is None:
         return None
     try:
         return float(v)
@@ -500,13 +501,18 @@ def _scalar_lw(v):
 
 
 def _lw_each(v):
-    """Edge widths, one per artist, from a sequence of numbers (bar's per-bar linewidth); None otherwise."""
+    """Edge widths, one per artist, from a sequence (bar's per-bar linewidth), a None entry taking matplotlib's
+    default patch width; None for anything else."""
     if v is None or isinstance(v, str) or _scalar_lw(v) is not None:
         return None
     try:
-        return [float(w) for w in v]
+        return [_PATCH_LW if w is None else float(w) for w in v]
     except (TypeError, ValueError):
         return None
+
+
+# (matplotlib's rcParams["patch.linewidth"] default: a None entry of a per-bar linewidth sequence)
+_PATCH_LW = 1.0
 
 class Axes:
     __sagebrush_missing__ = _missing("Axes")
