@@ -304,7 +304,9 @@ class Expr(object):
         # (one pair after another, as SymPy substitutes: a list in its order, a dict of symbols by name; all at once,
         # (X*Y).subs([(X, Y), (Y, 2)]) gave 2*Y where SymPy gives 4 (TESTS review of e8e719b3))
         e = self._e
-        for o, n in _subs_dict(args).items():
+        # (each pair, a repeated old included: (X + 1).subs([(X, 1), (X, 2)]) is 2, as SymPy's (TESTS review of
+        # c7f53a87))
+        for o, n in _subs_dict(args):
             e = e.subs({o: n})
         return _wrap(e)
 
@@ -351,13 +353,13 @@ def _subs_dict(args):
         pairs = list(args[0])
     else:
         raise TypeError("subs takes (old, new), a list of (old, new) pairs or a dict")
-    d = {}
+    out = []
     for old, new in pairs:
         o, n = _engine(old), _engine(new)
         if o is None or n is None:
             raise TypeError("subs: cannot substitute %r for %r" % (new, old))
-        d[o] = n
-    return d
+        out.append((o, n))
+    return out
 
 
 def diff(f, *symbols):

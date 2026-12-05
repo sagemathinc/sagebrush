@@ -60,3 +60,4 @@ print("a after import", _main.a, "Q bound", hasattr(_main, "Q"))
 # subs pairs one after another, as SymPy
 print((_X * _Y).subs([(_X, _Y), (_Y, 2)]), (_X * _Y).subs({_X: _Y, _Y: 2}), (_X * _Y).subs({_Y: _X, _X: 3}),
       (_X**2 * _Y).subs([(_Y, _X), (_X, 3)]))
+print((_X + 1).subs([(_X, 1), (_X, 2)]), (_X * _Y).subs([(_X, 2), (_X, 5), (_Y, _X)]))
