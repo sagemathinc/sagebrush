@@ -388,10 +388,11 @@ class DataFrame(object):
         if dtype is None:
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
         a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)", len(self))
-        # (a view of one block: numpy columns of one dtype (object too), or a single column; str and category
-        # columns are each their own block, interleaved into a new array)
+        # (a view of one block: numeric columns of one dtype, or a single column, unless na_value fills. Object columns
+        # are one block or several in pandas depending on how the frame was built, which Sagebrush doesn't track:
+        # writable, a copy, never read-only where pandas' is writable)
         if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols) and \
-                (len(cols) == 1 or cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype in ("bool", "object")):
+                (len(cols) == 1 or cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype == "bool"):
             a.flags.writeable = False
         return a
 

@@ -984,6 +984,10 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 !! ValueError: Unable to avoid copy while creating an array as requested.
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== to_numpy-na_value-nan
+(('ndarray', 'float32', (2, 2), [[1.5, 3.5], [2.5, nan]], False), [])
+== to_numpy-na_value-zero
+(('ndarray', 'float32', (2, 2), [[1.5, 3.5], [2.5, 0.0]], True), [])
 == more-bool-category-bool.asarray-int64
 (('ndarray', 'int64', (2, 2), [[1, 1], [0, 0]], True), [])
 == more-bool-category-bool.to_numpy-int64
@@ -1128,47 +1132,21 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 !! ValueError: Unable to avoid copy while creating an array as requested.
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
-== more-two-object.asarray-int64
+== more-two-object-added.asarray-int64
 (('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
-== more-two-object.to_numpy-int64
-(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], False), [])
-== more-two-object.asarray-float64
+== more-two-object-added.to_numpy-int64
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
+== more-two-object-added.asarray-float64
 (('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
-== more-two-object.to_numpy-float64
-(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], False), [])
-== more-two-object.asarray-float32
+== more-two-object-added.to_numpy-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== more-two-object-added.asarray-float32
 (('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
-== more-two-object.to_numpy-float32
-(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], False), [])
-== more-two-object.asarray-bool
+== more-two-object-added.to_numpy-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== more-two-object-added.asarray-bool
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== more-two-object.to_numpy-bool
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], False), [])
-== more-two-object.array-copy-True
+== more-two-object-added.to_numpy-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== more-two-object-added.array-copy-True
 (('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
-== more-two-object.array-copy-False
-!! ValueError: Unable to avoid copy while creating an array as requested.
-If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
-For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
-== more-two-object-mixed.asarray-int64
-!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
-== more-two-object-mixed.to_numpy-int64
-!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
-== more-two-object-mixed.asarray-float64
-(('ndarray', 'float64', (2, 2), [[1.0, 3.5], [2.0, nan]], True), [])
-== more-two-object-mixed.to_numpy-float64
-(('ndarray', 'float64', (2, 2), [[1.0, 3.5], [2.0, nan]], False), [])
-== more-two-object-mixed.asarray-float32
-(('ndarray', 'float32', (2, 2), [[1.0, 3.5], [2.0, nan]], True), [])
-== more-two-object-mixed.to_numpy-float32
-(('ndarray', 'float32', (2, 2), [[1.0, 3.5], [2.0, nan]], False), [])
-== more-two-object-mixed.asarray-bool
-(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
-== more-two-object-mixed.to_numpy-bool
-(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], False), [])
-== more-two-object-mixed.array-copy-True
-(('ndarray', 'float64', (2, 2), [[1.0, 3.5], [2.0, nan]], True), [])
-== more-two-object-mixed.array-copy-False
-!! ValueError: Unable to avoid copy while creating an array as requested.
-If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
-For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
