@@ -191,16 +191,23 @@ class Series(object):
         the dtype); see _export."""
         if kwargs:
             raise _unsupported("Series.to_numpy(**kwargs)")
+        f32 = int_into_float32(self._pd_col, na_value) and (dtype is None or (numeric_kind(dtype) and np.dtype(dtype).kind in "fc"))
+        if dtype is None and f32:
+            dtype = "float32"
         if dtype is not None and na_value is not RS.NO_VALUE and numeric_kind(dtype) and \
-                not (is_numpy_numeric(self._pd_col) and numeric_na_value(na_value)):
-            # (pandas' order for the other columns and na_values: see filled_cast)
+                (f32 or not (is_numpy_numeric(self._pd_col) and numeric_na_value(na_value))):
+            # (pandas' order for the other columns and na_values, and for an integer into a float32 column: see
+            # filled_cast)
             a = filled_cast(self._pd_col, dtype, na_value, "Series.to_numpy(dtype=)")
+            # (read-only where a numeric column already has that dtype, whatever na_value is: pandas')
+            if not copy and holds_as(self._pd_col, a.dtype):
+                a.flags.writeable = False
             return a
         col = self._pd_col if na_value is RS.NO_VALUE else with_na_value(self._pd_col, na_value)
         if dtype is not None:
             a = export_as([col], dtype, "Series.to_numpy(dtype=)")[:, 0]
-            # (read-only where the values already have that dtype: pandas' view of them)
-            if not copy and holds_as(col, a.dtype) and na_kept(na_value, a.dtype):
+            # (read-only where a numeric column already has that dtype, whatever na_value is: pandas')
+            if not copy and holds_as(self._pd_col, a.dtype):
                 a.flags.writeable = False
             return a
         if na_value is not RS.NO_VALUE and not is_numpy_numeric(self._pd_col):
@@ -1314,13 +1321,21 @@ def set_na(a, where, na_value):
         a[where] = v
 
 
-def na_kept(v, dtype):
-    """Whether to_numpy's result may be pandas' read-only view with this
-    na_value: only when none is given. pandas keeps a view for some na_values
-    and copies for others, by the values and the block; Sagebrush gives a
-    writable copy whenever one is given (never read-only where pandas'
-    is writable)."""
-    return v is RS.NO_VALUE
+def int_into_float32(col, v):
+    """Whether to_numpy fills a float32 column with a NumPy integer: into a
+    float or complex target (or none), pandas casts first and sets the
+    integer in the result, rounded once from its exact value. (A Python int,
+    or a float64 column, is filled first: rounded to the column's dtype, then
+    to the target. Into an integer target pandas' result depends on the
+    value; master's path is kept there.)"""
+    return str(col.dtype) == "float32" and isinstance(v, np.integer)
+
+
+def na_kept(v, cols):
+    """Whether DataFrame.to_numpy's result may be pandas' read-only view with
+    this na_value: none given, or NaN with only float columns (pandas copies
+    for any other na_value, NaN into int and bool columns too)."""
+    return v is RS.NO_VALUE or (isinstance(v, (float, np.floating)) and v != v and all(c.dtype in FLOATS for c in cols))
 
 
 def numeric_target(dtype, what):

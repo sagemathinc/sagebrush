@@ -1896,3 +1896,271 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 (('ndarray', 'float32', (2,), [1.0, 16777216.0]), [])
 == nv-float32-round.float-int64-16777217
 (('ndarray', 'float32', (2,), [1.5, 16777216.0]), [])
+== nv-f32col.series-float32-uint64-1152921573326323713-False
+(('ndarray', 'float32', (2,), [1.5, 1.1529216420458004e+18], False), [])
+== nv-f32col.series-none-uint64-1152921573326323713-False
+(('ndarray', 'float32', (2,), [1.5, 1.1529216420458004e+18], False), [])
+== nv-f32col.series-float64-uint64-1152921573326323713-False
+(('ndarray', 'float64', (2,), [1.5, 1.1529215733263237e+18]), [])
+== nv-f32col.frame-none-uint64-1152921573326323713-False
+(('ndarray', 'float32', (2, 2), [[1.5, 1.1529216420458004e+18], [1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.frame-float32-uint64-1152921573326323713-False
+(('ndarray', 'float32', (2, 2), [[1.5, 1.1529216420458004e+18], [1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.series-float32-uint64-1152921573326323713-True
+(('ndarray', 'float32', (2,), [1.5, 1.1529216420458004e+18], True), [])
+== nv-f32col.series-none-uint64-1152921573326323713-True
+(('ndarray', 'float32', (2,), [1.5, 1.1529216420458004e+18], True), [])
+== nv-f32col.series-float64-uint64-1152921573326323713-True
+(('ndarray', 'float64', (2,), [1.5, 1.1529215733263237e+18]), [])
+== nv-f32col.frame-none-uint64-1152921573326323713-True
+(('ndarray', 'float32', (2, 2), [[1.5, 1.1529216420458004e+18], [1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.frame-float32-uint64-1152921573326323713-True
+(('ndarray', 'float32', (2, 2), [[1.5, 1.1529216420458004e+18], [1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.series-float32-int64--1152921573326323713-False
+(('ndarray', 'float32', (2,), [1.5, -1.1529216420458004e+18], False), [])
+== nv-f32col.series-none-int64--1152921573326323713-False
+(('ndarray', 'float32', (2,), [1.5, -1.1529216420458004e+18], False), [])
+== nv-f32col.series-float64-int64--1152921573326323713-False
+(('ndarray', 'float64', (2,), [1.5, -1.1529215733263237e+18]), [])
+== nv-f32col.frame-none-int64--1152921573326323713-False
+(('ndarray', 'float32', (2, 2), [[1.5, -1.1529216420458004e+18], [-1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.frame-float32-int64--1152921573326323713-False
+(('ndarray', 'float32', (2, 2), [[1.5, -1.1529216420458004e+18], [-1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.series-float32-int64--1152921573326323713-True
+(('ndarray', 'float32', (2,), [1.5, -1.1529216420458004e+18], True), [])
+== nv-f32col.series-none-int64--1152921573326323713-True
+(('ndarray', 'float32', (2,), [1.5, -1.1529216420458004e+18], True), [])
+== nv-f32col.series-float64-int64--1152921573326323713-True
+(('ndarray', 'float64', (2,), [1.5, -1.1529215733263237e+18]), [])
+== nv-f32col.frame-none-int64--1152921573326323713-True
+(('ndarray', 'float32', (2, 2), [[1.5, -1.1529216420458004e+18], [-1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.frame-float32-int64--1152921573326323713-True
+(('ndarray', 'float32', (2, 2), [[1.5, -1.1529216420458004e+18], [-1.1529216420458004e+18, 2.5]], True), [])
+== nv-f32col.series-float32-uint64-18446744073709551615-False
+(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19], False), [])
+== nv-f32col.series-none-uint64-18446744073709551615-False
+(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19], False), [])
+== nv-f32col.series-float64-uint64-18446744073709551615-False
+(('ndarray', 'float64', (2,), [1.5, 1.8446744073709552e+19]), [])
+== nv-f32col.frame-none-uint64-18446744073709551615-False
+(('ndarray', 'float32', (2, 2), [[1.5, 1.8446744073709552e+19], [1.8446744073709552e+19, 2.5]], True), [])
+== nv-f32col.frame-float32-uint64-18446744073709551615-False
+(('ndarray', 'float32', (2, 2), [[1.5, 1.8446744073709552e+19], [1.8446744073709552e+19, 2.5]], True), [])
+== nv-f32col.series-float32-uint64-18446744073709551615-True
+(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19], True), [])
+== nv-f32col.series-none-uint64-18446744073709551615-True
+(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19], True), [])
+== nv-f32col.series-float64-uint64-18446744073709551615-True
+(('ndarray', 'float64', (2,), [1.5, 1.8446744073709552e+19]), [])
+== nv-f32col.frame-none-uint64-18446744073709551615-True
+(('ndarray', 'float32', (2, 2), [[1.5, 1.8446744073709552e+19], [1.8446744073709552e+19, 2.5]], True), [])
+== nv-f32col.frame-float32-uint64-18446744073709551615-True
+(('ndarray', 'float32', (2, 2), [[1.5, 1.8446744073709552e+19], [1.8446744073709552e+19, 2.5]], True), [])
+== nv-f32col.series-float32-int64-9007199254740993-False
+(('ndarray', 'float32', (2,), [1.5, 9007199254740992.0], False), [])
+== nv-f32col.series-none-int64-9007199254740993-False
+(('ndarray', 'float32', (2,), [1.5, 9007199254740992.0], False), [])
+== nv-f32col.series-float64-int64-9007199254740993-False
+(('ndarray', 'float64', (2,), [1.5, 9007199254740992.0]), [])
+== nv-f32col.frame-none-int64-9007199254740993-False
+(('ndarray', 'float32', (2, 2), [[1.5, 9007199254740992.0], [9007199254740992.0, 2.5]], True), [])
+== nv-f32col.frame-float32-int64-9007199254740993-False
+(('ndarray', 'float32', (2, 2), [[1.5, 9007199254740992.0], [9007199254740992.0, 2.5]], True), [])
+== nv-f32col.series-float32-int64-9007199254740993-True
+(('ndarray', 'float32', (2,), [1.5, 9007199254740992.0], True), [])
+== nv-f32col.series-none-int64-9007199254740993-True
+(('ndarray', 'float32', (2,), [1.5, 9007199254740992.0], True), [])
+== nv-f32col.series-float64-int64-9007199254740993-True
+(('ndarray', 'float64', (2,), [1.5, 9007199254740992.0]), [])
+== nv-f32col.frame-none-int64-9007199254740993-True
+(('ndarray', 'float32', (2, 2), [[1.5, 9007199254740992.0], [9007199254740992.0, 2.5]], True), [])
+== nv-f32col.frame-float32-int64-9007199254740993-True
+(('ndarray', 'float32', (2, 2), [[1.5, 9007199254740992.0], [9007199254740992.0, 2.5]], True), [])
+== nv-f32col.series-float32-uint64-16777217-False
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], False), [])
+== nv-f32col.series-none-uint64-16777217-False
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], False), [])
+== nv-f32col.series-float64-uint64-16777217-False
+(('ndarray', 'float64', (2,), [1.5, 16777217.0]), [])
+== nv-f32col.frame-none-uint64-16777217-False
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.frame-float32-uint64-16777217-False
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.series-float32-uint64-16777217-True
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], True), [])
+== nv-f32col.series-none-uint64-16777217-True
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], True), [])
+== nv-f32col.series-float64-uint64-16777217-True
+(('ndarray', 'float64', (2,), [1.5, 16777217.0]), [])
+== nv-f32col.frame-none-uint64-16777217-True
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.frame-float32-uint64-16777217-True
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.series-float32-int64-3-False
+(('ndarray', 'float32', (2,), [1.5, 3.0], False), [])
+== nv-f32col.series-none-int64-3-False
+(('ndarray', 'float32', (2,), [1.5, 3.0], False), [])
+== nv-f32col.series-float64-int64-3-False
+(('ndarray', 'float64', (2,), [1.5, 3.0]), [])
+== nv-f32col.frame-none-int64-3-False
+(('ndarray', 'float32', (2, 2), [[1.5, 3.0], [3.0, 2.5]], True), [])
+== nv-f32col.frame-float32-int64-3-False
+(('ndarray', 'float32', (2, 2), [[1.5, 3.0], [3.0, 2.5]], True), [])
+== nv-f32col.series-float32-int64-3-True
+(('ndarray', 'float32', (2,), [1.5, 3.0], True), [])
+== nv-f32col.series-none-int64-3-True
+(('ndarray', 'float32', (2,), [1.5, 3.0], True), [])
+== nv-f32col.series-float64-int64-3-True
+(('ndarray', 'float64', (2,), [1.5, 3.0]), [])
+== nv-f32col.frame-none-int64-3-True
+(('ndarray', 'float32', (2, 2), [[1.5, 3.0], [3.0, 2.5]], True), [])
+== nv-f32col.frame-float32-int64-3-True
+(('ndarray', 'float32', (2, 2), [[1.5, 3.0], [3.0, 2.5]], True), [])
+== nv-f32col.series-float32-int-16777217-False
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], False), [])
+== nv-f32col.series-none-int-16777217-False
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], False), [])
+== nv-f32col.series-float64-int-16777217-False
+(('ndarray', 'float64', (2,), [1.5, 16777216.0]), [])
+== nv-f32col.frame-none-int-16777217-False
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.frame-float32-int-16777217-False
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.series-float32-int-16777217-True
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], True), [])
+== nv-f32col.series-none-int-16777217-True
+(('ndarray', 'float32', (2,), [1.5, 16777216.0], True), [])
+== nv-f32col.series-float64-int-16777217-True
+(('ndarray', 'float64', (2,), [1.5, 16777216.0]), [])
+== nv-f32col.frame-none-int-16777217-True
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.frame-float32-int-16777217-True
+(('ndarray', 'float32', (2, 2), [[1.5, 16777216.0], [16777216.0, 2.5]], True), [])
+== nv-f32col.series-float32-int-1152921573326323713-False
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18], False), [])
+== nv-f32col.series-none-int-1152921573326323713-False
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18], False), [])
+== nv-f32col.series-float64-int-1152921573326323713-False
+(('ndarray', 'float64', (2,), [1.5, 1.152921504606847e+18]), [])
+== nv-f32col.frame-none-int-1152921573326323713-False
+(('ndarray', 'float32', (2, 2), [[1.5, 1.152921504606847e+18], [1.152921504606847e+18, 2.5]], True), [])
+== nv-f32col.frame-float32-int-1152921573326323713-False
+(('ndarray', 'float32', (2, 2), [[1.5, 1.152921504606847e+18], [1.152921504606847e+18, 2.5]], True), [])
+== nv-f32col.series-float32-int-1152921573326323713-True
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18], True), [])
+== nv-f32col.series-none-int-1152921573326323713-True
+(('ndarray', 'float32', (2,), [1.5, 1.152921504606847e+18], True), [])
+== nv-f32col.series-float64-int-1152921573326323713-True
+(('ndarray', 'float64', (2,), [1.5, 1.152921504606847e+18]), [])
+== nv-f32col.frame-none-int-1152921573326323713-True
+(('ndarray', 'float32', (2, 2), [[1.5, 1.152921504606847e+18], [1.152921504606847e+18, 2.5]], True), [])
+== nv-f32col.frame-float32-int-1152921573326323713-True
+(('ndarray', 'float32', (2, 2), [[1.5, 1.152921504606847e+18], [1.152921504606847e+18, 2.5]], True), [])
+== nv-readonly.series-float32-np.uint64(1)
+(('ndarray', 'float32', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-float32-1
+(('ndarray', 'float32', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-float32-1.0
+(('ndarray', 'float32', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-float32-nan
+(('ndarray', 'float32', (2,), [1.5, nan], False), [])
+== nv-readonly.series-float32-np.float32(2.5)
+(('ndarray', 'float32', (2,), [1.5, 2.5], False), [])
+== nv-readonly.series-float32-None
+(('ndarray', 'float32', (2,), [1.5, nan], False), [])
+== nv-readonly.series-float64-np.uint64(1)
+(('ndarray', 'float64', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-float64-1
+(('ndarray', 'float64', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-float64-1.0
+(('ndarray', 'float64', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-float64-nan
+(('ndarray', 'float64', (2,), [1.5, nan], False), [])
+== nv-readonly.series-float64-np.float32(2.5)
+(('ndarray', 'float64', (2,), [1.5, 2.5], False), [])
+== nv-readonly.series-float64-None
+(('ndarray', 'float64', (2,), [1.5, nan], False), [])
+== nv-readonly.series-int64-np.uint64(1)
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== nv-readonly.series-int64-1
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== nv-readonly.series-int64-1.0
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== nv-readonly.series-int64-nan
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== nv-readonly.series-int64-np.float32(2.5)
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== nv-readonly.series-int64-None
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== nv-readonly.series-bool-np.uint64(1)
+(('ndarray', 'bool', (2,), [True, False], False), [])
+== nv-readonly.series-bool-1
+(('ndarray', 'bool', (2,), [True, False], False), [])
+== nv-readonly.series-bool-1.0
+(('ndarray', 'bool', (2,), [True, False], False), [])
+== nv-readonly.series-bool-nan
+(('ndarray', 'bool', (2,), [True, False], False), [])
+== nv-readonly.series-bool-np.float32(2.5)
+(('ndarray', 'bool', (2,), [True, False], False), [])
+== nv-readonly.series-bool-None
+(('ndarray', 'bool', (2,), [True, False], False), [])
+== nv-readonly.series-frame-col-np.uint64(1)
+(('ndarray', 'float64', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-frame-col-1
+(('ndarray', 'float64', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-frame-col-1.0
+(('ndarray', 'float64', (2,), [1.5, 1.0], False), [])
+== nv-readonly.series-frame-col-nan
+(('ndarray', 'float64', (2,), [1.5, nan], False), [])
+== nv-readonly.series-frame-col-np.float32(2.5)
+(('ndarray', 'float64', (2,), [1.5, 2.5], False), [])
+== nv-readonly.series-frame-col-None
+(('ndarray', 'float64', (2,), [1.5, nan], False), [])
+== nv-readonly.frame-float-None-nan
+(('ndarray', 'float64', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float-None-np.float64(nan)
+(('ndarray', 'float64', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float-None-1.0
+(('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1.0, 2.5]], True), [])
+== nv-readonly.frame-float-float64-nan
+(('ndarray', 'float64', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float-float64-np.float64(nan)
+(('ndarray', 'float64', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float-float64-1.0
+(('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1.0, 2.5]], True), [])
+== nv-readonly.frame-int-None-nan
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
+== nv-readonly.frame-int-None-np.float64(nan)
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
+== nv-readonly.frame-int-None-1.0
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
+== nv-readonly.frame-int-float64-nan
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== nv-readonly.frame-int-float64-np.float64(nan)
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== nv-readonly.frame-int-float64-1.0
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
+== nv-readonly.frame-bool-None-nan
+(('ndarray', 'bool', (2, 1), [[True], [False]], True), [])
+== nv-readonly.frame-bool-None-np.float64(nan)
+(('ndarray', 'bool', (2, 1), [[True], [False]], True), [])
+== nv-readonly.frame-bool-None-1.0
+(('ndarray', 'bool', (2, 1), [[True], [False]], True), [])
+== nv-readonly.frame-bool-float64-nan
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]], True), [])
+== nv-readonly.frame-bool-float64-np.float64(nan)
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]], True), [])
+== nv-readonly.frame-bool-float64-1.0
+(('ndarray', 'float64', (2, 1), [[1.0], [0.0]], True), [])
+== nv-readonly.frame-float32-None-nan
+(('ndarray', 'float32', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float32-None-np.float64(nan)
+(('ndarray', 'float32', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float32-None-1.0
+(('ndarray', 'float32', (2, 2), [[1.5, 1.0], [1.0, 2.5]], True), [])
+== nv-readonly.frame-float32-float64-nan
+(('ndarray', 'float64', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float32-float64-np.float64(nan)
+(('ndarray', 'float64', (2, 2), [[1.5, nan], [nan, 2.5]], False), [])
+== nv-readonly.frame-float32-float64-1.0
+(('ndarray', 'float64', (2, 2), [[1.5, 1.0], [1.0, 2.5]], True), [])

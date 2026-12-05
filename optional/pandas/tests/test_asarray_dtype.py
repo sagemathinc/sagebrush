@@ -215,3 +215,30 @@ for v in [2 ** 60 + 2 ** 36 + 1, 2 ** 60 + 2 ** 36, 2 ** 60 + 3 * 2 ** 36, 2 ** 
         case("nv-float32-round.category-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1, None], dtype="category").to_numpy(dtype="float32", na_value=ty(v))))
         if v < 2 ** 63:  # (past int64, a float Series' fill is master's refusal: not compared here)
             case("nv-float32-round.float-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="float32", na_value=ty(v))))
+# (into a float32 column, a NumPy integer is set after the cast, rounded once: into float32, float64 or no dtype; the
+# same-dtype result is pandas' read-only array, whatever na_value is)
+F32 = lambda: pd.Series([1.5, np.nan], dtype="float32")
+F32F = lambda: pd.DataFrame({"a": pd.Series([1.5, np.nan], dtype="float32"), "b": pd.Series([np.nan, 2.5], dtype="float32")})
+for v in [np.uint64(2 ** 60 + 2 ** 36 + 1), np.int64(-(2 ** 60 + 2 ** 36 + 1)), np.uint64(2 ** 64 - 1), np.int64(2 ** 53 + 1),
+          np.uint64(2 ** 24 + 1), np.int64(3), 2 ** 24 + 1, 2 ** 60 + 2 ** 36 + 1]:
+    for cp in [False, True]:
+        k = "%s-%d-%s" % (type(v).__name__, v, cp)
+        case("nv-f32col.series-float32-" + k, lambda v=v, cp=cp: warned(lambda: F32().to_numpy(dtype="float32", na_value=v, copy=cp)))
+        case("nv-f32col.series-none-" + k, lambda v=v, cp=cp: warned(lambda: F32().to_numpy(na_value=v, copy=cp)))
+        case("nv-f32col.series-float64-" + k, lambda v=v, cp=cp: valued(lambda: F32().to_numpy(dtype="float64", na_value=v, copy=cp)))
+        case("nv-f32col.frame-none-" + k, lambda v=v, cp=cp: warned(lambda: F32F().to_numpy(na_value=v, copy=cp)))
+        case("nv-f32col.frame-float32-" + k, lambda v=v, cp=cp: warned(lambda: F32F().to_numpy(dtype="float32", na_value=v, copy=cp)))
+# (read-only as pandas': a numeric Series' same-dtype to_numpy with any na_value; a frame's with NaN as na_value only
+# when its columns are float)
+RO = [("float32", lambda: pd.Series([1.5, np.nan], dtype="float32")), ("float64", lambda: pd.Series([1.5, np.nan])),
+      ("int64", lambda: pd.Series([1, 2])), ("bool", lambda: pd.Series([True, False])),
+      ("frame-col", lambda: pd.DataFrame({"a": [1.5, np.nan], "b": [2.5, 3.5]})["a"])]
+for name, mk in RO:
+    for nv in [np.uint64(1), 1, 1.0, np.nan, np.float32(2.5), None]:
+        case("nv-readonly.series-%s-%r" % (name, nv), lambda mk=mk, nv=nv: warned(lambda: mk().to_numpy(dtype=mk().dtype, na_value=nv)))
+ROF = [("float", lambda: pd.DataFrame({"a": [1.5, np.nan], "b": [np.nan, 2.5]})), ("int", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]})),
+       ("bool", lambda: pd.DataFrame({"a": [True, False]})), ("float32", F32F)]
+for name, mk in ROF:
+    for dt in [None, "float64"]:
+        for nv in [np.nan, np.float64("nan"), 1.0]:
+            case("nv-readonly.frame-%s-%s-%r" % (name, dt, nv), lambda mk=mk, dt=dt, nv=nv: warned(lambda: mk().to_numpy(dtype=dt, na_value=nv)))
