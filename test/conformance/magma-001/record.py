@@ -19,13 +19,15 @@ def frames(out):
  if cur is not None or list(r)!=[c['id'] for c in cases]:raise ValueError('missing/reordered frames')
  return r
 v=subprocess.run([a.magma,'-b'],input='GetVersion();\nquit;\n',capture_output=True,text=True,timeout=30,check=True)
-assert not v.stderr.strip(),v.stderr
-version=v.stdout.strip();assert version=='2 18 5',version
+if v.stderr.strip():raise ValueError('Magma version probe wrote stderr: '+v.stderr)
+version=v.stdout.strip()
+if version!='2 18 5':raise ValueError('unsupported Magma version: '+version)
 src=program()
 r=subprocess.run([a.magma,'-b'],input=src,capture_output=True,text=True,timeout=120,check=True)
-assert not r.stderr.strip(),r.stderr
+if r.stderr.strip():raise ValueError('Magma recording wrote stderr: '+r.stderr)
 outputs=frames(r.stdout)
-errors=[id for id,out in outputs.items() if any(word in out.lower() for word in ['error', 'traceback', 'syntax'])];assert not errors,errors
+errors=[id for id,out in outputs.items() if any(word in out.lower() for word in ['error', 'traceback', 'syntax'])]
+if errors:raise ValueError('oracle errors in frames: '+', '.join(errors))
 fixture={'schema':1,'oracle':{'name':'Magma','version':'2.18-5','get_version_stdout':v.stdout,'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'method':'Magma executable, -b, generated stdin; stdout frames recorded verbatim except outer whitespace','platform':platform.platform(),'input_sha256':hashlib.sha256(src.encode()).hexdigest(),'stdout_sha256':hashlib.sha256(r.stdout.encode()).hexdigest(),'seed':113701,'clean_room':'CLEAN-ROOM: no reference source read'},'cases':[{**c,'expected':outputs[c['id']]} for c in cases]}
 # Every subprocess and content validation above is read-only with respect to the
 # current recording. Stage all replacements on this filesystem before promotion.
