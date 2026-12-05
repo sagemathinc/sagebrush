@@ -779,6 +779,22 @@ export function getattr(o: any, name: string, dflt?: any): any {
   return genericGetattr(o, name, t, dflt);
 }
 
+// What getattr(o, name) gives, or NO_ATTR where it would raise AttributeError: hasattr(), getattr() with a
+// default and the runtime's own probes.  getattr's default path answers a plain miss (nothing on the type, the
+// instance, a class's __getattr__ or a module's PEP 562 one) without building an AttributeError and its traceback;
+// an AttributeError that user code raises (a property's getter, a __getattr__, a __getattribute__ override) is
+// still built, and only it, of the AttributeError family, means absent.  Any other exception propagates.
+// (NO_ATTR never reaches Python: getattr only hands its default back.)
+export const NO_ATTR: any = Object.freeze(Object.create(null));
+export function getattrOpt(o: any, name: string): any {
+  try {
+    return getattr(o, name, NO_ATTR);
+  } catch (e: any) {
+    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return NO_ATTR;
+    throw e;
+  }
+}
+
 // (hook false: object.__getattribute__ itself, CPython's
 // PyObject_GenericGetAttr, which never calls __getattr__; the slot does,
 // once. A class as the object: its own __dict__ is its instance dict, read

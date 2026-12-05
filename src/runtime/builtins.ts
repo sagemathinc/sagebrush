@@ -3,7 +3,7 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
@@ -478,23 +478,13 @@ hooks.issubclass = issubclassImpl;
 
 function hasattrImpl(o: any, name: string): boolean {
   if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  try {
-    getattr(o, name);
-    return true;
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return false;
-    throw e;
-  }
+  return getattrOpt(o, name) !== NO_ATTR;
 }
 function getattrImpl(o: any, name: any, dflt: any = undefined): any {
   if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
   if (dflt === undefined) return getattr(o, name);
-  try {
-    return getattr(o, name);
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return dflt;
-    throw e;
-  }
+  const v = getattrOpt(o, name);
+  return v === NO_ATTR ? dflt : v;
 }
 
 function iterImpl(x: any, sentinel: any = undefined): any {
@@ -795,20 +785,13 @@ export const intrinsics: any = {
     const attr = (a: string): void => {
       if (seen.has(a)) raise(T.TypeError, `${name}() got multiple sub-patterns for attribute ${repr(a)}`);
       seen.add(a);
-      try {
-        out.push(getattr(s, a));
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-        missing = true;
-      }
+      const v = getattrOpt(s, a);
+      if (v === NO_ATTR) missing = true;
+      else out.push(v);
     };
     if (npos > 0) {
-      let ma: any = undefined;
-      try {
-        ma = getattr(cls, "__match_args__");
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-      }
+      let ma: any = getattrOpt(cls, "__match_args__");
+      if (ma === NO_ATTR) ma = undefined;
       if (ma === undefined) {
         const self = (cls as any).$mro.some((c: any) => MATCH_SELF.includes(c.$name) && c === (T as any)[c.$name]);
         const allowed = self ? 1 : 0;

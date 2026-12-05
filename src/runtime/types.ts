@@ -7,7 +7,7 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
-  isinstance, getattr, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
+  isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto,
@@ -873,11 +873,8 @@ export function updateBases(bases: any[]): any[] {
     const b = bases[i];
     let entries: any = undefined;
     if (!isType(b)) {
-      try {
-        entries = getattr(b, "__mro_entries__");
-      } catch (e: any) {
-        if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      }
+      entries = getattrOpt(b, "__mro_entries__");
+      if (entries === NO_ATTR) entries = undefined;
     }
     if (entries === undefined) {
       out?.push(b);
@@ -4792,12 +4789,8 @@ T.GenericAlias = genericAliasType;
   const OWN = new Set(["__class__", "__bases__", "__origin__", "__args__", "__unpacked__", "__parameters__", "__typing_unpacked_tuple_args__", "__mro_entries__", "__reduce_ex__", "__reduce__", "__copy__", "__deepcopy__"]);
   // (an attribute, or undefined for an AttributeError)
   const attr = (o: any, name: string): any => {
-    try {
-      return getattr(o, name);
-    } catch (e: any) {
-      if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      return undefined;
-    }
+    const v = getattrOpt(o, name);
+    return v === NO_ATTR ? undefined : v;
   };
   // (an item of the repr, as CPython's ga_repr_item: ... for Ellipsis, an
   // alias's (anything with __origin__ and __args__) own repr, a class or
@@ -4938,11 +4931,8 @@ T.GenericAlias = genericAliasType;
     if (cls.$mro.some((c: any) => c.$dict.has("__slots__"))) {
       const slots = new PyDict();
       for (const n of O.toArray(callObj(getattr(copyreg(), "_slotnames"), [cls]))) {
-        try {
-          dictSet(slots, n, getattr(self, n));
-        } catch (e) {
-          if (!isinstance(e, T.AttributeError)) throw e;
-        }
+        const v = getattrOpt(self, n);
+        if (v !== NO_ATTR) dictSet(slots, n, v);
       }
       if (slots.$m.size) state = tuple([state, slots]);
     }
