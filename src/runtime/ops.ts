@@ -135,7 +135,14 @@ function f64Pair(a: any, b: any): [number, number] | undefined {
   const x = f64Arg(a, aSelf), y = f64Arg(b, bSelf);
   return x === undefined || y === undefined ? undefined : [x, y];
 }
-function f64Make(r: number): any {
+// x's double if it is an exact np.float64 (the registered class, unchanged) or a Python float, else undefined
+export function f64Scalar(x: any): number | undefined {
+  if (typeof x === "number") return isInt(x) ? undefined : x;
+  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  if (x instanceof FloatBox) return x.nanBits === undefined ? x.v : undefined;
+  return x !== null && typeof x === "object" && x.constructor === f64Ctor ? f64Arg(x, true) : undefined;
+}
+export function f64Make(r: number): any {
   const o = new f64Ctor();
   o.$v = mkfloat(r);
   return o;
@@ -911,7 +918,9 @@ function powSlow(a: any, b: any): any {
     // (glibc's pow, as NumPy's scalar power calls it; a zero base to a negative power, a non-finite or subnormal
     // result, the ufunc's)
     const [x, y] = p;
-    const r = glibcPow(x, y);
+    // (only where the result can't be a NaN, whose sign glibc's pow may leave to the JIT: no NaN operand, no negative
+    // base to a non-integer power)
+    const r = Number.isNaN(x) || Number.isNaN(y) || (x < 0 && !Number.isInteger(y)) ? NaN : glibcPow(x, y);
     if (Number.isFinite(r) && !(x === 0 && y < 0) && (r === 0 ? x === 0 || y === 0 : Math.abs(r) >= 2 ** -1022)) return f64Make(r);
   }
   if (isPyInt(a) && isPyInt(b)) {

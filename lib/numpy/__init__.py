@@ -320,15 +320,16 @@ for _op in ("__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"):
 float64.__hash__ = float.__hash__
 
 
-def _f64_neg(self):
-    return _f64new(float64, -_F(self))
+def _f64_unop(fast, slow):
+    def f(self):
+        # (a NaN keeps the ufunc's path: its sign bit as NumPy sets it)
+        return _f64new(float64, fast(self)) if _F.__eq__(self, self) else slow(self)
+    f.__name__ = slow.__name__
+    return f
 
 
-def _f64_abs(self):
-    return _f64new(float64, _F.__abs__(self))
-
-
-float64.__neg__, float64.__abs__ = _f64_neg, _f64_abs
+float64.__neg__ = _f64_unop(_F.__neg__, float64.__dict__["__neg__"])
+float64.__abs__ = _f64_unop(_F.__abs__, float64.__dict__["__abs__"])
 
 
 def _f32(v):
@@ -1182,11 +1183,18 @@ class ufunc:
         self.nout = 1
         self._op = op or name
         self.identity = identity
+        # (a call with only its operands goes straight to the loop: what __call__ does first then is a no-op for it,
+        # but for the ops _bool_loop changes, #4191)
+        self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
+                                       "floor_divide", "remainder")
 
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
     def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
+        if (out is None and dtype is None and where is True and casting == "same_kind" and not kw and self._plain
+                and len(args) == self.nin):
+            return self._apply(args)
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
                 out = args[-1]

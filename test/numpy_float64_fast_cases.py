@@ -2,6 +2,7 @@
 # (#4191): every result, its type, its warnings and its errors as NumPy's. Compared with CPython's NumPy
 # (test/numpy-float64-fast.test.ts).
 import operator
+import struct
 import warnings
 
 import numpy as np
@@ -19,7 +20,8 @@ def show(f):
         warnings.simplefilter("always")
         try:
             r = f()
-            out = "%s %r" % (type(r).__name__, r.item() if isinstance(r, np.generic) else r)
+            v = r.item() if isinstance(r, np.generic) else r
+            out = "%s %r" % (type(r).__name__, v) + (" " + struct.pack(">d", v).hex() if isinstance(v, float) else "")
         except Exception as e:
             out = "!! %s" % type(e).__name__
     # (warnings not compared: Sagebrush's float64 scalar operations give none yet, on master too)
@@ -44,3 +46,7 @@ print(F(1.5) + np.float64(2.0), np.float64(2.0) + F(1.5))
 # (explicit dunder calls give the same)
 print(show(lambda: np.float64(1.5).__mul__(2)), show(lambda: np.float64(1.5).__rtruediv__(3.0)),
       show(lambda: np.float64(0.0).__rtruediv__(3.0)), show(lambda: np.float64(1.5).__lt__(np.float64(2.0))))
+# (a NaN's sign bit as NumPy's after earlier powers: the fast path never computes a NaN power ahead of the ufunc)
+_b = lambda h: struct.unpack(">d", bytes.fromhex(h))[0]
+for x, y in [("cdc85b89c200952d", "6dc2bc8857554b6a"), ("57d425478c0de251", "6448e7fc46e8526a")] * 3 + [("875c3820a38ae723", "9b3f06c71970dc73")]:
+    print(x, y, show(lambda: operator.pow(_b(x), np.float64(_b(y)))), show(lambda: np.float64(_b(x)) ** _b(y)))
