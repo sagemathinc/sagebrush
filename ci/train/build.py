@@ -28,6 +28,16 @@ def refused(files):
     return sorted(f for f in files if f.startswith(REFUSED))
 
 
+def guarded_trees(repo, tree):
+    """The tree hashes of the refused paths in `tree` ('' for one that's absent): a step whose values differ from the
+    previous step's changed a refused path, whatever the pull request's file list says (it caps at 3000 files)."""
+    out = []
+    for path in REFUSED:
+        r = git(repo, "rev-parse", "-q", "--verify", f"{tree}:{path.rstrip('/')}", check=False)
+        out.append(r.stdout.strip())
+    return out
+
+
 def build(repo, base, prs, files_of, cid, now="2000-01-01T00:00:00Z"):
     """prs: [(number, head)], already fetched into repo (refs/train-src/<n>); files_of(n) -> the PR's file list."""
     prev, steps, out = base, [], []
@@ -47,6 +57,9 @@ def build(repo, base, prs, files_of, cid, now="2000-01-01T00:00:00Z"):
             out.append({"pr": n, "head": head, "why": "conflicts with master + the PRs ahead of it", "files": names[:10]})
             continue
         tree = r.stdout.splitlines()[0]
+        if guarded_trees(repo, tree) != guarded_trees(repo, prev):
+            out.append({"pr": n, "head": head, "why": "its merge changes a path the train never lands"})
+            continue
         prev = git(repo, "commit-tree", tree, "-p", prev, "-m", f"train {cid}: #{n} at {head}", env=env).stdout.strip()
         steps.append({"pr": n, "head": head, "tree": tree, "commit": prev})
     tip = prev

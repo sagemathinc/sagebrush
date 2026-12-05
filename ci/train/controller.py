@@ -112,7 +112,9 @@ def done(gh, cfg, st):
 
 def main():
     cfg = load_config()
-    gh = github.GitHub.for_app(cfg["repo"], cfg["app_id"], cfg["installation_id"], cfg["kms_key_version"])
+    # (shadow mode pushes only train/* branches and reads pull requests: no pull_requests write until landing)
+    gh = github.GitHub.for_app(cfg["repo"], cfg["app_id"], cfg["installation_id"], cfg["kms_key_version"],
+                               {"contents": "write", "pull_requests": "read"})
     st = load_state()
     ledger("start", mode=cfg["mode"])
     while True:

@@ -3,10 +3,12 @@
 The credential path, all on train-1 and never logged or stored:
   1. train-lander's own access token, from the VM's metadata server (no JSON key exists);
   2. an App JWT (RS256) signed by Cloud KMS asymmetricSign with the landing App's key, which never leaves KMS;
-  3. an installation token for this repository, minted when needed and kept in memory until shortly before it expires.
+  3. an installation token for this repository, minted when needed and kept in memory until shortly before it expires,
+     scoped to what the caller's mode needs (shadow: contents write for train/* branches, pull requests read).
 Only this module talks to GitHub with a credential. Errors say a fixed text and a status, never a response body.
 """
 import base64
+import calendar
 import hashlib
 import json
 import time
@@ -66,7 +68,7 @@ class GitHub:
         self._tok, self._exp = None, 0
 
     @classmethod
-    def for_app(cls, repo, app_id, installation_id, key_version):
+    def for_app(cls, repo, app_id, installation_id, key_version, permissions):
         sign = kms_signer(key_version)
 
         def source():
@@ -74,11 +76,11 @@ class GitHub:
             r = requests.post(f"{API}/app/installations/{int(installation_id)}/access_tokens", timeout=20,
                               headers={"Authorization": f"Bearer {jwt}", "Accept": "application/vnd.github+json"},
                               json={"repositories": [repo.split("/")[1]],
-                                    "permissions": {"contents": "write", "pull_requests": "write"}})
+                                    "permissions": dict(permissions)})
             if r.status_code != 201:
                 raise GitHubError(f"installation token: HTTP {r.status_code}")
             j = r.json()
-            exp = time.mktime(time.strptime(j["expires_at"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+            exp = calendar.timegm(time.strptime(j["expires_at"], "%Y-%m-%dT%H:%M:%SZ"))
             return j["token"], exp
         return cls(repo, source)
 

@@ -84,6 +84,14 @@ class BuildTest(unittest.TestCase):
         # each step's tree is its prefix's tree
         self.assertEqual(sh(self.r.d, "rev-parse", f"{c['steps'][0]['commit']}^{{tree}}"), c["steps"][0]["tree"])
 
+    def test_refused_path_caught_on_the_tree_not_the_file_list(self):
+        # (the REST file list caps at 3000 files: a pull request whose list omits ci/train is still caught on its tree)
+        self.changes = {1: ["a.txt"]}
+        h1 = self.r.pr(1, {"a.txt": "a1\n", "ci/train/evil.py": "x\n"})
+        c = self.run_build([(1, h1)])
+        self.assertEqual(c["steps"], [])
+        self.assertIn("never lands", c["left_out"][0]["why"])
+
     def test_moved_head_left_out(self):
         self.changes = {1: ["a.txt"]}
         self.r.pr(1, {"a.txt": "a1\n"})
