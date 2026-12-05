@@ -2263,8 +2263,10 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
             r = asarray(_np.sum(a, axis, keepdims, dtype, False, m, _pack(initial, rt)))
         else:
             r = asarray(_np.sum(a, axis, keepdims, dtype, False, m))
-            # (a 0-d sum added to initial as a NumPy scalar: a wide int64 or uint64 one adds exactly, past 2**53)
-            r = (r[()] if r.ndim == 0 else r) + _pack(initial, r.dtype)
+            # (a 0-d sum added to initial as a NumPy scalar: a wide int64 or uint64 one adds exactly, past 2**53;
+            # wrapping silently, as NumPy's integer sum loop does, where a scalar add would warn)
+            with errstate(over="ignore"):
+                r = (r[()] if r.ndim == 0 else r) + _pack(initial, r.dtype)
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
     # (without an identity, each sum starts from its first element, as NumPy's)
     return _np.sum(a, axis, keepdims, dtype, initial is None, m)
