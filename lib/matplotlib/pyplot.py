@@ -126,6 +126,14 @@ def _list(v):
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
 
 
+def _given_data(given, drawn):
+    """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
+    number (a column of lists), as before"""
+    if all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)) for v in given):
+        return [None if v is None else float(v) for v in given]
+    return list(drawn)
+
+
 class Line2D:
     def __init__(self, prim):
         self._prim = prim
@@ -145,10 +153,14 @@ class Line2D:
         o["color"] = _opaque(o["color_given"]) if o.get("alpha") is not None else o["color_given"]
 
     def get_xdata(self):
-        return list(self._prim.xs)
+        # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
+        # the drawn ones skip them)
+        p = self._prim
+        return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
 
     def get_ydata(self):
-        return list(self._prim.ys)
+        p = self._prim
+        return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]
@@ -156,10 +168,16 @@ class Line2D:
         self.set_ydata(y)
 
     def set_xdata(self, x):
-        self._prim.xs = [None if v is None else float(v) for v in _list(x)]
+        # (drawn as before; the values as given kept for get_xdata)
+        p = self._prim
+        p.xs = [None if v is None else float(v) for v in _list(x)]
+        p._xgiven = list(p.xs)
 
     def set_ydata(self, y):
-        self._prim.ys = [None if v is None else float(v) for v in _list(y)]
+        # (drawn as before; the values as given kept for get_ydata)
+        p = self._prim
+        p.ys = [None if v is None else float(v) for v in _list(y)]
+        p._ygiven = list(p.ys)
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -1492,8 +1510,16 @@ class Axes:
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
-        data = [float(v) for v in _list(x) if v == v]
-        lo, hi = (min(data), max(data)) if range is None and data else (range or (0.0, 1.0))
+        # (a NaN is dropped with its weight, as matplotlib's: each value keeps its own weight; the values are read
+        # in place, no list of the kept ones, so a long sample needs no more memory than before)
+        data = _list(x)
+        ws = _list(weights) if weights is not None else None
+        lo = hi = None
+        for v in data:
+            if v == v:
+                lo = v if lo is None or v < lo else lo
+                hi = v if hi is None or v > hi else hi
+        lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
         if isinstance(bins, int):
@@ -1502,9 +1528,9 @@ class Axes:
             edges = [float(b) for b in bins]
         nb = len(edges) - 1
         counts = [0.0] * nb
-        ws = _list(weights) if weights is not None else None
         for i, v in enumerate(data):
-            if v < edges[0] or v > edges[-1]:
+            v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
+            if v != v or v < edges[0] or v > edges[-1]:
                 continue
             k = _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
@@ -1795,6 +1821,7 @@ class Axes:
                 s = autopct % (100 * v / total) if isinstance(autopct, str) else autopct(100 * v / total)
                 self._add(Text(s, 0.6 * math.cos(mid), 0.6 * math.sin(mid), fontsize=10, color="#ffffff", no_bbox=True))
             a = b
+        self._opts.pop("_axis_off", None)
         self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.3, "xmax": 1.3, "ymin": -1.3, "ymax": 1.3, "xinvert": False, "yinvert": False})
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
@@ -2514,14 +2541,55 @@ class Axes:
         autoscale(self, enable, axis, tight)
 
     def axis(self, arg=None, **kw):
-        if arg == "off":
-            self._opts["axes"] = False
-        elif arg in ("equal", "scaled", "square"):
-            from matplotlib._axes_geometry import axis_equal
-            axis_equal(self, arg)
-        elif isinstance(arg, (list, tuple)) and len(arg) == 4:
-            self.set_xlim(arg[0], arg[1])
-            self.set_ylim(arg[2], arg[3])
+        """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
+        xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
+        'scaled', 'auto', 'image', 'square' (each autoscaling again first; 'tight', 'scaled', 'image' and 'square'
+        then keep the limits as they are); emit= passed on to set_xlim and set_ylim."""
+        emit = kw.pop("emit", True)
+        if isinstance(arg, (str, bool)):
+            arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
+            if arg == "on":
+                # (what 'off' hid shown again; a pie's own hidden ticks and frame stay hidden, as matplotlib's)
+                if self._opts.pop("_axis_off", False):
+                    self._opts.pop("axes", None)
+            elif arg == "off":
+                if self._opts.get("axes", True) is not False:
+                    self._opts["axes"], self._opts["_axis_off"] = False, True
+            elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
+                from matplotlib._axes_geometry import set_aspect
+                self.autoscale(True)
+                set_aspect(self, "auto")
+                if arg == "equal":
+                    set_aspect(self, "equal", "datalim")
+                elif arg in ("scaled", "image", "tight", "square"):
+                    # (the limits kept as they are now, for every Axes sharing them, as matplotlib's autoscaling off
+                    # draws them; emit= only for 'square', as matplotlib's)
+                    if arg != "tight":
+                        set_aspect(self, "equal", "box")
+                    (x0, x1), (y0, y1) = self.get_xlim(), self.get_ylim()
+                    if arg == "square":
+                        edge = max(x1 - x0, y1 - y0)
+                        x1, y1 = x0 + edge, y0 + edge
+                    self.set_xlim(x0, x1, emit=emit if arg == "square" else True, auto=False)
+                    self.set_ylim(y0, y1, emit=emit if arg == "square" else True, auto=False)
+            else:
+                raise ValueError("Unrecognized string %r to axis; try 'on' or 'off'" % (arg,))
+        else:
+            if arg is not None:
+                if len(arg) != 4:
+                    raise TypeError("The first argument to axis() must be an iterable of the form "
+                                    "[xmin, xmax, ymin, ymax]")
+                limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
+            else:
+                limits = {a: (kw.pop(a + "min", None), kw.pop(a + "max", None)) for a in ("x", "y")}
+            for a, (lo, hi) in limits.items():
+                # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves the axis as it
+                # is, autoscaling on with the Axes sharing it)
+                if lo is not None or hi is not None:
+                    (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
+        if kw:
+            raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
+        return tuple(self.get_xlim()) + tuple(self.get_ylim())
 
     def set(self, **kw):
         for k, v in kw.items():
