@@ -31,7 +31,7 @@
 // --pr 0 is the CONTROL: master itself (--head must be --master), run the same way, so the table can tell a job that
 // fails on master too (the environment) from one the PR broke.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { masterPlan, mergeTree, planShards } from "./controller.mjs";
@@ -145,15 +145,38 @@ export async function buildModules(a, base, tree, { steps = BUILD_STEPS, timeout
   }
   return { ok: true, dir: join(dir, "wasm"), log };
 }
-// One build step in a process group of its own, the whole group killed at the bound: -> {code, timedOut}
-function stepIn(args, { cwd, env, fd, timeoutMs }) {
-  return new Promise((done) => {
-    const child = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", fd, fd], detached: true });
+// One build step in a process group of its own, the whole group killed at the bound; then every process the step
+// started, wherever it went (a helper in a session or group of its own too), found by a token in its environment and
+// killed, as ci-local does for a job's steps: -> {code, timedOut}
+async function stepIn(args, { cwd, env, fd, timeoutMs }) {
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const r = await new Promise((done) => {
+    const child = spawn(process.execPath, args, { cwd, env: { ...env, ONESHOT_BUILD_STEP: token }, stdio: ["ignore", fd, fd], detached: true });
     let timedOut = false;
     const t = setTimeout(() => { timedOut = true; try { process.kill(-child.pid, "SIGKILL"); } catch { /* (gone) */ } }, timeoutMs);
     child.on("close", (code, sig) => { clearTimeout(t); done({ code: sig ?? code, timedOut }); });
     child.on("error", () => { clearTimeout(t); done({ code: "error", timedOut }); });
   });
+  killTagged(token);
+  return r;
+}
+// Every process of this account whose environment carries ONESHOT_BUILD_STEP=token, killed (Linux's /proc)
+export function killTagged(token, proc = "/proc") {
+  const want = Buffer.from(`ONESHOT_BUILD_STEP=${token}\0`);
+  let killed = 0;
+  for (let round = 0; round < 3; round++) {
+    let found = 0;
+    for (const p of readdirSync(proc)) {
+      if (!/^[0-9]+$/.test(p) || Number(p) === process.pid) continue;
+      let env;
+      try { env = readFileSync(join(proc, p, "environ")); } catch { continue; }
+      if (env.indexOf(want) < 0) continue;
+      try { process.kill(Number(p), "SIGKILL"); found++; } catch { /* (gone) */ }
+    }
+    killed += found;
+    if (!found) break;
+  }
+  return killed;
 }
 
 // The modules a retry of job n lays in: the run's own build when it rebuilt the engine (engine-wasm builds its own)

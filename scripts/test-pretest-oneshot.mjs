@@ -42,7 +42,7 @@ try {
   copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
   writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
   // (the build of M's modules: each one says what it was built from; an engine marked broken doesn't build)
-  writeFileSync(join(origin, "scripts", "build-engine.mjs"), 'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";\nconst e = readFileSync("engine/e.txt", "utf8");\nif (e.includes("broken")) { console.log("error[E0425]: the engine is broken"); process.exit(101); }\nif (e.includes("stall")) { const { spawn } = await import("node:child_process"); const k = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); writeFileSync(process.env.STALL_PID, String(k.pid)); setInterval(() => {}, 1000); }\nmkdirSync("wasm", { recursive: true });\nfor (const m of ["sagebrush-engine.wasm", "sagebrush-mp.wasm"]) writeFileSync(`wasm/${m}`, `built from ${e}`);\nwriteFileSync("wasm/notes.txt", "not a module");\n');
+  writeFileSync(join(origin, "scripts", "build-engine.mjs"), 'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";\nconst e = readFileSync("engine/e.txt", "utf8");\nif (e.includes("broken")) { console.log("error[E0425]: the engine is broken"); process.exit(101); }\nif (e.includes("stall")) { const { spawn } = await import("node:child_process"); const k = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true }); writeFileSync(process.env.STALL_PID, String(k.pid)); setInterval(() => {}, 1000); }\nmkdirSync("wasm", { recursive: true });\nfor (const m of ["sagebrush-engine.wasm", "sagebrush-mp.wasm"]) writeFileSync(`wasm/${m}`, `built from ${e}`);\nwriteFileSync("wasm/notes.txt", "not a module");\n');
   writeFileSync(join(origin, "scripts", "check-fresh-wasm.mjs"), "\n");
   // (master's pins record its own engine source here; a master with pending pins is made below)
   writeFileSync(join(origin, "scripts", "wasm-pins.mjs"), 'console.log(process.argv.includes("--state") ? "current" : "")\n');
@@ -205,7 +205,7 @@ try {
     let kidAlive = true;
     try { process.kill(kid, 0); } catch { kidAlive = false; }
     ok(!s.ok && /timed out/.test(s.why) && Date.now() - t0 < 15_000 && !kidAlive && /passed its bound/.test(readFileSync(s.log, "utf8")),
-      `a stalled engine build is killed at its bound, with everything it started, and says it timed out (${s.why}, ${Date.now() - t0} ms, child ${kidAlive ? "alive" : "gone"})`);
+      `a stalled engine build is killed at its bound, with everything it started (a helper in a process group of its own too), and says it timed out (${s.why}, ${Date.now() - t0} ms, child ${kidAlive ? "alive" : "gone"})`);
   }
   {
     const b = await O.run(at("broken", 13, broken), Date.now, { SHAKY_MARK: join(marks, "shaky-b"), WASM_LOG: join(marks, "wasm-b") });
