@@ -56,15 +56,16 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   // a name in any form the code can spell it: an identifier (a member, optional or not, or a destructured key), a string
   // (a computed member, "x" in y) or a template's text
   const mentions = (all, name) => all.some(({ n }) => (n.type === "Identifier" && n.name === name) || (n.type === "StringLiteral" && n.value.includes(name)) || (n.type === "TemplateElement" && (n.value.cooked ?? n.value.raw).includes(name)));
-  // a property read by that name: a member (optional or not; computed by a string or a template, escapes decoded), an
-  // `in` test, or a destructured key; a string elsewhere (a message) is no read
+  // a property read by that name: a member (optional or not), a destructured key, or the name as a whole string or
+  // template anywhere (a computed key, an `in` test, Reflect.has, Object.hasOwn; escapes decoded); a string that only
+  // contains it (a message) is no read
   const member = (p) => p?.type === "MemberExpression" || p?.type === "OptionalMemberExpression";
   const reads = (all, name) => {
     const parent = new Map(all.map(({ n, parent }) => [n, parent]));
     const str = (n) => (n?.type === "StringLiteral" ? n.value : n?.type === "TemplateLiteral" && n.quasis.length === 1 ? n.quasis[0].value.cooked : null);
     return all.some(({ n, parent: p }) =>
       (id(n, name) && member(p) && p.property === n && !p.computed) ||
-      (str(n) === name && ((member(p) && p.property === n && p.computed) || (p?.type === "BinaryExpression" && p.operator === "in" && p.left === n))) ||
+      str(n) === name ||
       (id(n, name) && p?.type === "ObjectProperty" && p.key === n && parent.get(p)?.type === "ObjectPattern"));
   };
   // whether a pattern (the left of an assignment) binds the name: never a member it writes
@@ -103,13 +104,13 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const page = {
     gate: (all) => !!all && gateOk(all, onlyDecl(all, "RUNNER"), (x) => not(x, (a) => call0(a, "tauri"))) && imports(all, "RUNNER_BROWSER", /^\.\/notebook\/runner-browser\.js$/) && !reads(all, "userAgentData"),
     app: (all) => !!all && imports(all, "tauri", /^\.\/tauri-ipc\.ts$/),
-    // (a RunnerWorker only in the branch an && chain holding RUNNER itself chooses)
+    // (a RunnerWorker only in the branch RUNNER && !runnerGaveUp chooses, those two terms and nothing else)
     pick: (all) => {
       if (!all) return false;
       const parent = new Map(all.map(({ n, parent }) => [n, parent]));
       const made = all.filter(({ n }) => n.type === "NewExpression" && id(n.callee, "RunnerWorker")).map(({ n }) => n);
       return made.length > 0 && made.every((n) => {
-        for (let c = n, p = parent.get(c); p; c = p, p = parent.get(c)) if (p.type === "ConditionalExpression") { const t = conj(p.test); return p.consequent === c && !!t && t.some((x) => id(x, "RUNNER")); }
+        for (let c = n, p = parent.get(c); p; c = p, p = parent.get(c)) if (p.type === "ConditionalExpression") { const t = conj(p.test); return p.consequent === c && !!t && t.length === 2 && t.some((x) => id(x, "RUNNER")) && t.some((x) => not(x, (a) => id(a, "runnerGaveUp"))); }
         return false;
       });
     },
@@ -175,6 +176,9 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ["the board's engine given more than runnerHere (runnerHere || TAURI)", board.pick, B(splice(boardSrc, bCall.arguments[1], "runnerHere || TAURI")), false],
     ["the notebook page's RUNNER reading runnerGaveUp, declared after it (it would throw on start)", page.gate, P(splice(pageSrc, pTauriTerm, "!runnerGaveUp && !tauri()")), false],
     ["the notebook page's gate requiring navigator[`userAgent\\u0044ata`] (an escaped template key)", page.gate, P(splice(pageSrc, pRB, "RUNNER_BROWSER && !!navigator[`userAgent\\u0044ata`]")), false],
+    ["the notebook page's RunnerWorker also requiring Reflect.has(navigator, \"userAgentData\")", page.pick, P(after(pageSrc, pPick.test, ' && Reflect.has(navigator, "userAgentData")')), false],
+    ["the notebook page's gate requiring Reflect.has(navigator, \"userAgentData\")", page.gate, P(after(pageSrc, pRunnerInit, ' && Reflect.has(navigator, "userAgentData")')), false],
+    ["the board's gate requiring Object.hasOwn(navigator, \"userAgentData\")", board.gate, B(after(boardSrc, bHereInit, ' && Object.hasOwn(navigator, "userAgentData")')), false],
     ["the board's runnerHere in a declaration list after another name", board.gate, B(before(boardSrc, bHereDecl, "runnerFlag = 1, ")), true],
     ["the board writing runnerHere to a DOM dataset", board.gate, B(after(boardSrc, bHereStmt, "\ndocument.documentElement.dataset.runnerHere = String(runnerHere);")), true],
     ["the board logging a message naming userAgentData", board.gate, B(after(boardSrc, bHereStmt, '\nconsole.debug("The runner does not require userAgentData");')), true],
