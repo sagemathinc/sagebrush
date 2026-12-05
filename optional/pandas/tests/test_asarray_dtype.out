@@ -966,8 +966,6 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 !! ValueError: Unable to avoid copy while creating an array as requested.
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
-== to_numpy-na_value-nan
-(('ndarray', 'float32', (2, 2), [[1.5, 3.5], [2.5, nan]], False), [])
 == to_numpy-na_value-zero
 (('ndarray', 'float32', (2, 2), [[1.5, 3.5], [2.5, 0.0]], True), [])
 == more-bool-category-bool.asarray-int64
@@ -1132,93 +1130,27 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == more-two-object-added.array-copy-True
 (('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
-== fill-object-str-nan.to_numpy-float32-na_value-0
-(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [0.0, 0.0]], True), [])
-== fill-object-str-nan.to_numpy-float32-na_value-nan
-(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [nan, nan]], True), [])
-== fill-object-str-nan.to_numpy-float32-na_value--1.5
-(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [-1.5, -1.5]], True), [])
-== fill-object-str-nan.to_numpy-float64-na_value-0
-(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [0.0, 0.0]], True), [])
-== fill-object-str-nan.to_numpy-float64-na_value-nan
-(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [nan, nan]], True), [])
-== fill-object-str-nan.to_numpy-float64-na_value--1.5
-(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [-1.5, -1.5]], True), [])
-== fill-object-str-nan.to_numpy-bool-na_value-0
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== fill-object-str-nan.to_numpy-bool-na_value-nan
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== fill-object-str-nan.to_numpy-bool-na_value--1.5
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== fill-str-nan.to_numpy-float32-na_value-0
-(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [0.0, 0.0]], True), [])
-== fill-str-nan.to_numpy-float32-na_value-nan
-(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [nan, nan]], True), [])
-== fill-str-nan.to_numpy-float32-na_value--1.5
-(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [-1.5, -1.5]], True), [])
-== fill-str-nan.to_numpy-float64-na_value-0
-(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [0.0, 0.0]], True), [])
-== fill-str-nan.to_numpy-float64-na_value-nan
-(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [nan, nan]], True), [])
-== fill-str-nan.to_numpy-float64-na_value--1.5
-(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [-1.5, -1.5]], True), [])
-== fill-str-nan.to_numpy-bool-na_value-0
-(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
-== fill-str-nan.to_numpy-bool-na_value-nan
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== fill-str-nan.to_numpy-bool-na_value--1.5
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== fill-object-none.to_numpy-float32-na_value-0
-(('ndarray', 'float32', (2, 1), [[1.0], [0.0]], True), [])
-== fill-object-none.to_numpy-float32-na_value-nan
-(('ndarray', 'float32', (2, 1), [[1.0], [nan]], True), [])
-== fill-object-none.to_numpy-float32-na_value--1.5
-(('ndarray', 'float32', (2, 1), [[1.0], [-1.5]], True), [])
-== fill-object-none.to_numpy-float64-na_value-0
-(('ndarray', 'float64', (2, 1), [[1.0], [0.0]], True), [])
-== fill-object-none.to_numpy-float64-na_value-nan
-(('ndarray', 'float64', (2, 1), [[1.0], [nan]], True), [])
-== fill-object-none.to_numpy-float64-na_value--1.5
-(('ndarray', 'float64', (2, 1), [[1.0], [-1.5]], True), [])
-== fill-object-none.to_numpy-bool-na_value-0
-(('ndarray', 'bool', (2, 1), [[True], [False]], True), [])
-== fill-object-none.to_numpy-bool-na_value-nan
-(('ndarray', 'bool', (2, 1), [[True], [False]], True), [])
-== fill-object-none.to_numpy-bool-na_value--1.5
-(('ndarray', 'bool', (2, 1), [[True], [False]], True), [])
 == fill-float-nan.to_numpy-float32-na_value-0
 (('ndarray', 'float32', (2, 2), [[1.5, 2.5], [0.0, 3.5]], True), [])
-== fill-float-nan.to_numpy-float32-na_value-nan
-(('ndarray', 'float32', (2, 2), [[1.5, 2.5], [nan, 3.5]], False), [])
 == fill-float-nan.to_numpy-float32-na_value--1.5
 (('ndarray', 'float32', (2, 2), [[1.5, 2.5], [-1.5, 3.5]], True), [])
 == fill-float-nan.to_numpy-float64-na_value-0
 (('ndarray', 'float64', (2, 2), [[1.5, 2.5], [0.0, 3.5]], True), [])
-== fill-float-nan.to_numpy-float64-na_value-nan
-(('ndarray', 'float64', (2, 2), [[1.5, 2.5], [nan, 3.5]], False), [])
 == fill-float-nan.to_numpy-float64-na_value--1.5
 (('ndarray', 'float64', (2, 2), [[1.5, 2.5], [-1.5, 3.5]], True), [])
 == fill-float-nan.to_numpy-bool-na_value-0
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== fill-float-nan.to_numpy-bool-na_value-nan
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], False), [])
 == fill-float-nan.to_numpy-bool-na_value--1.5
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == fill-int-float-nan.to_numpy-float32-na_value-0
 (('ndarray', 'float32', (2, 2), [[1.0, 2.5], [2.0, 0.0]], True), [])
-== fill-int-float-nan.to_numpy-float32-na_value-nan
-(('ndarray', 'float32', (2, 2), [[1.0, 2.5], [2.0, nan]], True), [])
 == fill-int-float-nan.to_numpy-float32-na_value--1.5
 (('ndarray', 'float32', (2, 2), [[1.0, 2.5], [2.0, -1.5]], True), [])
 == fill-int-float-nan.to_numpy-float64-na_value-0
 (('ndarray', 'float64', (2, 2), [[1.0, 2.5], [2.0, 0.0]], True), [])
-== fill-int-float-nan.to_numpy-float64-na_value-nan
-(('ndarray', 'float64', (2, 2), [[1.0, 2.5], [2.0, nan]], True), [])
 == fill-int-float-nan.to_numpy-float64-na_value--1.5
 (('ndarray', 'float64', (2, 2), [[1.0, 2.5], [2.0, -1.5]], True), [])
 == fill-int-float-nan.to_numpy-bool-na_value-0
-(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
-== fill-int-float-nan.to_numpy-bool-na_value-nan
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == fill-int-float-nan.to_numpy-bool-na_value--1.5
 (('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])

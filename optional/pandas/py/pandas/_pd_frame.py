@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -385,11 +385,14 @@ class DataFrame(object):
         if dtype is None:
             cols = [with_na_value(c, na_value) for c in cols] if filling else cols
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
-        # (pandas fills a str or category column's missing values first (its extension array's to_numpy), casts, then
-        # fills what is NaN in the result: a str "nan" cast to float is filled too)
         from ._pd_category import CategoricalDtype
-        if filling:
-            cols = [with_na_value(c, na_value) if c.dtype is STR or isinstance(c.dtype, CategoricalDtype) else c for c in cols]
+        if na_value is not RS.NO_VALUE and any(not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") for c in cols):
+            # (pandas fills str and category columns (extension arrays) before the cast, NaN as na_value included, and
+            # object ones after it, each with its own errors; refused as on master rather than approximated)
+            raise _unsupported("DataFrame.to_numpy(dtype=, na_value=) of str, object or category columns")
+        if not numeric_na_value(na_value):
+            raise _unsupported("DataFrame.to_numpy(dtype=, na_value=) with a na_value that isn't a number")
+        # (numeric columns: pandas casts, then fills what is NaN in the result)
         a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)", len(self))
         if filling and a.dtype.kind in "fc":
             missing = a != a
@@ -398,7 +401,7 @@ class DataFrame(object):
         # (read-only only where pandas' is certainly a view of one block: numeric columns of one dtype, or one str or
         # category column, without na_value. Object columns are one block or several in pandas depending on how the
         # frame was built, which Sagebrush doesn't track: a writable copy, never read-only where pandas' is writable)
-        if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols) and \
+        if not copy and na_kept(na_value, a.dtype) and cols and all(c.dtype == cols[0].dtype for c in cols) and \
                 (cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype == "bool" or
                  (len(cols) == 1 and (cols[0].dtype is STR or isinstance(cols[0].dtype, CategoricalDtype)) and
                   na_value is RS.NO_VALUE)):

@@ -1082,6 +1082,11 @@
       "reason": "a datetime column's to_numpy goes through numpy's datetime64, which Sagebrush's numpy doesn't have yet; it raises before any work"
     },
     {
+      "case": "reshape.frame-to_numpy-object-na_value",
+      "message": "pandas.DataFrame.to_numpy(dtype=, na_value=) of str, object or category columns is not in Sagebrush's pandas 0.x subset",
+      "reason": "na_value with str, object or category columns: pandas fills extension columns (str, category) before the cast, NaN as na_value included, and object ones after it, each with its own errors; the subset refuses rather than approximate either, as master did; it raises before any work"
+    },
+    {
       "case": "reshape.to_numpy-kwargs",
       "message": "pandas.Series.to_numpy(**kwargs) is not in Sagebrush's pandas 0.x subset",
       "reason": "Series.to_numpy passes other keywords to an extension array's own to_numpy, which this subset doesn't have; it raises before any work"

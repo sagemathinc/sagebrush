@@ -214,6 +214,8 @@
 !! NotImplementedError: pandas.DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN with numpy before na_value applies) is not in Sagebrush's pandas 0.x subset
 == reshape.to_numpy-datetime-to-int
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) of datetime columns to a numeric dtype (Sagebrush's numpy has no datetime64 yet) is not in Sagebrush's pandas 0.x subset
+== reshape.frame-to_numpy-object-na_value
+!! NotImplementedError: pandas.DataFrame.to_numpy(dtype=, na_value=) of str, object or category columns is not in Sagebrush's pandas 0.x subset
 == reshape.to_numpy-kwargs
 !! NotImplementedError: pandas.Series.to_numpy(**kwargs) is not in Sagebrush's pandas 0.x subset
 == stats.describe-datetime

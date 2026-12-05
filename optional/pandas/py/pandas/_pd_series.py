@@ -191,11 +191,17 @@ class Series(object):
         the dtype); see _export."""
         if kwargs:
             raise _unsupported("Series.to_numpy(**kwargs)")
+        if dtype is not None and na_value is not RS.NO_VALUE and \
+                not (self._pd_col.dtype in INTS or self._pd_col.dtype in FLOATS or self._pd_col.dtype == "bool"):
+            # (as DataFrame.to_numpy's: pandas fills an extension column before the cast and an object one after it)
+            raise _unsupported("Series.to_numpy(dtype=, na_value=) of a str, object or category column")
+        if dtype is not None and not numeric_na_value(na_value):
+            raise _unsupported("Series.to_numpy(dtype=, na_value=) with a na_value that isn't a number")
         col = self._pd_col if na_value is RS.NO_VALUE else with_na_value(self._pd_col, na_value)
         if dtype is not None:
             a = export_as([col], dtype, "Series.to_numpy(dtype=)")[:, 0]
             # (read-only where the values already have that dtype: pandas' view of them)
-            if not copy and holds_as(col, a.dtype):
+            if not copy and holds_as(col, a.dtype) and na_kept(na_value, a.dtype):
                 a.flags.writeable = False
             return a
         if copy:
@@ -1203,6 +1209,23 @@ def export_as(cols, dtype, what, n=None):
 NO_COPY = ("Unable to avoid copy while creating an array as requested.\n"
            "If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\n"
            "For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.")
+
+
+def numeric_na_value(v):
+    """Whether to_numpy's na_value (with a dtype) is one Sagebrush fills as
+    pandas does: none given, or a number (None or a str pandas casts with
+    the values, each with its own errors)."""
+    return v is RS.NO_VALUE or (isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)) or \
+        isinstance(v, (bool, np.bool_))
+
+
+def na_kept(v, dtype):
+    """Whether to_numpy's result may be pandas' read-only view with this
+    na_value: only when none is given. pandas keeps a view for some na_values
+    and copies for others, by the values and the block; Sagebrush gives a
+    writable copy whenever one is given (never read-only where pandas'
+    is writable)."""
+    return v is RS.NO_VALUE
 
 
 def numeric_target(dtype, what):
