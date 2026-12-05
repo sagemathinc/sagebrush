@@ -288,6 +288,42 @@ probe("property getter raising AttributeError", GetterRaising(), "x")
 probe("property without getter on the class", NoGetter, "x")
 
 
+# (a getterless property named by a str subclass: CPython builds the
+# AttributeError's message, repr(name), before hasattr/getattr catch it)
+class RaisingReprName(str):
+    def __repr__(self):
+        raise RuntimeError("repr of the name")
+
+
+class CountingReprName(str):
+    def __repr__(self):
+        repr_calls.append(1)
+        return str.__repr__(self)
+
+
+repr_calls = []
+
+
+class NoGetterRaisingName:
+    pass
+
+
+NoGetterRaisingName.x = property()
+NoGetterRaisingName.x.__set_name__(NoGetterRaisingName, RaisingReprName("x"))
+
+
+class NoGetterCountingName:
+    def __getattr__(self, name):
+        return len(repr_calls)
+
+
+NoGetterCountingName.x = property()
+NoGetterCountingName.x.__set_name__(NoGetterCountingName, CountingReprName("x"))
+
+probe("property without getter, name's __repr__ raising", NoGetterRaisingName(), "x")
+show("property without getter, name's __repr__ counted, then __getattr__", lambda: getattr(NoGetterCountingName(), "x", None))
+
+
 class Meta(type):
     meta_attr = "from meta"
 

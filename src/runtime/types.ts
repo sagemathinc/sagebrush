@@ -437,8 +437,9 @@ const propertyGet = method(property, "__get__", (p: PyProperty, o: any, _t: any 
   if (p.fget === null) noAccessor(p, o, "getter");
   return callObj(p.fget, [o]);
 });
-// (getattr with a default: a property without a getter is absent, no AttributeError built)
-setDescrMissProbe(propertyGet, (p: PyProperty, o: any) => o !== null && p.fget === null);
+// (getattr with a default: a property without a getter is absent, no AttributeError built, when building it runs
+// no user code: its name None or an exact str, not a str subclass whose __repr__ CPython's message calls)
+setDescrMissProbe(propertyGet, (p: PyProperty, o: any) => o !== null && p.fget === null && (p.name === null || p.name === undefined || typeof p.name === "string"));
 method(property, "__set__", (p: PyProperty, o: any, v: any) => {
   if (p.fset === null) noAccessor(p, o, "setter");
   callObj(p.fset, [o, v]);

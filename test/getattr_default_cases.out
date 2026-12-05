@@ -100,6 +100,9 @@ property getter raising AttributeError hasattr -> False
 property getter raising AttributeError getattr -> <default>
 property without getter on the class hasattr -> True
 property without getter on the class getattr -> <property>
+property without getter, name's __repr__ raising hasattr -> raises RuntimeError repr of the name
+property without getter, name's __repr__ raising getattr -> raises RuntimeError repr of the name
+property without getter, name's __repr__ counted, then __getattr__ -> 1
 metaclass own hasattr -> True
 metaclass own getattr -> 'own'
 metaclass attr hasattr -> True
