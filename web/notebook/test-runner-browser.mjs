@@ -35,9 +35,9 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
   // (and the app is told by the IPC module, never by window.__TAURI__, which the desktop app's pages don't have: the
   // notebook page calls tauri() in its gate; the board's TAURI is tauri()'s value, its one assignment, and no line of
-  // the board's code reads __TAURI__. Code only: block comments are left out. The notebook page's self-test does read
-  // window.__TAURI__, to check it isn't there)
-  const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "");
+  // the board's code reads __TAURI__. Code only: block and standalone line comments are left out. The notebook page's
+  // self-test does read window.__TAURI__, to check it isn't there)
+  const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/[^\r\n]*/gm, "");
   const noGlobal = (src) => !code(src).split("\n").some((l) => !/^\s*\/\//.test(l) && /\.__TAURI__\b/.test(l));
   const apps = {
     "the notebook page": (src) => /^import \{ tauri \} from "\.\/tauri-ipc\.ts";$/m.test(code(src)),
@@ -62,6 +62,16 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   ok(!apps["the board"](board.replace("const TAURI = tauri();", "/*\nconst TAURI = tauri();\n*/\nconst TAURI = (window as any).__TAURI__;")),
     "the board's tauri() declaration in a comment, a live window.__TAURI__ one beside it: refused");
   ok(apps["the board"](board.replace("const TAURI = tauri();", "const TAURI = tauri()")), "the board's declaration without its semicolon: still accepted");
+  // Original regression controls from https://github.com/sagemathinc/sagebrush/issues/4166,
+  // reported in https://github.com/sagemathinc/sagebrush/pull/4113#issuecomment-7441994090.
+  const ipcComment = "// TAURI = tauri() uses the app IPC helper.";
+  ok([ipcComment + "\n", "  " + ipcComment + "\n", "\t" + ipcComment + "\r\n"].every((comment) =>
+    apps["the board"](board.replace("const TAURI = tauri();", comment + "const TAURI = tauri();"))),
+    "the board's standalone assignment comment, also indented or before CRLF: still accepted");
+  ok(!apps["the board"](board.replace("const TAURI = tauri();", "const TAURI = tauri();\nTAURI = null;")),
+    "the board's additional executable TAURI assignment: refused");
+  ok(!apps["the board"](board.replace("const TAURI = tauri();", "// const TAURI = tauri();\nconst TAURI = null;")),
+    "the board's tauri() declaration only in a line comment: refused");
   ok(!callSites["the board"](board.replace("siteEngine(new URL(\"../\", import.meta.url), runnerHere)", "siteEngine(new URL(\"../\", import.meta.url), runnerHere || TAURI)")),
     "the board's engine given more than runnerHere (runnerHere || TAURI): refused");
   ok(!callSites["the notebook page"](page.replace("RUNNER && !runnerGaveUp ? new RunnerWorker(", "!runnerGaveUp ? new RunnerWorker(")),
