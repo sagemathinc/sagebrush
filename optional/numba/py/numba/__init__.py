@@ -4,8 +4,9 @@ unchanged, as plain Python over Sagebrush's numpy.  jit and njit return the
 function itself and check their options as numba does then; prange is range
 and pndindex numpy's ndindex; vectorize (which numba compiles even with its
 JIT disabled) applies the Python function elementwise with its signatures'
-types.  What Sagebrush can't do as numba does (cfunc, stencil, guvectorize,
-vectorize without signatures, a GPU target, typeof, ...) raises
+types, where that gives numba's compiled results.  What Sagebrush can't do
+as numba does (cfunc, stencil, guvectorize, vectorize without signatures, a
+GPU target, typeof, ...) raises
 NotImplementedError naming it; a name numba doesn't have raises
 AttributeError, as there."""
 
@@ -231,13 +232,17 @@ def get_thread_id():
 
 # --- vectorize ---------------------------------------------------------------
 
-# (the loop types vectorize can run as numba does: in numba, arithmetic on a
-# signed integer narrower than 64 bits is done in int64, as here, and float64
-# and complex128 are NumPy's own; float32, complex64, unsigned and boolean
-# arguments follow typing rules of numba's own that the Python function, run
-# over NumPy scalars, does not)
-_nb_arg_ok = ("int8", "int16", "int32", "int64", "float64", "complex128")
-_nb_ret_ok = ("bool", "int8", "int16", "int32", "int64", "float32", "float64", "complex128")
+# (the loop types vectorize can run as numba does: int64, float64 and
+# complex128 arithmetic is NumPy's own; numba compiles narrower integers,
+# float32, complex64, unsigned and boolean arguments with typing rules of its
+# own (an int16 sum wraps, an int32 square is int64) that the Python function,
+# run over NumPy scalars, does not follow)
+_nb_arg_ok = ("int64", "float64", "complex128")
+_nb_ret_ok = ("bool", "int64", "float32", "float64", "complex128")
+# (the NumPy scalar types a callback can return: one of another type was
+# computed in a narrower type, which numba types by its own rules (np.int32(x)
+# ** 2 is int64 there, np.float32(x) + 1.0 float64))
+_nb_value_ok = ("bool", "int64", "float64", "complex128")
 _nb_kind_rank = {"b": 0, "u": 1, "i": 2, "f": 3, "c": 4}
 _nb_ufunc_kwargs = ("where", "axes", "axis", "keepdims", "casting", "order", "dtype", "subok", "signature")
 
@@ -269,17 +274,24 @@ def _nb_parse_signature(sig):
         raise _nb_no_compiler("vectorize's signature %r" % (text,), "its types are numba's scalar types")
     if ret.name not in _nb_ret_ok or any(a.name not in _nb_arg_ok for a in args) or not args:
         raise _nb_no_compiler("vectorize's signature %s" % (text,),
-                              "Sagebrush's vectorize has the signatures whose arguments are int8, int16, int32, "
-                              "int64, float64 or complex128 and whose result is one of those, bool or float32")
+                              "Sagebrush's vectorize has the signatures whose arguments are int64, float64 or "
+                              "complex128 and whose result is one of those, bool or float32 (numba compiles "
+                              "narrower integers and float32 with typing rules of its own)")
     return _nb_np.dtype(ret.name), [_nb_np.dtype(a.name) for a in args]
 
 
 def _nb_arg_dtype(x):
     # (numba's type for an argument: Python's bool, int, float and complex are bool, int64, float64, complex128)
+    if isinstance(x, _nb_np.generic):
+        # (first: Sagebrush's NumPy integer and float scalars are also int and float)
+        return x.dtype
     if isinstance(x, _nb_builtin_bool):
         return _nb_np.dtype("bool")
     if isinstance(x, int):
-        return _nb_np.dtype("int64")
+        # (past int64 NumPy's uint64, then no loop's: numba's TypeError rather than a wrapped value)
+        if -2 ** 63 <= x < 2 ** 63:
+            return _nb_np.dtype("int64")
+        return _nb_np.dtype("uint64") if 0 <= x < 2 ** 64 else _nb_np.dtype("O")
     if isinstance(x, float):
         return _nb_np.dtype("float64")
     if isinstance(x, complex):
@@ -356,6 +368,14 @@ class _nb_UFunc:
             raise TypeError("ufunc '%s' not supported for the input types, and the inputs could not be safely "
                             "coerced to any supported types according to the casting rule ''safe''" % name)
         ret, ins = loop
+        # (with several signatures NumPy's choice also depends on how it types
+        # Python's numbers, weakly: an int16 array plus 1 takes an int16(int16,
+        # int16) loop; Sagebrush chooses only when the arguments' types are one
+        # signature's exactly)
+        if len(self._nb_loops) > 1 and not any(list(ins2) == dts for _, ins2 in self._nb_loops):
+            raise _nb_no_compiler("vectorize with several signatures called with arguments of types (%s), none "
+                                  "of the signatures' exactly" % ", ".join(str(d) for d in dts),
+                                  "convert the arguments to one signature's types, or give one signature")
         arrs = [_nb_np.asarray(a).astype(t) for a, t in zip(args, ins)]
         shapes = [a.shape for a in arrs] + ([out.shape] if out is not None else [])
         try:
@@ -377,9 +397,7 @@ class _nb_UFunc:
                 raise _nb_UFuncTypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule 'same_kind'"
                                          % (name, ret, out.dtype))
         shape = _nb_np.broadcast_shapes(*[a.shape for a in arrs])
-        # (narrow signed integers as numba computes with them: in int64)
         flat = [_nb_np.broadcast_to(a, shape).ravel() for a in arrs]
-        flat = [a.astype("int64") if a.dtype.kind == "i" else a for a in flat]
         with _nb_np.errstate(all="ignore"):
             values = [self._nb_func(*xs) for xs in zip(*flat)]
             result = self._nb_result(values, ret).reshape(shape)
@@ -398,6 +416,10 @@ class _nb_UFunc:
             if not isinstance(v, (_nb_builtin_bool, int, float, complex, _nb_np.bool_, _nb_np.number)):
                 raise _nb_no_compiler("vectorize of a function returning %s" % type(v).__name__,
                                       "a vectorized function returns one number")
+            if isinstance(v, _nb_np.generic) and v.dtype.name not in _nb_value_ok:
+                raise _nb_no_compiler("vectorize of a function returning numpy.%s" % v.dtype.name,
+                                      "numba compiles the function's arithmetic on %s with typing rules of its "
+                                      "own; compute with the signature's types" % v.dtype.name)
         a = _nb_np.array(values)
         if a.dtype.kind == "c" and ret.kind != "c":
             raise _nb_no_compiler("vectorize of a function returning a complex number for a %s signature" % ret,
@@ -417,9 +439,13 @@ _nb_vectorize_options = ("boundscheck", "fastmath", "forceobj", "nopython", "wri
 def vectorize(ftylist_or_function=(), **kws):
     """@vectorize(signatures, ...): numba's ufunc for the signatures, the Python
     function applied elementwise to the broadcast arguments with each signature's
-    types (the first one the arguments can be cast to safely, as NumPy chooses),
-    with out= (as a keyword or positionally).  target "cpu" and "parallel" run as
-    Python.  vectorize without signatures (numba's DUFunc, which compiles a loop
+    types (the first one the arguments can be cast to safely, as NumPy chooses;
+    with several signatures, only for arguments whose types are one signature's
+    exactly), with out= (as a keyword or positionally).  The arguments' types are
+    int64, float64 or complex128, and a function returning a NumPy scalar of a
+    narrower type (np.float32(x) + 1.0, np.int32(x) ** 2) is refused: numba
+    compiles their arithmetic with typing rules of its own.  target "cpu" and
+    "parallel" run as Python.  vectorize without signatures (numba's DUFunc, which compiles a loop
     for each new argument type by type inference) and the ufunc methods (reduce,
     accumulate, outer, at) aren't provided: NotImplementedError."""
     if (ftylist_or_function is None or isinstance(ftylist_or_function, _nb_pytypes.FunctionType)

@@ -102,7 +102,9 @@
     ],
     "differs": [
       "Nothing is compiled or run in parallel (Sagebrush has no JIT compiler): the function runs as Python, as numba runs it with NUMBA_DISABLE_JIT=1.",
-      "Without signatures (bare `@vectorize`), numba infers each argument type's result type by compiling; that is refused with NotImplementedError, as are signatures with float32, complex64, unsigned or boolean arguments (numba's arithmetic on them follows rules of its own) and the ufunc keywords other than out= and its methods (reduce, accumulate, outer, at).",
+      "Without signatures (bare `@vectorize`), numba infers each argument type's result type by compiling; that is refused with NotImplementedError, as are the ufunc keywords other than out= and its methods (reduce, accumulate, outer, at).",
+      "Signatures with integers narrower than 64 bits or float32, complex64, unsigned or boolean arguments are refused with NotImplementedError (numba's arithmetic on them follows rules of its own: an int16 sum wraps in int16, an int32 square is int64), as are several signatures called with arguments whose types are none of them exactly (NumPy's choice then depends on how it types Python's numbers).",
+      "A function returning a NumPy scalar of a narrower type such as np.float32 or np.int32 is refused with NotImplementedError (numba types np.float32(x) + 1.0 as float64); one that converts such a value back to a Python number gets NumPy's arithmetic, not numba's.",
       "Floating-point warnings (divide by zero, invalid value) are not given; the values are numba's.",
       "target='cuda' raises NotImplementedError; target='parallel' runs as Python.",
       "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
@@ -112,7 +114,7 @@
     "tags": [
       "numba"
     ],
-    "doc": "With signatures (`@vectorize(['float64(float64, float64)'])`, a list of them, or one as text): the loop is the first signature every argument's type can be cast to safely (numba's TypeError when there is none), the arguments are broadcast and converted to its types, and the result has its return type, as numba's ufunc does; `out=` (by keyword or positionally) as a ufunc's. Python's int and float arguments are int64 and float64, as in numba."
+    "doc": "With signatures (`@vectorize(['float64(float64, float64)'])`, a list of them, or one as text): the loop is the first signature every argument's type can be cast to safely (numba's TypeError when there is none; with several signatures the arguments' types must be one signature's exactly), the arguments are broadcast and converted to its types, and the result has its return type, as numba's ufunc does; `out=` (by keyword or positionally) as a ufunc's. Python's int and float arguments are int64 and float64, as in numba. The arguments' types are int64, float64 or complex128; the result's one of those, bool or float32."
   },
   {
     "name": "numba.guvectorize",

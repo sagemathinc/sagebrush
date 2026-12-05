@@ -136,10 +136,6 @@ def vec():
 
 
 def vec_dtypes():
-    @vectorize("i4(i4)")
-    def sq4(x):
-        return x * x
-
     @vectorize(["int64(int64)", "float64(float64)"])
     def neg(x):
         return -x
@@ -152,10 +148,6 @@ def vec_dtypes():
     def trunc(x):
         return x / 2
 
-    @vectorize(["i2(i2)"])
-    def big(x):
-        return x * 1000
-
     @vectorize(["b1(f8)"])
     def nz(x):
         return x
@@ -167,18 +159,47 @@ def vec_dtypes():
     @vectorize(["c16(c16)"])
     def csq(x):
         return x * x
-    e = sq4(np.empty((0, 2), dtype=np.int32))
-    return [(e.dtype, e.shape), sq4(np.array([3, 50000], dtype=np.int32)), sq4(np.array([3, 4], dtype=np.int16)),
-            sq4(np.array([True])), [neg(np.array([1, 2], dtype=dt)) for dt in
-                                    ("int8", "int32", "uint32", "uint64", "float32", "bool", "int64", "float64")],
-            neg(3), neg(3.0), neg(True), fdiv(np.array([5, 7])), fdiv(5), trunc(np.array([5, -7])),
-            big(np.array([300], dtype=np.int16)), nz(np.array([0.0, 0.5])), third(np.array([1.0])),
+    e = sq8(np.empty((0, 2), dtype=np.int32))
+    return [(e.dtype, e.shape), sq8(np.array([3, 50000], dtype=np.int32)), sq8(np.array([3, 4], dtype=np.int16)),
+            sq8(np.array([True])), [neg(np.array([1, 2], dtype=dt)) for dt in ("int64", "float64")],
+            neg(3), neg(3.0), fdiv(np.array([5, 7])), fdiv(5), trunc(np.array([5, -7])),
+            nz(np.array([0.0, 0.5])), third(np.array([1.0])),
             csq(np.array([1 + 1j])), csq(np.array([2.0])), nz(np.array(2.0))]
 
 
-@vectorize("i4(i4)")
-def sq4(x):
-    return x * x
+def vec_loops():
+    # (several signatures, called with one signature's types exactly: NumPy's
+    # first loop the arguments cast to safely, float64 before int64 here)
+    @vectorize(["int64(int64, int64)", "float64(float64, float64)"])
+    def add2(x, y):
+        return x + y
+
+    @vectorize(["float64(float64)", "int64(int64)"])
+    def fneg(x):
+        return -x
+    return (add2(np.array([32767]), 1), add2(1, 2), add2(np.array([1.5]), 2.0), fneg(np.array([3])),
+            fneg(np.array([3.0])), sq8(np.array([2 ** 40])), sq8(-2 ** 63))
+
+
+def vec_values():
+    # (the function's values over int64 and float64, as numba computes them)
+    @vectorize("int64(int64)")
+    def wrap(x):
+        return x * 2 ** 40 * 2 ** 30
+
+    @vectorize("float32(float64)")
+    def third(x):
+        return x / 3
+
+    @vectorize("boolean(float64)")
+    def nz(x):
+        return x
+
+    @vectorize("int64(float64)")
+    def toint(x):
+        return x
+    return (wrap(np.array([3])), third(np.array([1.0, np.inf, np.nan])), nz(np.array([0.0, np.nan, -0.0, 2.0])),
+            toint(np.array([2.7, -2.7])))
 
 
 @vectorize(["int64(int64)", "float64(float64)"])
@@ -226,9 +247,15 @@ def out_readonly():
 
 case("vectorize", vec)
 case("vectorize-dtypes", vec_dtypes)
-case("vectorize-no-loop-int64", lambda: sq4(np.array([3, 4])))
-case("vectorize-no-loop-python-int", lambda: sq4(3))
-case("vectorize-no-loop-float", lambda: sq4(3.0))
+case("vectorize-loops", vec_loops)
+case("vectorize-values", vec_values)
+case("vectorize-no-loop-uint64", lambda: sq8(np.array([3, 4], dtype=np.uint64)))
+case("vectorize-no-loop-python-int", lambda: sq8(2 ** 63))
+case("vectorize-no-loop-python-int-negative", lambda: sq8(-2 ** 63 - 1))
+case("vectorize-no-loop-float", lambda: sq8(3.0))
+case("vectorize-numpy-scalars", lambda: (sq8(np.bool_(True)), sq8(np.int16(3)), neg(np.float64(2.0)),
+                                          add(np.float32(0.5), np.int32(2))))
+case("vectorize-no-loop-numpy-float32", lambda: sq8(np.float32(2.0)))
 case("vectorize-no-loop-complex", lambda: neg(np.array([1j])))
 def divide_by_zero():
     # (numba's ufuncs warn as NumPy's do; Sagebrush's don't: README)
