@@ -842,6 +842,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
                 continue
             rr = sizes[i] if sizes is not None else r
             c = color[i % len(color)] if many else color
+            if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
+                continue
             out.append(_marker(marker, p[0], p[1], rr, c, edge))
     if not out:
         return ""
@@ -1339,7 +1341,8 @@ class Image(Primitive):
 
     def svg(self, P):
         a, b = P.map(self.x0, self.y1, clamp=False), P.map(self.x1, self.y0, clamp=False)
-        if a is None or b is None:
+        # (an image of no pixels (no rows or no columns) draws nothing, made visible or not, as matplotlib's)
+        if a is None or b is None or self.href is None:
             return ""
         x, y = min(a[0], b[0]), min(a[1], b[1])
         w, h = abs(b[0] - a[0]), abs(b[1] - a[1])
