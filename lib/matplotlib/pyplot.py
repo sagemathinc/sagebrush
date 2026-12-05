@@ -954,9 +954,10 @@ class Axes:
         nb = len(edges) - 1
         counts = [0.0] * nb
         for i, v in enumerate(data):
+            v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
             if v != v or v < edges[0] or v > edges[-1]:
                 continue
-            k = _bisect(edges, float(v))
+            k = _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
         if cumulative:
             acc = 0.0

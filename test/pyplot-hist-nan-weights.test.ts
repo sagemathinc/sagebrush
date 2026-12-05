@@ -34,3 +34,12 @@ print([float(v) for v in ax.hist(x, bins=[0, 1], weights=[2.0] * len(x))[0]], [f
   // (Matplotlib 3.11.1: [999998.0] and [499999.0])
   assert.equal(r.stdout, "[999998.0] [499999.0]\n");
 });
+
+test("hist compares each value as a float, as matplotlib's: an int past 2**53 at the last edge is counted with its weight", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+print([float(v) for v in ax.hist(9007199254740993, bins=[0.0, 9007199254740992.0], weights=[7])[0]])`);
+  // (Matplotlib 3.11.1: [7.0])
+  assert.equal(out, "[7.0]\n");
+});
