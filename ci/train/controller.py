@@ -126,6 +126,8 @@ def main():
             save_state(st)
         except (github.GitHubError, RuntimeError, subprocess.CalledProcessError) as e:
             ledger("error", what=str(e)[:200])
+        except Exception as e:  # (anything else is logged by class only and the loop goes on: never exit on a blip)
+            ledger("error", what=type(e).__name__)
         time.sleep(POLL)
 
 

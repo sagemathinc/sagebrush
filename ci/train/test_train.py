@@ -121,6 +121,43 @@ class GitHubTest(unittest.TestCase):
         with self.assertRaises(github.GitHubError):
             github.app_jwt("x", sign)
 
+    def test_network_failures_become_github_errors(self):
+        import requests
+
+        class Down:
+            def get(self, *a, **k):
+                raise requests.ConnectionError("boom secret-ish text")
+
+            def post(self, *a, **k):
+                raise requests.ConnectionError("boom")
+        g = github.GitHub("o/r", lambda: ("T", 4e9), session=Down())
+        with self.assertRaises(github.GitHubError) as e:
+            g.get("/x")
+        self.assertNotIn("secret-ish", str(e.exception))
+        with self.assertRaises(github.GitHubError):
+            g.queue_entries()
+
+    def test_empty_or_null_queue(self):
+        class R:
+            status_code = 200
+
+            def __init__(self, j):
+                self.j = j
+
+            def json(self):
+                return self.j
+
+        class S:
+            def __init__(self, j):
+                self.j = j
+
+            def post(self, *a, **k):
+                return R(self.j)
+        for data in ({"repository": {"mergeQueue": None}}, {"repository": {"mergeQueue": {"entries": {"nodes": []}}}}):
+            self.assertEqual(github.GitHub("o/r", lambda: ("T", 4e9), session=S({"data": data})).queue_entries(), [])
+        with self.assertRaises(github.GitHubError):
+            github.GitHub("o/r", lambda: ("T", 4e9), session=S({"data": None})).queue_entries()
+
     def test_git_env_keeps_the_token_out_of_argv(self):
         g = github.GitHub("o/r", lambda: ("TOKEN123", 4e9))
         env = g.git_env()

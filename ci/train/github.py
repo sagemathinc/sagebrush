@@ -93,22 +93,33 @@ class GitHub:
         return {"Authorization": f"token {self.token()}", "Accept": "application/vnd.github+json"}
 
     def get(self, path, **params):
-        r = self.s.get(f"{API}{path}", headers=self._h(), params=params, timeout=30)
-        if r.status_code != 200:
-            raise GitHubError(f"GET {path.split('?')[0]}: HTTP {r.status_code}")
-        return r.json()
+        what = f"GET {path.split('?')[0]}"
+        try:
+            r = self.s.get(f"{API}{path}", headers=self._h(), params=params, timeout=30)
+            if r.status_code != 200:
+                raise GitHubError(f"{what}: HTTP {r.status_code}")
+            return r.json()
+        except (requests.RequestException, ValueError) as e:
+            # (a network failure or an unreadable body: its class only, never its text)
+            raise GitHubError(f"{what}: {type(e).__name__}") from None
 
     def graphql(self, query, **variables):
-        r = self.s.post(f"{API}/graphql", headers=self._h(), json={"query": query, "variables": variables}, timeout=30)
-        if r.status_code != 200 or "errors" in r.json():
+        try:
+            r = self.s.post(f"{API}/graphql", headers=self._h(), json={"query": query, "variables": variables},
+                            timeout=30)
+            j = r.json() if r.status_code == 200 else None
+        except (requests.RequestException, ValueError) as e:
+            raise GitHubError(f"graphql: {type(e).__name__}") from None
+        if not isinstance(j, dict) or "errors" in j or not isinstance(j.get("data"), dict):
             raise GitHubError(f"graphql: HTTP {r.status_code}")
-        return r.json()["data"]
+        return j["data"]
 
     def queue_entries(self, first=20):
         q = """query($o:String!,$n:String!,$k:Int!){repository(owner:$o,name:$n){mergeQueue(branch:"master"){
                entries(first:$k){nodes{position state pullRequest{number headRefOid}}}}}}"""
         o, n = self.repo.split("/")
-        nodes = self.graphql(q, o=o, n=n, k=first)["repository"]["mergeQueue"]["entries"]["nodes"]
+        mq = (self.graphql(q, o=o, n=n, k=first).get("repository") or {}).get("mergeQueue")
+        nodes = ((mq or {}).get("entries") or {}).get("nodes") or []   # (no queue, or an empty one: no entries)
         return [(x["pullRequest"]["number"], x["pullRequest"]["headRefOid"], x["state"])
                 for x in sorted(nodes, key=lambda x: x["position"])]
 
