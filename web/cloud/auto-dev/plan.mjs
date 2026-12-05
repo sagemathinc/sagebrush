@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { gitOps, SHA, SYNC_PATHS } from "./git.mjs";
 import { enabledAt } from "./flag.mjs";
-import { pinsStateAt } from "./pins.mjs";
+import { pinsStateAt, sourceManifestAt } from "./pins.mjs";
 import { decideDeploy, baselineOf } from "../deploy/gates.mjs";
 import { readRecords } from "../deploy/records.mjs";
 import { derive } from "../deploy/release-id.mjs";
@@ -64,14 +64,18 @@ export function historyOf(git, base, main, nOf) {
 // the pending one, so at the merge queue's rate M's own run is seldom finished when a cycle looks)
 export const CANDIDATE_DEPTH = 40;
 
-// One commit's readiness: its push runs of ci green (ciGreen), and its wasm pins its own source's build.
-async function readyAt(gh, git, repo, c) {
+// One commit's readiness: its push runs of ci green (ciGreen), and its wasm pins its own source's build, or, when
+// they are pending, master's source manifest of its source published (core's design/wasm-artifacts.md section 14:
+// the release build then takes its pins from it and holds every module to them).  (sourceFetch: fetch, or a test's)
+async function readyAt(gh, git, repo, c, sourceFetch) {
   const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}&event=push&branch=master`, "workflow_runs");
   const ci = runs.complete ? await ciGreen(gh, repo, runs.items, c) : { wait: true, reason: "master's runs weren't all read" };
   if (!ci.green) return ci;
   // (an engine whose wasm pins aren't its own source's build is never built: core-wasm.mjs --release refuses it)
   const pins = pinsStateAt(git, c);
-  return pins.state === "current" ? ci : { wait: true, reason: `the wasm pins at ${c.slice(0, 8)} are ${pins.state}${pins.reason ? ` (${pins.reason})` : ""}` };
+  if (pins.state === "current") return { ...ci, wasm: "pins" };
+  const man = await sourceManifestAt(git, c, { fetchImpl: sourceFetch });
+  return man.ok ? { ...ci, wasm: man.url } : { wait: true, reason: `the wasm pins at ${c.slice(0, 8)} are ${pins.state}${pins.reason ? ` (${pins.reason})` : ""}, and ${man.reason}` };
 }
 
 // (the tooling a deploy runs from the deployed commit's own checkout: the build checks out decision.main.  A commit
@@ -96,21 +100,21 @@ export const TOOLING_PATHS = [
 // tooling is M's; looked for back to, not including, the baseline's commit (nothing older is new to DEV), at most
 // CANDIDATE_DEPTH commits.  None ready: M itself with M's own answer, so the cycle says why M waits.
 //   -> { target, ci, skipped: [{ commit, reason }] }
-export async function candidateOf(gh, git, repo, head, base) {
+export async function candidateOf(gh, git, repo, head, base, sourceFetch = fetch) {
   const skipped = [];
   for (const c of git.firstParents(head, CANDIDATE_DEPTH)) {
     if (base && c === base.cloud) break;
     // (git only, before any API call: an older commit with other tooling is never one, whatever its run)
     const tooling = c === head ? [] : git.diffNames(c, head, TOOLING_PATHS);
     if (tooling.length) { skipped.push({ commit: c, reason: `its deploy tooling differs from master's (${tooling.slice(0, 3).join(", ")}${tooling.length > 3 ? ", ..." : ""})` }); continue; }
-    const ci = await readyAt(gh, git, repo, c);
+    const ci = await readyAt(gh, git, repo, c, sourceFetch);
     if (ci.green) return { target: c, ci, skipped };
     skipped.push({ commit: c, reason: ci.reason });
   }
-  return { target: head, ci: skipped[0]?.commit === head ? { wait: true, reason: skipped[0].reason } : await readyAt(gh, git, repo, head), skipped };
+  return { target: head, ci: skipped[0]?.commit === head ? { wait: true, reason: skipped[0].reason } : await readyAt(gh, git, repo, head, sourceFetch), skipped };
 }
 
-export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { event: "schedule", ack: null, ackDrift: null, ackSync: null, resume: false } }) {
+export async function planCycle({ gh, git, repo, checkoutHead, nOf, sourceFetch = fetch, inputs = { event: "schedule", ack: null, ackDrift: null, ackSync: null, resume: false } }) {
   const head = (await gh.get(`/repos/${repo}/branches/master`)).commit.sha;
   // (the scripts deciding are master's own; if master moved after the checkout, the next cycle decides)
   if (checkoutHead !== undefined && checkoutHead !== head) throw new Error(`the checkout is ${String(checkoutHead).slice(0, 8)}, master is ${head.slice(0, 8)}: master moved during this cycle, the next one decides`);
@@ -123,9 +127,9 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
   const base = baselineOf(records);
   // (from here, `main` is C: the commit checked, built, deployed and recorded)
-  const found = await candidateOf(gh, git, repo, head, base);
+  const found = await candidateOf(gh, git, repo, head, base, sourceFetch);
   const main = found.target, ci = found.ci;
-  Object.assign(out, { main, lock: main, candidate: { behind: main === head ? 0 : found.skipped.length, skipped: found.skipped.slice(0, 5) } });
+  Object.assign(out, { main, lock: main, candidate: { behind: main === head ? 0 : found.skipped.length, skipped: found.skipped.slice(0, 5), ...(found.ci?.wasm ? { wasm: found.ci.wasm } : {}) } });
   let n = null;
   try { n = nOf(main); } catch (e) { out.nRefused = e.message; }
   const facts = base ? {

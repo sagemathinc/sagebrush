@@ -12,6 +12,7 @@ import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
+import { SOURCE_BASE } from "./pins.mjs";
 import { FLAG } from "./flag.mjs";
 
 const REPO = "sagemathinc/sagebrush";
@@ -87,7 +88,9 @@ function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC], older = {},
   for (const r of records) routes[`/repos/${REPO}/deployments/${r.id}/statuses?per_page=1`] = [{ state: r.state }];
   return { routes, lists };
 }
-const plan = (w = world(), o = {}) => planCycle({ ...fakeApi(w), git: git(o.git), repo: REPO, nOf: o.nOf ?? nOf, inputs: o.inputs });
+// (sourceFetch: master's source manifests, none published unless a test serves one)
+const NO_MANIFEST = async () => new Response("", { status: 404 });
+const plan = (w = world(), o = {}) => planCycle({ ...fakeApi(w), git: git(o.git), repo: REPO, nOf: o.nOf ?? nOf, sourceFetch: o.sourceFetch ?? NO_MANIFEST, inputs: o.inputs });
 
 test("plan: master green over the seed deploys master's head, with its n; the decision's core is M itself", async () => {
   const d = await plan();
@@ -220,6 +223,72 @@ test("plan: wasm pins that aren't M's own source's build: no deploy (the release
   const d = await plan(world(), { git: { show: (rev, path) => (path === "wasm/pins.json" ? pins : git().show(rev, path)) } });
   assert.equal(d.deploy.action, "skip");
   assert.match(d.deploy.reason, /wasm pins at 33333333 are pending/);
+});
+
+// ---- master's source manifest (core's design/wasm-artifacts.md section 14): pins pending, but master has built and
+// published this very source.  The fixture's own source is OWN (engine at "e"*40, PIN_RULE); its pins record another.
+test("plan: wasm pins pending, and master's source manifest of M's own source published: M is ready, the decision names the manifest", async () => {
+  const OWN = JSON.parse(OWN_PINS).source, MODS = { "sagebrush-engine.wasm": { sha256: "a".repeat(64), bytes: 10 }, "sagebrush-mp.wasm": { sha256: "b".repeat(64), bytes: 20 } };
+  const pending = JSON.stringify({ v: 1, source: "0".repeat(64), modules: MODS });
+  const g = { show: (rev, path) => (path === "wasm/pins.json" ? pending : git().show(rev, path)) };
+  const asked = [];
+  const serve = (body, status = 200) => async (url, init) => (asked.push([url, init?.redirect]), new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
+  const good = { v: 1, source: OWN, modules: MODS };
+  const d = await plan(world(), { git: g, sourceFetch: serve(good) });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.equal(d.main, M);
+  assert.equal(d.candidate.wasm, `${SOURCE_BASE}${OWN}.json`);
+  assert.deepEqual(asked.at(-1), [`${SOURCE_BASE}${OWN}.json`, "error"], "fetched by the source's own name, no redirect followed");
+  // (the same base core's publish writes to)
+  assert.match(readFileSync(fileURLToPath(new URL("../../../scripts/wasm-modules.mjs", import.meta.url)), "utf8"), new RegExp(`export const SOURCE_BASE = "${SOURCE_BASE.replace(/[./]/g, "\\$&")}";`));
+  // pins that are M's own: no manifest is asked for, and the decision says the pins
+  asked.length = 0;
+  const own = await plan(world(), { sourceFetch: serve(good) });
+  assert.equal(own.candidate.wasm, "pins");
+  assert.equal(asked.length, 0);
+  // anything but exactly that source's manifest, pinning exactly the commit's modules: not ready, saying why
+  const cases = [
+    [NO_MANIFEST, /hasn't published the source manifest of [0-9a-f]{12} \(404\)/],
+    [serve(good, 500), /HTTP 500/],
+    [async () => { throw new Error("connect refused"); }, /connect refused/],
+    [serve("not json"), /isn't JSON/],
+    [serve(JSON.stringify(good) + " ".repeat(16 << 10)), /more than \d+ bytes/],
+    [serve({ ...good, source: "f".repeat(64) }), /it records ffffffffffff/],
+    [serve({ ...good, extra: 1 }), /not \{"v": 1, "source", "modules"\}/],
+    [serve({ ...good, v: 2 }), /not \{"v": 1/],
+    [serve({ ...good, modules: { "sagebrush-engine.wasm": MODS["sagebrush-engine.wasm"] } }), /doesn't pin exactly sagebrush-engine\.wasm, sagebrush-mp\.wasm/],
+    [serve({ ...good, modules: { ...MODS, "sagebrush-nd.wasm": MODS["sagebrush-mp.wasm"] } }), /doesn't pin exactly/],
+    [serve({ ...good, modules: { ...MODS, "sagebrush-mp.wasm": { sha256: "B".repeat(64), bytes: 20 } } }), /sagebrush-mp\.wasm isn't/],
+    [serve({ ...good, modules: { ...MODS, "sagebrush-mp.wasm": { sha256: "b".repeat(64), bytes: 0 } } }), /sagebrush-mp\.wasm isn't/],
+    [serve({ ...good, modules: { ...MODS, "sagebrush-mp.wasm": { ...MODS["sagebrush-mp.wasm"], url: "x" } } }), /sagebrush-mp\.wasm isn't/],
+  ];
+  for (const [f, why] of cases) {
+    const r = await plan(world(), { git: g, sourceFetch: f });
+    assert.equal(r.deploy.action, "skip", String(why));
+    assert.match(r.deploy.reason, /wasm pins at 33333333 are pending .*, and /, String(why));
+    assert.match(r.deploy.reason, why);
+  }
+  // a body with no length that never ends: cut off at the bound and cancelled, never buffered whole
+  let pulls = 0, cancelled = false;
+  const endless = async () => new Response(new ReadableStream({ pull: (c) => { pulls++; c.enqueue(new Uint8Array(1024).fill(32)); }, cancel: () => { cancelled = true; } }), { status: 200 });
+  const cut = await plan(world(), { git: g, sourceFetch: endless });
+  assert.equal(cut.deploy.action, "skip");
+  assert.match(cut.deploy.reason, /more than 16384 bytes/);
+  assert.ok(cancelled && pulls <= 20, `cancelled ${cancelled} after ${pulls} chunks`);
+  // and one whose Content-Length is over the bound: refused before any of it is read
+  pulls = 0; cancelled = false;
+  const declared = async () => new Response(new ReadableStream({ pull: (c) => { pulls++; c.enqueue(new Uint8Array(1024)); }, cancel: () => { cancelled = true; } }), { status: 200, headers: { "content-length": String(1 << 20) } });
+  const big = await plan(world(), { git: g, sourceFetch: declared });
+  assert.match(big.deploy.reason, /more than 16384 bytes \(Content-Length 1048576\)/);
+  assert.ok(pulls <= 1, `read ${pulls} chunks`);
+  // a commit whose source can't be told, or whose pins name no module: nothing is fetched
+  asked.length = 0;
+  const noRule = await plan(world(), { git: { show: (rev, path) => (path === "wasm/pins.json" ? pending : path === "scripts/wasm-modules.mjs" ? "" : git().show(rev, path)) }, sourceFetch: serve(good) });
+  assert.equal(noRule.deploy.action, "skip");
+  assert.match(noRule.deploy.reason, /pin rule|source rule/);
+  const noMods = await plan(world(), { git: { show: (rev, path) => (path === "wasm/pins.json" ? JSON.stringify({ v: 1, source: "0".repeat(64), modules: {} }) : git().show(rev, path)) }, sourceFetch: serve(good) });
+  assert.match(noMods.deploy.reason, /names no module/);
+  assert.equal(asked.length, 0);
 });
 
 test("plan: the release order: an n at or below the last deploy's stops; a commit with no n stops", async () => {

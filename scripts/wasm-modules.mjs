@@ -119,6 +119,20 @@ export function pinsState(root = ROOT, { source = sourceOf(root), modules = MODU
   const recorded = loadPinsSource(root, modules);
   return recorded !== null && source !== null && recorded === source ? "current" : "pending";
 }
+// The commit a build's source links may name (scripts/build-cli.mjs): HEAD when no tracked file differs from it; or
+// when the one that does is wasm/pins.json, modified, and it records HEAD's own source (a release build from master's
+// source manifest, section 14: every other line is HEAD's, and the pins are HEAD's own build); null otherwise.
+export function cleanCommit(root = ROOT) {
+  const status = gitOut(root, ["status", "--porcelain", "--untracked-files=no"]);
+  const head = gitOut(root, ["rev-parse", "--verify", "HEAD"]).trim();
+  if (status === "") return head;
+  if (status !== " M wasm/pins.json\n") return null;
+  try {
+    return pinsState(root) === "current" ? head : null;
+  } catch {
+    return null;
+  }
+}
 // Another checkout's module set, from its own pins.json (the rule for size-base, which runs this checkout's
 // helper with --root at the base) (size-base runs this checkout's scripts on the base commit's
 // checkout, which may pin fewer modules: one added since has no pin there): its names in MODULES' order.  Fail
@@ -145,6 +159,27 @@ export function formatPins(modules, source = null) {
   return `{\n  "v": 1,\n${source ? `  "source": ${JSON.stringify(source)},\n` : ""}  "modules": {\n${lines.join("\n")}\n  }\n}\n`;
 }
 export const matches = (bytes, pin) => bytes.length === pin.bytes && sha256(bytes) === pin.sha256;
+
+// The source manifest (design/wasm-artifacts.md section 14): the pins of one wasm source, exactly the pins.json a pin
+// commit for that source would hold (formatPins, with the source), published once by master's push run next to its
+// modules, under the source's own name.  A commit whose pins are pending, but whose source master has built and
+// published, takes its modules from it: a release fetches it, checks it is exactly that source's, writes it as the
+// checkout's wasm/pins.json and then fetches and checks every module against it as for any pin.
+export const SOURCE_BASE = "https://get.sagebrush.space/wasm/source/";
+export const sourceKeyOf = (source) => `wasm/source/${source}.json`;
+export const SOURCE_MANIFEST_MAX = 16 << 10; // five pins are about 600 bytes
+// The modules of `text` when it is exactly the source manifest of `source` (canonical, as formatPins writes it, and
+// recording that source); throws otherwise.
+export function parseSourceManifest(text, source, modules = MODULES) {
+  if (typeof source !== "string" || !/^[0-9a-f]{64}$/.test(source)) throw new Error("source manifest: no source to check it against");
+  const s = String(text);
+  if (s.length > SOURCE_MANIFEST_MAX) throw new Error(`source manifest: more than ${SOURCE_MANIFEST_MAX} bytes`);
+  const pins = parsePins(s, modules);
+  const recorded = JSON.parse(s).source ?? null;
+  if (recorded !== source) throw new Error(`source manifest: it records ${recorded === null ? "no source" : recorded.slice(0, 12)}, not ${source.slice(0, 12)}`);
+  if (s !== formatPins(pins, source)) throw new Error("source manifest: not in its canonical form (formatPins)");
+  return pins;
+}
 
 function readJson(path) {
   try {
