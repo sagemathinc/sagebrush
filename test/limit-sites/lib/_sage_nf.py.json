@@ -22,6 +22,16 @@
   "class": "3",
   "owner": "number fields"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.coerce :: raise NotImplementedError(\"coerce: a number field coerces its own elements, integers and rationals\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "K.coerce(x) for x other than the field's own elements, integers and rationals (Sage has more maps, e.g. from an order): not available yet; another number field's element is refused with Sage's TypeError"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.has_coerce_map_from :: raise NotImplementedError(\"has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
+ },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
   "owner": "Sage compatibility",
