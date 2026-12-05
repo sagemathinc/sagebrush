@@ -90,6 +90,7 @@ CI_ONLY = {
     "wasm-modules": "the modules for the other jobs, as this run's artifact",
     "wasm-publish": "publishing to the release bucket: its environment's credentials",
     "wasm-pins": "writing the new pins: master's own push, with the pins App's token",
+    "core-api-stamp": "stamping the Core API level: master's own commit and PR, with its App's token",
     "examples-census": "the census of the examples jobs' runs: their artifacts, which only CI passes between jobs",
 }
 NEEDS_SUDO = {"webkit": "installs Playwright's WebKit with sudo apt (run with --webkit)"}
@@ -187,8 +188,18 @@ class ExprError(Exception):
     pass
 
 
-def evaluate(expr, lookup):
-    """(value, touched): the expression's value (str, float, bool or None) and the CI-only contexts it read."""
+STATUS_FNS = ("always", "success", "failure", "cancelled")
+
+
+def truthy(v):
+    return not (v is None or v is False or v == "" or v == 0)
+
+
+def evaluate(expr, lookup, status=None):
+    """(value, touched): the expression's value (str, float, bool or None) and the CI-only contexts it read. status
+    ({"failed": bool}) is a step's if:, where GitHub's status functions mean: always() true, success() no earlier
+    step failed, failure() one did, cancelled() false (a local run is never cancelled mid-job); elsewhere they're
+    refused."""
     toks, i = [], 0
     while i < len(expr):
         m = EXPR_TOKEN.match(expr, i)
@@ -255,6 +266,10 @@ def evaluate(expr, lookup):
 
     def call(fn, args, skipped=False):
         f = fn.lower()
+        if f in STATUS_FNS:
+            if status is None or args:
+                raise ExprError(f"{fn}() outside a step's if:, or with arguments: {expr}")
+            return {"always": True, "success": not status["failed"], "failure": status["failed"], "cancelled": False}[f]
         if f not in ("join", "contains", "startswith", "endswith", "format", "fromjson", "tojson"):
             raise ExprError(f"a function this doesn't model: {fn}()")
         if skipped:
@@ -442,32 +457,41 @@ def substitute(text, ctx, lenient=False):
     return re.sub(r"\$\{\{((?:'(?:[^']|'')*'|[^'}]|\}(?!\}))*)\}\}", one, text)
 
 
+def step_if(step):
+    """A step's if:, without its ${{ }}."""
+    cond = str(step.get("if", "")).strip()
+    m = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", cond, re.S)
+    return m.group(1) if m else cond
+
+
 def step_runnable(step, combo):
-    """Whether a run: step runs here: (True, "") or (False, why). Its `if:` may be always(), matrix.X == / != 'v',
-    or a && of those; a condition on CI's own context (github.*, vars.*, steps.*, needs.*, cancelled()) skips the
-    step, named in the report; anything else is refused (Unsupported), not guessed at."""
+    """Before anything runs: whether a step is a run: step ((True, "") or (False, "uses")), and its if: one this can
+    read (else Unsupported, not guessed at). Whether it runs is step_condition's, at its turn."""
     if "run" not in step:
         return False, "uses"
-    cond = str(step.get("if", "")).strip()
-    m = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", cond)
-    if m:
-        cond = m.group(1)
-    if not cond:
-        return True, ""
-    if re.search(r"\b(github|vars|steps|needs)\.|cancelled\(\)", cond):
-        return False, "a CI-only condition: " + cond
-    for term in (x.strip() for x in cond.split("&&")):
-        if term == "always()":
-            continue
-        t = re.fullmatch(r"matrix\.([A-Za-z0-9_-]+)\s*(==|!=)\s*'([^']*)'", term)
-        if not t:
-            raise Unsupported("an if: this can't evaluate: " + cond)
-        k, op, v = t.groups()
-        if k not in combo:
-            raise Unsupported(f"an if: on matrix.{k}, which this job's matrix doesn't have: {cond}")
-        if (str(combo[k]) == v) != (op == "=="):
-            return False, f"its if: is false here ({cond})"
+    cond = step_if(step)
+    if cond:
+        try:
+            evaluate(cond, lambda n: (True, combo[n[7:]]) if n.startswith("matrix.") and n[7:] in combo else (False, None), {"failed": False})
+        except ExprError as e:
+            raise Unsupported("an if: this can't evaluate: " + cond + f" ({e})")
     return True, ""
+
+
+def step_condition(step, ctx, failed):
+    """At a step's turn: (runs, why not), as GitHub decides. The if: is evaluated with what this run knows (the
+    matrix, earlier steps' outputs, the changes job's outputs, github.event_name, the status functions); without a
+    status function it's success() && it, as on GitHub. A condition that reads a context only CI has (vars.*, another
+    job's result, github.ref) skips the step, named in the report."""
+    cond = step_if(step)
+    if not cond:
+        return (not failed), ""
+    if not re.search(r"\b(" + "|".join(STATUS_FNS) + r")\s*\(", cond) and failed:
+        return False, ""
+    v, touched = evaluate(cond, context_lookup(ctx), {"failed": failed})
+    if touched:
+        return False, "a CI-only condition: " + cond
+    return (True, "") if truthy(v) else (False, f"its if: is false here ({cond})")
 
 
 def order(jobs):
@@ -477,8 +501,41 @@ def order(jobs):
 
 # ---- owned processes: found by ancestry from this process (the subreaper of what steps leave), never by name
 
+# (macOS has no subreaper and no /proc: there, what a step leaves is found by ancestry from this process AND by the
+#  process groups of the steps' own sessions (each step starts one), from ps, this user's processes only. A process
+#  that starts a session of its own and outlives its parent escapes that; the report says the run used this mode.)
+WEAK = False
+STEP_GROUPS = set()
+
+
+def ps_descendants():
+    ps = subprocess.Popen(["ps", "-axo", "pid=,ppid=,pgid=,uid=,stat="], stdout=subprocess.PIPE, text=True)
+    text, _ = ps.communicate()
+    me, uid, kids, grouped = os.getpid(), os.getuid(), {}, []
+    for line in text.splitlines():
+        try:
+            pid, ppid, pgid, puid, stat = line.split(None, 4)
+            pid, ppid, pgid, puid = int(pid), int(ppid), int(pgid), int(puid)
+        except ValueError:
+            continue
+        # (not ps itself, which is this process's child while it lists)
+        if puid != uid or stat.startswith("Z") or pid in (me, ps.pid):
+            continue
+        kids.setdefault(ppid, []).append(pid)
+        if pgid in STEP_GROUPS:
+            grouped.append(pid)
+    out, todo = [], [me]
+    while todo:
+        for c in kids.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out + [p for p in grouped if p not in out]
+
+
 def descendants():
     """Every live process under this one, by ppid ancestry (orphans re-parent here: set_subreaper)."""
+    if WEAK:
+        return ps_descendants()
     kids = {}
     for p in os.listdir("/proc"):
         if not p.isdigit():
@@ -562,6 +619,10 @@ def end_descendants(grace=10.0):
 
 
 def set_subreaper():
+    global WEAK
+    if sys.platform == "darwin":
+        WEAK = True
+        return True
     try:
         PR_SET_CHILD_SUBREAPER = 36
         return ctypes.CDLL(None, use_errno=True).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) == 0
@@ -654,13 +715,48 @@ class Interrupted(Exception):
     pass
 
 
-def run_step(script, cwd, env, limit, inject=False):
+def as_on_ci():
+    """In each step's process, before bash: what a GitHub runner's step starts with, whatever this run inherited (a
+    `make test &` or nohup ignores SIGINT, and a test that interrupts itself then hangs; a desktop's umask may be 002)."""
+    for sig in (signal.SIGINT, signal.SIGQUIT):
+        signal.signal(sig, signal.SIG_DFL)
+    os.umask(0o022)
+
+
+# (each make test lane's own port for CI's fixed one: ci.yml's web jobs serve and test on 127.0.0.1:8765, and two lanes
+#  at once would otherwise share it, one testing the other's build. ci.yml's steps name it; the tests default to it
+#  through SB_URL, which a lane's steps then get)
+CI_PORT = "8765"
+
+
+def lane_port(text):
+    port = os.environ.get("CI_LOCAL_PORT", "")
+    if not re.fullmatch(r"[1-9][0-9]{3,4}", port) or port == CI_PORT:
+        return text
+    return re.sub(r"(?<![0-9])" + CI_PORT + r"(?![0-9])", port, text)
+
+
+def step_shell(step, job, wf):
+    """GitHub's shell for a run: step on Linux: `shell: bash` (the step's, else the job's or the workflow's defaults)
+    is bash --noprofile --norc -eo pipefail; none named is bash -e, without pipefail (GitHub's default)."""
+    named = step.get("shell") or ((job.get("defaults") or {}).get("run") or {}).get("shell") \
+        or ((wf.get("defaults") or {}).get("run") or {}).get("shell")
+    if named == "bash":
+        return ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+    if named is None:
+        return ["bash", "-e", "-c"]
+    raise Unsupported(f"a step's shell this doesn't model: {named}")
+
+
+def run_step(script, cwd, env, limit, inject=False, shell=("bash", "-eo", "pipefail", "-c")):
     """One step's script in its own session, bounded by limit seconds. On a timeout or an interruption everything
     under this process is ended (and checked gone) at once; otherwise what the step leaves runs on into the job's
     later steps, as on CI, and is ended at the job's end. Every wait after an ending is bounded; anything that won't
     end raises Unresolved (inject: the fixtures' CI_LOCAL_FAULT_UNRESOLVED=<job>:step, an injected leftover at the
     timeout, no real process). Returns (code, cleanup note or "")."""
-    p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env, start_new_session=True)
+    p = subprocess.Popen([*shell, script], cwd=cwd, env=env, start_new_session=True,
+                         preexec_fn=as_on_ci)
+    STEP_GROUPS.add(p.pid)
     end = time.monotonic() + max(limit, 0.001)
     try:
         while True:
@@ -745,11 +841,12 @@ def run_job(name, job, combo, args, state, index=0, total=1):
         except KeyError:
             pass
         if not ok:
-            if why != "uses":
-                notes.append(f"skipped ({why}): {label}")
             continue
-        # (after a failure only always() steps run, as on CI)
-        if failed and "always()" not in str(step.get("if", "")):
+        # (whether it runs, as GitHub decides at its turn: after a failure only a status function lets it)
+        runs, why = step_condition(step, ctx, failed is not None)
+        if not runs:
+            if why:
+                notes.append(f"skipped ({why}): {label}")
             continue
         try:
             script = substitute(step["run"], ctx)
@@ -791,7 +888,16 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             continue
         try:
             before = 0
-            code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step")
+            # (the workflow's, the job's and the step's own env only: never an inherited value, such as a sha)
+            ours = set(state["workflow_env"]) | set(job.get("env") or {}) | set(step.get("env") or {})
+            script = lane_port(script)
+            senv = {k: lane_port(v) if k in ours else v for k, v in senv.items()}
+            # (and the tests' own default: ~100 web tests read SB_URL, else http://127.0.0.1:8765/, and CI's steps
+            #  mostly leave it unset)
+            if lane_port(CI_PORT) != CI_PORT and "SB_URL" not in ours:
+                senv["SB_URL"] = f"http://127.0.0.1:{lane_port(CI_PORT)}/"
+            code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step",
+                                     shell=step_shell(step, job, state["workflow"]))
             # (a step with an id: what it wrote to $GITHUB_OUTPUT is steps.ID.outputs.* for the later ones)
             if step.get("id"):
                 ctx["steps"][str(step["id"])] = read_outputs(gout, before)
@@ -827,6 +933,8 @@ def run_job(name, job, combo, args, state, index=0, total=1):
         if left:
             print(f"ci-local: the job's temp dir is kept: {temp}", flush=True)
             raise Unresolved(left, f"at the end of job {name}")
+        # (every group of this job's steps is gone: a later process can't be taken for one by a reused pid)
+        STEP_GROUPS.clear()
     shutil.rmtree(temp, ignore_errors=True)
     shutil.rmtree(files, ignore_errors=True)
     return failed is None, time.time() - t0, notes + ([failed] if failed else [])
@@ -947,12 +1055,15 @@ def main():
     if not args.dry_run and not set_subreaper():
         sys.exit("ci-local: can't become the subreaper of the steps' processes (prctl PR_SET_CHILD_SUBREAPER, Linux): "
                  "what they leave couldn't be found by ancestry, so nothing is run")
+    if WEAK and not args.dry_run:
+        print("ci-local: macOS: no subreaper; what steps leave is found by ancestry and by their process groups "
+              "(a process that starts its own session and outlives its parent isn't found)", flush=True)
     # (a TERM or HUP to this run ends the running step and its processes, then reports, like Ctrl-C)
     def stop(sig, _frame):
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
+    state = {"sha": sha, "workflow": wf, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
     report = []
     failed = False
     interrupted = None
@@ -1005,6 +1116,7 @@ def main():
         # (the same report, structured: each job run with its matrix combination, result and seconds; written whole, then
         #  renamed, so a reader never sees half of it)
         doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
+               "processes": "process groups (macOS: no subreaper)" if WEAK else "subreaper",
                "jobs": [{"name": n, "combo": combo or None, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _ in report],
                "skipped": [{"name": n, "why": why} for n, why in skipped]}
         # (a temporary name of its own beside the report: never another file's, such as another report's)
