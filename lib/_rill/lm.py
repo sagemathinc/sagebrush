@@ -61,6 +61,21 @@ def _variable(sess, expr, data):
     return sess.evaluate(expr)
 
 
+def _check_lookup(sess, formula, terms, data):
+    """R looks a variable data hasn't up in the formula's environment: refused where that isn't where Rill looks
+    (the caller's): a formula made inside a function or with() (make <- function() { x <- 1:4; y ~ x }; lm(make())
+    fits make()'s x, not the caller's), or lm() called inside one with a formula made at top level."""
+    from .formula import GLOBAL_ENV
+    names = set(data.attrs["names"].data) if data is not None else set()
+    exprs = [e for _, e in terms.attrs["variables"].args]
+    if all(isinstance(e, Sym) and e.name in names for e in exprs):
+        return
+    if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
+        raise NotSupported("lm() of a formula made in another environment, with variables data doesn't have")
+    if sess.frame is not None or sess.scopes:
+        raise NotSupported("lm() inside a function or with(), with variables data doesn't have")
+
+
 def _has_dot(e):
     if isinstance(e, Sym):
         return e.name == "."
@@ -163,6 +178,7 @@ def lm(sess, call, args):
     if data is not None and not (isinstance(data, RList) and "data.frame" in _class_of(data)):
         raise NotSupported("lm(data =) other than a data frame")
     terms = terms_formula(formula, False, call)
+    _check_lookup(sess, formula, terms, data)
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
     # (the whole peak, reserved before the design is built: the variables' complete-case copies, the design, the
     # QR's working copy and the fit's vectors)

@@ -690,6 +690,21 @@
    "reason": "a Date array with element names: R keeps the names through + and julian() but not through -; refused in arithmetic and julian() until fitted (B)",
    "sha256": "54c2daaf9f83da49926ba1cce0631bc782c6323cb891da110ca465c81e89f01d"
   },
+  "rill-tests/dates/test_1.R#range-difftime-date-refused": {
+   "class": "not-implemented",
+   "reason": "range() of time differences first with Dates: R 4.5.3's Summary.difftime rejects the mix (its error not fitted); refused rather than ranged as days (B)",
+   "sha256": "a2fdb86c025a257b9c0bed80a10776d4a3cb4879b4ddbeed290258b51bfe969b"
+  },
+  "rill-tests/dates/test_1.R#range-use-names-twice-refused": {
+   "class": "not-implemented",
+   "reason": "range() with use.names = given twice: R 4.5.3's c() reports the repeated formal argument; refused (B)",
+   "sha256": "01789fcd8fa27a14d981a3aba7b3321a2258db75998cce190151f1003c7db0b7"
+  },
+  "rill-tests/dates/test_1.R#date-strings-error-window-refused": {
+   "class": "not-implemented",
+   "reason": "text of a Date in the years just past the last one R writes: R 4.5.3 errors (invalid format '%d'); refused rather than written as missing (B)",
+   "sha256": "fdd6429a012d36c56f6daee7793950ab883fdec681421dd738fd0f1ac06d5626"
+  },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
