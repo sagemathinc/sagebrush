@@ -1,0 +1,89 @@
+# Image.save as PNG, read back with Image.open (Pillow's writer and reader
+# under CPython, Sagebrush's under Sagebrush; the files' bytes differ, the
+# decoded images must not): every mode, transparency and dpi carried over,
+# file names and file objects, format detection and its errors, _repr_png_.
+# test_save.out is Pillow 12.3.0's output:
+#     python3 -s -E test_save.py > test_save.out
+import io
+import os
+import tempfile
+
+import numpy as np
+from PIL import Image
+
+from _imgs import arr, run, case, show
+
+srcs = [
+    Image.fromarray(arr(9, 14) > 100),
+    Image.fromarray(arr(9, 14, seed=2)),
+    Image.fromarray(arr(9, 14, 2, seed=3)),
+    Image.fromarray(arr(9, 14, 3, seed=4)),
+    Image.fromarray(arr(9, 14, 4, seed=5)),
+    Image.fromarray(arr(1, 1, 3, seed=6)),
+    Image.fromarray(arr(3, 17) > 50),
+    Image.new("I;16", (3, 2), 40000),
+    Image.open("data/l16.png"),
+    Image.open("data/p4.png"),
+    Image.open("data/p1.png"),
+    Image.open("data/p8.png"),
+    Image.open("data/p_trns_index.png"),
+    Image.open("data/p_trns_bytes.png"),
+    Image.open("data/l_trns.png"),
+    Image.open("data/rgb_trns.png"),
+    Image.open("data/meta.png"),
+    Image.open("data/one.png"),
+]
+
+
+def roundtrip(im, **kw):
+    b = io.BytesIO()
+    im.save(b, "PNG", **kw)
+    b.seek(0)
+    back = Image.open(b)
+    return back
+
+
+for i, im in enumerate(srcs):
+    back = roundtrip(im)
+    show("roundtrip %d %s" % (i, im.mode), back)
+    print("   same pixels", bool((np.asarray(back) == np.asarray(im)).all()), back.format)
+
+run("dpi", lambda: roundtrip(Image.new("RGB", (2, 2)), dpi=(300, 150)))
+run("transparency L", lambda: roundtrip(Image.new("L", (2, 2), 5), transparency=5))
+run("transparency RGB", lambda: roundtrip(Image.new("RGB", (2, 2), (1, 2, 3)), transparency=(1, 2, 3)))
+run("transparency P int", lambda: roundtrip(Image.open("data/p4.png"), transparency=3))
+run("transparency RGBA", lambda: roundtrip(Image.new("RGBA", (2, 2)), transparency=3))
+run("transparency RGB bad", lambda: roundtrip(Image.new("RGB", (2, 2)), transparency=3))
+run("transparency L bad", lambda: roundtrip(Image.new("L", (2, 2)), transparency=(1, 2, 3)))
+run("compress_level", lambda: roundtrip(Image.fromarray(arr(9, 14, 3)), compress_level=0))
+run("optimize", lambda: roundtrip(Image.fromarray(arr(9, 14, 3)), optimize=True))
+run("unknown option", lambda: roundtrip(Image.fromarray(arr(9, 14, 3)), quality=95))
+run("converted", lambda: roundtrip(Image.open("data/rgba.png").convert("L")))
+
+# file names: the format from the extension
+d = tempfile.mkdtemp()
+im = Image.fromarray(arr(5, 7, 3, seed=8))
+for name in ["a.png", "b.PNG", "c.apng"]:
+    path = os.path.join(d, name)
+    im.save(path)
+    run("file " + name, lambda: Image.open(path))
+path = os.path.join(d, "d.bin")
+im.save(path, format="png")
+run("file format=", lambda: Image.open(path))
+with open(os.path.join(d, "e.png"), "wb") as f:
+    im.save(f)
+run("named file object", lambda: Image.open(os.path.join(d, "e.png")))
+case("no extension", lambda: im.save(os.path.join(d, "noext")))
+case("unknown extension", lambda: im.save(os.path.join(d, "x.qqq")))
+case("bytesio no format", lambda: im.save(io.BytesIO()))
+case("unknown format", lambda: im.save(io.BytesIO(), format="QQQ"))
+print("files", sorted(os.listdir(d)))
+for f in os.listdir(d):
+    os.remove(os.path.join(d, f))
+os.rmdir(d)
+
+# the notebook display: PNG bytes of the image
+for im in srcs[:6]:
+    data = im._repr_png_()
+    back = Image.open(io.BytesIO(data))
+    print("repr_png", im.mode, data[:8], back.mode, back.size, bool((np.asarray(back) == np.asarray(im)).all()))

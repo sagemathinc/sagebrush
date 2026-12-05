@@ -1,0 +1,47 @@
+"""Helpers for the tests: deterministic pixel arrays (pure Python, the same
+under CPython and Sagebrush) and a short printable digest of an image."""
+import zlib
+
+import numpy as np
+
+
+def arr(*shape, seed=1, dtype=np.uint8, top=256):
+    n = 1
+    for s in shape:
+        n *= s
+    v = [((i * 2654435761 + seed * 40503) >> 7) % top for i in range(n)]
+    return np.array(v, dtype=dtype).reshape(shape)
+
+
+def digest(a):
+    a = np.ascontiguousarray(a)
+    if a.dtype == np.bool_:
+        # (Pillow's mode 1 arrays hold 255 for True under NumPy; the values are the same)
+        a = a.astype(np.uint8)
+    flat = a.ravel().tolist()
+    return "%s %s crc=%08x head=%s" % (tuple(a.shape), a.dtype, zlib.crc32(a.tobytes()) & 0xFFFFFFFF,
+                                       [int(x) for x in flat[:6]])
+
+
+def show(label, im):
+    a = np.asarray(im)
+    print("%s: %s %s %s %s" % (label, im.mode, im.size, im.info, digest(a)))
+
+
+def case(label, fn):
+    try:
+        r = fn()
+    except Exception as e:
+        print("%s: !! %s: %s" % (label, type(e).__name__, e))
+        return None
+    return r
+
+
+def run(label, fn):
+    """Show fn()'s image, or its exception."""
+    try:
+        im = fn()
+    except Exception as e:
+        print("%s: !! %s: %s" % (label, type(e).__name__, e))
+        return
+    show(label, im)
