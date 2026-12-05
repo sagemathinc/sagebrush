@@ -508,6 +508,10 @@ def rep_len(sess, call, args):
     m = len(x.data)
     # (no names, R 4.5.3, except a factor's, which keeps its names, class and levels; a zero-length x gives NA)
     dated = has_class(x, "Date") or has_class(x, "difftime")
+    if dated and not x.data and n == 0:
+        # (an empty Date to length 0 is itself, its dim kept: rep_len(as.Date(0) + array(integer(0), 0), 0) has
+        # dim 0, R 4.5.3)
+        return x
     # (a Date keeps its names too, a one-extent one's from its dimnames, and its class, R 4.5.3: rep_len(d, 3) of
     # Dates made from a table is labelled a b a)
     nm = _names(x) if is_factor(x) or dated else None

@@ -409,8 +409,10 @@ def _field_width(width):
 def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
     if x.type == "complex":
         # (a complex Date, from arithmetic with a complex value: R formats its real parts with a warning,
-        # as.Date(0) + 1i prints "1970-01-01"; refused before any output, never a host error)
-        raise NotSupported("formatting a complex Date")
+        # as.Date(0) + 1i prints "1970-01-01"; refused before any output, never a host error.  Only NAs are NA)
+        if any(e is not None for e in x.data):
+            raise NotSupported("formatting a complex Date")
+        x = RVector("double", list(x.data), x.attrs)
     nm = one_extent_names(x) if names else None
     if not x.data:
         return chr_([], {"names": nm} if nm is not None else None)
@@ -443,9 +445,11 @@ def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
 
 def writable(day):
     """Whether a day (or NA) has a date's text: NA, an infinity, or a day in the years R writes."""
+    if day is None:
+        return True
     if isinstance(day, complex):
         raise NotSupported("formatting a complex Date")
-    if day is None or not math.isfinite(day):
+    if not math.isfinite(day):
         return True
     year = _parts(day)[1]
     if MAX_YEAR < year <= MAX_YEAR + 1900:
@@ -779,30 +783,33 @@ def combine_dates(sess, call, args):
 
 
 def extreme(sess, call, args, which):
-    """max() or min() whose first value is a Date: Summary.Date's Date, R 4.5.3 (max(as.Date(0:2)) is "1970-01-03",
-    max(as.Date(0), 5) "1970-01-06"); with no Dates at all, or a string among them, refused (R warns under
-    max.default, and max(as.Date(0), "1970-01-05") is NA)."""
+    """max() or min() whose first value is a Date: the plain extreme of the values with the Date's class, as
+    Summary.Date gives it, R 4.5.3 (max(as.Date(0:2)) is "1970-01-03", max(as.Date(0), matrix(1:4, 2)) the Date 4,
+    max(as.Date(0L:1L), NA) an integer Date); of no values at all max.default's -Inf and its warning.  A string or a
+    complex value among them is refused (max(as.Date(0), "1970-01-05") is NA in R; complex is max.default's error)."""
     from .summary import _extreme
 
     def is_data(name):
         return name != "na.rm"
 
-    if any(is_data(name) and isinstance(v, RVector) and v.type == "character" for name, v in args):
-        raise NotSupported("%s() of a Date and a string" % which)
-    if any(isinstance(v, RVector) and v.type == "complex" for _, v in args):
-        # (R's error comes from max.default under Summary.Date; not written yet)
-        raise NotSupported("%s() of a complex Date" % which)
-    operands = list(_date_operands(sess, call, args, is_data))
-    if not any(v is not NULL and v.data for name, v in operands if is_data(name)):
-        # (no Dates at all: max.default's -Inf with its warning, under max.default(numeric(0), na.rm = FALSE),
-        # R 4.5.3)
-        if sum(1 for name, _ in operands if is_data(name)) != 1:
-            raise NotSupported("%s() of no Dates" % which)
-        na_rm = next((v for name, v in args if name == "na.rm"), None)
-        flag = na_rm if na_rm is not None else RVector("logical", [False])
-        where = Lang(sym(which + ".default"), [(None, Lang(sym("numeric"), [(None, dbl([0]))])), ("na.rm", flag)])
-        return _date(_extreme(sess, where, operands, which))
-    return _date(_extreme(sess, call, operands, which))
+    data = [(name, bare(v) if isinstance(v, RVector) else v) for name, v in args]
+    for name, v in data:
+        if is_data(name) and isinstance(v, RVector) and v.type in ("character", "complex"):
+            raise NotSupported("%s() of a Date and a %s value" % (which, v.type))
+    where = call
+    if not any(isinstance(v, RVector) and v.data for name, v in data if is_data(name)):
+        # (the warning is max.default's, under the values as NextMethod passes them: max.default(numeric(0),
+        # NULL, na.rm = FALSE))
+        na_rm = next((v for name, v in data if not is_data(name)), RVector("logical", [False]))
+        empty = {"double": "numeric", "integer": "integer", "logical": "logical"}
+
+        def written(v):
+            # (an empty vector as R writes it, numeric(0); NULL as itself)
+            return v if v is NULL or v.type not in empty else Lang(sym(empty[v.type]), [(None, dbl([0]))])
+        where = Lang(sym(which + ".default"),
+                     [(None, written(v)) for name, v in data if is_data(name)] + [("na.rm", na_rm)])
+    out = _extreme(sess, where, data, which)
+    return restore(out, next(v for name, v in args if is_data(name)))
 
 
 def first_is_date(args, controls=("na.rm",)):

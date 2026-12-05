@@ -346,19 +346,6 @@ test("an operator on a classed value and a complex array is refused", () => {
   }
 });
 
-// (reviews of #3580 at 0bad8cc6 and e7d457df) max() and min() of a Date and an array, by position or by name, gave
-// the day numbers; max() and min() of Dates give a Date now, and the array as a Date is refused
-test("max() or min() of a Date and an array is refused", () => {
-  for (const src of ["max(as.Date(0), array(1:2, 2))",
-                     "min(day = as.Date(5), array(1:2, 2L))",
-                     'd <- as.Date(0) + table(c("a", "b", "b")); max(d, d == d)']) {
-    const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support as\.Date\(\) of this kind of value yet/, src);
-  }
-});
-
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value
