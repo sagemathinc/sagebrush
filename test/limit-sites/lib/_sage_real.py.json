@@ -9,6 +9,31 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC('1e-320'): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e-320): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet #1": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_real.py :: ComplexNumber :: NotImplementedError: CC(1.00000000000000e400): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
  "lib/_sage_real.py :: ComplexNumberMP._double :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "real/complex arithmetic",

@@ -21,6 +21,7 @@ NAMES = {
     'CartanType': '_sage_lie',
     'Combinations': '_sage_combinat',
     'ComplexField': '_sage_real',
+    'ComplexNumber': '_sage_real',
     'Compositions': '_sage_combinat',
     'Cusp': '_sage_modular',
     'CuspForms': '_sage_modular',
@@ -298,6 +299,7 @@ DEPS = {
 
 # public name -> the winning module, for names more than one Sage-layer module defines
 OVERRIDES = {
+    'ComplexNumber': '_sage_real',
     'MatrixSpace': '_sage_matrix',
     'ceil': '_sage_expr',
     'floor': '_sage_expr',
@@ -327,6 +329,7 @@ ALL = (
     'CartanType',
     'Combinations',
     'ComplexField',
+    'ComplexNumber',
     'Compositions',
     'Cusp',
     'CuspForms',
@@ -742,7 +745,6 @@ SHIM_NAMES = {
     'ComplexDoubleElement': '_sage_rdf',
     'ComplexDoubleField_': '_sage_rdf',
     'ComplexField_': '_sage_real',
-    'ComplexNumber': '_sage_matrix',
     'ComplexNumberMP': '_sage_real',
     'ConwayBudgetExceeded': '_sage_ff',
     'Crystal': '_sage_crystals',
