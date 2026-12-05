@@ -1,6 +1,11 @@
 # Developing Sagebrush: build everything, run every test
 
-From a clean checkout, two commands:
+On a fresh machine, one command: `make test` (README's "Build and test"). It installs the pinned toolchains below
+as you (`scripts/bootstrap.sh`, at `ci/toolchain.env`'s versions), then runs CI's Linux jobs in parallel lanes
+(`scripts/test.mjs`), and CI runs the same command. `make test-full` runs every job, and `ci/test-ledger.md`
+records each test that was deleted or moved out of the fast tier.
+
+With the prerequisites below already installed, from a clean checkout, two commands:
 
 ```sh
 scripts/build-all.sh    # everything: the engine, the CLI, the notebook, the Node addon, the Python wheel, the desktop app
@@ -38,7 +43,12 @@ job) fails on a suite without a header; the script's own comment lists every opt
 
 ## Prerequisites (Linux; Ubuntu 24.04 shown)
 
-CI's versions, which some checks need exactly:
+`make bootstrap` installs all of these except the Tauri CLI and WebKitGTK. It installs them as you, at
+`ci/toolchain.env`'s versions, with a `google-chrome` on PATH. On Linux x86-64 that is Google Chrome stable's current
+package from Google's apt repository, as CI's runner image has; it is not pinned, and is checked only against that
+repository's own SHA256 line. Elsewhere (Linux arm64, macOS) it is Chrome for Testing at `CHROME_VERSION`,
+sha256-pinned. It names any missing system package in one `apt-get` line. `. "$(scripts/bootstrap.sh --env)"` puts them first on PATH. By hand, CI's versions, which some
+checks need exactly:
 
 | tool | version | why this one | install |
 |---|---|---|---|

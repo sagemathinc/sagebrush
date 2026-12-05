@@ -229,9 +229,12 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
 }
 
 // ---- one PR: M, the shards in parallel, one measurement line
-export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run }, now = Date.now, sleep = sleepMs) {
+// (progress: called with the count of shards done as each one finishes: a train's check run is updated from it)
+export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
-  const results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)));
+  let finished = 0;
+  const results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)
+    .then((r) => { finished++; try { progress?.(finished, shards.length); } catch { /* (a report never costs a result) */ } return r; })));
   const finals = results.map((r) => r.final.outcome);
   const outcome = finals.includes("rights") ? "rights"
     : finals.some((o) => o === "infra" || o === "capacity") ? "infra"
@@ -341,13 +344,15 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
 export async function wire(a) {
   const vmModule = await import(a.vm);
   const vm = makeVm(vmModule, a);
-  let post = null;
+  let post = null, check = null;
   if (a.post) {
-    const { kmsSigner, postNeutral } = await import("./github.mjs");
+    const { checkRun, kmsSigner, postNeutral } = await import("./github.mjs");
     const sign = kmsSigner({ token: vmModule.metadataToken });
     post = (line) => postNeutral(line, { appId: a.appId, sign });
+    // (a train's check run: created, then updated: train.mjs)
+    check = (id, body) => checkRun(id, body, { appId: a.appId, sign, what: "train check" });
   }
-  return { vm, post };
+  return { vm, post, check };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {

@@ -229,9 +229,10 @@ n += 3;
     const runs = lines.map((l, i) => (RUNS.test(l) ? i : -1)).filter((i) => i >= 0);
     if (/nextest run/.test(st.run)) {
       const load = lines.indexOf(`node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"`);
-      const map = lines.indexOf(`mapfile -d '' skip < "$RUNNER_TEMP/quarantine"`);
+      // (mapfile, or the read loop macOS's bash 3.2 needs, as make test runs this there too; only comments between)
+      const map = lines.findIndex((l) => l === `mapfile -d '' skip < "$RUNNER_TEMP/quarantine"` || l === `skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"`);
       assert.equal(runs.length, 1, `${job}: one nextest command`);
-      assert.ok(load >= 0 && map === load + 1 && runs[0] > map, `${job}: the list read on its own line, before the suites`);
+      assert.ok(load >= 0 && map > load && lines.slice(load + 1, map).every((l) => l.startsWith("#")) && runs[0] > map, `${job}: the list read on its own line, before the suites`);
       assert.match(lines[runs[0]], /"\$\{skip\[@\]\}"$/, `${job}: the skips passed`);
     } else {
       // (every node --test in the step is the wrapper's command, with --files last and nothing after the files)

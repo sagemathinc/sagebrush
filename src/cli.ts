@@ -1255,6 +1255,10 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
       code = await (promptHost ? promptBack(main, quiet || inspect, mode) : repl(main, quiet || inspect, mode));
     }
   }
+  // (the functions registered with atexit, last first, as CPython runs them at the interpreter's exit: lib/_atexit.py
+  // holds them, the builtin atexit module's code, whatever sys.modules["atexit"] is now)
+  const ax = R.sysModules.$m.get("_atexit");
+  if (ax?._run_exitfuncs) guarded(() => R.callObj(ax._run_exitfuncs, []));
   flushFiles();
   R.stdout.flush();
   R.stderr.flush();

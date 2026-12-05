@@ -57,6 +57,10 @@ _pos = [0, 0]
 
 def _here(line, col):
     _pos[0], _pos[1] = line, col
+    # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
+    # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
+    del _CYCLE_CTX[:]
+    del _UNIVS[:]
 
 
 _src = ["<magma>", [], None]  # name, lines, mode
@@ -153,8 +157,10 @@ def _report(e, line, col):
     session goes on."""
     if isinstance(e, SystemExit):
         raise e
-    # (no permutation group's context outlives the statement an error ends: _ctx_enter's)
+    # (no permutation group's context outlives the statement an error ends: _ctx_enter's, and _univ_enter's
+    # universes)
     del _CYCLE_CTX[:]
+    del _UNIVS[:]
     m = _re.match(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined", str(e)) if isinstance(e, NameError) else None
     if m:
         # Magma rejects a statement that uses an undeclared identifier
@@ -691,15 +697,32 @@ class _MCycle(MTuple):
     def __call__(self, *args):
         # (1, 2)(3, 4): a product of cycles, for G!(1, 2)(3, 4) (the
         # translator reads the next one as a call)
-        out = _MCycles([self, _MCycle(args)])
+        out = _MCycles([self, _next_cycle(args)])
         out._grp, out._pos = getattr(self, "_grp", None), getattr(self, "_pos", None)
         return out
 
 
-# The permutation groups whose contexts the running code is in, innermost last: G!x evaluates x in G's
-# (_coerce_ctx), so that a cycle written there, or in a function it calls, can be made (G := Sym(3); f := func<|
-# (1, 2)>; G!f(); is (1, 2)), as an element of G when arithmetic meets it (_cyc_value)
+def _next_cycle(args):
+    """The next cycle of a product, (1, 5) in (1, 2)(1, 5): made as a cycle is (_cycle), at its own "(" (the call
+    being made, _call's), where Magma 2.18-5 says its errors: G!(1, 2)(1, 5) in Sym(4), G!(1, 2)(1, "two")."""
+    if not args or (_CYCLE_CTX and _CYCLE_CTX[-1][1] is None):
+        # (in a context whose degree isn't checked here, PermutationGroup< n | ... >'s and sub< G | ... >'s
+        # generators, it is left to the group, as before: its first bad cycle, and its degree, are said there)
+        return _MCycle(args)
+    return _cycle(list(args), _CALLPOS[-1][0] if _CALLPOS else None)
+
+
+# The permutation groups whose contexts the running code is in, innermost last, each as (group, degree): G!x
+# evaluates x in G's (_coerce_ctx), so that a cycle written there, or in a function it calls, can be made (G :=
+# Sym(3); f := func<| (1, 2)>; G!f(); is (1, 2)), checked there against the degree, as Magma's is (_cycle; the degree
+# None where the group says it, PermutationGroup< n | ... >'s and sub< G | ... >'s generators), and an element of G
+# when arithmetic meets it (_cyc_value)
 _CYCLE_CTX = []
+
+
+def _ctx_degree(R):
+    n = getattr(R, "n", None)
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 
 def _cyc_value(x):
@@ -720,7 +743,7 @@ def _coerce_ctx(R, x, pos=None):
     """R!x, x (a function of no arguments) evaluated in R's context when R
     is a permutation group."""
     if _is_perm_group(R):
-        _CYCLE_CTX.append(R)
+        _CYCLE_CTX.append((R, _ctx_degree(R)))
         try:
             x = x()
         finally:
@@ -728,6 +751,66 @@ def _coerce_ctx(R, x, pos=None):
     else:
         x = x()
     return _coerce(R, x, pos)
+
+
+# [ U | ... ]'s universes being evaluated, innermost last, with where each collection is and its kind (one left by
+# an error is never read: an element's _in_ctx always follows its own collection's _univ_enter; _report and each
+# statement's start clear them)
+_UNIVS = []
+
+
+def _univ_enter(U, pos=None, kind="seq"):
+    """[ U | a, b ]: U, its context entered when it is a permutation group (a cycle written in the collection is
+    made, as Magma's), before the elements are evaluated."""
+    _UNIVS.append((U, pos, kind))
+    if _is_perm_group(U):
+        _CYCLE_CTX.append((U, _ctx_degree(U)))
+    return U
+
+
+def _univ_leave(U):
+    _UNIVS.pop()
+    if _is_perm_group(U):
+        _CYCLE_CTX.pop()
+
+
+def _universe_ctx(U, make, pos=None, kind="seq"):
+    """[ U | ... ]: make(U), the elements evaluated in U's context, which is left however make ends."""
+    _univ_enter(U, pos, kind)
+    try:
+        return make(U)
+    finally:
+        _univ_leave(U)
+
+
+# Magma's words for an element of [ U | ... ] that isn't in U, by the kind of collection: (message, where, blank)
+_UNIVERSE_ERRORS = {
+    "seq": ("Coerce failed for sequence element", "[ ... ]", True),
+    "set": ("Cannot coerce argument %d into the universe", "{ ... }", True),
+    "iset": ("Cannot coerce argument %d into the universe", "{@ ... @}", True),
+    "mset": ("Cannot coerce argument %d into the universe", "sub< ... >", True),
+    "seq-comp": ("Cannot coerce element into the universe", "sequence construction", False),
+    "set-comp": ("Cannot coerce element into the universe", "set construction", False),
+    "iset-comp": ("Cannot coerce element into the universe", "indexed set construction", False),
+    "mset-comp": ("Cannot coerce element into the universe", "multiset construction", False),
+}
+
+
+def _in_ctx(x, k=None):
+    """The k-th element written in [ U | ... ] (k None in a comprehension): a cycle made in U's context, or a
+    permutation (what arithmetic on cycles there makes, (1, 2, 3)^2), is coerced into U (a permutation group), in
+    Magma's words for the collection when it isn't in U (a malformed cycle keeps its own); anything else is admitted
+    by the collection as before."""
+    U, pos, kind = _UNIVS[-1]
+    if (isinstance(x, (_MCycle, _MCycles)) or (isinstance(x, _MPerm) and x.G is not U)) and _is_perm_group(U):
+        try:
+            return _coerce(U, x)
+        except MagmaError as e:
+            if "Illegal coercion" not in str(e):
+                raise
+            msg, where, blank = _UNIVERSE_ERRORS.get(kind, ("Cannot coerce element into the universe", "set construction", False))
+            raise MagmaError(msg % k if "%d" in msg else msg, where, blank, pos)
+    return x
 
 
 def _ctx_enter(R):
@@ -743,7 +826,7 @@ def _ctx_enter(R):
     catches one and continues mid-statement must restore _CYCLE_CTX
     itself."""
     if _is_perm_group(R):
-        _CYCLE_CTX.append(R)
+        _CYCLE_CTX.append((R, _ctx_degree(R)))
     return R
 
 
@@ -760,12 +843,29 @@ def _cycle(items, pos=None):
     2.18-5's does (checked against it: an integer is "No permutation group
     context", an element of a ring or a tuple "Bad arguments", a string,
     boolean, collection or structure "No constructor")."""
-    if all(isinstance(g, _MPerm) for g in items) and all(g.G.n == items[0].G.n for g in items):
+    if len(items) > 1 and all(isinstance(g, _MPerm) for g in items) and all(g.G.n == items[0].G.n for g in items):
+        # ((y) alone is no commutator: G!(1, 2)(y) is Magma's error, below)
         # (x, y): the commutator x^-1 y^-1 x y, and (x, y, z) is ((x, y), z), as Magma's
         c = items[0]
         for g in items[1:]:
             c = c._inverse() * g._inverse() * c * g
         return c
+    _cycle_check(items, pos)
+    if not _CYCLE_CTX:
+        raise MagmaError("No permutation group context in which to create cycle", "elt< ... >", True, pos)
+    G, n = _CYCLE_CTX[-1]
+    if n is not None and (len(set(items)) != len(items) or any(isinstance(a, bool) or not isinstance(a, int) or not 1 <= a <= n for a in items)):
+        # (its points checked against the context's degree as it is made, before what follows it is evaluated:
+        # G!(1, 5)(1, "two") in Sym(4) is said at (1, 5), [ G | (1, 5), f() ] doesn't call f, as Magma's)
+        raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, pos)
+    c = _MCycle(items)
+    c._grp = G
+    c._pos = pos  # (said at its "(" when the group finds it bad: G!(1, 4) in Sym(3))
+    return c
+
+
+def _cycle_check(items, pos=None):
+    """A cycle's items, by the last one's type, in Magma 2.18-5's words (_cycle)."""
     t = _type_name(items[-1]) or _type(items[-1])
     if t == "GrpPermElt":
         raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, pos)
@@ -773,12 +873,6 @@ def _cycle(items, pos=None):
         raise MagmaError("No constructor provided for this type of object", None, True, pos)
     if t != "RngIntElt":
         raise MagmaError("Bad arguments", "elt< ... >", True, pos)
-    if not _CYCLE_CTX:
-        raise MagmaError("No permutation group context in which to create cycle", "elt< ... >", True, pos)
-    c = _MCycle(items)
-    c._grp = _CYCLE_CTX[-1]
-    c._pos = pos  # (said at its "(" when the group finds it bad: G!(1, 4) in Sym(3))
-    return c
 
 
 class _MCycles(list):
@@ -786,7 +880,7 @@ class _MCycles(list):
     coercion takes one."""
 
     def __call__(self, *args):
-        out = _MCycles(list(self) + [_MCycle(args)])
+        out = _MCycles(list(self) + [_next_cycle(args)])
         out._grp, out._pos = getattr(self, "_grp", None), getattr(self, "_pos", None)
         return out
 
@@ -13382,6 +13476,13 @@ class _MSymGroup:
         images = list(range(1, self.n + 1))
         p = self._identity()
         for c in cycles:
+            if isinstance(c, _MPerm):
+                # (a commutator in the product, (1, 2)(x, y): a permutation, multiplied in as Magma's, which says
+                # a degree other than the group's at its '*')
+                if c.G.n != self.n:
+                    raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'*'", True)
+                p = p * _MPerm(self, c.images)
+                continue
             pts = list(c)
             if not pts or len(set(pts)) != len(pts) or any(isinstance(a, bool) or not isinstance(a, int) or not 1 <= a <= self.n for a in pts):
                 raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, getattr(c, "_pos", None))
@@ -13663,7 +13764,7 @@ def _group_ctor(kind, first, gens, pos):
     """PermutationGroup< n | gens > and sub< G | gens > (lib/_magma_groups.py):
     gens (a function of no arguments) evaluated in a permutation group's
     context, so that a cycle written there is made (_cycle), as Magma's."""
-    _CYCLE_CTX.append(_ctx_group(first, pos))
+    _CYCLE_CTX.append((_ctx_group(first, pos), None))
     try:
         gens = gens()
     finally:
@@ -13693,7 +13794,7 @@ def _ctx_push(first, pos=None):
     in place (ones that bind names, as exists(w){ ... } does), which
     _group_ctor_after leaves; an error in them ends the statement, where
     _report clears the context (_ctx_enter's invariant)."""
-    _CYCLE_CTX.append(_ctx_group(first, pos))
+    _CYCLE_CTX.append((_ctx_group(first, pos), None))
     return first
 
 
