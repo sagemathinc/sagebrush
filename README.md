@@ -129,8 +129,9 @@ heuristic stopping estimate, as in PARI's `quadclassunit`.
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
 - **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), discrete
-  logarithms modulo a prime (Pohlig-Hellman, with baby-step giant-step and Pollard rho), the
-  Hermite and Smith normal forms, exact LLL, and complex roots to any precision.
+  logarithms modulo a prime (Pohlig-Hellman, with baby-step giant-step, Pollard rho and
+  Gaussian-integer index calculus), the Hermite and Smith normal forms, exact LLL, and complex
+  roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
 MIT/Apache, clean-room; the layer FLINT provides for Sage; see

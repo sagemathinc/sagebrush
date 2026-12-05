@@ -52,10 +52,11 @@ def dlog(h, g, p, q):
     order q of the integers modulo an odd prime p of at most 1024 bits.  h
     and g are any integers, taken modulo p.  g must have order q and h be
     a power of g: ValueError otherwise, and for a p or q that is not prime.
-    The powers of g are tried in turn for q below 2**16.  Beyond, the first
-    sqrt(q) / 8 or so are tried, so a small x takes about x
-    multiplications, and then Pollard's rho takes about sqrt(q)
-    multiplications and a small table whatever q and x are."""
+    The powers of g are tried in turn for q below 2**16.  For larger q,
+    dlog tries a short prefix of powers first (so a small x takes about x
+    multiplications) and then finds x by index calculus over an imaginary
+    quadratic field (for p up to 208 bits when q is large enough) or by
+    Pollard's rho."""
     return int(call("dlog", h=str(int(h)), g=str(int(g)), p=str(int(p)), q=str(int(q))))
 
 
