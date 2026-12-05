@@ -90,7 +90,8 @@ class JupyterKernel:
         self.cwd = cwd
         self.display_name = self.spec.display_name or name
         self.language = (self.spec.language or "").lower()
-        self.proc = self.kc = self.log = self.dir = None
+        self.proc = self.kc = self.log = self.dir = self.pgid = None
+        self.stopped = False
         self.start()
 
     def start(self):
@@ -125,6 +126,7 @@ class JupyterKernel:
                                              stderr=self.log, start_new_session=True, preexec_fn=_die_with_parent)
             except OSError as e:
                 raise Unavailable("the Jupyter kernel %r couldn't be started: %s" % (self.name, e))
+            self.pgid = self.proc.pid  # (its own group's: kept after the kernel itself is reaped, for close())
             self.kc = BlockingKernelClient(connection_file=conn)
             self.kc.load_connection_file()
             self.kc.start_channels()
@@ -145,10 +147,28 @@ class JupyterKernel:
     def interrupt(self):
         """A Stop: SIGINT to the kernel's group, as Jupyter's signal interrupt (and a cell's subprocess with it)."""
         if self.proc is not None and self.proc.poll() is None:
+            self.stopped = True
             try:
-                os.killpg(self.proc.pid, signal.SIGINT)
+                os.killpg(self.pgid, signal.SIGINT)
             except (ProcessLookupError, PermissionError):
                 pass
+
+    def end_leftovers(self):
+        """After a stopped run, as the gateway's kill_descendants does in the child's group: what the run left in the
+        kernel's group (a process that ignored the SIGINT) gets SIGTERM, and SIGKILL 1 s later.  The kernel stays."""
+        from sagebrush.remote.gateway import _group_members
+        if self.pgid is None:
+            return
+        left = [p for p in _group_members(self.pgid) if p != self.proc.pid]
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            for p in left:
+                try:
+                    os.kill(p, sig)
+                except (ProcessLookupError, PermissionError):
+                    pass
+            if sig == signal.SIGTERM and left:
+                time.sleep(1)
+                left = [p for p in _group_members(self.pgid) if p in left]
 
     def silent(self, code):
         """Code run for its effect only (no output, no history), waited for: (error, ename)."""
@@ -216,8 +236,11 @@ class JupyterKernel:
                 self.send({"out": "(the Jupyter kernel had exited (status %s); a new one was started: earlier variables "
                                   "are gone)\n" % was, "stream": "stderr", "id": rid})
             code = self.source(req, rid)
+            self.stopped = False
             mid = self.kc.execute(code, store_history=True, allow_stdin=False)
             error, ename = self._drain(mid, rid)
+            if self.stopped:
+                self.end_leftovers()
         except Unavailable as e:
             self.send({"out": "%s\n" % e, "stream": "stderr", "id": rid})
             error, ename = True, "Unavailable"
@@ -301,22 +324,31 @@ class JupyterKernel:
                 self.kc.stop_channels()
             except Exception:
                 pass
-        if self.proc is not None:
-            for sig, wait in ((signal.SIGTERM, 2), (signal.SIGKILL, 2)):  # (its whole group: what it started too)
-                try:
-                    os.killpg(self.proc.pid, sig)
-                except (ProcessLookupError, PermissionError):
-                    break
-                try:
-                    self.proc.wait(wait)
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
+        if self.pgid is not None:
+            # (the kernel's whole group, everything it started too: SIGTERM, up to 1 s for the kernel to go, then
+            # SIGKILL to the group always, even once the kernel itself has exited, so a process that ignores SIGTERM
+            # ends too; all inside the gateway's 2 s before its own SIGKILL of this child)
+            try:
+                os.killpg(self.pgid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                self.proc.wait(1)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                os.killpg(self.pgid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                self.proc.wait(1)
+            except subprocess.TimeoutExpired:
+                pass
         if self.log is not None:
             self.log.close()
         if self.dir is not None:
             shutil.rmtree(self.dir, ignore_errors=True)
-        self.proc = self.kc = self.log = self.dir = None
+        self.proc = self.kc = self.log = self.dir = self.pgid = None
 
 
 def _die_with_parent():

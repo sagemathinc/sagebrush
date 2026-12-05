@@ -263,6 +263,34 @@ def test_kernel_ends_with_the_child():
             shutil.rmtree(os.path.dirname(out.strip()), ignore_errors=True)
 
 
+def test_what_a_cell_started_ends_too():
+    """The tree rule, with the kernel in a group of its own (sec2's C2 on 7eee000a): after a Stop, a process the cell
+    started that ignores SIGINT is ended (the kernel and its variables stay); at close, one that ignores SIGTERM is
+    ended too (SIGKILL to the kernel's group, always)."""
+    c = Child()
+    try:
+        c.run("import subprocess\nkept = 7")
+        c.n += 1
+        rid = "r%d" % c.n
+        c.send({"id": rid, "code": "p = subprocess.Popen(['sh', '-c', \"trap '' INT; sleep 600\"])\nprint(p.pid, flush=True)\n"
+                                  "p.wait()", "mode": "python"})
+        m = c.wait(lambda m: m.get("id") == rid and m.get("stream") == "stdout")
+        stopped = int(m["out"].split()[0])
+        time.sleep(0.5)
+        os.killpg(c.p.pid, signal.SIGINT)
+        c.wait(lambda m: m.get("id") == rid and m.get("done"), 30)
+        assert gone(stopped), "a process the stopped cell started outlived the Stop"
+        out, _, _, _ = c.run("print(kept)")
+        assert out == "7\n", out
+        out, _, _, _ = c.run("q = subprocess.Popen(['sh', '-c', \"trap '' TERM; sleep 600\"])\nprint(q.pid)")
+        stubborn = int(out.split()[0])
+    finally:
+        t0 = time.monotonic()
+        c.close()
+    assert time.monotonic() - t0 < 2.5, "close took longer than the gateway's 2 s grace"
+    assert gone(stubborn), "a process ignoring SIGTERM outlived close()"
+
+
 def test_kernel_exit_starts_a_new_one():
     """A cell's os._exit (or a crash): the next run starts a new kernel, says so, and runs (Codex's #2)."""
     k = kernel()
