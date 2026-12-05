@@ -4471,6 +4471,65 @@ def _CallableReal(x):
 _RR_BIG = None
 
 
+def _ieee_div(a, b):
+    """a / b for doubles, as IEEE divides (and MPFR): x/0 is an infinity, 0/0 NaN."""
+    import math
+    try:
+        return a / b
+    except ZeroDivisionError:
+        return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+
+
+def _real_log_of_base(base):
+    """The natural logarithm, a double, of a logarithm's base, which Sage converts to a real number: a symbolic or
+    complex base by its printed form, so SR(2) and SR(2.0) are numbers while SR(1/2), sqrt(2), e and I are refused;
+    any other base by its value.  A negative base is refused (its logarithm is complex)."""
+    import math
+    import re
+    if type(base).__name__ in ("Expression", "ComplexNumberMP") or isinstance(base, complex):
+        t = "".join(str(base).split()).replace("_", "")
+        # (oo, not symbolic in Sage, is a real number there)
+        t = {"+Infinity": "inf", "-Infinity": "-inf"}.get(t, t)
+        if t not in ("inf", "-inf") and not re.match(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$", t):
+            raise TypeError("unable to convert '%s' to a real number" % t)
+        v = float(t)
+    else:
+        # (the logarithm taken in the 53-bit MP field, which has MPFR's exponent range: a base past the doubles,
+        # RR('1e400'), has log 921.03..., not log(inf); the logarithm itself is a double again)
+        import _sage_real
+        x = _sage_real.RealField_(53, "RNDN")(_sa().RR(base))
+        if x < 0:
+            raise TypeError("unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>")
+        return -math.inf if x == 0 else float(x.log())
+    if v < 0:
+        raise TypeError("unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>")
+    return -math.inf if v == 0 else math.log(v)
+
+
+def _cc_of_nonreal_number(o):
+    """complex(o) for a symbolic number that Sage holds outside SR, else None.
+
+    In Sage I is an element of QQ[I], not of SR, and the numbers made from it
+    stay there (2*I, 1 + I), as 1.0*I is an element of CC: compared with an
+    element of CC, they give True or False.  A symbolic number, pi, SR(1) or
+    sqrt(-1), gives a relation instead.  Here I is symbolic, so a non-real
+    Gaussian rational or complex float stands for those; a real one stays a
+    relation (CC(1) == I^4 is True in Sage, a relation here, which bool()
+    decides the same way)."""
+    if o._s[:1] not in "zgh" or o.variables():
+        return None
+    # (its value directly: _cc_or_none refuses every symbolic expression, which arithmetic takes into SR; a part
+    # past the doubles has no double to compare, 10^400*I is infinite as one, so that stays a relation, which bool()
+    # decides; one that is 0 as a double is real here, and so a relation too)
+    try:
+        c = _cc(o)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not _cmath.isfinite(c):
+        return None
+    return c if c.imag != 0 else None
+
+
 def _cc_or_none(o):
     """complex(o) as _cc gives it, or None when o is no number (a series, a polynomial, a
     matrix: the operation is the other operand's, NotImplemented; an element of Zmod(n),
@@ -5218,10 +5277,59 @@ class ComplexNumber(complex):
             _cc(0)
         if isinstance(o, _RR_BIG):
             return NotImplemented
+        if type(o).__name__ == "Expression":
+            c = _cc_of_nonreal_number(o)
+            if c is not None:
+                return complex.__eq__(self, c)
+            # (the relation in Sage's order, this number first: SR's reflected == would put o first)
+            return _sa().SR(self) == o
         return complex.__eq__(self, o)
+
+    def __abs__(self):
+        return self.abs()
+
+    def log(self, base=None):
+        """The principal logarithm (to a base: over the base's, a real number), as Sage's: log(0) is -infinity, with
+        the angle of a signed zero (CC(-0.0).log() is -infinity + pi*I).
+
+        EXAMPLES::
+
+            sage: CC(-2).log(), CC(1, 1).log(), CC(0).log(), CC(-0.0).log()
+            (0.693147180559945 + 3.14159265358979*I, 0.346573590279973 + 0.785398163397448*I, -infinity, -infinity + 3.14159265358979*I)
+            sage: CC(-8).log(2), CC(0, 1) == I, CC(0, 1) == I/2, abs(CC(3, 4))
+            (3.00000000000000 + 4.53236014182719*I, True, False, 5.00000000000000)
+            sage: CC(2) == pi, CC(2) != pi, I == CC(0, 1), CC(0, 1) == 1.0*I
+            (2.00000000000000 == pi, 2.00000000000000 != pi, True, True)
+            sage: bool(CC(0, RR('+inf')) == 10^400*I), bool(10^400*I == CC(0, RR('+inf')))
+            (False, False)
+            sage: CC(2).log(1), CC(0).log(2), CC(2).log(SR(2))
+            (+infinity + NaN*I, -infinity, 1.00000000000000)
+            sage: CC(2, 3).log(RR('1e400'))
+            0.00139242919038355 + 0.00106705472713867*I
+            sage: CC(2).log(e)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert 'e' to a real number
+        """
+        import cmath
+        import math
+        z = complex(self)
+        if z == 0:
+            w = complex(-float("inf"), math.atan2(z.imag, z.real))
+        else:
+            w = cmath.log(z)
+        if base is not None:
+            # (divided part by part by the base's real logarithm, as Sage's: CC(2).log(1) is +infinity + NaN*I,
+            # CC(0).log(2) is -infinity)
+            lb = _real_log_of_base(base)
+            w = complex(_ieee_div(w.real, lb), _ieee_div(w.imag, lb))
+        return ComplexNumber(w)
 
     def __ne__(self, o):
         r = self.__eq__(o)
+        if type(r).__name__ == "Expression":
+            # (a relation: CC(2) != pi is 2.00000000000000 != pi)
+            return _sa().SR(self) != o
         return r if r is NotImplemented else not r
 
     __hash__ = complex.__hash__
