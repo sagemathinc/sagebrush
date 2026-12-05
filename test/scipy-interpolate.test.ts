@@ -21,6 +21,8 @@ cases = [
     lambda: si.RegularGridInterpolator,
     lambda: CubicSpline(x, y).roots(),
     lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0])(0.5),
+    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).integrate(0, 2),
+    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).antiderivative(),
 ]
 for c in cases:
     try:
@@ -39,6 +41,8 @@ except AttributeError as e:
     "NotImplementedError scipy.interpolate.make_interp_spline",
     "NotImplementedError scipy.interpolate.RegularGridInterpolator",
     "NotImplementedError scipy.interpolate.PPoly.roots",
+    "NotImplementedError scipy.interpolate",
+    "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
     "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name'",
     "",

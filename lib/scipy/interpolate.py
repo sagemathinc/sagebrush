@@ -359,9 +359,15 @@ def _evaluate_poly1(s, c, ci, dx):
     return res
 
 
-def _ppoly_evaluate(c, x, xv, dx, extrapolate):
+def _increasing_only(x):
+    # (decreasing breakpoints are refused, never computed as if increasing: evaluation, integrate and antiderivative
+    # alike (TESTS review of dca2fae3: integrate gave -2.0 where SciPy gives -6.0))
     if len(x) > 1 and x[-1] < x[0]:
         raise NotImplementedError("scipy.interpolate: a PPoly with decreasing breakpoints is not in Sagebrush yet")
+
+
+def _ppoly_evaluate(c, x, xv, dx, extrapolate):
+    _increasing_only(x)
     out = np.empty((len(xv), c.shape[2]), dtype=c.dtype)
     if len(xv) == 0:
         return out
@@ -517,6 +523,7 @@ class PPoly:
         continuous across the breakpoints."""
         if nu <= 0:
             return self.derivative(-nu)
+        _increasing_only(self.x)
         c = np.zeros((self.c.shape[0] + nu, self.c.shape[1]) + self.c.shape[2:],
                      dtype=self.c.dtype)
         factor = _poch(np.arange(self.c.shape[0], 0, -1), nu)
@@ -534,6 +541,7 @@ class PPoly:
         """The definite integral from a to b."""
         if extrapolate is None:
             extrapolate = self.extrapolate
+        _increasing_only(self.x)
         sign = 1
         if b < a:
             a, b = b, a
