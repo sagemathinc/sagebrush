@@ -193,10 +193,10 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
- "lib/_sage_matrix.py :: Matrix.hermite_form :: raise NotImplementedError(\"hermite_form(transformation=True) is implemented over QQ only in sagebrush yet\") #0": {
+ "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than QQ, sparse or given eigenvalues is not implemented in sagebrush\") #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
-  "reason": "hermite_form(transformation=True) over ZZ: the integer Hermite form's transformation is not computed yet (an unsupported option, not a cap)"
+  "owner": "linear algebra",
+  "reason": "jordan_form over a base ring other than QQ, sparse, or with given eigenvalues: unsupported options, not a cap"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
@@ -212,6 +212,36 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: if self.need > self.limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: raise _memguard.memory_guard(\"The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)\" % self.shape, self.need, self.limit, \"one matrix\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",
