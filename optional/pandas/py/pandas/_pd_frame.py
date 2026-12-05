@@ -152,7 +152,8 @@ def _apply_check(df, state):
 
 
 def _same_name(a, b):
-    # (the same object, or of one type and equal with each float's sign and nan-ness: 0.0 and -0.0 differ)
+    # (the same object, or of one type and equal with each float's sign and nan-ness: 0.0 and -0.0 differ, as do
+    # nan and -nan)
     if a is b:
         return True
     if type(a) is not type(b):
@@ -160,7 +161,7 @@ def _same_name(a, b):
     if isinstance(a, tuple):
         return len(a) == len(b) and all(_same_name(x, y) for x, y in zip(a, b))
     if isinstance(a, (float, np.floating)):
-        return (a != a and b != b) or (a == b and math.copysign(1.0, a) == math.copysign(1.0, b))
+        return ((a != a and b != b) or a == b) and math.copysign(1.0, a) == math.copysign(1.0, b)
     if isinstance(a, (complex, np.complexfloating)):
         return _same_name(float(a.real), float(b.real)) and _same_name(float(a.imag), float(b.imag))
     try:

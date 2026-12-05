@@ -161,10 +161,14 @@ def set_values(col, positions, values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
     held = [_holdable(d, v) for v in values]
-    col._pd_writes += 1
     vals = col._pd_values
+    n = 0
     for p, v in zip(positions, held):
         vals[p] = v
+        n += 1
+    if n:
+        # (only a write of at least one element counts: an empty selection leaves the column as it was)
+        col._pd_writes += 1
     return col
 
 

@@ -1617,3 +1617,15 @@ dtype: int64,    a  b
 dtype: int64)
 == apply writes other rows
 (200, [2], [200, 0])
+== apply writes none iloc empty
+([2, 2], [[1, 2], [3, 4]])
+== apply writes none iloc empty axis1
+([2, 2], [[1, 2], [3, 4]])
+== apply writes none loc all false
+([2, 2], [[1, 2], [3, 4]])
+== apply writes none loc all false axis1
+([2, 2], [[1, 2], [3, 4]])
+== apply writes none bracket rows all false
+([2, 2], [[1, 2], [3, 4]])
+== apply writes none bracket rows all false axis1
+([2, 2], [[1, 2], [3, 4]])

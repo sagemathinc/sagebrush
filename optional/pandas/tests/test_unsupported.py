@@ -428,3 +428,19 @@ def _columns_name_signed_zero():
 
 
 case("apply.changing-frame-columns-name-signed-zero-axis1", _columns_name_signed_zero)
+
+
+def _columns_name_signed_nan():
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["a", "b"], name=math.copysign(math.nan, 1.0)))
+    calls = []
+
+    def f(row):
+        r = math.copysign(1.0, row.index.name)
+        calls.append(r)
+        if len(calls) == 1:
+            df.columns.name = math.copysign(math.nan, -1.0)
+        return r
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-columns-name-signed-nan-axis1", _columns_name_signed_nan)

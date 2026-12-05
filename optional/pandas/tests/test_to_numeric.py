@@ -302,3 +302,33 @@ def _writes_other(df, axis):
 case("apply writes other category", lambda: _writes_other(pd.DataFrame({"label": pd.Categorical(["x", "y"])}), 0))
 case("apply writes other axis1", lambda: _writes_other(pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}), 1))
 case("apply writes other rows", lambda: (lambda r: (len(r[0]), sorted(set(r[0].tolist())), r[2].tolist()))(_writes_other(pd.DataFrame({"a": list(range(200)), "b": list(range(200))}), 1)))
+
+
+# DataFrame.apply with a func that assigns to an empty selection of the frame (no element written): as without it
+def _writes_none(write, axis):
+    df = pd.DataFrame([[1, 2], [3, 4]])
+    calls = []
+
+    def f(s):
+        calls.append(1)
+        if len(calls) == 1:
+            write(df)
+        return len(s)
+    return df.apply(f, axis=axis).tolist(), df.values.tolist()
+
+
+def _iloc_empty(df):
+    df.iloc[:0, 0] = 99
+
+
+def _loc_false(df):
+    df.loc[df[0] > 100, 0] = 99
+
+
+def _bracket_rows_false(df):
+    df[df[0] > 100] = 99
+
+
+for _name, _write in [("iloc empty", _iloc_empty), ("loc all false", _loc_false), ("bracket rows all false", _bracket_rows_false)]:
+    case("apply writes none %s" % _name, lambda: _writes_none(_write, 0))
+    case("apply writes none %s axis1" % _name, lambda: _writes_none(_write, 1))
