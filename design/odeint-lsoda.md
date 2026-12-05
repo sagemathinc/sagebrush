@@ -86,7 +86,7 @@ review: GPL, LGPL and proprietary sources (Sage, Octave, GSL, R and its packages
 ODEPACK under the GPL, and the like), and any port or translation under those licenses.
 
 **The licenses, as found in the files** (fetched Dec 5, 2026, kept as data under
-`/scratch/numeric-lead-tmp/odepack-src/`):
+a separate downloads directory):
 
 | source | what it says | version, URL, sha256 |
 |---|---|---|
@@ -524,7 +524,7 @@ Every function in `_lsoda.py` carries the header line of section 2, naming the C
 
 ### 4.9 The prototype (measurement only)
 
-`/scratch/numeric-lead-tmp/perf/lsoda-proto/lsoda_proto.py` (about 900 lines) ports `lsoda.c` (`itask` 1/4, `jt` 2)
+the prototype `lsoda_proto.py` (development host) (about 900 lines) ports `lsoda.c` (`itask` 1/4, `jt` 2)
 and the odeint driver without output batching. Measured against SciPy 1.18.1 on the reference host (`compare.py`,
 `engine_check.py`):
 

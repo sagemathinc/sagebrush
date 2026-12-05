@@ -1,5 +1,5 @@
-const L = require("/scratch/numeric-lead-tmp/master-now/dist/src/runtime/libm.js");
-const C = require("/scratch/numeric-lead-tmp/master-now/dist/src/runtime/crmath.js");
+const L = require(process.env.SB_DIST + "/src/runtime/libm.js");
+const C = require(process.env.SB_DIST + "/src/runtime/crmath.js");
 function b(label, f, iters = 2e6) {
   let s = 0; for (let i = 0; i < 2e5; i++) s += f(0.3 + i * 1e-7);
   let best = Infinity;

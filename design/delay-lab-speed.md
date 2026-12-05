@@ -6,7 +6,7 @@ aggregate solve-only time of the lab's seven solve cells against CPython 3.14 + 
 
 Code was read at master c00bbff8; the probes ran on the CLI at master 9e9b0afb (`wt-delay-9e9`) and on the CPython
 oracle (CPython 3.14.4, NumPy 2.5.5, SciPy 1.18.1, `-I`). The measurements are wall time on the shared development
-host, with medians of 3. The probe scripts are in `/scratch/numeric-lead-tmp/perf/vode-proto/` and move to
+host, with medians of 3. The probe scripts are in `bench/vode-proto/` (development host) and move to
 `bench/delay/` in the gates PR (section 6). The course material is private, so this spec describes its patterns only.
 
 ## 0. Decisions
@@ -50,7 +50,7 @@ correctness as well as speed.
 
 ## Licenses and provenance
 
-Downloads are kept as data in `/scratch/numeric-lead-tmp/vode-src/` (sha256 in brackets).
+Downloads are kept as data in a separate downloads directory (sha256 in brackets).
 
 | source | license, as confirmed from the files | use |
 |---|---|---|
@@ -400,7 +400,7 @@ reviewed by a fresh Claude reviewer and by Codex.
 | E1 slips past Dec 16 | 2× at risk (items 1-3 and 5 give 2.9×) | E1 is the long pole and starts on Dec 8 from this spec; E2 is off the critical path |
 | The oracle has NumPy 2.5.5 while CI pins 2.5.1 | output differences in the harness | sources are ported from the 2.5.1 tag; the harness runs CI's pins |
 
-## Appendix: probes (`/scratch/numeric-lead-tmp/perf/vode-proto/`)
+## Appendix: probes (`bench/vode-proto/` (development host))
 
 `mg_driver.py` and `fixtures.py` (the generic driver, D1-D3); `carry_rk45.py` (4.1's table); `nst.py` (VODE's
 NST/NFE/NQU); `dp.py` (Sagebrush's `ode` equals SciPy's `dopri5`); `step_cost.py` (the Adams-shaped step);
