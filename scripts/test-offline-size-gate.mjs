@@ -159,6 +159,13 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
     }
     ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^(const LAZY = \[.*\]);$/m, "$1 ;")), rd(p)), /LAZY is not a one-line JSON literal followed by ;/), "refused: a literal not followed by ;");
     ok(refuses(() => normalizeSw(Buffer.from(sp.replace(/^const SHELL = \[/m, "const SHELL = [\n")), rd(p)), /SHELL is not a one-line JSON literal/), "refused: a literal over two lines");
+    // (the policy: a standalone 16- or 64-hex token in a manifest name is a hash, whatever the name; its length counts)
+    const named = (nm) => normalizeSw(Buffer.from(sp.replace('const SHELL = ["./",', `const SHELL = ["./","${nm}",`)), rd(p));
+    const n1 = named("icons/1111111111111111.png"), n2 = named("icons/0123456789abcdef.png"), n3 = named("icons/0123456789abcdef-large.png");
+    ok(n1.equals(n2) && n3.length > n2.length && gzip9(n3) > gzip9(n2), "two hex-looking names normalize the same; a longer name still measures larger");
+    // (the containment guard: an authenticated digest found outside the three literals, as in a comment, is refused)
+    const outside = sp.replace(/"docs-index-python\.json":\{"sha256":"[0-9a-f]{64}","size":\d+,"headers":\{\}\},/, "") + `//"docs-index-python.json":{"sha256":"${createHash("sha256").update(readFileSync(join(p, "docs-index-python.json"))).digest("hex")}"\n`;
+    ok(outside !== sp && refuses(() => normalizeSw(Buffer.from(outside), rd(p)), /normalization touched other than its spans' bytes/), "refused: an authenticated digest outside the literals (the containment guard)");
     // (the literal's end: brackets inside strings, escaped quotes included, don't count)
     const lit = '["a]b", "c\\"]d", {"e": "}"}]';
     ok(literalEnd(lit + "; x = [1];", 0) === lit.length && literalEnd('"[]"', 0) === -1 && literalEnd("[1, [2]", 0) === -1, "literalEnd: a string's brackets and escaped quotes don't end the literal; an unclosed one is -1");

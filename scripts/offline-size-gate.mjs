@@ -32,12 +32,13 @@ function literal(sw, name) {
 // sha256 of docs-index-python.json (its source links name the commit) and of offline-inventory.json (its transfer
 // estimate compresses that index).  Anything missing, repeated, malformed or not matching its dist file fails closed.
 // Then (Rule A-2, Dec 5: the same code measures the same on any machine) every content hash the build writes into the
-// SHELL, LAZY and DIGESTS literals is zeroed too: any run of exactly 16 or 64 lowercase hex digits standing alone (each
-// DIGESTS sha256, a name's ?h=, a lib chunk's .src./.pre. name, the tz data's <sha>.tzif and index-<sha>.json, and any
-// name form to come), and a header's 'sha256-...' source.  They move with the bytes a toolchain or a rebuilt engine
-// emits (a few gzip bytes either way), not with sw.js's code.  Only the JSON literal after `const NAME = ` is read, up
-// to its own closing bracket: code after it on the line is never touched.  Names, sizes, headers and code count as
-// they are.
+// SHELL, LAZY and DIGESTS literals is zeroed too, and a header's 'sha256-...' source.  The policy (@sagebrush's ruling,
+// Dec 5): every standalone run of exactly 16 or 64 lowercase hex digits inside these manifest literals is treated as a
+// hash and zeroed (each DIGESTS sha256, a name's ?h=, a lib chunk's .src./.pre. name, the tz data's <sha>.tzif and
+// index-<sha>.json, any name form to come, and a name that merely looks like one).  They move with the bytes a
+// toolchain or a rebuilt engine emits (a few gzip bytes either way), not with sw.js's code.  A name's length still
+// counts, and so do sizes and headers.  Only the JSON literal after `const NAME = ` is read, up to its own closing
+// bracket: code outside the literals is never touched.
 export const NORMALIZED = "rule-A-2/V4.1: VERSION + DIGESTS sha256 of docs-index-python.json, offline-inventory.json zeroed; every 16- or 64-hex run and CSP sha256 source in the SHELL, LAZY and DIGESTS literals zeroed";
 /** the content hashes of Rule A-2, each (prefix)(hash) */
 export const HASHES = [/((?<![0-9A-Za-z]))([0-9a-f]{64}|[0-9a-f]{16})(?![0-9A-Za-z])/g, /('sha256-)([A-Za-z0-9+/]{43})(?==')/g];
