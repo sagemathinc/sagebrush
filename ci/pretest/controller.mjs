@@ -300,6 +300,7 @@ export function runPreflight(log = console.log) {
 // ---- step 1: the PRs one after another, each line appended as it's done (and, with post, a neutral check posted)
 export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
+  let wrote = 0;
   for (const pr of a.prs) {
     const run = `${pr}-${now().toString(36)}`;
     let line;
@@ -307,6 +308,12 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     let got = {};
     try {
       const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
+      // (a head chosen by the service is measured only if the PR still points at it: else nothing is run or posted,
+      //  and the next pass picks up the new head)
+      if (a.expect?.has(pr) && a.expect.get(pr) !== head) {
+        log(`PR ${pr}: its head moved since it was chosen: not measured`);
+        continue;
+      }
       const m = mergeTree(a.bare, master, head);
       if (m.conflict) {
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
@@ -315,17 +322,43 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
         line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run }, now, sleep);
       }
     } catch (e) {
-      line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
+      // (a head the service chose stays on the line even when its fetch failed, so the try counts against that head's
+      //  limit: never posted, as the controller didn't see it)
+      const chosen = !got.head && a.expect?.has(pr) ? { head: a.expect.get(pr), chosen: true } : {};
+      line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), ...chosen, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
     appendFileSync(a.out, JSON.stringify(line) + "\n");
-    if (post && line.head) await post(line);
+    wrote++;
+    if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look)
     if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
   }
+  return wrote;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// The VMs and the poster, as the arguments ask: shared with the service (service.mjs)
+export async function wire(a) {
+  const vmModule = await import(a.vm);
+  const vm = makeVm(vmModule, a);
+  let post = null;
+  if (a.post) {
+    const { kmsSigner, postNeutral } = await import("./github.mjs");
+    const sign = kmsSigner({ token: vmModule.metadataToken });
+    post = (line) => postNeutral(line, { appId: a.appId, sign });
+  }
+  return { vm, post };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+  // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
+  //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
+  //  wait on each other and node exits 13)
+  import("./service.mjs").then((S) => S.unit({ sleep: sleepMs })).catch((e) => {
+    console.error(`controller: ${e.message}`);
+    process.exit(1);
+  });
+} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));
@@ -333,19 +366,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`controller: ${e.message}`);
     process.exit(2);
   }
-  const vmModule = await import(a.vm);
-  let vm;
+  let vm, post;
   try {
-    vm = makeVm(vmModule, a);
+    ({ vm, post } = await wire(a));
   } catch (e) {
     console.error(`controller: ${e.message}`);
     process.exit(1);
-  }
-  let post = null;
-  if (a.post) {
-    const { kmsSigner, postNeutral } = await import("./github.mjs");
-    const sign = kmsSigner({ token: vmModule.metadataToken });
-    post = (line) => postNeutral(line, { appId: a.appId, sign });
   }
   try {
     await main(a, vm, console.log, Date.now, sleepMs, runPreflight, post);
