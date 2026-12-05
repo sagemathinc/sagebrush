@@ -420,6 +420,18 @@ def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
             return out
 
 
+def writable(day):
+    """Whether a day (or NA) has a date's text: NA, an infinity, or a day in the years R writes."""
+    if day is None or not math.isfinite(day):
+        return True
+    year = _parts(day)[1]
+    if MAX_YEAR < year <= MAX_YEAR + 1900:
+        # (R 4.5.3 errors here, as.character(as.Date(784351576777)) is "invalid format '%d'"; later days keep the
+        # number's text)
+        raise NotSupported("the text of a Date just past the last year R writes")
+    return MIN_YEAR <= year <= MAX_YEAR
+
+
 def as_character(x):
     return _formatted(x, ("",), names=False)
 

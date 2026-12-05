@@ -163,7 +163,7 @@ def range_(sess, call, args):
     data = [v for name, v in args if name not in ("na.rm", "finite")]
     values = [v for name, v in args if name not in ("na.rm", "finite", "use.names")]
     if not any(is_factor(v) for _, v in args):
-        if any(name == "use.names" for name, _ in args) and not values:
+        if any(name == "use.names" for name, _ in args) and not values and not (data and classed(data[0])):
             # (use.names alone is no value: R 4.5.3 ranges nothing, with two warnings)
             raise NotSupported("range() with nothing to compare")
         if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or classed(values[0])):

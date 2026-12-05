@@ -454,3 +454,13 @@ tryCatch(range(finite = TRUE, as.Date(0), "invalid date"), error = function(e) 9
 x <- as.Date(0) + table(c("a", "b", "b")); format(x)
 #-- range-use-names-twice-refused
 range(1, 5, use.names = TRUE, use.names = FALSE)
+#-- date-strings-past-last-year
+paste(as.Date(1e12)); sprintf("%s", as.Date(1e12)); toupper(as.Date(1e12))
+x <- as.Date(c(a = 0, b = 1e12, c = NA, d = -1e12)); paste(x); toupper(x); sprintf("%s", x)
+#-- date-strings-error-window-refused
+paste(as.Date(784351576777))
+#-- range-use-names-date
+range(use.names = as.Date(1:2))
+range(finite = FALSE, use.names = as.Date(1:2))
+range(use.names = as.Date(1:2), na.rm = TRUE)
+range(5, use.names = as.Date(1)); range(as.Date(5), use.names = as.Date(1))

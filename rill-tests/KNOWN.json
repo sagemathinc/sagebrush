@@ -710,6 +710,11 @@
    "reason": "range() with use.names = given twice: R 4.5.3's c() reports the repeated formal argument; refused (B)",
    "sha256": "01789fcd8fa27a14d981a3aba7b3321a2258db75998cce190151f1003c7db0b7"
   },
+  "rill-tests/dates/test_1.R#date-strings-error-window-refused": {
+   "class": "not-implemented",
+   "reason": "text of a Date in the years just past the last one R writes: R 4.5.3 errors (invalid format '%d'); refused rather than written as missing (B)",
+   "sha256": "fdd6429a012d36c56f6daee7793950ab883fdec681421dd738fd0f1ac06d5626"
+  },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
