@@ -20,3 +20,13 @@ The separately runnable controls use the pinned real interpreter to mutate publi
 CLEAN-ROOM: no reference source read. No Sage, R, Octave, Magma, SymPy or other reference implementation source was accessed; only documentation, existing test data and public execution were used.
 
 At the frozen base, the public module imports. All 36 rows have explicit per-case KNOWN observations: 32 execution refusals/missing APIs or prerequisite kwargs, and four rows with matching displayed numeric/boolean values but different original scalar/boolean boxing. There is no carried missing-module exemption, no capability gap, and zero exact structural comparisons. These rows are acceptance work items under the existing tutorial API issue, not 36 independent numerical bugs.
+
+The control runner compares every answer/capability/format field exactly and checks the explicit CPython, SymPy and mpmath release pins. Incidental oracle fields such as the CPython build timestamp do not determine answer equality; every real run retains its actual metadata in the raw reference record and reference-contract-controls.json. Immutable goldens and provenance are not rewritten. JSON-level equality preserves scalar boxing and distinguishes booleans from integers.
+
+For the light reference-contract preflight without a target build:
+
+```sh
+python test/conformance/sympy-002/observer-controls.py --python /absolute/pinned/python --evidence /existing/private/evidence --reference-only
+```
+
+The preflight runs the actual real-reference observer, checks frozen fixture hashes, accepts a build-metadata-only variant, and rejects changed release pins, cases, scalar boxing, capability, missing cases and boolean-to-integer substitutions. The normal full runner executes these same checks before the existing target-harness replay controls. Reference-only mode makes no target-agreement claim.

@@ -1,6 +1,7 @@
 """Replay measured reference mutations through the normal built Node harness.
 
-Requires the pinned real-reference interpreter, a fresh normal build and Node.
+Full mode requires the pinned real-reference interpreter, a normal build and Node.
+Reference-only mode requires the pinned interpreter and immutable fixtures.
 Only fixture recorder/KNOWN/provenance files are temporarily changed, with exact
 byte restoration in finally. No target implementation files are modified.
 """
@@ -16,6 +17,8 @@ import sys
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--python', required=True, help='absolute pinned reference interpreter')
 parser.add_argument('--node', default='node')
+parser.add_argument('--reference-only', action='store_true',
+                    help='run the real-reference contract preflight only; no target build or Node harness')
 parser.add_argument('--evidence', required=True, help='existing private evidence directory')
 args = parser.parse_args()
 fixture = Path(__file__).resolve().parent
@@ -73,10 +76,102 @@ def reference(name, setup):
     return json.loads(process.stdout)
 
 
+RELEASE_PINS = {'system': 'sympy', 'version': '1.14.0', 'mpmath': '1.3.0',
+                'python': '3.14.10', 'implementation': 'CPython'}
+
+
+def exact_json(value):
+    # JSON distinguishes bool/int and int/float even where Python equality does not.
+    return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def validate_reference(observed, golden):
+    for label, record in [('observed', observed), ('golden', golden)]:
+        pins = {name: record.get('oracle', {}).get(name) for name in RELEASE_PINS}
+        assert exact_json(pins) == exact_json(RELEASE_PINS), label + ' reference release pin mismatch'
+    answers = lambda record: {key: value for key, value in record.items() if key != 'oracle'}
+    assert exact_json(answers(observed)) == exact_json(answers(golden)), 'reference answer/capability mismatch'
+    # Incidental oracle metadata is retained in reference()'s raw JSON, not rewritten.
+
+
+def verify_fixture_hashes():
+    provenance = json.loads(files['provenance.json'])
+    for name, field in [('cases.json', 'cases_sha256'), ('record.py', 'recorder_sha256'),
+                        ('golden.json', 'golden_sha256')]:
+        assert hashlib.sha256((fixture / name).read_bytes()).hexdigest() == provenance[field], name
+
+
+def reference_contract_controls(observed, golden):
+    controls = []
+    different_build = json.loads(exact_json(observed))
+    different_build['oracle']['python_build'] += ' (different-build-only control)'
+    assert different_build['oracle']['python_build'] != observed['oracle']['python_build']
+    validate_reference(different_build, golden)
+    (evidence / 'different-build-only.json').write_text(exact_json(different_build) + '\n')
+    controls.append({'name': 'different-build-only', 'accepted': True})
+
+    def reject(name, changed):
+        try:
+            validate_reference(changed, golden)
+        except AssertionError:
+            controls.append({'name': name, 'accepted': False})
+            return
+        raise AssertionError('reference contract accepted negative control: ' + name)
+
+    for field in RELEASE_PINS:
+        changed = json.loads(exact_json(observed))
+        changed['oracle'][field] += '-wrong-release-control'
+        reject('wrong-release-' + field, changed)
+    changed = json.loads(exact_json(observed))
+    changed['cases'][0]['value'] = {'wrong_case': True}
+    reject('wrong-case', changed)
+    changed = json.loads(exact_json(observed))
+    changed['cases'][0]['value']['type']['name'] = 'Expr'
+    reject('wrong-scalar-boxing', changed)
+    changed = json.loads(exact_json(observed))
+    changed['capability']['available'] = False
+    reject('wrong-capability', changed)
+    changed = json.loads(exact_json(observed))
+    changed['cases'].pop()
+    reject('missing-case', changed)
+    changed = json.loads(exact_json(observed))
+
+    def unbox_bool(value):
+        if isinstance(value, dict):
+            if type(value.get('value')) is bool:
+                value['value'] = int(value['value'])
+                return True
+            return any(unbox_bool(item) for item in value.values())
+        return isinstance(value, list) and any(unbox_bool(item) for item in value)
+
+    assert unbox_bool(changed['cases'])
+    reject('bool-is-not-int', changed)
+    (evidence / 'reference-contract-controls.json').write_text(json.dumps({
+        'mode': 'reference-only' if args.reference_only else 'full-run',
+        'checks_only_reference_contract': True, 'controls': controls,
+        'release_pins': RELEASE_PINS, 'observed_oracle': observed['oracle'],
+        'golden_oracle': golden['oracle'], 'immutable_fixture_hashes_verified': True,
+        'incidental_metadata_policy': 'retain actual raw metadata; exclude it only from release/answer equality'
+    }, indent=2) + '\n')
+    return controls
+
+
+verify_fixture_hashes()
+if args.reference_only:
+    observed = reference('reference-baseline', '')
+    golden = json.loads((fixture / 'golden.json').read_text())
+    validate_reference(observed, golden)
+    controls = reference_contract_controls(observed, golden)
+    print(json.dumps({'reference_contract_controls': controls, 'target_harness_executed': False}, indent=2))
+    sys.exit(0)
+
+
 try:
     run('target-baseline', True, 'cases=36')
     original = reference('reference-baseline', '')
-    assert original == json.loads((fixture / 'golden.json').read_text())
+    golden = json.loads((fixture / 'golden.json').read_text())
+    validate_reference(original, golden)
+    reference_contract_controls(original, golden)
     inject(original, no_known=True)
     run('reference-replay', True, 'capability-gaps=0')
     restore()
