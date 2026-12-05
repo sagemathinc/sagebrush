@@ -47,3 +47,16 @@ try:
     float(f)
 except TypeError as e:
     print("TypeError")
+
+# creating symbols binds no user name (TESTS review of e8e719b3: Symbol went through Sage's var, which sets
+# __main__'s names, so "a = 5; from sympy.abc import X" overwrote a)
+import sys as _sys
+_main = _sys.modules["__main__"]
+_main.a = 5
+from sympy.abc import X as _X, Y as _Y
+import sympy as _sp
+_sp.Symbol("Q")
+print("a after import", _main.a, "Q bound", hasattr(_main, "Q"))
+# subs pairs one after another, as SymPy
+print((_X * _Y).subs([(_X, _Y), (_Y, 2)]), (_X * _Y).subs({_X: _Y, _Y: 2}), (_X * _Y).subs({_Y: _X, _X: 3}),
+      (_X**2 * _Y).subs([(_Y, _X), (_X, 3)]))

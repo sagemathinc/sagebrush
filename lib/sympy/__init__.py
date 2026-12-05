@@ -301,7 +301,12 @@ class Expr(object):
     def subs(self, *args):
         """The expression with symbols replaced: subs(old, new), subs([(old,
         new), ...]) or subs({old: new, ...})."""
-        return _wrap(self._e.subs(_subs_dict(args)))
+        # (one pair after another, as SymPy substitutes: a list in its order, a dict of symbols by name; all at once,
+        # (X*Y).subs([(X, Y), (Y, 2)]) gave 2*Y where SymPy gives 4 (TESTS review of e8e719b3))
+        e = self._e
+        for o, n in _subs_dict(args).items():
+            e = e.subs({o: n})
+        return _wrap(e)
 
     def diff(self, *symbols):
         return diff(self, *symbols)
@@ -328,7 +333,10 @@ class Symbol(Expr):
     __slots__ = ("name",)
 
     def __init__(self, name):
-        Expr.__init__(self, _E.var(name))
+        # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
+        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
+        _E._check_var_names((name,))
+        Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
 
 
@@ -337,6 +345,8 @@ def _subs_dict(args):
         pairs = [args]
     elif len(args) == 1 and isinstance(args[0], dict):
         pairs = list(args[0].items())
+        if all(isinstance(k, Symbol) for k, _ in pairs):
+            pairs.sort(key=lambda kv: kv[0].name)
     elif len(args) == 1 and isinstance(args[0], (list, tuple)):
         pairs = list(args[0])
     else:
