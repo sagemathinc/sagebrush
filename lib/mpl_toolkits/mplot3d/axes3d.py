@@ -3,7 +3,9 @@ plt.subplots(subplot_kw={'projection': '3d'}) and plt.axes(projection='3d') make
 drawn far to near in a box seen from (elev, azim, roll) through Matplotlib's perspective, with the box's back panes,
 grid, axis lines, ticks and labels where Matplotlib puts them (the geometry: _proj.py, ported from Matplotlib,
 NOTICE.md).  The 2-D Axes' other plotting methods raise NotImplementedError on a 3-D Axes rather than draw in the
-projected plane."""
+projected plane.
+
+Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012- Matplotlib Development Team): NOTICE.md."""
 
 import math
 

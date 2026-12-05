@@ -1,7 +1,9 @@
 """mpl_toolkits.mplot3d.art3d: the collections a 3-D Axes draws, as Matplotlib 3.11.1's: Poly3DCollection (a
 surface's patches, plot_surface's) and Line3DCollection (a wireframe's lines, plot_wireframe's).  Their colors as
 Matplotlib keeps them: shaded by the light (shade=True), or mapped through a colormap (cmap=, a ScalarMappable, so
-fig.colorbar(surf) shows it); get_facecolor() in the order they are drawn, far to near."""
+fig.colorbar(surf) shows it); get_facecolor() in the order they are drawn, far to near.
+
+Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012- Matplotlib Development Team): NOTICE.md."""
 
 import math
 

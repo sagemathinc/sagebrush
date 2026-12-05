@@ -448,7 +448,8 @@ as matplotlib draws it: `_proj.py` is its projection (`proj3d.world_transformati
 `set_box_aspect`), the box's panes, axis lines, ticks and labels (`axis3d.Axis._get_coord_info`,
 `_get_axis_line_edge_points`, `_draw_ticks`, `_draw_labels`, `draw_grid`, `active_pane`), and a surface's patches
 and shading (`cbook._array_perimeter`, `art3d._generate_normals`, `_shade_colors`); `axes3d.py` and `art3d.py` its
-`plot_surface`, `plot_wireframe`, autoscaling (`auto_scale_xyz`, `autoscale_view`) and depth order. The changes
+`plot_surface`, `plot_wireframe`, autoscaling (`auto_scale_xyz`, `autoscale_view`) and depth order; and
+`lib/_graphics.py`'s `mpl_ticks(three_d=True)` the 3-D step of `MaxNLocator._raw_ticks`. The changes
 made: rewritten in plain Python without NumPy, for a vertical z axis and linear scales only.
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that

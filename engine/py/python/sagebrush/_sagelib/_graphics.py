@@ -1793,7 +1793,8 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False):
     with room for `nbins` intervals (MaxNLocator.tick_values with at least
     two ticks in range; ported from matplotlib.ticker, NOTICE.md), including
     the ticks just outside the range, as its get_xticks() lists them.  three_d:
-    an axis of a 3-D Axes, whose raw step matplotlib takes 23/24 of."""
+    an axis of a 3-D Axes, whose raw step matplotlib takes 23/24 of (ported from
+    Matplotlib 3.11.1's tick locator, matplotlib License, PSF-based)."""
     vmin, vmax = _mpl_nonsingular(min(vmin, vmax), max(vmin, vmax), 1e-13, 1e-14)
     dv = vmax - vmin
     if not math.isfinite(dv):  # (a span past the doubles: matplotlib's numpy.arange fails)

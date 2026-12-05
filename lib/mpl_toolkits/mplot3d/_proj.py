@@ -2,7 +2,9 @@
 axis3d.py, art3d.py and proj3d.py, NOTICE.md): the box aspect, the projection matrix of a view (elev, azim, roll) at
 the camera distance 10, the panes, axis lines, ticks and labels of the box, and a surface's patches and shading.  Plain
 Python without NumPy, the same sums in the same order where Matplotlib's are NumPy's elementwise ones; a vertical z
-axis only (view_init's vertical_axis='z')."""
+axis only (view_init's vertical_axis='z').
+
+Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012- Matplotlib Development Team): NOTICE.md."""
 
 import math
 
