@@ -1259,21 +1259,16 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
-        if name in _ARRAY_OPS and len(args) > 1:
-            classed = [v for _, v in args if type(v) is RVector and v.attrs and "class" in v.attrs]
-            plain = [v for _, v in args if _is_plain_array(v)]
-            if classed and plain and (any("dim" not in v.attrs for v in classed) or
-                                      any(v.type == "complex" for v in plain)):
-                # (an operator on a classed value without a dim, such as a Date, and an array of one extent or of
-                # three and more gives a new classed array, which the classes' own functions don't handle by extent
-                # yet; a complex array gives a complex Date; both refused, never a wrong value.  A classed value
-                # that already has a dim, a table or Dates made from one, goes on with a real array, as on track/r)
-                raise NotSupported("%s() of a classed value and an array" % name)
-        elif len(args) > 1 and any(_is_plain_array(v) for _, v in args) and \
-                any(k is None and (has_class(v, "Date") or has_class(v, "difftime")) for k, v in args):
-            # (a Date or difftime given with an array to another function: paste() and max() of them take the Date
-            # as its day numbers; refused.  A classed control argument such as na.rm = goes on)
-            raise NotSupported("%s of a Date and an array" % ("%s()" % name if name else "this call"))
+        if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
+            if name in _ARRAY_OPS:
+                if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
+                        any(_is_plain_array(v) and v.type == "complex" for _, v in args):
+                    # (an operator on a classed value and a complex array gives a complex Date, which the Date
+                    # functions don't take yet; refused, never a host error)
+                    raise NotSupported("%s() of a classed value and an array" % name)
+            elif any(has_class(v, "Date") or has_class(v, "difftime") for _, v in args):
+                # (max() and min() of a Date and an array give the day numbers, not a Date; refused)
+                raise NotSupported("%s() of a Date and an array" % name)
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
@@ -1465,6 +1460,7 @@ def _table_checked(sess, f, e, v):
 
 
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
+_ARRAY_GUARDED = _ARRAY_OPS | {"max", "min"}
 
 
 def _is_plain_array(v):

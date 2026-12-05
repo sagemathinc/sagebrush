@@ -322,14 +322,10 @@ test("an array of three and more extents past max.print is refused, not printed 
   }
 });
 
-// (the automatic Codex review of #3580 at 0e75aac8) a Date made from an array reached Date code that doesn't handle
-// extents: label lookup and paste gave wrong values, complex data a host error; the combination is refused
-test("a classed value combined with an array of one or three and more extents is refused", () => {
-  for (const src of ['d <- as.Date(0) + array(c(1L, 2L), 2L, list(c("a", "b"))); d["b"]',
-                     "d <- as.Date(0) + array(c(1L, 2L), 2L); rep(d, 2L)",
-                     'paste(as.Date(0) + array(c(1L, 2L), c(1L, 1L, 2L), list("a", "b", c("c", "d"))))',
-                     "d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)",
-                     // (cx4's review at fb33895a) a Date that has a dim, with a complex array: a host error before
+// (the automatic Codex review of #3580 at 0e75aac8, cx4's at fb33895a) a classed value and a complex array give a
+// complex Date, which the Date functions don't take: a host error before; refused
+test("an operator on a classed value and a complex array is refused", () => {
+  for (const src of ["d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)",
                      'd <- as.Date(0) + table(c("a", "b", "b")); x <- d + array(c(1i, 2i), 2); as.character(x)']) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
@@ -338,17 +334,16 @@ test("a classed value combined with an array of one or three and more extents is
   }
 });
 
-// (reviews of #3580 at fb33895a and 0bad8cc6) a Date given with an array to a function other than an operator: paste()
-// and max() took it as its day numbers; refused.  A classed control argument such as na.rm = is not a value
-test("a Date given with an array to paste(), max() or c() is refused", () => {
-  for (const src of ["paste(as.Date(0), array(1:2, 2))",
-                     'd <- as.Date(0) + table(c("a", "b", "b")); paste(d, array(1:2, 2L))',
-                     "max(as.Date(0), array(1:2, 2))",
-                     "c(as.Date(0), array(1:2, c(1, 1, 2)))"]) {
+// (reviews of #3580 at 0bad8cc6 and e7d457df) max() and min() of a Date and an array, by position or by name, gave
+// the day numbers; refused
+test("max() or min() of a Date and an array is refused", () => {
+  for (const src of ["max(as.Date(0), array(1:2, 2))",
+                     "min(day = as.Date(5), array(1:2, 2L))",
+                     'd <- as.Date(0) + table(c("a", "b", "b")); max(d, d == d)']) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support (paste|max|c)\(\) of a Date and an array yet/, src);
+    assert.match(r.stderr, /doesn't support (max|min)\(\) of a Date and an array yet/, src);
   }
 });
 

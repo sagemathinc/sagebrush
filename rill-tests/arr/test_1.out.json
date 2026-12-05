@@ -431,6 +431,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "Time differences in days\n\na b \n0 0 \nTime differences in days\n\nb a \n0 0 \nTime differences in days\n\nb a \n0 0 \nTime difference of 0 days\nTime differences in days\n\n b  a \n 1 -1 \n[1] 2\nNULL\n           a         <NA> \n\"1970-01-02\"           NA \n           b            a \n\"1970-01-03\" \"1970-01-02\" \nTime differences in days\ng\nb a \n0 0 \nTime differences in days\ng\na b \n0 0 \n"
+  },
+  {
+   "id": "arr-date-plus-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           b \n\"1970-01-03\" \n           a            b \n\"1970-01-02\" \"1970-01-03\" \n           a            b            a            b \n\"1970-01-02\" \"1970-01-03\" \"1970-01-02\" \"1970-01-03\" \n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-02\" \"1970-01-03\"\n[1] \"1970-01-03\"\n[1] \"1970-01-02\" \"1970-01-03\"\n[1] \"Friday\"   \"Saturday\"\n[1] 2\n[1] \"1970-01-02\" \"1970-01-03\"\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\" \"1970-01-05\" \"1970-01-06\"\n[6] \"1970-01-07\" \"1970-01-08\" \"1970-01-09\"\n[1] \"1969-12-31\" \"1969-12-30\"\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "arr-date-table-paste",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02 TRUE\" \"1970-01-03 TRUE\"\n[1] \"0 TRUE\" \"0 TRUE\"\n[1] \"1970-01-01 1\" \"1970-01-01 2\"\n[1] \"1970-01-01 1\" \"1970-01-01 2\"\n           a            b \n\"1970-01-02\" \"1970-01-02\" \n           b \n\"1970-01-02\" \n           a            b            a            b \n\"1970-01-02\" \"1970-01-02\" \"1970-01-02\" \"1970-01-02\" \n           a            b \n\"1970-01-02\" \"1970-01-02\" \n"
+  },
+  {
+   "id": "arr-names-assign-classed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n[1] \"1970-01-01\" \"1970-01-02\"\na b \n1 2 \n[1] \"1970-01-01\" NA          \n[1] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\"\n[1] \"0\" \"1\"\n"
   }
  ],
  "file": "rill-tests/arr/test_1.R",

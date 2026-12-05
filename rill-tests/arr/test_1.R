@@ -143,3 +143,9 @@ d <- as.Date(0) + table(c("a", "b", "b")); format(d); weekdays(d); months(d); re
 x <- array(1:2, 2, list(c("p", "q"))); names(x) <- c("u", "v"); x; names(x); names(x) <- "z"; x; names(x) <- NULL; x; y <- array(1:8, c(2, 2, 2)); names(y) <- letters[1:8]; names(y); dim(y)
 #-- arr-date-one-extent-kept
 d <- as.Date(0) + table(c("a", "b", "b")); n <- d - d; n; rev(n); n[2:1]; n["b"]; d[2:1] - d; dim(d[2:1]); dim(d[2]); d[c("a", "zz")]; d2 <- as.Date(0) + table(g = c("a", "b", "b")); d2[2:1]; (d2 - d2)[2:1]; d2 - d2
+#-- arr-date-plus-array
+d <- as.Date(0) + array(c(1L, 2L), 2L, list(c("a", "b"))); d["b"]; d; rep(d, 2L); x <- as.Date(0) + array(c(1L, 2L), 2L); rep(x, 2L); x[2]; format(x); weekdays(x); dim(x); paste(as.Date(0) + array(c(1L, 2L), c(1L, 1L, 2L), list("a", "b", c("c", "d")))); as.Date(0) + array(1:8, c(2, 2, 2)); as.Date(0) - array(1:2, 2); as.Date(0) > array(1:2, 2)
+#-- arr-date-table-paste
+d <- as.Date(0) + table(c("a", "b", "b")); paste(d, d == d); paste(d - d, d == d); paste(as.Date(0), array(1:2, 2)); paste(day = as.Date(0), array(1:2, 2L)); x <- as.Date(0) + (d == d); x; x["b"]; rep(x, 2); (d == d) + as.Date(0)
+#-- arr-names-assign-classed
+x <- 1:2; names(x) <- factor(c("a", "b")); x; names(x) <- as.Date(0:1); names(x); y <- array(1:2, 2); names(y) <- factor(c("a", "b")); y; names(y) <- as.Date(c(0, NA)); names(y); z <- array(1:8, c(2, 2, 2)); names(z) <- factor(letters[1:8]); names(z); w <- 1:2; names(w) <- as.Date(0:1) - as.Date(0); names(w)

@@ -240,6 +240,19 @@ def subassign2(sess, call, args):
     return subassign(sess, call, [args[0], (None, i), ("value", value)])
 
 
+def _as_text(value):
+    """value as as.character() reads it for names<-: a factor's labels and a Date's text, R 4.5.3 (names(x) <-
+    factor(c("a", "b")) names x a and b, not 1 and 2); another class reads as its values, as before."""
+    from .factors import is_factor, labels_of
+    from .values import has_class
+    if is_factor(value):
+        return RVector("character", labels_of(value))
+    if has_class(value, "Date"):
+        from .dates import as_character
+        return as_character(value)
+    return value
+
+
 def names_assign(sess, call, args):
     """`names<-`(x, value)."""
     x, value = args[0][1], args[1][1]
@@ -261,7 +274,7 @@ def names_assign(sess, call, args):
         raise RError("'names' attribute [%d] must be the same length as the vector [%d]" % (len(value.data), n), call)
     # (the names, built in place from the value coerced)
     with mem.reserve(n, "character"):
-        names = list(value.data) if value.type == "character" else _coerce(value, "character")
+        names = list(value.data) if value.type == "character" else _coerce(_as_text(value), "character")
         names.extend(itertools.repeat(None, n - len(value.data)))
         if one_extent:
             attrs.pop("names", None)
