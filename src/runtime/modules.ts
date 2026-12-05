@@ -15,6 +15,7 @@ import * as CR from "./crmath";
 import * as PG from "./pygamma";
 import { floatRepr, intDigits } from "./format";
 import { admitHeap, heapLimit } from "./heap";
+import { documentBuiltin } from "./builtin-docs";
 
 export const sysModules = new PyDict();
 const factories: Record<string, (m: any) => void> = Object.create(null);
@@ -229,6 +230,12 @@ export function importModule(name: string): any {
       throw e;
     }
     checkModuleArity(m);
+    // Attach public documentation to the final callable, including functions whose argument checks were
+    // installed by the module itself. No private runtime slots or catalog internals become Python attributes.
+    for (const k of Object.keys(m)) {
+      const value = Object.getOwnPropertyDescriptor(m, k)?.value;
+      if (typeof value === "function" && !isType(value)) documentBuiltin(value, name, k);
+    }
   } else {
     m = loader.load(name);
     if (m === null) {
