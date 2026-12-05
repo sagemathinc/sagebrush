@@ -90,12 +90,12 @@ fn pack(a: &[BigInt], b: usize) -> BigInt {
     if a.iter().any(|c| c.bits() as usize >= b) {
         return a.iter().rev().fold(BigInt::zero(), |z, c| (z << b) + c);
     }
-    let (words, negative) = pack_words(a, b as u64, (a.len() * b) / 64 + 2);
+    let (words, negative) = pack_words(a, b as u64, (a.len() * b) / 64 + 2, false);
     let value = from_words(&words);
     if negative { -value } else { value }
 }
 
-fn pack_words(a: &[BigInt], slot: u64, words: usize) -> (Vec<u64>, bool) {
+fn pack_words(a: &[BigInt], slot: u64, words: usize, metered: bool) -> (Vec<u64>, bool) {
     let mut pos = vec![0u64; words];
     let mut neg = None;
     for (i, c) in a.iter().enumerate() {
@@ -110,7 +110,7 @@ fn pack_words(a: &[BigInt], slot: u64, words: usize) -> (Vec<u64>, bool) {
             bit += 64;
         });
     }
-    let negative = neg.is_some_and(|neg| zmul::subtract_packed(&mut pos, &neg));
+    let negative = neg.is_some_and(|neg| zmul::subtract_packed(&mut pos, &neg, metered));
     while pos.last() == Some(&0) {
         pos.pop();
     }
@@ -353,8 +353,8 @@ fn compose_mul(a: &[BigInt], b: &[BigInt], meter: &mut Meter) -> Result<ZPoly, S
     }.ok_or_else(|| COMPOSE_WORK.to_string())?;
     compose_charge(meter, work.saturating_add(32 * (wa as u64 + wb as u64)))?;
     // One spare word lets the final shifted limb write its zero high part.
-    let (x, xneg) = pack_words(a, slot, wa + 1);
-    let y = (!std::ptr::eq(a, b)).then(|| pack_words(b, slot, wb + 1));
+    let (x, xneg) = pack_words(a, slot, wa + 1, true);
+    let y = (!std::ptr::eq(a, b)).then(|| pack_words(b, slot, wb + 1, true));
     let (yw, yneg) = y.as_ref().map_or((x.as_slice(), xneg), |(w, neg)| (w.as_slice(), *neg));
     let z = if schoolbook { zmul::mul_words_schoolbook(&x, yw) } else { mul_words_local(&x, yw) };
     let terms = a.len() + b.len() - 1;
