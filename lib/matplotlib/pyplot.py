@@ -488,6 +488,105 @@ def _fmt_num(v):
     return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
+# matplotlib's Quiver.set properties (its PolyCollection's): those that change nothing drawn here, and the rest,
+# which quiver refuses when they are not among its own keywords; any other keyword is matplotlib's AttributeError
+_QUIVER_PROPS = {"UVC", "aa", "agg_filter", "alpha", "animated", "antialiased", "antialiaseds", "array", "capstyle", "clim",
+                 "clip_box", "clip_on", "clip_path", "cmap", "color", "dashes", "ec", "edgecolor", "edgecolors", "facecolor",
+                 "facecolors", "fc", "figure", "gid", "hatch", "hatch_linewidth", "hatchcolor", "in_layout", "joinstyle",
+                 "label", "linestyle", "linestyles", "linewidth", "linewidths", "ls", "lw", "mouseover", "norm",
+                 "offset_transform", "offsets", "path_effects", "paths", "picker", "pickradius", "rasterized", "sizes",
+                 "sketch_params", "snap", "transOffset", "transform", "url", "urls", "verts", "verts_and_codes", "visible",
+                 "zorder"}
+_QUIVER_NOOP = {"aa", "animated", "antialiased", "antialiaseds", "gid", "in_layout", "mouseover", "picker", "pickradius",
+                "rasterized", "snap"}
+_UNITS = ("width", "height", "dots", "inches", "x", "y", "xy")
+_NORM_SCALES = ("asinh", "function", "functionlog", "linear", "log", "logit", "symlog")
+_K = object()  # (quiver's color not given: matplotlib's 'k')
+# (numpy.ma's MaskError, which matplotlib's set_UVC raises for one C with a masked arrow among several)
+_MaskError = type("MaskError", (Exception,), {"__module__": "numpy.ma.core"})
+
+
+def _rgba_array(c, alpha=None):
+    """matplotlib's to_rgba_array: c one color or a sequence of them (an (n, 3) or (n, 4) array too), as a list
+    of (r, g, b, a); alpha, a number or one per color, replacing each one's; 'none' no colors"""
+    import numpy as np
+    from numbers import Real
+    from matplotlib.colors import _iterable
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], Real):
+        if alpha is None:
+            c, alpha = c
+        else:
+            c = c[0]
+    al = [float(a) for a in np.asarray(alpha, dtype=float).ravel().tolist()] if alpha is not None and _iterable(alpha) else None
+    if isinstance(c, np.ndarray) and c.dtype.kind in "if" and c.ndim == 2 and c.shape[1] in (3, 4):
+        rows = [tuple(float(v) for v in r) for r in c.tolist()]
+        if al is not None:
+            if len(rows) == 1 and len(al) > 1:
+                rows = rows * len(al)
+            elif len(rows) != len(al):
+                raise ValueError("The number of colors must match the number of alpha values if there are more than one of each.")
+        out = [r[:3] + (al[i] if al is not None else float(alpha) if alpha is not None else r[3] if len(r) == 4 else 1.0,)
+               for i, r in enumerate(rows)]
+        if any(v < 0 or v > 1 for r in out for v in r):
+            raise ValueError("RGBA values should be within 0-1 range")
+        return out
+    if isinstance(c, str) and c.lower() == "none":
+        return []
+    try:
+        if al is not None:
+            return [tuple(_to_rgba(c, a)) for a in al]
+        return [tuple(_to_rgba(c, alpha))]
+    except TypeError:
+        pass
+    except ValueError as e:
+        if e.args == ("'alpha' must be between 0 and 1, inclusive",):
+            raise
+    if isinstance(c, str):
+        raise ValueError("%r is not a valid color value." % (c,))
+    if len(c) == 0:
+        return []
+    seq = isinstance(c, (list, tuple))
+    lens = {len(cc) if isinstance(cc, (list, tuple)) else -1 for cc in c} if seq else None
+    if lens in ({3}, {4}):  # (matplotlib's quick path: the numbers as they are)
+        rgba = [tuple(float(v) for v in cc) + ((1.0,) if len(cc) == 3 else ()) for cc in c]
+    else:
+        rgba = [tuple(_to_rgba(cc)) for cc in c]
+    if alpha is not None:
+        A = al if al is not None else [float(alpha)]
+        if len(A) not in (1, len(rgba)):
+            raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (len(A), len(rgba)))
+        rgba = [r[:3] + (A[i] if len(A) > 1 else A[0],) for i, r in enumerate(rgba)]
+        if seq:  # (an explicit alpha does not make 'none' visible)
+            rgba = [r[:3] + (0.0,) if isinstance(cc, str) and cc == "none" else r for r, cc in zip(rgba, c)]
+    return rgba
+
+
+def _alpha_checked(alpha):
+    """a collection's alpha, checked as matplotlib's set_alpha checks it: a number in [0, 1], or an array of them"""
+    import numpy as np
+    from numbers import Real
+    from matplotlib.colors import _iterable
+    if alpha is None:
+        return None
+    if isinstance(alpha, str):
+        raise TypeError("alpha must be numeric or None, not a string")
+    if not _iterable(alpha):
+        if not isinstance(alpha, Real):
+            raise TypeError("alpha must be numeric or None, not %s" % (type(alpha),))
+        if not 0 <= alpha <= 1:
+            raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
+        return alpha
+    A = np.asarray(alpha)
+    if not (0 <= A.min() and A.max() <= 1):
+        raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (A.min(), A.max()))
+    return A
+
+
+def _rgba_css(r):
+    """an (r, g, b, a) as the SVG's (hex color, opacity)"""
+    return "#%02x%02x%02x" % tuple(int(float(v) * 255 + 0.5) for v in r[:3]), float(r[3])
+
+
 class Axes:
     __sagebrush_missing__ = _missing("Axes")
 
@@ -535,7 +634,7 @@ class Axes:
         # finite value on an axis asks the same, as matplotlib's autoscale_view: the view goes when other data has a
         # value there, or when it is the initial one; else it stays)
         b = p.bbox()
-        data = isinstance(p, (Line, Points, Rects, Polygon)) or type(p).__name__ in ("Patches", "Segments")
+        data = isinstance(p, (Line, Points, Rects, Polygon)) or type(p).__name__ in ("Patches", "Segments", "Quiver")
         for i, a, scale in ((0, "x", scalex), (2, "y", scaley)):
             if not scale:
                 continue
@@ -713,15 +812,19 @@ class Axes:
             out.append(Line2D(self._add(p, scalex, scaley)))
         return out
 
-    def quiver(self, *args, color=None, cmap=None, label=None, scale=None, scale_units=None, units="width",
-               angles="uv", width=None, headwidth=3, headlength=5, headaxislength=4.5, minshaft=1, minlength=1,
-               pivot="tail", alpha=None, **kw):
+    def quiver(self, *args, color=_K, cmap=None, norm=None, label=None, alpha=None, scale=None, scale_units=None,
+               units="width", angles="uv", width=None, headwidth=3, headlength=5, headaxislength=4.5, minshaft=1,
+               minlength=1, pivot="tail", **kw):
         """A field of arrows, as matplotlib's quiver: quiver([X, Y,] U, V, [C], **kw). X and Y default to the
-        indices of U's columns and rows; 1-d X and Y with a 2-d U are its grid (meshgrid). Each arrow starts at
-        (X, Y) and points along (U, V); its length is |(U, V)| / scale axes widths, scale chosen from the
-        arrows' mean length and their number as matplotlib's autoscaling does, unless given. angles="xy",
-        scale_units="xy", scale=1 draws (U, V) in data units, from (X, Y) to (X + U, Y + V). C colors the
-        arrows through cmap; color= gives one color or one per arrow.
+        indices of U's columns and rows; X and Y as long as U's columns and rows are its grid (meshgrid), else
+        they must be as long as each other. U, V and C each give one value per arrow or one for all; an arrow
+        whose U, V or C is not finite is not drawn. Each arrow starts at (X, Y) and points along (U, V); its
+        length is |(U, V)| / scale axes widths, scale chosen from the drawn arrows' mean length and their
+        number as matplotlib's autoscaling does, unless given. angles="xy", scale_units="xy", scale=1 draws
+        (U, V) in data units, from (X, Y) to (X + U, Y + V); angles may also be degrees, one per arrow or one.
+        C colors the arrows through norm (a Normalize, the data's range by default) and cmap
+        (rcParams['image.cmap'] by default); color= gives one color or one per arrow (cycling), alpha= one
+        opacity or one per arrow. The arrows are painted one over another in order.
 
         EXAMPLES::
 
@@ -731,58 +834,172 @@ class Axes:
             (2, 18.0)
         """
         import numpy as np
+        from matplotlib.colors import Normalize
         if len(args) not in (2, 3, 4, 5):
             raise TypeError("quiver() takes from 2 to 5 positional arguments but %d were given" % len(args))
-        C = args[4] if len(args) == 5 else args[2] if len(args) == 3 else None
-        U, V = (np.asarray(args[2], dtype=float), np.asarray(args[3], dtype=float)) if len(args) >= 4 else \
-            (np.asarray(args[0], dtype=float), np.asarray(args[1], dtype=float))
-        if len(args) >= 4:
-            X, Y = np.asarray(args[0], dtype=float), np.asarray(args[1], dtype=float)
+        if kw.get("data", 0) is None:
+            del kw["data"]
+        if "data" in kw:
+            raise NotImplementedError("quiver(..., data=...): arguments looked up by name in data are not supported by "
+                                      "Sagebrush's matplotlib yet")
+        # (matplotlib's _parse_args: each argument at least 1-d)
+        A = [np.atleast_1d(np.asarray(a)) for a in args]
+        X = Y = C = None
+        if len(A) in (2, 3):
+            U, V = A[0], A[1]
+            C = A[2] if len(A) == 3 else None
         else:
-            nr, nc = (U.shape if U.ndim == 2 else (1, U.size))
-            X, Y = np.meshgrid(np.arange(nc, dtype=float), np.arange(nr, dtype=float))
-        if X.ndim == 1 and Y.ndim == 1 and U.ndim == 2 and X.size == U.shape[1] and Y.size == U.shape[0]:
-            X, Y = np.meshgrid(X, Y)
-        cols = [a.ravel().tolist() for a in (X, Y, U, V)]
-        n = max(len(c) for c in cols)
-        for c in cols:
-            if len(c) not in (1, n):
-                raise ValueError("Argument U has a size %d which does not match %d, the number of arrow positions" % (len(c), n))
-        X, Y, U, V = [c * n if len(c) == 1 else c for c in cols]
+            X, Y, U, V = A[:4]
+            C = A[4] if len(A) == 5 else None
+        for name, a in (("X", X), ("Y", Y)):
+            if a is not None and a.dtype.kind not in "biuf":
+                raise NotImplementedError("quiver: %s of %s values (matplotlib's unit conversion: categories, dates) is "
+                                          "not supported by Sagebrush's matplotlib" % (name, a.dtype))
+        if U.ndim > 2:
+            raise ValueError("too many values to unpack (expected 2, got %d)" % U.ndim)
+        nr, nc = (1, U.shape[0]) if U.ndim == 1 else U.shape
+        if X is not None:
+            X, Y = X.ravel(), Y.ravel()
+            if len(X) == nc and len(Y) == nr:
+                X, Y = (g.ravel() for g in np.meshgrid(X, Y))
+            elif len(X) != len(Y):
+                raise ValueError("X and Y must be the same size, but X.size is %d and Y.size is %d." % (X.size, Y.size))
+        else:
+            X, Y = (g.ravel() for g in np.meshgrid(np.arange(nc), np.arange(nr)))
+        n = len(X)
+        if not isinstance(pivot, str):
+            raise AttributeError("'%s' object has no attribute 'lower'" % type(pivot).__name__)
+        pivot = "middle" if pivot.lower() == "mid" else pivot.lower()
+        if pivot not in ("tail", "middle", "tip"):
+            raise ValueError("%r is not a valid value for pivot. Supported values are 'tail', 'middle', 'tip'" % (pivot,))
+        # (the arrows' colors, matplotlib's facecolors: color, 'k' unless given, None the patch default)
+        if color is _K:
+            color = "k"
+        elif color is None:
+            color = rcParams["patch.facecolor"]
+        fc = _rgba_array(color)
+        alpha = _alpha_checked(alpha)
+        if alpha is not None:
+            fc = _rgba_array(color, alpha)
+        cmap = _cmap(cmap)
+        if norm is not None and not isinstance(norm, Normalize):
+            if not isinstance(norm, str):
+                raise TypeError("'norm' must be an instance of matplotlib.colors.Norm, str or None, not a %s" % type(norm).__name__)
+            if norm not in _NORM_SCALES:
+                raise ValueError("%r is not a valid value for norm." % (norm,))
+            if norm != "linear":
+                raise NotImplementedError("quiver(norm=%r): only a linear norm (Normalize) is supported by Sagebrush's "
+                                          "matplotlib yet" % (norm,))
+            norm = Normalize()
+        for k in kw:
+            if k not in _QUIVER_PROPS:
+                raise AttributeError("Quiver.set() got an unexpected keyword argument %r" % (k,))
+            if k not in _QUIVER_NOOP:
+                raise NotImplementedError("quiver(%s=...): the Quiver property %r is not supported by Sagebrush's "
+                                          "matplotlib yet" % (k, k))
+        for name, u in (("units", units), ("scale_units", scale_units)):
+            if not (u is None and name == "scale_units") and (not isinstance(u, str) or u not in _UNITS):
+                raise ValueError("%r is not a valid value for units." % (u,))
         if units != "width":
             raise NotImplementedError("quiver(units=%r): Sagebrush's matplotlib measures arrows in axes widths (units='width')" % (units,))
         if scale_units not in (None, "width", "xy"):
             raise NotImplementedError("quiver(scale_units=%r): Sagebrush's matplotlib has 'width' and 'xy'" % (scale_units,))
-        if angles not in ("uv", "xy"):
-            raise NotImplementedError("quiver(angles=...): Sagebrush's matplotlib has 'uv' and 'xy'")
+        deg2rad = ("ufunc 'deg2rad' not supported for the input types, and the inputs could not be safely coerced to any "
+                   "supported types according to the casting rule ''safe''")
+        thetas = None
+        if isinstance(angles, str):
+            if angles not in ("uv", "xy"):
+                raise TypeError(deg2rad)
+        else:
+            T = np.atleast_1d(np.asarray(angles))
+            if T.dtype.kind not in "biuf":
+                raise TypeError(deg2rad)
+            # (degrees, counterclockwise from the x axis on the screen; one not finite is 0, as matplotlib's)
+            thetas = [math.radians(t) if math.isfinite(t) else 0.0 for t in T.astype(float).ravel().tolist()]
+        for name, v in (("scale", scale), ("width", width)):
+            if isinstance(v, str):
+                raise TypeError("can't multiply sequence by non-int of type 'numpy.float64'")
+        head = [float(v) for v in (headwidth, headlength, headaxislength, minshaft, minlength)]
+        # (matplotlib's set_UVC: U, V and C flattened, each not finite value masking its arrow; each as many as the
+        # arrows or one)
+        vals, bad = {}, {}
+        for name, a in (("U", U), ("V", V), ("C", C)):
+            if a is None:
+                continue
+            if a.dtype.kind == "c":
+                raise NotImplementedError("quiver: complex %s is not supported by Sagebrush's matplotlib" % name)
+            if a.dtype.kind not in "biuf":
+                raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
+                                "coerced to any supported types according to the casting rule ''safe''")
+            vals[name] = [float(v) for v in a.ravel().tolist()]
+            bad[name] = [not math.isfinite(v) for v in vals[name]]
+        for name in ("U", "V", "C"):
+            if name in vals and len(vals[name]) not in (n, 1):
+                raise ValueError("Argument %s has a size %d which does not match %d, the number of arrow positions"
+                                 % (name, len(vals[name]), n))
+        sizes = [len(v) for v in vals.values()]
+        m = 0 if 0 in sizes else max(sizes)  # (the mask's length: U's, V's and C's broadcast)
+        mask = [any(b[i % len(b)] for b in bad.values()) for i in range(m)]
+        if C is not None and any(mask) and len(vals["C"]) != m:
+            raise _MaskError("Mask and data not compatible: data size is %d, mask size is %d." % (len(vals["C"]), m))
+        Uf = [1.0 if b else v for v, b in zip(vals["U"], bad["U"])]
+        Vf = [1.0 if b else v for v, b in zip(vals["V"], bad["V"])]
+        k = 0 if 0 in (len(Uf), len(Vf)) else max(len(Uf), len(Vf))  # (the vectors: U's and V's broadcast)
+        if thetas is not None and not (len(thetas) in (1, k) or k == 1):
+            raise ValueError("operands could not be broadcast together with shapes (%d,8) (%d,1) " % (k, len(thetas)))
+        mags = [math.hypot(Uf[i % len(Uf)], Vf[i % len(Vf)]) for i in range(k)]
         if scale is None:
             if scale_units == "xy":
                 raise NotImplementedError("quiver(scale_units='xy') needs scale= in Sagebrush's matplotlib")
-            mags = [math.hypot(u, v) for u, v in zip(U, V) if u == u and v == v]
-            amean = sum(mags) / len(mags) if mags else 0.0
-            # (matplotlib's autoscaling: the mean arrow about a 1.8 * max(10, sqrt(N))-th of the axes' width)
-            scale = 1.8 * amean * max(10.0, math.sqrt(n)) or 1.0
-        if width is None:
-            width = 0.06 / min(max(math.sqrt(n), 8.0), 25.0)
-        colors = None
+            # (matplotlib's autoscaling: the mean of the drawn arrows' lengths about a 1.8 * max(10, sqrt(N))-th
+            # of the axes' width; NaN with none drawn)
+            drawn = [a for i, a in enumerate(mags) if not (m and mask[i % m])]
+            amean = sum(drawn) / len(drawn) if drawn else math.nan
+            scale_v = 1.8 * amean * max(10.0, math.sqrt(n))
+        else:
+            scale_v = float(scale)
+        width_v = 0.06 / min(max(math.sqrt(n), 8.0), 25.0) if width is None else float(width)
         if C is not None:
-            cv = np.asarray(C, dtype=float).ravel().tolist()
-            lo, hi = min(cv), max(cv)
-            colors = [colormap((v - lo) / (hi - lo) if hi > lo else 0.5, _cmap(cmap) or "viridis") for v in cv]
-            color = None
-        elif color is not None and not isinstance(color, str) and not (isinstance(color, tuple) and len(color) in (3, 4)
-                                                                       and isinstance(color[0], (int, float))):
-            colors = [to_color(c) for c in color]
-            color = None
-        col = to_color(color) if color is not None else (None if colors else to_color(kw.pop("facecolor", "black")))
-        if alpha is not None:
-            col, colors = col and _opaque(col), colors and [_opaque(c) for c in colors]
-        p = Quiver(X, Y, U, V, float(scale), float(width), color=col, colors=colors, label=label, angles=angles,
-                   scale_units=scale_units, pivot=pivot, headwidth=float(headwidth), headlength=float(headlength),
-                   headaxislength=float(headaxislength), minshaft=float(minshaft), minlength=float(minlength), alpha=alpha)
+            # (mapped: norm (autoscaled from the drawn arrows' values, as matplotlib's) then cmap; alpha one for
+            # all or one per value)
+            if isinstance(alpha, np.ndarray) and alpha.size != len(vals["C"]):
+                raise ValueError('Data array shape, (%d,) is incompatible with alpha array shape, %s. This can occur with '
+                                 'the deprecated behavior of the "flat" shading option, in which a row and/or column of '
+                                 'the data array is dropped.' % (len(vals["C"]), tuple(alpha.shape)))
+            good = C.ravel()[np.array([i for i in range(len(vals["C"])) if not (mask[i % m] if m else False)], dtype=int)]
+            norm = norm if norm is not None else Normalize()
+            if good.size and norm.vmin is None:
+                norm.vmin = good.min()
+            if good.size and norm.vmax is None:
+                norm.vmax = good.max()
+            ts = [float(t) for t in norm(good).tolist()] if good.size else []
+            name = cmap or rcParams["image.cmap"]
+            al = None if alpha is None else [float(a) for a in alpha.ravel().tolist()] if isinstance(alpha, np.ndarray) else [float(alpha)]
+            fills, it = [], iter(ts)
+            for i in range(len(vals["C"])):
+                if m and mask[i % m]:
+                    fills.append(None)
+                    continue
+                css = colormap(next(it), name)
+                fills.append((css, al[i % len(al)] if al else 1.0))
+        else:
+            fills = [_rgba_css(r) for r in fc]
+        # (each arrow: its tail, and its vector or None where masked)
+        us = [None if (m and mask[i % m]) or not k else Uf[i % len(Uf)] for i in range(n)]
+        vs = [None if (m and mask[i % m]) or not k else Vf[i % len(Vf)] for i in range(n)]
+        # (the legend's swatch: the first of the colors given, mapped or not, as matplotlib's)
+        swatch = "none" if not fc else ("rgba(%d, %d, %d, %s)" % (tuple(int(v * 255 + 0.5) for v in fc[0][:3]) + (_fmt_num(fc[0][3]),))
+                                        if fc[0][3] < 1 else _rgba_css(fc[0])[0])
+        p = Quiver(X.tolist(), Y.tolist(), us, vs, scale_v, width_v, color=swatch, fills=fills, label=label,
+                   angles=angles if thetas is None else None, thetas=thetas, scale_units=scale_units, pivot=pivot,
+                   headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4])
         art = _Artist(self._add(p), "quiver.Quiver")
-        art.N, art.scale, art.width = n, float(scale), float(width)
-        art.X, art.Y, art.U, art.V = np.array(X), np.array(Y), np.array(U), np.array(V)
+        art.N, art.scale, art.width = n, scale_v if scale is None else scale, width_v if width is None else width
+        art.X, art.Y, art.XY = X, Y, np.column_stack((X, Y))
+        # (U and V flattened, a masked value 1, as matplotlib's)
+        art.U, art.V = [np.where(np.isfinite(a), a, 1) if a.dtype.kind == "f" and not np.all(np.isfinite(a)) else a
+                        for a in (U.ravel(), V.ravel())]
+        art.pivot, art.angles, art.scale_units, art.units = pivot, angles, scale_units, units
         return art
 
     def scatter(self, x, y, s=None, c=None, marker="o", cmap=None, alpha=None, label=None,

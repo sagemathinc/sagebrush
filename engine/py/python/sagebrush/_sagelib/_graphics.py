@@ -1146,7 +1146,11 @@ class Quiver(Primitive):
     arrow whose shaft is `width` of the axes' width wide, headwidth 3, headlength 5 and headaxislength 4.5 shaft
     widths; an arrow shorter than its head (minshaft 1) shrinks whole, and one shorter than a shaft width (minlength
     1) is a dot. Lengths: |(u, v)| / scale axes widths (angles "uv", the default: the direction (u, v) on the
-    screen), or with angles="xy" and scale_units="xy" from (x, y) to (x + u/scale, y + v/scale) in data."""
+    screen), or with angles="xy" and scale_units="xy" from (x, y) to (x + u, y + v) in data, its length divided by
+    scale. A length is capped at 2**16 shaft widths and a negative one is 0 (a dot), as matplotlib's; an arrow whose
+    vector or color value is missing (u or v None) is not drawn. Options: fills, each arrow's (CSS color, opacity)
+    in turn (or None: that arrow not drawn), cycling, none for no arrows; thetas, each arrow's direction in
+    radians (numeric angles=); pivot "tail", "middle" or "tip"."""
     kind = "quiver"
 
     def __init__(self, xs, ys, us, vs, scale, width, **options):
@@ -1159,59 +1163,121 @@ class Quiver(Primitive):
         # (the arrows' tails only, as matplotlib's data limits, in xy units too: set the limits to show the tips)
         return _bbox(self.xs, self.ys)
 
-    def _arrow(self, L, w):
-        """the arrow's outline in pixels, along +x from its tail at the origin: L long, w its shaft's width"""
+    def _shape(self, n):
+        """the arrow's outline in shaft widths, along +x from its tail at the origin (y down), n shaft widths long"""
         o = self.options
         hw, hl, ha = o.get("headwidth", 3.0), o.get("headlength", 5.0), o.get("headaxislength", 4.5)
-        if L < w * o.get("minlength", 1.0):
-            r = w * o.get("minlength", 1.0) / 2
-            return [(r * math.cos(k * math.pi / 3), r * math.sin(k * math.pi / 3)) for k in range(6)], True
-        n = L / w
-        full = max(n, o.get("minshaft", 1.0) * hl)
-        pts = [(0, -0.5), (full - ha, -0.5), (full - hl, -hw / 2), (full, 0), (full - hl, hw / 2), (full - ha, 0.5), (0, 0.5)]
-        k = w * n / full
-        return [(x * k, y * k) for x, y in pts], False
+        minlen = o.get("minlength", 1.0)
+        if n < minlen:
+            # (a dot, about the point whatever the pivot)
+            r = minlen / 2
+            return [(r * math.cos(k * math.pi / 3), r * math.sin(k * math.pi / 3)) for k in range(6)]
+        minsh = o.get("minshaft", 1.0) * hl
+        full = n if n >= minsh else minsh
+        k = 1.0 if n >= minsh else (n / minsh if minsh else 0.0)
+        pts = [(x * k, y * k) for x, y in
+               [(0, -0.5), (full - ha, -0.5), (full - hl, -hw / 2), (full, 0), (full - hl, hw / 2), (full - ha, 0.5), (0, 0.5)]]
+        pivot = o.get("pivot")
+        tip = pts[3][0]
+        if pivot in ("middle", "mid"):
+            pts = [(a - tip / 2, b) for a, b in pts]
+        elif pivot == "tip":
+            pts = [(a - tip, b) for a, b in pts]
+        return pts
+
+    @staticmethod
+    def _screen(P):
+        """data -> pixels (x right, y up from the axes' corner), as matplotlib's transData: on a log axis a value
+        not above 0 is 1000 decades below 1 (its nonpositive='clip')"""
+        def t(v, log, lo, hi):
+            if log:
+                v = math.log10(v) if v > 0 else -1000.0
+                lo, hi = math.log10(lo), math.log10(hi)
+            return (v - lo) / (hi - lo)
+        return lambda x, y: (t(x, P.xlog, P.xlo, P.xhi) * P.w, t(y, P.ylog, P.ylo, P.yhi) * P.h)
+
+    def _eps(self, P):
+        """matplotlib's eps for angles or scale units "xy" (not both): a thousandth of the largest magnitude of the
+        axes' data limits"""
+        boxes = [p.bbox() for p in getattr(P, "prims", None) or [self]]
+        vals = [abs(v) for b in boxes if b is not None for v in b if v is not None]
+        return max(vals) * 0.001 if vals else math.inf
 
     def svg(self, P):
         o = self.options
-        color = to_color(o.get("color"), "#000000")
-        colors = o.get("colors")
-        w = self.width * P.w
-        by = {}
+        fills = o.get("fills")
+        if fills is None:
+            fills = [(to_color(o.get("color"), "#000000"), 1.0)]
+        angles, su, thetas = o.get("angles", "uv"), o.get("scale_units"), o.get("thetas")
+        sa = angles if isinstance(angles, str) else ""
+        both = sa == "xy" and su == "xy"
+        one = not both and (sa == "xy" or su == "xy")
+        if one and (P.xlog or P.ylog):
+            raise NotImplementedError("quiver with angles='xy' or scale_units='xy' (not both) on a log axis is not "
+                                      "supported by Sagebrush's matplotlib")
+        T = self._screen(P) if (both or one) else None
+        eps = 1.0 if both else self._eps(P) if one else None
+        wpx = self.width * P.w
+        # (lengths in shaft widths: a / (scale * width) with a in axes widths, as numpy divides: by 0, inf or nan)
+        den = self.scale * self.width
+        out, run, run_fill = [], [], None
         for i, (x, y, u, v) in enumerate(zip(self.xs, self.ys, self.us, self.vs)):
-            if None in (x, y, u, v):
+            if None in (x, y, u, v) or not fills:
+                continue
+            fill = fills[i % len(fills)]
+            if fill is None:
                 continue
             p0 = P.map(x, y, clamp=False)
             if p0 is None:
                 continue
-            if o.get("angles") == "xy":
-                p1 = P.map(x + u, y + v, clamp=False)
-                if p1 is None:
-                    continue
-                ang = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+            if T is not None:
+                X0, Y0 = T(x, y)
+                X1, Y1 = T(x + eps * u, y + eps * v)
+                dx, dy = X1 - X0, Y1 - Y0
+                ang_xy = math.atan2(dy, dx)
+                len_xy = math.hypot(dx, dy) / eps if eps else math.nan
+            # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
+            a = (len_xy if sa else math.hypot(u, v)) / P.w if su == "xy" else math.hypot(u, v)
+            n = a / den if den else (math.inf if a > 0 else math.nan)
+            if n != n:
+                continue  # (a NaN length: matplotlib's NaN outline, nothing drawn)
+            n = min(max(n, 0.0), 65536.0)
+            if sa == "xy":
+                th = ang_xy
+            elif sa == "uv":
+                th = math.atan2(v, u)
+            elif su == "xy":
+                # (numeric angles with scale units "xy": matplotlib's _make_verts replaces them with the "xy" angles
+                # in radians before taking them as degrees)
+                th = math.radians(ang_xy)
             else:
-                ang = math.atan2(-v, u)
-            if o.get("scale_units") == "xy":
-                p1 = P.map(x + u / self.scale, y + v / self.scale, clamp=False)
-                if p1 is None:
-                    continue
-                L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-            else:
-                L = math.hypot(u, v) / self.scale * P.w
-            pts, dot = self._arrow(L, w)
-            if o.get("pivot") in ("middle", "mid") and not dot:
-                pts = [(a - L / 2, b) for a, b in pts]
-            elif o.get("pivot") == "tip" and not dot:
-                pts = [(a - L, b) for a, b in pts]
-            ca, sa = math.cos(ang), math.sin(ang)
-            d = "M" + "L".join("%s %s" % (_fmt(p0[0] + a * ca - b * sa), _fmt(p0[1] + a * sa + b * ca)) for a, b in pts) + "Z"
-            by.setdefault(colors[i % len(colors)] if colors else color, []).append(d)
-        a = o.get("alpha")
-        return "<g>%s</g>" % "".join('<path d="%s" fill="%s"%s/>' % ("".join(ds), _esc(c), ' fill-opacity="%s"' % _fmt(a) if a is not None else "")
-                                     for c, ds in by.items())
+                th = thetas[i % len(thetas)] if thetas else 0.0
+            ca, sn = math.cos(-th), math.sin(-th)
+            d = "M" + "L".join("%s %s" % (_fmt(p0[0] + (a_ * ca - b * sn) * wpx), _fmt(p0[1] + (a_ * sn + b * ca) * wpx))
+                               for a_, b in self._shape(n)) + "Z"
+            # (each arrow over the ones before it, as matplotlib paints them: opaque arrows of one color in a row
+            # one path, a translucent one a path of its own, so their opacities compound)
+            if fill == run_fill and fill[1] >= 1:
+                run.append(d)
+                continue
+            if run:
+                out.append(self._path(run, run_fill))
+            run, run_fill = [d], fill
+        if run:
+            out.append(self._path(run, run_fill))
+        return "<g>%s</g>" % "".join(out)
+
+    @staticmethod
+    def _path(ds, fill):
+        css, a = fill
+        return '<path d="%s" fill="%s"%s/>' % ("".join(ds), _esc(css), ' fill-opacity="%s"' % _fmt_alpha(a) if a < 1 else "")
 
     def describe(self):
         return "%d arrows%s" % (len(self.xs), _label(self))
+
+
+def _fmt_alpha(a):
+    return ("%.6f" % a).rstrip("0").rstrip(".") or "0"
 
 
 # (a line of text, in em: matplotlib 3.11's font's ascent and descent, and
@@ -2030,7 +2096,7 @@ class Panel:
         # (a line, markers, bars or patches without a finite point: matplotlib autoscales from nothing finite)
         # (a reference line asked to autoscale its axis without a finite value: that axis too)
         prims = self._data_prims()
-        nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments)) and p.bbox() is None
+        nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments, Quiver)) and p.bbox() is None
                                 for p in prims)
         # (an inverted axis is a view set: data without a finite value keeps it, as matplotlib's mutated viewLim)
         nf = [(nonfinite or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
@@ -2246,6 +2312,7 @@ class Panel:
         xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
         P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
         P.markup = o.get("markup")
+        P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
         P.fig = getattr(self, "_fig", None) or (x + w, y + h)  # (the figure's size, for figure coordinates)
         # Sage's axes carry more ticks than matplotlib's frame
         dx, dy = (85, 55) if frame else (60, 45)
