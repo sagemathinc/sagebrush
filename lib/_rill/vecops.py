@@ -578,8 +578,17 @@ def _inc_len(args):
     return len(inc.data) if isinstance(inc, RVector) else 0
 
 
+def _refuse_dim(x, what):
+    """A matrix or array of two or more dimensions: R compares its rows (MARGIN = 1, or columns with MARGIN = 2) and
+    unique() keeps a matrix; refused, never its elements compared one by one.  A one-dimensional one (a table of
+    one factor) is compared by elements, as R does."""
+    if x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) >= 2:
+        raise NotSupported("%s() of a matrix or array" % what)
+
+
 def duplicated(sess, call, args):
     x = _vec(_arg(args, "x"), "duplicated")
+    _refuse_dim(x, "duplicated")
     # (the flags, the keys seen and the incomparables' keys)
     with mem.reserve(len(x.data), "logical", (len(x.data), x.type), (_inc_len(args), x.type)):
         return RVector("logical", _dup_flags(sess, call, args, "duplicated")[1])
@@ -590,6 +599,7 @@ def unique(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "unique")
+    _refuse_dim(x, "unique")
     # (the result, the keys seen, the flags and the incomparables' keys)
     from .seqrep import _factor_extra, _keep_factor
     with mem.reserve(len(x.data), x.type, (len(x.data), x.type), (len(x.data), "logical"), (_inc_len(args), x.type),
