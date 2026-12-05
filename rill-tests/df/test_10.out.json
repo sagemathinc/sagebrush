@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "dfset-new-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 1 1\n2 2 4\n3 3 9\n"
+  },
+  {
+   "id": "dfset-replace-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 a 1\n2 b 4\n3 c 9\n'data.frame':\t3 obs. of  2 variables:\n $ x: chr  \"a\" \"b\" \"c\"\n $ y: num  1 4 9\n"
+  },
+  {
+   "id": "dfset-recycle-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x z    q\n1 1 0 TRUE\n2 2 0 TRUE\n3 3 0 TRUE\n"
+  },
+  {
+   "id": "dfset-recycle-multiple",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 1\n2 2 2\n3 3 1\n4 4 2\n'data.frame':\t4 obs. of  2 variables:\n $ a: int  1 2 3 4\n $ b: int  1 2 1 2\n"
+  },
+  {
+   "id": "dfset-remove",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x z\n1 1 7\n2 2 8\n3 3 9\n[1] \"x\" \"z\"\n[1] \"x\" \"z\"\n"
+  },
+  {
+   "id": "dfset-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ x: int  1 2 3\n $ w: Factor w/ 2 levels \"u\",\"v\": 1 2 1\n  x w\n1 1 u\n2 2 v\n3 3 u\n"
+  },
+  {
+   "id": "dfset-named-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a e\n1 1 1\n2 2 2\n3 3 3\n4 4 4\nNULL\n"
+  },
+  {
+   "id": "dfset-copy-on-modify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 9 9 9\n"
+  },
+  {
+   "id": "dfset-nonsyntactic-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a a b\n1 1   1\n2 2   1\n[1] \"a\"   \"a b\"\n[1] \"a\"   \"a b\" \"c\"  \n"
+  },
+  {
+   "id": "dfset-row-names-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\np 1 3\nq 2 4\n"
+  },
+  {
+   "id": "dfset-exact-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abc\" \"ab\" \n"
+  },
+  {
+   "id": "dfset-then-use",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 20\n[1] 3\n[1] 2\n"
+  },
+  {
+   "id": "dfset-wrong-rows",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 1:2) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dfset-zero-rows",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = integer(0)) : \n  replacement has 0 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dfset-too-many",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 1:4) : \n  replacement has 4 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dfset-wrong-rows-shown",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = c(1L, 3L)) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dfset-wrong-rows-doubles",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = c(1.5, 2)) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dfset-wrong-rows-strings",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = c(\"x\", \"y\")) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dfset-wrong-rows-descending",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 5:4) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dfset-zero-rows-empty-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\n<0 rows> (or 0-length row.names)\n[1] \"a\" \"b\"\n'data.frame':\t0 obs. of  2 variables:\n $ a: int \n $ b: int \n"
+  },
+  {
+   "id": "dfset-zero-rows-one-value",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 1L) : \n  replacement has 1 row, data has 0\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/df/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,715 @@
+{
+ "cases": [
+  {
+   "id": "fac-sum-f",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-sum-o",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(c(1L, 2L, 1L), na.rm = FALSE) : \n  'sum' not defined for ordered factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-prod-f",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = FALSE) : \n  ‘prod’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-prod-o",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(c(1L, 2L, 1L), na.rm = FALSE) : \n  'prod' not defined for ordered factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-max-f",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = FALSE) : \n  ‘max’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-max-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] hi\nLevels: lo < hi\n"
+  },
+  {
+   "id": "fac-min-f",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = FALSE) : \n  ‘min’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-min-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] lo\nLevels: lo < hi\n"
+  },
+  {
+   "id": "fac-range-f",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-range-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] lo hi\nLevels: lo < hi\n"
+  },
+  {
+   "id": "fac-all-f",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = FALSE) : \n  ‘all’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-all-o",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(c(1L, 2L, 1L), na.rm = FALSE) : \n  'all' not defined for ordered factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-any-f",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = FALSE) : \n  ‘any’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-any-o",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(c(1L, 2L, 1L), na.rm = FALSE) : \n  'any' not defined for ordered factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-abs-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘abs’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-abs-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘abs’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-sqrt-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘sqrt’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-sqrt-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘sqrt’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-floor-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘floor’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-floor-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘floor’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ceiling-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘ceiling’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ceiling-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘ceiling’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-trunc-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘trunc’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-trunc-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘trunc’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-round-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(c(2L, 1L, 2L)) : ‘round’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-round-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(c(1L, 2L, 1L)) : ‘round’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-signif-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(c(2L, 1L, 2L), 6) : \n  ‘signif’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-signif-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(c(1L, 2L, 1L), 6) : \n  ‘signif’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-exp-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘exp’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-exp-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘exp’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘log’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘log’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-expm1-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘expm1’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-expm1-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘expm1’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log1p-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘log1p’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log1p-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘log1p’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cumsum-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘cumsum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cumsum-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘cumsum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cumprod-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘cumprod’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cumprod-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘cumprod’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cummax-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘cummax’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cummax-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘cummax’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cummin-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘cummin’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-cummin-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘cummin’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log2-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘log2’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log2-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘log2’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log10-f",
+   "status": 1,
+   "stderr": "Error in Math.factor(f) : ‘log10’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-log10-o",
+   "status": 1,
+   "stderr": "Error in Math.factor(o) : ‘log10’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-mean-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.default(f) : argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "fac-mean-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.default(o) : argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "fac-median-f",
+   "status": 1,
+   "stderr": "Error in median.default(f) : need numeric data\nCalls: median -> median.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-median-o",
+   "status": 1,
+   "stderr": "Error in median.default(o) : need numeric data\nCalls: median -> median.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-quantile-f",
+   "status": 1,
+   "stderr": "Error in quantile.default(f) : (unordered) factors are not allowed\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-var-f",
+   "status": 1,
+   "stderr": "Error in var(f) : Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-var-o",
+   "status": 1,
+   "stderr": "Error in var(o) : Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-sd-f",
+   "status": 1,
+   "stderr": "Error in var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) : \n  Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nCalls: sd -> var\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-sd-o",
+   "status": 1,
+   "stderr": "Error in var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) : \n  Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nCalls: sd -> var\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-IQR-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5\n"
+  },
+  {
+   "id": "fac-IQR-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5\n"
+  },
+  {
+   "id": "fac-summary-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n"
+  },
+  {
+   "id": "fac-summary-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "lo hi \n 2  1 \n"
+  },
+  {
+   "id": "fac-rev-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b a b\nLevels: a b\n"
+  },
+  {
+   "id": "fac-rev-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] lo hi lo\nLevels: lo < hi\n"
+  },
+  {
+   "id": "fac-sort-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b b\nLevels: a b\n"
+  },
+  {
+   "id": "fac-sort-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] lo lo hi\nLevels: lo < hi\n"
+  },
+  {
+   "id": "fac-order-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1 3\n"
+  },
+  {
+   "id": "fac-order-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 2\n"
+  },
+  {
+   "id": "fac-unique-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b a\nLevels: a b\n"
+  },
+  {
+   "id": "fac-unique-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] lo hi\nLevels: lo < hi\n"
+  },
+  {
+   "id": "fac-duplicated-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE\n"
+  },
+  {
+   "id": "fac-duplicated-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE\n"
+  },
+  {
+   "id": "fac-which-max-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "fac-which-max-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "fac-which-min-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "fac-which-min-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "fac-is-numeric-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "fac-is-numeric-o",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "fac-op-plus-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘+’ not meaningful for factors\nWarning message:\nIn Ops.factor(f, \"a\") : ‘+’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-plus-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '+' is not meaningful for ordered factors\nWarning message:\nIn Ops.ordered(o, \"hi\") : '+' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-minus-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘-’ not meaningful for factors\nWarning message:\nIn Ops.factor(f, \"a\") : ‘-’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-minus-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '-' is not meaningful for ordered factors\nWarning message:\nIn Ops.ordered(o, \"hi\") : '-' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-times-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘*’ not meaningful for factors\nWarning message:\nIn Ops.factor(f, \"a\") : ‘*’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-times-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '*' is not meaningful for ordered factors\nWarning message:\nIn Ops.ordered(o, \"hi\") : '*' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-div-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘/’ not meaningful for factors\nWarning message:\nIn Ops.factor(f, \"a\") : ‘/’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-div-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '/' is not meaningful for ordered factors\nWarning message:\nIn Ops.ordered(o, \"hi\") : '/' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-pow-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘^’ not meaningful for factors\nWarning message:\nIn Ops.factor(f, \"a\") : ‘^’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-pow-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '^' is not meaningful for ordered factors\nWarning message:\nIn Ops.ordered(o, \"hi\") : '^' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-mod-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘%%’ not meaningful for factors\nWarning message:\nIn Ops.factor(f, \"a\") : ‘%%’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-mod-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '%%' is not meaningful for ordered factors\nWarning message:\nIn Ops.ordered(o, \"hi\") : '%%' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-intdiv-f",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘%/%’ not meaningful for factors\nWarning message:\nIn Ops.factor(f, \"a\") : ‘%/%’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-op-intdiv-o",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '%/%' is not meaningful for ordered factors\nWarning message:\nIn Ops.ordered(o, \"hi\") : '%/%' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n"
+  },
+  {
+   "id": "fac-na-rm",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, 2L), na.rm = TRUE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-max-o-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA>\nLevels: lo < hi\n[1] hi\nLevels: lo < hi\n[1] lo hi\nLevels: lo < hi\n"
+  },
+  {
+   "id": "fac-sum-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 2\n"
+  },
+  {
+   "id": "fac-summary-calls",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(1L, 2L, 1L, 2L, 1L, 2L, 1L, 2L, 1L, 2L, 1L,  : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-na",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(1L, NA), na.rm = TRUE) : \n  ‘max’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-more-args",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1:2, 3, na.rm = FALSE) : \n  ‘max’ not meaningful for factors\nExecution halted\n",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "fac-ordered-args",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b\nLevels: a < b\n[1] a\nLevels: a < b\n[1] a b\nLevels: a < b\n"
+  },
+  {
+   "id": "fac-ordered-level-sets",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(1:2, 2, na.rm = FALSE) : \n  'max' is only meaningful for ordered factors if all arguments have the same level sets\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ordered-level-sets-2",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(1:2, 1L, na.rm = FALSE) : \n  'max' is only meaningful for ordered factors if all arguments have the same level sets\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-mean-args",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.default(f, trim = 0.1) :\n  argument is not numeric or logical: returning NA\nWarning message:\nIn mean.default(f, na.rm = TRUE) :\n  argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "fac-df-column",
+   "status": 1,
+   "stderr": "Warning message:\nIn mean.default(d$g) : argument is not numeric or logical: returning NA\nError in Summary.factor(c(1L, 2L, 1L), na.rm = FALSE) : \n  ‘max’ not meaningful for factors\nExecution halted\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "fac-cumsum-named",
+   "status": 1,
+   "stderr": "Error in Math.factor(x = f) : ‘cumsum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-other",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"B\" \"A\" \"B\"\n[1] 2 1 2\n[1] 5\n[1] 0\n"
+  },
+  {
+   "id": "fac-summary-tags-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "fac-summary-tag",
+   "status": 1,
+   "stderr": "Error in Summary.factor(z = c(2L, 1L, NA), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-null-after",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, NA), NULL, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-two-factors",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, NA), c(2L, 1L, NA), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-tag-other",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, NA), z = 2, na.rm = FALSE) : \n  ‘max’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ordered-null-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "fac-ordered-null-after",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(1:2, NULL, na.rm = FALSE) : \n  'max' is only meaningful for ordered factors if all arguments have the same level sets\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ordered-na-rm-between",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a < b\n"
+  },
+  {
+   "id": "fac-summary-long",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(1L, 2L, NA, 1L, 2L, NA, 1L, 2L, NA, 1L, 2L,  : \n  ‘any’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ordered-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] hi\nLevels: lo < mid < hi\n[1] lo\nLevels: lo < mid < hi\n[1] lo hi\nLevels: lo < mid < hi\n"
+  },
+  {
+   "id": "fac-ordered-arith-codes",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \n",
+   "stdout": "[1] b\nLevels: a < b\n"
+  },
+  {
+   "id": "fac-diff-empty-invalid",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \n",
+   "stdout": "[1] \"adding class \\\"factor\\\" to an invalid object\"\n"
+  },
+  {
+   "id": "fac-diff-empty-invalid-error",
+   "status": 1,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \nError in class(y) <- oldClass(x) : \n  adding class \"factor\" to an invalid object\nCalls: diff -> diff.default -> [ -> [.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-diff-empty-base",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \n",
+   "stdout": "[1] 0\n[1] 7\ninteger(0)\n[1] 0\nlogical(0)\n[1] 0\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

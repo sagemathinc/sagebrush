@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "reduce-matrix-scalar-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"z\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-matrix-scalar-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z\" \"\" \nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-factor-scalar-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"z\"\n[1] \"integer\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-factor-scalar-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z\" \"\" \n[1] \"integer\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-initial-matrix-scalar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"z\"\nNULL\n"
+  },
+  {
+   "id": "reduce-nested-list-matrix-preserved",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "reduce-nested-list-factor-preserved",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"factor\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "reduce-without-accumulation-preserves-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "local-with-name-is-not-the-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "callable-with-data-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "callable-with-data-string-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 6\n\n"
+  },
+  {
+   "id": "do-call-global-environment-excludes-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "do-call-global-callback-excludes-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 5\n\n"
+  },
+  {
+   "id": "do-call-global-environment-restores-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 6\n"
+  },
+  {
+   "id": "closure-transparent-sequence-break-and-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "exit\n[1] 1\n"
+  },
+  {
+   "id": "closure-transparent-sequence-next-and-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "exit\n[1] 3\n"
+  },
+  {
+   "id": "closure-promise-sequence-break-and-exit",
+   "status": 1,
+   "stderr": "Error in f(break) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": "exit\n"
+  },
+  {
+   "id": "caller-promise-break-through-callee-sequence",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "caller-promise-next-through-callee-sequence-cleanup",
+   "status": 0,
+   "stderr": "",
+   "stdout": "exit\nexit\nexit\n[1] 3\n"
+  },
+  {
+   "id": "caller-promise-break-through-callee-transparent-sequence",
+   "status": 0,
+   "stderr": "",
+   "stdout": "exit\n[1] 1\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

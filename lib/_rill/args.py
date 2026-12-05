@@ -16,7 +16,7 @@ the evaluator evaluates nothing until it has that plan.
 """
 
 from .eval import RError
-from .values import MISSING
+from .values import MISSING, Lang, sym
 
 DOTS = "..."
 
@@ -43,15 +43,16 @@ class Primitive:
         self.least = len(names) if least is None else least
 
 
-def _deparse_args(call, idx):
+def _deparse_args(call, idx, multiline):
     """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them."""
-    from .fmt import deparse_call_line
+    from .fmt import deparse, deparse_call_line
     from .values import Lang, sym
-    text = deparse_call_line(Lang(sym("f"), [call.args[i] for i in idx]))
+    render = deparse if multiline else deparse_call_line
+    text = render(Lang(sym("f"), [call.args[i] for i in idx]))
     return text[1:]
 
 
-def match(call, sig, name):
+def match(call, sig, name, multiline=False):
     """For each actual argument of `call`, the formal it matches (None: `...`).
     Raises R's error for an argument that matches no formal, a formal matched
     twice, or a partial name matching several formals."""
@@ -102,14 +103,14 @@ def match(call, sig, name):
             unused.append(i)
     if unused:
         word = "argument" if len(unused) == 1 else "arguments"
-        raise RError("unused %s %s" % (word, _deparse_args(call, unused)), call)
+        raise RError("unused %s %s" % (word, _deparse_args(call, unused, multiline)), call)
     return plan
 
 
 def _match_primitive(call, sig, name):
     actuals = call.args
     n = len(actuals)
-    if (n != len(sig.names) and not sig.dots) or n < sig.least:
+    if (n > len(sig.names) and not sig.dots) or n < sig.least:
         word = "argument" if n == 1 else "arguments"
         need = len(sig.names)
         raise RError("%d %s passed to '%s' which requires %d" % (n, word, name, need), call)
@@ -122,12 +123,29 @@ def _match_primitive(call, sig, name):
     return plan
 
 
+# (R 4.5.3: where the closure first uses the missing argument, the frames of its "Calls:" line, and the method its
+# header names, if any)
+MISSING_FRAMES = {"quantile": (("quantile", "quantile.default", "is.factor"), "quantile.default"),
+                  "pretty": (("pretty", "pretty.default"), "pretty.default"),
+                  "median": (("median", "median.default", "is.factor"), "median.default"),
+                  "summary": (("summary", "summary.default", "is.factor"), "summary.default"),
+                  "var": (("var", "is.data.frame"), None), "sd": (("sd", "var", "is.data.frame"), None),
+                  "IQR": (("IQR", "diff", "quantile"), None), "with": (("with", "with.default", "eval"), "with.default"),
+                  "cut": (("cut", "cut.default"), "cut.default")}
+
+
 def check_required(call, sig, plan):
     """R's error for a formal with no default that no argument matched, before any argument is evaluated
     (astra's and daybreak3's #999 MISSING-2 / FORMALS-1; rill-tests/access/#is-vector-missing-x-first)."""
     for formal in getattr(sig, "required", ()):
         if formal not in plan:
-            raise RError('argument "%s" is missing, with no default' % formal, call)
+            err = RError('argument "%s" is missing, with no default' % formal, call)
+            frames = MISSING_FRAMES.get(getattr(call.fn, "name", None))
+            if frames is not None:
+                err.frames = frames[0]
+                if frames[1] is not None:
+                    err.call = Lang(sym(frames[1]), call.args)
+            raise err
 
 
 def is_missing(v):
