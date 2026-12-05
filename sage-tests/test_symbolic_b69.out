@@ -1,0 +1,510 @@
+[x>1] bool(x>0) | True
+[x>1] bool(x>=0) | True
+[x>1] bool(x<0) | False
+[x>1] bool(x>1) | True
+[x>1] bool(x>=1) | True
+[x>1] bool(x>2) | False
+[x>1] bool(x<2) | False
+[x>1] bool(x!=0) | True
+[x>1] bool(x==0) | False
+[x>1] bool(x==2) | False
+[x>1] bool(2*x>2) | True
+[x>1] bool(x^2>1) | True
+[x>1] bool(x^2>=0) | True
+[x>1] bool(x^3<0) | False
+[x>1] bool(x+1>2) | True
+[x>1] bool(-x<0) | True
+[x>1] bool(x/2>0) | True
+[x>1] bool(x+y>0) | False
+[x>1] bool(x*y>0) | False
+[x>1] bool(x*y<0) | False
+[x>1] bool(x-y>0) | False
+[x>1] bool(y<x) | False
+[x>1] bool(x>y) | False
+[x>1] bool(x-y>=1) | False
+[x>1] bool(x-y>2) | False
+[x>1] bool(n>=1) | False
+[x>1] bool(n>1) | False
+[x>1] bool(exp(x)>0) | True
+[x>1] bool(sqrt(x)>0) | True
+[x>1] bool(x^2+1>0) | True
+[x>1] bool(z>0) | False
+[x>=0] bool(x>0) | False
+[x>=0] bool(x>=0) | True
+[x>=0] bool(x<0) | False
+[x>=0] bool(x>1) | False
+[x>=0] bool(x>=1) | False
+[x>=0] bool(x>2) | False
+[x>=0] bool(x<2) | False
+[x>=0] bool(x!=0) | True
+[x>=0] bool(x==0) | False
+[x>=0] bool(x==2) | False
+[x>=0] bool(2*x>2) | False
+[x>=0] bool(x^2>1) | False
+[x>=0] bool(x^2>=0) | True
+[x>=0] bool(x^3<0) | False
+[x>=0] bool(x+1>2) | False
+[x>=0] bool(-x<0) | False
+[x>=0] bool(x/2>0) | False
+[x>=0] bool(x+y>0) | False
+[x>=0] bool(x*y>0) | False
+[x>=0] bool(x*y<0) | False
+[x>=0] bool(x-y>0) | False
+[x>=0] bool(y<x) | False
+[x>=0] bool(x>y) | False
+[x>=0] bool(x-y>=1) | False
+[x>=0] bool(x-y>2) | False
+[x>=0] bool(n>=1) | False
+[x>=0] bool(n>1) | False
+[x>=0] bool(exp(x)>0) | True
+[x>=0] bool(sqrt(x)>0) | False
+[x>=0] bool(x^2+1>0) | True
+[x>=0] bool(z>0) | False
+[x<0] bool(x>0) | False
+[x<0] bool(x>=0) | False
+[x<0] bool(x<0) | True
+[x<0] bool(x>1) | False
+[x<0] bool(x>=1) | False
+[x<0] bool(x>2) | False
+[x<0] bool(x<2) | True
+[x<0] bool(x!=0) | True
+[x<0] bool(x==0) | False
+[x<0] bool(x==2) | False
+[x<0] bool(2*x>2) | False
+[x<0] bool(x^2>1) | False
+[x<0] bool(x^2>=0) | True
+[x<0] bool(x^3<0) | True
+[x<0] bool(x+1>2) | False
+[x<0] bool(-x<0) | False
+[x<0] bool(x/2>0) | False
+[x<0] bool(x+y>0) | False
+[x<0] bool(x*y>0) | False
+[x<0] bool(x*y<0) | False
+[x<0] bool(x-y>0) | False
+[x<0] bool(y<x) | False
+[x<0] bool(x>y) | False
+[x<0] bool(x-y>=1) | False
+[x<0] bool(x-y>2) | False
+[x<0] bool(n>=1) | False
+[x<0] bool(n>1) | False
+[x<0] bool(exp(x)>0) | True
+[x<0] bool(sqrt(x)>0) | False
+[x<0] bool(x^2+1>0) | True
+[x<0] bool(z>0) | False
+[x<=-2] bool(x>0) | False
+[x<=-2] bool(x>=0) | False
+[x<=-2] bool(x<0) | True
+[x<=-2] bool(x>1) | False
+[x<=-2] bool(x>=1) | False
+[x<=-2] bool(x>2) | False
+[x<=-2] bool(x<2) | True
+[x<=-2] bool(x!=0) | True
+[x<=-2] bool(x==0) | False
+[x<=-2] bool(x==2) | False
+[x<=-2] bool(2*x>2) | False
+[x<=-2] bool(x^2>1) | True
+[x<=-2] bool(x^2>=0) | True
+[x<=-2] bool(x^3<0) | True
+[x<=-2] bool(x+1>2) | False
+[x<=-2] bool(-x<0) | False
+[x<=-2] bool(x/2>0) | False
+[x<=-2] bool(x+y>0) | False
+[x<=-2] bool(x*y>0) | False
+[x<=-2] bool(x*y<0) | False
+[x<=-2] bool(x-y>0) | False
+[x<=-2] bool(y<x) | False
+[x<=-2] bool(x>y) | False
+[x<=-2] bool(x-y>=1) | False
+[x<=-2] bool(x-y>2) | False
+[x<=-2] bool(n>=1) | False
+[x<=-2] bool(n>1) | False
+[x<=-2] bool(exp(x)>0) | True
+[x<=-2] bool(sqrt(x)>0) | False
+[x<=-2] bool(x^2+1>0) | True
+[x<=-2] bool(z>0) | False
+[2*x+1>0] bool(x>0) | False
+[2*x+1>0] bool(x>=0) | False
+[2*x+1>0] bool(x<0) | False
+[2*x+1>0] bool(x>1) | False
+[2*x+1>0] bool(x>=1) | False
+[2*x+1>0] bool(x>2) | False
+[2*x+1>0] bool(x<2) | False
+[2*x+1>0] bool(x!=0) | True
+[2*x+1>0] bool(x==0) | False
+[2*x+1>0] bool(x==2) | False
+[2*x+1>0] bool(2*x>2) | False
+[2*x+1>0] bool(x^2>1) | False
+[2*x+1>0] bool(x^2>=0) | True
+[2*x+1>0] bool(x^3<0) | False
+[2*x+1>0] bool(x+1>2) | False
+[2*x+1>0] bool(-x<0) | False
+[2*x+1>0] bool(x/2>0) | False
+[2*x+1>0] bool(x+y>0) | False
+[2*x+1>0] bool(x*y>0) | False
+[2*x+1>0] bool(x*y<0) | False
+[2*x+1>0] bool(x-y>0) | False
+[2*x+1>0] bool(y<x) | False
+[2*x+1>0] bool(x>y) | False
+[2*x+1>0] bool(x-y>=1) | False
+[2*x+1>0] bool(x-y>2) | False
+[2*x+1>0] bool(n>=1) | False
+[2*x+1>0] bool(n>1) | False
+[2*x+1>0] bool(exp(x)>0) | True
+[2*x+1>0] bool(sqrt(x)>0) | False
+[2*x+1>0] bool(x^2+1>0) | True
+[2*x+1>0] bool(z>0) | False
+[x>1,x<3] bool(x>0) | True
+[x>1,x<3] bool(x>=0) | True
+[x>1,x<3] bool(x<0) | False
+[x>1,x<3] bool(x>1) | True
+[x>1,x<3] bool(x>=1) | True
+[x>1,x<3] bool(x>2) | False
+[x>1,x<3] bool(x<2) | False
+[x>1,x<3] bool(x!=0) | True
+[x>1,x<3] bool(x==0) | False
+[x>1,x<3] bool(x==2) | False
+[x>1,x<3] bool(2*x>2) | True
+[x>1,x<3] bool(x^2>1) | True
+[x>1,x<3] bool(x^2>=0) | True
+[x>1,x<3] bool(x^3<0) | False
+[x>1,x<3] bool(x+1>2) | True
+[x>1,x<3] bool(-x<0) | True
+[x>1,x<3] bool(x/2>0) | True
+[x>1,x<3] bool(x+y>0) | False
+[x>1,x<3] bool(x*y>0) | False
+[x>1,x<3] bool(x*y<0) | False
+[x>1,x<3] bool(x-y>0) | False
+[x>1,x<3] bool(y<x) | False
+[x>1,x<3] bool(x>y) | False
+[x>1,x<3] bool(x-y>=1) | False
+[x>1,x<3] bool(x-y>2) | False
+[x>1,x<3] bool(n>=1) | False
+[x>1,x<3] bool(n>1) | False
+[x>1,x<3] bool(exp(x)>0) | True
+[x>1,x<3] bool(sqrt(x)>0) | True
+[x>1,x<3] bool(x^2+1>0) | True
+[x>1,x<3] bool(z>0) | False
+[x>=0,x<=0] bool(x>0) | False
+[x>=0,x<=0] bool(x>=0) | True
+[x>=0,x<=0] bool(x<0) | False
+[x>=0,x<=0] bool(x>1) | False
+[x>=0,x<=0] bool(x>=1) | False
+[x>=0,x<=0] bool(x>2) | False
+[x>=0,x<=0] bool(x<2) | True
+[x>=0,x<=0] bool(x!=0) | False
+[x>=0,x<=0] bool(x==0) | True
+[x>=0,x<=0] bool(x==2) | False
+[x>=0,x<=0] bool(2*x>2) | False
+[x>=0,x<=0] bool(x^2>1) | False
+[x>=0,x<=0] bool(x^2>=0) | True
+[x>=0,x<=0] bool(x^3<0) | False
+[x>=0,x<=0] bool(x+1>2) | False
+[x>=0,x<=0] bool(-x<0) | False
+[x>=0,x<=0] bool(x/2>0) | False
+[x>=0,x<=0] bool(x+y>0) | False
+[x>=0,x<=0] bool(x*y>0) | False
+[x>=0,x<=0] bool(x*y<0) | False
+[x>=0,x<=0] bool(x-y>0) | False
+[x>=0,x<=0] bool(y<x) | False
+[x>=0,x<=0] bool(x>y) | False
+[x>=0,x<=0] bool(x-y>=1) | False
+[x>=0,x<=0] bool(x-y>2) | False
+[x>=0,x<=0] bool(n>=1) | False
+[x>=0,x<=0] bool(n>1) | False
+[x>=0,x<=0] bool(exp(x)>0) | True
+[x>=0,x<=0] bool(sqrt(x)>0) | False
+[x>=0,x<=0] bool(x^2+1>0) | True
+[x>=0,x<=0] bool(z>0) | False
+[x>0,y>0] bool(x>0) | True
+[x>0,y>0] bool(x>=0) | True
+[x>0,y>0] bool(x<0) | False
+[x>0,y>0] bool(x>1) | False
+[x>0,y>0] bool(x>=1) | False
+[x>0,y>0] bool(x>2) | False
+[x>0,y>0] bool(x<2) | False
+[x>0,y>0] bool(x!=0) | True
+[x>0,y>0] bool(x==0) | False
+[x>0,y>0] bool(x==2) | False
+[x>0,y>0] bool(2*x>2) | False
+[x>0,y>0] bool(x^2>1) | False
+[x>0,y>0] bool(x^2>=0) | True
+[x>0,y>0] bool(x^3<0) | False
+[x>0,y>0] bool(x+1>2) | False
+[x>0,y>0] bool(-x<0) | True
+[x>0,y>0] bool(x/2>0) | True
+[x>0,y>0] bool(x+y>0) | True
+[x>0,y>0] bool(x*y>0) | True
+[x>0,y>0] bool(x*y<0) | False
+[x>0,y>0] bool(x-y>0) | False
+[x>0,y>0] bool(y<x) | False
+[x>0,y>0] bool(x>y) | False
+[x>0,y>0] bool(x-y>=1) | False
+[x>0,y>0] bool(x-y>2) | False
+[x>0,y>0] bool(n>=1) | False
+[x>0,y>0] bool(n>1) | False
+[x>0,y>0] bool(exp(x)>0) | True
+[x>0,y>0] bool(sqrt(x)>0) | True
+[x>0,y>0] bool(x^2+1>0) | True
+[x>0,y>0] bool(z>0) | False
+[x>0,y<0] bool(x>0) | True
+[x>0,y<0] bool(x>=0) | True
+[x>0,y<0] bool(x<0) | False
+[x>0,y<0] bool(x>1) | False
+[x>0,y<0] bool(x>=1) | False
+[x>0,y<0] bool(x>2) | False
+[x>0,y<0] bool(x<2) | False
+[x>0,y<0] bool(x!=0) | True
+[x>0,y<0] bool(x==0) | False
+[x>0,y<0] bool(x==2) | False
+[x>0,y<0] bool(2*x>2) | False
+[x>0,y<0] bool(x^2>1) | False
+[x>0,y<0] bool(x^2>=0) | True
+[x>0,y<0] bool(x^3<0) | False
+[x>0,y<0] bool(x+1>2) | False
+[x>0,y<0] bool(-x<0) | True
+[x>0,y<0] bool(x/2>0) | True
+[x>0,y<0] bool(x+y>0) | False
+[x>0,y<0] bool(x*y>0) | False
+[x>0,y<0] bool(x*y<0) | True
+[x>0,y<0] bool(x-y>0) | True
+[x>0,y<0] bool(y<x) | True
+[x>0,y<0] bool(x>y) | True
+[x>0,y<0] bool(x-y>=1) | False
+[x>0,y<0] bool(x-y>2) | False
+[x>0,y<0] bool(n>=1) | False
+[x>0,y<0] bool(n>1) | False
+[x>0,y<0] bool(exp(x)>0) | True
+[x>0,y<0] bool(sqrt(x)>0) | True
+[x>0,y<0] bool(x^2+1>0) | True
+[x>0,y<0] bool(z>0) | False
+[x>y] bool(x>0) | False
+[x>y] bool(x>=0) | False
+[x>y] bool(x<0) | False
+[x>y] bool(x>1) | False
+[x>y] bool(x>=1) | False
+[x>y] bool(x>2) | False
+[x>y] bool(x<2) | False
+[x>y] bool(x!=0) | True
+[x>y] bool(x==0) | False
+[x>y] bool(x==2) | False
+[x>y] bool(2*x>2) | False
+[x>y] bool(x^2>1) | False
+[x>y] bool(x^2>=0) | True
+[x>y] bool(x^3<0) | False
+[x>y] bool(x+1>2) | False
+[x>y] bool(-x<0) | False
+[x>y] bool(x/2>0) | False
+[x>y] bool(x+y>0) | False
+[x>y] bool(x*y>0) | False
+[x>y] bool(x*y<0) | False
+[x>y] bool(x-y>0) | True
+[x>y] bool(y<x) | True
+[x>y] bool(x>y) | True
+[x>y] bool(x-y>=1) | False
+[x>y] bool(x-y>2) | False
+[x>y] bool(n>=1) | False
+[x>y] bool(n>1) | False
+[x>y] bool(exp(x)>0) | True
+[x>y] bool(sqrt(x)>0) | False
+[x>y] bool(x^2+1>0) | True
+[x>y] bool(z>0) | False
+[x>=y+1] bool(x>0) | False
+[x>=y+1] bool(x>=0) | False
+[x>=y+1] bool(x<0) | False
+[x>=y+1] bool(x>1) | False
+[x>=y+1] bool(x>=1) | False
+[x>=y+1] bool(x>2) | False
+[x>=y+1] bool(x<2) | False
+[x>=y+1] bool(x!=0) | True
+[x>=y+1] bool(x==0) | False
+[x>=y+1] bool(x==2) | False
+[x>=y+1] bool(2*x>2) | False
+[x>=y+1] bool(x^2>1) | False
+[x>=y+1] bool(x^2>=0) | True
+[x>=y+1] bool(x^3<0) | False
+[x>=y+1] bool(x+1>2) | False
+[x>=y+1] bool(-x<0) | False
+[x>=y+1] bool(x/2>0) | False
+[x>=y+1] bool(x+y>0) | False
+[x>=y+1] bool(x*y>0) | False
+[x>=y+1] bool(x*y<0) | False
+[x>=y+1] bool(x-y>0) | False
+[x>=y+1] bool(y<x) | False
+[x>=y+1] bool(x>y) | False
+[x>=y+1] bool(x-y>=1) | True
+[x>=y+1] bool(x-y>2) | False
+[x>=y+1] bool(n>=1) | False
+[x>=y+1] bool(n>1) | False
+[x>=y+1] bool(exp(x)>0) | True
+[x>=y+1] bool(sqrt(x)>0) | False
+[x>=y+1] bool(x^2+1>0) | True
+[x>=y+1] bool(z>0) | False
+[x>1/2 integer] bool(x>0) | False
+[x>1/2 integer] bool(x>=0) | False
+[x>1/2 integer] bool(x<0) | False
+[x>1/2 integer] bool(x>1) | False
+[x>1/2 integer] bool(x>=1) | False
+[x>1/2 integer] bool(x>2) | False
+[x>1/2 integer] bool(x<2) | False
+[x>1/2 integer] bool(x!=0) | True
+[x>1/2 integer] bool(x==0) | False
+[x>1/2 integer] bool(x==2) | False
+[x>1/2 integer] bool(2*x>2) | False
+[x>1/2 integer] bool(x^2>1) | False
+[x>1/2 integer] bool(x^2>=0) | True
+[x>1/2 integer] bool(x^3<0) | False
+[x>1/2 integer] bool(x+1>2) | False
+[x>1/2 integer] bool(-x<0) | False
+[x>1/2 integer] bool(x/2>0) | False
+[x>1/2 integer] bool(x+y>0) | False
+[x>1/2 integer] bool(x*y>0) | False
+[x>1/2 integer] bool(x*y<0) | False
+[x>1/2 integer] bool(x-y>0) | False
+[x>1/2 integer] bool(y<x) | False
+[x>1/2 integer] bool(x>y) | False
+[x>1/2 integer] bool(x-y>=1) | False
+[x>1/2 integer] bool(x-y>2) | False
+[x>1/2 integer] bool(n>=1) | False
+[x>1/2 integer] bool(n>1) | False
+[x>1/2 integer] bool(exp(x)>0) | True
+[x>1/2 integer] bool(sqrt(x)>0) | False
+[x>1/2 integer] bool(x^2+1>0) | True
+[x>1/2 integer] bool(z>0) | False
+[x real] bool(x>0) | False
+[x real] bool(x>=0) | False
+[x real] bool(x<0) | False
+[x real] bool(x>1) | False
+[x real] bool(x>=1) | False
+[x real] bool(x>2) | False
+[x real] bool(x<2) | False
+[x real] bool(x!=0) | True
+[x real] bool(x==0) | False
+[x real] bool(x==2) | False
+[x real] bool(2*x>2) | False
+[x real] bool(x^2>1) | False
+[x real] bool(x^2>=0) | True
+[x real] bool(x^3<0) | False
+[x real] bool(x+1>2) | False
+[x real] bool(-x<0) | False
+[x real] bool(x/2>0) | False
+[x real] bool(x+y>0) | False
+[x real] bool(x*y>0) | False
+[x real] bool(x*y<0) | False
+[x real] bool(x-y>0) | False
+[x real] bool(y<x) | False
+[x real] bool(x>y) | False
+[x real] bool(x-y>=1) | False
+[x real] bool(x-y>2) | False
+[x real] bool(n>=1) | False
+[x real] bool(n>1) | False
+[x real] bool(exp(x)>0) | True
+[x real] bool(sqrt(x)>0) | False
+[x real] bool(x^2+1>0) | True
+[x real] bool(z>0) | False
+[x>0 (y unknown)] bool(x>0) | True
+[x>0 (y unknown)] bool(x>=0) | True
+[x>0 (y unknown)] bool(x<0) | False
+[x>0 (y unknown)] bool(x>1) | False
+[x>0 (y unknown)] bool(x>=1) | False
+[x>0 (y unknown)] bool(x>2) | False
+[x>0 (y unknown)] bool(x<2) | False
+[x>0 (y unknown)] bool(x!=0) | True
+[x>0 (y unknown)] bool(x==0) | False
+[x>0 (y unknown)] bool(x==2) | False
+[x>0 (y unknown)] bool(2*x>2) | False
+[x>0 (y unknown)] bool(x^2>1) | False
+[x>0 (y unknown)] bool(x^2>=0) | True
+[x>0 (y unknown)] bool(x^3<0) | False
+[x>0 (y unknown)] bool(x+1>2) | False
+[x>0 (y unknown)] bool(-x<0) | True
+[x>0 (y unknown)] bool(x/2>0) | True
+[x>0 (y unknown)] bool(x+y>0) | False
+[x>0 (y unknown)] bool(x*y>0) | False
+[x>0 (y unknown)] bool(x*y<0) | False
+[x>0 (y unknown)] bool(x-y>0) | False
+[x>0 (y unknown)] bool(y<x) | False
+[x>0 (y unknown)] bool(x>y) | False
+[x>0 (y unknown)] bool(x-y>=1) | False
+[x>0 (y unknown)] bool(x-y>2) | False
+[x>0 (y unknown)] bool(n>=1) | False
+[x>0 (y unknown)] bool(n>1) | False
+[x>0 (y unknown)] bool(exp(x)>0) | True
+[x>0 (y unknown)] bool(sqrt(x)>0) | True
+[x>0 (y unknown)] bool(x^2+1>0) | True
+[x>0 (y unknown)] bool(z>0) | False
+[x==2] bool(x>0) | True
+[x==2] bool(x>=0) | True
+[x==2] bool(x<0) | False
+[x==2] bool(x>1) | True
+[x==2] bool(x>=1) | True
+[x==2] bool(x>2) | False
+[x==2] bool(x<2) | False
+[x==2] bool(x!=0) | True
+[x==2] bool(x==0) | False
+[x==2] bool(x==2) | True
+[x==2] bool(2*x>2) | True
+[x==2] bool(x^2>1) | True
+[x==2] bool(x^2>=0) | True
+[x==2] bool(x^3<0) | False
+[x==2] bool(x+1>2) | True
+[x==2] bool(-x<0) | True
+[x==2] bool(x/2>0) | True
+[x==2] bool(x+y>0) | False
+[x==2] bool(x*y>0) | False
+[x==2] bool(x*y<0) | False
+[x==2] bool(x-y>0) | False
+[x==2] bool(y<x) | False
+[x==2] bool(x>y) | False
+[x==2] bool(x-y>=1) | False
+[x==2] bool(x-y>2) | False
+[x==2] bool(n>=1) | False
+[x==2] bool(n>1) | False
+[x==2] bool(exp(x)>0) | True
+[x==2] bool(sqrt(x)>0) | True
+[x==2] bool(x^2+1>0) | True
+[x==2] bool(z>0) | False
+[x>1 then x>3] assumptions() | [x > 1, x > 3]
+[x>=0 then x<=0] assumptions() | [x >= 0, x <= 0]
+[x>y then x>y-1] assumptions() | [x > y, x > y - 1]
+solve(False, x) | []
+solve(True, x) | [[x == c#]]
+solve(x == x, x) | [x == r1]
+solve(0 == 1, x) | []
+solve([False], x) | []
+solve([x==1, False], x) | []
+solve(False, x, y) | []
+solve(x^2+1==x^2, x) | []
+solve(False, x, solution_dict=True) | []
+solve(True, x, solution_dict=True) | [{x: c#}]
+solve([x==1, True], x) | [x == 1]
+x.series(x,0) | Order(1)
+x.series(x,0).truncate() | 0
+(1+x).series(x,0) | Order(1)
+(1+x).series(x,0).truncate() | 0
+(1/x).series(x,0).truncate() | 1/x
+(1/x+x).series(x,0).truncate() | 1/x
+x.series(x,1).truncate() | 0
+x.series(x,2).truncate() | x
+sin(x).series(x,0).truncate() | 0
+sin(x).series(x,1).truncate() | 0
+exp(x).series(x,0) | Order(1)
+exp(x).series(x,0).truncate() | 0
+x.series(x,-1) | Order(1/x)
+x.series(x,-1).truncate() | 0
+(x^2).series(x,0).truncate() | 0
+x.series(x==1,0).truncate() | 0
+x.series(x==1,1).truncate() | 1
+(1/x^2).series(x,-1).truncate() | x^(-2)
+(1/x^2+1/x+1).series(x,-1).truncate() | x^(-2)
+(1/(1-x)).series(x,3) | 1 + 1*x + 1*x^2 + Order(x^3)
+cos(x).series(x,4).truncate() | -1/2*x^2 + 1
+[x>1 then x<=1] ValueError | Assumption is inconsistent
+[x>1 then x<=1] assumptions() | [x > 1]
+[x>1 then x==0] ValueError | Assumption is inconsistent
+[x>1 then x==0] assumptions() | [x > 1]
+[x<0 then x>0] ValueError | Assumption is inconsistent
+[x<0 then x>0] assumptions() | [x < 0]
+[x>y then y>x] ValueError | Assumption is inconsistent
+[x>y then y>x] assumptions() | [x > y]
+[x>=1 then x<1] ValueError | Assumption is inconsistent
+[x>=1 then x<1] assumptions() | [x >= 1]

@@ -33,8 +33,12 @@ const root = document.getElementById("root");
 const post = (type, fields) => { if (port) port.postMessage(encode("to-host", type, fields)); };
 const measure = () => Math.min(LIMITS.heightPx, Math.ceil(root.getBoundingClientRect().height));
 
+// (only in a frame of opaque origin, as output-frames.js makes every one: sandboxed without allow-same-origin. Every
+// page policy admits this script by its hash, so anywhere else (a page's own origin, a frame without the sandbox, a
+// tab of its own) it starts nothing: it takes no port, so it draws nothing)
+const opaque = self.origin === "null" && parent !== self;
 addEventListener("message", function adopt(e) {
-  if (port || e.source !== parent || !e.data || e.data.sbOutIso !== 1 || e.ports.length !== 1) return;
+  if (!opaque || port || e.source !== parent || !e.data || e.data.sbOutIso !== 1 || e.ports.length !== 1) return;
   removeEventListener("message", adopt);
   port = e.ports[0];
   port.onmessage = (m) => receive(decode("to-frame", m.data));

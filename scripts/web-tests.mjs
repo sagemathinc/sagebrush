@@ -121,7 +121,7 @@ export function targetsOf(file) {
 
 export function command(run) {
   return [
-    ...run.env,
+    ...run.env.map(lanePort),
     run.runner,
     ...(run.test ? ["--test"] : []),
     run.file,
@@ -227,11 +227,18 @@ export function shard(runs, spec) {
   return runs.filter((_, i) => i % n === k - 1);
 }
 
+// (a header's env=K=V names CI's fixed port 8765 for some suites; under make test each lane has its own,
+// CI_LOCAL_PORT, which scripts/ci-local.py puts in place of 8765 in the steps, and here in a header's values)
+function lanePort(v) {
+  const port = process.env.CI_LOCAL_PORT ?? "";
+  return /^[1-9][0-9]{3,4}$/.test(port) ? v.replace(/(?<![0-9])8765(?![0-9])/g, port) : v;
+}
+
 function runEnv(r) {
   return {
     ...process.env,
     ...Object.fromEntries(
-      r.env.map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]),
+      r.env.map((e) => [e.slice(0, e.indexOf("=")), lanePort(e.slice(e.indexOf("=") + 1))]),
     ),
   };
 }
@@ -374,15 +381,7 @@ function main(argv) {
     let ran = 0;
     for (const r of runs) {
       console.log(`START ${r.target}: ${command(r)}`);
-      const env = {
-        ...process.env,
-        ...Object.fromEntries(
-          r.env.map((e) => [
-            e.slice(0, e.indexOf("=")),
-            e.slice(e.indexOf("=") + 1),
-          ]),
-        ),
-      };
+      const env = runEnv(r);
       const res = spawnSync(
         r.runner,
         [...(r.test ? ["--test"] : []), r.file, ...r.args],

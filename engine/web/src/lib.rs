@@ -801,7 +801,7 @@ fn error_json(e: String, raised: bool) -> Value {
 /// The row of [`series_ops::OPS`] named exactly by the request's last
 /// top-level "fn", if any.
 fn series_op(req: &str) -> Option<&'static series_ops::SeriesOp> {
-    static NAMES: [&str; 16] = [series_ops::OPS[0].name, series_ops::OPS[1].name, series_ops::OPS[2].name, series_ops::OPS[3].name, series_ops::OPS[4].name, series_ops::OPS[5].name, series_ops::OPS[6].name, series_ops::OPS[7].name, series_ops::OPS[8].name, series_ops::OPS[9].name, series_ops::OPS[10].name, series_ops::OPS[11].name, series_ops::OPS[12].name, series_ops::OPS[13].name, series_ops::OPS[14].name, series_ops::OPS[15].name];
+    static NAMES: [&str; 17] = [series_ops::OPS[0].name, series_ops::OPS[1].name, series_ops::OPS[2].name, series_ops::OPS[3].name, series_ops::OPS[4].name, series_ops::OPS[5].name, series_ops::OPS[6].name, series_ops::OPS[7].name, series_ops::OPS[8].name, series_ops::OPS[9].name, series_ops::OPS[10].name, series_ops::OPS[11].name, series_ops::OPS[12].name, series_ops::OPS[13].name, series_ops::OPS[14].name, series_ops::OPS[15].name, series_ops::OPS[16].name];
     last_fn(req, &NAMES).map(|i| &series_ops::OPS[i])
 }
 
@@ -1124,6 +1124,16 @@ fn with_rounds<T>(v: &Value, f: impl FnOnce() -> Result<T, String>) -> Result<T,
         None => f(),
         Some(n) => sagebrush_classgroup::limits::with_round_limit(usize::try_from(n).unwrap_or(usize::MAX), f),
     }
+}
+
+/// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
+/// conversion on either side, whatever the size).
+fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
+    let s = v.and_then(Value::as_str).ok_or("missing hex integer list")?;
+    if s.is_empty() {
+        return Ok(vec![]);
+    }
+    s.split(',').map(|t| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("bad hex integer {:?}", t.chars().take(20).collect::<String>()))).collect()
 }
 
 fn bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
@@ -1913,6 +1923,9 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         // ---- sagebrush.poly: gcds and exact division in Z[x] (products:
         // poly_mul, admitted before any parse, series_ops.rs) ----
         "poly_gcd" => Ok(zvec(&sagebrush_arith::zpoly::gcd(&bigs(v.get("a"))?, &bigs(v.get("b"))?), v)),
+        // (the result in hex: 2 bytes per byte, linear to parse; the library
+        // admits it, its string and the reply before the call)
+        "poly_resultant" => Ok(json!(sagebrush_arith::zpoly::resultant(&hex_bigs(v.get("a"))?, &hex_bigs(v.get("b"))?).to_str_radix(16))),
         "poly_divexact" => {
             let a = sagebrush_arith::zpoly::trim(bigs(v.get("a"))?);
             let b = sagebrush_arith::zpoly::trim(bigs(v.get("b"))?);

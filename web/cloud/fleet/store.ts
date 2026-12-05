@@ -282,3 +282,37 @@ export async function chainPage(db: D1, fleet: string, after: number, max: numbe
   const head = rows[0].head;
   return { head, entries: rows.filter((r) => r.seq !== null).map((r) => ({ seq: r.seq as number, bytes: r.bytes as string })) };
 }
+
+// ---- the candidate lists (fleet reachability r2.2 §9 #2; core candidates-service.mjs, migration 0017)
+
+/** A host's newest list, or null. */
+export async function candidatesRow(db: D1, fleet: string, host: string): Promise<{ cert: string; rev: number; bytes: string; not_after_ms: number } | null> {
+  return db.prepare("SELECT cert, rev, bytes, not_after_ms FROM fleet_host_candidates WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first();
+}
+
+/**
+ * The core's candidates.put: ONE statement, and only while the host's current pairing (fleet_host_certs) holds this
+ * certificate, writes the row when none is held, the held one is under another certificate, or the held rev is lower.
+ * When it writes nothing: "same" if these exact bytes are held under this certificate (a re-delivery), else "stale"
+ * (a list at this rev or above, or the host re-paired since the PUT verified).
+ */
+export async function putCandidates(db: D1, d: { fleet: string; host: string; cert: string; rev: number; bytes: string; not_after_ms: number }): Promise<"written" | "same" | "stale"> {
+  const r = await db.prepare("INSERT INTO fleet_host_candidates (fleet, host, cert, rev, bytes, not_after_ms) SELECT ?1, ?2, ?3, ?4, ?5, ?6" +
+    " WHERE EXISTS (SELECT 1 FROM fleet_host_certs WHERE fleet = ?1 AND host = ?2 AND cert = ?3)" +
+    " ON CONFLICT (fleet, host) DO UPDATE SET cert = excluded.cert, rev = excluded.rev, bytes = excluded.bytes, not_after_ms = excluded.not_after_ms" +
+    " WHERE excluded.cert <> fleet_host_candidates.cert OR excluded.rev > fleet_host_candidates.rev")
+    .bind(d.fleet, d.host, d.cert, d.rev, d.bytes, d.not_after_ms).run();
+  if ((r.meta?.changes ?? 0) === 1) return "written";
+  // (one read, so "same" holds at one instant: these exact bytes are held under this certificate AND the host's current
+  //  pairing still holds it; a delayed old-certificate re-delivery after a re-pair is stale, not a success)
+  const same = await db.prepare("SELECT 1 AS ok FROM fleet_host_candidates c JOIN fleet_host_certs h ON h.fleet = c.fleet AND h.host = c.host" +
+    " WHERE c.fleet = ?1 AND c.host = ?2 AND c.cert = ?3 AND h.cert = ?3 AND c.rev = ?4 AND c.bytes = ?5")
+    .bind(d.fleet, d.host, d.cert, d.rev, d.bytes).first<{ ok: number }>();
+  return same ? "same" : "stale";
+}
+
+/** The certificate a host's current, unrevoked pairing in `fleet` holds, its exact signed text, or null. */
+export async function hostCertBytes(db: D1, fleet: string, host: string): Promise<string | null> {
+  return (await db.prepare("SELECT c.bytes AS bytes FROM fleet_host_certs c JOIN fleet_hosts h ON h.host = c.host AND h.fleet = c.fleet" +
+    " WHERE c.fleet = ?1 AND c.host = ?2 AND h.revoked = 0").bind(fleet, host).first<{ bytes: string }>())?.bytes ?? null;
+}

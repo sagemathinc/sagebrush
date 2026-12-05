@@ -4,6 +4,7 @@
 # Sagebrush's; known.json names each case with its reason.
 import builtins
 import io
+import math
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -228,14 +229,23 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-case("csv.implicit-index", lambda: rc("a,b\n1,2,3\n"))
-case("csv.names-fewer", lambda: rc("1,2,3\n", names=["x", "y"]))
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
+# past the labels, pandas' results depend on its internals)
+case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
+case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
+case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
+case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, dtype={"a": "object"}))
+case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
+case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
+case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
+case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
-for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615",
-             "1\nNA\n18446744073709551615\n1.5"):
+for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
     case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
+# (an integer beyond uint64 before a float's text: pandas' str of every text, a missing value's included)
+case("csv.beyond-uint64-before-float", lambda: rc("a\nNA\n18446744073709551616\n1.5\n"))
 case("csv.int64-beyond-2-53", lambda: rc("a\n9007199254740993\n"))
 case("csv.skip_blank_lines", lambda: rc("a\n1\n", skip_blank_lines=False))
 case("csv.engine", lambda: rc("a\n1\n", engine="python"))
@@ -245,9 +255,10 @@ case("csv.header-list", lambda: rc("a\nb\n1\n", header=[0, 1]))
 case("csv.index_col-list", lambda: rc("a,b\n1,2\n", index_col=[0, 1]))
 case("csv.na_values-dict", lambda: rc("a\nzz\n", na_values={"a": ["zz"]}))
 case("csv.dtype-category", lambda: rc("a\nx\n", dtype="category"))
-case("csv.usecols-mixed", lambda: rc("a,b\n1,2\n", usecols=["a", 1]))
 case("csv.binary-file", lambda: pd.read_csv(io.BytesIO(b"a\n1\n")))
-case("csv.quotechar-sep", lambda: rc("a\n1\n", quotechar=","))
+# (a separator or quote character of more than one UTF-8 byte: pandas' python engine, not its tokenizer)
+case("csv.sep-non-ascii", lambda: rc("a\u00e9b\n1\u00e92\n", sep="\u00e9"))
+case("csv.quotechar-non-ascii", lambda: rc("a\n\u00abx\u00ab\n", quotechar="\u00ab"))
 
 # read_excel's refusals (PR B), on workbooks this program writes (tests/_xlsx.py)
 from _xlsx import workbook as _wb, zip_bytes as _zb
@@ -302,3 +313,149 @@ case("csv.dtype-dict-int16", lambda: rc("a,b\n1,2\n", dtype={"a": "int16"}))
 case("csv.dtype-uint32", lambda: rc("a,b\n1,2\n", dtype="uint32"))
 case("csv.dtype-dict-uint32", lambda: rc("a,b\n1,2\n", dtype={"b": "uint32"}))
 case("csv.dtype-float32", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}))
+
+# to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
+# dtype) or a value of another kind, so these raise rather than give another dtype
+from fractions import Fraction as _Fr
+case("num.int-beyond-int64-str", lambda: pd.to_numeric(["9223372036854775808", "1"]))
+case("num.int-beyond-int64", lambda: pd.to_numeric([2 ** 64, 1]))
+case("num.int-beyond-int64-coerce", lambda: pd.to_numeric(pd.Series(["-9223372036854775809", "x"]), errors="coerce"))
+case("num.complex", lambda: pd.to_numeric([1j, 2]))
+case("num.fraction", lambda: pd.to_numeric([_Fr(1, 2), 1]))
+case("num.nested", lambda: pd.to_numeric([[1, 2], [3, 4]]))
+case("num.dtype-backend", lambda: pd.to_numeric(["1"], dtype_backend="numpy_nullable"))
+case("num.timestamp", lambda: pd.to_numeric(pd.Timestamp("2020-01-01")))
+case("num.object", lambda: pd.to_numeric(object()))
+case("num.array-0d-downcast", lambda: pd.to_numeric(np.array(5), downcast="integer"))
+case("num.series-uint64", lambda: pd.to_numeric(pd.to_datetime(pd.Series(["2020-01-01"])), downcast="unsigned"))
+case("num.int64-beyond-2-53", lambda: pd.to_numeric(["9007199254740993"]))
+case("num.int64-beyond-2-53-integer", lambda: pd.to_numeric(pd.Series(["-9007199254740993", "1"]), downcast="integer"))
+case("num.frame-apply-axis1", lambda: pd.DataFrame({"a": ["1"], "b": ["x"]}).apply(pd.to_numeric, axis=1, errors="coerce"))
+
+
+# a func that changes the frame it is applied over (its columns, values, index, or the index's name): refused
+# after the call that changed it, since pandas reads some of the frame before the first call and some as it is then
+def changing(change, result, axis=0):
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=["a", "b"])
+    seen = []
+
+    def f(s):
+        seen.append(str(s.name))
+        if len(seen) == 1:
+            change(df)
+        return result(s)
+    return df.apply(f, axis=axis)
+
+
+def add_column(df):
+    df["extra"] = [5, 6]
+
+
+def delete_column(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(columns="b", inplace=True)
+
+
+def rename_columns(df):
+    df.columns = ["x", "y"]
+
+
+def replace_column(df):
+    df["b"] = [10, 20]
+
+
+def set_cell(df):
+    df.iloc[1, 0] = 100
+
+
+def rename_index(df):
+    df.index = [7, 8]
+
+
+def delete_row(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(index=1, inplace=True)
+
+
+for _name, _change in [("add-column", add_column), ("delete-column", delete_column), ("rename-columns", rename_columns),
+                       ("replace-column", replace_column), ("set-cell", set_cell), ("rename-index", rename_index),
+                       ("delete-row", delete_row)]:
+    case("apply.changing-frame-%s-other" % _name, lambda: changing(_change, lambda s: pd.Series(s.tolist(), index=[9, 8])))
+    case("apply.changing-frame-%s-same" % _name, lambda: changing(_change, lambda s: s * 1))
+    case("apply.changing-frame-%s-sum" % _name, lambda: changing(_change, lambda s: s.sum()))
+    case("apply.changing-frame-%s-axis1" % _name, lambda: changing(_change, lambda s: s.sum(), axis=1))
+
+
+def _index_name_new():
+    df = pd.DataFrame([[1, 2], [3, 4]], index=pd.Index(["i", "j"], name="old"))
+
+    def f(row):
+        df.index.name = "new"
+        return row.sum()
+    return df.apply(f, axis=1)
+
+
+def _index_replaced_restored():
+    df = pd.DataFrame({"a": ["first", "second"]}, index=["i", "j"])
+    calls = []
+
+    def f(row):
+        calls.append(row.name)
+        df.index = ["x", "y"] if len(calls) == 1 else ["i", "j"]
+        return row.name
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-index-name-axis1", _index_name_new)
+case("apply.changing-frame-index-replaced-restored-axis1", _index_replaced_restored)
+
+
+def _columns_name_signed_zero():
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["a", "b"], name=0.0))
+    calls = []
+
+    def f(row):
+        r = math.copysign(1.0, row.index.name)
+        calls.append(r)
+        if len(calls) == 1:
+            df.columns.name = -0.0
+        return r
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-columns-name-signed-zero-axis1", _columns_name_signed_zero)
+
+
+def _columns_name_signed_nan():
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["a", "b"], name=math.copysign(math.nan, 1.0)))
+    calls = []
+
+    def f(row):
+        r = math.copysign(1.0, row.index.name)
+        calls.append(r)
+        if len(calls) == 1:
+            df.columns.name = math.copysign(math.nan, -1.0)
+        return r
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-columns-name-signed-nan-axis1", _columns_name_signed_nan)
+
+
+def _partial_write():
+    df = pd.DataFrame([[1, 2], [3, 4]])
+
+    def f(row):
+        try:
+            df.iloc[:, 0] = [99, float(2 ** 63)]
+        except (TypeError, OverflowError):
+            pass
+        return df.iloc[0, 0]
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-partial-write-axis1", _partial_write)
