@@ -5514,17 +5514,35 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 # (take, clip, ravel, repeat, ...) answer differently on a 0-d array here and are left out.
 # Each method takes the positional arguments and keywords checked against NumPy's (_SCALAR_METHODS); out= and where=
 # and the rest are refused by name rather than answered differently)
+def _plain_arg(v):
+    """Whether a scalar method's axis, keepdims, ddof or decimals argument is of a builtin or NumPy scalar type by
+    exact type (or a tuple of such ints): no user hook (__index__, __ge__, ...) can run while the method computes, so
+    the error state checked before it holds throughout"""
+    t = type(v)
+    if v is None or _builtins.any(t is k for k in _DTYPE_TYPES):
+        return True
+    return t is tuple and _builtins.all(_builtins.any(type(e) is k for k in (_builtins.int,) + _INT_SCALARS) for e in v)
+
+
 def _scalar_via_0d(name, npos, kws):
     def f(self, *args, **kwargs):
         if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
             raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
                 type(self).__name__, name, "these arguments" if len(args) > npos else ", ".join(k + "=" for k in kwargs if k not in kws)))
+        pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
+        for i, v in enumerate(args):
+            if not (pos and i == 1) and not _plain_arg(v):
+                raise NotImplementedError("numpy: %s.%s() with a %s argument is not supported yet (None, a bool, int or "
+                                          "float, or a tuple of ints is)" % (type(self).__name__, name, type(v).__name__))
+        for k, v in kwargs.items():
+            if k != "dtype" and not _plain_arg(v):
+                raise NotImplementedError("numpy: %s.%s(%s=) of a %s is not supported yet (None, a bool, int or float, "
+                                          "or a tuple of ints is)" % (type(self).__name__, name, k, type(v).__name__))
         if _builtins.any(v in ("raise", "call") for v in geterr().values()):
             # (NumPy raises FloatingPointError, or calls the handler, on an overflow or invalid value here; the 0-d
             # array's reductions don't follow np.errstate yet, so refused by name rather than a silent inf or nan)
             raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
                                       % (type(self).__name__, name))
-        pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
         dt = kwargs.get("dtype", args[1] if pos else None)
         if dt is not None:
             t = type(dt)
