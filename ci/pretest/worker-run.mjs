@@ -4,11 +4,12 @@
 //
 //   sudo -n -u pr -- /usr/bin/node /opt/pretest/worker-run.mjs --repo URL --master SHA --head SHA --tree TREE
 //       --jobs a,b,c [--jobs d,e] --out /var/lib/pretest/result.json [--dir /var/lib/pretest/repo] [--long]
-//       [--ci-local FILE] [--tmp DIR]
+//       [--ci-local FILE] [--tmp DIR] [--wasm-dir DIR]
 //
 // (--ci-local lays a trusted ci-local.py over M's, for merges whose own one predates --list-json and --report-json.
 // --tmp is the TMPDIR of every step: an argument, since glibc drops TMPDIR from the environment of a node with file
 // capabilities.
+// --wasm-dir: the modules the run built once from M's engine (oneshot.mjs), laid into wasm/ instead of the pinned ones.
 // --jobs may repeat: each argv word is at most 200 characters.  sudo resets the environment, so the toolchains'
 // variables come from the image's /opt/pretest/env.json, and are given to git and to ci-local.py's steps.)
 //
@@ -25,7 +26,7 @@
 //    `error` is null, or one of ERRORS: a run that didn't get as far as its jobs.  Nothing here is trusted by the
 //    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -54,6 +55,7 @@ export function parseArgs(argv) {
     else if (k === "--jobs" && i + 1 < argv.length) a.jobs = a.jobs ? `${a.jobs},${argv[++i]}` : argv[++i];
     else if (k === "--ci-local" && i + 1 < argv.length) a.ciLocal = argv[++i];
     else if (k === "--tmp" && i + 1 < argv.length) a.tmp = argv[++i];
+    else if (k === "--wasm-dir" && i + 1 < argv.length) a.wasmDir = argv[++i];
     else if (["--repo", "--master", "--head", "--tree", "--out", "--dir", "--env"].includes(k) && i + 1 < argv.length) a[k.slice(2)] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
   }
@@ -62,6 +64,16 @@ export function parseArgs(argv) {
   a.jobs = a.jobs.split(",");
   if (!a.jobs.every((j) => JOB.test(j))) throw new Error("--jobs isn't a list of job names");
   return a;
+}
+
+// The built modules (every sagebrush-*.wasm in from) copied into the checkout's wasm/; none is an error
+export const MODULE = /^sagebrush-[a-z0-9-]+\.wasm$/;
+export function layModules(from, to) {
+  const names = readdirSync(from).filter((n) => MODULE.test(n));
+  if (!names.length) throw new Error(`no modules in ${from}`);
+  mkdirSync(to, { recursive: true });
+  for (const n of names) copyFileSync(join(from, n), join(to, n));
+  return names;
 }
 
 let ENV = process.env;
@@ -115,8 +127,14 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   }
   // 4. M's own pins and plan, then M's own ci-local.py over this shard's jobs (a PR that changes ci.yml or
   // ci-local.py is tested with its own)
-  const wf = spawnSync("node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
-  if (wf.status !== 0) return log(`wasm-fetch exited ${wf.status ?? wf.signal}`), done("wasm_fetch");
+  // (--wasm-dir: the modules the run built once from M's own engine source, laid in instead of the pinned ones, so
+  //  every job tests M's engine, as CI's do when its wasm-modules job builds them)
+  if (a.wasmDir) {
+    try { layModules(a.wasmDir, join(a.dir, "wasm")); } catch (e) { return log(`the built modules: ${e.message}`), done("wasm_fetch"); }
+  } else {
+    const wf = spawnSync("node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
+    if (wf.status !== 0) return log(`wasm-fetch exited ${wf.status ?? wf.signal}`), done("wasm_fetch");
+  }
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
   let have;
   try { have = new Set(JSON.parse(pl.stdout).jobs.map((j) => j.name)); } catch { return log(`ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`), done("no_plan"); }

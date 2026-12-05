@@ -126,9 +126,11 @@ class ChildPort:
     stop that the code doesn't honour, a restart, a takeover's replacement, the idle stop and shutdown end
     everything it started (design §4 E3: the fence first, then SIGTERM to the group, SIGKILL after 2 s)."""
 
-    def __init__(self, cwd=None, python=None):
+    def __init__(self, cwd=None, python=None, module="sagebrush.remote.child", args=()):
         self.cwd = cwd
         self.python = python or sys.executable
+        # (the kernel's module and its arguments: child.py's own kernel, or jupyter_child.py's, `remote --jupyter`)
+        self.module, self.args = module, list(args)
 
     def start(self, on_message, on_exit):
         return _ChildHandle(self, on_message, on_exit)
@@ -145,7 +147,7 @@ class _ChildHandle:
     async def _run(self, port):
         try:
             self.proc = await asyncio.create_subprocess_exec(
-                port.python, "-m", "sagebrush.remote.child", cwd=port.cwd, stdin=asyncio.subprocess.PIPE,
+                port.python, "-m", port.module, *port.args, cwd=port.cwd, stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True, limit=4 * MiB)
             for m in self.queue:
                 self._write(m)

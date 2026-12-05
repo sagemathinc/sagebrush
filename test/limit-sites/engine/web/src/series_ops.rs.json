@@ -1,4 +1,15 @@
 {
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_compose\", max_request: zmul::REQUEST_MAX as usize, peak: u64::MAX, work: zmul::WORK_MAX, run: poly_compose }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "poly_compose",
+  "reason": "The shared series request and work budgets. The composition reserves its own peak on the memory ledger."
+ },
  "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_mul\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: poly_mul }, #0": {
   "class": "1+3",
   "disposition": {
