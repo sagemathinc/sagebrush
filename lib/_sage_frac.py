@@ -437,22 +437,52 @@ def _inverse_mod(a, m):
 # ------------------------------------------------------------------ univariate ring extras
 
 def _cyclotomic_coeffs(n):
-    """The coefficients (constant first) of the n-th cyclotomic polynomial:
-    x^n - 1 divided by the cyclotomic polynomials of the proper divisors."""
-    n = int(n)
-    num = [-1] + [0] * (n - 1) + [1]
-    for d in range(1, n):
-        if n % d == 0:
-            c = _cyclotomic_coeffs(d)
-            # exact division of num by c (both monic, integer)
-            q = [0] * (len(num) - len(c) + 1)
-            r = list(num)
-            for i in range(len(q) - 1, -1, -1):
-                q[i] = r[i + len(c) - 1]
-                for j, a in enumerate(c):
-                    r[i + j] -= q[i] * a
-            num = q
-    return num
+    """Return the integer coefficients of the cyclotomic polynomial."""
+    sa = _sa()
+    if n <= 0:
+        raise ArithmeticError("n=%s must be positive" % n)
+    if isinstance(n, _F) and n.denominator != 1:
+        return [1]
+    if sa._real_kind(n) is not None and n != 1:
+        degree = int(n)
+        if not degree:
+            return [0]
+        sa._guard_modular_memory("A cyclotomic polynomial of degree %s" % degree, 96 * (degree + 1))
+        return [1] + [0] * (degree - 1) + [-1]
+    n = int(sa.Integer(n))
+    if n == 1:
+        return [-1, 1]
+    factors = [int(p) for p, _ in sa.factor(n)]
+    radical = 1
+    degree = 1
+    for p in factors:
+        radical *= p
+        degree *= p - 1
+    stride = n // radical
+    # Möbius product in Z[[x]] modulo x^(degree + 1). A factor 1-x^d
+    # above the truncation cannot affect the answer. Then Phi_n(x) =
+    # Phi_radical(x^stride).
+    bits = (1 << len(factors)) * (degree + 1).bit_length()
+    sa._guard_modular_memory("A cyclotomic polynomial of degree %s" % (degree * stride),
+                            (degree + 1) * (64 + (bits + 7) // 8) + 96 * (degree * stride + 1)
+                            + (1 << len(factors)) * (96 + (n.bit_length() + 7) // 8))
+    divisors = [(1, (-1) ** len(factors))]
+    for p in factors:
+        divisors += [(d * p, -sign) for d, sign in divisors if d * p <= degree]
+    coeffs = [1] + [0] * degree
+    for d, sign in divisors:
+        if sign == 1:
+            for i in range(degree, d - 1, -1):
+                coeffs[i] -= coeffs[i - d]
+        else:
+            for i in range(d, degree + 1):
+                coeffs[i] += coeffs[i - d]
+    if stride == 1:
+        return coeffs
+    result = [0] * (degree * stride + 1)
+    for i, c in enumerate(coeffs):
+        result[i * stride] = c
+    return result
 
 
 class PrincipalIdeal:

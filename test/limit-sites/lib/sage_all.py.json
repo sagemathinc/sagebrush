@@ -206,6 +206,40 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py :: _guard_modular_memory :: budget, record = snapshot #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/sage_all.py :: _guard_modular_memory :: if budget is None or need > budget: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_all.py :: _guard_modular_memory :: raise memory_guard(what, need, budget, \"this computation\", record=record, #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_all.py :: _guard_modular_memory :: unmeasured=\"no memory figure\" if budget is None else None) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
  "lib/sage_all.py :: _int_base :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "1",
   "disposition": {
@@ -264,5 +298,9 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: inverse_mod :: raise NotImplementedError(\"inverse_mod: unsupported ideal for a residue\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  }
 }

@@ -9,6 +9,10 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py :: IntegerMod._reduce_mod :: raise TypeError(\"unsupported operand parent(s) for %: 'The Infinity Ring' and 'The Infinity Ring'\") #0": {
+  "class": "none",
+  "owner": "sage"
+ },
  "lib/_sage_ff.py :: IntegerMod.nth_root :: raise NotImplementedError(\"nth_root for large moduli\") #1": {
   "class": "coverage",
   "owner": "Sage finite rings",

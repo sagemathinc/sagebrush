@@ -19,6 +19,10 @@
   "owner": "univariate polynomials (Sage mode)",
   "reason": "a TypeError for gcd with an operand that is neither a polynomial nor an exact number (no common parent, as Sage's coercion refuses); refuses nothing for size"
  },
+ "lib/_sage_poly.py :: Polynomial.inverse_mod :: raise NotImplementedError(\"inverse_mod over ZZ: cannot lift the rational inverse\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage integer polynomial inversion: integral lift requires invertible modulus coefficients modulo the denominator"
+ },
  "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
   "class": "2",
   "explained": true,

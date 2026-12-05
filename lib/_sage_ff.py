@@ -891,33 +891,36 @@ class IntegerMod:
         return _m.gcd(self._v, self._parent._n) == 1
 
     # ---- coercion
-    def _other(self, b, op):
-        """b as a residue mod n (an int), or None for NotImplemented."""
+    def _coerce_pair(self, b, op, rev=False):
+        """(ring, a, b) in the common quotient for a binary operation."""
+        refuse_inexact(self, b, op, rev)
         if isinstance(b, IntegerMod):
-            if b._parent is self._parent:
-                return b._v
-            na, nb = self._parent._n, b._parent._n
-            if nb % na == 0:
-                return b._v % na
-            if na % nb == 0:
-                return None   # handled from the other side
-            _no_coercion(op, self, b)
-        if isinstance(b, (bool, int)):
-            return int(b) % self._parent._n
+            A, B = self._parent, b._parent
+            if A is B:
+                return A, self._v, b._v
+            n = _m.gcd(A._n, B._n)
+            if A._is_gf and n == A._n:
+                R = A
+            elif B._is_gf and n == B._n:
+                R = B
+            elif A._is_gf or B._is_gf or (n == 1 and A._n != 1 and B._n != 1):
+                _no_coercion(op, b, self) if rev else _no_coercion(op, self, b)
+            else:
+                R = IntegerModRing(n)
+            return R, self._v % n, b._v % n
+        if isinstance(b, int):
+            return self._parent, self._v, int(b) % self._parent._n
         if isinstance(b, _F):
-            _no_coercion(op, self, b)
+            _no_coercion(op, b, self) if rev else _no_coercion(op, self, b)
         return None
 
-    def _coerce_pair(self, b, op, rev=False):
-        """(ring, a, b) for a binary operation, the smaller modulus winning."""
-        refuse_inexact(self, b, op, rev)
-        if isinstance(b, IntegerMod) and b._parent is not self._parent and self._parent._n % b._parent._n == 0:
-            R = b._parent
-            return R, self._v % R._n, b._v
-        v = self._other(b, op)
-        if v is None:
-            return None
-        return self._parent, self._v, v
+    def _reduce_mod(self, modulus):
+        n = abs(_Integer(modulus))
+        if n == 0:
+            raise TypeError("unsupported operand parent(s) for %: 'The Infinity Ring' and 'The Infinity Ring'")
+        if self._parent._n % n:
+            raise ArithmeticError("reduction modulo %s not defined" % n)
+        return IntegerModRing(n)(self._v)
 
     def __add__(self, b):
         t = self._coerce_pair(b, "+")
@@ -1001,16 +1004,14 @@ class IntegerMod:
         return NotImplemented
 
     def __pow__(self, e, mod=None):
-        if isinstance(e, IntegerMod):
-            e = e._v
-        if isinstance(e, _F) and e.denominator != 1:
-            # (int() truncated it: pow(GF(5)(2), 3/2, 5) was 2), as Sage
-            raise TypeError("no conversion of this rational to integer")
-        e = int(e)
+        e = int(_Integer(e))
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
         return _elt(self._parent, pow(self._v, e, n))
+
+    def __mod__(self, modulus):
+        return self._reduce_mod(modulus)
 
     def inverse_of_unit(self):
         """The inverse of a unit.
@@ -1024,52 +1025,54 @@ class IntegerMod:
             raise ArithmeticError("element is not a unit")
         return self ** -1
 
+    def crt(self, other):
+        """Combine this residue and another with coprime moduli.
+
+        EXAMPLES::
+
+            sage: Mod(0, 2).crt(Mod(1, 3))
+            4
+        """
+        if not isinstance(other, IntegerMod):
+            raise TypeError("Argument 'other' has incorrect type (expected sage.rings.finite_rings.integer_mod.IntegerMod_abstract, got %s)" % type(other).__name__)
+        n, m = self._parent._n, other._parent._n
+        if _m.gcd(n, m) != 1:
+            raise ZeroDivisionError("moduli must be coprime")
+        return Mod(_sa().crt(self._v, other._v, n, m), n * m)
+
     def __invert__(self):
         return self ** -1
 
     def __eq__(self, b):
         if getattr(b, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
-        if isinstance(b, IntegerMod) and b._parent is not self._parent:
-            na, nb = self._parent._n, b._parent._n
-            if nb % na == 0:
-                return self._v == b._v % na
-            if na % nb == 0:
-                return self._v % nb == b._v
-            return False
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
-            v = self._other(b, "==")
+            t = self._coerce_pair(b, "==")
         except TypeError:
             return False
-        if v is None:
-            if isinstance(b, _F) or isinstance(b, float):
-                return False
-            return NotImplemented
-        return self._v == v
+        return NotImplemented if t is None else t[1] == t[2]
 
     def __ne__(self, b):
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
-    def _cmp_value(self, b):
-        v = self._other(b, "<")
-        if v is None:
-            raise TypeError("cannot compare %r and %r" % (self, b))
-        return v
-
     def __lt__(self, b):
-        return self._v < self._cmp_value(b)
+        t = self._coerce_pair(b, "<")
+        return NotImplemented if t is None else t[1] < t[2]
 
     def __le__(self, b):
-        return self._v <= self._cmp_value(b)
+        t = self._coerce_pair(b, "<=")
+        return NotImplemented if t is None else t[1] <= t[2]
 
     def __gt__(self, b):
-        return self._v > self._cmp_value(b)
+        t = self._coerce_pair(b, ">")
+        return NotImplemented if t is None else t[1] > t[2]
 
     def __ge__(self, b):
-        return self._v >= self._cmp_value(b)
+        t = self._coerce_pair(b, ">=")
+        return NotImplemented if t is None else t[1] >= t[2]
 
     # ---- arithmetic functions
     def additive_order(self):
@@ -1417,7 +1420,7 @@ def _from_words(ring, words):
     return f
 
 
-def Mod(a, n):
+def Mod(a, n, parent=None):
     """a modulo n.
 
     EXAMPLES::
@@ -1425,7 +1428,15 @@ def Mod(a, n):
         sage: Mod(23, 5), mod(-1, 7), mod(1/3, 7)
         (3, 6, 5)
     """
-    return IntegerModRing(n)(a)
+    if n < 0:
+        n = -n
+    n = _Integer(n)
+    if n == 0:
+        return a
+    if parent is not None and not isinstance(parent, IntegerModRing_):
+        raise TypeError("Mod: parent must be a residue ring or prime finite field")
+    R = IntegerModRing(n) if parent is None else parent
+    return R(0 if a is None else a)
 
 
 mod = Mod
@@ -4618,10 +4629,11 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x + 1).inverse_mod(x^2 + 1)
             3*x + 4
         """
-        g, s, t = self.xgcd(m)
+        m = self._coerce(m)
+        g, s, _ = self.xgcd(m)
         if g.degree() != 0:
-            raise ValueError("the polynomials are not coprime")
-        return s % self._coerce(m)
+            raise ArithmeticError("element is non-invertible")
+        return s % m if m else s
 
     def divides(self, b):
         """Whether self divides b.

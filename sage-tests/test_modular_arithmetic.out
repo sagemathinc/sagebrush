@@ -1,0 +1,110 @@
+01 inverse with negative modulus -> 2 | Integer Ring
+01 lower negative exponent -> -2
+01 positive exponent -> -2
+01 zero exponent with negative unit modulus -> 1
+01 zero exponent with positive unit modulus -> 0
+01 zero modulus !! ZeroDivisionError modulus must be nonzero
+01 nonunit with negative modulus !! ZeroDivisionError inverse of Mod(-2, -4) does not exist
+02 reduce a residue power -> 0 | Ring of integers modulo 1
+02 residue inverse modulo the unit ideal -> 1 | Ring of integers modulo 3
+02 residue reduction is undefined !! ArithmeticError reduction modulo 5 not defined
+03 polynomial identity reduces to zero -> 0 | Univariate Polynomial Ring in p over Finite Field of size 7
+03 polynomial identity modulo nonconstant -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+03 polynomial binary powering -> 3*p + 3
+04 compare in common quotient -> True
+04 add in common quotient -> 1 | Ring of integers modulo 2
+04 subtract in common quotient -> 1 | Ring of integers modulo 2
+04 coprime quotient comparison -> False
+05 field quotient on left -> 1 | Finite Field of size 2
+05 field quotient on right -> 0 | Finite Field of size 2
+06 rational residue on right -> 5 | Integer Ring
+06 rational residue on right in list -> 5 | Integer Ring
+06 rational residue on left !! ZeroDivisionError inverse of Mod(2, 6) does not exist
+06 rational modulus with integer polynomial -> 0 | Univariate Polynomial Ring in z over Rational Field
+06 integer moduli with integer polynomial -> z | Univariate Polynomial Ring in z over Integer Ring
+07 fractional order -> 1 | Univariate Polynomial Ring in z over Integer Ring
+07 zero order !! ArithmeticError n=0 must be positive
+07 negative order !! ArithmeticError n=-4 must be positive
+07 integral rational order -> z^2 + 1
+08 negative modulus -> 1 | Ring of integers modulo 2
+08 zero integer modulus -> 1 | Integer Ring
+08 zero modulus retains the original value -> 1/2 | Rational Field
+08 zero modulus retains None -> None
+09 inexact modulus !! TypeError no conversion of this rational to integer
+09 missing value -> 0 | Ring of integers modulo 2
+10 explicit prime-field parent -> 1 | Finite Field of size 2
+10 explicit parent determines reduction -> 1 | Finite Field of size 2
+11 inexact exponent !! TypeError cannot convert non-integral float to integer
+11 exact float exponent -> 4
+12 remainder in quotient -> 1 | Ring of integers modulo 2
+12 remainder by a residue lift -> 1 | Ring of integers modulo 2
+12 remainder without quotient !! ArithmeticError reduction modulo 3 not defined
+13 residue nonunit !! ArithmeticError element is not a unit
+13 zero ring unit -> 0 | Ring of integers modulo 1
+14 unit modulo zero -> -1 | Integer Ring
+14 nonunit modulo zero !! ZeroDivisionError inverse of Mod(2, 0) does not exist
+15 polynomial inverse -> -1 | Univariate Polynomial Ring in q over Rational Field
+15 noninvertible polynomial !! ArithmeticError element is non-invertible
+15 integral rational exponent -> 3
+15 nonintegral rational exponent !! TypeError no conversion of this rational to integer
+16 polynomial CRT -> -q + 1 | Univariate Polynomial Ring in q over Rational Field
+16 nonmonic rational polynomial CRT -> -q + 1 | Univariate Polynomial Ring in q over Rational Field
+17 uppercase CRT -> 4 | Integer Ring
+17 CRT list entry point -> 4 | Integer Ring
+17 implicit CRT moduli -> 9 | Ring of integers modulo 12
+17 residue CRT -> 4 | Ring of integers modulo 6
+17 residue CRT needs coprime moduli !! ZeroDivisionError moduli must be coprime
+18 list CRT rejects tuple moduli !! ValueError arguments to CRT_list should be lists
+19 list CRT pairs adjacent inputs !! ValueError no solution to crt problem since gcd(0,2) does not divide 0-1
+19 list CRT keeps an unpaired congruence -> 262
+20 solve by lifting -> [(1,), (3,), (5,), (7,)]
+20 solution has the requested parent -> 1 | Ring of integers modulo 8
+20 solve by CRT in reference order -> [(1,), (13,), (8,), (20,)]
+20 system with dictionary results -> [{x: 3}]
+20 multivariate lift order -> [(0, 1), (1, 0), (0, 3), (3, 0)]
+20 multivariate CRT system -> [(4, 2), (4, 6), (4, 9), (4, 13)]
+20 identities retain their variables -> [(0,), (1,), (2,)]
+20 nonunit denominator !! ZeroDivisionError inverse of Mod(0, 2) does not exist
+20 nonpositive modulus !! ValueError the modulus must be a positive integer
+21 global cyclotomic polynomial -> x - 1 | Univariate Polynomial Ring in x over Integer Ring
+21 global cyclotomic variable -> w^2 + w + 1 | Univariate Polynomial Ring in w over Integer Ring
+22 large prime power -> z^32768 + 1
+22 squarefree order with nonunit coefficients -> z^48 + z^47 + z^46 - z^43 - z^42 - 2*z^41 - z^40 - z^39 + z^36 + z^35 + z^34 + z^33 + z^32 + z^31 - z^28 - z^26 - z^24 - z^22 - z^20 + z^17 + z^16 + z^15 + z^14 + z^13 + z^12 - z^9 - z^8 - 2*z^7 - z^6 - z^5 + z^2 + z + 1
+23 Sage integer result -> False
+24 list length diagnostic !! ValueError arguments to CRT_list should be lists of the same length
+power over a number field -> 2*y | Univariate Polynomial Ring in y over Number Field in a with defining polynomial t^2 - 5
+power with a number-field coefficient and nonmonic modulus -> 29/2*y + 7/2*a | Univariate Polynomial Ring in y over Number Field in a with defining polynomial t^2 - 5
+nonmonic integer remainder keeps its degree -> z^512 | Univariate Polynomial Ring in z over Integer Ring
+rational polynomial power denominators -> (11, 2766, 2886)
+large-coefficient power control degrees -> (4, 19)
+finite-field polynomial CRT pair -> 6*p + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial CRT list -> 6*p + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial CRT scalar lifts -> 6*p + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+zero exponent checks the denominator !! ZeroDivisionError inverse of Mod(2, 4) does not exist
+zero exponent with unit denominator -> 1 | Integer Ring
+zero exponent modulo one -> 0 | Integer Ring
+rational inverse modulo the unit ideal -> 1 | Rational Field
+extension-field inverse modulo the unit ideal -> 1 | Finite Field in u of size 2^2
+inverse modulo a nonmonic polynomial -> -2 | Univariate Polynomial Ring in z over Integer Ring
+inverse of a polynomial unit modulo four -> -2*z + 1 | Univariate Polynomial Ring in z over Integer Ring
+inverse of a polynomial unit modulo eight -> 4*z^2 - 2*z + 3 | Univariate Polynomial Ring in z over Integer Ring
+inverse modulo a nonmonic polynomial with integral lift -> z + 1 | Univariate Polynomial Ring in z over Integer Ring
+polynomial nonunit modulo six !! ArithmeticError element is non-invertible
+integer polynomial xgcd clears denominators -> (2, -1, 1)
+integer polynomial xgcd preserves the common factor -> (2*z, 0, 1)
+integer polynomial xgcd preserves the resultant sign -> (-2, -1, 1)
+integer polynomial xgcd with positive-degree common factor -> (6*z, -3, 2)
+unit modulus keeps tuple solutions -> [(0,)]
+unit modulus yields a residue -> 0 | Ring of integers modulo 1
+integral real congruence coefficient -> [(1,)]
+integral double congruence coefficient -> [(1,)]
+nonintegral real congruence coefficient !! TypeError Attempt to coerce non-integral RealNumber to Integer
+integer polynomial xgcd with common polynomial and content -> (4*z + 4, -2, 1)
+integer polynomial xgcd against a constant -> (9, 0, -3)
+noninvertible modulo a nonmonic polynomial !! ArithmeticError element is non-invertible
+nonintegral double congruence coefficient !! TypeError cannot convert non-integral float to integer
+power over the extension generated by a square root -> (2*y, True)
+integer polynomial xgcd clears only necessary factors -> (2*z, 2, -1)
+integer polynomial CRT with scaled Bezout identity -> 2*z^3 + 4*z | Univariate Polynomial Ring in z over Integer Ring
+integer polynomial CRT list with scaled Bezout identity -> 2*z^3 + 4*z
+integer polynomial CRT rejects incompatible residues !! ValueError no solution to crt problem since gcd(z^3 + 2*z,2*z^3 + 2*z) does not divide 0-z

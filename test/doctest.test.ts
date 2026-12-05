@@ -18,11 +18,22 @@ for (const m of modules) {
   test(`doctests of ${m}`, () => {
     let out: string;
     try {
-      out = cli("-m", "_pyjs_doctest", m);
+      out = cli("-m", "_pyjs_doctest", m, ...(m === "sage_all" ? ["--verbose"] : []));
     } catch (e: any) {
       out = String(e.stdout ?? "") + String(e.stderr ?? "");
     }
     assert.match(out, new RegExp(`^${m}: \\d+ examples, 0 failed$`, "m"), out.slice(-4000));
+    if (m === "sage_all") {
+      for (const guard of [
+        "power_mod(x + 2, 64, m)",
+        "power_mod(x, 512, 2*x)",
+        "power_mod(b, 24, q^12 - 1)",
+      ]) {
+        assert.ok(out.split("\n").some(line =>
+          line.startsWith("power_mod: ") && line.includes(guard) && line.endsWith(" ok")),
+        `missing power_mod guard doctest for ${guard}`);
+      }
+    }
   });
 }
 
