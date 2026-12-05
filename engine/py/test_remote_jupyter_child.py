@@ -77,10 +77,17 @@ class Child:
         return out, err, displays, done
 
     def close(self):
-        try:
-            os.killpg(self.p.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        # (as the gateway's tree rule: SIGTERM to the group, SIGKILL 2 s later, so the child takes its directory away)
+        for sig, wait in ((signal.SIGTERM, 2), (signal.SIGKILL, None)):
+            try:
+                os.killpg(self.p.pid, sig)
+            except ProcessLookupError:
+                break
+            try:
+                self.p.wait(wait)
+                break
+            except subprocess.TimeoutExpired:
+                continue
         self.p.wait()
 
 
@@ -210,6 +217,20 @@ def test_kernel_in_the_childs_group():
         time.sleep(0.05)
     else:
         raise AssertionError("the kernel outlived its group's kill")
+
+
+def test_sigterm_leaves_nothing():
+    """The tree rule's SIGTERM to the group: the child closes, and its directory (the key, the log, the sockets) goes."""
+    c = Child()
+    try:
+        out, _, _, _ = c.run("import ipykernel.connect as c\nprint(c.get_connection_file())")
+        d = os.path.dirname(out.strip())
+        assert os.path.isdir(d), d
+        os.killpg(c.p.pid, signal.SIGTERM)
+        c.p.wait(10)
+        assert not os.path.exists(d), os.listdir(d)
+    finally:
+        c.close()
 
 
 def test_no_such_kernel():

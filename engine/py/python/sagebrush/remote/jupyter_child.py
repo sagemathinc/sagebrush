@@ -256,6 +256,8 @@ def main(argv=None):
     name = argv[argv.index("--kernel") + 1] if "--kernel" in argv[:-1] else "python3"
     # (a Stop's SIGINT is the kernel's: this child waits on, and goes on)
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # (the tree rule's SIGTERM, to the group: an exit, so close() below runs and takes the key, log and sockets away)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     proto = os.fdopen(os.dup(1), "w", encoding="utf-8")
     try:
         os.dup2(2, 1)
