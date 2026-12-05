@@ -1,5 +1,5 @@
 // ci: web-runner order=598 chrome
-// PDF for Gradescope… (web/notebook/gradescope; not in the File menu, a feature for paying accounts later) in headless Chromium against the built page, on
+// File ▸ PDF for Gradescope… and Gradescope template… (web/notebook/gradescope) in headless Chromium against the built page, on
 // synthetic notebooks only: the PDF Chromium saves from the print view has the template's pages exactly (the cover,
 // then each exercise's budget), at the outline's paper size; an exercise longer than its pages is named with how
 // much, and saving anyway gives a PDF of variable length that says so on its cover; the preflight names an unrun
@@ -91,21 +91,27 @@ try {
   await send("Page.navigate", { url });
   ok(await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000), "the notebook page is ready");
 
-  // the File menu doesn't offer them (a feature for paying accounts later); their chunk opens the dialogs
+  // the File menu offers both, after Print
   await load(notebook(outline([1, 3, 1])));
   await ev(`document.querySelector("#filebtn").click()`);
-  ok(await until(`!!document.querySelector('#filemenu button[data-f="print"]')`, 5000) && (await ev(`!document.querySelector('#filemenu button[data-f="gradescope"]') && !document.querySelector('#filemenu button[data-f="gstemplate"]') && !/Gradescope/.test(document.querySelector("#filemenu").textContent)`)), "File has no PDF for Gradescope… or Gradescope template…");
+  ok(await until(`!!document.querySelector('#filemenu button[data-f="gradescope"]') && !!document.querySelector('#filemenu button[data-f="gstemplate"]')`, 5000), "File has PDF for Gradescope… and Gradescope template…");
+  const labels = await ev(`["gradescope", "gstemplate"].map((f) => document.querySelector('#filemenu button[data-f="' + f + '"]').textContent.trim())`);
+  ok(JSON.stringify(labels) === JSON.stringify(["PDF for Gradescope…", "Gradescope template…"]), `...by those names: ${JSON.stringify(labels)}`);
   await ev(`document.querySelector("#filebtn").click()`);
   // (and Auto, beside it on the bar: 10 s by default, the notebook's and the menu's)
   ok((await ev(`sagebrush.notebook.budget`)) === 10000 && (await ev(`document.querySelector("#autorun").value`)) === "10000", "Auto is 10 s by default");
-  // (the instructor's dialog first, in a page where no dialog has been opened: it brings its own style)
-  await openT();
+  // (the instructor's dialog first, from the File menu, in a page where no dialog has been opened: it brings its own style)
+  await ev(`document.querySelector("#filebtn").click()`);
+  await until(`!!document.querySelector('#filemenu button[data-f="gstemplate"]')`, 5000);
+  await ev(`document.querySelector('#filemenu button[data-f="gstemplate"]').click()`);
   ok(await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4`, 20000), "Gradescope template… opens first, before any other dialog");
   const look = await ev(`(() => { const d = document.querySelector("dialog.gs-tpl"), go = [...d.querySelectorAll("button")].find((b) => b.textContent === "Go to"); return [getComputedStyle(d).borderRadius, getComputedStyle(go).borderStyle]; })()`);
   ok(JSON.stringify(look) === JSON.stringify(["10px", "none"]), `...with the dialogs' style (rounded, Go to a link): ${JSON.stringify(look)}`);
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
-  await open();
-  ok(await until(`!!document.querySelector("dialog.gs-dlg[open] button.primary")`, 20000), "...which opens the dialog, ready to save");
+  await ev(`document.querySelector("#filebtn").click()`);
+  await until(`!!document.querySelector('#filemenu button[data-f="gradescope"]')`, 5000);
+  await ev(`document.querySelector('#filemenu button[data-f="gradescope"]').click()`);
+  ok(await until(`!!document.querySelector("dialog.gs-dlg[open] button.primary")`, 20000), "File ▸ PDF for Gradescope… opens the dialog, ready to save");
   await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
 
   // fixed length: the cover and each exercise's budget, Letter
