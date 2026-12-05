@@ -24,6 +24,12 @@ def public_cpu_report(raw):
     return ''.join(line for line in raw.splitlines(keepends=True)
                    if not line.lstrip().startswith('Flags:'))
 
+def public_cpu_features(features):
+    """Keep a digest of runtime feature metadata without publishing feature keys."""
+    raw = json.dumps(features, sort_keys=True, separators=(',', ':')).encode()
+    return {'format': 'canonical-json-sha256', 'sha256': hashlib.sha256(raw).hexdigest(),
+            'note': 'Feature names omitted; active dispatch and CPU identity retained.'}
+
 root = Path(__file__).resolve().parent
 assert np.__version__ == '2.5.1', np.__version__
 assert scipy.__version__ == '1.18.0', scipy.__version__
@@ -43,17 +49,18 @@ assert "'architecture': 'Haswell'" in report.getvalue(), report.getvalue()
 cases = json.loads((root/'cases.json').read_text())
 rows = [observe(case) for case in cases]
 (root/'expected.json').write_text(json.dumps(rows, indent=2)+'\n')
-cpu_report = subprocess.check_output(['lscpu'], text=True)
+cpu_report = subprocess.check_output(['lscpu'], text=True,
+    env=dict(os.environ, LC_ALL='C', LANG='C', LANGUAGE='C'))
 provenance = {
     'reference': 'SciPy', 'version': scipy.__version__, 'numpy_version': np.__version__, 'python': sys.version,
     'api_catalog_pin': 'SciPy 1.18.0', 'general_ci_pin': 'SciPy 1.18.1',
     'pin_conflict': 'Intentional API-catalog pin; general CI pin is NOT substituted.',
     'recorded_utc': datetime.now(timezone.utc).isoformat(), 'case_count': len(cases),
     'platform': platform.platform(), 'cpu': public_cpu_report(cpu_report),
-    'cpu_metadata': {'omitted': ['Flags'],
+    'cpu_metadata': {'omitted': ['Flags'], 'locale_policy': 'C for lscpu subprocess',
         'raw_sha256': hashlib.sha256(cpu_report.encode()).hexdigest(),
         'note': 'Instruction Flags line omitted; CPU identity and runtime dispatch metadata retained.'},
-    'environment': required, 'active_dispatch': active, 'raw_cpu_features': __cpu_features__,
+    'environment': required, 'active_dispatch': active, 'cpu_features_digest': public_cpu_features(__cpu_features__),
     'numpy_config_and_runtime': public_runtime_report(report.getvalue()),
     'runtime_redaction': {'format': 'absolute-path-and-host-redacted-v1',
         'raw_sha256': hashlib.sha256(report.getvalue().encode()).hexdigest(),
