@@ -144,7 +144,7 @@ export async function buildModules(a, base, tree, { steps = BUILD_STEPS, timeout
 // The build's steps, one after another, under a Python that is the subreaper of everything they start (Linux's
 // PR_SET_CHILD_SUBREAPER, as ci-local.py is for a job's steps): what a step leaves runs on into the next step, and
 // at the end, or when the bound sends TERM, every process left under it, by ancestry (a helper in a session or group
-// of its own, or with an environment of its own, too), is killed and reaped
+// of its own, or with an environment of its own, too), is killed and reaped; one that exits meanwhile is reaped at once
 export const STEPS_RUNNER = `import ctypes, json, os, signal, subprocess, sys, time
 if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
     sys.exit("can't become the subreaper of the build's processes")
@@ -185,10 +185,19 @@ def term(*_):
     sweep()
     os._exit(124)
 signal.signal(signal.SIGTERM, term)
+# (each step waited for by waiting for ANY child: what a step left and then exits is reaped at once, never left a
+#  zombie that a later step would still see)
 code = 0
 for step in json.loads(sys.argv[1]):
-    code = subprocess.call(step)
+    p = subprocess.Popen(step)
+    while True:
+        pid, status = os.waitpid(-1, 0)
+        if pid == p.pid:
+            code = os.waitstatus_to_exitcode(status)
+            p.returncode = code
+            break
     if code != 0:
+        code = code if code > 0 else 128 - code
         break
 sweep()
 sys.exit(code)`;

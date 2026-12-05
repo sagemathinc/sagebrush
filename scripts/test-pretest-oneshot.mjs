@@ -43,8 +43,9 @@ try {
   writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
   // (the build of M's modules: each one says what it was built from; an engine marked broken doesn't build)
   writeFileSync(join(origin, "scripts", "build-engine.mjs"), 'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";\nconst e = readFileSync("engine/e.txt", "utf8");\nif (e.includes("broken")) { console.log("error[E0425]: the engine is broken"); process.exit(101); }\nif (e.includes("shared")) { const { spawn } = await import("node:child_process"); const k = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true, env: { PATH: process.env.PATH } }); writeFileSync("helper.pid", String(k.pid)); writeFileSync(process.env.SHARED_PID, String(k.pid)); k.unref(); }\nif (e.includes("stall")) { const { spawn } = await import("node:child_process"); const k = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true, env: { PATH: process.env.PATH } }); writeFileSync(process.env.STALL_PID, String(k.pid)); setInterval(() => {}, 1000); }\nmkdirSync("wasm", { recursive: true });\nfor (const m of ["sagebrush-engine.wasm", "sagebrush-mp.wasm"]) writeFileSync(`wasm/${m}`, `built from ${e}`);\nwriteFileSync("wasm/notes.txt", "not a module");\n');
-  // (a helper the build left for the check: it must still be running, as it would under CI's one job)
-  writeFileSync(join(origin, "scripts", "check-fresh-wasm.mjs"), 'import { existsSync, readFileSync } from "node:fs";\nif (existsSync("helper.pid")) { try { process.kill(Number(readFileSync("helper.pid", "utf8")), 0); } catch { console.log("the build helper is gone"); process.exit(1); } }\n');
+  // (a helper the build left for the check: it must still be running, as it would under CI's one job; with
+  //  engine/e.txt saying "exit", the check ends it and waits for it to be gone, reaped, not left a zombie)
+  writeFileSync(join(origin, "scripts", "check-fresh-wasm.mjs"), 'import { existsSync, readFileSync } from "node:fs";\nif (existsSync("helper.pid")) {\n  const pid = Number(readFileSync("helper.pid", "utf8"));\n  try { process.kill(pid, 0); } catch { console.log("the build helper is gone"); process.exit(1); }\n  if (readFileSync("engine/e.txt", "utf8").includes("exit")) {\n    process.kill(pid, "SIGTERM");\n    const end = Date.now() + 3000;\n    for (;;) { try { process.kill(pid, 0); } catch { break; } if (Date.now() > end) { console.log("the helper is still there (a zombie?)"); process.exit(1); } await new Promise((r) => setTimeout(r, 50)); }\n  }\n}\n');
   // (master's pins record its own engine source here; a master with pending pins is made below)
   writeFileSync(join(origin, "scripts", "wasm-pins.mjs"), 'console.log(process.argv.includes("--state") ? "current" : "")\n');
   writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
@@ -78,6 +79,7 @@ try {
   const broken = branch("broken", "engine/e.txt", "broken\n");
   const stall = branch("stall", "engine/e.txt", "stall\n");
   const shared = branch("shared", "engine/e.txt", "shared\n");
+  const sharedExit = branch("shared-exit", "engine/e.txt", "shared exit\n");
   // (a PR whose workflow no longer has the good job: master's plan still does, so it comes back missing)
   const wf = join(origin, ".github", "workflows", "ci.yml");
   const drops = branch("drops", ".github/workflows/ci.yml", readFileSync(wf, "utf8").replace(/  good:\n(?:    .*\n|      .*\n)*/, ""));
@@ -222,6 +224,13 @@ try {
     let kidAlive = true;
     try { process.kill(kid, 0); } catch { kidAlive = false; }
     if (kidAlive) process.kill(kid, "SIGKILL");
+    // (and one the next step ends is reaped at once: the step sees it gone, not a zombie)
+    process.env.SHARED_PID = join(marks, "shared-exit-pid");
+    const tree2 = git(origin, "merge-tree", "--write-tree", master2, sharedExit).split("\n")[0];
+    mkdirSync(join(dir, "work-shared-exit"));
+    const s2 = await O.buildModules({ work: join(dir, "work-shared-exit"), master: master2, head: sharedExit, cpus: 2 }, origin, tree2, { timeoutMs: 20_000 });
+    delete process.env.SHARED_PID;
+    ok(s2.ok, `a helper that a later step ends is reaped at once, so that step sees it gone (${s2.ok ? "built" : s2.why}: ${s2.ok ? "" : readFileSync(s2.log, "utf8").trim().split("\n").pop()})`);
     ok(s.ok && !kidAlive, `a helper the build starts (its own group, its own environment) serves the build's next step, and is gone at the build's end (${s.ok ? "built" : s.why}, helper ${kidAlive ? "left running" : "gone"})`);
   }
   {
