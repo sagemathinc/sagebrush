@@ -381,23 +381,25 @@ async function run(a, now, t0) {
   // (every lane has the same engine, so the engine jobs pack like any other)
   const shards = planUnits(jobs, a.lanes);
   console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes (${a.work})`);
-  const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port())));
+  // (each failed job or unit runs once more, alone, as soon as its lane is done, while the other lanes still run: the
+  //  retries share the machine with the tail instead of waiting for it)
+  const retries = [];
+  const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port()).then((x) => {
+    if (a.retry) for (const n of s.jobs) if (statuses([x], [n])[n].status === "fail") {
+      console.log(`make test: ${n} failed; once more, alone`);
+      retries.push(lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port()).then((y) => [n, y]));
+    }
+    return x;
+  })));
+  const again = await Promise.all(retries);
   // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
   if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
   const names = shards.flatMap((s) => s.jobs);
   const logs = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i].logs?.[n] ?? results[i].log])));
   const st = statuses(results, names);
   for (const [i, x] of results.entries()) if (x.error) console.log(`make test: lane ${i}: ${x.error} (log: ${x.log})`);
-  // (each failed job once more, alone, a few at a time: failed twice is a failure, then passed is flaky)
-  const failed = names.filter((n) => st[n].status === "fail");
-  if (a.retry && failed.length) {
-    console.log(`make test: ${failed.length} failed; each once more, alone: ${failed.join(", ")}`);
-    for (let k = 0; k < failed.length; k += a.lanes) {
-      const batch = failed.slice(k, k + a.lanes);
-      const again = await Promise.all(batch.map((n) => lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port())));
-      batch.forEach((n, i) => { if (statuses([again[i]], [n])[n].status === "pass") st[n].status = "flaky"; });
-    }
-  }
+  // (failed twice is a failure; failed, then passed alone, is flaky)
+  for (const [n, y] of again) if (st[n].status === "fail" && statuses([y], [n])[n].status === "pass") st[n].status = "flaky";
   const bad = names.filter((n) => st[n].status === "fail" || st[n].status === "missing");
   const r = {
     v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,

@@ -154,6 +154,8 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     "a job's status is its worst unit's (fail, then missing, then flaky), its seconds their sum");
   ok(T.baseOf("web-sync#3") === "web-sync" && T.baseOf("checks") === "checks", "a unit's job is the name before its #");
   const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+  ok(/lane\(a, i, s\.jobs, snap\.commit, port\(\)\)\.then\(\(x\) => \{\n    if \(a\.retry\)/.test(src) && /for \(const \[n, y\] of again\) if \(st\[n\]\.status === "fail" && statuses\(\[y\], \[n\]\)\[n\]\.status === "pass"\) st\[n\]\.status = "flaky"/.test(src),
+    "a failed job or unit is retried as soon as its lane ends, alongside the other lanes; failed then passed is flaky");
   ok(/again-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
     "a unit's retry lane is named so the cleanup finds it; its venv and its failure tail go by its job");
   ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(jobs, a\.lanes\)/.test(src) && /jobs: byJob\(st\), units: st/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
