@@ -19,10 +19,9 @@ def ker(A, side):
 
 def solution(A, b, side, is_matrix=False):
     X = A.solve_right(b) if side == 'right' else A.solve_left(b)
-    product = A*X if side == 'right' else X*A
     if is_matrix:
-        return {'shape': [int(X.nrows()), int(X.ncols())], 'base': str(X.base_ring()), 'equation': bool(product == b)}
-    return {'length': int(len(X)), 'base': str(X.base_ring()), 'equation': bool(product == b)}
+        return {'shape': [int(X.nrows()), int(X.ncols())], 'base': str(X.base_ring()), 'entries': [str(v) for v in X.list()]}
+    return {'length': int(len(X)), 'base': str(X.base_ring()), 'entries': [str(v) for v in X]}
 
 def observation(c):
     R = {'ZZ': ZZ, 'QQ': QQ, 'GF(2)': GF(2), 'GF(5)': GF(5), 'GF(7)': GF(7)}[c['ring']]
@@ -34,11 +33,11 @@ def observation(c):
     if c['operation'] == 'kernels':
         return {'rank': int(A.rank()), 'right': capture(lambda: ker(A,'right')), 'left': capture(lambda: ker(A,'left'))}
     if c['operation'] == 'solve':
-        x = vector(R,[i+1 for i in range(n)])
-        y = vector(R,[i+1 for i in range(m)])
-        X = matrix(R,n,2,[i+1 for i in range(n*2)])
-        Y = matrix(R,2,m,[i+1 for i in range(2*m)])
-        b = A*x; d = y*A; B = A*X; D = Y*A
+        rhs = c['solve_rhs']
+        b = vector(R,rhs['right_vector']['entries'])
+        d = vector(R,rhs['left_vector']['entries'])
+        B = matrix(R,m,2,rhs['right_matrix']['entries'])
+        D = matrix(R,2,n,rhs['left_matrix']['entries'])
         return {'right_vector': capture(lambda: solution(A,b,'right')), 'left_vector': capture(lambda: solution(A,d,'left')),
                 'right_matrix': capture(lambda: solution(A,B,'right',True)), 'left_matrix': capture(lambda: solution(A,D,'left',True))}
     b = vector(R,c['rhs'])

@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { canonicalSolves } from "./conformance/sage-002/exact-solves";
+
 type Case = { id: string; family: string; expected: unknown; [key: string]: unknown };
 const dir = join(__dirname, "..", "..", "test", "conformance", "sage-002");
 const fixture = JSON.parse(readFileSync(join(dir, "fixture.json"), "utf8"));
@@ -29,6 +31,15 @@ test("Sage 10.10 conformance: recorded golden provenance and stable IDs", () => 
   const inputs = cases.map(({ expected, ...input }) => input);
   const generated = JSON.parse(readFileSync(join(dir, "cases.json"), "utf8"));
   assert.deepEqual(inputs, generated, "fixture inputs must match the saved generator inputs");
+  const rhsSource = readFileSync(join(dir, "rhs-input.py"), "utf8");
+  const rhsOutput = readFileSync(join(dir, "rhs-stdout.jsonl"), "utf8");
+  const rhsInputs = inputs.map(({ solve_rhs, ...input }) => input);
+  assert.equal(rhsSource, "CASES_JSON = '" + JSON.stringify(rhsInputs) + "'\n" + readFileSync(join(dir, "rhs-probe.py"), "utf8"));
+  assert.equal(sha(rhsSource), fixture.oracle.rhs_input_sha256);
+  assert.equal(sha(rhsOutput), fixture.oracle.rhs_stdout_sha256);
+  const rhsRows = rhsOutput.trim().split(/\r?\n/).map(line => JSON.parse(line));
+  assert.deepEqual(rhsRows.map(row => row[0]), inputs.filter(c => c.operation === "solve").map(c => c.id));
+  for (const [id, rhs] of rhsRows) assert.deepEqual(inputs.find(c => c.id === id)!.solve_rhs, rhs, "RHS must be recorded from Sage");
   const packed = JSON.stringify(inputs);
   assert.ok(!packed.includes("'") && !packed.includes("\\"), "input quoting contract");
   const expectedSource = "CASES_JSON = '" + packed + "'\n" + readFileSync(join(dir, "session.py"), "utf8");
@@ -41,6 +52,7 @@ test("Sage 10.10 conformance: recorded golden provenance and stable IDs", () => 
   const golden = rows(output);
   for (const c of cases) {
     assert.deepEqual(golden.get(c.id), c.expected, `${c.id}: expected output must come from Sage`);
+    canonicalSolves(c, c.expected); // Independently certify the oracle solutions too.
   }
 });
 
@@ -55,14 +67,26 @@ test("Sage conformance: exact matrices, empty ambient dimensions, kernels and so
   assert.equal(r.stderr, "");
   const actual = rows(r.stdout);
   for (const c of cases) await t.test(c.id, sub => {
-    const got = actual.get(c.id)!;
-    if (known[c.id] && !isDeepStrictEqual(got, c.expected)) {
+    const got = canonicalSolves(c, actual.get(c.id)!);
+    const expected = canonicalSolves(c, c.expected);
+    if (known[c.id] && !isDeepStrictEqual(got, expected)) {
       assert.deepEqual(got, known[c.id].actual, `KNOWN changed: ${known[c.id].reason}`);
       sub.diagnostic(`KNOWN: ${known[c.id].reason}`);
       sub.todo(known[c.id].reason);
     } else {
-      assert.deepEqual(got, c.expected, c.family);
+      assert.deepEqual(got, expected, c.family);
       if (known[c.id]) sub.diagnostic("FIXED: remove this fixture's known annotation");
     }
   });
+});
+
+// A correlated solve/multiply defect used to make a negated solution look valid.
+test("independent exact equations reject negated solutions", () => {
+  for (const ring of ["ZZ", "QQ", "GF(5)"]) {
+    const c: any = cases.find(c => c.id === ({ZZ:"S002-solve-zz-7",QQ:"S002-solve-qq-7","GF(5)":"S002-solve-f5-7"} as Record<string,string>)[ring])!;
+    const got: any = JSON.parse(JSON.stringify(c.expected));
+    const value = got.value.right_vector.value;
+    value.entries = value.entries.map((v:string) => v === "0" ? "0" : v.startsWith("-") ? v.slice(1) : "-"+v);
+    assert.throws(() => canonicalSolves(c, got), /independent solve equation failed/);
+  }
 });
