@@ -184,17 +184,22 @@ try {
   // block too, which the page's first-child margin had moved down)
   const HEADS = "# Welcome to Sagebrush\n\n## Second heading gjpq\n\n### Third heading gjpq\n\nA paragraph.";
   const fits = `(() => { const ta = document.activeElement, box = ta.closest('.mb-edit'), pre = box.querySelector('pre');
-    // (the text's extent is its LINE boxes, set by the CSS line-height, not the font's content area: a range's rect
-    //  takes the content area, whose ascent and descent differ by font (Noto's is taller than DejaVu's, macOS's than
-    //  both), so measuring it made this check depend on which system fonts are installed; William, Dec 4)
+    // (two extents of the text, neither of which depends on which system fonts are installed, William, Dec 4: its LINE
+    //  boxes, from the CSS line-height (a field shorter than its line cuts them), and its INK, the glyphs' own bounds
+    //  from canvas measureText placed on the range's lines (a too-small line-height or height cuts those). The range's
+    //  own rect is the font's content area, taller than the ink by an amount that differs by font: Noto's is 1-2 px
+    //  over DejaVu's, which is what made the old check depend on the fonts)
     const ps = getComputedStyle(pre), lh = parseFloat(ps.lineHeight), f = ta.getBoundingClientRect(), p = pre.getBoundingClientRect();
     const top0 = p.top + parseFloat(ps.borderTopWidth) + parseFloat(ps.paddingTop), inner = p.bottom - parseFloat(ps.borderBottomWidth) - parseFloat(ps.paddingBottom) - top0;
-    // (a "normal" line-height has no number: then the range's rect, as before)
     const rg = document.createRange(); rg.selectNodeContents(pre);
-    const lines = Math.max(1, Math.round(inner / lh)), t = Number.isFinite(lh) && lh > 0 ? { top: top0, bottom: top0 + lines * lh } : rg.getBoundingClientRect();
+    const lines = Math.max(1, Math.round(inner / lh)), lb = Number.isFinite(lh) && lh > 0 ? { top: top0, bottom: top0 + lines * lh } : rg.getBoundingClientRect();
+    const cx = document.createElement('canvas').getContext('2d'); cx.font = [ps.fontStyle, ps.fontWeight, ps.fontSize, ps.fontFamily].join(' ');
+    const mt = cx.measureText(pre.textContent || 'x'), rs = [...rg.getClientRects()].filter((r) => r.height > 0);
+    const ink = rs.length ? { top: rs[0].top + mt.fontBoundingBoxAscent - mt.actualBoundingBoxAscent, bottom: rs[rs.length - 1].top + mt.fontBoundingBoxAscent + mt.actualBoundingBoxDescent } : lb;
+    const t = { top: Math.min(lb.top, ink.top), bottom: Math.max(lb.bottom, ink.bottom) };
     let top = -Infinity, bottom = Infinity;
     for (let e = pre; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const r = e.getBoundingClientRect(); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); } }
-    const m = { kind: box.className, scroll: ta.scrollHeight, client: ta.clientHeight, text: [t.top, t.bottom].map(Math.round), clip: [top, bottom].map(Math.round), field: Math.round(f.top), copy: Math.round(p.top) };
+    const m = { kind: box.className, scroll: ta.scrollHeight, client: ta.clientHeight, lines: [lb.top, lb.bottom].map(Math.round), ink: [ink.top, ink.bottom].map(Math.round), text: [t.top, t.bottom].map(Math.round), clip: [top, bottom].map(Math.round), field: Math.round(f.top), copy: Math.round(p.top) };
     return { ok: ta.scrollHeight <= ta.clientHeight && t.top >= top - 0.5 && t.bottom <= bottom + 0.5 && Math.abs(p.top - f.top) <= 0.5, m }; })()`;
   await ev(`${NB}.setInput(${C(1)}, ${JSON.stringify(HEADS)}), ${NB}.renderMd(${C(1)})`);
   for (const lv of [1, 2, 3]) {
