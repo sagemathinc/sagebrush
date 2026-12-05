@@ -1,4 +1,4 @@
-// The sync service's routes on sagebrush.space (design/sync-server.md §2,
+// The sync service's routes on sagebrush.space (web/cloud/design/sync-server.md §2,
 // §5).  Every request is authenticated here, by sharing's session
 // (web/share/server.ts sessionOf), and then reaches exactly one object, the
 // account's, which it names by the account it authenticated:
@@ -23,7 +23,7 @@
 //     calls start a day, each with at most 8 R2 gets; the cross-day assumption and its production gate: design/tiered-files.md §6)
 //   GET  /api/sync/v1/manifest/<address>         a verified file's manifest
 //
-// and, with agents on (SYNC_AGENT, DEV only; design/agent-endpoint.md, fs-sync step 1a):
+// and, with agents on (SYNC_AGENT, DEV only; web/cloud/design/agent-endpoint.md, fs-sync step 1a):
 //
 //   GET  /api/sync/v1/grants                     the person's grants (session)
 //   POST /api/sync/v1/grants                     {agent, scopes, days} -> {grant, token}, the token shown once
@@ -179,7 +179,7 @@ const answer = <T>(r: Result<T>, ok: (v: T) => Response) => ("error" in r ? err(
 const STATUS: Partial<Record<SyncError["code"], number>> = { conflict: 409, forbidden: 403, deleting: 409, readonly: 409, invalid: 400, limit: 413, rate: 429, busy: 503, missing: 404, storage_full: 507 };
 
 /**
- * An agent's request, `POST /api/agent/v1/<verb>` with `Authorization: Bearer sbg1…` (design/agent-endpoint.md §3;
+ * An agent's request, `POST /api/agent/v1/<verb>` with `Authorization: Bearer sbg1…` (web/cloud/design/agent-endpoint.md §3;
  * fs-sync step 1a, behind SYNC_AGENT on DEV).  Before any object: the IP's pre-authentication limit; a request with
  * an Origin header refused (a page can't use these routes, and no cookie is ever read here); then the token's exact
  * form and its tag (agent-token.ts), so a made-up or altered token gets 401 here and reaches no object.  Only then is
@@ -520,7 +520,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     return err(404, "not found");
   }
-  // agents' grants, from the person's session (design/agent-endpoint.md §2, the grant dialog's calls; §8, the log): a
+  // agents' grants, from the person's session (web/cloud/design/agent-endpoint.md §2, the grant dialog's calls; §8, the log): a
   // 404 while the switch is off
   if (p === "/api/sync/v1/grants" || p.startsWith("/api/sync/v1/grants/")) {
     if (!agentOn(env)) return err(404, "not found");

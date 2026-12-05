@@ -28,6 +28,7 @@ pub mod f4;
 pub mod f4q;
 pub mod fglm;
 pub(crate) mod certify;
+mod gfp;
 pub mod factor;
 pub mod factor_p;
 pub mod gcd;
@@ -36,6 +37,7 @@ pub mod order;
 pub mod rdense;
 pub mod sigf4;
 pub mod sparse;
+mod squarefree;
 
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -1729,15 +1731,47 @@ pub fn call(op: &str, args: &[&[u8]]) -> Result<Vec<Vec<u8>>, String> {
         "gcd" => {
             let (a, b) = (poly(0)?, poly(1)?);
             if a.p > 0 {
-                one(QPoly { num: gcd::gcd_p(&a.num, &b.num, a.p)?, den: BigInt::one(), p: a.p })
+                let (g, _) = prime_gcd(&a, &b)?;
+                let order = if args.len() > 2 { text(2)? } else { "lex" };
+                one(prime_monic(g, order))
             } else {
                 one(QPoly::from_z(gcd::gcd_z(&a.num, &b.num)?))
             }
+        }
+        "lcmp" => {
+            let (a, b) = (poly(0)?, poly(1)?);
+            if a.p == 0 {
+                return Err("lcmp requires a prime field".into());
+            }
+            if a.num.is_zero() || b.num.is_zero() {
+                return one(QPoly::modp(ZPoly::zero(a.num.n), a.p));
+            }
+            let (g, c) = prime_gcd(&a, &b)?;
+            let c = match c {
+                Some(c) => c,
+                None if g.num.len() == 1 && g.num.exps[0] == 0 => b,
+                None => exact_prime_cofactor(&b, &g)?.ok_or("polynomial gcd does not divide the input")?,
+            };
+            one(prime_monic(a.mul(&c)?, text(2)?))
         }
         "divexact" => match divexact_q(&poly(0)?, &poly(1)?)? {
             Some(q) => one(q),
             None => Ok(vec![]),
         },
+        "is_squarefree" => {
+            let f = poly(0)?;
+            let result = if f.num.is_zero() {
+                b"z"
+            } else if f.p == 0 && f.num.exps[0] == 0 {
+                b"c"
+            } else if squarefree::is_squarefree(&f)? {
+                b"1"
+            } else {
+                b"0"
+            };
+            Ok(vec![result.to_vec()])
+        }
+        "squarefree" => squarefree::decomposition(poly(0)?),
         "groebner" => {
             // order, f1, f2, ... -> the reduced Groebner basis (F4), by
             // decreasing leading monomial
@@ -1788,6 +1822,76 @@ pub fn call(op: &str, args: &[&[u8]]) -> Result<Vec<Vec<u8>>, String> {
         }
         _ => Err(format!("unknown polynomial operation {}", op)),
     }
+}
+
+fn prime_gcd(a: &QPoly, b: &QPoly) -> Result<(QPoly, Option<QPoly>), String> {
+    let p = a.p;
+    if !gcd::is_prime_u64(p) {
+        return Err("polynomial gcd requires a prime modulus".into());
+    }
+    let num = if a.num.is_zero() {
+        b.num.clone()
+    } else if b.num.is_zero() {
+        a.num.clone()
+    } else if [&a.num, &b.num].iter().any(|f| f.len() == 1 && f.exps[0] == 0) {
+        ZPoly { n: a.num.n, bits: 1, exps: vec![0], coeffs: Coeffs::Small(vec![1]) }
+    } else {
+        match gcd::gcd_p(&a.num, &b.num, p) {
+            Ok(g) => g,
+            Err(e) if e == "gcd over small prime fields: not in the engine"
+                || e == "gcd: no lucky evaluation points"
+                || e == "exponents too large to pack" => {
+                if let Some((g, c)) = gfp::hensel_gcd(a, b)? {
+                    return Ok((g, Some(c)));
+                }
+                rdense::gcd_p(&a.num, &b.num, p)?
+            }
+            Err(e) => return Err(e),
+        }
+    };
+    Ok((QPoly { num, den: BigInt::one(), p }, None))
+}
+
+fn prime_monic(mut f: QPoly, order: &str) -> QPoly {
+    let Some(order) = order::Order::parse(order) else { return f };
+    if let Coeffs::Small(cs) = &mut f.num.coeffs {
+        let pk = order::Packing { n: f.num.n, bits: f.num.bits };
+        let lead = if order == order::Order::Lex {
+            cs.first()
+        } else {
+            f.num.exps.iter().zip(cs.iter()).max_by_key(|&(&w, _)| pk.key(order, w)).map(|(_, c)| c)
+        };
+        if let Some(&c) = lead.filter(|&&c| c != 1) {
+            let md = sagebrush_bigint::nmod::Modulus::new(f.p);
+            let inv = md.inv(c as u64).expect("nonzero coefficient over a prime field");
+            for c in cs {
+                *c = md.mul(*c as u64, inv) as i64;
+            }
+        }
+    }
+    f
+}
+
+/// In an exact division, the product of any quotient term with the divisor
+/// fits in the dividend's individual degrees. Only one guard bit is needed.
+fn exact_prime_cofactor(f: &QPoly, g: &QPoly) -> Result<Option<QPoly>, String> {
+    use sparse::*;
+    let n = f.num.n;
+    let bits = bits_for(max_exp(&[f, g])) + 1;
+    if (n as u64) * (bits as u64) > 64 {
+        return Err("exponents too large to pack".into());
+    }
+    let pk = order::Packing { n, bits };
+    let to_lex = |f: &QPoly| {
+        let t = gcd::reduce(&f.num.repack(bits), f.p).into_iter()
+            .map(|(w, c)| Term { key: w as u128, w, c }).collect();
+        Poly { pk, o: order::Order::Lex, t }
+    };
+    let (a, b) = (to_lex(f), to_lex(g));
+    let Ok((q, r)) = a.divrem(&Fp { p: f.p }, &[&b], true, false) else {
+        return Ok(None);
+    };
+    Ok(r.is_zero().then(|| from_p(&q[0], n, f.p)))
 }
 
 /// The largest exponent in the given polynomials.
@@ -1906,6 +2010,24 @@ mod tests {
     fn refusal(reply: &[u8]) -> String {
         assert_eq!(&reply[..2], b"er", "accepted: {:?}", reply);
         String::from_utf8_lossy(&reply[2..]).into_owned()
+    }
+
+    #[test]
+    fn prime_gcd_lcm_use_the_ring_order_and_cofactor() {
+        // GF(7)[x,y], degrevlex. Same pair as the Sage 10.10 corpus.
+        let p = |s| QPoly::modp(QPoly::from_text(2, s).unwrap().num, 7);
+        let h = p("1,0:2;0,2:3;0,0:1");
+        let u = p("1,0:1;0,0:1");
+        let v = p("0,1:1;0,0:1");
+        let f = h.mul(&u).unwrap().to_bytes();
+        let g = h.mul(&v).unwrap().to_bytes();
+        let result = |op| {
+            let bytes = call(op, &[&f, &g, b"degrevlex"]).unwrap();
+            QPoly::from_bytes(&bytes[0]).unwrap()
+        };
+        let monic = p("1,0:3;0,2:1;0,0:5");
+        assert!(result("gcd").equals(&monic));
+        assert!(result("lcmp").equals(&monic.mul(&u).unwrap().mul(&v).unwrap()));
     }
 
     /// A record's header: flags, n, bits, len, den (a big), then the rest.
