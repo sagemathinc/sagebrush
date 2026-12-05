@@ -126,3 +126,6 @@ marker <- 0
 tryCatch(aggregate(8:9, list(c(1, 1)), eigen, EISPACK = { marker <<- 1; TRUE }), error = function(e) 42)
 tryCatch(aggregate(8:9, list(c(1, 1)), eigen, only.values = { marker <<- 1; TRUE }), error = function(e) 42)
 marker
+#-- eigen-aggregate-fun-rebound
+eigen <- sum
+aggregate(data.frame(x = 7:9), list(g = c(1, 2, 2)), FUN = "eigen")

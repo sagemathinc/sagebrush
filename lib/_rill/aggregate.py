@@ -151,9 +151,6 @@ def _fun_name(sess, path, v):
         raise _error('argument "FUN" is missing, with no default', path.head, path.frames("match.fun"))
     from .values import RBuiltin, RClosure
     val = force_arg(sess, v)
-    if isinstance(val, RVector) and val.type == "character" and val.data == ["eigen"]:
-        # ("eigen" by name is refused where track/r, which lacked it, refused it; _fun's error is for eigen itself)
-        raise NotSupported('aggregate(FUN = "eigen")')
     if isinstance(val, RClosure):
         # (a function written in R: aggregate() doesn't call one yet)
         raise NotSupported("aggregate(FUN =) of a function written in R")
@@ -203,6 +200,11 @@ def _fun_name(sess, path, v):
                 name = target.name
         else:
             name = _namespace_lookup(sess, name)
+        if name == "eigen":
+            # (a name resolved to eigen itself is refused where track/r, which lacked eigen, refused it; a binding of
+            # that name to another function resolved above is called as that function; _fun's error is for eigen
+            # given as a function)
+            raise NotSupported('aggregate(FUN = "eigen")')
         if name not in sess.builtins:
             if _later(name):
                 raise NotSupported('aggregate(FUN = "%s")' % name)
@@ -222,7 +224,7 @@ _NAMESPACE_FIRST = frozenset("""
     as.complex as.double as.formula as.integer as.logical as.numeric as.raw as.vector attr c cat cbind ceiling
     character chol chol2inv class complex conditionMessage cor cov crossprod cummax cummin cumprod cumsum cut
     data.frame dbinom det dexp df diag diff dim dnorm do.call double dpois droplevels dt dunif duplicated
-    endsWith environment exists exp expm1 factor fivenum floor format format.pval formatC formula head inherits
+    eigen endsWith environment exists exp expm1 factor fivenum floor format format.pval formatC formula head inherits
     integer invisible is.character is.complex is.double is.factor is.finite is.function is.infinite is.integer
     is.list is.logical is.na is.nan is.null is.numeric is.ordered is.vector isFALSE isTRUE labels lapply length
     levels lines list lm log log10 log1p log2 logical ls mad mapply match matrix max mean median min model.frame

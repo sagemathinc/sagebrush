@@ -215,6 +215,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 0\n"
+  },
+  {
+   "id": "eigen-aggregate-fun-rebound",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 1  7\n2 2 17\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",
