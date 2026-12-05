@@ -91,3 +91,35 @@ print("norm changed", rows(m4.get_facecolors()), m4.get_clim())
 with matplotlib.rc_context({"axes.prop_cycle": matplotlib.cycler(color=["g", "r"])}):
     fig, ax = plt.subplots()
     show("cycle by name", ax.scatter([1], [2]))
+# sizes from a 64-bit integer buffer
+fig, ax = plt.subplots()
+show("s array.array q", ax.scatter([1, 2], [3, 4], s=array.array("q", [5, 7])))
+show("s array.array Q", ax.scatter([1, 2], [3, 4], s=array.array("Q", [5, 7])))
+# colors given are read when the points are made: a list changed after, a cycle color under a context left
+cl = ["red", "blue"]
+mut = ax.scatter([1, 2], [3, 4], c=cl)
+cl[0] = "green"
+show("c list changed after", mut)
+with matplotlib.rc_context({"axes.prop_cycle": matplotlib.cycler(color=["g", "r"])}):
+    c0 = ax.scatter([1], [2], c="C0", edgecolors="C1")
+show("C0 after context", c0)
+# an explicit transparent color keeps the alpha given
+show("transparent black alpha", ax.scatter([1, 2], [3, 4], c=[(0, 0, 0, 0), (1, 0, 0, 1)], alpha=0.5))
+show("transparent name alpha", ax.scatter([1], [2], color=(0, 0, 0, 0), alpha=[0.3]))
+# mapped: a point left out (position or size not finite) is transparent; a colormap's transparent color takes alpha
+from matplotlib.colors import ListedColormap
+fig, ax = plt.subplots()
+d1 = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap="gray", alpha=0.5)
+d2 = ax.scatter([1, 2, 3], [1, 2, 3], s=[10, float("nan"), 30], c=[0, 1, 2], cmap="gray")
+d3 = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap=ListedColormap([(0, 0, 0, 0), (1, 0, 0, 1)]), alpha=[0.4, 0.7])
+fig.canvas.draw()
+print("mapped nan x", rows(d1.get_facecolors()))
+print("mapped nan size", rows(d2.get_facecolors()))
+print("listed transparent alpha", rows(d3.get_facecolors()))
+# a marker of lines only: its edge the face color, edgecolors aside
+import warnings
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    show("marker x edgecolors", ax.scatter([1], [2], color="red", marker="x", edgecolors="blue"))
+    show("marker + edgecolors none", ax.scatter([1], [2], color="red", marker="+", edgecolors="none"))
+show("marker o edgecolors", ax.scatter([1], [2], color="red", marker="o", edgecolors="blue"))

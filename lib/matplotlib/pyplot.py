@@ -668,69 +668,97 @@ def _scatter_sizes(s):
         return np.array([36.0])
     a = np.atleast_1d(np.asarray(s))
     if a.dtype == object and hasattr(s, "tolist"):
-        # (an array.array or memoryview: its items, in its item type, as numpy reads the buffer)
+        # (an array.array or memoryview: its items, in its item type where numpy here has it, as numpy reads the
+        # buffer)
         fmt = getattr(s, "typecode", None) or getattr(s, "format", "")
-        dt = {"f": np.float32, "d": np.float64, "b": np.int8, "h": np.int16, "i": np.int32, "l": np.int64,
-              "q": np.int64, "B": np.uint8, "H": np.uint16, "I": np.uint32, "L": np.uint64, "Q": np.uint64}.get(fmt)
-        a = np.array(s.tolist(), dtype=dt)
+        dt = {"f": np.float32, "d": np.float64, "b": np.int8, "h": np.int16, "i": np.int32,
+              "B": np.uint8, "H": np.uint16, "I": np.uint32}.get(fmt)
+        try:
+            a = np.array(s.tolist(), dtype=dt)
+        except (TypeError, ValueError, NotImplementedError, OverflowError):
+            a = np.array(s.tolist())
     return a.ravel()
+
+
+# (markers drawn as lines only: matplotlib gives their edge the face color, whatever edgecolors says)
+_UNFILLED = frozenset("+x1234|_") | frozenset(range(12))
 
 
 def _scatter_rows(spec, alpha):
     """the RGBA rows of a color or sequence of colors, as matplotlib's to_rgba_array: 'none' alone no rows, a 'none'
-    entry transparent; alpha (one, or one per point) replacing each color's but a transparent one's"""
+    entry transparent; alpha (one, or one per point) replacing each color's alpha but a 'none' entry's"""
     import numpy as np
     from numbers import Real as _Real
     if isinstance(spec, str) and spec.lower() == "none":
         return np.zeros((0, 4))
     rows = np.array(_rgba_list(spec), dtype=float).reshape(-1, 4)
-    return _scatter_alpha(rows, alpha)
-
-
-def _scatter_alpha(rows, alpha):
-    import numpy as np
-    from numbers import Real as _Real
     if alpha is None:
         return rows
+    nones = [isinstance(v, str) and v.lower() == "none" for v in
+             (spec if isinstance(spec, (list, tuple)) and spec and not isinstance(spec[0], _Real) else [spec])]
     a = float(alpha) if isinstance(alpha, _Real) else np.asarray(alpha, dtype=float).ravel()
     if not isinstance(a, float) and len(rows) == 1 and a.size != 1:
-        rows = np.repeat(rows, a.size, axis=0)
+        rows, nones = np.repeat(rows, a.size, axis=0), nones * a.size
     rows = rows.copy()
-    clear = (rows == 0).all(axis=1)
+    keep = ~np.array(nones + [False] * (len(rows) - len(nones)), dtype=bool)[:len(rows)]
     if isinstance(a, float):
-        rows[~clear, 3] = a
+        rows[keep, 3] = a
     elif a.size == len(rows):
-        rows[~clear, 3] = a[~clear]
+        rows[keep, 3] = a[keep]
     return rows
 
 
-def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors):
-    """matplotlib's PathCollection getters on what scatter returns, read when called (as matplotlib reports them once
-    drawn): the offsets as given (float, n x 2), the sizes as given (36.0 by default), the mapped values (None when
-    colors were given), and the face and edge colors as RGBA rows (one for a single color, none for 'none'; mapped
-    values through the norm and colormap as they are now, a masked one the transparent "bad" color)"""
+def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker):
+    """matplotlib's PathCollection getters on what scatter returns (as matplotlib reports them once drawn): the
+    offsets as given (float, n x 2), the sizes as given (36.0 by default), the mapped values (None when colors were
+    given), and the face and edge colors as RGBA rows (one for a single color, none for 'none'). Colors given are read
+    when the points are made (a list changed later, or a 'C0' under another cycle, doesn't change them); mapped values
+    through the norm and colormap as they are when read, a point left out (a value, position or size not finite) the
+    transparent "bad" color"""
+    import copy
+    import math
     import numpy as np
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
-    sizes = _scatter_sizes(s)
+    alpha = copy.copy(alpha)
+    unfilled = marker in _UNFILLED if isinstance(marker, (str, int)) else False
+
+    def given(c):
+        # (read now; a color only the drawing understands, 'currentColor', read when asked, its error then)
+        try:
+            return _scatter_rows(c, alpha)
+        except (ValueError, TypeError):
+            frozen = copy.deepcopy(c)
+            return lambda: _scatter_rows(frozen, alpha)
+
+    face_now = None if mapped is not None else given(spec)
+    edge_now = None if edgecolors is None or unfilled or (isinstance(edgecolors, str) and edgecolors == "face") \
+        else given(edgecolors)
+    if mapped is not None:
+        vals0 = np.asarray(values, dtype=float).ravel()
+        sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)
+        dropped = np.array([not (math.isfinite(float(x)) and math.isfinite(float(y))) for x, y in xy] +
+                           [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
+        if sz is not None:
+            dropped |= np.array([not math.isfinite(float(v)) for v in sz], dtype=bool)
 
     def face():
         if mapped is not None:
             nrm, cmap_obj = mapped
-            vals = np.asarray(values, dtype=float)
+            vals = vals0
             t = np.asarray(nrm(vals), dtype=float).reshape(vals.shape) if vals.size else vals
-            bad = ~np.isfinite(vals) | np.isnan(t)
-            rows = np.array(cmap_obj(np.where(bad, np.nan, t)), dtype=float).reshape(-1, 4)
+            bad = ~np.isfinite(vals) | np.isnan(t) | dropped
+            rows = np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha), dtype=float).reshape(-1, 4)
             rows[bad] = 0.0
-            return _scatter_alpha(rows, alpha)
-        return _scatter_rows(spec, alpha)
+            return rows
+        return (face_now() if callable(face_now) else face_now).copy()
 
     def edge():
-        if edgecolors is None or (isinstance(edgecolors, str) and edgecolors == "face"):
+        if edge_now is None:
             return face()
-        return _scatter_rows(edgecolors, alpha)
+        return (edge_now() if callable(edge_now) else edge_now).copy()
 
     art.get_offsets = lambda: art._offsets.copy()
-    art.get_sizes = lambda: sizes.copy()
+    art.get_sizes = lambda: _scatter_sizes(s)
     art.get_array = lambda: None if values is None else np.asarray(values, dtype=float).ravel().copy()
     art.get_facecolors = art.get_facecolor = face
     art.get_edgecolors = art.get_edgecolor = edge
@@ -1132,7 +1160,7 @@ class Axes:
         else:
             specs = self._style.get("_cycle_specs")
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
-        _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors)
+        _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker)
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
