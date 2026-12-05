@@ -1,0 +1,397 @@
+{
+ "cases": [
+  {
+   "id": "seq-break-closure-repeat",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%s\", break) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-for",
+   "status": 1,
+   "stderr": "Error in paste(break) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-next-builtin-while",
+   "status": 1,
+   "stderr": "Error in next : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-builtin-repeat",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-binary-op",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-andand",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-subset",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-dollar",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-paren-builtin",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-if-builtin",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-math-of-builtin",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-builtin-of-math",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-of-builtin",
+   "status": 1,
+   "stderr": "Error in paste(c(break)) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-of-math",
+   "status": 1,
+   "stderr": "Error in rev(sqrt(break)) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-round",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-next-signif",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-rep-second",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-round-of-builtin",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-builtin-of-round",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-of-round",
+   "status": 1,
+   "stderr": "Error in paste(round(break)) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-log-named",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-log-base-named",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-log-second",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-nested-for",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-next-nested-for-sequence",
+   "status": 1,
+   "stderr": "Error in next : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-for-in-sequence",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-builtin-of-sequence",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-round-of-sequence",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-of-sequence",
+   "status": 1,
+   "stderr": "Error in paste(for (k in break) 0) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-past-loop",
+   "status": 1,
+   "stderr": "Error in paste(for (i in 1:3) for (j in c(break)) 0) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-past-loop-round",
+   "status": 1,
+   "stderr": "Error in paste(for (i in 1:3) for (j in round(break)) 0) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-next-round-top",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-closure-top",
+   "status": 1,
+   "stderr": "Error in paste(for (k in c(break)) 0) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-bare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-next-bare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "seq-break-brace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-if-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-switch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-unary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-not",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-math",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-next-math-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "seq-break-log-positional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-seq-len",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-repeat-math",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "while-condition-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "while-condition-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "seq-break-replacement-index",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-next-replacement-index",
+   "status": 1,
+   "stderr": "Error in next : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-double-bracket",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-names-index",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-math-index",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-second-index",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-next-replacement-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "seq-break-replacement-names-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "body-break-replacement-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-replacement-value-math",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "seq-break-replacement-value-builtin",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-index-top",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-next-replacement-double-bracket",
+   "status": 1,
+   "stderr": "Error in next : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-next-replacement-second-index",
+   "status": 1,
+   "stderr": "Error in next : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-builtin-index",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-break-replacement-closure-index",
+   "status": 1,
+   "stderr": "Error in paste(break) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/ctrl/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

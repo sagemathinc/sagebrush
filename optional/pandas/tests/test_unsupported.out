@@ -398,10 +398,22 @@
 !! NotImplementedError: pandas.read_csv(sep='\\s+' (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
 == csv.sep-none
 !! NotImplementedError: pandas.read_csv(sep=None (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
-== csv.implicit-index
-!! NotImplementedError: pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
-== csv.names-fewer
-!! NotImplementedError: pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-multiindex
+!! NotImplementedError: pandas.read_csv(an implicit index of 2 columns (a first row with 2 more fields than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-label
+!! NotImplementedError: pandas.read_csv(index_col='a' with an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-usecols
+!! NotImplementedError: pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-label-dtype
+!! NotImplementedError: pandas.read_csv(a dict dtype by label with an implicit index column not first (index_col=1)) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-negative
+!! NotImplementedError: pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-past-labels
+!! NotImplementedError: pandas.read_csv(usecols positions past the labels, within the data's fields) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-past-labels-no-rows
+!! NotImplementedError: pandas.read_csv(usecols positions past the labels, with no rows) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable
+!! NotImplementedError: pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset
 == csv.uint64
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
@@ -412,8 +424,8 @@
 !! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.wide-after-na 'NA\n1\n18446744073709551615'
 !! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
-== csv.wide-after-na '1\nNA\n18446744073709551615\n1.5'
-!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.beyond-uint64-before-float
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551616 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == csv.skip_blank_lines
@@ -432,12 +444,12 @@
 !! NotImplementedError: pandas.read_csv(na_values of type dict) is not in Sagebrush's pandas 0.x subset
 == csv.dtype-category
 !! NotImplementedError: pandas: the category dtype is not in Sagebrush's pandas 0.x subset yet
-== csv.usecols-mixed
-!! NotImplementedError: pandas.read_csv(usecols mixing names and positions) is not in Sagebrush's pandas 0.x subset
 == csv.binary-file
 !! NotImplementedError: pandas.read_csv(a binary file object) is not in Sagebrush's pandas 0.x subset
-== csv.quotechar-sep
-!! NotImplementedError: pandas.read_csv(quotechar=',') is not in Sagebrush's pandas 0.x subset
+== csv.sep-non-ascii
+!! NotImplementedError: pandas.read_csv(sep='é' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset
+== csv.quotechar-non-ascii
+!! NotImplementedError: pandas.read_csv(quotechar='«' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset
 == xl.skiprows-list-nrows
 !! NotImplementedError: pandas: read_excel(skiprows=<a list>, nrows=) is not in Sagebrush's pandas 0.x subset
 == xl.int-past-int64
@@ -496,3 +508,97 @@
 !! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
 == csv.dtype-float32
 !! NotImplementedError: pandas.read_csv(dtype=float32) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64-str
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64-coerce
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.complex
+!! NotImplementedError: pandas.to_numeric of complex values (complex128) is not in Sagebrush's pandas 0.x subset
+== num.fraction
+!! NotImplementedError: pandas.to_numeric of a value of type Fraction is not in Sagebrush's pandas 0.x subset
+== num.nested
+!! NotImplementedError: pandas.to_numeric of nested sequences is not in Sagebrush's pandas 0.x subset
+== num.dtype-backend
+!! NotImplementedError: pandas.to_numeric of dtype_backend= (nullable or pyarrow dtypes) is not in Sagebrush's pandas 0.x subset
+== num.timestamp
+!! NotImplementedError: pandas.to_numeric of a Timestamp (pandas gives its integer value in the Timestamp's unit) is not in Sagebrush's pandas 0.x subset
+== num.object
+!! NotImplementedError: pandas.to_numeric of a value of type object is not in Sagebrush's pandas 0.x subset
+== num.array-0d-downcast
+!! NotImplementedError: pandas.to_numeric of a 0-d array with downcast= is not in Sagebrush's pandas 0.x subset
+== num.series-uint64
+!! NotImplementedError: pandas.to_numeric of a Series to uint64 is not in Sagebrush's pandas 0.x subset
+== num.int64-beyond-2-53
+!! NotImplementedError: pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset
+== num.int64-beyond-2-53-integer
+!! NotImplementedError: pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset
+== num.frame-apply-axis1
+!! NotImplementedError: pandas.DataFrame.apply(axis=1) with a func returning a Series is not in Sagebrush's pandas 0.x subset
+== apply.changing-frame-add-column-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-add-column-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-add-column-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-add-column-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-index-name-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-index-replaced-restored-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-columns-name-signed-zero-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-columns-name-signed-nan-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-partial-write-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this

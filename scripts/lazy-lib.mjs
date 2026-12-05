@@ -4,7 +4,7 @@
 // its modules, once). The browser's worker needs no list: a file no start uses is a chunk group of its own
 // (web/lib-chunks.mts), fetched on import already.
 // (an entry ending in "/" is a package: every file under it)
-export const LAZY_LIB = ["pathlib/", "glob.py", "fnmatch.py", "stat.py", "ntpath.py", "genericpath.py", "errno.py", "_os_lazy.py", "difflib.py", "shutil.py", "pyexpat.py", "xml/", "_io_text.py", "plotly/"];
+export const LAZY_LIB = ["pathlib/", "glob.py", "fnmatch.py", "stat.py", "ntpath.py", "genericpath.py", "errno.py", "_os_lazy.py", "difflib.py", "shutil.py", "pyexpat.py", "xml/", "_io_text.py", "plotly/", "logging/", "_atexit.py"];
 
 /** Is library path `p` (relative to lib/) in pathlib's lazy blob? */
 export function isLazyLib(p) {
@@ -16,7 +16,7 @@ export function isLazyLib(p) {
 // Rill start only Rill's. A family is listed here only once it has files (rill-more, rill-ggplot2, rill-dplyr and
 // rill-data join as their first files land); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
-export const LAZY_FAMILIES = { rill: ["_rill/"], sprig: ["_sprig/"] };
+export const LAZY_FAMILIES = { "rill-more": ["_rill/datasets.py", "_rill/graphics.py"], rill: ["_rill/"], sprig: ["_sprig/"] };
 
 /** The keyed family of library path `p`, or null (pathlib's blob, isLazyLib, is the unkeyed one). */
 export function familyOf(p) {
