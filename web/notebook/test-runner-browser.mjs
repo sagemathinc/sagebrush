@@ -55,20 +55,53 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const coi = (n) => n?.type === "BinaryExpression" && n.operator === "===" && n.left?.type === "MemberExpression" && !n.left.computed && id(n.left.object, "globalThis") && id(n.left.property, "crossOriginIsolated") && n.right?.type === "BooleanLiteral" && n.right.value === true;
   // a name in any form the code can spell it: an identifier (a member, optional or not, or a destructured key), a string
   // (a computed member, "x" in y) or a template's text
-  const mentions = (all, name) => all.some(({ n }) => (n.type === "Identifier" && n.name === name) || (n.type === "StringLiteral" && n.value.includes(name)) || (n.type === "TemplateElement" && n.value.raw.includes(name)));
-  const binds = (n, name) => id(n, name) || (!!n && typeof n.type === "string" && kids(n).some((c) => binds(c, name)));
+  const mentions = (all, name) => all.some(({ n }) => (n.type === "Identifier" && n.name === name) || (n.type === "StringLiteral" && n.value.includes(name)) || (n.type === "TemplateElement" && (n.value.cooked ?? n.value.raw).includes(name)));
+  // a property read by that name: a member (optional or not; computed by a string or a template, escapes decoded), an
+  // `in` test, or a destructured key; a string elsewhere (a message) is no read
+  const member = (p) => p?.type === "MemberExpression" || p?.type === "OptionalMemberExpression";
+  const reads = (all, name) => {
+    const parent = new Map(all.map(({ n, parent }) => [n, parent]));
+    const str = (n) => (n?.type === "StringLiteral" ? n.value : n?.type === "TemplateLiteral" && n.quasis.length === 1 ? n.quasis[0].value.cooked : null);
+    return all.some(({ n, parent: p }) =>
+      (id(n, name) && member(p) && p.property === n && !p.computed) ||
+      (str(n) === name && ((member(p) && p.property === n && p.computed) || (p?.type === "BinaryExpression" && p.operator === "in" && p.left === n))) ||
+      (id(n, name) && p?.type === "ObjectProperty" && p.key === n && parent.get(p)?.type === "ObjectPattern"));
+  };
+  // whether a pattern (the left of an assignment) binds the name: never a member it writes
+  const binds = (n, name) => {
+    if (!n) return false;
+    switch (n.type) {
+      case "Identifier": return n.name === name;
+      case "ObjectPattern": return n.properties.some((p) => binds(p.type === "RestElement" ? p.argument : p.value, name));
+      case "ArrayPattern": return n.elements.some((e) => binds(e, name));
+      case "AssignmentPattern": return binds(n.left, name);
+      case "RestElement": return binds(n.argument, name);
+      case "TSAsExpression": case "TSNonNullExpression": case "TSSatisfiesExpression": case "ParenthesizedExpression": return binds(n.expression, name);
+      default: return false;
+    }
+  };
   // a name's one declaration (const, initialised) and no assignment to it anywhere, destructured too
   const onlyDecl = (all, name) => {
     const decls = all.filter(({ n }) => n.type === "VariableDeclarator" && id(n.id, name));
     const assigned = all.some(({ n }) => (n.type === "AssignmentExpression" && binds(n.left, name)) || (n.type === "UpdateExpression" && id(n.argument, name)));
-    return decls.length === 1 && !assigned ? decls[0].n.init : null;
+    return decls.length === 1 && !assigned ? decls[0].n : null;
+  };
+  // (and the gate reads no module-level name declared after it: that name would be in its temporal dead zone, and the
+  // page would throw on start)
+  const noLaterNames = (all, decl) => {
+    if (!decl) return false;
+    const parent = new Map(all.map(({ n, parent }) => [n, parent]));
+    const inFunction = (n) => { for (let p = parent.get(n); p; p = parent.get(p)) if (/Function|ArrowFunction|ClassMethod|ObjectMethod/.test(p.type)) return true; return false; };
+    const later = new Set(all.filter(({ n }) => n.type === "VariableDeclarator" && n.id?.type === "Identifier" && n.start > decl.start && !inFunction(n)).map(({ n }) => n.id.name));
+    const used = all.filter(({ n, parent: p }) => n.type === "Identifier" && n.start >= decl.init.start && n.end <= decl.init.end && !(member(p) && p.property === n && !p.computed));
+    return !used.some(({ n }) => later.has(n.name));
   };
   // a value import (not import type, nor { type x })
   const imports = (all, what, from) => all.some(({ n }) => n.type === "ImportDeclaration" && n.importKind !== "type" && from.test(n.source.value) && n.specifiers.some((s) => s.type === "ImportSpecifier" && s.importKind !== "type" && id(s.imported, what) && id(s.local, what)));
-  const gateOk = (init, app) => { const t = conj(init); return !!t && t.some((x) => id(x, "RUNNER_BROWSER")) && t.some(coi) && t.some(app); };
+  const gateOk = (all, decl, app) => { const t = decl && conj(decl.init); return !!t && t.some((x) => id(x, "RUNNER_BROWSER")) && t.some(coi) && t.some(app) && noLaterNames(all, decl); };
 
   const page = {
-    gate: (all) => !!all && gateOk(onlyDecl(all, "RUNNER"), (x) => not(x, (a) => call0(a, "tauri"))) && imports(all, "RUNNER_BROWSER", /^\.\/notebook\/runner-browser\.js$/) && !mentions(all, "userAgentData"),
+    gate: (all) => !!all && gateOk(all, onlyDecl(all, "RUNNER"), (x) => not(x, (a) => call0(a, "tauri"))) && imports(all, "RUNNER_BROWSER", /^\.\/notebook\/runner-browser\.js$/) && !reads(all, "userAgentData"),
     app: (all) => !!all && imports(all, "tauri", /^\.\/tauri-ipc\.ts$/),
     // (a RunnerWorker only in the branch an && chain holding RUNNER itself chooses)
     pick: (all) => {
@@ -82,9 +115,9 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     },
   };
   const board = {
-    gate: (all) => !!all && gateOk(onlyDecl(all, "runnerHere"), (x) => not(x, (a) => id(a, "TAURI"))) && imports(all, "RUNNER_BROWSER", /^\.\.\/notebook\/runner-browser\.js$/) && !mentions(all, "userAgentData"),
+    gate: (all) => !!all && gateOk(all, onlyDecl(all, "runnerHere"), (x) => not(x, (a) => id(a, "TAURI"))) && imports(all, "RUNNER_BROWSER", /^\.\.\/notebook\/runner-browser\.js$/) && !reads(all, "userAgentData"),
     // (TAURI is tauri()'s value, its one assignment; __TAURI__ nowhere in the board's code, in any spelling)
-    app: (all) => !!all && imports(all, "tauri", /^\.\.\/tauri-ipc$/) && call0(onlyDecl(all, "TAURI"), "tauri") && !mentions(all, "__TAURI__"),
+    app: (all) => !!all && imports(all, "tauri", /^\.\.\/tauri-ipc$/) && call0(onlyDecl(all, "TAURI")?.init, "tauri") && !mentions(all, "__TAURI__"),
     pick: (all) => { if (!all) return false; const calls = all.filter(({ n }) => n.type === "CallExpression" && id(n.callee, "siteEngine")).map(({ n }) => n); return calls.length > 0 && calls.every((c) => c.arguments.length === 2 && id(c.arguments[1], "runnerHere")); },
   };
   const pageSrc = appScript(read("../index.html")), boardSrc = read("../board/page.ts");
@@ -111,8 +144,9 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const pRunnerInTest = conj(pPick.test).find((x) => id(x, "RUNNER"));
   // the board's nodes
   const bStmt = (name) => at(boardSrc, true, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, name)), name);
-  const bTauriStmt = bStmt("TAURI"), bTauriInit = bTauriStmt.declarations[0].init;
-  const bHereStmt = bStmt("runnerHere"), bHereInit = bHereStmt.declarations[0].init;
+  const declOf = (stmt, name) => stmt.declarations.find((d) => id(d.id, name));
+  const bTauriStmt = bStmt("TAURI"), bTauriInit = declOf(bTauriStmt, "TAURI").init;
+  const bHereStmt = bStmt("runnerHere"), bHereDecl = declOf(bHereStmt, "runnerHere"), bHereInit = bHereDecl.init;
   const bNotTauri = conj(bHereInit).find((x) => not(x, (a) => id(a, "TAURI")));
   const bRB = conj(bHereInit).find((x) => id(x, "RUNNER_BROWSER"));
   const bCall = at(boardSrc, true, (n) => n.type === "CallExpression" && id(n.callee, "siteEngine"), "siteEngine(...)");
@@ -135,10 +169,16 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ["the board reading (window as any)?.__TAURI__ elsewhere", board.app, B(after(boardSrc, bTauriStmt, "\nconst viaGlobal = !!(window as any)?.__TAURI__;")), false],
     ["the board's runnerHere without !TAURI", board.gate, B(splice(boardSrc, bNotTauri, "true")), false],
     ["the board's runnerHere reassigned by destructuring", board.gate, B(after(boardSrc, bHereStmt, "\n({ runnerHere } = { runnerHere: RUNNER_BROWSER });")), false],
-    ["the board's RUNNER_BROWSER a type-only import (import type)", board.gate, B(splice(boardSrc, bRBImport, text(boardSrc, bRBImport).replace(/^import /, "import type "))), false],
+    ["the board's RUNNER_BROWSER a type-only import (import type)", board.gate, B(splice(boardSrc, bRBImport, text(boardSrc, bRBImport).replace(/^import\s+/, "import type "))), false],
     ["the board's RUNNER_BROWSER a type-only specifier ({ type RUNNER_BROWSER })", board.gate, B(splice(boardSrc, bRBSpec, "type RUNNER_BROWSER")), false],
     ["the board's gate requiring a destructured userAgentData", board.gate, B(splice(boardSrc, bRB, "RUNNER_BROWSER && !!(({ userAgentData }: any) => userAgentData)(navigator)")), false],
     ["the board's engine given more than runnerHere (runnerHere || TAURI)", board.pick, B(splice(boardSrc, bCall.arguments[1], "runnerHere || TAURI")), false],
+    ["the notebook page's RUNNER reading runnerGaveUp, declared after it (it would throw on start)", page.gate, P(splice(pageSrc, pTauriTerm, "!runnerGaveUp && !tauri()")), false],
+    ["the notebook page's gate requiring navigator[`userAgent\\u0044ata`] (an escaped template key)", page.gate, P(splice(pageSrc, pRB, "RUNNER_BROWSER && !!navigator[`userAgent\\u0044ata`]")), false],
+    ["the board's runnerHere in a declaration list after another name", board.gate, B(before(boardSrc, bHereDecl, "runnerFlag = 1, ")), true],
+    ["the board writing runnerHere to a DOM dataset", board.gate, B(after(boardSrc, bHereStmt, "\ndocument.documentElement.dataset.runnerHere = String(runnerHere);")), true],
+    ["the board logging a message naming userAgentData", board.gate, B(after(boardSrc, bHereStmt, '\nconsole.debug("The runner does not require userAgentData");')), true],
+    ["the board's RUNNER_BROWSER import with a line break after import", board.gate, B(splice(boardSrc, bRBImport, text(boardSrc, bRBImport).replace(/^import\s+/, "import\n"))), true],
     ["the board's TAURI declaration without its semicolon", board.app, B(splice(boardSrc, bTauriStmt, text(boardSrc, bTauriStmt).replace(/;\s*$/, ""))), true],
     ["the board's engine call wrapped across lines", board.pick, B(before(boardSrc, bCall.arguments[1], "\n      ")), true],
     ["a line comment above the board's TAURI quoting its declaration", board.app, B(before(boardSrc, bTauriStmt, "// " + text(boardSrc, bTauriStmt) + " (the app's IPC helper)\n")), true],
