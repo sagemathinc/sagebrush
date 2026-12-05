@@ -84,6 +84,9 @@ class _LastAxis:
 a = np.linspace(0, 1, 3, dtype=np.float32, axis=_LastAxis())
 print("linspace axis __index__ -1 float32 owns its data", a.tolist(), a.flags.owndata, a.base is None)
 show("linspace axis __index__ 1", lambda: np.linspace(0, 1, 3, axis=type("_One", (), {"__index__": lambda self: 1})()))
+# (an axis equal to 0 that is no index is NumPy's no-op, as `axis != 0` is false for it)
+for ax in (0.0, np.float32(0), np.bool_(False)):
+    show("linspace axis %r" % (ax,), lambda: np.linspace(0, 1, 3, axis=ax))
 
 # many float progressions, every element to the bit
 rng = random.Random(20261023)
