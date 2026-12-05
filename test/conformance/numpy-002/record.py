@@ -24,19 +24,23 @@ def public_cpu_report(raw):
                    if not line.lstrip().startswith('Flags:'))
 
 root = Path(__file__).resolve().parent
-assert np.__version__ == '2.5.1', np.__version__
+if not (np.__version__ == '2.5.1'):
+    raise AssertionError(np.__version__)
 required = {'OPENBLAS_CORETYPE': 'Haswell', 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1',
             'NPY_DISABLE_CPU_FEATURES': 'X86_V4 AVX512_ICL AVX512_SPR'}
 for key, v in required.items():
-    assert os.environ.get(key) == v, key
+    if not (os.environ.get(key) == v):
+        raise AssertionError(key)
 from numpy._core._multiarray_umath import __cpu_features__, __cpu_dispatch__
 active = [f for f in __cpu_dispatch__ if __cpu_features__.get(f, False)]
-assert not any(f.startswith('AVX512') or f == 'X86_V4' for f in active), active
+if not (not any(f.startswith('AVX512') or f == 'X86_V4' for f in active)):
+    raise AssertionError(active)
 report = io.StringIO()
 with contextlib.redirect_stdout(report):
     np.show_config()
     np.show_runtime()
-assert "'architecture': 'Haswell'" in report.getvalue(), report.getvalue()
+if not ("'architecture': 'Haswell'" in report.getvalue()):
+    raise AssertionError(report.getvalue())
 cases = json.loads((root/'cases.json').read_text())
 rows = [observe(case) for case in cases]
 (root/'expected.json').write_text(json.dumps(rows, indent=2)+'\n')

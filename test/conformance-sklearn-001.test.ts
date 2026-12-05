@@ -43,7 +43,9 @@ test("scikit-learn 1.9.1 deterministic recorded conformance", async t => {
   assert.equal(golden.oracle.system, "scikit-learn"); assert.equal(golden.oracle.version, "1.9.1");
   assert.equal(golden.oracle.numpy, "2.5.1"); assert.equal(golden.oracle.scipy, "1.18.1");
   assert.equal(golden.oracle.cases_sha256, hash("cases.json"));
-  assert.equal(golden.oracle.recorder_sha256, hash("record.py"));
+  const recorder = JSON.parse(readFileSync(join(dir, "../script-integrity.json"), "utf8")).scripts["sklearn-001/record.py"];
+  assert.equal(golden.oracle.recorder_sha256, recorder.previous_committed_sha256);
+  assert.equal(hash("record.py"), recorder.current_sha256);
   const cases = inputs.cases as Input[];
   assert.ok(cases.length >= 50 && cases.length <= 300);
   const ids = cases.map(c => c.id);

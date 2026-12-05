@@ -19,8 +19,10 @@ def run(cases):
 if __name__ == '__main__':
     cases = json.loads(Path(sys.argv[1]).read_text())['cases']
     if '--oracle' in sys.argv:
-        assert platform.python_implementation() == 'CPython'
-        assert sys.version_info[:3] == (3, 14, 10), sys.version
+        if not (platform.python_implementation() == 'CPython'):
+            raise AssertionError
+        if not (sys.version_info[:3] == (3, 14, 10)):
+            raise AssertionError(sys.version)
         output = {
             'schema_version': 1,
             'oracle': {'implementation': platform.python_implementation(),

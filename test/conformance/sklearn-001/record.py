@@ -52,9 +52,12 @@ if __name__ == '__main__':
     if oracle:
         import sklearn
         import scipy
-        assert sklearn.__version__ == '1.9.1', sklearn.__version__
-        assert np.__version__ == '2.5.1', np.__version__
-        assert scipy.__version__ == '1.18.1', scipy.__version__
+        if not (sklearn.__version__ == '1.9.1'):
+            raise AssertionError(sklearn.__version__)
+        if not (np.__version__ == '2.5.1'):
+            raise AssertionError(np.__version__)
+        if not (scipy.__version__ == '1.18.1'):
+            raise AssertionError(scipy.__version__)
     rows = [observe(case) for case in cases]
     output = {'format': 1, 'cases': rows}
     if oracle:
@@ -69,12 +72,15 @@ if __name__ == '__main__':
         expected_env = {'OPENBLAS_CORETYPE':'Haswell', 'OPENBLAS_NUM_THREADS':'1', 'OMP_NUM_THREADS':'1',
                         'NPY_DISABLE_CPU_FEATURES':'X86_V4 AVX512_ICL AVX512_SPR'}
         for k,v in expected_env.items():
-            assert os.environ.get(k) == v, (k, os.environ.get(k))
+            if not (os.environ.get(k) == v):
+                raise AssertionError((k, os.environ.get(k)))
         pools = threadpool_info()
-        assert all(p.get('architecture') == 'Haswell' for p in pools if p.get('user_api') == 'blas'), pools
+        if not (all(p.get('architecture') == 'Haswell' for p in pools if p.get('user_api') == 'blas')):
+            raise AssertionError(pools)
         from numpy._core._multiarray_umath import __cpu_features__, __cpu_dispatch__
         active = [x for x in __cpu_dispatch__ if __cpu_features__.get(x, False)]
-        assert not any(x.startswith('AVX512') or x == 'X86_V4' for x in active), active
+        if not (not any(x.startswith('AVX512') or x == 'X86_V4' for x in active)):
+            raise AssertionError(active)
         config = io.StringIO()
         with contextlib.redirect_stdout(config):
             np.show_config()
