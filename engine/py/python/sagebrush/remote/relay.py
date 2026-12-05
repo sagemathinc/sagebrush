@@ -1806,7 +1806,7 @@ def parse_args(argv):
     return agents, agent_kinds(kinds)
 
 
-_KERNEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_KERNEL_NAME = re.compile(r"^(?!\.\.?$)[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$")
 
 
 def take_jupyter(argv):
@@ -1884,6 +1884,21 @@ def main(argv):
     except ValueError as e:
         sys.stderr.write("sagebrush remote: %s\n%s" % (e, USAGE))
         return 2
+    if jupyter is not None:
+        # (first, before an enrollment that may wait for an approval, as the agent's preflight: a missing
+        # jupyter_client or kernelspec, with its fix)
+        try:
+            from jupyter_client.kernelspec import KernelSpecManager, NoSuchKernel
+        except ImportError:
+            sys.stderr.write("sagebrush remote: --jupyter needs jupyter_client in this Python (%s)\n  To fix it: %s -m pip "
+                             "install jupyter_client\n" % (sys.executable, sys.executable))
+            return 2
+        try:
+            KernelSpecManager().get_kernel_spec(jupyter)
+        except NoSuchKernel:
+            sys.stderr.write("sagebrush remote: no Jupyter kernel named %r here (`jupyter kernelspec list` shows the "
+                             "names)\n" % jupyter)
+            return 2
     # (first, before an enrollment that may wait for an approval: what the agent will need here, and the built-in
     # agent itself, so a person sees a missing Claude Code before they go and approve this computer)
     builtin = agents and not agent_cmds
@@ -1919,18 +1934,4 @@ def main(argv):
     except EnrollError as e:
         sys.stderr.write("sagebrush remote: the key file's origin: %s\n" % e)
         return 1
-    if jupyter is not None:
-        # (before anything connects, as the agent's preflight: a missing jupyter_client or kernelspec, with its fix)
-        try:
-            from jupyter_client.kernelspec import KernelSpecManager, NoSuchKernel
-        except ImportError:
-            sys.stderr.write("sagebrush remote: --jupyter needs jupyter_client in this Python (%s)\n  To fix it: %s -m pip "
-                             "install jupyter_client\n" % (sys.executable, sys.executable))
-            return 2
-        try:
-            KernelSpecManager().get_kernel_spec(jupyter)
-        except NoSuchKernel:
-            sys.stderr.write("sagebrush remote: no Jupyter kernel named %r here (`jupyter kernelspec list` shows the "
-                             "names)\n" % jupyter)
-            return 2
     return asyncio.run(run_relay(key, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin, jupyter=jupyter))

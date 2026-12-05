@@ -33,10 +33,10 @@ def available():
 
 
 class Child:
-    def __init__(self, kernel="python3"):
+    def __init__(self, kernel="python3", env=None):
         self.p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.jupyter_child", "--kernel", kernel],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  start_new_session=True)
+                                  start_new_session=True, env=env)
         self.msgs = []
         self.cv = threading.Condition()
         threading.Thread(target=self._read, daemon=True).start()
@@ -195,28 +195,139 @@ def test_interrupt():
     assert out == "again\n" and not done.get("error"), (out, done)
 
 
-def test_kernel_in_the_childs_group():
-    global K
-    k = kernel()
-    out, _, _, _ = k.run("import os\nprint(os.getpid(), os.getpgrp())")
-    pid, pgrp = map(int, out.split())
-    assert pgrp == k.p.pid, (pgrp, k.p.pid)  # (the child leads the group; the kernel is in it)
-    k.close()
-    K = None
-    for _ in range(100):
+def gone(pid, seconds=10):
+    """Whether pid has exited (a zombie counts) within seconds."""
+    for _ in range(int(seconds / 0.05)):
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
-            break
+            return True
         try:  # (a zombie still answers kill 0)
             with open("/proc/%d/stat" % pid) as f:
                 if f.read().split(")")[-1].split()[0] == "Z":
-                    break
+                    return True
         except OSError:
-            break
+            return True
         time.sleep(0.05)
-    else:
-        raise AssertionError("the kernel outlived its group's kill")
+    return False
+
+
+def kernel_pid(k):
+    out, _, _, _ = k.run("import os\nprint(os.getpid(), os.getpgrp())")
+    return tuple(map(int, out.split()))
+
+
+def test_stop_keeps_the_kernels_variables():
+    """A Stop, then the gateway's cleanup of what is left in the child's group (kill_descendants: every member but the
+    child): the kernel is in a group of its own, so it and its variables stay (Codex's #1 on a9b96b40)."""
+    k = kernel()
+    pid, pgrp = kernel_pid(k)
+    assert pgrp == pid != k.p.pid, (pid, pgrp, k.p.pid)
+    k.run("saved = 42")
+    k.n += 1
+    rid = "r%d" % k.n
+    k.send({"id": rid, "code": "import time\ntime.sleep(60)", "mode": "python"})
+    k.wait(lambda m: m.get("id") == rid and m.get("start"))
+    time.sleep(1)
+    os.killpg(k.p.pid, signal.SIGINT)
+    done = k.wait(lambda m: m.get("id") == rid and m.get("done"), 30)
+    assert done["ename"] == "KeyboardInterrupt", done
+    members = subprocess.run(["pgrep", "-g", str(k.p.pid)], capture_output=True, text=True).stdout.split()
+    for p in members:
+        if int(p) != k.p.pid:
+            os.kill(int(p), signal.SIGKILL)
+    out, err, _, done = k.run("print(saved)")
+    assert out == "42\n" and not done.get("error"), (out, err, done)
+
+
+def test_kernel_ends_with_the_child():
+    """The tree rule: SIGTERM to the child's group closes the kernel; a SIGKILL to it ends the kernel too (Linux:
+    PR_SET_PDEATHSIG)."""
+    global K
+    k = kernel()
+    pid, _ = kernel_pid(k)
+    k.close()  # (SIGTERM, then SIGKILL 2 s later)
+    K = None
+    assert gone(pid), "the kernel outlived its child's SIGTERM"
+    if sys.platform.startswith("linux"):
+        c = Child()
+        try:
+            pid, _ = kernel_pid(c)
+            out, _, _, _ = c.run("import ipykernel.connect as c\nprint(c.get_connection_file())")
+            os.killpg(c.p.pid, signal.SIGKILL)
+            c.p.wait()
+            assert gone(pid), "the kernel outlived its child's SIGKILL"
+        finally:
+            c.close()
+            import shutil  # (a SIGKILL leaves the child no time to clean: this test does)
+            shutil.rmtree(os.path.dirname(out.strip()), ignore_errors=True)
+
+
+def test_kernel_exit_starts_a_new_one():
+    """A cell's os._exit (or a crash): the next run starts a new kernel, says so, and runs (Codex's #2)."""
+    k = kernel()
+    k.run("import os\nos._exit(0)")
+    out, err, _, done = k.run("print(42)")
+    assert out == "42\n" and not done.get("error"), (out, err, done)
+    assert "a new one was started" in err, err
+
+
+def test_big_output_in_pieces():
+    """5 MiB flushed to stdout at once: delivered whole, in protocol lines of at most 64 KiB (Codex's #3)."""
+    k = kernel()
+    out, err, _, done = k.run("import sys\nsys.stdout.write('x' * (5 << 20) + '\\n'); sys.stdout.flush()\nprint('finished')",
+                              timeout=180)
+    assert not done.get("error"), (err, done)
+    assert out == "x" * (5 << 20) + "\nfinished\n", (len(out), out[-20:])
+    with k.cv:
+        assert all(len(m["out"]) <= 64 * 1024 for m in k.msgs if "out" in m)
+
+
+def test_semicolon_and_first_sage_cell_with_mangle():
+    """A cell ending in `;` shows no value with its names made its own; the first Sage cell's `_` names stay its own
+    (the Sage environment is loaded on its own, before it); seed and forget bind no name of theirs, nor delete the
+    user's (Codex's #5, #6 and #9)."""
+    k = Child()
+    try:
+        _, _, displays, _ = k.run("42;", mangle="c1")
+        assert displays == [], displays
+        _, err, displays, _ = k.run("_tmp = 5\n2^10", mode="sage", mangle="c2")
+        assert displays and displays[-1]["text/plain"] == "1024", (displays, err)
+        out, _, _, _ = k.run("print('_tmp' in globals(), '_cell_c2_tmp' in globals())")
+        assert out == "False True\n", out
+        k.run("__sb_cache = 42")
+        out, err, _, done = k.run("print(__sb_cache)", seed="ab" * 32, forget=["nothing_here"], mangle="c3")
+        assert out == "42\n" and not done.get("error"), (out, err)
+    finally:
+        k.close()
+
+
+def test_kernelspec_env_and_resource_dir_and_long_tmpdir():
+    """A kernelspec's env ${VAR}s and argv {resource_dir} are substituted as Jupyter's KernelManager does; a name
+    starting with _ is a kernelspec name; a long TMPDIR still starts (ipc paths under AF_UNIX's limit) (Codex's #7,
+    #10)."""
+    import tempfile
+    base = tempfile.mkdtemp()
+    try:
+        d = os.path.join(base, "kernels", "_review_valid")
+        os.makedirs(d)
+        json.dump({"argv": [sys.executable, "-m", "ipykernel_launcher", "-f", "{connection_file}",
+                            "--HistoryManager.hist_file={resource_dir}/hist.sqlite"],
+                   "display_name": "review", "language": "python", "env": {"SB_REVIEW": "${SB_BASE}/suffix"}},
+                  open(os.path.join(d, "kernel.json"), "w"))
+        long_tmp = os.path.join(base, "t" * 90)
+        os.makedirs(long_tmp)
+        env = dict(os.environ, JUPYTER_PATH=base, SB_BASE="base", TMPDIR=long_tmp)
+        c = Child("_review_valid", env=env)
+        try:
+            assert c.ready["jupyter"] == "review", c.ready
+            out, err, _, _ = c.run("import os\nprint(os.environ['SB_REVIEW'])\nprint(get_ipython().history_manager.hist_file)")
+            assert out == "base/suffix\n%s\n" % os.path.join(d, "hist.sqlite"), (out, err)
+        finally:
+            c.close()
+    finally:
+        import shutil
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def test_sigterm_leaves_nothing():
@@ -250,10 +361,11 @@ def check_take_jupyter():
     assert take_jupyter(["--jupyter"]) == ([], "python3")
     assert take_jupyter(["--jupyter", "sagemath"]) == ([], "sagemath")
     assert take_jupyter(["--jupyter=ir"]) == ([], "ir")
+    assert take_jupyter(["--jupyter", "_review_valid"]) == ([], "_review_valid")
     assert take_jupyter(["--jupyter", "--serve-agents"]) == (["--serve-agents"], "python3")
     assert take_jupyter(["--serve-agents", "--jupyter", "python3", "--agent-cmd", "x"]) == (
         ["--serve-agents", "--agent-cmd", "x"], "python3")
-    for bad in (["--jupyter", "a/b"], ["--jupyter=../x"], ["--jupyter="], ["--jupyter", "--jupyter"]):
+    for bad in (["--jupyter", "a/b"], ["--jupyter=../x"], ["--jupyter="], ["--jupyter", "--jupyter"], ["--jupyter=.."]):
         try:
             take_jupyter(bad)
         except ValueError:

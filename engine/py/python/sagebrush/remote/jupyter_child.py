@@ -4,19 +4,22 @@ machine: the kernelspec NAME (python3 when not given) that `jupyter kernelspec l
 packages, magics (%matplotlib, !ls) and display machinery.  The escape hatch: whatever Sagebrush's own engine lacks,
 the machine's kernel has (a CoCalc project's python3 or sagemath, a lab's R).
 
-The kernel is started from its kernelspec's argv here, without a session of its own, so it is in this child's
-process group: the runner's Stop (SIGINT to the group) reaches it as Jupyter's own signal interrupt does, and the
-tree rule (SIGTERM, then SIGKILL, to the group) ends it with this child.  This child ignores SIGINT itself.
+The kernel is started from its kernelspec (argv, env with ${VAR}s, {resource_dir}, as Jupyter's KernelManager does)
+in a process group of its own, so the gateway's cleanup after a Stop (what is left in this child's group) never ends
+it: its variables stay.  The runner's Stop (SIGINT to this child's group) is passed on to the kernel's group, as
+Jupyter's own signal interrupt does.  It ends with this child: SIGTERM here closes it; a SIGKILL here ends it too
+(PR_SET_PDEATHSIG on Linux; JPY_PARENT_PID, ipykernel's own parent poller, elsewhere).  A kernel that exits (a cell's
+os._exit, a crash) is started again at the next run, which says so.
 
 What it maps (Jupyter's iopub, for the run's own request only):
-    stream                                  -> {out, stream, id}
+    stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
     execute_result                          -> {id, display: bundle}   (each at most child.DISPLAY_MAX)
     error                                   -> its traceback on stderr, then {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
 Sage mode: a kernel whose language is Sage (sagemath's) is sent the cell as written; any other is sent it
-preparsed, after `from sagebrush.sage import *` once (so its Python needs sagebrush installed).  A Python kernel's
+preparsed, after `from sagebrush.sage import *` once, run silently on its own (so its Python needs sagebrush installed).  A Python kernel's
 cell has its `_` names made its own (mangle.py), when it parses as Python (a magic doesn't: it is sent as written),
 and `forget` and `seed` are run before it, silently.  Other languages get the cell as written.
 Not here: input() (allow_stdin is off: the kernel says so), widgets and JavaScript (the page's output frame admits
@@ -24,19 +27,24 @@ neither from a remote kernel).
 """
 
 import ast
+import io
 import json
 import os
 import re
 import signal
+import string
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import tokenize
 
 from sagebrush.remote.child import DISPLAY_MAX, _CELL, _NAME, _SEED
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
+OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
+IPC_PATH_MAX = 100  # (an ipc socket's path, under AF_UNIX's 104-108 bytes with the port's digits)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -69,66 +77,101 @@ def _cap(bundle):
 class JupyterKernel:
     def __init__(self, name, send, cwd=None):
         try:
-            from jupyter_client.kernelspec import KernelSpecManager, NoSuchKernel
-            from jupyter_client.connect import write_connection_file
-            from jupyter_client.blocking import BlockingKernelClient
+            from jupyter_client.kernelspec import KernelSpecManager, NoSuchKernel  # noqa: F401
         except ImportError:
             raise Unavailable("--jupyter needs jupyter_client in this Python (%s): python3 -m pip install jupyter_client"
                               % sys.executable)
         try:
-            spec = KernelSpecManager().get_kernel_spec(name)
+            self.spec = KernelSpecManager().get_kernel_spec(name)
         except NoSuchKernel:
             raise Unavailable("no Jupyter kernel named %r here (jupyter kernelspec list shows the names)" % name)
         self.send = send
         self.name = name
-        self.display_name = spec.display_name or name
-        self.language = (spec.language or "").lower()
-        self.dir = tempfile.mkdtemp(prefix="sagebrush-jupyter-")
-        # (signed, and local to this account: a random key, so the kernel takes no unsigned message, and ipc sockets in
-        # the 0700 directory, not TCP ports on 127.0.0.1 that any other user of a shared machine could reach)
-        conn, _ = write_connection_file(os.path.join(self.dir, "kernel.json"), transport="ipc",
-                                        ip=os.path.join(self.dir, "kernel"), key=os.urandom(32).hex().encode("ascii"))
-        argv = [a.replace("{connection_file}", conn) for a in spec.argv]
-        # (a kernelspec's bare "python" is the Python that reads it, as Jupyter's own KernelManager takes it)
-        if argv and argv[0] in ("python", "python3") and self.language == "python":
-            argv[0] = sys.executable
-        env = dict(os.environ)
-        env.update(spec.env or {})
-        # (in this child's process group, not a session of its own: see the module's docstring)
-        self.log = open(os.path.join(self.dir, "kernel.log"), "w+b")  # (its own output: what it said if it died)
-        self.proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log)
-        self.kc = BlockingKernelClient(connection_file=conn)
-        self.kc.load_connection_file()
-        self.kc.start_channels()
-        try:
-            self.kc.wait_for_ready(timeout=READY_S)
-        except RuntimeError as e:
-            self.log.seek(0)
-            said = self.log.read()[-1500:].decode("utf-8", "replace").strip()
-            self.close()
-            raise Unavailable("the Jupyter kernel %r didn't start: %s%s" % (name, str(e)[:300], ("\n" + said) if said else ""))
+        self.cwd = cwd
+        self.display_name = self.spec.display_name or name
+        self.language = (self.spec.language or "").lower()
+        self.proc = self.kc = self.log = self.dir = None
+        self.start()
+
+    def start(self):
+        """A kernel, from the spec: its connection signed and private, in a group of its own (the module's docstring)."""
+        from jupyter_client.connect import write_connection_file
+        from jupyter_client.blocking import BlockingKernelClient
         self.sage_loaded = False
+        try:
+            self.dir = tempfile.mkdtemp(prefix="sagebrush-jupyter-")
+            if len(os.path.join(self.dir, "kernel-00000")) > IPC_PATH_MAX:
+                # (a long TMPDIR: the sockets' paths would be over AF_UNIX's limit; /tmp's are short)
+                os.rmdir(self.dir)
+                self.dir = tempfile.mkdtemp(prefix="sb-jupyter-", dir="/tmp")
+            # (signed, and local to this account: a random key, so the kernel takes no unsigned message, and ipc
+            # sockets in the 0700 directory, not TCP ports on 127.0.0.1 that any other user of a shared machine
+            # could reach)
+            conn, _ = write_connection_file(os.path.join(self.dir, "kernel.json"), transport="ipc",
+                                            ip=os.path.join(self.dir, "kernel"), key=os.urandom(32).hex().encode("ascii"))
+            spec = self.spec
+            subs = {"connection_file": conn, "resource_dir": spec.resource_dir or ""}
+            argv = [re.sub(r"\{(connection_file|resource_dir)\}", lambda m: subs[m.group(1)], a) for a in spec.argv]
+            # (a kernelspec's bare "python" is the Python that reads it, as Jupyter's own KernelManager takes it)
+            if argv and argv[0] in ("python", "python3") and self.language == "python":
+                argv[0] = sys.executable
+            env = dict(os.environ)
+            # (its env's ${VAR}s from this environment, as Jupyter's KernelManager substitutes them)
+            env.update({k: string.Template(str(v)).safe_substitute(os.environ) for k, v in (spec.env or {}).items()})
+            env["JPY_PARENT_PID"] = str(os.getpid())
+            self.log = open(os.path.join(self.dir, "kernel.log"), "w+b")  # (its own output: what it said if it died)
+            try:
+                self.proc = subprocess.Popen(argv, env=env, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=self.log,
+                                             stderr=self.log, start_new_session=True, preexec_fn=_die_with_parent)
+            except OSError as e:
+                raise Unavailable("the Jupyter kernel %r couldn't be started: %s" % (self.name, e))
+            self.kc = BlockingKernelClient(connection_file=conn)
+            self.kc.load_connection_file()
+            self.kc.start_channels()
+            try:
+                self.kc.wait_for_ready(timeout=READY_S)
+            except RuntimeError as e:
+                self.log.seek(0)
+                said = self.log.read()[-1500:].decode("utf-8", "replace").strip()
+                raise Unavailable("the Jupyter kernel %r didn't start: %s%s" % (self.name, str(e)[:300],
+                                                                               ("\n" + said) if said else ""))
+        except BaseException:  # (Unavailable, or SIGTERM's exit while starting: nothing of it left behind)
+            self.close()
+            raise
 
     def python(self):
         return self.language == "python"
 
-    def silent(self, code):
-        """Code run for its effect only (no output, no history), waited for."""
-        mid = self.kc.execute(code, silent=True, store_history=False, allow_stdin=False)
-        self._drain(mid, None)
+    def interrupt(self):
+        """A Stop: SIGINT to the kernel's group, as Jupyter's signal interrupt (and a cell's subprocess with it)."""
+        if self.proc is not None and self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGINT)
+            except (ProcessLookupError, PermissionError):
+                pass
 
-    def source(self, req):
-        """The code the kernel is sent for a request, after its forget, seed and old cell-local names are done."""
+    def silent(self, code):
+        """Code run for its effect only (no output, no history), waited for: (error, ename)."""
+        mid = self.kc.execute(code, silent=True, store_history=False, allow_stdin=False)
+        return self._drain(mid, None)
+
+    def source(self, req, rid):
+        """The code the kernel is sent for a request, after its Sage environment, forget, seed and old cell-local names
+        are done (each silently, in expressions that bind no name of their own)."""
         mode = req.get("mode", "python")
         code = req.get("code", "")
         if not isinstance(code, str):
             code = ""
         if mode == "sage" and self.language != "sage":
             from sagebrush.preparse import preparse
-            code = preparse(code)
             if not self.sage_loaded:
-                code = "from sagebrush.sage import *\n" + code
-                self.sage_loaded = True
+                error, ename = self.silent("from sagebrush.sage import *")
+                if error:
+                    self.send({"out": "Sage mode needs sagebrush in this kernel's Python (%s)\n" % ename,
+                               "stream": "stderr", "id": rid})
+                else:
+                    self.sage_loaded = True
+            code = preparse(code)
         if not self.python():
             return code
         pre = []
@@ -136,27 +179,28 @@ class JupyterKernel:
         if isinstance(forget, list):
             names = [n for n in forget if isinstance(n, str) and _NAME.match(n)]
             if names:
-                pre.append("for __sb_n in %r: globals().pop(__sb_n, None)" % names)
+                pre.append("(lambda g: [g.pop(n, None) for n in %r])(globals())" % names)
         seed = req.get("seed")
         if isinstance(seed, str) and _SEED.match(seed):
             words = [int(seed[8 * i:8 * i + 8], 16) for i in range(8)]
-            pre.append("import random as __sb_r; __sb_r.seed(%d)" % int(seed, 16))
-            pre.append("import sys as __sb_s\nif 'numpy.random' in __sb_s.modules:\n"
-                       "    __sb_s.modules['numpy.random'].seed(%r)" % words)
+            pre.append("__import__('random').seed(%d)" % int(seed, 16))
+            pre.append("(lambda m: m['numpy.random'].seed(%r) if 'numpy.random' in m else None)(__import__('sys').modules)"
+                       % words)
         cell = req.get("mangle")
         if isinstance(cell, str) and _CELL.match(cell):
             from sagebrush.remote.mangle import local_prefix, mangle
             p = local_prefix(cell)
-            pre.append("for __sb_n in [k for k in globals() if k.startswith(%r)]: del globals()[__sb_n]" % p)
+            pre.append("(lambda g: [g.pop(k) for k in [k for k in g if k.startswith(%r)]])(globals())" % p)
             try:
                 tree = ast.parse(code, "<cell>", "exec")
             except SyntaxError:
                 tree = None  # (a magic or a shell line: IPython's syntax, sent as written)
             if tree is not None:
                 mangle(tree, cell, sage=(mode == "sage"))
-                code = ast.unparse(tree)
+                quiet = _ends_with_semicolon(code)
+                code = ast.unparse(tree) + (";" if quiet else "")
         if pre:
-            self.silent("\n".join(pre) + "\nfor __sb_n in [k for k in globals() if k.startswith('__sb_')]: del globals()[__sb_n]")
+            self.silent("\n".join(pre))
         return code
 
     def run(self, req):
@@ -164,9 +208,19 @@ class JupyterKernel:
         self.send({"id": rid, "start": True})
         t0 = time.perf_counter()
         try:
-            code = self.source(req)
+            if self.proc.poll() is not None:
+                # (it exited since the last run: a cell's os._exit, a crash; a new one, said, and this run goes on)
+                was = self.proc.returncode
+                self.close()
+                self.start()
+                self.send({"out": "(the Jupyter kernel had exited (status %s); a new one was started: earlier variables "
+                                  "are gone)\n" % was, "stream": "stderr", "id": rid})
+            code = self.source(req, rid)
             mid = self.kc.execute(code, store_history=True, allow_stdin=False)
             error, ename = self._drain(mid, rid)
+        except Unavailable as e:
+            self.send({"out": "%s\n" % e, "stream": "stderr", "id": rid})
+            error, ename = True, "Unavailable"
         except Exception as e:  # (the kernel died, or its channel broke: said, and the run ends)
             self.send({"out": "the Jupyter kernel failed: %s\n" % str(e)[:300], "stream": "stderr", "id": rid})
             error, ename = True, type(e).__name__
@@ -175,6 +229,10 @@ class JupyterKernel:
             msg["error"] = True
             msg["ename"] = (ename or "Exception")[:64]
         self.send(msg)
+
+    def _out(self, text, stream, rid):
+        for i in range(0, len(text), OUT_PIECE):
+            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid})
 
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
@@ -191,16 +249,17 @@ class JupyterKernel:
             t, c = m.get("msg_type"), m.get("content", {})
             if t == "status" and c.get("execution_state") == "idle":
                 break
+            if t == "error":
+                error, ename = True, c.get("ename") or "Exception"
             if rid is None:
                 continue
             if t == "stream":
-                self.send({"out": c.get("text", ""), "stream": "stderr" if c.get("name") == "stderr" else "stdout", "id": rid})
+                self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
                 self.send({"id": rid, "display": _cap(c.get("data", {}))})
             elif t == "error":
-                error, ename = True, c.get("ename") or "Exception"
                 tb = "\n".join(c.get("traceback") or ["%s: %s" % (ename, c.get("evalue", ""))])
-                self.send({"out": _ANSI.sub("", tb) + "\n", "stream": "stderr", "id": rid})
+                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid)
         try:
             reply = self.kc.get_shell_msg(timeout=5)
             while reply.get("parent_header", {}).get("msg_id") != mid:
@@ -237,26 +296,60 @@ class JupyterKernel:
 
     def close(self):
         import shutil
+        if self.kc is not None:
+            try:
+                self.kc.stop_channels()
+            except Exception:
+                pass
+        if self.proc is not None:
+            for sig, wait in ((signal.SIGTERM, 2), (signal.SIGKILL, 2)):  # (its whole group: what it started too)
+                try:
+                    os.killpg(self.proc.pid, sig)
+                except (ProcessLookupError, PermissionError):
+                    break
+                try:
+                    self.proc.wait(wait)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        if self.log is not None:
+            self.log.close()
+        if self.dir is not None:
+            shutil.rmtree(self.dir, ignore_errors=True)
+        self.proc = self.kc = self.log = self.dir = None
+
+
+def _die_with_parent():
+    """In the kernel, before exec: on Linux, a SIGKILL when this child dies, however it dies (PR_SET_PDEATHSIG)."""
+    if sys.platform.startswith("linux"):
         try:
-            self.kc.stop_channels()
+            import ctypes
+            ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGKILL)  # (PR_SET_PDEATHSIG = 1)
         except Exception:
             pass
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(2)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-        self.log.close()
-        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def _ends_with_semicolon(code):
+    """Whether the cell's last token (comments and blank lines aside) is a `;`: IPython shows no value then."""
+    last = None
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(code).readline):
+            if t.type not in (tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT,
+                              tokenize.ENDMARKER):
+                last = t
+    except (tokenize.TokenError, SyntaxError):
+        return False
+    return last is not None and last.type == tokenize.OP and last.string == ";"
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     name = argv[argv.index("--kernel") + 1] if "--kernel" in argv[:-1] else "python3"
-    # (a Stop's SIGINT is the kernel's: this child waits on, and goes on)
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    # (the tree rule's SIGTERM, to the group: an exit, so close() below runs and takes the key, log and sockets away)
+    k = None
+    # (a Stop's SIGINT, to this child's group: passed on to the kernel's group; this child goes on)
+    signal.signal(signal.SIGINT, lambda *_: k is not None and k.interrupt())
+    # (the tree rule's SIGTERM, to the group: an exit, so close() runs and takes the kernel, key, log and sockets away;
+    # while the kernel starts too)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     proto = os.fdopen(os.dup(1), "w", encoding="utf-8")
     try:
@@ -271,10 +364,8 @@ def main(argv=None):
         # (ready, so the page has a kernel to tell it to: each run says why it can't)
         send({"ready": True, "python": sys.version.split()[0], "pid": os.getpid(), "jupyter": None})
         why = str(e)
-        k = None
     else:
         send({"ready": True, "python": sys.version.split()[0], "pid": os.getpid(), "jupyter": k.display_name})
-    import io
     inp = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8")
     try:
         while True:
