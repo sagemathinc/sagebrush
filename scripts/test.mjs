@@ -191,6 +191,18 @@ export function planUnits(jobs, lanes) {
   const byId = new Map(ids.map((j, i) => [j.name, jobs[i].name]));
   return planShards({ jobs: ids }, lanes, { engineTogether: false }).map((s) => ({ ...s, jobs: s.jobs.map((n) => byId.get(n)) }));
 }
+// At most n of the given tasks at once: limiter(n)(task) -> task's promise, started when a slot is free
+export function limiter(n) {
+  let running = 0;
+  const waiting = [];
+  const next = () => {
+    if (running >= n || !waiting.length) return;
+    running++;
+    const { task, done } = waiting.shift();
+    task().then(done.ok, done.err).finally(() => { running--; next(); });
+  };
+  return (task) => new Promise((ok, err) => { waiting.push({ task, done: { ok, err } }); next(); });
+}
 // A job's status from its units': fail before missing before flaky before pass; seconds summed
 const RANK = { fail: 3, missing: 2, flaky: 1, pass: 0 };
 export function byJob(st) {
@@ -383,11 +395,13 @@ async function run(a, now, t0) {
   console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes (${a.work})`);
   // (each failed job or unit runs once more, alone, as soon as its lane is done, while the other lanes still run: the
   //  retries share the machine with the tail instead of waiting for it)
+  //  (at most --lanes retries at once, so a mass failure never runs them all together)
   const retries = [];
+  const slot = limiter(a.lanes);
   const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port()).then((x) => {
     if (a.retry) for (const n of s.jobs) if (statuses([x], [n])[n].status === "fail") {
       console.log(`make test: ${n} failed; once more, alone`);
-      retries.push(lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port()).then((y) => [n, y]));
+      retries.push(slot(() => lane(a, `again-${n.replace("#", "-")}`, [n], snap.commit, port())).then((y) => [n, y]));
     }
     return x;
   })));
