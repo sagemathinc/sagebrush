@@ -5528,7 +5528,8 @@ def _scalar_via_0d(name, npos, kws):
         dt = kwargs.get("dtype", args[1] if pos else None)
         if dt is not None:
             t = type(dt)
-            if not (t is str or t is dtype or _builtins.any(dt is k for k in _DTYPE_TYPES)):
+            if not (t is str or _builtins.any(t is k for k in _DTYPE_CLASSES) or
+                    _builtins.any(dt is k for k in _DTYPE_TYPES)):
                 # (a str or dtype by exact type, or one of the scalar types by identity: anything else may carry a
                 # .dtype, which NumPy reads once or twice by the method (a str subclass's, a class's through its
                 # metaclass, a user's scalar subclass's): refused by name)
@@ -5566,6 +5567,8 @@ _SCALAR_METHODS = {
 _INT_SCALARS = tuple(_g[_n] for _n in _INT_NAMES)
 _DTYPE_TYPES = (_builtins.float, _builtins.int, _builtins.complex, _builtins.bool, float64, float32, complex128,
                 complex64, bool_) + _INT_SCALARS
+# (the classes of NumPy's own dtype objects, by identity: np.dtype itself, or one class per dtype as NumPy 2's)
+_DTYPE_CLASSES = tuple({type(dtype(_k)) for _k in _DTYPE_TYPES[4:]} | {dtype})
 for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
     for _m, (_npos, _kws) in _SCALAR_METHODS.items():
         if not hasattr(ndarray, _m):
