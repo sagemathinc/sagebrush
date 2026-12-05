@@ -2047,6 +2047,8 @@ def _axes(a, axis):
     # (an axis named twice is left for the reduction itself to refuse, with NumPy's message)
     if axis is None:
         return tuple(range(a.ndim))
+    if type(axis) is int and -a.ndim <= axis < a.ndim:
+        return (axis % a.ndim,)  # (the common case: one int axis in bounds)
     if isinstance(axis, list):
         _refuse_list_axis(axis)
     from _operator import index
@@ -2144,6 +2146,8 @@ def _where_once(where):
 
 
 def _count(a, axis):
+    if axis is None:
+        return a.size
     n = 1
     for ax in _axes(a, axis):
         n *= a.shape[ax]
@@ -2391,6 +2395,10 @@ def _divided(r, n):
     if isinstance(r, ndarray):
         r[...] = r / n
         return r
+    if type(r) is float64 and type(n) is int and n:
+        # (a float64 sum by a nonzero int count: the double quotient itself, as NumPy's loop gives it; any other
+        # divisor (an array of counts, a ddof-derived number) takes the general path)
+        return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
     return asarray(r / n).astype(r.dtype)[()]
 
