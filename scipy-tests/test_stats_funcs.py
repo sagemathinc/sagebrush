@@ -139,10 +139,25 @@ for lbl, args, kw in [("n=1", ([1.0], [2.0]), {}), ("n=0", ([], []), {}), ("scal
     small = [str(w.message) for w in ws if w.category.__name__ == "SmallSampleWarning"]
     print("linregress %s warns" % lbl, small)
 # (nan_policy and keepdims for 1-d samples, axis's checks)
-out("linregress omit", lambda: st.linregress([1.0, 2.0, float("nan"), 4.0], [1.0, 3.0, 2.0, 5.0], nan_policy="omit"))
+# (its intercept is 0 up to rounding, SciPy's exactly 0.0: compared within an absolute tolerance, not by its sign)
+lro = st.linregress([1.0, 2.0, float("nan"), 4.0], [1.0, 3.0, 2.0, 5.0], nan_policy="omit")
+print("linregress omit", type(lro).__name__, len(lro), [type(v).__name__ for v in lro])
+check("linregress omit", list(lro) + [lro.intercept_stderr], RTOL, atol=1e-12)
 out("linregress raise", lambda: st.linregress([1.0, 2.0, float("nan"), 4.0], [1.0, 3.0, 2.0, 5.0], nan_policy="raise"))
 out("linregress bad nan_policy", lambda: st.linregress(X, Y, nan_policy="bogus"), message=False)
 out("linregress keepdims", lambda: st.linregress([1, 2, 3, 4], [1, 3, 2, 5], keepdims=True))
+# (axis=None: each sample raveled on its own; keepdims keeps one dimension per dimension of the larger sample, and
+# samples of different sizes, one of them a single element, are too small a sample)
+out("linregress axis None keepdims 2-d", lambda: st.linregress([[1, 2], [3, 4]], [[2, 4], [7, 8]], axis=None, keepdims=True))
+out("linregress axis None keepdims 1-d with 2-d", lambda: st.linregress([1, 2, 3], [[4, 5, 7]], axis=None, keepdims=True))
+for lbl, args, kw in [("sizes 3 and 1", ([1, 2, 3], [4]), {}), ("sizes 3 and 0", ([1, 2, 3], []), {}),
+                      ("sizes 3 and 1 keepdims", ([[1, 2, 3]], [4]), {"keepdims": True}),
+                      ("sizes 3 and 1 nan", ([float("nan"), 2, 3], [4]), {}),
+                      ("sizes 3 and 1 nan raise", ([float("nan"), 2, 3], [4]), {"nan_policy": "raise"})]:
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        out("linregress axis None %s" % lbl, lambda: st.linregress(*args, axis=None, **kw))
+    print("linregress axis None %s warns" % lbl, [str(w.message) for w in ws if w.category.__name__ == "SmallSampleWarning"])
 out("linregress axis None", lambda: st.linregress([[1, 2], [3, 5]], [[1, 3], [2, 5]], axis=None))
 out("linregress axis 1 of 1-d", lambda: st.linregress([1, 2, 3, 4], [1, 3, 2, 5], axis=1))
 out("linregress positional alternative", lambda: st.linregress([1, 2, 3, 5], [1, 3, 2, 5], "greater"))

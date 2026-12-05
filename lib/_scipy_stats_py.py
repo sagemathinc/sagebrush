@@ -524,8 +524,14 @@ def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate",
     if nan_policy not in ("propagate", "omit", "raise"):
         raise ValueError("nan_policy must be one of {'propagate', 'raise', 'omit'}.")
     xr, yr = np.asarray(x), np.asarray(y)
+    # (keepdims: one dimension of length 1 for each of the larger sample's, as SciPy's)
+    kdims = (1,) * max(xr.ndim, yr.ndim, 1)
+    # (axis=None: each sample raveled on its own, so their sizes may differ; one of them of at most one element is
+    # then too small a sample, as SciPy's)
+    short = False
     if axis is None:
         xr, yr = xr.reshape(-1), yr.reshape(-1)
+        short = xr.size != yr.size and min(xr.size, yr.size) <= 1
     else:
         if xr.ndim > 1 or yr.ndim > 1:
             raise NotImplementedError("scipy.stats.linregress: 2-d samples are not supported in Sagebrush")
@@ -534,7 +540,7 @@ def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate",
         if not -1 <= axis < 1:
             raise AxisError("source: axis %d is out of bounds for array of dimension 1" % axis)
     try:
-        shape = tuple(np.broadcast_shapes(xr.shape, yr.shape))
+        shape = (min(xr.size, yr.size),) if short else tuple(np.broadcast_shapes(xr.shape, yr.shape))
     except ValueError:
         raise ValueError("Array shapes are incompatible for broadcasting.") from None
     n = int(np.prod(shape)) if shape else 1
@@ -568,15 +574,25 @@ def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate",
         raise NotImplementedError("scipy.stats.linregress: %s samples are not supported in Sagebrush (give float32 or "
                                   "float64)" % dt)
     f = dt.type
-    xs = np.broadcast_to(xr.astype(dt), shape).reshape(-1)
-    ys = np.broadcast_to(yr.astype(dt), shape).reshape(-1)
 
     def result(vals):
         if keepdims:
-            return LinregressResult(*[np.array([v], dtype=dt) for v in vals[:5]],
-                                    intercept_stderr=np.array([vals[5]], dtype=dt))
+            return LinregressResult(*[np.full(kdims, v, dtype=dt) for v in vals[:5]],
+                                    intercept_stderr=np.full(kdims, vals[5], dtype=dt))
         return LinregressResult(*[f(v) for v in vals[:5]], intercept_stderr=f(vals[5]))
 
+    if short:
+        xs, ys = xr.astype(dt), yr.astype(dt)
+        nans = bool(np.any(xs != xs) or np.any(ys != ys))
+        if nans and nan_policy == "raise":
+            raise ValueError("The input contains nan values")
+        if nans and nan_policy == "propagate":
+            return result([_NAN] * 6)
+        warnings.warn("One or more sample arguments is too small; all returned values will be NaN. See documentation "
+                      "for sample size requirements.", SmallSampleWarning, stacklevel=2)
+        return result([_NAN] * 6)
+    xs = np.broadcast_to(xr.astype(dt), shape).reshape(-1)
+    ys = np.broadcast_to(yr.astype(dt), shape).reshape(-1)
     bad = (xs != xs) | (ys != ys)
     nans = bool(np.any(bad))
     if nans and nan_policy == "raise":

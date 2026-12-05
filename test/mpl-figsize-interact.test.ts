@@ -200,3 +200,32 @@ print(abs(r.pvalue / 2.4355054507854153e-142 - 1) < 1e-12)
 `);
   assert.equal(out, "np.float64(0.10000000007518797) np.float64(0.7000000042857144) np.float64(0.9999999999999999) np.float64(3.512237378548616e-10)\nTrue\n");
 });
+
+// (final review fixes) Each value below is what ipywidgets 8.1.9 or SciPy 1.18.1 under CPython prints for the same program.
+test("interact: a positional-only parameter gets no slider and runs with its own default, as ipywidgets 8.1.9", () => {
+  const out = py(`
+from ipywidgets import interact
+def f(n=50, /): print("f", n)
+interact(f, n=(0, 10))
+def g(n=50, /, m=3): print("g", n, m)
+interact(g, n=(0, 10), m=(0, 10))
+def p(n=50, /, **a): print("p", n, a)
+interact(p, n=(0, 10))
+`);
+  assert.equal(out, "f 50\ng 50 3\np 50 {'n': 5}\n");
+});
+
+test("scipy.stats.linregress, axis=None: keepdims keeps the samples' dimensions; samples of 3 and 1 are too small", () => {
+  const out = py(`
+import warnings
+import scipy.stats as st
+r = st.linregress([[1, 2], [3, 4]], [[2, 4], [7, 8]], axis=None, keepdims=True)
+print([v.shape for v in r], r.intercept_stderr.shape, float(r.slope[0, 0]))
+with warnings.catch_warnings(record=True) as ws:
+    warnings.simplefilter("always")
+    r = st.linregress([1, 2, 3], [4], axis=None)
+print(list(r), r.intercept_stderr, [w.category.__name__ for w in ws])
+`);
+  assert.equal(out, ["[(1, 1), (1, 1), (1, 1), (1, 1), (1, 1)] (1, 1) 2.1",
+    "[np.float64(nan), np.float64(nan), np.float64(nan), np.float64(nan), np.float64(nan)] nan ['SmallSampleWarning']", ""].join("\n"));
+});

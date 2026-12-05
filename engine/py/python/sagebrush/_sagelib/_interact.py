@@ -640,6 +640,21 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         return lambda g: interact(g, layout=layout, _abbrev=_abbrev, **controls)
     make = _abbrev or _sage_control
     names, defaults = _signature_defaults(f)
+    positional, required = _binding(f)
+    if _abbrev is not None and positional:
+        # (as ipywidgets: a positional-only parameter gets no control and is not passed, so the function runs with
+        # its own default; a control given for one is passed by keyword only to a function taking **kwargs)
+        import inspect
+        try:
+            varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(f).parameters.values())
+        except (TypeError, ValueError):
+            varkw = False
+        names = [n for n in names if n not in positional]
+        defaults = {n: d for n, d in defaults.items() if n not in positional}
+        if not varkw:
+            controls = {n: d for n, d in controls.items() if n not in positional}
+        required = [n for n in required if n not in positional]
+        positional = []
     ctrls = {}
     for name in names:
         if name in controls:
@@ -654,7 +669,6 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     for name, d in defaults.items():
         if name not in ctrls:
             ctrls[name] = make(name, d, None)
-    positional, required = _binding(f)
     for name in required:
         # (as Sage's, at setup: an argument with neither a default nor a control)
         if name not in ctrls:
