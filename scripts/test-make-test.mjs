@@ -181,11 +181,14 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     g("add", "-A"); g("commit", "-qm", "c");
     const commit = g("rev-parse", "HEAD").stdout.trim();
     writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "edited after\n");
-    const r = T.planTree(repo, commit, out, join(out, "..", `plantree-${process.pid}.index`));
+    // (and, after the commit, a smudge filter set on the workflow in the work tree: a checkout would run it)
+    writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore filter=drop\n");
+    g("config", "filter.drop.smudge", "sed s/jobs/gone/"); g("config", "filter.drop.required", "true");
+    const r = T.planTree(repo, commit, out);
     const wf = join(out, ".github", "workflows", "ci.yml");
-    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.trim() === "M .github/workflows/ci.yml",
-      "planTree writes the commit's tree, an export-ignore'd workflow included, as committed; the repository untouched");
-    for (const d of [repo, out, join(out, "..", `plantree-${process.pid}.index`)]) rmSync(d, { recursive: true, force: true });
+    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.split("\n").filter(Boolean).map((l) => l.trim()).sort().join() === "M .gitattributes,M .github/workflows/ci.yml",
+      "planTree writes the commit's tree as committed: an export-ignore'd workflow included, no filter the work tree set after it run; the repository untouched");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
   }
   {
     // (a job named like an Object property; seconds summed, then rounded once)
