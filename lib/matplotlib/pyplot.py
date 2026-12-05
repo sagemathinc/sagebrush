@@ -126,6 +126,14 @@ def _list(v):
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
 
 
+def _given_data(given, drawn):
+    """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
+    number (a column of lists), as before"""
+    if all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)) for v in given):
+        return [None if v is None else float(v) for v in given]
+    return list(drawn)
+
+
 class Line2D:
     def __init__(self, prim):
         self._prim = prim
@@ -145,10 +153,14 @@ class Line2D:
         o["color"] = _opaque(o["color_given"]) if o.get("alpha") is not None else o["color_given"]
 
     def get_xdata(self):
-        return list(self._prim.xs)
+        # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
+        # the drawn ones skip them)
+        p = self._prim
+        return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
 
     def get_ydata(self):
-        return list(self._prim.ys)
+        p = self._prim
+        return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]
@@ -156,10 +168,16 @@ class Line2D:
         self.set_ydata(y)
 
     def set_xdata(self, x):
-        self._prim.xs = [None if v is None else float(v) for v in _list(x)]
+        # (drawn as before; the values as given kept for get_xdata)
+        p = self._prim
+        p.xs = [None if v is None else float(v) for v in _list(x)]
+        p._xgiven = list(p.xs)
 
     def set_ydata(self, y):
-        self._prim.ys = [None if v is None else float(v) for v in _list(y)]
+        # (drawn as before; the values as given kept for get_ydata)
+        p = self._prim
+        p.ys = [None if v is None else float(v) for v in _list(y)]
+        p._ygiven = list(p.ys)
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
