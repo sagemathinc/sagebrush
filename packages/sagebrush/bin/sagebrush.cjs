@@ -46,7 +46,19 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
   // Older Node 22 releases lack it; their synchronous wrapper never loads
   // the bundle or retries a program and preserves the child's exit status.
   if (typeof process.execve === "function") process.execve(process.execPath, args, env);
-  const child = require("node:child_process").spawnSync(process.execPath, args.slice(1), { env, stdio: "inherit" });
+  // (the fallback keeps the descriptor of `sagebrush [--limits FILE] --gateway-fd N`, as execve would: "inherit"
+  //  alone passes only 0-2.  Only as the command, where the CLI reads it, after the one --limits FILE it takes out
+  //  first (src/limits.ts takeLimitsOption): anywhere else it is a program's argument)
+  let stdio = "inherit";
+  const a = process.argv.slice(2);
+  const c = a[0] === "--limits" && a.length > 1 ? 2 : 0;
+  const fd = a[c] === "--gateway-fd" && /^\d{1,5}$/.test(a[c + 1] ?? "") ? Number(a[c + 1]) : NaN;
+  // (only an fd open here: a closed one would fail the restart itself with EBADF, hiding the CLI's own words about
+  //  it, or about a missing --limits file; the CLI, restarted without it, says which)
+  let open = false;
+  try { require("node:fs").fstatSync(fd); open = true; } catch {}
+  if (fd >= 3 && fd <= 65535 && open) stdio = [...["inherit", "inherit", "inherit"], ...Array(fd - 3).fill("ignore"), fd];
+  const child = require("node:child_process").spawnSync(process.execPath, args.slice(1), { env, stdio });
   if (child.error) {
     process.stderr.write(`sagebrush: cannot restart Node with ${trapFlag}: ${child.error.message}\n`);
     process.exit(1);
@@ -57,6 +69,14 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
 try {
   require("node:module").enableCompileCache?.();
 } catch {}
+// The native engine, where its platform package is installed and the system qualifies (bin/native-choice.cjs): the
+// runtime's verified loader takes the path and the sha256 from here; the worker inherits them with process.env.
+if (require("node:worker_threads").isMainThread && !process.versions.bun && !process.versions.deno) {
+  try {
+    const { nativeChoice, realIo } = require("./native-choice.cjs");
+    Object.assign(process.env, nativeChoice(realIo()).env);
+  } catch {} // (a launcher without it, or an unreadable pin: the runtime's own default, WebAssembly)
+}
 const { join } = require("node:path");
 const { existsSync, openSync, readSync, closeSync } = require("node:fs");
 const bundle = [join(__dirname, "..", "dist", "sagebrush.cjs"), join(__dirname, "pyjs.cjs")].find((f) => existsSync(f));
@@ -127,7 +147,13 @@ function readLimits(path) {
 // (only on the main thread: the bundle's own workers start this file too,
 // #88, and take their limits from their workerData, never from a file again)
 const mainThread = require("node:worker_threads").isMainThread;
-const limitsPath = mainThread ? limitsFile() : null;
+// (nor in a local gateway's native session host, src/local-gateway.ts processPort: its limits are the parent's
+// first message, never a file read here)
+let sessionHost = false;
+try {
+  sessionHost = !!process.env.SAGEBRUSH_SESSION_HOST && typeof process.send === "function";
+} catch {} // (a Deno without --allow-env)
+const limitsPath = mainThread && !sessionHost ? limitsFile() : null;
 const limits = limitsPath === null ? null : readLimits(limitsPath);
 
 // Whether the arguments run a program, by the rules of src/cli.ts's main().
@@ -140,9 +166,11 @@ function runsProgram(a) {
   if (!require("node:worker_threads").isMainThread) return false;
   try {
     if (process.env.SAGEBRUSH_NO_WORKER) return false;
+    // (a local gateway's native session host, src/local-gateway.ts processPort: no arguments, the bundle's own)
+    if (process.env.SAGEBRUSH_SESSION_HOST && typeof process.send === "function") return false;
   } catch {} // (a Deno without --allow-env)
   const first = a[0];
-  if (["board", "notebook", "--notebook", "--jupyter-kernel", "--install-jupyter-kernel", "--uninstall-jupyter-kernel"].includes(first)) return false;
+  if (["board", "notebook", "--notebook", "--jupyter-kernel", "--install-jupyter-kernel", "--uninstall-jupyter-kernel", "--gateway-fd"].includes(first)) return false;
   if (first === "--search" || first === "search") return true;
   for (let i = 0; i < a.length; i++) {
     const x = a[i];
