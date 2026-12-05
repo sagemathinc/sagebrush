@@ -1151,7 +1151,12 @@ class Axes:
             extent = (-0.5, nc - 0.5, nr - 0.5, -0.5) if origin == "upper" else (-0.5, nc - 0.5, -0.5, nr - 0.5)
         left, right, bottom, top = (float(v) for v in extent)
         lo = hi = None
+        live = None  # (a norm object imshow draws through, for get_clim)
         if A.ndim == 3:
+            # (a norm object with vmin or vmax as well: matplotlib's error, RGB(A) data too)
+            if norm is not None and not isinstance(norm, str) and (vmin is not None or vmax is not None):
+                raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                                 "Please pass vmin/vmax as arguments to the norm object when creating it")
             F = A.astype(float)
             if A.dtype.kind in "iu":
                 F = F / 255.0
@@ -1165,16 +1170,80 @@ class Axes:
             finite = F[np.isfinite(F)]
             # (a norm's vmin and vmax each; one it leaves None is set from the data,
             # on the norm itself, as matplotlib's autoscaling does)
-            if norm is not None:
+            t = None
+            if isinstance(norm, str):
+                # (a scale's name, as matplotlib's: 'linear' a Normalize, 'log' a LogNorm, of vmin and vmax if given)
+                from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
+                if norm not in ("linear", "log"):
+                    raise NotImplementedError("imshow(norm=%r): only 'linear' and 'log' are supported by Sagebrush's "
+                                              "matplotlib" % norm)
+                norm = _Normalize(vmin, vmax) if norm == "linear" else _LogNorm(vmin, vmax)
+                vmin = vmax = None
+            if norm is not None and hasattr(norm, "autoscale_None"):
+                # (a Normalize, LogNorm, TwoSlopeNorm or BoundaryNorm: autoscaled from the finite values, then the
+                # pixels from norm(A), the values in their own float dtype (float32 kept), as matplotlib's; vmin or
+                # vmax as well is its error; every value masked, the bounds of a wholly masked array, 0)
+                if vmin is not None or vmax is not None:
+                    raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                                     "Please pass vmin/vmax as arguments to the norm object when creating it")
+                if A.dtype.kind in "iub":
+                    norm.autoscale_None(A)
+                elif finite.size or not F.size:
+                    norm.autoscale_None(finite)
+                else:
+                    norm.autoscale_None(np.array([0.0]))
+                t = np.atleast_1d(np.asarray(norm(A if A.dtype.kind == "f" else F)))
+                lo, hi = norm.vmin, norm.vmax
+                live = norm
+            elif norm is not None:
                 if getattr(norm, "vmin", None) is None and finite.size:
                     norm.vmin = float(finite.min())
                 if getattr(norm, "vmax", None) is None and finite.size:
                     norm.vmax = float(finite.max())
                 vmin = getattr(norm, "vmin", None) if vmin is None else vmin
                 vmax = getattr(norm, "vmax", None) if vmax is None else vmax
-            lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
-            hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
-            px = _image_rgba(F, cmap or "viridis", lo, hi)
+            if t is None:
+                # (no norm object: the shared colormapping of imshow and Sage's matrix_plot)
+                lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
+                hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
+                px = _image_rgba(F, cmap or "viridis", lo, hi)
+            else:
+                # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
+                bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
+                name = cmap or "viridis"
+                from _graphics import cmap_table
+                tab = cmap_table(name) if isinstance(name, str) else None
+                if not isinstance(name, str) and hasattr(name, "_table"):
+                    # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+                    # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+                    if t.dtype.kind in "iu":
+                        # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last)
+                        px = np.asarray(name(t, bytes=True), dtype=np.uint8)
+                        px[bad] = 0
+                    else:
+                        px = np.asarray(name(np.where(bad, np.nan, t), bytes=True), dtype=np.uint8)
+                elif tab is not None:
+                    # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
+                    n = len(tab)
+                    lut = np.zeros((n + 1, 4), dtype=np.uint8)
+                    for i in builtin_range(n):
+                        lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
+                else:
+                    n = 256
+                    lut = np.zeros((257, 4), dtype=np.uint8)
+                    for i in builtin_range(256):
+                        r, g, b = _rgb(colormap(i / 255, name))
+                        lut[i] = (r, g, b, 255)
+                if isinstance(name, str) or not hasattr(name, "_table"):
+                    # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad"
+                    # color, transparent)
+                    if t.dtype.kind in "iu":
+                        idx = np.clip(t, 0, n - 1).astype(int)
+                    else:
+                        # (+-inf, a norm's values past either end (TwoSlopeNorm's), the last or the first color)
+                        idx = np.clip(np.floor(np.where(np.isnan(t), 0.0, t) * n), 0, n - 1).astype(int)
+                    idx = np.where(bad, n, idx)
+                    px = lut[idx]
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
@@ -1205,7 +1274,8 @@ class Axes:
             self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
-        art.get_clim = lambda: art._clim
+        # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
+        art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
         art._ax = self
