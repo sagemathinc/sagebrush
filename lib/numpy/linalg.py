@@ -203,8 +203,9 @@ def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
     # (as NumPy's: the exponent through operator.index, anything else its TypeError; an array of one or more
-    # dimensions is no index there, even with one integer element)
-    if isinstance(n, _np.ndarray) and n.ndim != 0:
+    # dimensions is no index there, even with one integer element; by its real type, so an object that only
+    # claims an array's class, with its own __index__, is taken through the index protocol)
+    if issubclass(type(n), _np.ndarray) and n.ndim != 0:
         raise TypeError("exponent must be an integer") from TypeError("only integer scalar arrays can be converted to a scalar index")
     try:
         n = _operator.index(n)

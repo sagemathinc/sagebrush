@@ -206,6 +206,26 @@ show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.
 for lab, n_ in (("array(2)", np.array(2)), ("array([2])", np.array([2])), ("array([[2]])", np.array([[2]])),
                 ("array(2.0)", np.array(2.0)), ("array([True])", np.array([True]))):
     show(f"matrix_power n={lab}", lambda: L.matrix_power(np.array([[0., 1.], [1., 0.]]), n_))
+
+
+
+class _IndexProxy:
+    # (claims an array's class, with its own __index__: an index, not an array of rank 1)
+    def __init__(self, array):
+        self.array = array
+
+    @property
+    def __class__(self):
+        return type(self.array)
+
+    def __getattr__(self, name):
+        return getattr(self.array, name)
+
+    def __index__(self):
+        return self.array.item()
+
+
+show("matrix_power n=index proxy of array([2])", lambda: L.matrix_power(np.array([[0., 1.], [1., 0.]]), _IndexProxy(np.array([2]))))
 import time
 for n in (40_000, 200_000):
     s = "a" + "\0" * n + "b"
