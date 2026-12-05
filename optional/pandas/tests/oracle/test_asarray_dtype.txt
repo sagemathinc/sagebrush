@@ -17,19 +17,19 @@ option display.precision 6
 option display.max_colwidth 50
 --
 == series-int.asarray-float
-('ndarray', 'float64', (3,), [1.0, 2.0, 3.0], True)
+(('ndarray', 'float64', (3,), [1.0, 2.0, 3.0], True), [])
 == series-int.asarray-float64
-('ndarray', 'float64', (3,), [1.0, 2.0, 3.0], True)
+(('ndarray', 'float64', (3,), [1.0, 2.0, 3.0], True), [])
 == series-int.asarray-int64
-('ndarray', 'int64', (3,), [1, 2, 3], False)
+(('ndarray', 'int64', (3,), [1, 2, 3], False), [])
 == series-int.asarray-int
-('ndarray', 'int64', (3,), [1, 2, 3], False)
+(('ndarray', 'int64', (3,), [1, 2, 3], False), [])
 == series-int.asarray-bool
-('ndarray', 'bool', (3,), [True, True, True], True)
+(('ndarray', 'bool', (3,), [True, True, True], True), [])
 == series-int.asarray-float32
-('ndarray', 'float32', (3,), [1.0, 2.0, 3.0], True)
+(('ndarray', 'float32', (3,), [1.0, 2.0, 3.0], True), [])
 == series-int.asarray-int32
-('ndarray', 'int32', (3,), [1, 2, 3], True)
+(('ndarray', 'int32', (3,), [1, 2, 3], True), [])
 == series-int.array-float
 ('ndarray', 'float64', (3,), [1.0, 2.0, 3.0], True)
 == series-int.to_numpy-float
@@ -37,19 +37,19 @@ option display.max_colwidth 50
 == series-int.to_numpy-int64
 ('ndarray', 'int64', (3,), [1, 2, 3], False)
 == series-float.asarray-float
-('ndarray', 'float64', (2,), [1.5, nan], False)
+(('ndarray', 'float64', (2,), [1.5, nan], False), [])
 == series-float.asarray-float64
-('ndarray', 'float64', (2,), [1.5, nan], False)
+(('ndarray', 'float64', (2,), [1.5, nan], False), [])
 == series-float.asarray-int64
-('ndarray', 'int64', (2,), [1, -9223372036854775808], True)
+(('ndarray', 'int64', (2,), [1, -9223372036854775808], True), ['RuntimeWarning'])
 == series-float.asarray-int
-('ndarray', 'int64', (2,), [1, -9223372036854775808], True)
+(('ndarray', 'int64', (2,), [1, -9223372036854775808], True), ['RuntimeWarning'])
 == series-float.asarray-bool
-('ndarray', 'bool', (2,), [True, True], True)
+(('ndarray', 'bool', (2,), [True, True], True), [])
 == series-float.asarray-float32
-('ndarray', 'float32', (2,), [1.5, nan], True)
+(('ndarray', 'float32', (2,), [1.5, nan], True), [])
 == series-float.asarray-int32
-('ndarray', 'int32', (2,), [1, -2147483648], True)
+(('ndarray', 'int32', (2,), [1, -2147483648], True), ['RuntimeWarning'])
 == series-float.array-float
 ('ndarray', 'float64', (2,), [1.5, nan], True)
 == series-float.to_numpy-float
@@ -57,19 +57,19 @@ option display.max_colwidth 50
 == series-float.to_numpy-int64
 ('ndarray', 'int64', (2,), [1, -9223372036854775808], True)
 == series-bool.asarray-float
-('ndarray', 'float64', (2,), [1.0, 0.0], True)
+(('ndarray', 'float64', (2,), [1.0, 0.0], True), [])
 == series-bool.asarray-float64
-('ndarray', 'float64', (2,), [1.0, 0.0], True)
+(('ndarray', 'float64', (2,), [1.0, 0.0], True), [])
 == series-bool.asarray-int64
-('ndarray', 'int64', (2,), [1, 0], True)
+(('ndarray', 'int64', (2,), [1, 0], True), [])
 == series-bool.asarray-int
-('ndarray', 'int64', (2,), [1, 0], True)
+(('ndarray', 'int64', (2,), [1, 0], True), [])
 == series-bool.asarray-bool
-('ndarray', 'bool', (2,), [True, False], False)
+(('ndarray', 'bool', (2,), [True, False], False), [])
 == series-bool.asarray-float32
-('ndarray', 'float32', (2,), [1.0, 0.0], True)
+(('ndarray', 'float32', (2,), [1.0, 0.0], True), [])
 == series-bool.asarray-int32
-('ndarray', 'int32', (2,), [1, 0], True)
+(('ndarray', 'int32', (2,), [1, 0], True), [])
 == series-bool.array-float
 ('ndarray', 'float64', (2,), [1.0, 0.0], True)
 == series-bool.to_numpy-float
@@ -77,19 +77,19 @@ option display.max_colwidth 50
 == series-bool.to_numpy-int64
 ('ndarray', 'int64', (2,), [1, 0], True)
 == series-int32.asarray-float
-('ndarray', 'float64', (2,), [1.0, 2.0], True)
+(('ndarray', 'float64', (2,), [1.0, 2.0], True), [])
 == series-int32.asarray-float64
-('ndarray', 'float64', (2,), [1.0, 2.0], True)
+(('ndarray', 'float64', (2,), [1.0, 2.0], True), [])
 == series-int32.asarray-int64
-('ndarray', 'int64', (2,), [1, 2], True)
+(('ndarray', 'int64', (2,), [1, 2], True), [])
 == series-int32.asarray-int
-('ndarray', 'int64', (2,), [1, 2], True)
+(('ndarray', 'int64', (2,), [1, 2], True), [])
 == series-int32.asarray-bool
-('ndarray', 'bool', (2,), [True, True], True)
+(('ndarray', 'bool', (2,), [True, True], True), [])
 == series-int32.asarray-float32
-('ndarray', 'float32', (2,), [1.0, 2.0], True)
+(('ndarray', 'float32', (2,), [1.0, 2.0], True), [])
 == series-int32.asarray-int32
-('ndarray', 'int32', (2,), [1, 2], False)
+(('ndarray', 'int32', (2,), [1, 2], False), [])
 == series-int32.array-float
 ('ndarray', 'float64', (2,), [1.0, 2.0], True)
 == series-int32.to_numpy-float
@@ -97,17 +97,17 @@ option display.max_colwidth 50
 == series-int32.to_numpy-int64
 ('ndarray', 'int64', (2,), [1, 2], True)
 == series-str-num.asarray-float
-('ndarray', 'float64', (2,), [1.5, 2.0], False)
+(('ndarray', 'float64', (2,), [1.5, 2.0], False), [])
 == series-str-num.asarray-float64
-('ndarray', 'float64', (2,), [1.5, 2.0], False)
+(('ndarray', 'float64', (2,), [1.5, 2.0], False), [])
 == series-str-num.asarray-int64
 !! ValueError: invalid literal for int() with base 10: '1.5'
 == series-str-num.asarray-int
 !! ValueError: invalid literal for int() with base 10: '1.5'
 == series-str-num.asarray-bool
-('ndarray', 'bool', (2,), [True, True], False)
+(('ndarray', 'bool', (2,), [True, True], False), [])
 == series-str-num.asarray-float32
-('ndarray', 'float32', (2,), [1.5, 2.0], False)
+(('ndarray', 'float32', (2,), [1.5, 2.0], False), [])
 == series-str-num.asarray-int32
 !! ValueError: invalid literal for int() with base 10: '1.5'
 == series-str-num.array-float
@@ -125,7 +125,7 @@ option display.max_colwidth 50
 == series-str.asarray-int
 !! ValueError: invalid literal for int() with base 10: 'a'
 == series-str.asarray-bool
-('ndarray', 'bool', (2,), [True, True], False)
+(('ndarray', 'bool', (2,), [True, True], False), [])
 == series-str.asarray-float32
 !! ValueError: could not convert string to float: 'a'
 == series-str.asarray-int32
@@ -137,17 +137,17 @@ option display.max_colwidth 50
 == series-str.to_numpy-int64
 !! ValueError: invalid literal for int() with base 10: 'a'
 == series-str-missing.asarray-float
-('ndarray', 'float64', (2,), [1.0, nan], False)
+(('ndarray', 'float64', (2,), [1.0, nan], False), [])
 == series-str-missing.asarray-float64
-('ndarray', 'float64', (2,), [1.0, nan], False)
+(('ndarray', 'float64', (2,), [1.0, nan], False), [])
 == series-str-missing.asarray-int64
 !! ValueError: cannot convert float NaN to integer
 == series-str-missing.asarray-int
 !! ValueError: cannot convert float NaN to integer
 == series-str-missing.asarray-bool
-('ndarray', 'bool', (2,), [True, True], False)
+(('ndarray', 'bool', (2,), [True, True], False), [])
 == series-str-missing.asarray-float32
-('ndarray', 'float32', (2,), [1.0, nan], False)
+(('ndarray', 'float32', (2,), [1.0, nan], False), [])
 == series-str-missing.asarray-int32
 !! ValueError: cannot convert float NaN to integer
 == series-str-missing.array-float
@@ -165,7 +165,7 @@ option display.max_colwidth 50
 == series-object.asarray-int
 !! ValueError: invalid literal for int() with base 10: 'a'
 == series-object.asarray-bool
-('ndarray', 'bool', (2,), [True, True], True)
+(('ndarray', 'bool', (2,), [True, True], True), [])
 == series-object.asarray-float32
 !! ValueError: could not convert string to float: 'a'
 == series-object.asarray-int32
@@ -177,19 +177,19 @@ option display.max_colwidth 50
 == series-object.to_numpy-int64
 !! ValueError: invalid literal for int() with base 10: 'a'
 == series-object-num.asarray-float
-('ndarray', 'float64', (2,), [1.0, 2.5], True)
+(('ndarray', 'float64', (2,), [1.0, 2.5], True), [])
 == series-object-num.asarray-float64
-('ndarray', 'float64', (2,), [1.0, 2.5], True)
+(('ndarray', 'float64', (2,), [1.0, 2.5], True), [])
 == series-object-num.asarray-int64
-('ndarray', 'int64', (2,), [1, 2], True)
+(('ndarray', 'int64', (2,), [1, 2], True), [])
 == series-object-num.asarray-int
-('ndarray', 'int64', (2,), [1, 2], True)
+(('ndarray', 'int64', (2,), [1, 2], True), [])
 == series-object-num.asarray-bool
-('ndarray', 'bool', (2,), [True, True], True)
+(('ndarray', 'bool', (2,), [True, True], True), [])
 == series-object-num.asarray-float32
-('ndarray', 'float32', (2,), [1.0, 2.5], True)
+(('ndarray', 'float32', (2,), [1.0, 2.5], True), [])
 == series-object-num.asarray-int32
-('ndarray', 'int32', (2,), [1, 2], True)
+(('ndarray', 'int32', (2,), [1, 2], True), [])
 == series-object-num.array-float
 ('ndarray', 'float64', (2,), [1.0, 2.5], True)
 == series-object-num.to_numpy-float
@@ -197,17 +197,17 @@ option display.max_colwidth 50
 == series-object-num.to_numpy-int64
 ('ndarray', 'int64', (2,), [1, 2], True)
 == series-object-none.asarray-float
-('ndarray', 'float64', (2,), [1.0, nan], True)
+(('ndarray', 'float64', (2,), [1.0, nan], True), [])
 == series-object-none.asarray-float64
-('ndarray', 'float64', (2,), [1.0, nan], True)
+(('ndarray', 'float64', (2,), [1.0, nan], True), [])
 == series-object-none.asarray-int64
 !! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
 == series-object-none.asarray-int
 !! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
 == series-object-none.asarray-bool
-('ndarray', 'bool', (2,), [True, False], True)
+(('ndarray', 'bool', (2,), [True, False], True), [])
 == series-object-none.asarray-float32
-('ndarray', 'float32', (2,), [1.0, nan], True)
+(('ndarray', 'float32', (2,), [1.0, nan], True), [])
 == series-object-none.asarray-int32
 !! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
 == series-object-none.array-float
@@ -217,19 +217,19 @@ option display.max_colwidth 50
 == series-object-none.to_numpy-int64
 !! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
 == series-empty.asarray-float
-('ndarray', 'float64', (0,), [], False)
+(('ndarray', 'float64', (0,), [], False), [])
 == series-empty.asarray-float64
-('ndarray', 'float64', (0,), [], False)
+(('ndarray', 'float64', (0,), [], False), [])
 == series-empty.asarray-int64
-('ndarray', 'int64', (0,), [], True)
+(('ndarray', 'int64', (0,), [], True), [])
 == series-empty.asarray-int
-('ndarray', 'int64', (0,), [], True)
+(('ndarray', 'int64', (0,), [], True), [])
 == series-empty.asarray-bool
-('ndarray', 'bool', (0,), [], True)
+(('ndarray', 'bool', (0,), [], True), [])
 == series-empty.asarray-float32
-('ndarray', 'float32', (0,), [], True)
+(('ndarray', 'float32', (0,), [], True), [])
 == series-empty.asarray-int32
-('ndarray', 'int32', (0,), [], True)
+(('ndarray', 'int32', (0,), [], True), [])
 == series-empty.array-float
 ('ndarray', 'float64', (0,), [], True)
 == series-empty.to_numpy-float
@@ -237,19 +237,19 @@ option display.max_colwidth 50
 == series-empty.to_numpy-int64
 ('ndarray', 'int64', (0,), [], True)
 == series-category.asarray-float
-('ndarray', 'float64', (3,), [1.0, 2.0, 1.0], True)
+(('ndarray', 'float64', (3,), [1.0, 2.0, 1.0], True), [])
 == series-category.asarray-float64
-('ndarray', 'float64', (3,), [1.0, 2.0, 1.0], True)
+(('ndarray', 'float64', (3,), [1.0, 2.0, 1.0], True), [])
 == series-category.asarray-int64
-('ndarray', 'int64', (3,), [1, 2, 1], True)
+(('ndarray', 'int64', (3,), [1, 2, 1], True), [])
 == series-category.asarray-int
-('ndarray', 'int64', (3,), [1, 2, 1], True)
+(('ndarray', 'int64', (3,), [1, 2, 1], True), [])
 == series-category.asarray-bool
-('ndarray', 'bool', (3,), [True, True, True], True)
+(('ndarray', 'bool', (3,), [True, True, True], True), [])
 == series-category.asarray-float32
-('ndarray', 'float32', (3,), [1.0, 2.0, 1.0], True)
+(('ndarray', 'float32', (3,), [1.0, 2.0, 1.0], True), [])
 == series-category.asarray-int32
-('ndarray', 'int32', (3,), [1, 2, 1], True)
+(('ndarray', 'int32', (3,), [1, 2, 1], True), [])
 == series-category.array-float
 ('ndarray', 'float64', (3,), [1.0, 2.0, 1.0], True)
 == series-category.to_numpy-float
@@ -257,37 +257,37 @@ option display.max_colwidth 50
 == series-category.to_numpy-int64
 ('ndarray', 'int64', (3,), [1, 2, 1], True)
 == frame-int-int.asarray-float
-('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True)
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
 == frame-int-int.asarray-int64
-('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], False)
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], False), [])
 == frame-int-int.asarray-bool
-('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True)
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == frame-int-int.asarray-float32
-('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True)
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
 == frame-int-int.array-float
 ('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True)
 == frame-int-int.to_numpy-float
 ('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], False)
 == frame-int-float.asarray-float
-('ndarray', 'float64', (2, 2), [[1.0, 1.5], [2.0, nan]], True)
+(('ndarray', 'float64', (2, 2), [[1.0, 1.5], [2.0, nan]], True), [])
 == frame-int-float.asarray-int64
-('ndarray', 'int64', (2, 2), [[1, 1], [2, -9223372036854775808]], True)
+(('ndarray', 'int64', (2, 2), [[1, 1], [2, -9223372036854775808]], True), ['RuntimeWarning'])
 == frame-int-float.asarray-bool
-('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True)
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == frame-int-float.asarray-float32
-('ndarray', 'float32', (2, 2), [[1.0, 1.5], [2.0, nan]], True)
+(('ndarray', 'float32', (2, 2), [[1.0, 1.5], [2.0, nan]], True), [])
 == frame-int-float.array-float
 ('ndarray', 'float64', (2, 2), [[1.0, 1.5], [2.0, nan]], True)
 == frame-int-float.to_numpy-float
 ('ndarray', 'float64', (2, 2), [[1.0, 1.5], [2.0, nan]], True)
 == frame-int-bool.asarray-float
-('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 0.0]], True)
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 0.0]], True), [])
 == frame-int-bool.asarray-int64
-('ndarray', 'int64', (2, 2), [[1, 1], [2, 0]], True)
+(('ndarray', 'int64', (2, 2), [[1, 1], [2, 0]], True), [])
 == frame-int-bool.asarray-bool
-('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True)
+(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
 == frame-int-bool.asarray-float32
-('ndarray', 'float32', (2, 2), [[1.0, 1.0], [2.0, 0.0]], True)
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [2.0, 0.0]], True), [])
 == frame-int-bool.array-float
 ('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 0.0]], True)
 == frame-int-bool.to_numpy-float
@@ -297,7 +297,7 @@ option display.max_colwidth 50
 == frame-int-str.asarray-int64
 !! ValueError: invalid literal for int() with base 10: 'x'
 == frame-int-str.asarray-bool
-('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True)
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == frame-int-str.asarray-float32
 !! ValueError: could not convert string to float: 'x'
 == frame-int-str.array-float
@@ -305,37 +305,37 @@ option display.max_colwidth 50
 == frame-int-str.to_numpy-float
 !! ValueError: could not convert string to float: 'x'
 == frame-int-str-num.asarray-float
-('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True)
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
 == frame-int-str-num.asarray-int64
-('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True)
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
 == frame-int-str-num.asarray-bool
-('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True)
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
 == frame-int-str-num.asarray-float32
-('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True)
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True), [])
 == frame-int-str-num.array-float
 ('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True)
 == frame-int-str-num.to_numpy-float
 ('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 4.0]], True)
 == frame-no-columns.asarray-float
-('ndarray', 'float64', (2, 0), [[], []], True)
+(('ndarray', 'float64', (2, 0), [[], []], True), [])
 == frame-no-columns.asarray-int64
-('ndarray', 'int64', (2, 0), [[], []], True)
+(('ndarray', 'int64', (2, 0), [[], []], True), [])
 == frame-no-columns.asarray-bool
-('ndarray', 'bool', (2, 0), [[], []], True)
+(('ndarray', 'bool', (2, 0), [[], []], True), [])
 == frame-no-columns.asarray-float32
-('ndarray', 'float32', (2, 0), [[], []], True)
+(('ndarray', 'float32', (2, 0), [[], []], True), [])
 == frame-no-columns.array-float
 ('ndarray', 'float64', (2, 0), [[], []], True)
 == frame-no-columns.to_numpy-float
 ('ndarray', 'float64', (2, 0), [[], []], True)
 == frame-empty.asarray-float
-('ndarray', 'float64', (0, 1), [], False)
+(('ndarray', 'float64', (0, 1), [], False), [])
 == frame-empty.asarray-int64
-('ndarray', 'int64', (0, 1), [], True)
+(('ndarray', 'int64', (0, 1), [], True), [])
 == frame-empty.asarray-bool
-('ndarray', 'bool', (0, 1), [], True)
+(('ndarray', 'bool', (0, 1), [], True), [])
 == frame-empty.asarray-float32
-('ndarray', 'float32', (0, 1), [], True)
+(('ndarray', 'float32', (0, 1), [], True), [])
 == frame-empty.array-float
 ('ndarray', 'float64', (0, 1), [], True)
 == frame-empty.to_numpy-float
@@ -367,8 +367,398 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
 == reshape.to_numpy-nan-to-int
-array([                   1, -9223372036854775808])
+(('ndarray', 'int64', (2,), [1, -9223372036854775808], True), ['RuntimeWarning'])
 == reshape.frame-to_numpy-str-to-float
 !! ValueError: could not convert string to float: 'x'
 == reshape.to_numpy-str-to-float
 array([1.5])
+== mixed-int128-str.asarray-int8
+!! OverflowError: Python integer 128 out of bounds for int8
+== mixed-int128-str.asarray-uint8
+(('ndarray', 'uint8', (1, 2), [[128, 1]], True), [])
+== mixed-int128-str.asarray-int64
+(('ndarray', 'int64', (1, 2), [[128, 1]], True), [])
+== mixed-int128-str.asarray-float64
+(('ndarray', 'float64', (1, 2), [[128.0, 1.0]], True), [])
+== mixed-int128-str.asarray-float32
+(('ndarray', 'float32', (1, 2), [[128.0, 1.0]], True), [])
+== mixed-int128-str.asarray-bool
+(('ndarray', 'bool', (1, 2), [[True, True]], True), [])
+== mixed-int128-str.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int128-str.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int300-str.asarray-int8
+!! OverflowError: Python integer 300 out of bounds for int8
+== mixed-int300-str.asarray-uint8
+!! OverflowError: Python integer 300 out of bounds for uint8
+== mixed-int300-str.asarray-int64
+(('ndarray', 'int64', (1, 2), [[300, 1]], True), [])
+== mixed-int300-str.asarray-float64
+(('ndarray', 'float64', (1, 2), [[300.0, 1.0]], True), [])
+== mixed-int300-str.asarray-float32
+(('ndarray', 'float32', (1, 2), [[300.0, 1.0]], True), [])
+== mixed-int300-str.asarray-bool
+(('ndarray', 'bool', (1, 2), [[True, True]], True), [])
+== mixed-int300-str.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int300-str.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-intbig-float.asarray-int8
+(('ndarray', 'int8', (2, 2), [[0, 1], [17, 0]], True), ['RuntimeWarning'])
+== mixed-intbig-float.asarray-uint8
+(('ndarray', 'uint8', (2, 2), [[0, 1], [17, 0]], True), ['RuntimeWarning'])
+== mixed-intbig-float.asarray-int64
+(('ndarray', 'int64', (2, 2), [[2147483649, 1], [17, 0]], True), [])
+== mixed-intbig-float.asarray-float64
+(('ndarray', 'float64', (2, 2), [[2147483649.0, 1.5], [17.0, 0.0]], True), [])
+== mixed-intbig-float.asarray-float32
+(('ndarray', 'float32', (2, 2), [[2147483648.0, 1.5], [17.0, 0.0]], True), [])
+== mixed-intbig-float.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
+== mixed-intbig-float.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-intbig-float.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int-bool.asarray-int8
+!! OverflowError: Python integer 200 out of bounds for int8
+== mixed-int-bool.asarray-uint8
+(('ndarray', 'uint8', (2, 2), [[1, 1], [200, 0]], True), [])
+== mixed-int-bool.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [200, 0]], True), [])
+== mixed-int-bool.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [200.0, 0.0]], True), [])
+== mixed-int-bool.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [200.0, 0.0]], True), [])
+== mixed-int-bool.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
+== mixed-int-bool.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int-bool.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-float-bool.asarray-int8
+!! ValueError: cannot convert float NaN to integer
+== mixed-float-bool.asarray-uint8
+!! ValueError: cannot convert float NaN to integer
+== mixed-float-bool.asarray-int64
+!! ValueError: cannot convert float NaN to integer
+== mixed-float-bool.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.5, 1.0], [nan, 0.0]], True), [])
+== mixed-float-bool.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.5, 1.0], [nan, 0.0]], True), [])
+== mixed-float-bool.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
+== mixed-float-bool.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-float-bool.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int32-int64.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 3], [2, 0]], True), [])
+== mixed-int32-int64.asarray-uint8
+(('ndarray', 'uint8', (2, 2), [[1, 3], [2, 0]], True), [])
+== mixed-int32-int64.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 1099511627776]], True), [])
+== mixed-int32-int64.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, 1099511627776.0]], True), [])
+== mixed-int32-int64.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, 1099511627776.0]], True), [])
+== mixed-int32-int64.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== mixed-int32-int64.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int32-int64.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-float32-int.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 3], [2, 4]], True), [])
+== mixed-float32-int.asarray-uint8
+(('ndarray', 'uint8', (2, 2), [[1, 3], [2, 4]], True), [])
+== mixed-float32-int.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 3], [2, 4]], True), [])
+== mixed-float32-int.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.5, 3.0], [2.5, 4.0]], True), [])
+== mixed-float32-int.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.5, 3.0], [2.5, 4.0]], True), [])
+== mixed-float32-int.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== mixed-float32-int.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-float32-int.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-uint8-int8.asarray-int8
+(('ndarray', 'int8', (2, 2), [[-56, -1], [1, 5]], True), [])
+== mixed-uint8-int8.asarray-uint8
+(('ndarray', 'uint8', (2, 2), [[200, 255], [1, 5]], True), [])
+== mixed-uint8-int8.asarray-int64
+(('ndarray', 'int64', (2, 2), [[200, -1], [1, 5]], True), [])
+== mixed-uint8-int8.asarray-float64
+(('ndarray', 'float64', (2, 2), [[200.0, -1.0], [1.0, 5.0]], True), [])
+== mixed-uint8-int8.asarray-float32
+(('ndarray', 'float32', (2, 2), [[200.0, -1.0], [1.0, 5.0]], True), [])
+== mixed-uint8-int8.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== mixed-uint8-int8.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-uint8-int8.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-str-object.asarray-int8
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== mixed-str-object.asarray-uint8
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== mixed-str-object.asarray-int64
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== mixed-str-object.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 3.0], [2.0, nan]], True), [])
+== mixed-str-object.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 3.0], [2.0, nan]], True), [])
+== mixed-str-object.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, False]], True), [])
+== mixed-str-object.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-str-object.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-category-category.asarray-int8
+(('ndarray', 'int8', (2, 2), [[1, 1], [2, 2]], True), [])
+== mixed-category-category.asarray-uint8
+(('ndarray', 'uint8', (2, 2), [[1, 1], [2, 2]], True), [])
+== mixed-category-category.asarray-int64
+(('ndarray', 'int64', (2, 2), [[1, 1], [2, 2]], True), [])
+== mixed-category-category.asarray-float64
+(('ndarray', 'float64', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== mixed-category-category.asarray-float32
+(('ndarray', 'float32', (2, 2), [[1.0, 1.0], [2.0, 2.0]], True), [])
+== mixed-category-category.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== mixed-category-category.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-category-category.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== mixed-int-int.asarray-int8
+(('ndarray', 'int8', (2, 2), [[-128, 3], [1, 4]], True), [])
+== mixed-int-int.asarray-uint8
+(('ndarray', 'uint8', (2, 2), [[128, 3], [1, 4]], True), [])
+== mixed-int-int.asarray-int64
+(('ndarray', 'int64', (2, 2), [[128, 3], [1, 4]], False), [])
+== mixed-int-int.asarray-float64
+(('ndarray', 'float64', (2, 2), [[128.0, 3.0], [1.0, 4.0]], True), [])
+== mixed-int-int.asarray-float32
+(('ndarray', 'float32', (2, 2), [[128.0, 3.0], [1.0, 4.0]], True), [])
+== mixed-int-int.asarray-bool
+(('ndarray', 'bool', (2, 2), [[True, True], [True, True]], True), [])
+== mixed-int-int.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== mixed-int-int.array-copy-false-int64
+(('ndarray', 'int64', (2, 2), [[128, 3], [1, 4]], False), [])
+== mixed-no-rows.asarray-int8
+(('ndarray', 'int8', (0, 2), [], True), [])
+== mixed-no-rows.asarray-uint8
+(('ndarray', 'uint8', (0, 2), [], True), [])
+== mixed-no-rows.asarray-int64
+(('ndarray', 'int64', (0, 2), [], True), [])
+== mixed-no-rows.asarray-float64
+(('ndarray', 'float64', (0, 2), [], True), [])
+== mixed-no-rows.asarray-float32
+(('ndarray', 'float32', (0, 2), [], True), [])
+== mixed-no-rows.asarray-bool
+(('ndarray', 'bool', (0, 2), [], True), [])
+== mixed-no-rows.array-copy-false-float64
+(('ndarray', 'float64', (0, 2), [], True), [])
+== mixed-no-rows.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== mixed-no-columns.asarray-int8
+(('ndarray', 'int8', (2, 0), [[], []], True), [])
+== mixed-no-columns.asarray-uint8
+(('ndarray', 'uint8', (2, 0), [[], []], True), [])
+== mixed-no-columns.asarray-int64
+(('ndarray', 'int64', (2, 0), [[], []], True), [])
+== mixed-no-columns.asarray-float64
+(('ndarray', 'float64', (2, 0), [[], []], True), [])
+== mixed-no-columns.asarray-float32
+(('ndarray', 'float32', (2, 0), [[], []], True), [])
+== mixed-no-columns.asarray-bool
+(('ndarray', 'bool', (2, 0), [[], []], True), [])
+== mixed-no-columns.array-copy-false-float64
+(('ndarray', 'float64', (2, 0), [[], []], True), [])
+== mixed-no-columns.array-copy-false-int64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== category-int-missing.asarray-int8
+(('ndarray', 'int8', (3,), [1, 2, 0], True), ['RuntimeWarning'])
+== category-int-missing.to_numpy-int8
+(('ndarray', 'int8', (3,), [1, 2, 0], True), ['RuntimeWarning'])
+== category-int-missing.asarray-uint8
+(('ndarray', 'uint8', (3,), [1, 2, 0], True), ['RuntimeWarning'])
+== category-int-missing.to_numpy-uint8
+(('ndarray', 'uint8', (3,), [1, 2, 0], True), ['RuntimeWarning'])
+== category-int-missing.asarray-int64
+(('ndarray', 'int64', (3,), [1, 2, -9223372036854775808], True), ['RuntimeWarning'])
+== category-int-missing.to_numpy-int64
+(('ndarray', 'int64', (3,), [1, 2, -9223372036854775808], True), ['RuntimeWarning'])
+== category-int-missing.asarray-float64
+(('ndarray', 'float64', (3,), [1.0, 2.0, nan], True), [])
+== category-int-missing.to_numpy-float64
+(('ndarray', 'float64', (3,), [1.0, 2.0, nan], True), [])
+== category-int-missing.asarray-bool
+(('ndarray', 'bool', (3,), [True, True, True], True), [])
+== category-int-missing.to_numpy-bool
+(('ndarray', 'bool', (3,), [True, True, True], True), [])
+== category-int-missing.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-int-missing.array-copy-false-int8
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-int.asarray-int8
+(('ndarray', 'int8', (2,), [1, 44], True), [])
+== category-int.to_numpy-int8
+(('ndarray', 'int8', (2,), [1, 44], True), [])
+== category-int.asarray-uint8
+(('ndarray', 'uint8', (2,), [1, 44], True), [])
+== category-int.to_numpy-uint8
+(('ndarray', 'uint8', (2,), [1, 44], True), [])
+== category-int.asarray-int64
+(('ndarray', 'int64', (2,), [1, 300], True), [])
+== category-int.to_numpy-int64
+(('ndarray', 'int64', (2,), [1, 300], True), [])
+== category-int.asarray-float64
+(('ndarray', 'float64', (2,), [1.0, 300.0], True), [])
+== category-int.to_numpy-float64
+(('ndarray', 'float64', (2,), [1.0, 300.0], True), [])
+== category-int.asarray-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-int.to_numpy-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-int.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-int.array-copy-false-int8
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-float-missing.asarray-int8
+(('ndarray', 'int8', (2,), [1, 0], True), ['RuntimeWarning'])
+== category-float-missing.to_numpy-int8
+(('ndarray', 'int8', (2,), [1, 0], True), ['RuntimeWarning'])
+== category-float-missing.asarray-uint8
+(('ndarray', 'uint8', (2,), [1, 0], True), ['RuntimeWarning'])
+== category-float-missing.to_numpy-uint8
+(('ndarray', 'uint8', (2,), [1, 0], True), ['RuntimeWarning'])
+== category-float-missing.asarray-int64
+(('ndarray', 'int64', (2,), [1, -9223372036854775808], True), ['RuntimeWarning'])
+== category-float-missing.to_numpy-int64
+(('ndarray', 'int64', (2,), [1, -9223372036854775808], True), ['RuntimeWarning'])
+== category-float-missing.asarray-float64
+(('ndarray', 'float64', (2,), [1.5, nan], True), [])
+== category-float-missing.to_numpy-float64
+(('ndarray', 'float64', (2,), [1.5, nan], True), [])
+== category-float-missing.asarray-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-float-missing.to_numpy-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-float-missing.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-float-missing.array-copy-false-int8
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-str.asarray-int8
+!! ValueError: invalid literal for int() with base 10: 'x'
+== category-str.to_numpy-int8
+!! ValueError: invalid literal for int() with base 10: 'x'
+== category-str.asarray-uint8
+!! ValueError: invalid literal for int() with base 10: 'x'
+== category-str.to_numpy-uint8
+!! ValueError: invalid literal for int() with base 10: 'x'
+== category-str.asarray-int64
+!! ValueError: invalid literal for int() with base 10: 'x'
+== category-str.to_numpy-int64
+!! ValueError: invalid literal for int() with base 10: 'x'
+== category-str.asarray-float64
+!! ValueError: could not convert string to float: 'x'
+== category-str.to_numpy-float64
+!! ValueError: could not convert string to float: 'x'
+== category-str.asarray-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-str.to_numpy-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-str.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-str.array-copy-false-int8
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-all-missing.asarray-int8
+(('ndarray', 'int8', (2,), [0, 0], True), ['RuntimeWarning'])
+== category-all-missing.to_numpy-int8
+(('ndarray', 'int8', (2,), [0, 0], True), ['RuntimeWarning'])
+== category-all-missing.asarray-uint8
+(('ndarray', 'uint8', (2,), [0, 0], True), ['RuntimeWarning'])
+== category-all-missing.to_numpy-uint8
+(('ndarray', 'uint8', (2,), [0, 0], True), ['RuntimeWarning'])
+== category-all-missing.asarray-int64
+(('ndarray', 'int64', (2,), [-9223372036854775808, -9223372036854775808], True), ['RuntimeWarning'])
+== category-all-missing.to_numpy-int64
+(('ndarray', 'int64', (2,), [-9223372036854775808, -9223372036854775808], True), ['RuntimeWarning'])
+== category-all-missing.asarray-float64
+(('ndarray', 'float64', (2,), [nan, nan], True), [])
+== category-all-missing.to_numpy-float64
+(('ndarray', 'float64', (2,), [nan, nan], True), [])
+== category-all-missing.asarray-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-all-missing.to_numpy-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-all-missing.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-all-missing.array-copy-false-int8
+!! ValueError: Unable to avoid copy while creating an array as requested.
+== category-int-series.asarray-int8
+(('ndarray', 'int8', (2,), [1, 2], True), [])
+== category-int-series.to_numpy-int8
+(('ndarray', 'int8', (2,), [1, 2], True), [])
+== category-int-series.asarray-uint8
+(('ndarray', 'uint8', (2,), [1, 2], True), [])
+== category-int-series.to_numpy-uint8
+(('ndarray', 'uint8', (2,), [1, 2], True), [])
+== category-int-series.asarray-int64
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== category-int-series.to_numpy-int64
+(('ndarray', 'int64', (2,), [1, 2], False), [])
+== category-int-series.asarray-float64
+(('ndarray', 'float64', (2,), [1.0, 2.0], True), [])
+== category-int-series.to_numpy-float64
+(('ndarray', 'float64', (2,), [1.0, 2.0], True), [])
+== category-int-series.asarray-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-int-series.to_numpy-bool
+(('ndarray', 'bool', (2,), [True, True], True), [])
+== category-int-series.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== category-int-series.array-copy-false-int8
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== category-empty-int.asarray-int8
+(('ndarray', 'int8', (0,), [], True), [])
+== category-empty-int.to_numpy-int8
+(('ndarray', 'int8', (0,), [], True), [])
+== category-empty-int.asarray-uint8
+(('ndarray', 'uint8', (0,), [], True), [])
+== category-empty-int.to_numpy-uint8
+(('ndarray', 'uint8', (0,), [], True), [])
+== category-empty-int.asarray-int64
+(('ndarray', 'int64', (0,), [], False), [])
+== category-empty-int.to_numpy-int64
+(('ndarray', 'int64', (0,), [], False), [])
+== category-empty-int.asarray-float64
+(('ndarray', 'float64', (0,), [], True), [])
+== category-empty-int.to_numpy-float64
+(('ndarray', 'float64', (0,), [], True), [])
+== category-empty-int.asarray-bool
+(('ndarray', 'bool', (0,), [], True), [])
+== category-empty-int.to_numpy-bool
+(('ndarray', 'bool', (0,), [], True), [])
+== category-empty-int.array-copy-false-float64
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+== category-empty-int.array-copy-false-int8
+!! ValueError: Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.

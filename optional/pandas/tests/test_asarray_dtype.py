@@ -8,11 +8,18 @@ import numpy as np
 import pandas as pd
 from _cases import case
 
-warnings.simplefilter("ignore", RuntimeWarning)
 
 
 def show(a):
     return (type(a).__name__, str(a.dtype), a.shape, a.tolist(), a.flags.writeable)
+
+
+def warned(f):
+    """f's result as show gives it, and the classes of the warnings it gave."""
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        a = f()
+    return show(a), sorted({type(x.message).__name__ for x in w})
 
 
 SERIES = [("int", lambda: pd.Series([1, 2, 3])), ("float", lambda: pd.Series([1.5, np.nan])),
@@ -24,7 +31,7 @@ SERIES = [("int", lambda: pd.Series([1, 2, 3])), ("float", lambda: pd.Series([1.
           ("category", lambda: pd.Series([1, 2, 1], dtype="category"))]
 for name, mk in SERIES:
     for dt in [float, "float64", "int64", int, bool, "float32", np.int32]:
-        case("series-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: show(np.asarray(mk(), dtype=dt)))
+        case("series-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))
     case("series-%s.array-float" % name, lambda mk=mk: show(np.array(mk(), dtype=float)))
     case("series-%s.to_numpy-float" % name, lambda mk=mk: show(mk().to_numpy(dtype=float)))
     case("series-%s.to_numpy-int64" % name, lambda mk=mk: show(mk().to_numpy(dtype="int64")))
@@ -37,7 +44,7 @@ FRAMES = [("int-int", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]})),
           ("no-columns", lambda: pd.DataFrame(index=[0, 1])), ("empty", lambda: pd.DataFrame({"a": []}, dtype=float))]
 for name, mk in FRAMES:
     for dt in [float, "int64", bool, "float32"]:
-        case("frame-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: show(np.asarray(mk(), dtype=dt)))
+        case("frame-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))
     case("frame-%s.array-float" % name, lambda mk=mk: show(np.array(mk(), dtype=float)))
     case("frame-%s.to_numpy-float" % name, lambda mk=mk: show(mk().to_numpy(dtype=float)))
 
@@ -55,6 +62,38 @@ case("series.__array__-copy-false-cast", lambda: show(pd.Series([1, 2]).__array_
 case("series.__array__-copy-false-same", lambda: show(pd.Series([1, 2]).__array__(np.dtype("int64"), copy=False)))
 case("frame.__array__-copy-false-cast", lambda: show(pd.DataFrame({"a": [1, 2]}).__array__(np.dtype(float), copy=False)))
 # (refused before numpy had object arrays and NaN casts: numpy's results now, as pandas')
-case("reshape.to_numpy-nan-to-int", lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="int64"))
+case("reshape.to_numpy-nan-to-int", lambda: warned(lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="int64")))
 case("reshape.frame-to_numpy-str-to-float", lambda: pd.DataFrame({"a": [1, 2], "s": ["x", "y"]}).to_numpy(dtype=float))
 case("reshape.to_numpy-str-to-float", lambda: pd.Series(["1.5"]).to_numpy(dtype=float))
+
+# (a frame of mixed column dtypes: pandas interleaves them in their common dtype first, object when a column is str or
+# object or bool is mixed with numbers, so numpy's checked casts apply: no silent wrap of a column's own cast)
+MIXED = [("int128-str", lambda: pd.DataFrame({"a": [128], "b": ["1"]})),
+         ("int300-str", lambda: pd.DataFrame({"a": [300], "b": ["1"]})),
+         ("intbig-float", lambda: pd.DataFrame({"a": [2147483649, 17], "b": [1.5, 0.0]})),
+         ("int-bool", lambda: pd.DataFrame({"a": [1, 200], "b": [True, False]})),
+         ("float-bool", lambda: pd.DataFrame({"a": [1.5, np.nan], "b": [True, False]})),
+         ("int32-int64", lambda: pd.DataFrame({"a": pd.Series([1, 2]).astype("int32"), "b": [3, 2 ** 40]})),
+         ("float32-int", lambda: pd.DataFrame({"a": pd.Series([1.5, 2.5]).astype("float32"), "b": [3, 4]})),
+         ("uint8-int8", lambda: pd.DataFrame({"a": pd.Series([200, 1]).astype("uint8"), "b": pd.Series([-1, 5]).astype("int8")})),
+         ("str-object", lambda: pd.DataFrame({"a": ["1", "2"], "b": pd.Series([3, None], dtype=object)})),
+         ("category-category", lambda: pd.DataFrame({"a": pd.Series([1, 2], dtype="category"), "b": pd.Series([1, 2], dtype="category")})),
+         ("int-int", lambda: pd.DataFrame({"a": [128, 1], "b": [3, 4]})),
+         ("no-rows", lambda: pd.DataFrame({"a": pd.Series([], dtype="int64"), "b": pd.Series([], dtype=float)})),
+         ("no-columns", lambda: pd.DataFrame(index=[0, 1]))]
+for name, mk in MIXED:
+    for dt in ["int8", "uint8", "int64", "float64", "float32", bool]:
+        case("mixed-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))
+    for dt in ["float64", "int64"]:
+        case("mixed-%s.array-copy-false-%s" % (name, dt), lambda mk=mk, dt=dt: warned(lambda: np.array(mk(), dtype=dt, copy=False)))
+# (a category column through its categories' values: float64 with NaN where values are missing, then numpy's cast)
+CATS = [("int-missing", lambda: pd.Series([1, 2, None], dtype="category")), ("int", lambda: pd.Series([1, 300], dtype="category")),
+        ("float-missing", lambda: pd.Series([1.5, None]).astype("category")), ("str", lambda: pd.Series(["1", "x"], dtype="category")),
+        ("all-missing", lambda: pd.Series([None, None], dtype="category")), ("int-series", lambda: pd.Series([1, 2])),
+        ("empty-int", lambda: pd.Series([], dtype="int64"))]
+for name, mk in CATS:
+    for dt in ["int8", "uint8", "int64", "float64", bool]:
+        case("category-%s.asarray-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: np.asarray(mk(), dtype=dt)))
+        case("category-%s.to_numpy-%s" % (name, getattr(dt, "__name__", dt)), lambda mk=mk, dt=dt: warned(lambda: mk().to_numpy(dtype=dt)))
+    for dt in ["float64", "int8"]:
+        case("category-%s.array-copy-false-%s" % (name, dt), lambda mk=mk, dt=dt: warned(lambda: np.array(mk(), dtype=dt, copy=False)))
