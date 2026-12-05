@@ -61,8 +61,8 @@ except RuntimeError as e:
     print("RuntimeError", str(e).split(" between")[0], "stiff" in str(e))
 try:
     odeint(lambda y, t: [-y[0], 1.0], [1.0], [0.0, 1.0])
-except ValueError as e:
-    print("ValueError", e)
+except RuntimeError as e:
+    print("RuntimeError", e)
 try:
     odeint(lambda y, t: [-y[0]], [1.0 + 1j], [0.0, 1.0])
 except TypeError as e:
@@ -81,7 +81,7 @@ print(sorted(info), info["nqu"], info["nje"], info["message"])
 `);
   assert.equal(out, [
     "RuntimeError odeint: excess work done: more than mxstep=200 steps True",
-    "ValueError odeint: the function returned an array of shape (2,); it must have the shape of y0, (1,)",
+    "RuntimeError The size of the array returned by func (2) does not match the size of y0 (1).", // (SciPy's)
     "TypeError odeint: y0 is complex; odeint integrates real systems (use solve_ivp for complex ones)",
     "RuntimeError odeint: the step size became too small at t=",
     "[('ODEintWarning', 'Integration successful.')]",
