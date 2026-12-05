@@ -427,8 +427,8 @@ def _coercion(to):
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
-            from .dates import as_character
-            return as_character(v)
+            from .dates import text_of
+            return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
         from .factors import is_factor, labels_of

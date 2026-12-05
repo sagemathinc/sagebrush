@@ -407,6 +407,10 @@ def _field_width(width):
 
 
 def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
+    if x.type == "complex":
+        # (a complex Date, from arithmetic with a complex value: R formats its real parts with a warning,
+        # as.Date(0) + 1i prints "1970-01-01"; refused before any output, never a host error)
+        raise NotSupported("formatting a complex Date")
     nm = one_extent_names(x) if names else None
     if not x.data:
         return chr_([], {"names": nm} if nm is not None else None)
@@ -439,6 +443,8 @@ def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
 
 def writable(day):
     """Whether a day (or NA) has a date's text: NA, an infinity, or a day in the years R writes."""
+    if isinstance(day, complex):
+        raise NotSupported("formatting a complex Date")
     if day is None or not math.isfinite(day):
         return True
     year = _parts(day)[1]
@@ -459,18 +465,19 @@ def year_before_first(day):
 
 
 def as_character(x):
-    """as.character() of a Date: its text, or for a day too far out to format the number itself, R 4.5.3
-    (as.character(as.Date(1e12)) is "1e+12", where format() gives NA)."""
-    out = _formatted(x, ("",), names=False)
+    return _formatted(x, ("",), names=False)
 
-    def far(i, t):
-        v = x.data[i % len(x.data)]
-        return t is None and v is not None and math.isfinite(v)
-    if not any(far(i, t) for i, t in enumerate(out.data)):
-        return out
-    from .base import coerce_elt
-    return RVector("character", [coerce_elt(x.data[i % len(x.data)], x.type, "character") if far(i, t) else t
-                                 for i, t in enumerate(out.data)], out.attrs)
+
+def text_of(v):
+    """A Date's text as as.character() gives it, R 4.5.3: paste(as.Date(0)) is "1970-01-01"; a day outside the years
+    a date can be written in keeps the number's text (as.Date(1e12) is "1e+12"), one in the year just before the
+    first is "NA-%m-%d", and one just past the last is refused (R errors)."""
+    from .base import coerce
+    if all(writable(e) for e in v.data):
+        return as_character(v).data
+    plain = coerce(RVector(v.type, v.data), "character")
+    dated = as_character(RVector(v.type, [e if writable(e) else None for e in v.data], {"class": v.attrs["class"]})).data
+    return [d if writable(e) else year_before_first(e) or p for e, d, p in zip(v.data, dated, plain)]
 
 
 def format_date(sess, call, args):
@@ -769,6 +776,38 @@ def combine_dates(sess, call, args):
             raise NotSupported("c() of Dates with use.names =")
         return _date(combine(sess, call, list(_date_operands(sess, call, args, lambda _: True))))
     return combine(sess, call, [(name, bare(v)) for name, v in args])
+
+
+def extreme(sess, call, args, which):
+    """max() or min() whose first value is a Date: Summary.Date's Date, R 4.5.3 (max(as.Date(0:2)) is "1970-01-03",
+    max(as.Date(0), 5) "1970-01-06"); with no Dates at all, or a string among them, refused (R warns under
+    max.default, and max(as.Date(0), "1970-01-05") is NA)."""
+    from .summary import _extreme
+
+    def is_data(name):
+        return name != "na.rm"
+
+    if any(is_data(name) and isinstance(v, RVector) and v.type == "character" for name, v in args):
+        raise NotSupported("%s() of a Date and a string" % which)
+    if any(isinstance(v, RVector) and v.type == "complex" for _, v in args):
+        # (R's error comes from max.default under Summary.Date; not written yet)
+        raise NotSupported("%s() of a complex Date" % which)
+    operands = list(_date_operands(sess, call, args, is_data))
+    if not any(v is not NULL and v.data for name, v in operands if is_data(name)):
+        # (no Dates at all: max.default's -Inf with its warning, under max.default(numeric(0), na.rm = FALSE),
+        # R 4.5.3)
+        if sum(1 for name, _ in operands if is_data(name)) != 1:
+            raise NotSupported("%s() of no Dates" % which)
+        na_rm = next((v for name, v in args if name == "na.rm"), None)
+        flag = na_rm if na_rm is not None else RVector("logical", [False])
+        where = Lang(sym(which + ".default"), [(None, Lang(sym("numeric"), [(None, dbl([0]))])), ("na.rm", flag)])
+        return _date(_extreme(sess, where, operands, which))
+    return _date(_extreme(sess, call, operands, which))
+
+
+def first_is_date(args, controls=("na.rm",)):
+    """Whether the first value among args (not a control such as na.rm) is a Date: Summary dispatches on it."""
+    return _is_date(next((v for name, v in args if name not in controls), NULL))
 
 
 def range_(sess, call, args):

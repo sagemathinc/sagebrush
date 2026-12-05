@@ -248,8 +248,8 @@ def _as_text(value):
     if is_factor(value):
         return RVector("character", labels_of(value))
     if has_class(value, "Date"):
-        from .dates import as_character
-        return as_character(value)
+        from .dates import text_of
+        return RVector("character", text_of(value))
     return value
 
 

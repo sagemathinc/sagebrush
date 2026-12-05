@@ -463,8 +463,12 @@ def rep(sess, call, args):
                 yield (j % m) // k
     with mem.reserve(n, x.type, *extra):
         if not m and n:
-            # (a zero-length x to a positive length: NA, as x[1] is; names "")
-            return _keep_factor(RVector(x.type, [None] * n), x, RVector("character", [""] * n) if nm is not None else None)
+            # (a zero-length x to a positive length: NA, as x[1] is; names ""; a Date stays one)
+            out = _keep_factor(RVector(x.type, [None] * n), x, RVector("character", [""] * n) if nm is not None else None)
+            if has_class(x, "Date") or has_class(x, "difftime"):
+                from .dates import restore
+                return restore(out, x)
+            return out
         out = RVector(x.type, [x.data[i] for i in positions()])
         out = _keep_factor(out, x, RVector("character", [nm.data[i] for i in positions()]) if nm is not None else None)
         if has_class(x, "Date") or has_class(x, "difftime"):
@@ -503,12 +507,19 @@ def rep_len(sess, call, args):
         raise NotSupported("rep_len() of this kind of value")
     m = len(x.data)
     # (no names, R 4.5.3, except a factor's, which keeps its names, class and levels; a zero-length x gives NA)
-    nm = _names(x) if is_factor(x) else None
+    dated = has_class(x, "Date") or has_class(x, "difftime")
+    # (a Date keeps its names too, a one-extent one's from its dimnames, and its class, R 4.5.3: rep_len(d, 3) of
+    # Dates made from a table is labelled a b a)
+    nm = _names(x) if is_factor(x) or dated else None
     extra = ([(n, "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(n, x.type, *extra):
         out = RVector(x.type, [x.data[i % m] for i in range(n)] if m else [None] * n)
         keep = None if nm is None else RVector("character", [nm.data[i % m] for i in range(n)] if m else [""] * n)
-        return _keep_factor(out, x, keep)
+        out = _keep_factor(out, x, keep)
+        if dated:
+            from .dates import restore
+            return restore(out, x)
+        return out
 
 
 def rev(sess, call, args):

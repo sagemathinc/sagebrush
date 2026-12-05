@@ -1461,7 +1461,7 @@ def _table_checked(sess, f, e, v):
 
 
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
-_ARRAY_GUARDED = _ARRAY_OPS | {"max", "min"}
+_ARRAY_GUARDED = _ARRAY_OPS
 
 
 def _is_plain_array(v):

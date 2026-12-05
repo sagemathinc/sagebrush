@@ -322,6 +322,18 @@ test("an array of three and more extents past max.print is refused, not printed 
   }
 });
 
+// (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
+// error when formatted; refused
+test("formatting a complex Date is refused", () => {
+  for (const src of ["as.Date(0) + 1i", "x <- 1; names(x) <- as.Date(0) + 1i; names(x)",
+                     "d <- as.Date(0) + array(1:2, 2L); as.character(d + c(1i, 2i))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support formatting a complex Date yet/, src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 0e75aac8, cx4's at fb33895a) a classed value and a complex array give a
 // complex Date, which the Date functions don't take: a host error before; refused
 test("an operator on a classed value and a complex array is refused", () => {
@@ -335,7 +347,7 @@ test("an operator on a classed value and a complex array is refused", () => {
 });
 
 // (reviews of #3580 at 0bad8cc6 and e7d457df) max() and min() of a Date and an array, by position or by name, gave
-// the day numbers; refused
+// the day numbers; max() and min() of Dates give a Date now, and the array as a Date is refused
 test("max() or min() of a Date and an array is refused", () => {
   for (const src of ["max(as.Date(0), array(1:2, 2))",
                      "min(day = as.Date(5), array(1:2, 2L))",
@@ -343,7 +355,7 @@ test("max() or min() of a Date and an array is refused", () => {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support (max|min)\(\) of a Date and an array yet/, src);
+    assert.match(r.stderr, /doesn't support as\.Date\(\) of this kind of value yet/, src);
   }
 });
 
