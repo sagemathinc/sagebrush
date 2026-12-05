@@ -171,6 +171,37 @@ try {
   await ev(`(sagebrush.notebook.setMode("r"), 1)`);
   const toR = await rendered();
   ok(toR.length === 3 && toR.every(asR), "...and Python to R: it is drawn as R again: " + J(toR));
+  // (only the fences are highlighted again: nothing else in a rendered cell is drawn again, so a mode switch, or opening
+  // a notebook in another language, neither loads a click-gated picture, nor spends the next notebook's picture budget
+  // on the last one's pictures, nor hides a picture already loaded)
+  const requested = [];
+  ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.method === "Network.requestWillBeSent") requested.push(m.params.request.url); });
+  await send("Network.enable");
+  const far = "https://pic.example.invalid/far.png";
+  const onePx = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  // (two distinct 40 MP pictures: together exactly the 80 MP a document shows; the second differs in a data byte only)
+  const sized = (w, h, k = 0) => { const b = Buffer.from(onePx, "base64"); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[40] ^= k; return b.toString("base64"); };
+  const allRendered = `sagebrush.notebook.cells().every((c) => c.type !== "markdown" || c.el.classList.contains("rendered"))`;
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [
+    { id: "g1", type: "markdown", code: `![far](${far})\n\n` + "```\nx <- c(1L)\n```" },
+    { id: "g2", type: "markdown", code: `![big](data:image/png;base64,${sized(8000, 5000)}) ![big2](data:image/png;base64,${sized(8000, 5000, 1)})` },
+  ] })}), 1)`);
+  await until(allRendered, 15000);
+  ok(await ev(`!!sagebrush.notebook.cells()[0].md.querySelector("button.remote-picture")`), "a Python notebook's remote picture waits for its click");
+  // (made here: a notebook created on this device shows remote pictures without a click, which the last one's must not get)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", here: true, cells: [{ id: "h1", type: "markdown", code: `![dot](data:image/png;base64,${onePx})\n\n` + "```\nx <- c(1L)\n```" }] })}), 1)`);
+  await until(allRendered, 15000);
+  await sleep(500);
+  ok(!requested.some((u) => u.startsWith(far)), "opening an R notebook after it requests nothing of the last notebook's click-gated picture: " + J(requested.filter((u) => u.includes("example.invalid"))));
+  ok(await ev(`!!sagebrush.notebook.cells()[0].md.querySelector('img[src^="data:image/png"]')`), "...and the R notebook's small picture shows: the last notebook's big ones spent none of its budget");
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "k1", type: "markdown", code: `![far](${far})\n\n` + "```\nx <- c(1L)\n```" }] })}), 1)`);
+  await until(allRendered, 15000);
+  await ev(`(sagebrush.notebook.cells()[0].md.querySelector("button.remote-picture").click(), 1)`);
+  ok(await until(`!!sagebrush.notebook.cells()[0].md.querySelector('img[src="${far}"]')`, 10000), "a click loads the remote picture");
+  await ev(`(sagebrush.notebook.cells()[0].md.querySelector('img[src="${far}"]').dataset.kept = "1", 1)`);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  ok(await ev(`(() => { const md = sagebrush.notebook.cells()[0].md; return md.querySelector('img[data-kept="1"]') !== null && !md.querySelector("button.remote-picture") && md.querySelector("pre.code code").textContent.startsWith("x <- c(1L)") && !!md.querySelector("pre.code code .hf"); })()`),
+    "a mode switch keeps the loaded picture (the same element, no load button), and its fence is drawn as R");
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

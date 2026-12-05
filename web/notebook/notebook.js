@@ -2215,6 +2215,12 @@ export function createNotebook(root, opts = {}) {
     : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
     : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
+  function rehighlightFences(root) {
+    for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
+      const src = code.textContent;
+      code.innerHTML = mdHighlight(src, "") ?? esc(src);
+    }
+  }
   async function renderMd(cell) {
     closeBlocks(cell);
     cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
@@ -2952,8 +2958,9 @@ export function createNotebook(root, opts = {}) {
     mode = ["python", "sage", "magma", "matlab", "r"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
-    // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: drawn again in the new one)
-    if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) renderMd(c);
+    // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
+    // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
+    if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
     if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
