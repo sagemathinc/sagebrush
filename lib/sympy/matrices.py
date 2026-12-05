@@ -148,3 +148,6 @@ def _indices(i, n):
     if isinstance(i, list):
         return [_index(k, n) for k in i]
     return [_index(i, n)]
+
+
+__import__("_not_yet").install(__name__)

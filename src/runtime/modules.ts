@@ -451,7 +451,10 @@ export function importFrom(m: any, name: string): any {
   } catch (e: any) {
     if (!(e?.$cls !== undefined && isinstance(e, T.ModuleNotFoundError) && e.name === sub && dictGet(sysModules, sub) !== null)) throw e;
   }
-  const err = T.ImportError(`cannot import name '${name}' from '${m.__name__}'`);
+  // (a library module of Sagebrush's: a public name it doesn't have yet says so, as its AttributeError does, from its
+  // __sagebrush_missing__, the _not_yet module)
+  const h = Object.prototype.hasOwnProperty.call(m, "__sagebrush_missing__") && !name.startsWith("_") ? callObj(m.__sagebrush_missing__, [name]) : "";
+  const err = T.ImportError(`cannot import name '${name}' from '${m.__name__}'${typeof h === "string" ? h : ""}`);
   // (as CPython's import_from: name the module's, path its file, name_from the name asked for; None where not a str)
   err.name = typeof m.__name__ === "string" ? m.__name__ : null;
   err.path = typeof m.__file__ === "string" ? m.__file__ : null;
@@ -1840,6 +1843,57 @@ export function libraryModuleRan(m: any, path: string | null): void {
   const lru = m._lru_cache_wrapper;
   if (own(lru)) for (const size of [0, null, 1]) standsForC(callObj(lru, [null, size, false, null]));
 }
+
+// The missing public names of the libraries Sagebrush stands in for (numpy,
+// scipy, sympy, matplotlib, plotly): an AttributeError that says the name is
+// not in Sagebrush yet, and where to search for what it has (types.ts
+// NotYetError, whose str() makes the hint only when it is shown).  A module
+// installs it as its last line, `__import__("_not_yet").install(__name__)`
+// (a package also naming the submodules it doesn't import itself, which keep
+// CPython's plain message), for itself and the public classes it defines; a
+// class named otherwise has `__sagebrush_missing__ = hint("matplotlib.axes.Axes")`;
+// a module's own __getattr__ ends with `raise AttributeError(message, name,
+// __name__)`, this module's AttributeError, for a public name.
+// The runtime raises it for the others (object.ts raiseMissing) and adds the
+// hint to `from numpy import fill_diagonal`'s ImportError (importFrom).  A name
+// with a leading underscore keeps CPython's plain AttributeError.
+function notYetHint(what: string, submodules: any[]): any {
+  const h = builtin((name: any) => (submodules.includes(name) ? "" :
+    `: ${what}.${name} is not in Sagebrush yet (to find what is: sagebrush --search ${name} --mode python, or the search box)`), "hint");
+  // (the error the runtime raises with it)
+  h.$attrs = new Map([["error", Ty.NotYetError]]);
+  return h;
+}
+// (AttributeError(message, name, hook): the error for `name`, missing, with
+// CPython's message; its hook, or the name of the module whose hook it is,
+// makes the hint when it is shown. Its args are (message,), as CPython's.)
+Ty.method(Ty.NotYetError, "__init__", (self: any, ...a: any[]) => {
+  self.args = tuple(a.slice(0, 1));
+  if (a.length > 1) self.name = a[1];
+  let h = a.length > 2 ? a[2] : null;
+  if (typeof h === "string") {
+    const mod = dictGet(sysModules, h);
+    h = mod !== undefined && mod !== null && Object.prototype.hasOwnProperty.call(mod, "__sagebrush_missing__") ? mod.__sagebrush_missing__ : null;
+  }
+  if (h !== null) self._hint = h;
+  return null;
+});
+newBuiltinModule("_not_yet", (m) => {
+  m.AttributeError = m.NotInSagebrushYet = Ty.NotYetError;
+  m.hint = builtin((what: any, ...submodules: any[]) => notYetHint(String(what), submodules), "hint");
+  m.install = builtin((name: any, ...submodules: any[]) => {
+    const mod = dictGet(sysModules, name);
+    if (mod === undefined || mod === null) raise(T.ImportError, `_not_yet.install: no module ${name}`);
+    if (!Object.prototype.hasOwnProperty.call(mod, "__sagebrush_missing__")) setattr(mod, "__sagebrush_missing__", notYetHint(name, submodules));
+    // (each public class it defines: its own hook, not inherited, so a user's subclass keeps CPython's message)
+    for (const k of Object.keys(mod)) {
+      const v = mod[k];
+      if (k.startsWith("_") || !isType(v) || v.$name.startsWith("_") || v.$dict.has("__sagebrush_missing__") || getattr(v, "__module__", null) !== name) continue;
+      setattr(v, "__sagebrush_missing__", notYetHint(`${name}.${v.$qualname}`, []));
+    }
+    return null;
+  }, "install");
+});
 
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or

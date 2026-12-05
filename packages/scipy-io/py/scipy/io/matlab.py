@@ -289,3 +289,6 @@ def savemat(file_name, mdict, appendmat=True, format="5", do_compression=False, 
         name += ".mat"
     with open(name, "wb") as fh:
         fh.write(data)
+
+
+__import__("_not_yet").install(__name__)

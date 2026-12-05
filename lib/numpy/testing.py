@@ -94,3 +94,6 @@ def assert_raises(exc, *args, **kwargs):
 def assert_warns(*a, **k):
     import contextlib
     return contextlib.nullcontext()
+
+
+__import__("_not_yet").install(__name__)

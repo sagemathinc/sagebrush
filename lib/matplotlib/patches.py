@@ -283,3 +283,6 @@ class Polygon(Patch):
         n = len(self._xy) + (1 if self._closed and self._xy else 0)
         return "Polygon%d((%g, %g) ...)" % ((n,) + self._xy[0]) if self._xy else "Polygon0()"
 
+
+
+__import__("_not_yet").install(__name__)

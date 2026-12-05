@@ -74,3 +74,6 @@ class Legend:
 
     def __repr__(self):
         return "Legend"
+
+
+__import__("_not_yet").install(__name__)

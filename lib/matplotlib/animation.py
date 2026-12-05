@@ -163,3 +163,6 @@ class PillowWriter:
 
 
 FFMpegWriter = ImageMagickWriter = PillowWriter
+
+
+__import__("_not_yet").install(__name__)

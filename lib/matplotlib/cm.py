@@ -1,6 +1,7 @@
 """matplotlib.cm: ScalarMappable (what a colorbar shows: a colormap and the values
 it spans), the colormaps by name (cm.viridis) and their registry
 (matplotlib.colormaps), with matplotlib 3.11.1's names and errors."""
+from _not_yet import AttributeError as _NotInSagebrushYet
 from collections.abc import Mapping as _Mapping
 from _cmap_data import NAMES_ALL as _NAMES_ALL, KNOWN as _KNOWN
 from matplotlib.colors import Colormap, Normalize
@@ -142,4 +143,8 @@ for _n in _NAMES_ALL:
 
 
 def __getattr__(name):
-    raise AttributeError("module 'matplotlib.cm' has no attribute %r" % name)
+    msg = "module 'matplotlib.cm' has no attribute %r" % name
+    raise AttributeError(msg) if name.startswith("_") else _NotInSagebrushYet(msg, name, __name__)
+
+
+__import__("_not_yet").install(__name__)

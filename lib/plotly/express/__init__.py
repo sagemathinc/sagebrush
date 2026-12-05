@@ -193,7 +193,4 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
     return Figure(traces, names, title, legend_title)
 
 
-def __getattr__(name):
-    if not name.startswith("_"):
-        raise NotImplementedError("plotly.express.%s is not in Sagebrush's plotly (it has line_3d)" % name)
-    raise AttributeError(name)
+__import__("_not_yet").install(__name__)

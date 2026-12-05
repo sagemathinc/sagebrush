@@ -143,9 +143,9 @@
 == name.Index.sort_values
 !! NotImplementedError: pandas.Index.sort_values is not in Sagebrush's pandas 0.x subset
 == name.pd.unknown-is-AttributeError
-!! AttributeError: module 'pandas' has no attribute 'no_such_name'
+!! AttributeError: module 'pandas' has no attribute 'no_such_name': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == name.DataFrame.unknown-is-AttributeError
-!! AttributeError: 'DataFrame' object has no attribute 'no_such_name'
+!! AttributeError: 'DataFrame' object has no attribute 'no_such_name': pandas.DataFrame.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == cast.astype-float-beyond-int32
 !! NotImplementedError: pandas: astype of float values beyond int32's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int64

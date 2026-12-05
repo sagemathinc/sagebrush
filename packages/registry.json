@@ -154,10 +154,10 @@
     "@sagebrush/scipy-io@0.1.0": {
       "dir": "scipy-io",
       "root": "py",
-      "manifest_sha256": "2c56231c356d25bd66a7102caedc17e7a2488a5a8f15a1309ba6ceeed65ce9b0",
+      "manifest_sha256": "ab3d68bb4432e9d963fb5ab1e9ec28d5672a65e2935703524ed3da68ce200326",
       "files": {
-        "py/scipy/io/__init__.py": "6a0086e0e1da3c723e81d02e9ea73605b532831a0dd735cf1b1d387983f4d4fe",
-        "py/scipy/io/matlab.py": "acc171c217cd26830460835c74daaa9e1c04c0cd4f7df248d631ef94985344b8"
+        "py/scipy/io/__init__.py": "11231ff854974adeeb134aecbdf31f6fde3d1831522abc7974dcb3ebdb85055c",
+        "py/scipy/io/matlab.py": "c4129569584b8bb3d13c37689781c0ce7ccfa53ec9de03e268664cc94ffa34e8"
       }
     }
   }

@@ -14,6 +14,7 @@ routines, n-dimensional interpolation, PPoly.roots and solve) raises
 NotImplementedError, never a plausible answer.  (Under CPython, use SciPy
 itself.)
 """
+from _not_yet import AttributeError as _NotInSagebrushYet
 import numpy as np
 
 __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator",
@@ -40,7 +41,8 @@ def _unsupported(what):
 def __getattr__(name):
     if name in _NOT_YET:
         raise _unsupported(name)
-    raise AttributeError("module 'scipy.interpolate' has no attribute %r" % name)
+    msg = "module 'scipy.interpolate' has no attribute %r" % name
+    raise AttributeError(msg) if name.startswith("_") else _NotInSagebrushYet(msg, name, __name__)
 
 
 def __dir__():
@@ -921,3 +923,6 @@ class CubicSpline(CubicHermiteSpline):
                     y = y.astype(complex)
                 validated_bc.append((deriv_order, deriv_value))
         return validated_bc, y
+
+
+__import__("_not_yet").install(__name__)

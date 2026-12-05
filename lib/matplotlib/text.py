@@ -38,3 +38,6 @@ class Text:
 
     def __repr__(self):
         return "Text(%r, %r, %r)" % (self._x, self._y, self.get_text())
+
+
+__import__("_not_yet").install(__name__)

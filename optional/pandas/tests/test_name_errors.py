@@ -59,3 +59,18 @@ case("module.present-name", lambda: hasattr(pd, "concat"))
 # (an argument outside the subset still raises the builtin NotImplementedError alone)
 case("argument-refusal", lambda: (lambda e: (type(e) is builtins.NotImplementedError, isinstance(e, AttributeError)))(
     raised(type("Probe", (), {"__getattr__": lambda self, n: s.groupby([1, 1]).std(engine="numba")})(), "x")))
+
+# (any other public name, of the module, pandas.errors or an object: an AttributeError subclass that says it is not in
+# Sagebrush yet and where to search, from a from-import too; a private name: CPython's plain message)
+def from_import_missing():
+    try:
+        from pandas import no_such_name  # noqa: F401
+    except Exception as e:
+        return e
+    return None
+
+
+for what, obj in (("Series", s), ("DataFrame", df), ("Index", df.columns), ("module", pd), ("errors", pd.errors)):
+    case(what + ".not-yet", lambda: (isinstance(raised(obj, "no_such_name"), AttributeError), str(raised(obj, "no_such_name"))))
+    case(what + ".private", lambda: (type(raised(obj, "_no_such_name")).__name__, str(raised(obj, "_no_such_name"))))
+case("module.from-import-not-yet", lambda: (type(from_import_missing()).__name__, str(from_import_missing())))

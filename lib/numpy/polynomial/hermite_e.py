@@ -391,3 +391,6 @@ class HermiteE(ABCPolyBase):
     domain = np.array(hermedomain)
     window = np.array(hermedomain)
     basis_name = 'He'
+
+
+__import__("_not_yet").install(__name__)
