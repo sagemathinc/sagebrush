@@ -238,6 +238,99 @@ class float64(float, floating):
         return float.is_integer(self)
 
 
+# (float64's arithmetic and comparisons with a float64, a Python float or a Python int of at most 2**53 in magnitude,
+# the operands of a course right-hand side: the builtin float operation is NumPy's there (IEEE double, the same
+# result bit for bit; an int that size converts exactly), without the ufunc machinery, #4191. Division only by a
+# nonzero, and a non-finite result takes the ufunc too (NumPy's inf or nan and its warning come from it); //, %, **
+# and the rest keep the ufunc.)
+_F = float
+_f64new = float.__new__
+
+
+def _f64_fast(op, rop):
+    fwd = getattr(_F, op)
+    slow, rslow = float64.__dict__[op], float64.__dict__[rop]
+
+    def f(self, o):
+        t = type(o)
+        if t is float64 or t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992):
+            v = fwd(self, o)
+            if v - v == 0.0:
+                return _f64new(float64, v)
+        return slow(self, o)
+
+    def r(self, o):
+        t = type(o)
+        if t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992):
+            v = fwd(_F(o), self)
+            if v - v == 0.0:
+                return _f64new(float64, v)
+        return rslow(self, o)
+    f.__name__, r.__name__ = op, rop
+    return f, r
+
+
+for _op in ("add", "sub", "mul"):
+    _fw, _rv = _f64_fast("__%s__" % _op, "__r%s__" % _op)
+    setattr(float64, "__%s__" % _op, _fw)
+    setattr(float64, "__r%s__" % _op, _rv)
+
+
+def _f64_truediv_fast():
+    slow, rslow = float64.__dict__["__truediv__"], float64.__dict__["__rtruediv__"]
+    div = _F.__truediv__
+
+    def f(self, o):
+        t = type(o)
+        if (t is float64 or t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992)) and o != 0:
+            v = div(self, o)
+            if v - v == 0.0:
+                return _f64new(float64, v)
+        return slow(self, o)
+
+    def r(self, o):
+        t = type(o)
+        if (t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992)) and _F.__ne__(self, 0.0):
+            v = div(_F(o), self)
+            if v - v == 0.0:
+                return _f64new(float64, v)
+        return rslow(self, o)
+    f.__name__, r.__name__ = "__truediv__", "__rtruediv__"
+    return f, r
+
+
+float64.__truediv__, float64.__rtruediv__ = _f64_truediv_fast()
+
+
+def _f64_cmp_fast(op):
+    fwd = getattr(_F, op)
+    slow = float64.__dict__[op]
+
+    def f(self, o):
+        t = type(o)
+        if t is float64 or t is _F or (t is int and -9007199254740992 <= o <= 9007199254740992):
+            return True_ if fwd(self, o) else False_
+        return slow(self, o)
+    f.__name__ = op
+    return f
+
+
+for _op in ("__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"):
+    setattr(float64, _op, _f64_cmp_fast(_op))
+float64.__hash__ = float.__hash__
+
+
+def _f64_neg(self):
+    return _f64new(float64, -_F(self))
+
+
+def _f64_abs(self):
+    return _f64new(float64, _F.__abs__(self))
+
+
+float64.__neg__, float64.__abs__ = _f64_neg, _f64_abs
+
+
 def _f32(v):
     return _np.array([float(v)], "float32").item()
 
@@ -5993,3 +6086,8 @@ del _v, _f, _n
 import warnings as _warnings  # noqa: E402
 _warnings.simplefilter("always", exceptions.RankWarning)
 del _warnings
+
+
+# (last: the runtime's operator fast path for np.float64 (ops.ts), now that float64's methods are final; a later
+# change to the class turns it off, #4191)
+_np.register_float64_fast(float64, True_, False_)

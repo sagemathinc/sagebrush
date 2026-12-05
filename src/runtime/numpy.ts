@@ -6702,6 +6702,11 @@ newBuiltinModule("_numpy", (m) => {
     objScalarType = cls;
     return null;
   });
+  // (np.float64's operator fast path in ops.ts, once lib/numpy's methods are final, #4191)
+  fn("register_float64_fast", (cls: any, t: any, f: any) => {
+    O.registerFloat64Fast(cls, t, f);
+    return null;
+  });
   fn("register_scalar", (name: string, cls: any) => {
     scalarCtors[name] = cls;
     typeDtypes.set(cls, D[name]);
