@@ -8,6 +8,30 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import requests  # noqa: F401
+except ModuleNotFoundError:
+    # (the CI runners have no requests; train-1 installs python3-requests. These tests never reach the network: every
+    #  GitHub call goes through a fake session, so a stand-in with the names github.py uses is enough here.)
+    import types
+
+    requests = types.ModuleType("requests")
+
+    class RequestException(Exception):
+        pass
+
+    class ConnectionError(RequestException):  # noqa: A001
+        pass
+
+    def _no_network(*a, **k):
+        raise RequestException("no network in these tests")
+
+    class Session:
+        get = post = _no_network
+
+    requests.RequestException, requests.ConnectionError, requests.Session = RequestException, ConnectionError, Session
+    requests.get = requests.post = _no_network
+    sys.modules["requests"] = requests
 import build  # noqa: E402
 import github  # noqa: E402
 
