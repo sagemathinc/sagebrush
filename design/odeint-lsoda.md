@@ -1,8 +1,21 @@
 # odeint: a Python port of LSODA (spec)
 
-Status: spec for review, **revision 4: port LSODA** (Dec 5, 2026). Issue #4276; speed tracking #4220. Owner: the
+Status: spec for review, **revision 5: port LSODA** (Dec 6, 2026). Issue #4276; speed tracking #4220. Owner: the
 numeric lead. Per the coordinator's ruling, no code is written until this spec has been reviewed by one fresh Claude
 reviewer and by Codex. A prototype of the port exists for measurement only (section 4.9).
+
+## Revision 5
+
+Revision 5 answers Codex's HOLD at 2b1fa852. The numeric review cleared revision 4. Every new number below was
+measured on Dec 6 with the prototype port and SciPy 1.18.1 on the reference host.
+
+| item | what changed | where |
+|---|---|---|
+| Codex 1: G1/G2 consistency | **G1:** the reference generator re-runs **every** committed fixture in full, every slot and every counter, before it writes anything. It also records the OpenBLAS core name, which is Haswell here, and refuses any other. F18 $r = 25$ alone can't tell the kernels apart: both give 366,112. **G2:** one comparison mode for both engines. Its tolerant fixtures print only **terminal** `nfe`/`nst` (5%) and `nje` (25% + 2) as `CHECK` lines; per-slot counts are G1's job. | 3.2, 8.1, 8.2 |
+| Codex 2: CI wiring | **The short program:** `scipy-tests/test_odeint_lsoda.py` joins `scipy-tests/expected-pass.json`, the list ratcheted by `test/conformance-numeric.test.ts`, so a failing G2 fails `node-tests`. **The long program:** it gets its own corpus and expected-pass list, run by a node test that the full tier requires through `SAGEBRUSH_FULL_TIER`, from `needs.changes.outputs.full`. | 8.1 |
+| Codex 3: the LU recipe | **The pin:** left-looking accumulated factorization. Triangular solves by successive subtraction: ascending for the unit-lower solve, descending for the upper, then the diagonal division. **Measured:** F18 $r = 25$ gives 366,112 / 178,026 / 156, and every fixture stays exact. Against SciPy's own OpenBLAS `dgetrf`/`dgetrs`, it is bit-exact on 1,000 random matrices with $n \le 5$, but **not** for $n \ge 6$. **Scope:** bitwise equality is claimed for Newton matrices up to $n = 5$, with a new coupled $n = 12$ fixture (F19) in G2's tolerant mode. | 2, 3.2, 4.2, 4.7, 8.1, 11 |
+| Codex 4: the wrapper's return paths | **Rows:** an `istate = −3` return (`lsoda_mark_error`) leaves `y` and the snapshot untouched, so the failing row repeats the previous output and `tcur` stays. Exit-block returns give `y` at `tn`. **Workspace:** the wrapper's allocation (`compute_lrw_liw`) is kept apart from the core's requirement (`lenrw`/`leniw`): `mxords = 0` gives −7, and `mxordn = 0` with $n = 1$ gives −3. All are reproduced by the prototype. **`tcrit=[t[-1]]`** bounds the steps only for increasing `t`. | 3.4-3.6, 4.2, 4.4 |
+| Codex: notices and checksums | **Checksums:** full SHA-256 values, the v1.18.1 tag object and its commit told apart, and `lsoda.c`'s hash corrected. **Notices:** the ODEPACK entry goes into the generated notices (`scripts/third-party-notices.mjs`). | 2, 7 |
 
 ## Revision 4
 
@@ -90,14 +103,32 @@ a separate downloads directory):
 
 | source | what it says | version, URL, sha256 |
 |---|---|---|
-| netlib ODEPACK, `opkdmain.f`, `opkda1.f`, `opkda2.f` | **No license, copyright or public-domain statement anywhere in the files.** The headers name the author ("Hindmarsh, Alan C., (LLNL)") and the revision history. | DLSODA is "the 12 November 2003 version"; https://netlib.org/odepack/; `opkdmain.f` da31255f…a2376, `opkda1.f` 861c7bc2…0e6b, `opkda2.f` 2dd229cb…4046 |
-| netlib ODEPACK, `opkd-sum` (the package summary) | No license either. It says: "Work performed under the auspices of the U.S. Department of Energy by the Lawrence Livermore National Laboratory under contract No. W-7405-Eng-48". | dated 20 June 2001; 638e2b1f…8692 |
+| netlib ODEPACK, `opkdmain.f`, `opkda1.f`, `opkda2.f` | **No license, copyright or public-domain statement anywhere in the files.** The headers name the author ("Hindmarsh, Alan C., (LLNL)") and the revision history. | DLSODA is "the 12 November 2003 version"; https://netlib.org/odepack/ |
+| netlib ODEPACK, `opkd-sum` (the package summary) | No license either. It says: "Work performed under the auspices of the U.S. Department of Energy by the Lawrence Livermore National Laboratory under contract No. W-7405-Eng-48". | dated 20 June 2001 |
 | LLNL's ODEPACK page | "All are in the public domain and are freely available." No copyright, no release number. | https://computing.llnl.gov/projects/odepack |
-| SciPy 1.18.1, `scipy/integrate/src/lsoda.c` and `lsoda.h` | **No license header.** It is a C rewrite of ODEPACK's LSODA, not f2c output: the common blocks become a struct, stoda's gotos become a state machine, LAPACK's `dgetrf`/`dgetrs` replace LINPACK's `dgefa`/`dgesl`, and the `xerrwd` printing is dropped. | tag v1.18.1 (commit c2df8ace0d98); `lsoda.c` 2f056435…4ac09fcb, `lsoda.h` 751d5aa3…e1f9 |
-| SciPy 1.18.1, `scipy/integrate/_odepackmodule.c`, `_odepack_py.py` | No per-file license. | `_odepackmodule.c` 45cc273d…c8cb, `_odepack_py.py` f4a316ba…a0e1 |
-| SciPy 1.18.1, `LICENSES_bundled.txt` | Lists bundled third-party code. **ODEPACK and LSODA are not listed**, so `lsoda.c` falls under SciPy's own license. | 45b1a2cf…c63f |
-| SciPy 1.18.1, `LICENSE.txt` | BSD 3-Clause: "Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers. All rights reserved." | 221e59f5…0e94 |
+| SciPy 1.18.1, `scipy/integrate/src/lsoda.c` and `lsoda.h` | **No license header.** It is a C rewrite of ODEPACK's LSODA, not f2c output: the common blocks become a struct, stoda's gotos become a state machine, LAPACK's `dgetrf`/`dgetrs` replace LINPACK's `dgefa`/`dgesl`, and the `xerrwd` printing is dropped. | tag `v1.18.1` (below) |
+| SciPy 1.18.1, `scipy/integrate/_odepackmodule.c`, `_odepack_py.py` | No per-file license. | tag `v1.18.1` |
+| SciPy 1.18.1, `LICENSES_bundled.txt` | Lists bundled third-party code. **ODEPACK and LSODA are not listed**, so `lsoda.c` falls under SciPy's own license. | tag `v1.18.1` |
+| SciPy 1.18.1, `LICENSE.txt` | BSD 3-Clause: "Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers. All rights reserved." | tag `v1.18.1` |
 | the installed oracle wheel | It ships no LSODA source, only the compiled `_odepack` module. Its `dist-info/LICENSE.txt` covers the bundled binaries (OpenBLAS, LAPACK, the GCC runtime, libquadmath). | `scipy-1.18.1.dist-info` |
+
+**Versions and checksums** (SHA-256 of the files as fetched; revision 4's abbreviated `lsoda.c` hash was wrong, and
+it called the tag object a commit):
+- SciPy: the annotated tag `v1.18.1` is the tag object `c2df8ace0d9859f090e79058b2bd2ffc584f19e6`, which points to the
+  commit **`e4e854eaa8f18d807cd3496028e257e36caa93cc`**. The files were fetched at that tag:
+
+| file | SHA-256 |
+|---|---|
+| `scipy/integrate/src/lsoda.c` | `2f05643511057c06ceed0d8a1d7181857f93a759a60139d7506a4b6123654ac7` |
+| `scipy/integrate/src/lsoda.h` | `751d5aa397f303b491d78f689dbf5b779f32b2d158b58c2b861d58143702e1f9` |
+| `scipy/integrate/_odepackmodule.c` | `45cc273dd3adf3d2a42dfeb70c6ae7d0c2e9e33c84ff6bb295c43a529dc2d8cb` |
+| `scipy/integrate/_odepack_py.py` | `f4a316babd2fadd56b06c98f4119a4882d54e87b14bc47596a41afc548d0a0e1` |
+| `LICENSE.txt` | `221e59f5e910fd7f94e44f0dac77436a11338c285c6346232e4a850a50da0e94` |
+| `LICENSES_bundled.txt` | `45b1a2cf4eb57277812fcbca2b6af7d84e98c942a5e4dcc360610f49de16c63f` |
+| netlib `odepack/opkdmain.f` | `da31255ff43e3a13c2c0ccaed51c3cd260b8ac9d9082f34b8587c9007d9a2376` |
+| netlib `odepack/opkda1.f` | `861c7bc2c74172b9e26127fd1100e5900e87f47f876d97cdef1b87e580510e6b` |
+| netlib `odepack/opkda2.f` | `2dd229cb112b463d6c3151a259aae28bf480c75eda6861507ab678ea0d204046` |
+| netlib `odepack/opkd-sum` | `638e2b1f5a7338ecd16b13681cfad8f268ad4f0043c531b4ac09fcb669b88692` |
 
 **What is ported from where.** The port follows **SciPy's `lsoda.c`**, not the Fortran. SciPy's results come from the
 C code, and the C differs from the Fortran in ways that change the floating-point results: LAPACK `dgetrf`/`dgetrs`,
@@ -107,15 +138,46 @@ derived from public-domain ODEPACK.
 - The odeint wrapper (`_odepackmodule.c`, `_odepack_py.py`) is ported for the driver loop, the infodict and the
   messages.
 - **Not ported: OpenBLAS's LU.** SciPy calls OpenBLAS's `dgetrf`/`dgetrs`. The port's LU is written from LAPACK's
-  documented algorithm. Its rounding order (left-looking, dot products accumulated before subtracting, division in
-  the back substitution) was **chosen by black-box experiment** to reproduce SciPy's step sequence
-  (`bench/odeint/lu_variants.py`: 40 variants were tried on F18 $r = 25$. Only the left-looking ones that accumulate each dot product, whether plainly or fused, with division in the back substitution, are exact; the port uses the plain form, which needs no FMA).
-  No OpenBLAS source was read.
+  documented algorithm, in the operation order pinned below. That order was **chosen by black-box experiment**, and no
+  OpenBLAS source was read.
+
+**The LU recipe, pinned (revision 5).** $A$ is $n \times n$, column-major, and `piv` holds 0-based row interchanges.
+- **Factorization, left-looking.** For $j = 0 \ldots n-1$:
+  1. For every row $i$, with $m = \min(i, j)$, form $acc = ((0 + l_{i0} u_{0j}) + l_{i1} u_{1j}) + \cdots$ over
+     $k = 0 \ldots m-1$, left to right, then set $a_{ij} \leftarrow a_{ij} - acc$. That is one subtraction of the
+     accumulated sum.
+  2. Choose the pivot: the first index of the largest $|a_{ij}|$, $i \ge j$. Swap whole rows, and record `piv[j]`.
+  3. Scale the column below the pivot by $r = 1/a_{jj}$: $l_{ij} = a_{ij} \cdot r$.
+  A zero pivot sets `info` and skips the scaling.
+- **Solve:**
+  1. Apply the interchanges in order.
+  2. **Unit-lower solve:** for $i = 0 \ldots n-1$, $b_i \leftarrow (((b_i - l_{i0} b_0) - l_{i1} b_1) - \cdots)$, by
+     successive subtraction in **ascending** $k$.
+  3. **Upper solve:** for $i = n-1$ down to 0, $b_i \leftarrow (((b_i - u_{i,n-1} b_{n-1}) - u_{i,n-2} b_{n-2}) - \cdots)$,
+     by successive subtraction in **descending** $k$ down to $i+1$, **then** $b_i \leftarrow b_i / u_{ii}$.
+  There are no zero-skips, no accumulated dot products in the solves, and no FMA.
+- **Evidence:**
+  - On the fixtures, Codex captured SciPy's own `dgetrf`/`dgetrs` calls. An independent left-looking factorization
+    matched all 665 `dgetrf` results and pivots, and this solve order matched all 6,396 `dgetrs` solves.
+  - An accumulated-dot solve, which revision 4's prose implied, differed in 1,027 components. Used on F18 $r = 25$ it
+    gave 361,913 calls against SciPy's 366,112.
+  - The prototype, with exactly this recipe, reproduces F18 $r = 25$ (**366,112 / 178,026 / 156**) and every other
+    fixture bit for bit (4.9).
+- **Its scope, measured against `scipy.linalg.lapack.dgetrf`/`dgetrs`**, which are the same OpenBLAS:
+  - bit-exact, factors, pivots and solutions, on all 1,000 random matrices with $n = 1 \ldots 5$ (200 each);
+  - **not** exact from $n = 6$: 35 of 200 differ at $n = 6$, and nearly all from $n = 9$. OpenBLAS's Haswell kernels
+    evidently change their accumulation pattern for longer columns.
+  - None of 12 blocked-accumulation variants tried reproduces $n \ge 6$.
+- So bitwise equality with SciPy is claimed only where every Newton matrix has $n \le 5$. That includes every fixture
+  F1-F18 (all $n \le 3$) and the course labs.
+- For $n \ge 6$ with BDF steps, the port is LSODA with a differently rounded LU. A coupled $n = 12$ stiff fixture (F19,
+  3.0) gives 1,739 / 746 / 37 against SciPy's 1,672 / 730 / 32, with rows within tolerance. It falls under G2's
+  tolerant mode (3.2).
 
 **Credit lines.** Each ported function starts with a header line:
 - functions from `lsoda.c`: `# Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3): scipy/integrate/src/lsoda.c, <C function>.`
 - functions from the wrapper: `# Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c, <function>` (or `_odepack_py.py`).
-- the LU: `# LU with partial pivoting after LAPACK's dgetrf/dgetrs (documented algorithm); rounding order matched to SciPy 1.18.1's OpenBLAS by experiment (bench/odeint/lu_variants.py).`
+- the LU: `# LU with partial pivoting after LAPACK's dgetrf/dgetrs (documented algorithm), in the operation order pinned by design/odeint-lsoda.md section 2: matched to SciPy 1.18.1's OpenBLAS (Haswell kernel) by experiment, bit-exact for n <= 5.`
 
 The module docstring of `lib/scipy/_lsoda.py` (4.1) names both sources and points to NOTICE.md.
 
@@ -137,6 +199,14 @@ Add a new entry after it:
 > contract No. W-7405-Eng-48. LLNL states that ODEPACK's solvers "are in the public domain and are freely available"
 > (https://computing.llnl.gov/projects/odepack).
 
+**Generated notices.** The ODEPACK entry must reach the generated per-package notices, not only NOTICE.md:
+- `scripts/third-party-notices.mjs` builds them from NOTICE.md sections through its `PARTS` table. It gains
+  `odepack: () => section("ODEPACK")`.
+- `"odepack"` is added to the `parts` of every package whose parts include `"scipy"`. Today that is the npm package
+  `sagebrush`, its executables and the notebook page.
+- The PR runs `node scripts/third-party-notices.mjs` and commits the regenerated `THIRD-PARTY-NOTICES.txt` files, so
+  that the existing `--check` step stays green.
+
 **Provenance.** The tuned-constant and black-box provenance machinery of revisions 2-3 is dropped.
 
 | item | provenance |
@@ -144,7 +214,7 @@ Add a new entry after it:
 | method coefficients (`elco`, `tesco`, `cm1`, `cm2`) | computed by the ported `cfode`, as SciPy computes them |
 | every constant (`sm1`, `ccmax` 0.3, `maxcor` 3, `msbp` 20, `mxncf` 10, `ratio` 5, `icount` 20, the `rmax` values, the 1.2/1.3/1.4 safety factors, the excess-accuracy test) | `lsoda.c`, verbatim |
 | the driver, infodict, messages and warnings | `_odepackmodule.c`, `_odepack_py.py` |
-| the LU's rounding order | black-box experiment (above) |
+| the LU's operation order | black-box experiment, pinned above (Codex's captured `dgetrf`/`dgetrs` calls; `scipy.linalg.lapack` on random matrices) |
 | fixtures and references | section 3.0; `scripts/gen-odeint-refs.py` (8.2) |
 
 The method references of revisions 1-3 (the LSODE report, Petzold 1983, Hairer-Wanner) stay useful for reviewers
@@ -185,6 +255,7 @@ literal expression: on F4, `3e7 * b ** 2` in place of `3e7 * b * b` gives 1,144 
 | F16 | delay-equation driver (6.4), `bench/odeint/dde.py`: Mackey-Glass $y'(t) = \beta\, y_d/(1 + y_d^{p}) - \gamma\, y(t)$, $y_d = y(t - \tau)$, with $\beta = 0.2$, $\gamma = 0.1$, $p = 10$, $\tau = 17$. The prehistory is constant 1.2: the history starts as the two points `hist_t = [-18.0, 0.0]`, `hist_y = [1.2, 1.2]`. The RHS is `yd = float(np.interp(t - 17.0, hist_t, hist_y)); return [0.2 * yd / (1.0 + yd ** 10.0) - 0.1 * Y[0]]`. One `odeint(rhs, y, [a, b], full_output=True)` is run per step of 1.0 (300 solves) or 0.1 (3,000 solves) over $[0, 300]$, from the grid `np.arange(0.0, 300 + dt / 2, dt)`. After each solve, `(b, y(b))` is appended to the history. | `[1.2]` | | |
 | F17 | short solve: `odeint(lambda Y, t: [-Y[0]], [1.0], [0.0, 0.1])`, 2,000 times | | | |
 | F18 | **the Lorenz-type lab's tight-tolerance loop**: standard Lorenz with the state in the order $(z, x, y)$: `z, x, y = Y; return [x * y - b * z, s * (y - x), r * x - y - z * x]`, with `s = 10.0` and `b = 8 / 3` as globals, `rtol=1e-9`, `atol=1e-11`, `mxstep=5000`, `for r in (10, 23, 24, 25)` | `[0.01, 0.1, -6.0]` | as F1 | `(r,)` |
+| F19 | **coupled stiff, $n = 12$** (revision 5): `Q, _ = np.linalg.qr(np.random.default_rng(3).standard_normal((12, 12)))`; `A = (-(Q * np.array([10.0 ** (k / 2.0) for k in range(12)])) @ Q.T).tolist()`; the RHS is `c = math.cos(t); return [sum over k, left to right, of A[i][k] * (Y[k] - c) for i in range(12)]`, written as explicit loops, `mxstep=100000` | `[0.0] * 12` | `np.linspace(0, 10, 11)` | `()` |
 
 F11-F13 have the exact solution $\cos t$, and F9 and F15 have exact solutions too. The time-control and failure
 fixtures are listed with their pinned outputs in sections 3.5 and 3.6.
@@ -271,24 +342,40 @@ componentwise, over the fixture's **stored points**, inside its window where one
 **Stiff transitions** (exact solution $\cos t$, default tolerance, 60,001 points). Values must be within 10× SciPy's
 error: 3.4e-8 on F11, 1.6e-7 on F12, 1.0e-6 on F13. Switching is in 3.3.
 
-### 3.2 Work: SciPy's counts, exactly (revision 4)
+### 3.2 Work: SciPy's counts (revision 5)
 
-Revision 3's bounds (≤ 2× SciPy's `nfe` and `nst`, the fallback's 2.5×, `nje` ≤ 3× + 2) are superseded by two
-equality gates:
+Revision 3's bounds (≤ 2× SciPy's `nfe` and `nst`, the fallback's 2.5×, `nje` ≤ 3× + 2) are superseded by two gates.
+Each has one fixed comparison mode per fixture, the same on every host and in both engines' runs.
 
-- **G1, exact and host-independent.** On every fixture, Sagebrush's `nfe`, `nst`, `nje`, `nqu`, `mused`, `tsw`,
-  `hu` and `tcur` at every defined output slot, and a SHA-256 of the rows' float64 bits, must equal the committed
-  reference (8.2). The reference is produced by SciPy 1.18.1 on the reference host: an AMD EPYC 7B13 with OpenBLAS
-  0.3.31's DYNAMIC_ARCH Zen kernels.
-  - Sagebrush's arithmetic doesn't depend on the host, so G1 is deterministic in CI. It needs no SciPy at test time.
+- **G1: exact, against a committed reference, host-independent.**
+  - **What is compared:** on F1-F18 (every Newton matrix $n \le 5$), Sagebrush's `nfe`, `nst`, `nje`, `nqu`,
+    `mused`, `tsw`, `hu` and `tcur` at **every defined output slot**, the SHA-256 of the rows' float64 bits, and
+    `message`. They must equal the committed reference (8.2).
+  - **The reference** is SciPy 1.18.1 with OpenBLAS 0.3.31's **Haswell** kernel: `scipy_openblas_get_corename()`
+    returns `Haswell` on the reference host, an AMD EPYC 7B13. Revision 4's "Zen" was wrong.
+  - Sagebrush's arithmetic doesn't depend on the host, so G1 is deterministic in CI and needs no SciPy at test time.
   - **Measured:** the prototype meets G1 on every fixture tried, under CPython and under Sagebrush (4.9).
-- **G2, live SciPy in CI** (`scipy-tests/run.py`, 8.1).
-  - **Exact counts** on fixtures that never factor a matrix with $n \ge 2$: Adams-only runs, or $n = 1$. That is F6,
-    F7, F8, F9, F10, F11-F17, and F18 $r = 23$.
-  - **The others** (F1-F5, F18 $r = 10, 24, 25$) are exact when the CI host's OpenBLAS rounds like the reference
-    host's. Otherwise counts must be within 5% and values within 3.1's ceilings, and the test prints which mode applied.
-  - Codex's AVX512 host shows the size of that effect: F4 gives 1,036 / 544 / 81 there against 1,072 / 567 / 85 here,
-    3.4% apart.
+  - **Which host may (re)generate the reference** is decided by full validation, not by one fixture (8.2).
+    - F18 $r = 25$ can't tell the kernels apart: SciPy gives 366,112 / 178,026 / 156 with both the Haswell and the
+      SkylakeX kernels.
+    - F4 can: 1,072 / 567 / 85 on Haswell against 1,036 / 544 / 81 on SkylakeX (Codex, on NumPy 2.5.1 and 2.5.5).
+- **G2: against live SciPy on the CI host, in `scipy-tests`** (8.1). Every fixture belongs to exactly one mode, fixed
+  in the test program. **Both engines print the same kind of line for it**, so the runner compares like with like:
+  - **Exact mode:** every fixture that never factors a matrix with $n \ge 2$ (Adams-only runs, or $n = 1$). That is
+    F6-F17 and F18 $r = 23$. The program prints the terminal and per-slot counts, and the rows as `float.hex`, as
+    exact lines. LU rounding can't touch these, so every host agrees.
+  - **Tolerant mode:** F1-F5, F18 $r = 10, 24, 25$ and F19.
+    - The program prints only the **terminal** counters (the last defined slot's cumulative values) as `CHECK` lines:
+      `nfe` and `nst` with `rtol = 0.05`, and `nje` with `rtol = 0.25`, `atol = 2`.
+    - It also prints the value-ceiling booleans of 3.1, and `message`.
+    - It prints **no** per-slot counts, no rows, and no "exact" flag. Exactness on these fixtures is G1's job.
+  - **Why terminal, and these tolerances** (measured):
+    - F4 SkylakeX against Haswell differs by 3.4% (`nfe`), 4.1% (`nst`) and 4.7% (`nje`, 85 against 81).
+    - F19 the port against SciPy differs by 4.0%, 2.2% and 15.6% (`nje`, 37 against 32).
+    - Per slot, the paths diverge more: F4 is at 831 against 781 calls at $t \approx 4150.4$ (6.4%). A per-slot 5%
+      would fail a correct port on a SkylakeX CI host.
+  - **Accepted margin:** the `nfe` tolerance is 5% against a measured 4.0-4.1%. If a CI host ever exceeds it on a
+    correct port, the response is a reviewed widening with the evidence, never a per-slot rule.
 - **Zero padding** follows from the port: F9 and F10 take identical counts (143 / 69 / 0), as SciPy's do.
 - **The counters are validated** as in revision 3: positive on nontrivial solves, and `nfe` equal to the counting
   RHS's calls.
@@ -320,6 +407,25 @@ All of SciPy's keys are returned, with SciPy's values: `hu`, `tcur`, `tolsf`, `t
   $\max(20 + (mxordn + 1)\,n,\; 20 + (mxords + 1)\,n + n^2 + 2) + 3n$ for the full Jacobian, and `leniw` is
   $20 + n$. That is 36/21 for $n = 1$ and 52/22 for $n = 2$, as observed.
   - They are no longer refused: they are well-defined numbers SciPy reports.
+- **Workspace: the wrapper's allocation and the core's requirement are two different things** (revision 5). SciPy
+  keeps them apart, and so does the port (4.4):
+  - The wrapper's `compute_lrw_liw` **allocates** `lrw` $= \max(20 + n(mxordn+1) + 3n,\; 20 + n(mxords+1) + 3n + n^2 + 2)$
+    and `liw` $= 20 + n$, from the `mxordn`/`mxords` **as passed**.
+  - `lsoda`'s block A computes what it **requires** (`lenrw`, `leniw`) from the clamped orders, where 0 means the
+    defaults 12 and 5.
+  - The infodict's `lenrw`/`leniw` are the core's **required** values, set before block A's checks, so even an
+    "Illegal input" return reports them.
+  - If `lrw` is below the current method's need (`lenrwc`), the result is −3 at the start.
+  - If `lrw` is below the full need (`lenrw`), `insufr = 2`: the solve runs on Adams and stops with −7, "Internal
+    workspace insufficient to finish", at the first switch to BDF.
+  - **Measured, the prototype equal to SciPy:**
+    - a 12-component stiff probe with `mxords=0` stops with −7 at `tcur` 1.671721e-4 after 265 calls, with
+      `lenrw` 274 and `leniw` 32;
+    - with `mxordn=0` it runs on, to the same result as the defaults;
+    - decay with $n = 1$ and `mxordn=0` gives −3 at the start, with `lenrw` 36, `leniw` 21, the row equal to `y0`,
+      and a zero snapshot.
+  - Negative `mxordn`/`mxords` raise SciPy's `odepack.error` ("Incorrect value for mxordn." / "… mxords.").
+  - Today's Sagebrush refuses non-default `mxordn`/`mxords`; that refusal goes.
 - **`tolsf`** behaves like SciPy's `rwork[13]`: 0 until an excess-accuracy return sets it, and it stays set for the
   later slots.
 - **Snapshots** are taken only in `lsoda`'s exit block, as in SciPy. A return that skips it, an "Illegal input" return
@@ -343,8 +449,13 @@ Now SciPy's behaviour by construction, including what revisions 1-3 had treated 
   step's counts, `tcur` and `hu`, and would break G1 on every fixture.
   - A port gets SciPy's numbers only by doing what SciPy does: `itask = 1`, stepping past the output and
     interpolating.
-  - A user who needs `func` never evaluated beyond `t[-1]` passes `tcrit=[t[-1]]`, exactly as with SciPy.
-  - The docstring says so.
+  - For **increasing** `t`, a user who needs `func` never evaluated beyond `t[-1]` passes `tcrit=[t[-1]]`, exactly as
+    with SciPy.
+  - **For decreasing `t` there is no such bound in SciPy, and so none in the port** (revision 5). The wrapper's test
+    `tout > tcrit[ci]` is the same in both directions. With `t = [2, 1, 0]` and `tcrit = [0]` it is true at the first
+    output, so the index advances past the only value, `itask` becomes 1, and the steps pass `t[-1]`: SciPy's `tcur`
+    is −0.0764, and the port's is identical.
+  - The docstring states both cases.
 - **`tcrit`: match SciPy's wrapper rule**, now read from `_odepackmodule.c`, which explains every black-box probe of
   revision 3:
   - `itask = 4` while `tcrit` values remain.
@@ -390,8 +501,19 @@ SciPy's `_msgs` table, ported verbatim. The `message` is `_msgs[istate]`. On `is
 | −7 | "Internal workspace insufficient to finish (internal error)." |
 | −8 | "Run terminated (internal error)." |
 
-- **Partial results:** the row of the failing output is `y` at `tn`, the last accepted step, as SciPy's wrapper
-  copies it. Later rows and info slots are the deterministic fill (3.4).
+- **Partial results: two distinct return paths** (revision 5). The wrapper copies `y` into the failing output's row
+  and the core's optional outputs into its info slot, whatever the path. What `y` and those outputs hold depends on
+  how `lsoda` returned:
+  - **Through the exit block** (`istate` −1, −2, −4, −5, −6, −7): `y` is the history's `yh[:, 0]` at `tn`, the last
+    accepted step, and the snapshot is current. The row is **`y` at its own `tcur`**.
+  - **Through `lsoda_mark_error`** (`istate` −3, and −8 after five repeats): the call returns before touching `y` or
+    the optional outputs. The row therefore **repeats the previous output's row**, or `y0` at the first output. The
+    info slot **repeats the previous slot**, or the zeros of a fresh state at the first output, except `tolsf` when
+    excess accuracy set it.
+    - Measured, the prototype equal to SciPy: decay with `t = [0, 1, 2]` and `tcrit = [1.5, 1.7]` warns "Illegal
+      input …". Row 2 is 0.3678794732, the row at $t = 1$, not $e^{-2}$ and not $y(tcur) = 0.3312818449$. `tcur`
+      stays 1.1047857707 and `nfe` stays 53.
+  - Later rows and info slots are the deterministic fill (3.4).
 - Revision 3's pinned probes all stand: `mxstep=1`, blow-up, NaN and `inf` RHS, excess accuracy at the start and
   mid-run, zero weights, wrong-sign `h0`, the all-NaN RHS.
 - They are now reproduced by construction. The NaN rule comes from C's `fmax` ignoring NaN in `vmnorm`, and the port
@@ -403,7 +525,11 @@ SciPy's `_msgs` table, ported verbatim. The `message` is `_msgs[istate]`. On `is
   - a result of the wrong size raises `RuntimeError` with SciPy's text, "The size of the array returned by func (2)
     does not match the size of y0 (1).".
 - **The tests** compare messages, warnings, the failing index and the defined slots directly, and rows bit for bit
-  where G1 holds. Elsewhere, rows are checked against each solver's own `tcur`, as in revision 3.
+  where G1 holds. In G2's tolerant mode they check the failing row **by its return path**:
+  - for exit-block returns, against the reference solution at that engine's own `tcur`;
+  - for `lsoda_mark_error` returns, as **exactly equal to that engine's previous row**, with `tcur` and the counts
+    equal to the previous slot's.
+  A `tcur`-based check would reject SciPy's correct −3 return, which is what Codex found.
 ## 4. Design: a faithful Python port of LSODA (revision 4)
 
 ### 4.1 Placement
@@ -427,14 +553,15 @@ runtime port of the step loop is `odeint-runtime-core.md` (step 4), which now mi
 | `cfode` (DCFODE) | `_cfode` | yes. It runs once at import for both methods, and the tables are module constants (identical values; it saves about 0.1 ms per solve). |
 | `prja` (DPRJA) | `_prja` | yes for `miter` 1 (`Dfun`) and 2 (finite differences). `miter` 4/5 (banded) are not ported. |
 | `solsy` (DSOLSY) | `_solsy` | yes for `miter` 1/2. `miter` 3 isn't used by LSODA. |
-| LAPACK `dgetrf`/`dgetrs` (OpenBLAS in SciPy) | `_getrf`, `_getrs` | written, not ported (section 2): left-looking, dot products accumulated then subtracted, the pivot column scaled by the reciprocal, division in the back substitution |
+| LAPACK `dgetrf`/`dgetrs` (OpenBLAS in SciPy) | `_getrf`, `_getrs` | written, not ported, in **section 2's pinned recipe**. `_getrf` is left-looking, with each dot product accumulated left to right and subtracted once, and the pivot column scaled by the reciprocal. `_getrs` applies the interchanges, then the lower solve by successive subtraction in ascending $k$, then the upper by successive subtraction in descending $k$, then the division by $u_{ii}$. It is bit-exact against SciPy's OpenBLAS for $n \le 5$. |
 | `dgbtrf`/`dgbtrs`, `bnorm` | — | no: `ml`/`mu` stay refused (3.4) |
 | `intdy` (DINTDY) | `_intdy` for $k = 0$, plus `_intdy_batch` (4.5) | yes. odeint only needs $k = 0$. |
 | `ewset` (DEWSET), itol 1-4 | `_ewset` | yes |
 | `vmnorm` (DVMNRM) | `_vmnorm` | yes, with `_fmax`/`_fmin` that follow C's NaN rule (a NaN argument is ignored) |
 | `fnorm` (DFNORM) | `_fnorm` | yes |
 | `xerrwd` and the Fortran message printing | — | no: SciPy 1.18.1's C prints nothing. Messages come from the wrapper's `_msgs`. |
-| `odepack_odeint` (`_odepackmodule.c`): the output loop, `t0count`, the `tcrit` index rule, `iopt`/`jt` selection, the infodict slots, `imxer` | `odeint_drive` | yes |
+| `odepack_odeint` (`_odepackmodule.c`): the output loop, `t0count`, the `tcrit` index rule, `iopt`/`jt` selection, the infodict slots, `imxer` | `odeint_drive` | yes. Each output's row and slot are copied whatever path `lsoda` returned by: exit block, or `lsoda_mark_error` (3.6). |
+| `compute_lrw_liw` (`_odepackmodule.c`) and `lsoda`'s block A workspace checks (`lenrwc`, `insufr`/`insufi`, the −7 at a method switch) | `_lrw_liw`, inside `_lsoda` | yes (revision 5): the allocation and the requirement kept apart (3.4) |
 | `ode_function_thunk`, `ode_jacobian_thunk` | `_rhs_thunk`, `_jac_thunk` | yes: the call order (`tfirst`), the float64 conversion, the size check and its `RuntimeError` text, and `col_deriv`'s transpose |
 | `odeint` (`_odepack_py.py`): the monotonicity check, `ml`/`mu` defaults, the warning, `printmessg`, `message` | `odeint` in `integrate.py` | yes, merged with Sagebrush's argument handling |
 
@@ -466,7 +593,14 @@ runtime port of the step loop is `odeint-runtime-core.md` (step 4), which now mi
   read (at `ialth == 0`), and on BDF no column above 5 is read. The separate lists give the same results, as the
   prototype's exactness confirms.
 - **The optional outputs** (`rwork[10..14]`, `iwork[10..19]`) become state fields that are copied into the infodict
-  slot only where `lsoda`'s exit block runs, as in SciPy (3.4).
+  slot only where `lsoda`'s exit block runs, as in SciPy (3.4). They start as zeros, like SciPy's calloc'd work
+  arrays, so a −3 return at the first output reports zeros. The exception is `lenrw`/`leniw` (`iwork[16..17]`),
+  which block A sets before its checks.
+- **The workspace lengths** (revision 5). The Python lists are always sized for the core's needs (13 columns of `yh`,
+  and $n^2 + 2$ for `wm`), so nothing can overflow. But the port keeps two separate records: `lrw`/`liw`, the
+  wrapper's **allocated** lengths, and `lenrw`/`leniw`, the core's **required** ones. Block A's decisions (−3 at the
+  start, `insufr = 2` leading to −7 at the first switch to BDF) are made from those numbers exactly as SciPy makes
+  them. Allocating exactly and letting a bounds error occur would be neither SciPy's behaviour nor deterministic.
 - **Scalars:**
   - `uround` is `2.220446049250313e-16` (C's `DBL_EPSILON`).
   - `pow` is `math.pow`, `sqrt` is `math.sqrt`, and `copysign` is `math.copysign`.
@@ -506,9 +640,13 @@ It evaluates all outputs passed by one step **together**. `_intdy_batch` compute
 ### 4.7 What remains black-box, and the deliberate differences
 
 - **Black-box only:**
-  1. the LU's rounding order, matched to OpenBLAS by experiment (section 2). It is exact on the reference host and on
-     every fixture; hosts with other OpenBLAS kernels (Codex's AVX512 host) differ on BDF-heavy $n \ge 2$ fixtures (G2's
-     5%).
+  1. the LU's operation order, matched to OpenBLAS's Haswell kernel by experiment and pinned (section 2).
+     - It is bit-exact for $n \le 5$: on every fixture, on Codex's 665/6,396 captured calls, and on 1,000 random
+       matrices.
+     - It is **not** bit-exact for $n \ge 6$ (F19).
+     - Hosts with other OpenBLAS kernels (SkylakeX) differ from the reference even at $n = 3$ (F4).
+     - Both effects are confined to G2's tolerant mode (3.2). G1 is unaffected, because it compares against the
+       committed Haswell reference.
   2. Sagebrush's `math.pow`, which is the JS engine's, against glibc's. No difference showed up on any fixture: G1's
      row hashes match. A difference would show up as a G1 failure, and would be pinned there.
 - **Deliberate differences:**
@@ -523,6 +661,19 @@ It evaluates all outputs passed by one step **together**. `_intdy_batch` compute
 Every function in `_lsoda.py` carries the header line of section 2, naming the C function it ports.
 
 ### 4.9 The prototype (measurement only)
+
+**Revision 5 re-check.** The prototype's `_getrs` was rewritten to the exact pinned recipe of section 2: plain
+successive subtraction, no zero-skips. The whole set below was then rerun against SciPy. **Every count and every row
+is unchanged and still exact**, including F18 $r = 25$ at **366,112 / 178,026 / 156** and the four F18 solves'
+521,029 calls.
+
+The prototype also gained the wrapper's workspace logic and the zero-initialized snapshot. It then matches SciPy on
+the four new return-path probes of 3.4-3.6:
+- `mxords=0` → −7;
+- `mxordn=0`, with $n = 12$ and with $n = 1$;
+- the `tcrit = [1.5, 1.7]` failure that repeats the previous row;
+- descending `t` with `tcrit = [t[-1]]`.
+On F19 ($n = 12$, coupled) it gives 1,739 / 746 / 37 against SciPy's 1,672 / 730 / 32, as scoped in section 2.
 
 the prototype `lsoda_proto.py` (development host) (about 900 lines) ports `lsoda.c` (`itask` 1/4, `jt` 2)
 and the odeint driver without output batching. Measured against SciPy 1.18.1 on the reference host (`compare.py`,
@@ -546,7 +697,9 @@ The LU rounding is what makes this exact.
 - With a textbook right-looking LU, everything above is exact **except F18 $r = 25$**. There, chaos amplifies a
   last-bit difference at step 7,780 ($t = 77.8$) into 360,110 calls.
 - The left-looking accumulated order fixes it.
-- No other tolerance was needed: G1 "exact" is achievable, not aspirational.
+- No other tolerance was needed for $n \le 5$: G1 "exact" is achievable, not aspirational.
+- Revision 5 adds the solve order to the pin. An accumulated-dot **solve** with the same factorization gives 361,913
+  calls on F18 $r = 25$ (Codex). It is the combination of factorization order and solve order that is exact.
 ## 5. Fallback: none (revision 4)
 
 Revisions 2-3 staged the work: BDF with Newton first, Adams and switching on top, so that the first stage could ship
@@ -756,24 +909,55 @@ runs.
   - `tsw`/`hu`/`tcur` bit for bit;
   - the SHA-256 of the rows' float64 bits;
   - `message`, and the warning's category and text.
-  It doesn't need SciPy at test time, so it runs in the fast tier. F8 and F18 are on the full tier.
-- **G2 (3.2): new `scipy-tests/test_odeint_lsoda.py`**, against live SciPy:
-  - Rows are printed as `float.hex` lines **exactly**, and so are counts, on the G2-exact fixtures (Adams-only, or
-    $n = 1$).
-  - On the LU-sensitive fixtures (F1-F5), the program prints the counts as `CHECK` lines with `rtol=0.05`, and a
-    boolean saying whether the counts were exact. Under CPython the boolean is always `True`. Under Sagebrush, a
-    `False` is allowed only on a host where SciPy's own counts differ from the committed reference. That is
-    detected under CPython and printed as a host line ("reference host: yes/no") that both engines must agree on.
-  - **values:** for each fixture, `"F1 within ceiling", err <= 2e-5` on the stored points (3.1), as in revision 3.
-  - **the counters:** `nfe > 0 and nst > 0` and `nfe == calls` on every nontrivial solve, as in revision 3.
-  - **failures and time controls:** `message`, the warning text, the failing index and which slots are defined,
-    printed exactly. Rows are printed exactly when the counts were exact, and otherwise checked against each engine's
-    own `tcur`, as in revision 3.
-- **New `scipy-tests/test_odeint_long.py`, full tier:** F8, F5 on a 300,001-point grid, the F3 loop, and **F18**,
-  under G2's rules.
-  - With the port, F18 takes about 27 s in Sagebrush, inside the 300 s timeout.
-  - `run.py` skips `test_*_long.py` unless `SAGEBRUSH_FULL_TIER=1`, which ci.yml's `modes` job sets on the full tier.
-    This is a small harness change in the same PR.
+  It doesn't need SciPy at test time, so it runs in `node-tests` on every pull request that runs node tests. F8 and
+  F18 are inside it, behind the full-tier switch below.
+- **G2 (3.2): new `scipy-tests/test_odeint_lsoda.py`**, against live SciPy. It has one fixed mode per fixture, the
+  same lines in both engines' runs (revision 5):
+  - **Exact-mode fixtures** (F6-F17, F18 $r = 23$): terminal and per-slot counts, and the rows as `float.hex`, all as
+    exact lines.
+  - **Tolerant-mode fixtures** (F1-F5, F19): only terminal `CHECK` lines (`nfe` and `nst` with `rtol = 0.05`; `nje`
+    with `rtol = 0.25`, `atol = 2`), the value-ceiling booleans, and `message`. No rows, no per-slot counts, and no
+    flag that differs by engine or host.
+  - **The counters:** `nfe > 0 and nst > 0` and `nfe == calls` on every nontrivial solve. A `CHECK` alone would accept
+    `nfe = 0`.
+  - **Failures and time controls:** `message`, the warning text, the failing index and which slots are defined, all
+    printed exactly. Each engine then prints booleans for its own failing row, by return path (3.6):
+    - an exit-block return matches the reference at its own `tcur`;
+    - a `lsoda_mark_error` return equals its previous row and slot.
+  - **The LU on its own,** always in tolerant mode: `_getrf`/`_getrs` against `scipy.linalg.lapack.dgetrf`/`dgetrs`
+    on 500 seeded random matrices with $n = 1 \ldots 5$.
+    - Under CPython the program prints LAPACK's factors, pivots and solutions. Under Sagebrush it prints the port's.
+    - The pivots are exact lines. Factors and solutions are `CHECK` lines with `rtol = 1e-12`, the same on every
+      host. The exact form is the G1 node test below.
+- **The CI wiring of the short program** (revision 5; Codex found that an unpinned program can fail without failing
+  CI):
+  - `test_odeint_lsoda.py` is **added to `scipy-tests/expected-pass.json`** in the same PR.
+  - That list is the ratchet that `test/conformance-numeric.test.ts` ("scipy corpus expected-pass ratchet") enforces,
+    through `scripts/numeric-corpus.mjs scipy`, in `node-tests`, with the pinned oracle: CPython 3.14.10, SciPy
+    1.18.1, NumPy 2.5.1.
+  - A pinned program that fails is reported as "Pass -> fail" and fails the test, and so the job. Today's
+    `test_odeint.py` stays pinned too.
+- **The long program, required on the full tier** (revision 5):
+  - **The corpus:** `scipy-tests/long/test_odeint_long.py` (F8, F5 on a 300,001-point grid, the F3 loop, F18), under
+    G2's modes. It has its own `scipy-tests/long/expected-pass.json` listing it.
+    - It lives in a subdirectory, so the short corpus's runner (`run.py` lists only `scipy-tests/test_*.py`) never
+      picks it up.
+    - `scripts/numeric-corpus.mjs` gains the corpus name `scipy-long`: the directory `scipy-tests/long`, run by
+      `scipy-tests/run.py --dir long`, with the same version pins. `run.py` gains the `--dir` option.
+  - **The test:** a new node test, `test/conformance-scipy-long.test.ts` ("scipy long corpus expected-pass ratchet"),
+    runs `numeric-corpus.mjs scipy-long`.
+    - It is **skipped unless `SAGEBRUSH_FULL_TIER === "true"`**. ci.yml's `node-tests` job sets
+      `SAGEBRUSH_FULL_TIER: ${{ needs.changes.outputs.full }}` in its test step's `env`.
+    - So on the full tier (master pushes, merge groups, schedules, dispatches, and pull requests with the `full-ci`
+      label or a full-tier path) it runs, and a failing or missing pinned program fails `node-tests`.
+  - **Guards, so that the requirement can't silently lapse:**
+    - The test **fails rather than skips** if `CI === "true"` and `SAGEBRUSH_FULL_TIER` is unset. That catches a
+      workflow edit that drops the variable.
+    - `test/ci-paths.test.ts` gains a case asserting that the `node-tests` step passes `SAGEBRUSH_FULL_TIER` from
+      `needs.changes.outputs.full`.
+  - With the port, F18 takes about 27 s in Sagebrush, inside `run.py`'s 300 s timeout and the node test's 300 s.
+  - **Not used:** the long tier's `SAGEBRUSH_SLOW_TESTS`, which is set only on the nightly schedule and long
+    dispatches, so it would not make the full tier run the test.
 - **`test/scipy-integrate.test.ts`** (node, Sagebrush only):
   - the rewritten "failures" test: warnings and partial results, and the NaN/0 fill of undefined slots (3.4);
   - `Dfun` with `col_deriv` 0/1;
@@ -784,8 +968,12 @@ runs.
 - **Dropped from revision 3:** the order-increase tests from a known history (4.4 in revision 3), the rollback
   checksum, the factor-path cutoff tests at $n = 8, 9$, the switching windows, and the fallback's checks.
   - They tested a new design. The port is checked against SciPy's own step sequence instead, which subsumes them.
-  - One extra node test pins the LU on its own: `_getrf`/`_getrs` on fixed 3×3 and 9×9 matrices against committed
-    expected bits, so a change to its rounding order fails in one place, not on a chaotic fixture.
+  - One extra node test pins the LU on its own, G1-style.
+    - It runs `_getrf`/`_getrs` on 200 seeded random matrices for each $n = 1 \ldots 5$, against committed factors,
+      pivots and solutions. Those were generated with `scipy.linalg.lapack.dgetrf`/`dgetrs` on the Haswell reference
+      by the same generator (8.2).
+    - So a change to either the factorization or the solve order fails in one place, not on a chaotic fixture.
+    - It does **not** cover $n \ge 6$, where the port is not bitwise OpenBLAS's (section 2).
 
 ### 8.2 References
 
@@ -796,14 +984,25 @@ runs.
   `mused` (run-length encoded), `tsw`/`hu`/`tcur` as `float.hex` (run-length encoded), the rows' SHA-256 and
   `message`.
   - Its header records the host (CPU model, OpenBLAS version and kernel), and the SciPy, NumPy and Python versions.
-  - **The generator runs only on a host whose OpenBLAS kernel is the reference one.** It checks this by reproducing
-    the committed F18 $r = 25$ counts (366,112 / 178,026 / 156) first, and refuses otherwise.
+  - **Validation before any (re)generation** (revision 5). The generator writes nothing unless both checks pass:
+    1. `scipy_openblas_get_corename()`, read through `ctypes` from the SciPy wheel's bundled OpenBLAS, returns the
+       recorded core name, `Haswell`.
+    2. A **full re-run of every committed fixture** reproduces the committed record exactly: every slot's
+       `nfe`/`nst`/`nje`/`nqu`/`mused`, the `tsw`/`hu`/`tcur` bits, the row hash and `message`.
+    - Only then may it add new fixtures or rewrite the file.
+    - Revision 4's single-fixture check (F18 $r = 25$) is withdrawn: a SkylakeX host passes it and would then write
+      F4 as 1,036.
+    - The same full validation also produces the LU test's data (above).
   - Undefined slots are recorded as absent.
 
 ### 8.3 Coverage
 
 The suite covers:
-- the fixtures F1-F18, and the all-NaN probe;
+- the fixtures F1-F19, and the all-NaN probe;
+- the workspace paths: `mxords=0` (−7), `mxordn=0` with $n = 12$ and with $n = 1$ (−3), negative orders refused;
+- both failure return paths: the `tcrit = [1.5, 1.7]` "Illegal input" that repeats the previous row, and the
+  exit-block failures;
+- descending `t` with `tcrit = [t[-1]]`, which does not bound the steps;
 - `tfirst=True`; `tcrit` in every layout of 3.5, including SciPy's "Illegal input" layouts and descending `t`;
 - `hmax`; `hmin` having no effect; `mxstep` exceeded and `mxstep=1`;
 - descending `t` with signed `h0`; repeated times, including a repeated first time; a single time;
@@ -820,8 +1019,8 @@ Wall-time claims come only from paired runs.
 
 ## 9. Plan and ETA (revision 4)
 
-1. This spec, revision 4: re-review by Codex (Dec 6). The reviewers may now read `lsoda.c` and the wrapper to check
-   the port statement by statement.
+1. This spec, revision 5: re-review by Codex (Dec 6). The numeric review cleared revision 4. The reviewers may read
+   `lsoda.c` and the wrapper to check the port statement by statement.
 2. Codex writes `_lsoda.py` from `lsoda.c` and the wrapper, starting from the prototype's structure:
    - the routine map of 4.2, with credit lines;
    - batched output (4.5) and the setup budget (6.4);
@@ -1001,9 +1200,13 @@ port changes these assumptions. Its author should revise it:
    - Add the scalar state of `lsoda_common_struct_t` under the same names. A `Float64Array(240)`/`Int32Array(48)`
      pair, as SciPy's own `pack_lsoda_state` uses, is the natural form.
 4. **The LU** (its §2.3 "`Minv` … for $n \ge 9$").
-   - Revision 3's inverse path for $n \ge 9$ is gone. There is one LU for every $n$, `_getrf`/`_getrs` in the
-     left-looking accumulated order (4.2), because any other order breaks G1 on BDF-heavy fixtures (F18 $r = 25$).
-   - The TS LU must use the same order, with no FMA: JS has no `fma`, which is convenient.
+   - Revision 3's inverse path for $n \ge 9$ is gone. There is one LU for every $n$, `_getrf`/`_getrs` in **section
+     2's pinned recipe**: the left-looking accumulated factorization, then the solves by successive subtraction
+     (ascending for L, descending for U, then the division). Any other order breaks G1 on BDF-heavy fixtures.
+     An accumulated-dot solve gives F18 $r = 25$ 361,913 calls.
+   - The TS LU must use exactly this order, with no FMA. JS has no `fma`, which is convenient. Per the coordinator,
+     the runtime-core spec's revision 2 adopts the same order.
+   - Like the Python port, it is bitwise SciPy's only for $n \le 5$.
 5. **The per-step cost baseline** (its §5.1 and §5.2's $S_{py}$ = 20-60 µs, an estimate). It is now **measured**: the
    port's `stoda` costs about 55-80 µs per step in Sagebrush, and about 15-20 µs in CPython. Its step-1 rows become
    the measured ones of section 6.5 here:
