@@ -134,7 +134,7 @@ def test_error_and_value_marked():
     ms = msgs("r%d" % k.n)
     assert len(ms) > 2 and len({m["mark"] for m in ms}) == 1, len(ms)
     assert ms[0]["exception"] == {"ename": "ValueError", "evalue": "x" * 4096}, ms[0]["exception"]
-    assert all(m["exception"] == {"ename": "ValueError", "evalue": ""} for m in ms[1:])
+    assert all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:])  # (ename and evalue in the first only)
     assert max(len(json.dumps(m)) for m in ms) <= 64 * 1024, max(len(json.dumps(m)) for m in ms)
     k.run("raise ValueError('\\U0001F600' * 4096)")  # (the clip counts code points: all 4096, none cut in two)
     ms = msgs("r%d" % k.n)
@@ -167,6 +167,18 @@ def test_error_and_value_marked():
     k.run("class _Oops(Exception):\n    pass\nraise _Oops('x')", mangle="c9")
     ms = msgs("r%d" % k.n)
     assert ms[0]["exception"] == {"ename": "_Oops", "evalue": "x"} and "_cell_" not in "".join(m["out"] for m in ms), ms[0]
+    # (only this run's own renamed names: text that merely looks like one, mangled or not, is kept as written)
+    for mangle in (None, "c9"):
+        k.run("raise ValueError('_cell_demo_name')", **({"mangle": mangle} if mangle else {}))
+        ms = msgs("r%d" % k.n)
+        assert ms[0]["exception"] == {"ename": "ValueError", "evalue": "_cell_demo_name"}, (mangle, ms[0])
+        k.run("raise type('_cell_demo_error', (Exception,), {})('literal')", **({"mangle": mangle} if mangle else {}))
+        ms = msgs("r%d" % k.n)
+        assert ms[0]["exception"] == {"ename": "_cell_demo_error", "evalue": "literal"}, (mangle, ms[0])
+    # (a KeyboardInterrupt's subclass: its own name, as Jupyter's ename; done still says KeyboardInterrupt, a Stop's)
+    _, _, _, done = k.run("class Cancelled(KeyboardInterrupt):\n    pass\nraise Cancelled('manual')")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "Cancelled", "evalue": "manual"} and done.get("ename") == "KeyboardInterrupt", (ms, done)
     # (a rich value: its display says result; display() and a value's show() don't)
     k.run("class R:\n    def _repr_html_(self):\n        return '<b>r</b>'\ndisplay(R())\nR()")
     ms = msgs("r%d" % k.n)

@@ -2269,7 +2269,7 @@ test("output kinds: a run's error ({exception, mark}) and value ({result, mark})
     on({ stream: "stderr", text: "a\n", exception: { ename: 7, evalue: "x" }, mark: 5 }); // (ename not a string)
     on({ stream: "stdout", text: "b\n", result: "yes", mark: 6 }); // (result not true)
     on({ stream: "stdout", text: "c\n", result: true, mark: true }); // (a boolean is no mark)
-    on({ stream: "stderr", text: "d\n", exception: { ename: "E".repeat(100), evalue: "v".repeat(5000) }, mark: 0 });
+    on({ stream: "stderr", text: "d".repeat(6000) + "\n", exception: { ename: "E".repeat(100), evalue: "v".repeat(5000) }, mark: 0 }); // (a traceback holds its evalue)
     on({ display: { "text/plain": "M" }, result: true });
     on({ display: { "text/plain": "D" } });
     r.finish();
@@ -2282,7 +2282,7 @@ test("output kinds: a run's error ({exception, mark}) and value ({result, mark})
       { type: "stream", name: "stderr", text: "a\n" },
       { type: "stream", name: "stdout", text: "b\n" },
       { type: "stream", name: "stdout", text: "c\n", result: true },
-      { type: "stream", name: "stderr", text: "d\n", exception: { ename: "E".repeat(64), evalue: "v".repeat(4096) } },
+      { type: "stream", name: "stderr", text: "d".repeat(6000) + "\n", exception: { ename: "E".repeat(64), evalue: "v".repeat(4096) } },
       { type: "display", data: { "text/plain": "M" }, result: true },
       { type: "display", data: { "text/plain": "D" } },
     ]);
@@ -2296,4 +2296,69 @@ test("output kinds: ename and evalue clipped by code points, as Python's s[:n], 
   assert.equal(k("E", "x".repeat(4096) + e).exception.evalue, "x".repeat(4096), "the 4097th dropped whole");
   assert.equal(k("E", e.repeat(5000)).exception.evalue, e.repeat(4096));
   assert.equal(k(e.repeat(70), "v").exception.ename, e.repeat(64));
+});
+
+// (a run's retained kinds, recounted from its events: their uncharged bytes within its charged bytes plus the slack, one
+//  error's ename and evalue at their largest encoding and 1 KiB; gateway.py's _kind_bound_holds)
+const KIND_KEYS_T = ["exception", "result", "mark"];
+const byteLen = (v: unknown) => Buffer.byteLength(JSON.stringify(v), "utf8");
+function kindBound(run: any): { ok: boolean; kinds: number; charged: number } {
+  let kinds = 0, charged = 0;
+  for (const e of run.events) {
+    const base = byteLen(Object.fromEntries(Object.entries(e).filter(([k]) => !KIND_KEYS_T.includes(k))));
+    charged += base;
+    kinds += byteLen(e) - base;
+  }
+  return { ok: kinds === run.kindBytes && charged === run.eventBytes && kinds <= charged + 6 * (4096 + 64) + 1024, kinds, charged };
+}
+test("kind bytes: a worker saying an evalue on every chunk, or a new mark on each: one evalue a mark, the uncharged bytes within the run's charged ones plus one evalue, every chunk's text kept (gateway.py's, the same rows)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const big = "\u{1F600}".repeat(4096);
+    for (const [request, same] of [["req-1", true], ["req-2", false]] as const) {
+      const r = await admitRun(t, b, request, `code ${request}`);
+      for (let j = 0; j < 2000; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: "x", exception: { ename: "E", evalue: big }, mark: same ? 1 : j + 1 });
+      r.finish();
+      await until(() => t.s.gateway.binding!.runs.get(request)!.outcome !== null, "ended");
+      const run: any = t.s.gateway.binding!.runs.get(request);
+      const k = kindBound(run);
+      assert.ok(k.ok, `${request}: kinds ${k.kinds}, charged ${k.charged}`);
+      assert.equal(run.events.filter((e: any) => e.type === "stream").map((e: any) => e.text).join(""), "x".repeat(2000));
+      if (same) assert.ok(run.events.filter((e: any) => e.exception?.evalue).length <= 1, "one evalue for the mark at most");
+    }
+  } finally { await t.s.close(); }
+});
+test("kind bytes never change eviction: the same output with kinds and without, the same events kept at the same point", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const piece = "y".repeat(60000);
+    for (const request of ["req-1", "req-2"]) {
+      const r = await admitRun(t, b, request, `code ${request}`);
+      for (let j = 0; j < 80; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: piece, ...(request === "req-1" ? { exception: { ename: "E", evalue: j === 0 ? "v".repeat(4096) : "" }, mark: 7 } : {}) });
+      r.finish();
+      await until(() => t.s.gateway.binding!.runs.get(request)!.outcome !== null, "ended");
+    }
+    const [r1, r2]: any[] = ["req-1", "req-2"].map((q) => t.s.gateway.binding!.runs.get(q));
+    assert.ok(r1.firstSeq > 1, "the oldest went");
+    assert.equal(r1.firstSeq, r2.firstSeq);
+    assert.equal(r1.eventBytes, r2.eventBytes);
+    assert.deepEqual(r1.events.map((e: any) => e.text), r2.events.map((e: any) => e.text));
+    assert.ok(kindBound(r1).ok);
+  } finally { await t.s.close(); }
+});
+test("kind bytes: one evalue a mark, even where the budget would allow each (chunks of real size)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const r = await admitRun(t, b, "req-1");
+    for (let j = 0; j < 20; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: "z".repeat(30000), exception: { ename: "E", evalue: "v".repeat(4096) }, mark: 5 });
+    r.finish();
+    await until(() => t.s.gateway.binding!.runs.get("req-1")!.outcome !== null, "ended");
+    const ev = t.s.gateway.binding!.runs.get("req-1")!.events.filter((e: any) => e.exception).map((e: any) => e.exception.evalue);
+    assert.equal(ev.length, 20);
+    assert.equal(ev[0], "v".repeat(4096));
+    assert.ok(ev.slice(1).every((v: string) => v === ""));
+  } finally { await t.s.close(); }
 });

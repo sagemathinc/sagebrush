@@ -1368,7 +1368,7 @@ async def test_output_kind_carried():
     h({"id": 1, "out": "a\n", "stream": "stderr", "exception": {"ename": 7, "evalue": "x"}, "mark": 5})  # (ename not a string)
     h({"id": 1, "out": "b\n", "stream": "stdout", "result": "yes", "mark": 6})  # (result not true)
     h({"id": 1, "out": "c\n", "stream": "stdout", "result": True, "mark": True})  # (a bool is no mark)
-    h({"id": 1, "out": "d\n", "stream": "stderr", "exception": {"ename": "E" * 100, "evalue": "v" * 5000}, "mark": 0})
+    h({"id": 1, "out": "d" * 6000 + "\n", "stream": "stderr", "exception": {"ename": "E" * 100, "evalue": "v" * 5000}, "mark": 0})  # (a traceback holds its evalue)
     h({"id": 1, "display": {"text/plain": "M"}, "result": True})
     h({"id": 1, "display": {"text/plain": "D"}})
     h({"id": 1, "done": True, "ms": 2})
@@ -1381,7 +1381,7 @@ async def test_output_kind_carried():
         {"type": "stream", "name": "stderr", "text": "a\n"},
         {"type": "stream", "name": "stdout", "text": "b\n"},
         {"type": "stream", "name": "stdout", "text": "c\n", "result": True},
-        {"type": "stream", "name": "stderr", "text": "d\n", "exception": {"ename": "E" * 64, "evalue": "v" * G.EVALUE_MAX}},
+        {"type": "stream", "name": "stderr", "text": "d" * 6000 + "\n", "exception": {"ename": "E" * 64, "evalue": "v" * G.EVALUE_MAX}},
         {"type": "display", "data": {"text/plain": "M"}, "result": True},
         {"type": "display", "data": {"text/plain": "D"}},
     ], ev
@@ -1405,6 +1405,89 @@ async def test_real_kernel_error_and_value_marked():
     finally:
         gw.shutdown()
 
+
+def _kind_bound_holds(run):
+    # (the retained kinds' uncharged bytes, recounted from the events: within the run's charged bytes plus the slack,
+    #  so at most runEventBytes + KIND_SLACK per run, whatever its kernel sent)
+    kinds = sum(G._charge(e)[1] for e in run.events)
+    charged = sum(G._charge(e)[0] for e in run.events)
+    return kinds == run.kind_bytes and charged == run.event_bytes and kinds <= charged + G.KIND_SLACK, (kinds, charged)
+
+
+@aio
+async def test_kind_bytes_bounded_against_any_kernel():
+    # (a kernel that says evalue on every chunk, or a new mark on every chunk: one evalue per mark kept, and the
+    #  uncharged kind bytes never past the run's charged bytes plus KIND_SLACK; the text always kept)
+    port = Scripted(auto=False)
+    s, c, gw, p = await bound(port)
+    big = "\U0001F600" * 4096
+    for i, (rid, same) in enumerate((("r1", True), ("r2", False))):
+        p.frame("g.run", {"b": "b1"}, run_body(rid))
+        await settle()
+        h = port.h.on_message
+        for j in range(2000):
+            h({"id": i + 1, "out": "x", "stream": "stderr", "exception": {"ename": "E", "evalue": big}, "mark": 1 if same else j + 1})
+        h({"id": i + 1, "done": True, "ms": 1})
+        await settle()
+        run = gw.binding.runs[rid]
+        ok, sizes = _kind_bound_holds(run)
+        assert ok, (rid, sizes)
+        assert "".join(e["text"] for e in run.events if e["type"] == "stream") == "x" * 2000  # (every chunk's text kept)
+        if same:
+            ev = [e["exception"]["evalue"] for e in run.events if e.get("exception")]
+            assert sum(1 for v in ev if v) <= 1, len(ev)  # (one evalue per mark at most; this one is past the budget)
+
+
+@aio
+async def test_one_evalue_per_mark():
+    # (chunks big enough that the budget allows each evalue: still only the first of a mark's keeps it)
+    port = Scripted(auto=False)
+    s, c, gw, p = await bound(port)
+    p.frame("g.run", {"b": "b1"}, run_body("r1"))
+    await settle()
+    for j in range(20):
+        port.h.on_message({"id": 1, "out": "z" * 30000, "stream": "stderr", "exception": {"ename": "E", "evalue": "v" * 4096}, "mark": 5})
+    port.h.on_message({"id": 1, "done": True, "ms": 1})
+    await settle()
+    ev = [e["exception"]["evalue"] for e in gw.binding.runs["r1"].events if e.get("exception")]
+    assert len(ev) == 20 and ev[0] == "v" * 4096 and all(v == "" for v in ev[1:]), [len(v) for v in ev]
+
+
+@aio
+async def test_kinds_never_change_eviction():
+    # (the same output, said with kinds and without: the same events evicted at the same point, the same text kept)
+    port = Scripted(auto=False)
+    s, c, gw, p = await bound(port)
+    piece = "y" * 60000
+    for i, rid in enumerate(("r1", "r2")):
+        p.frame("g.run", {"b": "b1"}, run_body(rid))
+        await settle()
+        for j in range(80):  # (about 4.6 MiB of text: over the run's 4 MiB, so the oldest go)
+            m = {"id": i + 1, "out": piece, "stream": "stderr"}
+            if rid == "r1":
+                m.update({"exception": {"ename": "E", "evalue": "v" * 4096 if j == 0 else ""}, "mark": 7})
+            port.h.on_message(m)
+        port.h.on_message({"id": i + 1, "done": True, "ms": 1})
+        await settle()
+    r1, r2 = gw.binding.runs["r1"], gw.binding.runs["r2"]
+    assert r1.first_seq == r2.first_seq > 1 and r1.event_bytes == r2.event_bytes, (r1.first_seq, r2.first_seq)
+    assert [e.get("text") for e in r1.events] == [e.get("text") for e in r2.events]
+    assert _kind_bound_holds(r1)[0]
+
+
+@aio
+async def test_real_kernel_traceback_at_the_retention_bound_replays():
+    # (the base's own bound: a traceback just within the run's 4 MiB replays from cursor 0 with its kinds as without)
+    s, c, gw, p = await real()
+    try:
+        p.frame("g.run", {"b": "b1"}, run_body("r1", code="raise ValueError('\\U0001F600' * 1039500)"))
+        await until(lambda: gw.binding.runs["r1"].outcome, 180)
+        rid = p.frame("g.events", {"b": "b1", "r": "r1", "after": 0})
+        await until(lambda: p.answers(rid), 60)
+        assert p.answers(rid)[0]["status"] == 200, p.answers(rid)[0]
+        assert _kind_bound_holds(gw.binding.runs["r1"])[0]
+    finally:
+        gw.shutdown()
 
 @aio
 async def test_real_kernel_long_marked_traceback_replays():

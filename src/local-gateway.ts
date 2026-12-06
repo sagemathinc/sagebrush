@@ -204,6 +204,8 @@ interface Run {
   payload: any | null; // (a single run's payload until dispatch; null after)
   events: any[]; // retained: {seq, ...}, oldest first
   eventBytes: number;
+  kindBytes: number; // (the retained events' uncharged kind bytes: at most eventBytes + KIND_SLACK)
+  errorMarks: Set<number>; // (marks whose error has said its evalue: later chunks of one say "")
   firstSeq: number; // the seq of events[0] (events before it were dropped)
   nextSeq: number;
   outcome: Outcome | null;
@@ -291,6 +293,20 @@ export function outputKind(m: any): Record<string, unknown> {
   else return {};
   if (mark !== null) k.mark = mark;
   return k;
+}
+
+const KIND_KEYS = ["exception", "result", "mark"]; // (an event's kind: what outputKind adds to its base fields)
+// (a run's retained kind bytes are at most its retained charged bytes plus this: one error's ename and evalue at their
+//  largest encoding (6 bytes a code point, a JSON escape), whose chunk may precede the text that holds them, and 1 KiB;
+//  so at most runEventBytes + KIND_SLACK a run, whatever its worker sends; gateway.py's, the same)
+const KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024;
+const withoutKind = (e: any) => Object.fromEntries(Object.entries(e).filter(([k]) => !KIND_KEYS.includes(k)));
+// (an event's [charged, uncharged] encoded bytes: retention charges its base fields only, as before kinds were said,
+//  so the same output is evicted at the same point; its kind's bytes are bounded apart (emit); gateway.py's _charge)
+function charge(e: any): [number, number] {
+  if (!KIND_KEYS.some((k) => k in e)) return [enc(e), 0];
+  const n = enc(withoutKind(e));
+  return [n, enc(e) - n];
 }
 
 /** A run's outcome when the native engine faulted (design N1 r3's engine_fault, as a run's outcome). */
@@ -654,7 +670,7 @@ export class LocalGateway {
       return this.answer(req, 400, { error: "malformed" });
     }
     const run: Run = {
-      request, digest: req.digest!, wave: isWave ? body.payload : null, payload: isWave ? null : body.payload, events: [], eventBytes: 0,
+      request, digest: req.digest!, wave: isWave ? body.payload : null, payload: isWave ? null : body.payload, events: [], eventBytes: 0, kindBytes: 0, errorMarks: new Set(),
       firstSeq: 1, nextSeq: 1, outcome: null, tomb: false, listeners: new Set(), charge: req.bytes, owner: isWave ? "wave" : "gateway",
       workerId: 0, ends: isWave ? body.payload.entries.map(() => null) : null, current: -1, stopLatched: false, stop: null, recordBytes: 0,
     };
@@ -822,10 +838,18 @@ export class LocalGateway {
   // ---- events: retained per run and per binding, streamed to subscriptions
 
   private emit(b: Binding, run: Run, ev: any) {
-    const e = { seq: run.nextSeq++, ...ev };
-    const bytes = enc(e);
+    let e: any = { seq: run.nextSeq++, ...ev };
+    // (one evalue per error, whatever the worker sends: its first chunk's)
+    if (e.exception && "mark" in e) {
+      if (run.errorMarks.has(e.mark)) e.exception = { ...e.exception, evalue: "" };
+      else if (run.errorMarks.size < GATEWAY_LIMITS.eventsPerRun) run.errorMarks.add(e.mark);
+    }
+    let [bytes, kb] = charge(e);
+    // (a kind bigger than the run's charged output allows: the event goes on without it, its text kept)
+    if (kb && run.kindBytes + kb > run.eventBytes + bytes + KIND_SLACK) [e, kb] = [withoutKind(e), 0];
     run.events.push(e);
     run.eventBytes += bytes;
+    run.kindBytes += kb;
     b.eventBytes += bytes;
     // per run: the oldest events go past 10,000 or 4 MiB
     while (run.events.length > GATEWAY_LIMITS.eventsPerRun || run.eventBytes > GATEWAY_LIMITS.runEventBytes) this.dropOldest(b, run);
@@ -839,10 +863,16 @@ export class LocalGateway {
   }
   private dropOldest(b: Binding, run: Run) {
     const e = run.events.shift();
-    const n = enc(e);
+    const [n, kb] = charge(e);
     run.eventBytes -= n;
+    run.kindBytes -= kb;
     b.eventBytes -= n;
     run.firstSeq = e.seq + 1;
+    // (the kind bound kept as charged bytes go: the oldest retained kinds dropped first, their text kept)
+    for (let i = 0; run.kindBytes > run.eventBytes + KIND_SLACK && i < run.events.length; i++) {
+      const k2 = charge(run.events[i])[1];
+      if (k2) { run.events[i] = withoutKind(run.events[i]); run.kindBytes -= k2; }
+    }
   }
 
   private subscribe(req: Req, run: Run, after: number) {
@@ -906,6 +936,8 @@ export class LocalGateway {
     b.eventBytes -= r.eventBytes;
     r.events = [];
     r.eventBytes = 0;
+    r.kindBytes = 0;
+    r.errorMarks = new Set();
     r.firstSeq = r.nextSeq;
     const before = r.recordBytes;
     r.recordBytes = this.recordSize(r);

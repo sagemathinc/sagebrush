@@ -90,6 +90,7 @@ class _Kernel:
         self.seeded = False
         self.sage = False
         self.marks = 0  # (one number per tagged write in this kernel: two values in a row are two outputs)
+        self.mangled = None  # (the run's cell's renamed-name prefix, "_cell_<id>", while a mangled run runs)
 
     # ---- output
     def tagged(self, text, stream, tag):
@@ -104,16 +105,17 @@ class _Kernel:
         self.out.flush()
 
     def tagged_error(self, text, ename, evalue):
-        """A run's error: its traceback text, tagged with {exception: {ename, evalue}} as a local kernel says it, a
-        cell's renamed `_` names shown as written in all three; the evalue (clipped) goes with the first chunk only,
-        the rest say an empty one, so a long traceback's chunks carry no repeated copies of it (the gateway's
-        retained events are bounded in bytes)."""
+        """A run's error: its traceback text, tagged with {exception: {ename, evalue}} as a local kernel says it; this
+        run's renamed `_` names (its own cell's prefix only, so a string that merely looks like one stays as written)
+        shown as written in ename and evalue, as the traceback shows them; the ename and the evalue (clipped) go with
+        the first chunk only, the rest say empty ones (the page takes both from the first), so a long traceback's
+        chunks carry no repeated copies of them (the gateway's retained events are bounded in bytes)."""
         def unmangle(x):
-            return re.sub(r"\b_cell_[A-Za-z0-9]+(?=_\w)", "", x)
+            return re.sub(r"\b%s(?=_\w)" % re.escape(self.mangled), "", x) if self.mangled else x
 
-        ename = unmangle(ename)[:64]
-        self.tagged(unmangle(text), "stderr", {"exception": {"ename": ename, "evalue": unmangle(evalue)[:EVALUE_MAX]},
-                                               "rest": {"exception": {"ename": ename, "evalue": ""}}})
+        self.tagged(re.sub(r"\b_cell_[A-Za-z0-9]+(?=_\w)", "", text), "stderr",
+                    {"exception": {"ename": unmangle(ename)[:64], "evalue": unmangle(evalue)[:EVALUE_MAX]},
+                     "rest": {"exception": {"ename": "", "evalue": ""}}})
 
     def display_bundle(self, bundle, result=False):
         try:
@@ -214,6 +216,7 @@ class _Kernel:
         mode = req.get("mode", "python")
         code = req.get("code", "")
         self.rid = req.get("id")
+        self.mangled = None
         self.sender.send({"id": self.rid, "start": True})
         self.out = self.Capture(self.sender, self.rid)
         stop = threading.Event()
@@ -232,6 +235,9 @@ class _Kernel:
             with contextlib.redirect_stdout(self.out.stream("stdout")), contextlib.redirect_stderr(self.out.stream("stderr")):
                 try:
                     cell = self.prepare(req)
+                    if cell is not None:
+                        from sagebrush.remote.mangle import local_prefix
+                        self.mangled = local_prefix(cell)[:-1]  # (its names: the prefix, then the name's own "_")
                     if mode == "sage" and not self.sage:
                         exec("from sagebrush.sage import *", self.ns)  # (the Sage environment, loaded at its first cell)
                         self.sage = True
@@ -255,8 +261,9 @@ class _Kernel:
                             self.show_value(v, mode, result=True)
                     self.figures()
                 except KeyboardInterrupt as e:  # (a Stop, or one raised: the run's error either way, as a local kernel's)
-                    error, ename = True, "KeyboardInterrupt"
-                    self.tagged_error("KeyboardInterrupt: the computation was interrupted\n", ename, _format_exception_value(e, None)[1])
+                    error, ename = True, "KeyboardInterrupt"  # (done's ename: the page marks the run interrupted)
+                    self.tagged_error("KeyboardInterrupt: the computation was interrupted\n", type(e).__name__,
+                                      _format_exception_value(e, None)[1])
                 except BaseException as e:  # (SystemExit too: the kernel survives)
                     error, ename = True, type(e).__name__
                     text, evalue = _format_exception_value(e, e.__traceback__)

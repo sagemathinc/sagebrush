@@ -143,7 +143,7 @@ def test_error_and_value_marked():
     k.run("raise ValueError('\\U0001F600' * 4096)")
     ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
     assert max(len(json.dumps(m)) + 1 for m in ms) <= 64 * 1024, max(len(json.dumps(m)) + 1 for m in ms)
-    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"]["evalue"] == "" for m in ms[1:]), len(ms)
+    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:]), len(ms)
     assert len({m["mark"] for m in ms}) == 1
 
 

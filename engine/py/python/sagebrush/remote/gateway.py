@@ -120,6 +120,20 @@ def summary(o):
 
 
 EVALUE_MAX = 4096  # (sagebrush.remote.child's: an error's evalue as a stream event carries it)
+KIND_KEYS = ("exception", "result", "mark")  # (an event's kind: what _output_kind adds to its base fields)
+# (a run's retained kind bytes are at most its retained charged bytes plus this: one error's ename and evalue at
+#  their largest encoding (6 bytes a code point, a JSON escape), whose chunk may precede the text that holds them, and
+#  1 KiB; so at most runEventBytes + KIND_SLACK a run, whatever its kernel sends)
+KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024
+
+
+def _charge(e):
+    """An event's (charged, uncharged) encoded bytes: retention charges its base fields only, as before kinds were
+    said, so the same output is evicted at the same point; its kind's bytes are bounded apart (Gateway._emit)."""
+    if not any(k in e for k in KIND_KEYS):
+        return enc(e), 0
+    n = enc({k: v for k, v in e.items() if k not in KIND_KEYS})
+    return n, enc(e) - n
 
 
 def _output_kind(m):
@@ -366,6 +380,8 @@ class Run:
         self.request, self.digest = request, digest
         self.wave, self.payload = wave, payload
         self.events, self.event_bytes = [], 0
+        self.kind_bytes = 0  # (the retained events' uncharged kind bytes: at most event_bytes + KIND_SLACK)
+        self.error_marks = set()  # (marks whose error has said its evalue: later chunks of one say "")
         self.first_seq, self.next_seq = 1, 1
         self.outcome = None
         self.tomb = False
@@ -976,9 +992,19 @@ class Gateway:
     def _emit(self, b, run, ev):
         e = {"seq": run.next_seq, **ev}
         run.next_seq += 1
-        n = enc(e)
+        x = e.get("exception")
+        if x is not None and "mark" in e:  # (one evalue per error, whatever the child sends: its first chunk's)
+            if e["mark"] in run.error_marks:
+                e["exception"] = {**x, "evalue": ""}
+            elif len(run.error_marks) < GATEWAY_LIMITS["eventsPerRun"]:
+                run.error_marks.add(e["mark"])
+        n, kb = _charge(e)
+        if kb and run.kind_bytes + kb > run.event_bytes + n + KIND_SLACK:
+            # (a kind bigger than the run's charged output allows: the event goes on without it, its text kept)
+            e, kb = {k: v for k, v in e.items() if k not in KIND_KEYS}, 0
         run.events.append(e)
         run.event_bytes += n
+        run.kind_bytes += kb
         b.event_bytes += n
         while len(run.events) > GATEWAY_LIMITS["eventsPerRun"] or run.event_bytes > GATEWAY_LIMITS["runEventBytes"]:
             self._drop_oldest(b, run)
@@ -994,10 +1020,20 @@ class Gateway:
 
     def _drop_oldest(self, b, run):
         e = run.events.pop(0)
-        n = enc(e)
+        n, kb = _charge(e)
         run.event_bytes -= n
+        run.kind_bytes -= kb
         b.event_bytes -= n
         run.first_seq = e["seq"] + 1
+        # (the kind bound kept as charged bytes go: the oldest retained kinds dropped first, their text kept)
+        i = 0
+        while run.kind_bytes > run.event_bytes + KIND_SLACK and i < len(run.events):
+            x = run.events[i]
+            n2, k2 = _charge(x)
+            if k2:
+                run.events[i] = {k: v for k, v in x.items() if k not in KIND_KEYS}
+                run.kind_bytes -= k2
+            i += 1
 
     def _subscribe(self, req, run, after):
         c = req.conn
@@ -1092,6 +1128,8 @@ class Gateway:
         b.event_bytes -= r.event_bytes
         r.events = []
         r.event_bytes = 0
+        r.kind_bytes = 0
+        r.error_marks = set()
         r.first_seq = r.next_seq
         before = r.record_bytes
         r.record_bytes = self._record_size(r)

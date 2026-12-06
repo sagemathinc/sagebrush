@@ -16,8 +16,8 @@ What it maps (Jupyter's iopub, for the run's own request only):
     display_data, update_display_data,
     execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
-                                               evalue}, mark} (child.py's tag: the evalue in the first piece,
-                                               "" in the rest; each line at most OUT_PIECE bytes), then
+                                               evalue}, mark} (child.py's tag: the ename and evalue in the first
+                                               piece, "" in the rest; each line at most OUT_PIECE bytes), then
                                                {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
@@ -330,7 +330,7 @@ class JupyterKernel:
                 self.marks += 1
                 en = str(c.get("ename") or "Exception")[:64]
                 tag = {"exception": {"ename": en, "evalue": str(c.get("evalue", ""))[:EVALUE_MAX]}, "mark": self.marks}
-                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag, {"exception": {"ename": en, "evalue": ""}, "mark": self.marks})
+                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag, {"exception": {"ename": "", "evalue": ""}, "mark": self.marks})
         try:
             reply = self.kc.get_shell_msg(timeout=5)
             while reply.get("parent_header", {}).get("msg_id") != mid:
