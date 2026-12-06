@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// legend(fontsize=...) and legend(prop={'size': ...}), as matplotlib's: the expected lines of the first test are
+// what CPython 3.14.10's Matplotlib 3.11.1 prints for the same program.
+const run = (program: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", program], { encoding: "utf8" });
+
+test("legend(fontsize=...) sizes the entries as matplotlib's: points or a named size (of the default 10), a numeric string, at least 1, prop's size over fontsize, rcParams['legend.fontsize'] by default, an unknown name refused, the title at its own size", () => {
+  const out = run("import warnings; warnings.simplefilter('ignore')\nimport matplotlib.pyplot as plt\ndef t(**k):\n    plt.plot([1, 2], label='a'); plt.plot([2, 1], label='b')\n    try:\n        L = plt.legend(**k)\n        print(sorted(k.items()), [x.get_fontsize() for x in L.get_texts()], L.get_title().get_fontsize(), [x.get_text() for x in L.get_texts()])\n    except Exception as e: print(sorted(k.items()), type(e).__name__, str(e))\n    plt.close('all')\nfor fs in (8, 'small', 'large', 'xx-small', 'xx-large', 'larger', 'smaller', 'medium', '8', 12.5, 0, -3, None, 'huge'):\n    t(fontsize=fs)\nt(prop={'size': 12}); t(prop={'size': 'large'}); t(prop={}); t(fontsize=8, prop={'size': 14}); t(fontsize=8, prop={})\nt(fontsize=8, title='T'); t(prop={'size': 'bad'})\nplt.rcParams['legend.fontsize'] = 'x-small'\nt(); t(prop={}); t(fontsize=9)\nplt.rcParams['legend.fontsize'] = 'medium'\nplt.plot([1, 2], label='a'); L = plt.gca().legend(fontsize=7); print('ax', [x.get_fontsize() for x in L.get_texts()]); plt.close('all')");
+  assert.equal(out,
+    "[('fontsize', 8)] [8.0, 8.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'small')] [8.33, 8.33] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'large')] [12.0, 12.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'xx-small')] [5.789999999999999, 5.789999999999999] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'xx-large')] [17.28, 17.28] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'larger')] [12.0, 12.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'smaller')] [8.33, 8.33] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'medium')] [10.0, 10.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', '8')] [8.0, 8.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 12.5)] [12.5, 12.5] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 0)] [1.0, 1.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', -3)] [1.0, 1.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', None)] [10.0, 10.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 'huge')] ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None\n" +
+    "[('prop', {'size': 12})] [12.0, 12.0] 10.0 ['a', 'b']\n" +
+    "[('prop', {'size': 'large'})] [12.0, 12.0] 10.0 ['a', 'b']\n" +
+    "[('prop', {})] [10.0, 10.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 8), ('prop', {'size': 14})] [14.0, 14.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 8), ('prop', {})] [10.0, 10.0] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 8), ('title', 'T')] [8.0, 8.0] 10.0 ['a', 'b']\n" +
+    "[('prop', {'size': 'bad'})] ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None\n" +
+    "[] [6.9399999999999995, 6.9399999999999995] 10.0 ['a', 'b']\n" +
+    "[('prop', {})] [6.9399999999999995, 6.9399999999999995] 10.0 ['a', 'b']\n" +
+    "[('fontsize', 9)] [9.0, 9.0] 10.0 ['a', 'b']\n" +
+    "ax [7.0]\n");
+});
+
+test("legend(fontsize=...) scales the drawn entries: their text, swatches and rows grow with the size; the default legend is drawn as before (11 at 10 points)", () => {
+  const out = run("import matplotlib.pyplot as plt, io, re\nfor k in ({}, {'fontsize': 8}, {'fontsize': 'xx-large'}, {'prop': {'size': 20}}):\n    plt.plot([1, 2], label='alpha'); plt.plot([2, 1], label='b')\n    plt.legend(**k); buf = io.StringIO(); plt.savefig(buf, format='svg'); plt.close('all')\n    g = re.search(r'<g class=\"sb-legend\">(.*?)</g>', buf.getvalue()).group(1)\n    print(sorted(k.items()), re.findall(r'font-size=\"([0-9.]+)\"', g), re.findall(r'<path d=\"M[0-9.]+ [0-9.]+h([0-9.]+)\"', g))");
+  const rows = out.trim().split("\n");
+  assert.equal(rows.length, 4);
+  // (the default: font-size 11, swatches 22 wide, as before this change)
+  assert.match(rows[0], /^\[\] \['11', '11'\] \['22', '22'\]$/);
+  assert.match(rows[1], /\['8\.8', '8\.8'\] \['17\.6', '17\.6'\]$/);
+  assert.match(rows[2], /\['19\.01', '19\.01'\] \['38\.02', '38\.02'\]$/);
+  assert.match(rows[3], /\['22', '22'\] \['44', '44'\]$/);
+});
