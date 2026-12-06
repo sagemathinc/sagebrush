@@ -815,3 +815,11 @@ def _barh_takes_align():
         return "align" in inspect.signature(plt.Axes.barh).parameters
     except (TypeError, ValueError, AttributeError):
         return False
+
+
+# (a FacetGrid's or JointGrid's missing public attribute says it is not in Sagebrush yet; a name the module lacks keeps
+# its own NotImplementedError above, naming what is)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
