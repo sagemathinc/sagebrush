@@ -72,3 +72,22 @@ print([round(v / 640, 4) for v in (b[0][0], b[1][0])], [round(ax.get_position().
 `);
   assert.deepEqual(out.trim().split("\n"), ["3 True", "[0.2, 0.2] [0.2, 0.2]"]);
 });
+
+test("a column's or row's margins are shared only if every panel keeps room to draw with them", () => {
+  // (a neighbour's long category name, or a tall title beside a tall x label, would leave under 20 units: each
+  // panel keeps its own margins then, as master drew them, rather than be pushed out of its box)
+  const out = run(AREAS + `
+import matplotlib.pyplot as plt
+fig, axs = plt.subplots(2, 1, figsize=(2.4, 3))
+axs[0].barh(["an unusually long category name"], [1])
+axs[1].plot([0, 1], [0, 1])
+x, y, w, h = areas(fig)[1]
+print(w > 20, x + w <= 240)
+fig, axs = plt.subplots(1, 2, figsize=(4, 1.15))
+axs[0].plot([0, 1], [0, 1]); axs[0].set_title("one\\ntwo\\nthree", fontsize=18)
+axs[1].plot([0, 1], [0, 1]); axs[1].set_xlabel("one\\ntwo\\nthree", fontsize=16)
+a = areas(fig)
+print([h > 20 for x, y, w, h in a])
+`);
+  assert.deepEqual(out.trim().split("\n"), ["True True", "[True, True]"]);
+});

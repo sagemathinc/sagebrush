@@ -3459,16 +3459,24 @@ class Figure:
             nrows, ncols = ax._grid
             row, col = min(nrows - 1, int(round(fy * nrows))), min(ncols - 1, int(round(fx * ncols)))
             # (the box render_frame gives it)
-            m = p.margins(fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4)
-            cells.append((p, (nrows, ncols, row, col), m))
+            w, h = fw * width - 8, fh * (height - top) - 4
+            m = p.margins(fx * width + 4, top + fy * (height - top) + 2, w, h)
+            cells.append((p, (nrows, ncols, row, col), m, (w, h)))
         cols, rows = {}, {}
-        for _, (nr, nc, r, c), (l, t, rt, b) in cells:
+        for _, (nr, nc, r, c), (l, t, rt, b), _ in cells:
             k = (nr, nc, c)
             cols[k] = (max(cols.get(k, (0, 0))[0], l), max(cols.get(k, (0, 0))[1], rt))
             k = (nr, nc, r)
             rows[k] = (max(rows.get(k, (0, 0))[0], t), max(rows.get(k, (0, 0))[1], b))
-        for p, (nr, nc, r, c), _ in cells:
-            (l, rt), (t, b) = cols[(nr, nc, c)], rows[(nr, nc, r)]
+        # (shared only if every panel of the column (row) keeps its smallest plot width (height), 20 units, with
+        # them, as render_frame's _min_top; else each keeps its own, rather than push a panel out of its box)
+        for _, (nr, nc, r, c), _, (w, h) in cells:
+            if cols[(nr, nc, c)] is not None and w - sum(cols[(nr, nc, c)]) < 20:
+                cols[(nr, nc, c)] = None
+            if rows[(nr, nc, r)] is not None and h - sum(rows[(nr, nc, r)]) < 20:
+                rows[(nr, nc, r)] = None
+        for p, (nr, nc, r, c), _, _ in cells:
+            (l, rt), (t, b) = cols[(nr, nc, c)] or (0, 0), rows[(nr, nc, r)] or (0, 0)
             p.options["margins_at_least"] = (l, t, rt, b)
 
     def _placed(self, ax):
