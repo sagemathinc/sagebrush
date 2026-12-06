@@ -1,7 +1,8 @@
 // ci: web-runner order=410 chrome
 // A real Include Python board export: ordinary cells keep the renderer lazy,
 // and a subsequent Plotly figure renders from the file with the network off.
-import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from "node:fs";
+// Create the caller-owned --out directory first; without --out, temporary evidence is removed.
+import {readFileSync,writeFileSync,mkdtempSync,rmSync,statSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
@@ -9,12 +10,15 @@ import {createHash} from "node:crypto";
 import {serveBuilt} from "./plotly/serve.mjs";
 import {browser,sleep} from "./plotly/browser.mjs";
 const web=new URL(".",import.meta.url).pathname;
-const at=process.argv.indexOf("--out"),out=resolve(at<0?join(web,".plotly-board-evidence"):process.argv[at+1]);
-mkdirSync(out,{recursive:true});
-const own=mkdtempSync(join(tmpdir(),"sb-plotly-board-"));
+const at=process.argv.indexOf("--out");
+// Explicit evidence directories belong to the caller and must already exist.
+if(at>=0&&(!process.argv[at+1]||!statSync(resolve(process.argv[at+1]),{throwIfNoEntry:false})?.isDirectory()))throw new Error("--out must name an existing caller-owned directory; create it before running this test");
+const out=at<0?mkdtempSync(join(tmpdir(),"sb-plotly-board-evidence-")):resolve(process.argv[at+1]);
 const checks=[],failures=[],check=(ok,name,detail)=>{checks.push({ok:!!ok,name,detail});console.log(`${ok?"ok":"FAIL"} ${name}`);if(!ok)failures.push(name);};
-const server=await serveBuilt(join(web,"dist"));let b;
+let server,b,own;
 try{
+ own=mkdtempSync(join(tmpdir(),"sb-plotly-board-"));
+ server=await serveBuilt(join(web,"dist"));
  b=await browser();await b.send("Page.navigate",{url:server.url+"board/?runner=0&gate=0"});
  await b.until("!!window.sagebrush?.board?.load",120000);
  const doc={format:"sagebrush-board",version:1,mode:"python",nodes:[{id:"plot",code:"2+3"}]};
@@ -51,5 +55,12 @@ try{
  const hashes=Object.fromEntries(Object.entries(expected).map(([k,v])=>[k,{bytes:Buffer.byteLength(v),sha256:createHash("sha256").update(v).digest("hex")}]));
  check(retained?.plotly===expected.plotly&&retained?.dependencies===expected.dependencies,"offline standalone renderer retains both exact unchanged license texts",hashes);
 }catch(e){check(false,"standalone board campaign completed",e?.stack??String(e));}
-finally{await b?.close();await server.close();rmSync(own,{recursive:true,force:true});writeFileSync(join(out,"results.json"),JSON.stringify({evidence_kind:"canonical-local-recipe",checks,failures,browser:b?.version,requests:server.requests,cdp_events:b?.events??[]},null,2)+"\n");}
+finally{
+ try{
+  try{await b?.close();}finally{await server?.close();}
+  writeFileSync(join(out,"results.json"),JSON.stringify({evidence_kind:"canonical-local-recipe",checks,failures,browser:b?.version,requests:server?.requests??[],cdp_events:b?.events??[]},null,2)+"\n");
+ }finally{
+  try{if(own)rmSync(own,{recursive:true,force:true});}finally{if(at<0)rmSync(out,{recursive:true,force:true});}
+ }
+}
 if(failures.length)process.exitCode=1;

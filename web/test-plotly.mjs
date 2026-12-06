@@ -1,7 +1,9 @@
 // ci: web-runner order=409 chrome
 // Real pinned Plotly renderer, from the built product. No mocked renderer and no external service.
 //   CHROME=chromium node web/test-plotly.mjs --out /path/to/evidence
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+// Create the caller-owned --out directory first; without --out, temporary evidence is removed.
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
@@ -9,17 +11,18 @@ import { serveBuilt } from "./plotly/serve.mjs";
 import { accountResponses } from "./plotly/accounting.mjs";
 import { browser, sleep } from "./plotly/browser.mjs";
 const web = new URL(".", import.meta.url).pathname;
-const arg = process.argv.indexOf("--out"), out = resolve(arg < 0 ? join(web, ".plotly-evidence") : process.argv[arg + 1]);
-mkdirSync(out, { recursive: true });
+const arg = process.argv.indexOf("--out");
+// Explicit evidence directories belong to the caller and must already exist.
+if (arg >= 0 && (!process.argv[arg + 1] || !statSync(resolve(process.argv[arg + 1]), { throwIfNoEntry: false })?.isDirectory())) throw new Error("--out must name an existing caller-owned directory; create it before running this test");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const entry = readFileSync(join(web, "dist/sagebrush-plotly.js"));
+const out = arg < 0 ? mkdtempSync(join(tmpdir(), "sb-plotly-evidence-")) : resolve(process.argv[arg + 1]);
 const checks = [], failures = [];
 const check = (ok, name, detail) => { console.log(`${ok ? "ok" : "FAIL"} ${name}`); checks.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) }); if (!ok) failures.push(name); };
 const save = (name, value) => writeFileSync(join(out, name), JSON.stringify(value, null, 2) + "\n");
 const MIME = "application/vnd.plotly.v1+json";
 const PLOTLY_REQUEST = /(?:^|\/)sagebrush-plotly\.js(?:\?|$)/;
-const server = await serveBuilt(join(web, "dist"));
-let b;
+let server, b;
 const loadFigure = (figure) => b.eval(`sagebrush.notebook.load(${JSON.stringify({ mode: "python", cells: [{ id: "figure", code: "", outputs: [{ output_type: "display_data", data: { [MIME]: figure, "text/plain": "A Plotly figure" }, metadata: { example: "retained" } }] }] })}); true`);
 const waitFigure = async () => {
   await b.until('!!sagebrush.notebook.root.querySelector("sb-plotly-output")');
@@ -27,6 +30,7 @@ const waitFigure = async () => {
   return b.eval('(async () => { const el = sagebrush.notebook.root.querySelector("sb-plotly-output"), p = el.querySelector(".sb-plotly-live"), i = el.querySelector(".sb-plotly-static"); const image = new Image(); image.src = i.src; await image.decode(); const canvas = document.createElement("canvas"); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; const ctx = canvas.getContext("2d"); ctx.drawImage(image,0,0); const rgba = ctx.getImageData(0,0,canvas.width,canvas.height).data; let blue = 0, colored = 0; const colors = new Set(); for(let at=0;at<rgba.length;at+=4) {const [r,g,b]=rgba.slice(at,at+3); if(b>r+25 && b>g+25) blue++; if(Math.max(r,g,b)-Math.min(r,g,b)>40) colored++; colors.add((r<<16)|(g<<8)|b);} return { pixels: {width:canvas.width,height:canvas.height,colors:colors.size,blue,colored}, error: el.dataset.error ?? null, traces: p?.data?.map(t => t.type), modules:p?._fullData?.map(t=>t._module?.name), canvases: p?.querySelectorAll("canvas").length, svg: !!p?.querySelector("svg"), image: i?.src.slice(0, 22), png: sagebrush.notebook.snapshot().cells[0].outputs[0].data["image/png"], metadata: sagebrush.notebook.snapshot().cells[0].outputs[0].metadata }; })()');
 };
 campaign: try {
+  server = await serveBuilt(join(web, "dist"));
   b = await browser();
   const navigation = performance.now();
   await b.send("Page.navigate", { url: server.url });
@@ -229,12 +233,15 @@ campaign: try {
 } catch (e) {
   check(false, "browser campaign completed", e?.stack ?? String(e));
 } finally {
-  server.setOffline(false);
-  const events = b?.events ?? [];
-  await b?.close();
-  await server.close();
-  save("plotly-browser-results.json", { evidence_kind: "canonical-local-recipe", local_environment_assumptions:["anonymous share capability is null", "sync capability is unavailable", "cloud release version is null"], checks, failures, browser: b?.version, node: process.version, zlib: process.versions.zlib, compression_policy: "gzip-9 / Z_DEFAULT_STRATEGY for every accepted response", requests: server.requests, cdp_events: events, groups: b?.groups });
-  save("plotly-chunk-bytes.json", { path: "sagebrush-plotly.js", sha256: sha(entry), raw_bytes: entry.length, gzip9_bytes: gzipSync(entry, { level: 9 }).length, metric: "local built artifact; gzip length is a model until matched to actual server response" });
+  try {
+    server?.setOffline(false);
+    const events = b?.events ?? [];
+    try { await b?.close(); } finally { await server?.close(); }
+    save("plotly-browser-results.json", { evidence_kind: "canonical-local-recipe", local_environment_assumptions:["anonymous share capability is null", "sync capability is unavailable", "cloud release version is null"], checks, failures, browser: b?.version, node: process.version, zlib: process.versions.zlib, compression_policy: "gzip-9 / Z_DEFAULT_STRATEGY for every accepted response", requests: server?.requests ?? [], cdp_events: events, groups: b?.groups });
+    save("plotly-chunk-bytes.json", { path: "sagebrush-plotly.js", sha256: sha(entry), raw_bytes: entry.length, gzip9_bytes: gzipSync(entry, { level: 9 }).length, metric: "local built artifact; gzip length is a model until matched to actual server response" });
+  } finally {
+    if (arg < 0) rmSync(out, { recursive: true, force: true });
+  }
 }
 for (const c of checks) console.log(`${c.ok ? "ok" : "FAIL"} ${c.name}`);
 if (failures.length) process.exitCode = 1;
