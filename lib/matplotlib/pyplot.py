@@ -871,19 +871,23 @@ def _rgba_css(r):
 
 
 class _ArtistList(_Sequence):
-    """An Axes' artists of one kind (Axes.patches, Axes.tables): a read-only sequence, as matplotlib's."""
+    """An Axes' artists of one kind (Axes.patches, Axes.tables): a read-only view of what the Axes holds now, as
+    matplotlib's."""
 
-    def __init__(self, items, kind):
-        self._items, self._kind = list(items), kind
+    def __init__(self, ax, kind):
+        self._ax, self._kind = ax, kind
+
+    def _items(self):
+        return getattr(self._ax, "_" + self._kind)()
 
     def __len__(self):
-        return len(self._items)
+        return len(self._items())
 
     def __getitem__(self, i):
-        return self._items[i]
+        return self._items()[i]
 
     def __repr__(self):
-        return "<Axes.ArtistList of %d %s>" % (len(self._items), self._kind)
+        return "<Axes.ArtistList of %d %s>" % (len(self), self._kind)
 
 
 _ArtistList.__module__, _ArtistList.__qualname__, _ArtistList.__name__ = "matplotlib.axes._base", "_AxesBase.ArtistList", "ArtistList"
@@ -1555,8 +1559,8 @@ class Axes:
         """
         p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
+        p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
-        self.__dict__.setdefault("_patch_objs", []).append(p)
         return p
 
     def arrow(self, x, y, dx, dy, **kwargs):
@@ -1599,22 +1603,31 @@ class Axes:
     def add_table(self, tab):
         """Add a matplotlib.table.Table (drawn in axes coordinates, not clipped).  Returns it."""
         from matplotlib.table import _TablePrim
+        if tab._axes is not None and tab._axes is not self:
+            raise ValueError("Can not reset the Axes. You are probably trying to reuse an artist in more than one "
+                             "Axes which is not supported")
         tab._axes = self
         self._add(_TablePrim(tab))
         return tab
 
-    @property
-    def patches(self):
-        """The patches added (add_patch, arrow, fill), as matplotlib's ArtistList."""
+    def _patches(self):
         if any(isinstance(q, Rects) or q.options.get("wedge") for q in self._prims):
             raise NotImplementedError("Axes.patches of bars, histograms or pie wedges is not in Sagebrush yet")
-        drawn = {id(p) for p in self._prims}
-        return _ArtistList([p for p in self.__dict__.get("_patch_objs", ()) if id(p._prim) in drawn], "patches")
+        return [q._patch for q in self._prims if "_patch" in q.__dict__]
+
+    def _tables(self):
+        return [p.table for p in self._prims if p.kind == "table"]
+
+    @property
+    def patches(self):
+        """The patches added (add_patch, arrow, fill), as matplotlib's ArtistList: a view, kept up to date."""
+        self._patches()
+        return _ArtistList(self, "patches")
 
     @property
     def tables(self):
-        """The tables added (Axes.table), as matplotlib's ArtistList."""
-        return _ArtistList([p.table for p in self._prims if p.kind == "table"], "tables")
+        """The tables added (Axes.table), as matplotlib's ArtistList: a view, kept up to date."""
+        return _ArtistList(self, "tables")
 
     @property
     def transData(self):
@@ -1625,13 +1638,19 @@ class Axes:
             t = self.__dict__["_trans_data"] = CompositeGenericTransform()
         return t
 
+    def _autoscale_on(self, a):
+        fixed = bool(self._opts.get("_" + a + "fixed"))
+        # (an Axes sharing the axis keeps its own flag when the limits were set with emit=False, as matplotlib's)
+        kept = self._opts.get("_" + a + "auto_kept")
+        return kept[0] if kept is not None and kept[1] == fixed else not fixed
+
     def get_autoscalex_on(self):
         """Whether the x axis autoscales (set_xlim and autoscale(False) stop it)."""
-        return not self._opts.get("_xfixed")
+        return self._autoscale_on("x")
 
     def get_autoscaley_on(self):
         """Whether the y axis autoscales (set_ylim and autoscale(False) stop it)."""
-        return not self._opts.get("_yfixed")
+        return self._autoscale_on("y")
 
     def get_autoscale_on(self):
         return self.get_autoscalex_on() and self.get_autoscaley_on()
@@ -2213,6 +2232,10 @@ class Axes:
         # Axes sharing it; auto=True autoscales again, auto=None leaves each as it was; an image keeps fixed limits)
         if lo is not None or hi is not None:
             for ax in self._group(a):
+                if ax is self or emit or auto is None:
+                    ax._opts.pop("_" + a + "auto_kept", None)
+                else:
+                    ax._opts["_" + a + "auto_kept"] = (ax._autoscale_on(a), auto is False)
                 ax._opts.pop("_" + a + "off", None)  # (the limits are the group's again)
                 if auto:
                     ax._opts.pop("_" + a + "fixed", None)
@@ -3293,7 +3316,13 @@ def axes(arg=None, **kw):
             raise NotImplementedError("plt.axes(%s=%r): Sagebrush draws rectilinear Axes only" % (k, kw[k]))
         kw.pop(k, None)
     if isinstance(arg, Axes):
-        sca(arg)
+        fig = arg.figure
+        if fig not in _figs:
+            _figs.append(fig)
+        _cur[0] = fig
+        if arg not in fig.axes:
+            fig.axes.append(arg)
+        fig._ca = (arg, len(fig.axes))
         ax = arg
     elif arg is None:
         fig = gcf()
@@ -3311,11 +3340,11 @@ def axes(arg=None, **kw):
 def sca(ax):
     """Make ax the current Axes, and its figure the current figure."""
     fig = ax.figure
+    if ax not in fig.axes:
+        raise ValueError("Axes has not been added yet")
     if fig not in _figs:
         _figs.append(fig)
     _cur[0] = fig
-    if ax not in fig.axes:
-        fig.axes.append(ax)
     fig._ca = (ax, len(fig.axes))
 
 

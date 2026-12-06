@@ -2358,6 +2358,8 @@ class Panel:
         if o.get("facecolor") not in (None, "none"):
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
+        # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
+        out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
         if o.get("grid"):
             g = []
@@ -2384,7 +2386,8 @@ class Panel:
         out.append('<g clip-path="url(#%s)">' % cid)
         free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
         for p in self.primitives:
-            (free if p.options.get("clip") is False else out).append(p.svg(P))
+            if not p.options.get("under"):
+                (free if p.options.get("clip") is False else out).append(p.svg(P))
         out.append("</g>")
         out += free
         if grid and o.get("grid_above"):

@@ -12,6 +12,31 @@ and set_text() read and change the legend's entry or title, as matplotlib's.
 _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", "center_baseline")
 
 
+# (FontProperties' relative sizes: the factor of rcParams["font.size"], as matplotlib's font_scalings)
+_SCALINGS = {"xx-small": 0.579, "x-small": 0.694, "small": 0.833, "medium": 1.0, "large": 1.200, "x-large": 1.440,
+             "xx-large": 1.728, "larger": 1.2, "smaller": 0.833, None: 1.0}
+_ALIASES = {"ha": "horizontalalignment", "va": "verticalalignment", "size": "fontsize", "c": "color"}
+
+
+def _font_size(size):
+    """A font size as matplotlib's FontProperties.set_size reads it: points, a
+    name of _SCALINGS times rcParams["font.size"], at least 1.  Ported from
+    Matplotlib 3.11.1 (font_manager.FontProperties.set_size), Matplotlib
+    License (PSF-based)."""
+    from matplotlib import rcParams
+    if size is None:
+        size = rcParams["font.size"]
+    try:
+        size = float(size)
+    except ValueError:
+        try:
+            scale = _SCALINGS[size]
+        except KeyError as err:
+            raise ValueError("Size is invalid. Valid font size are " + ", ".join(map(str, _SCALINGS))) from err
+        size = scale * float(rcParams["font.size"])
+    return 1.0 if size < 1.0 else size
+
+
 def _check(v, ok, what):
     if v not in ok:
         raise ValueError("%r is not a valid value for %s. Supported values are %s" % (v, what, ", ".join(map(repr, ok))))
@@ -25,11 +50,29 @@ class Text:
     def __init__(self, x=0, y=0, text="", *, horizontalalignment="left", verticalalignment="baseline", fontsize=None,
                  color=None, visible=True, **kwargs):
         from matplotlib import rcParams
+        for a, k in _ALIASES.items():
+            if a in kwargs:
+                if k in kwargs or (k == "horizontalalignment" and horizontalalignment != "left") or \
+                        (k == "verticalalignment" and verticalalignment != "baseline") or \
+                        (k == "fontsize" and fontsize is not None) or (k == "color" and color is not None):
+                    raise TypeError("Got both %r and %r, which are aliases of one another" % (a, k))
+                v = kwargs.pop(a)
+                if k == "horizontalalignment":
+                    horizontalalignment = v
+                elif k == "verticalalignment":
+                    verticalalignment = v
+                elif k == "fontsize":
+                    fontsize = v
+                else:
+                    color = v
         self._x, self._y = x, y
         self._text = "" if text is None else str(text)
         self._get = self._set = None
         self._ha, self._va = _check(horizontalalignment, _HA, "align"), _check(verticalalignment, _VA, "align")
-        self._size = float(rcParams["font.size"] if fontsize is None else fontsize)
+        self._size = _font_size(fontsize)
+        if color is not None:
+            from matplotlib.colors import to_rgba
+            to_rgba(color)  # (an invalid one its ValueError, as matplotlib's set_color)
         self._color = rcParams["text.color"] if color is None else color
         self._visible = bool(visible)
 
@@ -77,7 +120,7 @@ class Text:
 
     def set_fontsize(self, size):
         self._own("fontsize")
-        self._size = float(size)
+        self._size = _font_size(size)
 
     def get_color(self):
         return self._color

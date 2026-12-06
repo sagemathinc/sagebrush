@@ -501,6 +501,16 @@ Cameron Davidson-Pilon, replicated styles from FiveThirtyEight.com"),
 the sixteen `seaborn-v0_8*.mplstyle` files ("Seaborn common parameters",
 "Seaborn deep palette", "Seaborn notebook context" and the like: the
 seaborn styles matplotlib ships, which it renamed `seaborn-v0_8-*` in 3.6).
+`lib/matplotlib/table.py` ports from matplotlib 3.11.1's
+`lib/matplotlib/table.py` (original code copyright 2004 John Gill and John
+Hunter; subsequent changes the Matplotlib development team): the automatic
+font size (`Cell.auto_set_font_size`, `Table._auto_set_font_size`), the
+automatic column width, the cell text position (`Cell._set_text_position`)
+and `table()`'s DataFrame handling and `fontsize=`. Changes: text widths are
+Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
+matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
+`lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
+`font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 

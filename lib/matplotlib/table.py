@@ -2,17 +2,33 @@
 and drawn as matplotlib 3.11's (the cell positions to the last bit; the
 automatic font size and row-label width from estimated text widths).
 
+The automatic font size and column width (Table._auto_set_font_size,
+Cell.auto_set_font_size, Table._auto_set_column_width), the text position
+(Cell._set_text_position) and table()'s DataFrame handling are ported from
+Matplotlib 3.11.1 (lib/matplotlib/table.py), Matplotlib License (PSF-based);
+copyright 2004 John Gill and John Hunter, and the Matplotlib Development
+Team.  See NOTICE.md.
+
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots()
     t = ax.table(cellText=[['1', '2'], ['3', '4']], colLabels=['a', 'b'], loc='center')
     t[1, 0].get_text().get_text()   # '1'
 """
 
+import math
 from matplotlib.patches import Patch, Rectangle
 from matplotlib.text import Text
 from _graphics import Primitive, Text as _TextPrim, to_color, _fmt, _esc
 
 _EDGES = {"open": "", "closed": "BRTL", "horizontal": "BT", "vertical": "RL"}
+
+
+def _check_size(size, dpi):
+    # (a text matplotlib's FreeType can't size: NaN its error; past 2 ** 15 pixels refused)
+    if size != size:
+        raise ValueError("cannot convert float NaN to integer")
+    if not size * dpi / 72.0 < 2 ** 15:
+        raise NotImplementedError("table text of font size %g at %g dpi is not in Sagebrush yet" % (size, dpi))
 
 
 class Cell(Rectangle):
@@ -59,6 +75,62 @@ class Cell(Rectangle):
 
     def set_fontsize(self, size):
         self._text.set_fontsize(size)
+
+    def _window(self, T):
+        # (the cell's box in display pixels, as matplotlib's get_window_extent: x0, y0, width, height)
+        w, h, x0, y0 = T[:4]
+        x, y = float(self._x), float(self._y)
+        a, e = w * ((x + float(self._width)) - x), w * x + x0
+        d, g = h * ((y + float(self._height)) - y), h * y + y0
+        xs, ys = (0 * a + e, a + e), (0 * d + g, d + g)
+        return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+
+    def _set_text_position(self, T):
+        # (matplotlib's: centered vertically, PAD of the width in from the side it is aligned to, in display pixels)
+        bx, by, bw, bh = self._window(T)
+        y = by + bh / 2
+        loc = self._text.get_horizontalalignment()
+        if loc == "center":
+            x = bx + bw / 2
+        elif loc == "left":
+            x = bx + bw * self.PAD
+        else:
+            x = bx + bw * (1 - self.PAD)
+        self._text._x, self._text._y = x, y
+
+    def _text_width(self, dpi, iw):
+        # (the text's width in axes units: Sagebrush's estimate, 0.6 em a character; none for no text, a pixel when
+        # hidden, as matplotlib's window extents)
+        t = self._text
+        if not t.get_visible():
+            return iw
+        s = t.get_text()
+        if s == "":
+            return 0.0
+        _check_size(t.get_fontsize(), dpi)
+        return 0.6 * t.get_fontsize() / 72.0 * dpi * max(len(u) for u in s.split("\n")) * iw
+
+    def get_required_width(self, dpi, iw):
+        return self._text_width(dpi, iw) * (1.0 + (2.0 * self.PAD))
+
+    def auto_set_font_size(self, dpi, iw):
+        """Shrink the font size until the text fits the cell's width (at least 1), as matplotlib's: returns it."""
+        fontsize = self.get_fontsize()
+        width = self.get_width()
+        if fontsize > 1 and self.get_required_width(dpi, iw) > width:
+            # (straight to a little above where matplotlib's steps of 1 stop (fontsize - n is exact), then its steps)
+            k = self.get_required_width(dpi, iw) / fontsize
+            stop = max(1.0, width / k) if k > 0 else 1.0
+            n = math.floor(fontsize - stop) - 2
+            if n > 0:
+                fontsize -= n
+                self.set_fontsize(fontsize)
+        required = self.get_required_width(dpi, iw)
+        while fontsize > 1 and required > width:
+            fontsize -= 1
+            self.set_fontsize(fontsize)
+            required = self.get_required_width(dpi, iw)
+        return fontsize
 
     @property
     def visible_edges(self):
@@ -209,10 +281,22 @@ class Table:
         f = self._axes.figure
         return np.float64(self.FONTSIZE / 72.0 * f.dpi / self._trans()[1] * 1.2)
 
-    def _text_px(self, cell):
-        # (the text's width in pixels at the figure's dpi: 0.6 em a character, Sagebrush's estimate)
-        s = cell.get_text().get_text()
-        return 0.6 * cell.get_fontsize() / 72.0 * self._axes.figure.dpi * max((len(t) for t in s.split("\n")), default=0)
+    def _auto_set_column_width(self, col, dpi, iw):
+        cells = [cell for key, cell in self._cells.items() if key[1] == col]
+        max_width = max((cell.get_required_width(dpi, iw) for cell in cells), default=0)
+        for cell in cells:
+            cell.set_width(max_width)
+
+    def _auto_set_font_size(self, dpi, iw):
+        if len(self._cells) == 0:
+            return
+        fontsize = next(iter(self._cells.values())).get_fontsize()
+        for key, cell in self._cells.items():
+            if key[1] in self._autoColumns:
+                continue
+            fontsize = min(fontsize, cell.auto_set_font_size(dpi, iw))
+        for cell in self._cells.values():
+            cell.set_fontsize(fontsize)
 
     def _grid_bbox(self, T):
         # (the cells' box (rows and columns not negative), out to pixels and back, as matplotlib's window extents)
@@ -252,20 +336,11 @@ class Table:
         if not self._cells:
             return
         T = self._trans()
-        w_px = T[0]
+        dpi, iw = self._axes.figure.dpi, T[4]
         for col in self._autoColumns:
-            cells = [c for (r, k), c in self._cells.items() if k == col]
-            need = max([self._text_px(c) / w_px / (1 - 2 * c.PAD) for c in cells], default=0.0)
-            for c in cells:
-                c.set_width(need)
+            self._auto_set_column_width(col, dpi, iw)
         if self._autoFontsize:
-            # (the smallest size at which every text fits its cell (columns sized to their texts aside), given to all)
-            size = min(c.get_fontsize() for c in self._cells.values())
-            for (r, k), c in self._cells.items():
-                room = float(c.get_width()) * w_px * (1 - 2 * c.PAD)
-                while k not in self._autoColumns and size > 1 and self._text_px(c) * size / c.get_fontsize() > room:
-                    size -= 1
-            self.set_fontsize(size)
+            self._auto_set_font_size(dpi, iw)
         self._positions()
         l, b, w, h = self._grid_bbox(T)
         if self._bbox is not None:
@@ -284,6 +359,8 @@ class Table:
         for c in self._cells.values():
             c.set_x(c.get_x() + ox)
             c.set_y(c.get_y() + oy)
+        for c in self._cells.values():
+            c._set_text_position(T)  # (where it is drawn, in display pixels, as matplotlib's draw sets it)
 
     def __repr__(self):
         return "<matplotlib.table.Table object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -294,7 +371,8 @@ class _TablePrim(Primitive):
     kind = "table"
 
     def __init__(self, table):
-        super().__init__(clip=False)
+        # (under the Axes' other artists, matplotlib's zorder 0)
+        super().__init__(clip=False, under=True)
         self.table = table
 
     def legend(self):
@@ -305,33 +383,40 @@ class _TablePrim(Primitive):
         if not t._visible:
             return ""
         t._update_positions()
+        from matplotlib.colors import to_rgba
+        dpi = t._axes.figure.dpi
         out = []
-        for c in t._cells.values():
+        for key in sorted(t._cells):  # (in order of their keys, as matplotlib draws them)
+            c = t._cells[key]
             x, y, w, h = (float(v) for v in (c.get_x(), c.get_y(), c.get_width(), c.get_height()))
-            X, Y, W, H = P.left + x * P.w, P.top + (1 - y - h) * P.h, w * P.w, h * P.h
-            face = c.get_facecolor()
-            if c.get_fill() and face[3] > 0:
-                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
-                    _fmt(X), _fmt(Y), _fmt(W), _fmt(H), _esc(to_color(face[:3])),
-                    ' fill-opacity="%s"' % _fmt(face[3]) if face[3] < 1 else ""))
-            edge = c.get_edgecolor()
-            corners = {"B": ((X, Y + H), (X + W, Y + H)), "R": ((X + W, Y + H), (X + W, Y)),
-                       "T": ((X + W, Y), (X, Y)), "L": ((X, Y), (X, Y + H))}
-            d = "".join("M%s %sL%s %s" % (_fmt(a[0]), _fmt(a[1]), _fmt(b[0]), _fmt(b[1]))
-                        for e, (a, b) in corners.items() if e in c.visible_edges)
-            if d and edge[3] > 0 and c.get_linewidth() > 0:
-                out.append('<path d="%s" fill="none" stroke="%s" stroke-width="%s"%s/>' % (
-                    d, _esc(to_color(edge[:3])), _fmt(c.get_linewidth()),
-                    ' stroke-opacity="%s"' % _fmt(edge[3]) if edge[3] < 1 else ""))
+            # (the cell's path, its hidden edges moves: filled as matplotlib fills it, the pieces each closed, a
+            # piece that is a line or a point nothing)
+            path = c.get_path()
+            d = "".join("Z" if code == 79 else "%s%s %s" % ("M" if code == 1 else "L", _fmt(P.left + (x + u * w) * P.w),
+                                                            _fmt(P.top + (1 - (y + v * h)) * P.h))
+                        for (u, v), code in zip(path.vertices.tolist(), path.codes.tolist()))
+            face, edge = c.get_facecolor(), c.get_edgecolor()
+            fill = ' fill="%s"%s' % (_esc(to_color(face[:3])), ' fill-opacity="%s"' % _fmt(face[3]) if face[3] < 1 else "") \
+                if c.get_fill() and face[3] > 0 else ' fill="none"'
+            stroke = ' stroke="%s" stroke-width="%s"%s' % (
+                _esc(to_color(edge[:3])), _fmt(c.get_linewidth()),
+                ' stroke-opacity="%s"' % _fmt(edge[3]) if edge[3] < 1 else "") \
+                if c.visible_edges and edge[3] > 0 and c.get_linewidth() > 0 else ""
+            if fill != ' fill="none"' or stroke:
+                out.append('<path d="%s"%s%s/>' % (d, fill, stroke))
             tx = c.get_text()
             if tx.get_visible() and tx.get_text():
+                _check_size(tx.get_fontsize(), dpi)
                 ha = tx.get_horizontalalignment()
+                X, Y, W, H = P.left + min(x, x + w) * P.w, P.top + (1 - max(y, y + h)) * P.h, abs(w) * P.w, abs(h) * P.h
                 px = {"left": X + c.PAD * W, "right": X + W * (1 - c.PAD)}.get(ha, X + W / 2)
                 va = tx.get_verticalalignment()
                 py = {"top": Y + H * c.PAD, "bottom": Y + H * (1 - c.PAD)}.get(va, Y + H / 2)
-                prim = _TextPrim(tx.get_text(), 0, 0, fontsize=tx.get_fontsize() * 100 / 72, color=to_color(tx.get_color()),
+                rgba = to_rgba(tx.get_color())
+                prim = _TextPrim(tx.get_text(), 0, 0, fontsize=tx.get_fontsize() * 100 / 72, color=to_color(rgba[:3]),
                                  horizontal_alignment=ha, vertical_alignment="center" if va == "center_baseline" else va)
-                out.append(prim._svg_at(P, (px, py)))
+                svg = prim._svg_at(P, (px, py))
+                out.append(svg if rgba[3] >= 1 else '<g fill-opacity="%s">%s</g>' % (_fmt(rgba[3]), svg))
         return "".join(out)
 
     def describe(self):
@@ -348,15 +433,23 @@ def table(ax, cellText=None, cellColours=None, cellLoc="right", colWidths=None, 
     visible edges.  Returns the Table."""
     if cellColours is None and cellText is None:
         raise ValueError('At least one argument from "cellColours" or "cellText" must be provided to create a table.')
-    if type(cellText).__name__ == "DataFrame" and hasattr(cellText, "columns") and hasattr(cellText, "index"):
-        # (a pandas DataFrame: its values, its columns the column labels and its index the row labels)
-        if colLabels is not None:
-            raise ValueError("colLabels cannot be used alongside Pandas DataFrame")
-        if rowLabels is not None:
-            raise ValueError("rowLabels cannot be used alongside Pandas DataFrame")
-        colLabels, rowLabels, cellText = list(cellText.columns), list(cellText.index), cellText.values
     if cellText is None:
         cellText = [[""] * len(cellColours[0])] * len(cellColours)
+    import sys
+    pd = sys.modules.get("pandas")
+    if isinstance(getattr(pd, "DataFrame", None), type) and isinstance(cellText, pd.DataFrame):
+        # (a pandas DataFrame: its values, its columns the column labels and its index the row labels)
+        if rowLabels is not None:
+            raise ValueError("rowLabels cannot be used alongside Pandas DataFrame")
+        if colLabels is not None:
+            raise ValueError("colLabels cannot be used alongside Pandas DataFrame")
+        df, rowLabels, colLabels = cellText, list(cellText.index), list(cellText.columns)
+        try:
+            cellText = df.values
+        except NotImplementedError:
+            # (columns of several dtypes, an object array in pandas: each value as its column has it)
+            cols = [df.iloc[:, j].tolist() for j in range(df.shape[1])]
+            cellText = [[c[i] for c in cols] for i in range(df.shape[0])]
     rows, cols = len(cellText), len(cellText[0])
     for row in cellText:
         if len(row) != cols:
@@ -404,5 +497,7 @@ def table(ax, cellText=None, cellColours=None, cellLoc="right", colWidths=None, 
                        facecolor=rowColours[row], loc=rowLoc)
         if rowLabelWidth == 0:
             t.auto_set_column_width(-1)
+    if "fontsize" in kwargs:
+        t.set_fontsize(kwargs["fontsize"])  # (once the cells are there, as matplotlib's)
     ax.add_table(t)
     return t

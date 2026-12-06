@@ -381,7 +381,7 @@ class FigureCanvas:
         for ax in self.figure.axes:
             ax._apply_aspect()
             for p in ax._prims:
-                if p.kind == "table":
+                if p.kind == "table" and p.table.get_visible():
                     p.table._update_positions()  # (its cells laid out, as matplotlib's draw lays them out)
 
     def draw_idle(self):
@@ -453,7 +453,8 @@ def autoscale(ax, enable, axis, tight=None):
                 ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
                 and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
                 and not ax._opts.get(a + "invert"))
-            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off"):
+            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off",
+                      "_" + a + "auto_kept"):
                 ax._opts.pop(k, None)
             ax._opts[a + "invert"] = bool(hi < lo)
             if not ax._has_data(a):
@@ -474,6 +475,7 @@ def autoscale(ax, enable, axis, tight=None):
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
+            ax._opts.pop("_" + a + "auto_kept", None)
             # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
             # flag is each Axes' own; their view is this one's again when they autoscale)
             ax._opts["_" + a + "off"] = True

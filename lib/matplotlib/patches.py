@@ -30,6 +30,15 @@ def _check_color(c, alpha=None):
         pass
 
 
+def _check_alpha(alpha):
+    # (as matplotlib's Artist.set_alpha)
+    from numbers import Real
+    if alpha is not None and not isinstance(alpha, Real):
+        raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
+    if alpha is not None and not (0 <= alpha <= 1):
+        raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
+
+
 class _Resolved(tuple):
     """an RGBA tuple to_rgba made of a color when it was set (a cycle color 'C0'), kept as it is"""
 
@@ -65,6 +74,7 @@ class Patch:
         # (before the alpha is set, as matplotlib's __init__ sets the colors first: an RGBA past 1 refused even with one)
         _check_color(face)
         _check_color(edge)
+        _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
@@ -134,6 +144,7 @@ class Patch:
     def set_alpha(self, a):
         # (the colors checked under the new alpha first: one valid only under the old (past 1) refused, nothing
         # changed, as matplotlib's)
+        _check_alpha(a)
         _check_color(self._face, a)
         _check_color(self._edge, a)
         self._alpha = a
@@ -331,6 +342,16 @@ def _fma(a, b, c):
     return float(r) if r else a * b + c
 
 
+def _plain(*vs):
+    # (Python numbers, NumPy integers and float64: other NumPy floats (matplotlib computes in their precision) and
+    # arrays refused)
+    for v in vs:
+        dt = getattr(v, "dtype", None)
+        if dt is not None and (getattr(v, "ndim", 0) != 0 or (dt.kind == "f" and dt.itemsize != 8)
+                               or dt.kind not in "biuf"):
+            raise NotImplementedError("FancyArrow of %s values is not in Sagebrush yet" % dt)
+
+
 class FancyArrow(Polygon):
     """FancyArrow(x, y, dx, dy, width=0.001, ...): an arrow polygon from (x, y)
     by (dx, dy), as Axes.arrow makes it: its head head_width wide and
@@ -345,8 +366,22 @@ class FancyArrow(Polygon):
         for k in kw:
             if k not in self._KW:
                 raise NotImplementedError("FancyArrow's %s= is not in Sagebrush yet" % k)
-        if kw.get("color") is None and kw.get("edgecolor") is None and kw.get("ec") is None:
-            kw["edgecolor"] = (0.0, 0.0, 0.0, 1.0)  # (matplotlib's FancyArrow: a black edge by default)
+        _plain(x, y, dx, dy, width, head_width, head_length, overhang)
+        # (Patch's own color, facecolor, edgecolor and linewidth first, color over the other two; then the aliases
+        # fc, ec and lw over them, as matplotlib's Patch.__init__ applies its **kwargs after)
+        color, face, edge = kw.pop("color", None), kw.pop("facecolor", None), kw.pop("edgecolor", None)
+        if color is not None:
+            if face is not None or edge is not None:
+                import warnings
+                warnings.warn("Setting the 'color' property will override the edgecolor or facecolor properties.",
+                              UserWarning, stacklevel=3)
+            face = edge = color
+        lw = kw.pop("linewidth", None)
+        for a, v in (("fc", face), ("ec", edge), ("lw", lw)):
+            if kw.get(a) is None:
+                kw[a] = v
+        if kw["ec"] is None:
+            kw["ec"] = (0.0, 0.0, 0.0, 1.0)  # (matplotlib's FancyArrow: a black edge by default)
         Patch.__init__(self, **kw)
         self._closed = True
         self._x, self._y, self._dx, self._dy = x, y, dx, dy
@@ -354,6 +389,10 @@ class FancyArrow(Polygon):
         self._head_width, self._head_length = head_width, head_length
         self._overhang, self._hsaz = overhang, head_starts_at_zero
         self._make()
+
+    def set_edgecolor(self, c):
+        # (None: black again, as matplotlib's FancyArrow (_edge_default))
+        Patch.set_edgecolor(self, (0.0, 0.0, 0.0, 1.0) if c is None else c)
 
     def _make(self):
         width = self._width
@@ -380,24 +419,20 @@ class FancyArrow(Polygon):
         ex, ey = self._x + self._dx, self._y + self._dy
         # (rotated as numpy's matrix product sums: from +0, each term fused)
         v = [(_fma(b, -s, a * c + 0.0) + ex, _fma(b, c, a * s + 0.0) + ey) for a, b in pts]
-        if v[-1] != v[0]:
-            v.append(v[0])  # (closed, as a Polygon)
+        if v[-1][0] != v[0][0] or v[-1][1] != v[0][1]:
+            v.append(v[0])  # (closed, as a Polygon: a NaN never equal to itself)
         self._xy = v
+        from matplotlib.path import Path
+        self._path = Path(v, [1] + [2] * (len(v) - 2) + [79])
 
     def get_verts(self):
         return list(self._xy)
 
     def get_xy(self):
-        import numpy as np
-        return np.array(self._xy)
+        return self._path.vertices  # (the path's own array, as matplotlib's)
 
     def get_path(self):
-        p = self.__dict__.get("_path")
-        if p is None:
-            from matplotlib.path import Path
-            n = len(self._xy)
-            p = self._path = Path(self._xy, [1] + [2] * (n - 2) + [79])
-        return p
+        return self._path
 
     def get_transform(self):
         if self.axes is None:
@@ -410,11 +445,15 @@ class FancyArrow(Polygon):
                      ("_head_width", head_width), ("_head_length", head_length)):
             if v is not None:
                 setattr(self, k, v)
+        _plain(x, y, dx, dy, width, head_width, head_length)
         self._make()
-        self.__dict__.pop("_path", None)
         pr = self._drawn()
         if pr is not None:
             from matplotlib.pyplot import _patch_prim
+            if "bbox" not in pr.__dict__:
+                # (the data limits stay the arrow's when it was added, as matplotlib's dataLim)
+                b = pr.bbox()
+                pr.bbox = lambda: b
             q = _patch_prim(self, self._face_default)
             for k in ("xs", "ys", "_xdata", "_ydata"):
                 setattr(pr, k, getattr(q, k))

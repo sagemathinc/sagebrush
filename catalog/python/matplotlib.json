@@ -691,7 +691,7 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "The arrow's vertices are Matplotlib 3.11.1's to the last bit. Its keywords are the FancyArrow options and color, facecolor (fc), edgecolor (ec), fill, alpha, linewidth (lw) and label; another Patch property (zorder, linestyle, hatch, transform, ...) raises NotImplementedError."
+      "The arrow's vertices are Matplotlib 3.11.1's to the last bit. Its keywords are the FancyArrow options and color, facecolor (fc), edgecolor (ec), fill, alpha, linewidth (lw) and label; another Patch property (zorder, linestyle, hatch, transform, ...) raises NotImplementedError; so do float32 (or other non-float64 NumPy float) and array arguments."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
@@ -714,7 +714,7 @@
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
-      "The arrow's vertices are Matplotlib 3.11.1's to the last bit. Its keywords are the FancyArrow options and color, facecolor (fc), edgecolor (ec), fill, alpha, linewidth (lw) and label; another Patch property (zorder, linestyle, hatch, transform, ...) raises NotImplementedError."
+      "The arrow's vertices are Matplotlib 3.11.1's to the last bit. Its keywords are the FancyArrow options and color, facecolor (fc), edgecolor (ec), fill, alpha, linewidth (lw) and label; another Patch property (zorder, linestyle, hatch, transform, ...) raises NotImplementedError; so do float32 (or other non-float64 NumPy float) and array arguments."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
@@ -732,7 +732,7 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "The cells' positions after drawing are Matplotlib 3.11.1's to the last bit. The automatic font size and row-label column width use an estimated text width (0.6 em a character), not the font's own metrics. Table properties other than fontsize, label and visible raise NotImplementedError."
+      "The cells' positions after drawing are Matplotlib 3.11.1's to the last bit. The automatic font size and row-label column width use an estimated text width (0.6 em a character), not the font's own metrics. Table properties other than fontsize, label and visible raise NotImplementedError, as does drawing text larger than 2**15 pixels."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
@@ -755,7 +755,7 @@
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
-      "The cells' positions after drawing are Matplotlib 3.11.1's to the last bit. The automatic font size and row-label column width use an estimated text width (0.6 em a character), not the font's own metrics. Table properties other than fontsize, label and visible raise NotImplementedError."
+      "The cells' positions after drawing are Matplotlib 3.11.1's to the last bit. The automatic font size and row-label column width use an estimated text width (0.6 em a character), not the font's own metrics. Table properties other than fontsize, label and visible raise NotImplementedError, as does drawing text larger than 2**15 pixels."
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
