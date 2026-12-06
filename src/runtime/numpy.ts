@@ -629,6 +629,14 @@ function bstrides(a: NDArray, shape: number[]): number[] {
   return out;
 }
 function broadcastShapes(...shapes: number[][]): number[] {
+  return broadcastOr(shapes, () => raise(T.ValueError, `operands could not be broadcast together with shapes ${shapes.map(shapeStr).join(" ")} `));
+}
+// (an advanced index's arrays that don't broadcast together: NumPy's IndexError, in its words)
+// (shown: the shapes the message lists, NumPy's leaving out an integer index's)
+function broadcastIndexShapes(shapes: number[][], shown: number[][] = shapes): number[] {
+  return broadcastOr(shapes, () => raise(T.IndexError, `shape mismatch: indexing arrays could not be broadcast together with shapes ${shown.map(shapeStr).join(" ")} `));
+}
+function broadcastOr(shapes: number[][], fail: () => never): number[] {
   const nd = Math.max(0, ...shapes.map((s) => s.length));
   const out = new Array(nd).fill(1);
   for (const s of shapes) {
@@ -636,7 +644,7 @@ function broadcastShapes(...shapes: number[][]): number[] {
       const j = nd - s.length + d, n = s[d];
       if (n === 1) continue;
       if (out[j] === 1) out[j] = n;
-      else if (out[j] !== n) raise(T.ValueError, `operands could not be broadcast together with shapes ${shapes.map(shapeStr).join(" ")} `);
+      else if (out[j] !== n) fail();
     }
   }
   return out;
@@ -1436,10 +1444,32 @@ function intNum(x: any): number {
   return raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
 }
 
+// A boolean scalar index (a Python bool, np.bool_, a 0-d boolean array), as NumPy's: a new axis of length 1, indexed
+// by [0] (True) or [] (False), that consumes no axis of the array
+class BoolIndex {
+  constructor(readonly v: boolean) {}
+}
+function boolScalarIndex(k: any): boolean | undefined {
+  if (typeof k === "boolean") return k;
+  if (k instanceof NDArray) return k.dt.kind === "b" && k.ndim === 0 ? !!k.data[k.offset] : undefined;
+  if (k instanceof Obj.PrimBox) return typeDtypes.get(Obj.typeOf(k))?.kind === "b" ? !!Obj.unbox(k) : undefined;
+  if (k !== null && typeof k === "object" && typeof k.$npscalar === "boolean") return k.$npscalar;
+  return undefined;
+}
+// A list or tuple index as an array: one with no elements is an integer index, as NumPy's ([] would be float64)
+function seqIndex(k: any): NDArray {
+  const r = fromPy(k);
+  return r.size === 0 && !r.dt.isInt && r.dt.kind !== "b" ? new NDArray(D.int64, new D.int64.ctor(0), r.shape.slice(), r.shape.map(() => 0)) : r;
+}
+
 function resolveIndex(a: NDArray, key: any): IndexResult {
   let items: any[] = Array.isArray(key) && (key as any).$t ? key.slice() : [key];
+  items = items.map((k) => {
+    const b = boolScalarIndex(k);
+    return b === undefined ? k : new BoolIndex(b);
+  });
   // Ellipsis expands to the axes the other entries do not consume
-  const consumes = (k: any) => (k === null || k === Obj.Ellipsis ? 0 : k instanceof NDArray && k.dt.kind === "b" ? Math.max(k.ndim, 1) : 1);
+  const consumes = (k: any) => (k === null || k === Obj.Ellipsis || k instanceof BoolIndex ? 0 : k instanceof NDArray && k.dt.kind === "b" ? Math.max(k.ndim, 1) : 1);
   const used = items.reduce((s, k) => s + consumes(k), 0);
   const ei = items.indexOf(Obj.Ellipsis);
   if (ei >= 0) {
@@ -1450,12 +1480,12 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
     raise(T.IndexError, `too many indices for array: array is ${a.ndim}-dimensional, but ${items.reduce((s, k) => s + consumes(k), 0)} were indexed`);
   }
   // advanced indices: arrays and lists of ints or bools
-  items = items.map((k) => (Array.isArray(k) && !(k as any).$t ? fromPy(k) : k));
-  items = items.map((k) => (Array.isArray(k) && (k as any).$t ? fromPy(k) : k));
-  const hasAdv = items.some((k) => k instanceof NDArray);
+  items = items.map((k) => (Array.isArray(k) && !(k as any).$t ? seqIndex(k) : k));
+  items = items.map((k) => (Array.isArray(k) && (k as any).$t ? seqIndex(k) : k));
+  const hasAdv = items.some((k) => k instanceof NDArray || k instanceof BoolIndex);
   // (the result's dimensions, counted as NumPy counts them before indexing: the array's, less those an integer or
   // an index array takes, plus each newaxis, plus the index arrays' broadcast rank (a boolean one's nonzero is 1-d))
-  const advRank = hasAdv ? Math.max(0, ...items.filter((k) => k instanceof NDArray).map((k: any) => (k.dt.kind === "b" ? 1 : k.ndim))) : 0;
+  const advRank = hasAdv ? Math.max(0, ...items.filter((k) => k instanceof NDArray || k instanceof BoolIndex).map((k: any) => (k instanceof BoolIndex || k.dt.kind === "b" ? 1 : k.ndim))) : 0;
   const resultDims = a.ndim - items.reduce((s, k) => s + (k instanceof O.PySlice || k === null ? 0 : consumes(k)), 0) + items.filter((k) => k === null).length + advRank;
   if (resultDims > MAX_DIMS) raise(T.IndexError, `number of dimensions must be within [0, ${MAX_DIMS}], indexing result would have ${resultDims}`);
   if (!hasAdv) {
@@ -1508,36 +1538,41 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   // Advanced indexing: integer scalars count as advanced too.  The
   // broadcast index shape goes where the advanced indices are, if they are
   // next to each other, else first.
-  type Ent = { axis: number; kind: "slice" | "adv" | "new"; n?: number; stride?: number; start?: number; step?: number; idx?: NDArray };
+  // (scalar: an integer index, which NumPy leaves out of a shape mismatch's list; axis -1 for a boolean scalar's new axis)
+  type Ent = { axis: number; kind: "slice" | "adv" | "new"; n?: number; stride?: number; start?: number; step?: number; idx?: NDArray; scalar?: boolean };
   const ents: Ent[] = [];
   let d = 0;
   // (no offset is read from an array with no elements: a long axis's start or index moves it by nothing)
   const empty0 = a.size === 0;
   for (const k of items) {
     if (k === null) ents.push({ axis: -1, kind: "new" });
+    else if (k instanceof BoolIndex) ents.push({ axis: -1, kind: "adv", idx: k.v ? fromPy([0]) : new NDArray(D.int64, new D.int64.ctor(0), [0], [0]) });
     else if (k instanceof O.PySlice) {
       // (a long axis's slice exactly, longSlice: its start 0 where the axis is broadcast)
       const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], empty0 ? 0 : a.strides[d]) : O.sliceIndices(k, a.shape[d]);
       ents.push({ axis: d, kind: "slice", n, start, step });
       d++;
     } else if (k instanceof NDArray && k.dt.kind === "b") {
-      // a boolean mask over k.ndim axes: its nonzero() positions
-      for (let j = 0; j < k.ndim; j++) if (k.shape[j] !== a.shape[d + j]) raise(T.IndexError, `boolean index did not match indexed array along axis ${d + j}; size of axis is ${a.shape[d + j]} but size of corresponding boolean axis is ${k.shape[j]}`);
+      // a boolean mask over k.ndim axes: its nonzero() positions (a mask axis of length 0 matches any axis, as NumPy's)
+      for (let j = 0; j < k.ndim; j++) if (k.shape[j] !== 0 && k.shape[j] !== a.shape[d + j]) raise(T.IndexError, `boolean index did not match indexed array along axis ${d + j}; size of axis is ${a.shape[d + j]} but size of corresponding boolean axis is ${k.shape[j]}`);
       const nz = nonzero(k);
       for (let j = 0; j < Math.max(1, k.ndim); j++) ents.push({ axis: d + j, kind: "adv", idx: nz[j] ?? nz[0] });
       d += Math.max(1, k.ndim);
     } else if (k instanceof NDArray) {
       if (!k.dt.isInt) raise(T.IndexError, "arrays used as indices must be of integer (or boolean) type");
-      ents.push({ axis: d, kind: "adv", idx: k });
+      ents.push({ axis: d, kind: "adv", idx: k, scalar: k.ndim === 0 });
       d++;
     } else {
-      ents.push({ axis: d, kind: "adv", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)) });
+      ents.push({ axis: d, kind: "adv", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)), scalar: true });
       d++;
     }
   }
   for (; d < a.ndim; d++) ents.push({ axis: d, kind: "slice", n: a.shape[d], start: 0, step: 1 });
   const adv = ents.filter((e) => e.kind === "adv");
-  const bshape = broadcastShapes(...adv.map((e) => e.idx!.shape));
+  // (NumPy's limit on the index arrays (each boolean one counted once, integers not) when no axis is left to slice)
+  const fancy = items.filter((k) => k instanceof BoolIndex || (k instanceof NDArray && (k.dt.kind === "b" || k.ndim > 0))).length;
+  if (fancy > MAX_DIMS - 1 && !ents.some((e) => e.kind === "slice")) raise(T.IndexError, `when no subspace is given, the number of index arrays cannot be above ${MAX_DIMS - 1}, but ${fancy} index arrays found`);
+  const bshape = broadcastIndexShapes(adv.map((e) => e.idx!.shape), adv.filter((e) => !e.scalar).map((e) => e.idx!.shape));
   const bsize = prod(bshape);
   // (the index arrays, the output's offsets (a JS array) and the output
   // itself, admitted together first; LIMIT-PR55-3)
@@ -1546,24 +1581,30 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   const idxs = adv.map((e) => {
     const s = bstrides(e.idx!, bshape);
     const out = new Array(bsize);
-    const n = a.shape[e.axis];
+    // (a boolean scalar's new axis: length 1, moving the offset by nothing)
+    const n = e.axis < 0 ? 1 : a.shape[e.axis], stride = e.axis < 0 ? 0 : a.strides[e.axis];
+    // (a uint64 index is cast to intp as NumPy's: one past int64 wraps to a negative index)
+    const wrap = e.idx!.dt.kind === "u" && e.idx!.dt.itemsize === 8;
     // (an axis longer than 2**53: each index wrapped and bounded exactly, in BigInt, as longIndex's, and what it moves
     // the offset by, nothing over a broadcast axis or in an array with no elements)
     if (n > Number.MAX_SAFE_INTEGER) {
-      const N = BigInt(n), st = empty0 ? 0 : a.strides[e.axis];
+      const N = BigInt(n), st = empty0 ? 0 : stride;
       loop1(bshape, s, e.idx!.offset, (p, k) => {
-        let v = BigInt(e.idx!.data[p]);
+        const i = wrap ? BigInt.asIntN(64, BigInt(e.idx!.data[p])) : BigInt(e.idx!.data[p]);
+        let v = i;
         if (v < 0n) v += N;
-        if (v < 0n || v >= N) raise(T.IndexError, `index ${e.idx!.data[p]} is out of bounds for axis ${e.axis} with size ${dimStr(n)}`);
+        if (v < 0n || v >= N) raise(T.IndexError, `index ${wrap ? i : e.idx!.data[p]} is out of bounds for axis ${e.axis} with size ${dimStr(n)}`);
         out[k] = st === 0 ? 0 : shapeNums([v])[0] * st;
       });
       return out;
     }
     loop1(bshape, s, e.idx!.offset, (p, k) => {
-      let v = e.idx!.data[p];
+      const raw = e.idx!.data[p];
+      const big = wrap && raw >= 9223372036854775808 ? BigInt.asIntN(64, BigInt(raw)) : null;
+      let v = big === null ? raw : Number(big);
       if (v < 0) v += n;
-      if (v < 0 || v >= n) raise(T.IndexError, `index ${e.idx!.data[p]} is out of bounds for axis ${e.axis} with size ${n}`);
-      out[k] = v * a.strides[e.axis];
+      if (v < 0 || v >= n) raise(T.IndexError, `index ${big ?? raw} is out of bounds for axis ${e.axis} with size ${n}`);
+      out[k] = v * stride;
     });
     return out;
   });
@@ -5934,6 +5975,8 @@ newBuiltinModule("_numpy", (m) => {
   // (a noncontiguous array's .flat is a copy: read-only, so that a write
   // raises instead of being silently lost)
   Ty.getset(A, "flat", (a: NDArray) => {
+    // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
+    if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
     if (isO(a)) {
       if (a.isC()) return objReshape(a, [a.size]);
       const c = objReshape(objCopy(a), [a.size]);

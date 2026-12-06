@@ -1,0 +1,565 @@
+{
+  "cases": {
+    "PLOT-hist-artists-0": {
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "'_Artist' object is not iterable",
+          "phase": "expression"
+        },
+        "id": "PLOT-hist-artists-0",
+        "warnings": []
+      },
+      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
+    },
+    "PLOT-hist-artists-1": {
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "'_Artist' object is not iterable",
+          "phase": "expression"
+        },
+        "id": "PLOT-hist-artists-1",
+        "warnings": []
+      },
+      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
+    },
+    "PLOT-hist-artists-2": {
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "'_Artist' object is not iterable",
+          "phase": "expression"
+        },
+        "id": "PLOT-hist-artists-2",
+        "warnings": []
+      },
+      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
+    },
+    "PLOT-hist-artists-3": {
+      "observed": {
+        "error": {
+          "class": "TypeError",
+          "message": "'_Artist' object is not iterable",
+          "phase": "expression"
+        },
+        "id": "PLOT-hist-artists-3",
+        "warnings": []
+      },
+      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
+    },
+    "PLOT-invalid-length-0": {
+      "observed": {
+        "id": "PLOT-invalid-length-0",
+        "value": 1,
+        "warnings": []
+      },
+      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
+    },
+    "PLOT-invalid-length-1": {
+      "observed": {
+        "id": "PLOT-invalid-length-1",
+        "value": 1,
+        "warnings": []
+      },
+      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
+    },
+    "PLOT-invalid-length-2": {
+      "observed": {
+        "id": "PLOT-invalid-length-2",
+        "value": 1,
+        "warnings": []
+      },
+      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
+    },
+    "PLOT-invalid-length-3": {
+      "observed": {
+        "id": "PLOT-invalid-length-3",
+        "value": 1,
+        "warnings": []
+      },
+      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
+    },
+    "PLOT-quiver-0": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-0",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-1": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-1",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-2": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-2",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-3": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-3",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-4": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-4",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-5": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-5",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-6": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-6",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-7": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-7",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-8": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-8",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-quiver-9": {
+      "observed": {
+        "error": {
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
+          "phase": "setup"
+        },
+        "id": "PLOT-quiver-9",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
+    },
+    "PLOT-scatter-0": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "c00199999999999a"
+            },
+            {
+              "float64": "400199999999999a"
+            }
+          ],
+          [
+            {
+              "float64": "bff2666666666666"
+            },
+            {
+              "float64": "4001333333333333"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-0",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-1": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfff000000000000"
+            },
+            {
+              "float64": "4001800000000000"
+            }
+          ],
+          [
+            {
+              "float64": "bff2666666666666"
+            },
+            {
+              "float64": "4001333333333333"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-1",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-10": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfb999999999999a"
+            },
+            {
+              "float64": "4000cccccccccccd"
+            }
+          ],
+          [
+            {
+              "float64": "bff8000000000000"
+            },
+            {
+              "float64": "4023000000000000"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-10",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-11": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfb999999999999a"
+            },
+            {
+              "float64": "4000cccccccccccd"
+            }
+          ],
+          [
+            {
+              "float64": "bff8cccccccccccd"
+            },
+            {
+              "float64": "402519999999999a"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-11",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-2": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bffacccccccccccd"
+            },
+            {
+              "float64": "4001666666666666"
+            }
+          ],
+          [
+            {
+              "float64": "bff2666666666666"
+            },
+            {
+              "float64": "4001333333333333"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-2",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-3": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bff699999999999a"
+            },
+            {
+              "float64": "40014ccccccccccd"
+            }
+          ],
+          [
+            {
+              "float64": "bff2666666666666"
+            },
+            {
+              "float64": "4001333333333333"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-3",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-4": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bff2666666666666"
+            },
+            {
+              "float64": "4001333333333333"
+            }
+          ],
+          [
+            {
+              "float64": "bff3333333333333"
+            },
+            {
+              "float64": "400999999999999a"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-4",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-5": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfec666666666666"
+            },
+            {
+              "float64": "400119999999999a"
+            }
+          ],
+          [
+            {
+              "float64": "bff4000000000000"
+            },
+            {
+              "float64": "4011000000000000"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-5",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-6": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfe4000000000000"
+            },
+            {
+              "float64": "4001000000000000"
+            }
+          ],
+          [
+            {
+              "float64": "bff4cccccccccccd"
+            },
+            {
+              "float64": "4015333333333333"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-6",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-7": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfd7333333333333"
+            },
+            {
+              "float64": "4000e66666666666"
+            }
+          ],
+          [
+            {
+              "float64": "bff599999999999a"
+            },
+            {
+              "float64": "4019666666666666"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-7",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-8": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfb999999999999a"
+            },
+            {
+              "float64": "4000cccccccccccd"
+            }
+          ],
+          [
+            {
+              "float64": "bff6666666666666"
+            },
+            {
+              "float64": "401d99999999999a"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-8",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    },
+    "PLOT-scatter-9": {
+      "observed": {
+        "axis_limits": [
+          [
+            {
+              "float64": "bfb999999999999a"
+            },
+            {
+              "float64": "4000cccccccccccd"
+            }
+          ],
+          [
+            {
+              "float64": "bff7333333333333"
+            },
+            {
+              "float64": "4020e66666666666"
+            }
+          ]
+        ],
+        "error": {
+          "class": "AttributeError",
+          "message": "'_Artist' object has no attribute 'get_label'",
+          "phase": "expression"
+        },
+        "id": "PLOT-scatter-9",
+        "warnings": []
+      },
+      "reason": "Public artist API AttributeError: '_Artist' object has no attribute 'get_label'"
+    }
+  },
+  "format": 1
+}
