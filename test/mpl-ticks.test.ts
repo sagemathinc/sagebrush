@@ -434,8 +434,8 @@ print(turned(svg, "Pre-treatment systolic blood pressure (mmHg)"), round(b[0], 2
 test("beside a twin's labels that overflow, a turned left label's extra room never moves the twin's labels drawn whole off the canvas", () => {
   // (the review of #4926 at 3810365e: on a 3x3-inch figure, a 44-character minor label turned 15 degrees on the left
   // beside a major one, and a twin's long label and a short '42'; matplotlib 3.11.1 and master draw both digits of
-  // '42' on the canvas (13.36 px wide in DejaVu Sans at 10.5 px). The long label overflows, but '42', drawn whole in
-  // master's place, bounds the move: it stays whole)
+  // '42' on the canvas. The long label overflows, but '42', drawn whole in master's place, bounds the move: it stays
+  // whole, its width measured as drawn (DejaVu Sans at the font size the SVG gives it, 18 px at 13.89 px))
   const out = run(["-c", PANELS + `
 fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
 ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
@@ -443,7 +443,10 @@ ax.set_yticks([.85], ["Baseline pressure (adjusted)"])
 ax.set_yticks([.35], ["Pre-treatment systolic blood pressure (mmHg)"], minor=True, rotation=15)
 tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65, .25], ["Mean temperature during calibration (°C)", "42"])
 svg, (b, *_) = panels(fig)
-x = float(re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>42<', svg)[1])
-print(turned(svg, "Pre-treatment systolic blood pressure (mmHg)"), round(x + 13.36, 2) <= 300, b[2] >= 20 and b[0] + b[2] <= 300)`]);
+from matplotlib.pyplot import _tick_text_extent
+i = svg.index(">42<")
+x = float(re.findall(r'<text x="([-\\d.]+)"', svg[:i])[-1])
+size = float(re.findall(r'font-size="([\\d.]+)"', svg[:i])[-1])
+print(turned(svg, "Pre-treatment systolic blood pressure (mmHg)"), round(x + _tick_text_extent("42", size)[0], 2) <= 300, b[2] >= 20 and b[0] + b[2] <= 300)`]);
   assert.equal(out, "[15.0] True True\n");
 });
