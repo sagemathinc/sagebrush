@@ -41,7 +41,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer (agents-ui)",
   "reason": "Issue #3601: KaTeX's pinned bounds for a remote kernel's TeX in the math frame (maxExpand 1000, maxSize 50; auth's Dec 5 ruling): past one an error is drawn, never a hang"
  }
 }

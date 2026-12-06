@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer (agents-ui)",
   "reason": "OUT-ISO: the frame messages' limits (LIMITS: size, outputs, ids, height, reason; mathChars, issue #3601: a math output's TeX, longer shown as its text). Past one: dropped, refused or shown as text, never truncated. Measured by web/test-output-frames.mjs (Nov 7)"
  },
  "web/output-shell/protocol.js :: decode :: if (typeof data !== \"string\" || data.length > LIMITS.messageChars) return null; // (before any parse) #0": {
@@ -68,7 +68,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer (agents-ui)",
   "reason": "Issue #3601: a math output's TeX is at most LIMITS.mathChars (64 KiB) in a render message; longer is refused here and shown as its text by the host (auth's Dec 5 ruling)"
  }
 }
