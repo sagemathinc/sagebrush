@@ -140,15 +140,23 @@ def _ragged(v):
     def seq(e):
         return isinstance(e, (list, tuple)) or (isinstance(e, np.ndarray) and e.ndim >= 1)
 
+    memo = {}
+
     def shape(e, seen=()):
-        # (the shape, and whether it is whole; a sequence holding itself is ragged)
+        # (the shape, and whether it is whole; a sequence holding itself is ragged; one shared by several rows is
+        # looked at once)
         if not seq(e):
             return (), True
         if isinstance(e, np.ndarray) and e.dtype != object:
             return tuple(e.shape), True
         if id(e) in seen:
             return (), False
-        subs = [shape(t, seen + (id(e),)) for t in e]
+        if id(e) in memo:
+            return memo[id(e)]
+        memo[id(e)] = r = _shape_of(e, [shape(t, seen + (id(e),)) for t in e])
+        return r
+
+    def _shape_of(e, subs):
         if all(ok for _, ok in subs) and len({s for s, _ in subs}) <= 1:
             return (len(subs),) + (subs[0][0] if subs else ()), True
         common = subs[0][0]

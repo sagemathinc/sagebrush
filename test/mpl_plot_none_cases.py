@@ -80,3 +80,11 @@ case("array-like list", lambda ax: one(ax, ArrayLike([[1, [9]], [2, 3]])))
 case("array-like list pair", lambda ax: one(ax, [0, 1], ArrayLike([[1, [9]], [2, 3]])))
 case("list holding itself", lambda ax: refused(ax, cyclic))
 case("list holding itself pair", lambda ax: refused(ax, [0, 1], cyclic))
+
+
+# rows sharing nested rows (29 lists, 2**26 leaves): refused at once, each shared row looked at once
+deep = [1]
+for _ in range(26):
+    deep = [deep, deep]
+case("shared rows, depth 26", lambda ax: refused(ax, [[], deep]))
+case("shared rows, depth 26 pair", lambda ax: refused(ax, [0, 1], [[], deep]))
