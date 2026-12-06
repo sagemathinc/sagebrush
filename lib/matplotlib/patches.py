@@ -377,8 +377,10 @@ class FancyArrow(Polygon):
                               UserWarning, stacklevel=3)
             face = edge = color
         lw = kw.pop("linewidth", None)
+        # (an alias given, even None, set after: ec=None the default black edge, fc=None the default face, over
+        # color, as matplotlib's **kwargs update; facecolor=None and edgecolor=None are the parameters' defaults)
         for a, v in (("fc", face), ("ec", edge), ("lw", lw)):
-            if kw.get(a) is None:
+            if a not in kw:
                 kw[a] = v
         if kw["ec"] is None:
             kw["ec"] = (0.0, 0.0, 0.0, 1.0)  # (matplotlib's FancyArrow: a black edge by default)
@@ -426,10 +428,29 @@ class FancyArrow(Polygon):
         self._path = Path(v, [1] + [2] * (len(v) - 2) + [79])
 
     def get_verts(self):
-        return list(self._xy)
+        # (from the path's array, as it is now: get_xy()'s, edited in place, too, as matplotlib's)
+        return [(float(x), float(y)) for x, y in self._path.vertices.tolist()]
 
     def get_xy(self):
         return self._path.vertices  # (the path's own array, as matplotlib's)
+
+    def _live(self):
+        # (add_patch's: the shape drawn read again from the vertices each time it is drawn, so an edit of get_xy()'s
+        # array in place is drawn, as matplotlib draws the path it holds; its data limits stay the arrow's when it
+        # was added, as matplotlib's dataLim)
+        pr = self._drawn()
+        b = pr.bbox()
+        pr.bbox = lambda: b
+        draw = pr.svg
+
+        def svg(P):
+            vs = self.get_verts()
+            from _graphics import Polygon as _P
+            q = _P([v[0] for v in vs], [v[1] for v in vs])
+            for k in ("xs", "ys", "_xdata", "_ydata"):
+                setattr(pr, k, getattr(q, k))
+            return draw(P)
+        pr.svg = svg
 
     def get_path(self):
         return self._path
@@ -450,10 +471,6 @@ class FancyArrow(Polygon):
         pr = self._drawn()
         if pr is not None:
             from matplotlib.pyplot import _patch_prim
-            if "bbox" not in pr.__dict__:
-                # (the data limits stay the arrow's when it was added, as matplotlib's dataLim)
-                b = pr.bbox()
-                pr.bbox = lambda: b
             q = _patch_prim(self, self._face_default)
             for k in ("xs", "ys", "_xdata", "_ydata"):
                 setattr(pr, k, getattr(q, k))

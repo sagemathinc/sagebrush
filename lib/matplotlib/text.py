@@ -37,6 +37,16 @@ def _font_size(size):
     return 1.0 if size < 1.0 else size
 
 
+def _check_color(color):
+    # (an invalid colour its ValueError, as matplotlib's set_color; one Sagebrush's converter cannot read yet (an
+    # xkcd: name) kept as given, as before)
+    from matplotlib.colors import to_rgba
+    try:
+        to_rgba(color)
+    except NotImplementedError:
+        pass
+
+
 def _check(v, ok, what):
     if v not in ok:
         raise ValueError("%r is not a valid value for %s. Supported values are %s" % (v, what, ", ".join(map(repr, ok))))
@@ -71,8 +81,7 @@ class Text:
         self._ha, self._va = _check(horizontalalignment, _HA, "align"), _check(verticalalignment, _VA, "align")
         self._size = _font_size(fontsize)
         if color is not None:
-            from matplotlib.colors import to_rgba
-            to_rgba(color)  # (an invalid one its ValueError, as matplotlib's set_color)
+            _check_color(color)
         self._color = rcParams["text.color"] if color is None else color
         self._visible = bool(visible)
 
@@ -127,8 +136,7 @@ class Text:
 
     def set_color(self, color):
         self._own("color")
-        from matplotlib.colors import to_rgba
-        to_rgba(color)  # (an invalid one its ValueError)
+        _check_color(color)
         self._color = color
 
     def get_visible(self):

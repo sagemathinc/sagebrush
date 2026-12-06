@@ -1561,6 +1561,8 @@ class Axes:
         p._prim = self._add(_patch_prim(p, p._face_default))
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
+        if hasattr(p, "_live"):
+            p._live()
         return p
 
     def arrow(self, x, y, dx, dy, **kwargs):
@@ -2199,7 +2201,8 @@ class Axes:
         # (auto: True autoscales the axis again from the next data, the limits given its view until then; None keeps
         # it as it was, autoscaling or not; False, the default, stops it, as matplotlib's)
         if auto is None:
-            auto = not self._opts.get("_" + a + "fixed")
+            # (this Axes' own flag, which a set_xlim(emit=False) on an Axes sharing the axis leaves as it was)
+            auto = self._autoscale_on(a)
         if auto:
             view = self._xlim() if a == "x" else self._ylim()
             lo = view[0] if lo is None else lo

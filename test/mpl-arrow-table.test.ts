@@ -151,3 +151,34 @@ print("negative", int(((a[:, :, 0] > .9) & (a[:, :, 1] < .1) & (a[:, :, 2] < .1)
       "negative True", ""].join("\n"));
   }
 });
+
+test("review rows: xkcd text colours kept, hidden table text, arrow vertices edited, ec=None, auto=None per Axes", () => {
+  const out = py(pre + `
+from matplotlib.text import Text
+print(Text(text='sample', color='xkcd:azure').get_text(), tr(lambda: Text(color='notacolour')).split(':')[0])
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([.5, .25, .3, .5])
+t = ax.table(cellText=[['x']], colWidths=[.00999999999999998]); c = t[0, 0]; c.get_text().set_visible(False)
+c.set_fontsize(2**60); fig.canvas.draw(); print(c.get_fontsize())
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([.5, .25, .3, .5])
+t = ax.table(cellText=[['x']], colWidths=[.009]); c = t[0, 0]; c.get_text().set_visible(False)
+c.set_fontsize(30.5); fig.canvas.draw(); print(c.get_fontsize())
+c.set_fontsize(2**60); print(tr(lambda: fig.canvas.draw()))  # (refusal, not a hang)
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([.25, .25, .5, .5]); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+a = ax.arrow(.2, .3, .4, 0, width=.12, length_includes_head=True, color='r'); a.get_xy()[:, 1] += .4
+b = io.BytesIO(); fig.savefig(b, format='png'); b.seek(0); im = plt.imread(b)
+print([tuple(int(round(float(v) * 255)) for v in im[y, x][:3]) for x, y in ((160, 240), (160, 160))])
+fig, ax = plt.subplots()
+print(ax.arrow(0, 0, 1, 0, color='red', ec=None).get_edgecolor(), ax.arrow(0, 0, 1, 0, color='red', edgecolor=None).get_edgecolor(),
+      ax.arrow(0, 0, 1, 0, color='red', fc=None).get_facecolor())
+fig, (a, b) = plt.subplots(2, sharex=True); a.set_xlim(1, 3, auto=False, emit=False); b.set_xlim(2, 4, auto=None, emit=False)
+print(a.get_autoscalex_on(), b.get_autoscalex_on())
+`);
+  assert.equal(out, [
+    "sample ValueError",
+    "1.152921504606847e+18",
+    "1.0",
+    "NotImplementedError: table text of font size 1.15292e+18 at 100 dpi is not in Sagebrush yet",
+    "[(255, 255, 255), (255, 0, 0)]",
+    "(0.0, 0.0, 0.0, 1.0) (1.0, 0.0, 0.0, 1.0) (0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)",
+    "False True", ""].join("\n"));
+});

@@ -98,38 +98,47 @@ class Cell(Rectangle):
             x = bx + bw * (1 - self.PAD)
         self._text._x, self._text._y = x, y
 
-    def _text_width(self, dpi, iw):
+    def _text_width(self, dpi, iw, ix=0.0):
         # (the text's width in axes units: Sagebrush's estimate, 0.6 em a character; none for no text, a pixel when
-        # hidden, as matplotlib's window extents)
+        # hidden, as matplotlib's window extents: the unit box back through transAxes' inverse (iw, ix), its rounding)
         t = self._text
         if not t.get_visible():
-            return iw
+            return (iw + ix) - ix
         s = t.get_text()
         if s == "":
             return 0.0
         _check_size(t.get_fontsize(), dpi)
         return 0.6 * t.get_fontsize() / 72.0 * dpi * max(len(u) for u in s.split("\n")) * iw
 
-    def get_required_width(self, dpi, iw):
-        return self._text_width(dpi, iw) * (1.0 + (2.0 * self.PAD))
+    def get_required_width(self, dpi, iw, ix=0.0):
+        return self._text_width(dpi, iw, ix) * (1.0 + (2.0 * self.PAD))
 
-    def auto_set_font_size(self, dpi, iw):
+    def auto_set_font_size(self, dpi, iw, ix=0.0):
         """Shrink the font size until the text fits the cell's width (at least 1), as matplotlib's: returns it."""
         fontsize = self.get_fontsize()
         width = self.get_width()
-        if fontsize > 1 and self.get_required_width(dpi, iw) > width:
-            # (straight to a little above where matplotlib's steps of 1 stop (fontsize - n is exact), then its steps)
-            k = self.get_required_width(dpi, iw) / fontsize
+        required = self.get_required_width(dpi, iw, ix)
+        if not (fontsize > 1 and required > width):
+            return fontsize
+        # (steps to take: a size FreeType can't render refused first, hidden text too, so the steps always end)
+        _check_size(fontsize, dpi)
+        if self._text.get_visible() and self._text.get_text() != "":
+            # (straight to a little above where matplotlib's steps of 1 stop (fontsize - n is exact), then its steps;
+            # not for hidden or empty text, whose width doesn't follow its size)
+            k = required / fontsize
             stop = max(1.0, width / k) if k > 0 else 1.0
             n = math.floor(fontsize - stop) - 2
             if n > 0:
                 fontsize -= n
                 self.set_fontsize(fontsize)
-        required = self.get_required_width(dpi, iw)
+        required = self.get_required_width(dpi, iw, ix)
         while fontsize > 1 and required > width:
+            if fontsize - 1 == fontsize:
+                raise NotImplementedError("table text of font size %g at %g dpi is not in Sagebrush yet"
+                                          % (fontsize, dpi))
             fontsize -= 1
             self.set_fontsize(fontsize)
-            required = self.get_required_width(dpi, iw)
+            required = self.get_required_width(dpi, iw, ix)
         return fontsize
 
     @property
@@ -281,20 +290,20 @@ class Table:
         f = self._axes.figure
         return np.float64(self.FONTSIZE / 72.0 * f.dpi / self._trans()[1] * 1.2)
 
-    def _auto_set_column_width(self, col, dpi, iw):
+    def _auto_set_column_width(self, col, dpi, iw, ix=0.0):
         cells = [cell for key, cell in self._cells.items() if key[1] == col]
-        max_width = max((cell.get_required_width(dpi, iw) for cell in cells), default=0)
+        max_width = max((cell.get_required_width(dpi, iw, ix) for cell in cells), default=0)
         for cell in cells:
             cell.set_width(max_width)
 
-    def _auto_set_font_size(self, dpi, iw):
+    def _auto_set_font_size(self, dpi, iw, ix=0.0):
         if len(self._cells) == 0:
             return
         fontsize = next(iter(self._cells.values())).get_fontsize()
         for key, cell in self._cells.items():
             if key[1] in self._autoColumns:
                 continue
-            fontsize = min(fontsize, cell.auto_set_font_size(dpi, iw))
+            fontsize = min(fontsize, cell.auto_set_font_size(dpi, iw, ix))
         for cell in self._cells.values():
             cell.set_fontsize(fontsize)
 
@@ -336,11 +345,11 @@ class Table:
         if not self._cells:
             return
         T = self._trans()
-        dpi, iw = self._axes.figure.dpi, T[4]
+        dpi, iw, ix = self._axes.figure.dpi, T[4], T[6]
         for col in self._autoColumns:
-            self._auto_set_column_width(col, dpi, iw)
+            self._auto_set_column_width(col, dpi, iw, ix)
         if self._autoFontsize:
-            self._auto_set_font_size(dpi, iw)
+            self._auto_set_font_size(dpi, iw, ix)
         self._positions()
         l, b, w, h = self._grid_bbox(T)
         if self._bbox is not None:
