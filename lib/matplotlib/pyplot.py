@@ -5146,7 +5146,12 @@ class Colorbar:
         a, kw = self._long(), dict(kw)
         minor = bool(kw.pop("minor", False))
         strfmt = self.ax._opts.get(a + "tick_strfmt")
-        if labels is None and strfmt is not None and not minor and not kw:
+        if labels is not None and not minor:
+            # (labels given: they replace format='s formatter, as matplotlib's FixedFormatter; ticks moved later keep
+            # them, by value)
+            for shared in self.ax._group(a):
+                shared._opts.pop(a + "tick_strfmt", None)
+        elif labels is None and strfmt is not None and not minor and not kw:
             # (format=: its formatter's labels of the values as given, their types kept ('{x:d}' of ints))
             from _graphics import _strfmt_labels
             labels = _strfmt_labels(strfmt, list(ticks))
@@ -5213,6 +5218,12 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
+    # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
+    # sets its locator and formatter)
+    for k in ("ticks", "ticklabels", "ticklabels_pos"):
+        cax._opts.pop(cb._long() + k, None)
+    for k in ("ticks_given", "fmt"):
+        cax._opts.pop("_" + cb._long() + k, None)
     # (format=, a string: its labels for the long axis's ticks, the locator's or those set, as matplotlib's
     # FormatStrFormatter or StrMethodFormatter; none, an explicit cax's earlier one dropped; on every Axes sharing the
     # axis, as matplotlib's shared formatter)

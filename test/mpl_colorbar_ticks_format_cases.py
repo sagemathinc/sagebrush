@@ -120,3 +120,30 @@ def ticks_later(orientation):
 
 case("set_ticks after the constructor widens the view", ticks_later("vertical"))
 case("set_ticks after the constructor widens the view, horizontal", ticks_later("horizontal"))
+
+
+def labels_moved():
+    fig, ax = plt.subplots()
+    cb = fig.colorbar(ax.imshow([[0, 10]]), ticks=[0, 5, 10], format="T%g")
+    cb.set_ticks([0, 5, 10], labels=["lo", "mid", "hi"])
+    cb.set_ticks([5, 2, 0])
+    fig.canvas.draw()
+    return labels_of(cb)
+
+
+case("explicit labels kept when the ticks move", labels_moved)
+
+
+def reused_fixed():
+    out = []
+    for second in (None, "U%g"):
+        fig, ax = plt.subplots()
+        cax = fig.add_axes([.85, .1, .05, .8])
+        fig.colorbar(ax.imshow([[0, 10]]), cax=cax, ticks=[0, 5, 10], format="T%g")
+        cb = fig.colorbar(ax.imshow([[0, 10]]), cax=cax, format=second)
+        fig.canvas.draw()
+        out.append(labels_of(cb))
+    return out
+
+
+case("cax reused after fixed ticks and a format", reused_fixed)
