@@ -501,6 +501,17 @@ Cameron Davidson-Pilon, replicated styles from FiveThirtyEight.com"),
 the sixteen `seaborn-v0_8*.mplstyle` files ("Seaborn common parameters",
 "Seaborn deep palette", "Seaborn notebook context" and the like: the
 seaborn styles matplotlib ships, which it renamed `seaborn-v0_8-*` in 3.6).
+`lib/matplotlib/_path_simplify.py` (`simplify_path`, `clip_path`, and how
+`lib/_graphics.py`'s `Line._d` applies them) is ported from matplotlib 3.11.1's
+`src/path_converters.h` (`PathSimplifier`, and the `PathNanRemover` and
+`PathClipper` steps before it, as `src/_backend_agg.h` applies them) and
+`lib/matplotlib/path.py` (when a path is simplified). The changes made
+(clause 3 below): rewritten in Python over lists of points rather than as
+C++ vertex-source templates; only paths of straight segments (no curves,
+closed polygons or codes); the segment clipping (`clip_segment`) is
+Sagebrush's own Liang-Barsky, not Agg's, and the clip rectangle is widened
+by the line's width; the threshold is in pixels of the picture drawn (an SVG
+unit, or a PNG's pixel).
 
 `lib/matplotlib/pyplot.py`'s scatter collection getters (`_scatter_getters`, `_scatter_rows`, `_unfilled`) are
 ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `PathCollection`'s color handling

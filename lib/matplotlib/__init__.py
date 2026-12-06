@@ -3,6 +3,8 @@ renderer in _graphics.  Figures display inline in the notebook and save as
 SVG; see matplotlib.pyplot for what is supported."""
 
 import re as _re
+# (loaded with pyplot, for the lines it draws: lib/_graphics.py imports it when one is simplified)
+from matplotlib import _path_simplify  # noqa: F401
 
 __version__ = "3.10.0+sagebrush"
 
