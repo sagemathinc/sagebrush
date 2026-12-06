@@ -26,6 +26,8 @@ import { createOutputFrames, PACKAGED_SHELL } from "./output-frames.js";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
+import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
+import "../plotly/output.js";
 import { Reactive, SCOPE_SEP } from "../../src/notebook-reactive.ts";
 
 // A remote kernel's rich output (HTML, Markdown, SVG), isolated (OUT-ISO phase 2 for host kernels, issue #3539): the
@@ -408,6 +410,7 @@ export function createNotebook(root, opts = {}) {
       el.replaceWith(tmp);
       appendDisplay(tmp, { ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) }, el.sbMd ?? {}, !!el.sbResult, host);
       const fresh = [...tmp.children];
+      if (Object.hasOwn(el, "sbLoadedExecutionCount")) for (const child of fresh) child.sbLoadedExecutionCount = el.sbLoadedExecutionCount;
       tmp.replaceWith(...fresh);
       // (the loaded outputs' elements, for saveOutputs: still the same outputs, saved as loaded)
       const i = L ? L.els.indexOf(el) : -1;
@@ -526,6 +529,8 @@ export function createNotebook(root, opts = {}) {
     const el = box.lastElementChild;
     if (el && el !== before) {
       el.sbFull = { ...b };
+      // Plotly exports must retain the validated, sanitized figure.
+      if (el.classList.contains("plotly")) el.sbFull[PLOTLY] = el.sbBundle[PLOTLY];
       if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
       if (result) el.sbResult = true;
     }
@@ -534,6 +539,30 @@ export function createNotebook(root, opts = {}) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
     if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
     const fig = h("figure", "plot");
+    if (b[PLOTLY] !== undefined) {
+      const figure = figureJSON(b[PLOTLY]);
+      fig.classList.add("plotly");
+      fig.sbBundle = { ...b, [PLOTLY]: figure };
+      const view = document.createElement("sb-plotly-output");
+      view.rendererUrl = opts.loadAsset ? () => opts.loadAsset("sagebrush-plotly.js") : asset("sagebrush-plotly.js");
+      const png = b["image/png"];
+      if (typeof png === "string" && !pixels.take(imageSize("image/png", png), "image/png\n" + pictureKey(png))) view.savedPng = png;
+      view.figure = figure;
+      view.onFigure = (value) => {
+        fig.sbBundle[PLOTLY] = value;
+        if (fig.sbFull) fig.sbFull[PLOTLY] = value;
+        box.sbLoaded = null;
+      };
+      view.onImage = (png) => {
+        fig.sbBundle["image/png"] = png;
+        if (fig.sbFull) fig.sbFull["image/png"] = png;
+        // A freshly generated static image belongs in exports even for loaded outputs.
+        box.sbLoaded = null;
+      };
+      fig.appendChild(view);
+      box.appendChild(fig);
+      return;
+    }
     const svg = b["image/svg+xml"] && safeSvg(b["image/svg+xml"], pixels);
     // (a remote kernel's 3D scene or graph: our viewer over its data, its labels as text; its SVG never in this page,
     //  drawn in the isolated frame only when no view could be shown)
@@ -656,7 +685,7 @@ export function createNotebook(root, opts = {}) {
   }
 
   // A cell's output as Jupyter outputs (stream and display_data).
-  function saveOutputs(box) {
+  function saveOutputs(box, executionCount = null) {
     // outputs loaded from a file and not changed since are saved as they
     // were: every MIME type, metadata, errors and execution counts (the
     // page shows only some of them)
@@ -687,7 +716,8 @@ export function createNotebook(root, opts = {}) {
     const metaOf = (el) => el.sbMd ?? el.sbMeta ?? {};
     // (a run's value: Jupyter's execute_result, its execution_count the cell's (withCount); any other display,
     //  display_data)
-    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: null, data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
+    const countOf = (el) => Object.hasOwn(el, "sbLoadedExecutionCount") ? el.sbLoadedExecutionCount : executionCount;
+    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: countOf(el), data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
     for (const el of box?.children ?? []) {
       if (el.tagName === "PRE" && el.sbBundle) {
         outs.push(shown(el, dataOf(el)));
@@ -697,7 +727,7 @@ export function createNotebook(root, opts = {}) {
         const traceback = el.sbTraceback && el.sbTracebackText === text ? el.sbTraceback : text.replace(/\n$/, "").split("\n");
         outs.push({ output_type: "error", ename: el.sbError?.ename ?? "", evalue: el.sbError?.evalue ?? "", traceback });
       } else if (el.tagName === "PRE" && el.sbKind === "result") {
-        outs.push({ output_type: "execute_result", execution_count: null, data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
+        outs.push({ output_type: "execute_result", execution_count: countOf(el), data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
         for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
       } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out") || el.classList.contains("host-out")) && (el.sbBundle || el.sbFull)) {
@@ -714,7 +744,7 @@ export function createNotebook(root, opts = {}) {
         outs.push({ output_type: "display_data", data, metadata: (img && el.sbMeta) || {} });
       } else if (el.classList.contains("interact")) {
         stream("stdout", "[interactive controls: run the cell to use them]\n");
-        outs.push(...saveOutputs(el.querySelector(".iout")));
+        outs.push(...saveOutputs(el.querySelector(".iout"), executionCount));
       }
     }
     return outs;
@@ -722,7 +752,7 @@ export function createNotebook(root, opts = {}) {
   // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
   function cellOutputs(c) {
     const m = /\[(\d+)\]/.exec(c.n.textContent), n = m ? Number(m[1]) : null;
-    return saveOutputs(c.out).map((o) => (o.output_type === "execute_result" && o.execution_count == null ? { ...o, execution_count: n } : o));
+    return saveOutputs(c.out, n);
   }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
   // (the text the notebook writes into a cell's output in place: a stream is appended to the last <pre> (appendText),
@@ -732,7 +762,11 @@ export function createNotebook(root, opts = {}) {
   const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
-    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    if (box) {
+      // Plotly may discard unsupported template defaults. Never reuse the
+      // original loaded JSON in place of its validated saved output.
+      box.sbLoaded = box.querySelector("sb-plotly-output") ? null : { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    }
   }
   function loadOutputsInto(box, outs) {
     for (const o of outs ?? []) {
@@ -744,6 +778,7 @@ export function createNotebook(root, opts = {}) {
         pre.sbTraceback = tb;
         pre.sbTracebackText = pre.textContent;
       } else if (o.data) {
+        const before = box.lastElementChild;
         const b = {};
         // (a JSON MIME type's value, saved as its JSON (dataOf): as its text again, as the kernel sends it and as the
         //  3D viewer and the others read it; a list of lines, any other type's text)
@@ -753,6 +788,7 @@ export function createNotebook(root, opts = {}) {
           const pre = appendText(box, (b["text/plain"] ?? "") + "\n", false, result ? { result: true } : null);
           if (result && o.metadata && typeof o.metadata === "object" && Object.keys(o.metadata).length) pre.sbMd = o.metadata;
         } else appendDisplay(box, b, o.metadata, result);
+        if (result && box.lastElementChild && box.lastElementChild !== before) box.lastElementChild.sbLoadedExecutionCount = o.execution_count;
       }
     }
   }
@@ -3168,6 +3204,8 @@ export function createNotebook(root, opts = {}) {
     root,
     /** Every image file this document's Markdown cells refer to, loaded (or found missing): before an export. */
     imagesReady: async () => {
+      // Plotly's static image is generated by the real renderer before an export reads the MIME bundle.
+      await Promise.all([...root.querySelectorAll("sb-plotly-output")].map((v) => v.prepareImage()));
       if (!imageUrls) return;
       // (the paths of the document as it is now, again after each wait: one reloaded meanwhile, or a new image in it,
       //  is waited for too, until a wait ends with every image it refers to settled)
