@@ -283,7 +283,8 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
   const BOT = "github-actions[bot]", RUN = "47541768323", MSG = `auto-dev run ${RUN} attempt 1`;
   const at = { id: 3, creator: BOT, payload: { attempt: true, cloud: OLD, core: OLD, run_id: RUN, run_attempt: "1", message: MSG, prior_version: "16fe8a04-3040-4694-bfc4-738e19cad3f5" }, state: "failure" };
   const fail = { id: 4, creator: BOT, payload: { cloud: OLD, core: OLD, run_id: RUN, deployed: "true", halt: true, outcome: "rollback failed", step: "post-deploy-checks" }, state: "failure" };
-  const RUNINFO = { id: Number(RUN), path: ".github/workflows/cloud-dev.yml", repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master" };
+  // (the run: this repository's cloud-dev.yml, dispatched on master at DEP, on M's first-parent line in the fake git)
+  const RUNINFO = { id: Number(RUN), path: ".github/workflows/cloud-dev.yml", repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master", head_sha: DEP, event: "workflow_dispatch" };
   const w = (o = {}) => {
     const x = world({ records: o.records ?? [fail, at, SEEDREC] });
     x.routes[`/repos/${REPO}/actions/runs/${RUN}`] = { ...RUNINFO, ...o.run };
@@ -344,6 +345,27 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
     assert.match(x.deploy.reason, re);
     assert.equal(x.deploy.adoption, null);
   }
+  // (SEC H1: head_branch is only a ref name: a tag named master reports it too.  The run's commit must be on master's
+  // first-parent line, and its event a dispatch or the schedule)
+  const SIDE = S("6"), TAG = S("a");
+  const sideGit = { has: (r) => ORDER.includes(r) || r === SIDE || r === TAG, isAncestor: (a, b) => a === SIDE || (ORDER.includes(a) && ORDER.indexOf(a) <= ORDER.indexOf(b)) };
+  for (const [o, g, re] of [
+    [{ run: { head_sha: TAG } }, {}, /its commit aaaaaaaa isn't on master's first-parent line/],
+    [{ run: { head_sha: TAG } }, sideGit, /its commit aaaaaaaa isn't on master's first-parent line/],
+    [{ run: { head_sha: SIDE } }, sideGit, /its commit 66666666 isn't on master's first-parent line/],
+    [{ run: { head_sha: null } }, {}, /its commit null isn't on master's first-parent line/],
+    [{ run: { event: "push" } }, {}, /its event is "push", not workflow_dispatch or schedule/],
+    [{ run: { event: "pull_request_target" } }, {}, /its event is "pull_request_target"/],
+    [{ run: { event: undefined } }, {}, /its event is null/],
+  ]) for (const records of [undefined, withV(V1)]) {
+    const x = await plan(w({ ...o, records }), { git: g, inputs: person });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /^adopt_run "47541768323": the version it deployed can't be identified: run 47541768323 isn't this repository's \.github\/workflows\/cloud-dev\.yml on master: /);
+    assert.match(x.deploy.reason, re);
+    assert.equal(x.deploy.adoption, null);
+  }
+  // (the schedule's run, at master's head itself: accepted, as the dispatch at DEP above)
+  assert.equal((await plan(w({ run: { event: "schedule", head_sha: M } }), { inputs: person })).deploy.action, "deploy");
   // (its n must derive)
   assert.match((await plan(w(), { inputs: person, nOf: (m) => (m === OLD ? (() => { throw new Error("off the line"); })() : nOf(m)) })).deploy.reason, /^adopt_run "47541768323": no release n for 77777777: off the line/);
   // (the schedule, plan-only or a dispatch without resume never adopts)

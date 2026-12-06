@@ -74,7 +74,8 @@ const key = (m) => `${m.name} ${m.sha256}`;
 // the baseline is the run's (its message, attempt, commits), and a failure record of the run written after that
 // attempt has deployed true, halt and outcome "rollback failed" or "restore check failed".  Every record naming the run
 // must be the bot's.  The version it deployed: plan.mjs reads it from that run's own deploy job log, the run proven
-// this repository's cloud-dev.yml on master with one deploy job (its `after:` line and cf's Current Version ID); the
+// this repository's cloud-dev.yml on master (a dispatch or the schedule, its commit on master's first-parent line, not
+// only a ref named master) with one deploy job (its `after:` line and cf's Current Version ID); the
 // failure record's deployed_version (written since recover reports it), when present, must be the same version, and is
 // never enough alone.  dev-state.mjs prior then requires the live version to be that one, serving derive(cloud) and a
 // stamp with its core.  One exception to "every gate from the real baseline": the D1 inventory is the baseline's plus

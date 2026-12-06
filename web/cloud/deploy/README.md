@@ -58,8 +58,10 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   (`gates.mjs`, `adoptionOf`).  Its attempt must be the newest after the baseline.  A failure record of the run after
   that attempt must say deployed true, outcome `rollback failed` or `restore check failed`.  Its n is derived from its
   commit.  The version it deployed always comes from the run itself (`plan.mjs`, `runVersion`).  The run must be this
-  repository's `cloud-dev.yml` on master, with exactly one deploy job.  That job's log must hold exactly one `after:
-  ... deployed true` line, and cf's one Current Version ID must be the same version.  The record's `deployed_version`,
+  repository's `cloud-dev.yml` on master: a dispatch or the schedule, at a commit on master's first-parent line.  A
+  ref named `master` alone isn't enough, since a tag can have that name.  The run must have exactly one deploy job.
+  That job's log must hold exactly one `after: ... deployed true` line, and cf's one Current Version ID must be the
+  same version.  The record's `deployed_version`,
   when present, must also be that version.  The record alone is never enough, since every workflow here writes
   records as the same bot.  `dev-state.mjs prior` then requires the live version to be exactly that version, serving
   that n and a stamp with that core.  A deployment carrying the run's message must be the same version.  Otherwise it
