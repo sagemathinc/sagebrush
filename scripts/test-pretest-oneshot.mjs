@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as O from "../ci/pretest/oneshot.mjs";
 import * as T from "../ci/pretest/table.mjs";
+import * as W from "../ci/pretest/worker-run.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
@@ -40,12 +41,20 @@ try {
   mkdirSync(join(origin, "engine"), { recursive: true });
   copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
   writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
+  // (the build of M's modules: each one says what it was built from; an engine marked broken doesn't build)
+  writeFileSync(join(origin, "scripts", "build-engine.mjs"), 'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";\nconst e = readFileSync("engine/e.txt", "utf8");\nif (e.includes("broken")) { console.log("error[E0425]: the engine is broken"); process.exit(101); }\nif (e.includes("shared")) { const { spawn } = await import("node:child_process"); const k = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true, env: { PATH: process.env.PATH } }); writeFileSync("helper.pid", String(k.pid)); writeFileSync(process.env.SHARED_PID, String(k.pid)); k.unref(); }\nif (e.includes("stall")) { const { spawn } = await import("node:child_process"); const k = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true, env: { PATH: process.env.PATH } }); writeFileSync(process.env.STALL_PID, String(k.pid)); setInterval(() => {}, 1000); }\nmkdirSync("wasm", { recursive: true });\nfor (const m of ["sagebrush-engine.wasm", "sagebrush-mp.wasm"]) writeFileSync(`wasm/${m}`, `built from ${e}`);\nwriteFileSync("wasm/notes.txt", "not a module");\n');
+  // (a helper the build left for the check: it must still be running, as it would under CI's one job; with
+  //  engine/e.txt saying "exit", the check ends it and waits for it to be gone, reaped, not left a zombie)
+  writeFileSync(join(origin, "scripts", "check-fresh-wasm.mjs"), 'import { existsSync, readFileSync } from "node:fs";\nif (existsSync("helper.pid")) {\n  const pid = Number(readFileSync("helper.pid", "utf8"));\n  try { process.kill(pid, 0); } catch { console.log("the build helper is gone"); process.exit(1); }\n  if (readFileSync("engine/e.txt", "utf8").includes("exit")) {\n    process.kill(pid, "SIGTERM");\n    const end = Date.now() + 3000;\n    for (;;) { try { process.kill(pid, 0); } catch { break; } if (Date.now() > end) { console.log("the helper is still there (a zombie?)"); process.exit(1); } await new Promise((r) => setTimeout(r, 50)); }\n  }\n}\n');
+  // (master's pins record its own engine source here; a master with pending pins is made below)
+  writeFileSync(join(origin, "scripts", "wasm-pins.mjs"), 'console.log(process.argv.includes("--state") ? "current" : "")\n');
   writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
     "name: t\non: push\njobs:\n" +
     "  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: test -f a.txt && test -f b.txt\n" +
     "  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: \"false\"\n" +
     // (fails the first time anywhere on this machine, then passes: a clash between lanes, as the night run sees one)
-    "  shaky:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f \"$SHAKY_MARK\" || { touch \"$SHAKY_MARK\"; false; }\n" +
+    "  shaky:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$WASM_LOG\" || { echo \"shaky $(cat wasm/sagebrush-engine.wasm 2>/dev/null || echo none)\" >> \"$WASM_LOG\"; }\n      - run: test -f \"$SHAKY_MARK\" || { touch \"$SHAKY_MARK\"; false; }\n" +
+    "  sees:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$WASM_LOG\" || { echo \"sees $(cat wasm/sagebrush-engine.wasm 2>/dev/null || echo none) $(cat wasm/sagebrush-mp.wasm 2>/dev/null || echo none)\" >> \"$WASM_LOG\"; }\n" +
     "  mac:\n    runs-on: macos-15\n    steps:\n      - run: \"false\"\n" +
     // (rebuilt only when a PR changes engine/; here it fails, so a rebuild shows)
     "  engine-wasm:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n");
@@ -67,6 +76,10 @@ try {
   const plain = branch("plain", "b.txt", "pr\n");
   const conflicting = branch("conflicting", "c.txt", "theirs\n");
   const engine = branch("engine", "engine/e.txt", "changed\n");
+  const broken = branch("broken", "engine/e.txt", "broken\n");
+  const stall = branch("stall", "engine/e.txt", "stall\n");
+  const shared = branch("shared", "engine/e.txt", "shared\n");
+  const sharedExit = branch("shared-exit", "engine/e.txt", "shared exit\n");
   // (a PR whose workflow no longer has the good job: master's plan still does, so it comes back missing)
   const wf = join(origin, ".github", "workflows", "ci.yml");
   const drops = branch("drops", ".github/workflows/ci.yml", readFileSync(wf, "utf8").replace(/  good:\n(?:    .*\n|      .*\n)*/, ""));
@@ -113,7 +126,12 @@ try {
   ok(c.outcome === "conflict" && Object.keys(c.jobs).length === 0 && !existsSync(join(dir, "work-conflict", "lane-0")), "a conflicting PR is a conflict, and no lane is made");
 
   // a PR that changes engine/: the engine is rebuilt (its jobs together)
-  const e = await O.run(at("engine", 9, engine), Date.now, { SHAKY_MARK: join(marks, "shaky-e") });
+  const e = await O.run(at("engine", 9, engine), Date.now, { SHAKY_MARK: join(marks, "shaky-e"), WASM_LOG: join(marks, "wasm-e") });
+  const seen = readFileSync(join(marks, "wasm-e"), "utf8").trim().split("\n");
+  ok(seen.includes("sees built from changed built from changed"), `with the engine rebuilt, a job in another lane tests M's own modules, every one of them (${JSON.stringify(seen)})`);
+  ok(seen.filter((l) => l.startsWith("shaky ")).length === 2 && seen.filter((l) => l.startsWith("shaky ")).every((l) => l === "shaky built from changed"), "and so does a failed job's retry, alone: it runs again on M's engine");
+  ok(existsSync(join(dir, "work-engine", "engine-build", "wasm", "sagebrush-engine.wasm")) && !existsSync(join(dir, "work-engine", "lane-0", "wasm", "notes.txt")), "M's modules are built once, in a clone of their own; only the modules are laid into the lanes");
+  ok(e.jobs.shaky?.[0] === "flaky", "a job that failed then passed on the rebuilt engine is flaky (the retry isn't refused for an engine run)");
   // (engine-wasm is planned; here ci-local refuses its lane, as there are no pinned modules in this scratch repository,
   // so that lane never reaches its report: the run is infra, never a pass)
   ok(e.engine === "rebuilt" && "engine-wasm" in e.jobs && e.jobs["engine-wasm"][0] !== "pass" && e.outcome === "infra" && /^lane \d+: /.test(e.why ?? ""), `a PR that changes engine/ gets the engine rebuilt (engine-wasm is planned); its refused lane makes the run infra (${e.outcome}, ${e.why})`);
@@ -161,6 +179,66 @@ try {
   ok(o2.outcome === "fail" && o2.jobs.good?.[0] === "pass" && o2.jobs.bad?.[0] === "fail" && o2.missing.length === 0, "with --ci-local, the trusted copy plans and runs every lane over the old one");
   const o3 = await O.run({ ...at("old3", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "nope.py") });
   ok(o3.outcome === "infra" && /^ci-local: /.test(o3.why ?? ""), "a --ci-local file that isn't there is infra, before planning");
+  // (a master whose pins are pending: its pinned modules are an older engine's, so the run builds the engine, as make
+  //  test does, though the PR doesn't change engine/)
+  const pend = join(dir, "pending-pins");
+  git(dir, "clone", "-q", origin, pend);
+  git(pend, "checkout", "-q", "master");
+  writeFileSync(join(pend, "scripts", "wasm-pins.mjs"), 'console.log("pending")\n');
+  git(pend, "commit", "-q", "-am", "pins pending");
+  const pendMaster = git(pend, "rev-parse", "HEAD");
+  git(pend, "update-ref", "refs/heads/plain", plain);
+  const pp = await O.run({ ...at("pend", 7, plain), master: pendMaster, repo: pend, budgetMin: -1 }, Date.now, { SHAKY_MARK: join(marks, "shaky-pend"), WASM_LOG: join(marks, "wasm-pend") });
+  ok(readFileSync(join(marks, "wasm-pend"), "utf8").includes("sees built from base"), "with master's pins pending, every job tests M's own build, not the pinned modules");
+  ok(pp.engine === "rebuilt" && pp.pins === "pending" && "engine-wasm" in pp.jobs, `with master's pins pending, the run rebuilds the engine though the PR doesn't touch engine/ (${pp.engine}, pins ${pp.pins})`);
+  ok(r.engine === "pinned" && r.pins === "current", "with master's pins current and engine/ untouched, the pinned engine is tested");
+  ok(JSON.stringify(O.BUILD_STEPS) === JSON.stringify([["scripts/build-engine.mjs"], ["scripts/check-fresh-wasm.mjs"]]), "the build is CI's: build-engine, then check-fresh-wasm");
+  {
+    // (a build that stalls is killed at its bound, its whole process group with it, and says so)
+    const pidFile = join(marks, "stall-pid");
+    process.env.STALL_PID = pidFile;
+    const tree = git(origin, "merge-tree", "--write-tree", master2, stall).split("\n")[0];
+    const t0 = Date.now();
+    mkdirSync(join(dir, "work-stall"));
+    // (the row's own bound: a build that is never killed fails the row instead of hanging the suite)
+    const s = await Promise.race([O.buildModules({ work: join(dir, "work-stall"), master: master2, head: stall, cpus: 2 }, origin, tree, { timeoutMs: 1500 }),
+      new Promise((r) => setTimeout(() => r({ ok: true, why: "never killed", log: pidFile }), 20_000).unref())]);
+    delete process.env.STALL_PID;
+    const kid = Number(readFileSync(pidFile, "utf8"));
+    await new Promise((r) => setTimeout(r, 300));
+    let kidAlive = true;
+    try { process.kill(kid, 0); } catch { kidAlive = false; }
+    ok(!s.ok && /timed out/.test(s.why) && Date.now() - t0 < 15_000 && !kidAlive && /passed its bound/.test(readFileSync(s.log, "utf8")),
+      `a stalled engine build is killed at its bound, with everything it started (a helper in a process group of its own too), and says it timed out (${s.why}, ${Date.now() - t0} ms, child ${kidAlive ? "alive" : "gone"})`);
+  }
+  {
+    // (a helper the build leaves for its next step is still there for it; at the build's end it's gone)
+    const pidFile = join(marks, "shared-pid");
+    process.env.SHARED_PID = pidFile;
+    const tree = git(origin, "merge-tree", "--write-tree", master2, shared).split("\n")[0];
+    mkdirSync(join(dir, "work-shared"));
+    const s = await O.buildModules({ work: join(dir, "work-shared"), master: master2, head: shared, cpus: 2 }, origin, tree, { timeoutMs: 20_000 });
+    delete process.env.SHARED_PID;
+    const kid = Number(readFileSync(pidFile, "utf8"));
+    await new Promise((r) => setTimeout(r, 300));
+    let kidAlive = true;
+    try { process.kill(kid, 0); } catch { kidAlive = false; }
+    if (kidAlive) process.kill(kid, "SIGKILL");
+    // (and one the next step ends is reaped at once: the step sees it gone, not a zombie)
+    process.env.SHARED_PID = join(marks, "shared-exit-pid");
+    const tree2 = git(origin, "merge-tree", "--write-tree", master2, sharedExit).split("\n")[0];
+    mkdirSync(join(dir, "work-shared-exit"));
+    const s2 = await O.buildModules({ work: join(dir, "work-shared-exit"), master: master2, head: sharedExit, cpus: 2 }, origin, tree2, { timeoutMs: 20_000 });
+    delete process.env.SHARED_PID;
+    ok(s2.ok, `a helper that a later step ends is reaped at once, so that step sees it gone (${s2.ok ? "built" : s2.why}: ${s2.ok ? "" : readFileSync(s2.log, "utf8").trim().split("\n").pop()})`);
+    ok(s.ok && !kidAlive, `a helper the build starts (its own group, its own environment) serves the build's next step, and is gone at the build's end (${s.ok ? "built" : s.why}, helper ${kidAlive ? "left running" : "gone"})`);
+  }
+  {
+    const b = await O.run(at("broken", 13, broken), Date.now, { SHAKY_MARK: join(marks, "shaky-b"), WASM_LOG: join(marks, "wasm-b") });
+    ok(b.outcome === "fail" && /didn't build/.test(b.why) && !existsSync(join(marks, "wasm-b")) && b.diag.some((l) => /E0425/.test(l)),
+      `a PR whose engine doesn't build fails, no job runs on a stale engine, and the build's own error is shown (${b.outcome}, ${b.why})`);
+  }
+  ok(O.pinsState(join(dir, "nowhere")) === "unknown", "pins that can't be read are unknown, so the engine is rebuilt, never trusted");
   const o4 = await O.run({ ...at("old4", 7, plain), master: oldMaster, repo: old, ciLocal: join(dir, "no<b>@all\"`'.py") });
   ok(o4.outcome === "infra" && /^ci-local: /.test(o4.why ?? "") && !/[<>@"'`]/.test(o4.why), `why is cut to plain characters, whatever the error said (${o4.why})`);
 
@@ -244,15 +322,24 @@ try {
   try { O.parseArgs(["--pr", "0", "--head", plain, "--master", master2, "--out", "x"]); } catch { bad0 = true; }
   ok(bad0, "--pr 0 with another head is refused");
   ok(O.NOT_ALONE.includes("examples-census"), "a job that reads another job's artifacts isn't planned");
-  ok(!O.retryable("node-tests", "rebuilt") && O.retryable("node-tests", "pinned") && O.retryable("web-sync", "rebuilt"), "with the engine rebuilt, an engine job that failed isn't run again alone (it would test the pinned engine)");
-  ok(O.retryList(["checks", "node-tests", "web-sync"], { checks: "pass", "node-tests": "fail", "web-sync": "fail" }, "rebuilt").join() === "web-sync" && O.retryList(["node-tests"], { "node-tests": "fail" }, "pinned").join() === "node-tests",
-    "the retry list: failed jobs only, never an engine job when the engine was rebuilt");
+  ok(O.retryWasm("engine-rust", "rebuilt", "/b") === "/b" && O.retryWasm("node-tests", "rebuilt", "/b") === "/b" && O.retryWasm("engine-wasm", "rebuilt", "/b") === null && O.retryWasm("node-tests", "pinned", "/b") === null,
+    "a retry on a rebuilt run lays in the run's build (every job but engine-wasm, which builds its own); a pinned run's, none");
+  {
+    const empty = join(dir, "no-modules");
+    mkdirSync(empty);
+    writeFileSync(join(empty, "notes.txt"), "x");
+    let threw = false;
+    try { W.layModules(empty, join(dir, "lay-to")); } catch { threw = true; }
+    ok(threw, "a build directory with no modules in it is refused, never laid in as nothing");
+  }
+  ok(O.retryList(["checks", "node-tests", "engine-rust", "web-sync"], { checks: "pass", "node-tests": "fail", "engine-rust": "fail", "web-sync": "fail" }).join() === "node-tests,engine-rust,web-sync",
+    "the retry list: every failed job, engine jobs included, in the plan's order");
   const cut2 = { v: 1, error: null, interrupted: "SIGTERM", unresolved: null, failed: true, jobs: [{ name: "mx", index: 0, ok: true, seconds: 1 }] };
   ok(O.retryState(cut2, "mx") === "missing" && O.retryState({ ...cut2, interrupted: null, failed: false }, "mx") === "pass", "a retry cut short (a TERM after one passing row) proves nothing: the failure stands, never flaky");
   const okLane = { v: 1, error: null, interrupted: null, unresolved: null, failed: false, jobs: [{ name: "a", ok: true }] };
   ok(O.laneTrouble(okLane) === null && O.laneTrouble({ ...okLane, error: "wasm_fetch" }) === "wasm_fetch" && O.laneTrouble({ ...okLane, interrupted: "SIGTERM" }) === "interrupted" && O.laneTrouble({ ...okLane, unresolved: "1 left" }) === "processes left" && O.laneTrouble({ ...okLane, failed: true }) === "run failed with no job failed" && O.laneTrouble({ ...okLane, failed: true, jobs: [{ name: "a", ok: false }] }) === null && O.laneTrouble({ log: "x", jobs: [] }) === "no result",
     "a lane's result is trusted only when it ran its list to its report: an error, an interruption, a process left, a run that failed with no job failed, or no result at all is trouble");
-  const mainSrc = readFileSync(new URL("../ci/pretest/oneshot.mjs", import.meta.url), "utf8").split("if (import.meta.url")[1];
+  const mainSrc = readFileSync(new URL("../ci/pretest/oneshot.mjs", import.meta.url), "utf8").split("if (isMain())")[1];
   ok(/process\.exitCode = /.test(mainSrc) && !/process\.exit\(r\./.test(mainSrc) && mainSrc.indexOf("sb-result") < mainSrc.indexOf("sb-log"), "the console gets the result line first, and the process ends by itself, so a slow pipe still gets every line");
 
   // each failed job's log tail, for the console

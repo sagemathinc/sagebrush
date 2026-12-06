@@ -1,6 +1,11 @@
 """matplotlib.cm: ScalarMappable (what a colorbar shows: a colormap and the values
 it spans), the colormaps by name (cm.viridis) and their registry
 (matplotlib.colormaps), with matplotlib 3.11.1's names and errors."""
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 from collections.abc import Mapping as _Mapping
 from _cmap_data import NAMES_ALL as _NAMES_ALL, KNOWN as _KNOWN
 from matplotlib.colors import Colormap, Normalize
@@ -51,7 +56,9 @@ class ColormapRegistry(_Mapping):
 
     def get_cmap(self, cmap):
         if cmap is None:
-            return self["viridis"]
+            # (rcParams['image.cmap'], as matplotlib's)
+            from matplotlib import rcParams
+            return self[rcParams["image.cmap"]]
         if isinstance(cmap, Colormap):
             return cmap
         if isinstance(cmap, str):
@@ -111,7 +118,10 @@ class ScalarMappable:
 
     def set_cmap(self, cmap):
         cmap = _cmap(cmap)
-        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap or "viridis")
+        if cmap is None:
+            from matplotlib import rcParams
+            cmap = rcParams["image.cmap"]
+        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
 
     def to_rgba(self, x, alpha=None):
         # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's
@@ -126,7 +136,8 @@ def get_cmap(name=None, lut=None):
     matplotlib.colormaps.get_cmap.  (matplotlib 3.11.1 has no cm.get_cmap:
     it stays, as Sagebrush's Core API has it.)"""
     if lut is not None:
-        raise NotImplementedError("get_cmap(name, lut): a colormap resampled to lut colors is not in Sagebrush yet")
+        # (matplotlib's: the colormap resampled to lut colors)
+        return _colormaps.get_cmap(name).resampled(lut)
     return _colormaps.get_cmap(name)
 
 
@@ -136,4 +147,11 @@ for _n in _NAMES_ALL:
 
 
 def __getattr__(name):
-    raise AttributeError("module 'matplotlib.cm' has no attribute %r" % name)
+    msg = "module 'matplotlib.cm' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

@@ -309,7 +309,10 @@ export const LATEX_LAZY_CAPS = {
   // (71,735 / 24,521: Nov 28 2026, notebook images (#1962) merged with master: image-store.ts's helpers and its
   //  owner-folder check, which this chunk carries; measured by CI on the shipped build of the merge 1e35108e (bun 1.4.4):
   //  71,671 / 24,457, + 64; to be read again on the build where the workspace loads the image store lazily)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71735, gzip: 24521 },
+  // (71,819 / 24,544: Dec 4 2026, board pictures as workspace files (#1964) merged with master f3dfe3e5: the board-pictures
+  //  helpers the agent pairing's copy carries; measured on a fresh build of the merge with bun 1.4.4 and node 24.21.0:
+  //  71,755 / 24,480, + 64)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71819, gzip: 24544 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the

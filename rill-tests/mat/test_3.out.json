@@ -1,0 +1,391 @@
+{
+ "cases": [
+  {
+   "id": "mat3-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  0.6 -0.2\n[2,] -0.2  0.4\n"
+  },
+  {
+   "id": "mat3-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.8  0.6\n     [,1] [,2]\n[1,] -0.8   -1\n[2,]  0.6    1\n"
+  },
+  {
+   "id": "mat3-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] 0.75  0.5 0.25\n[2,] 0.50  1.0 0.50\n[3,] 0.25  0.5 0.75\n"
+  },
+  {
+   "id": "mat3-4",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 2, 2, 4), 2)) : \n  Lapack routine dgesv: system is exactly singular: U[2,2] = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-5",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 1, 1, 1 + 1e-17), 2)) : \n  Lapack routine dgesv: system is exactly singular: U[2,2] = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-6",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(1:6, 2)) : 'a' (2 x 3) must be square\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-7",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(1:4, 2), 1:3) : \n  'b' (3 x 1) must be compatible with 'a' (2 x 2)\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.2\n     [,1]\n[1,] 0.25\n"
+  },
+  {
+   "id": "mat3-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2\n[1] 0\n[1] 4\n"
+  },
+  {
+   "id": "mat3-10",
+   "status": 1,
+   "stderr": "Error in determinant.matrix(x, logarithm = TRUE, ...) : \n  'x' must be a square matrix\nCalls: det -> determinant -> determinant.matrix\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 1\n"
+  },
+  {
+   "id": "mat3-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]     [,2]\n[1,]    2 1.000000\n[2,]    0 1.414214\n"
+  },
+  {
+   "id": "mat3-13",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(c(1, 2, 2, 1), 2)) : \n  the leading minor of order 2 is not positive\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       [,1]  [,2]\n[1,]  0.375 -0.25\n[2,] -0.250  0.50\n"
+  },
+  {
+   "id": "mat3-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    0    0\n[2,]    0    1    0\n[3,]    0    0    1\n     [,1] [,2] [,3]\n[1,]  1.5    0    0\n[2,]  0.0    2    0\n[3,]  0.0    0    3\n     [,1] [,2] [,3]\n[1,]    2    0    0\n[2,]    0    2    0\n[3,]    0    0    2\n     [,1] [,2] [,3]\n[1,]    1    0    0\n[2,]    0    1    0\n"
+  },
+  {
+   "id": "mat3-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5 9\n[1] 1 4\n"
+  },
+  {
+   "id": "mat3-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    2\n<0 x 0 matrix>\n"
+  },
+  {
+   "id": "mat3-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    2    4    6\n[3,]    3    6    9\n     [,1] [,2] [,3]\n[1,]    2    3    4\n[2,]    3    4    5\n     [,1] [,2]\n[1,]    1    1\n[2,]    4    8\n[3,]    9   27\n"
+  },
+  {
+   "id": "mat3-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x  y  z\na 10 20 30\nb 20 40 60\n"
+  },
+  {
+   "id": "mat3-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]   [,2]\n[1,] 2.250 3.3750\n[2,] 3.375 5.0625\n"
+  },
+  {
+   "id": "mat3-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n[2,]   -1    1\n"
+  },
+  {
+   "id": "mat3-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              [,1]          [,2]\n[1,]  9.007199e+14 -9.007199e+14\n[2,] -9.007199e+14  9.007199e+14\n"
+  },
+  {
+   "id": "mat3-23",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 2, 3, 4, 5, 6, 7, 8, 9), 3)) : \n  Lapack routine dgesv: system is exactly singular: U[3,3] = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-24",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1e-20, 0, 0, 1), 2)) : \n  system is computationally singular: reciprocal condition number = 1e-20\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              [,1]          [,2]\n[1,]  999911107321 -999911107320\n[2,] -999911107320  999911107320\n"
+  },
+  {
+   "id": "mat3-26",
+   "status": 1,
+   "stderr": "Error in diag(NaN) : invalid 'nrow' value (too large or NA)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-27",
+   "status": 1,
+   "stderr": "Error in diag(-1) : invalid 'nrow' value (< 0)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-28",
+   "status": 1,
+   "stderr": "Error in diag(NA) : invalid 'nrow' value (too large or NA)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    2\n      [,1]  [,2]\n[1,]  TRUE FALSE\n[2,] FALSE  TRUE\n"
+  },
+  {
+   "id": "mat3-30",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(numeric(0), 0, 0)) : 'a' is 0-diml\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-31",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(numeric(0), 0, 0)) : 'a' must have dims > 0\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-32",
+   "status": 1,
+   "stderr": "Error in chol2inv(matrix(numeric(0), 0, 0)) : \n  'size' argument must be a positive integer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-33",
+   "status": 1,
+   "stderr": "Error in diag(1, Inf) : invalid 'nrow' value (too large or NA)\nIn addition: Warning message:\nIn diag(1, Inf) : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n     [,1] [,2] [,3]\n     [,1] [,2] [,3]\n[1,]    0    1    1\n[2,]    0    0    2\n"
+  },
+  {
+   "id": "mat3-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] 0.25\n      [,1]  [,2]\n[1,]  1.64 -0.16\n[2,] -0.16  0.04\n     [,1]\n[1,] 0.04\n       [,1]   [,2]\n[1,]  1e+20 -1e+20\n[2,] -1e+20  1e+20\n"
+  },
+  {
+   "id": "mat3-36",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(c(2, 0))) : \n  element (2, 2) is zero, so the inverse cannot be computed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-37",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(c(2, 3)), size = 3) : \n  'size' cannot exceed ncol(x) = 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-38",
+   "status": 1,
+   "stderr": "Error in chol2inv(matrix(1:6, 2)) : 'size' cannot exceed nrow(x) = 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-39",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(c(2, 3)), size = 0) : \n  'size' argument must be a positive integer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-40",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 2)), tol = 1) : \n  system is computationally singular: reciprocal condition number = 0.5\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1  0.0\n[2,]    0  0.5\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "mat3-42",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(2), matrix(numeric(0), 2, 0)) : \n  no right-hand side in 'b'\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-43",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(2), LINPACK = TRUE) : \n  the LINPACK argument has been defunct since R 3.1.0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-44",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = NA) : invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n[1] Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "mat3-46",
+   "status": 1,
+   "stderr": "Error in diag() : argument \"nrow\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-47",
+   "status": 1,
+   "stderr": "Error in diag(matrix(1:4, 2), nrow = 3) : \n  'nrow' or 'ncol' cannot be specified when 'x' is a matrix\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 4 \na b \n1 4 \n[1] 1 4\n<0 x 0 matrix>\n<0 x 0 matrix>\n"
+  },
+  {
+   "id": "mat3-49",
+   "status": 1,
+   "stderr": "Error in diag(numeric(0), 2) : 'x' must have positive length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-50",
+   "status": 0,
+   "stderr": "Warning message:\nIn FUN(X, Y, ...) : NAs produced by integer overflow\n",
+   "stdout": "[1] \"double\"\n           [,1]       [,2]\n[1,] 2500000000 2500050000\n[2,] 2500050000 2500100001\n     [,1]\n[1,]   NA\n"
+  },
+  {
+   "id": "mat3-51",
+   "status": 1,
+   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-52",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : non-numeric argument to binary operator\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0e+00 1e+20\n     [,1] [,2]         [,3]\n[1,]    1    0 0.000000e+00\n[2,]   -2    1 0.000000e+00\n[3,]    0    0 7.036874e+13\n"
+  },
+  {
+   "id": "mat3-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n     [,1]     [,2]\n[1,]    2 1.000000\n[2,]    0 1.414214\n"
+  },
+  {
+   "id": "mat3-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\na b \n1 4 \na b \n1 4 \n"
+  },
+  {
+   "id": "mat3-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "det-finite-past-lu-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.337001e+307\n[1] \"-2.337001075320916e+307\"\n"
+  },
+  {
+   "id": "det-lu-cancellation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "det-lu-cancellation-blas",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "det-dots-unevaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 5\n"
+  },
+  {
+   "id": "det-logarithm-twice",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-logarithm-twice-before-x",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-logarithm-twice-x-undefined",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-x-invisible-or-jump",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 2\ndone\n"
+  }
+ ],
+ "file": "rill-tests/mat/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

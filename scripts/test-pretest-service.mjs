@@ -2,10 +2,10 @@
 // ci: checks.6 order=37
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
 
@@ -112,7 +112,33 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(S.readApp(join(d2, "nope.json")) === null, "no ci/pretest/app.json: no App, so nothing is posted");
     writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, installation_id: 7 }));
     ok(S.readApp(join(d2, "app.json"))?.appId === "123456", "app.json names the App by its number");
-    for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })]]) {
+    ok(S.readApp(join(d2, "app.json")).installationId === "7" && S.readApp(join(d2, "app.json")).kmsKeyVersion === 1, "its installation's number is kept, and the key version is 1 when it names none");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, kms_key_version: 3 }));
+    ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 3 && S.readApp(join(d2, "app.json")).installationId === null, "a named key version is kept; no installation_id: none is checked");
+    ok(S.readApp(join(d2, "app.json")).shadow === false, "no shadow: gating (success or failure)");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, shadow: true }));
+    ok(S.readApp(join(d2, "app.json")).shadow === true, "shadow: true is kept");
+    // (the repository's own: the App, its installation, and the key version the controller signs with)
+    const mine = S.readApp();
+    // (the key version isn't pinned here: a rotation is a one-line change to app.json, and this suite must pass it)
+    ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
+      `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
+    ok(mine.shadow === true, "ci/pretest/app.json is in shadow mode (until the flip)");
+    writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
+    ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
+    for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
+      ["an installation_id that isn't a number", JSON.stringify({ app_id: 1, installation_id: "7 x" })],
+      ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })]),
+      // (Codex on #4381: each number judged by its JSON text: arrays, strings, 0 and fractions that parse to integers)
+      ...[[42], 0, "42", -42, null].map((v) => [`an installation_id of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, installation_id: v })]),
+      ...[[6050750], 0, "6050750"].map((v) => [`an app_id of ${JSON.stringify(v)}`, JSON.stringify({ app_id: v })]),
+      ["a kms_key_version of 1.0000000000000001 (a fraction that parses to 1)", '{"app_id": 1, "kms_key_version": 1.0000000000000001}'],
+      ["a kms_key_version of 1e0", '{"app_id": 1, "kms_key_version": 1e0}'],
+      ["a kms_key_version of 2.0", '{"app_id": 1, "kms_key_version": 2.0}'],
+      ["an app_id only inside a nested object", '{"x": {"app_id": 5}}'],
+      ["a duplicate app_id whose last value is a fraction", '{"app_id": 5, "app_id": 5.5}'],
+      ["an array", "[5]"],
+      ...["true", 1, null].map((v) => [`a shadow of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, shadow: v })])]) {
       writeFileSync(join(d2, "bad.json"), body);
       ok(throws(() => S.readApp(join(d2, "bad.json"))), `an app.json that's ${what} stops the service rather than posting as something else`);
     }
@@ -120,7 +146,10 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(u.bare === "/var/lib/pretest-ctl/bare.git" && u.masterCheckout === "/var/lib/pretest-ctl/master" && u.out === "/var/lib/pretest-ctl/runs.jsonl" && u.ledger === "/var/lib/pretest-ctl/ledger.jsonl" && !u.post && u.max === 4,
       "the unit's paths are the controller VM's state directory, and with no App it doesn't post");
     const up = S.unitArgs({ appId: "123456" });
-    ok(up.post === true && up.appId === "123456", "with the App, it posts as it");
+    ok(up.post === true && up.appId === "123456" && up.kmsKeyVersion === "1" && up.installationId === undefined, "with the App, it posts as it, signing with key version 1");
+    const ui = S.unitArgs({ appId: "123456", installationId: "188830525", kmsKeyVersion: 2 });
+    ok(ui.installationId === "188830525" && ui.kmsKeyVersion === "2" && ui.shadow === undefined, "app.json's installation and key version reach the controller's arguments; no shadow: gating");
+    ok(S.unitArgs({ appId: "123456", shadow: true }).shadow === true, "shadow: true reaches the controller as --shadow");
     const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
     S.ensureRepos(a2);
     S.ensureRepos(a2);
@@ -150,6 +179,33 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     });
     ok(r.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(r.stdout) && /^controller: /m.test(r.stderr) && !/unsettled|Warning: Detected/.test(r.stderr),
       `controller.mjs with no arguments (the installed unit) starts the service (exit ${r.status}; ${(r.stdout + r.stderr).trim().split("\n").slice(0, 2).join(" | ").slice(0, 160)})`);
+    // (and as ctl-1's unit runs it: through a link, /opt/pretest-ctl/current/ci/pretest/controller.mjs. Node resolves
+    //  the entry's links for import.meta.url but not process.argv[1], so a guard comparing the two as given never ran
+    //  the service there: the unit exited 0 at once, silent (Dec 6). The repository's root through a link is that shape)
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    symlinkSync(root, join(d3, "current"));
+    const entry = join(d3, "current", "ci", "pretest", "controller.mjs");
+    const l = spawnSync(process.execPath, [entry], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    ok(l.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(l.stdout),
+      `controller.mjs run through a linked directory (ctl-1's /opt/pretest-ctl/current) starts the service (exit ${l.status}; ${JSON.stringify(l.stdout.split("\n")[0].slice(0, 100))})`);
+    // (imported through the same link, it starts nothing: the guard still tells a run from an import)
+    const imp = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(entry).href)})`],
+      { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    ok(imp.status === 0 && imp.stdout === "", `controller.mjs imported through the link starts nothing (exit ${imp.status}, stdout ${JSON.stringify(imp.stdout.slice(0, 80))})`);
+    // (every ci/pretest entry script has this same guard, comparing argv[1]'s real path; none compares it as given)
+    // (with --preserve-symlinks-main, import.meta.url keeps the link's path: the service still starts)
+    const pl = spawnSync(process.execPath, ["--preserve-symlinks-main", entry], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    // (exactly one service: the entry, never also the copy service.mjs imports by its other path (Codex, Dec 6: two loops
+    //  on a node without import.meta.main))
+    const banners = (pl.stdout.match(/^controller: the service, /gm) ?? []).length;
+    ok(pl.status === 1 && banners === 1, `... and with --preserve-symlinks-main too, exactly one service (exit ${pl.status}; ${banners} banners)`);
+    // (every ci/pretest entry script has this same guard: node's import.meta.main, else argv[1] as given or resolved)
+    const guard = 'if (typeof import.meta.main === "boolean") return import.meta.main;';
+    const fallback = 'try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }';
+    for (const f of ["controller", "oneshot", "service", "table", "worker-run"]) {
+      const src = readFileSync(join(root, "ci", "pretest", `${f}.mjs`), "utf8");
+      ok(src.includes(guard) && src.includes(fallback) && !src.includes("pathToFileURL(process.argv[1]"), `${f}.mjs's entry guard is import.meta.main, else exactly one of argv[1] as given or resolved`);
+    }
   } finally {
     rmSync(d3, { recursive: true, force: true });
   }

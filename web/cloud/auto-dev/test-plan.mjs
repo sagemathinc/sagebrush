@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
-import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
+import { planCycle, inputsFrom, versionFromLog, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS, QUEUE_PREFIX } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
 
 const REPO = "sagemathinc/sagebrush";
@@ -81,7 +81,7 @@ function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC], older = {},
   };
   const at = { ...Object.fromEntries(ORDER.map((c) => [c, []])), ...older, [M]: runs };
   for (const [c, rs] of Object.entries(at)) {
-    lists[`/repos/${REPO}/actions/runs?head_sha=${c}&event=push&branch=master`] = { items: rs, key: "workflow_runs" };
+    lists[`/repos/${REPO}/actions/runs?head_sha=${c}`] = { items: rs, key: "workflow_runs" };
     for (const r of rs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/1/jobs`] = { items: jobsOf[r.id] ?? jobs, key: "jobs" };
   }
   for (const r of records) routes[`/repos/${REPO}/deployments/${r.id}/statuses?per_page=1`] = [{ state: r.state }];
@@ -97,11 +97,11 @@ test("plan: master green over the seed deploys master's head, with its n; the de
   assert.equal(d.enabled, true);
 });
 
-test("plan: only master's own push run of ci counts, read from the API: a pull request's, another branch's, another workflow's or another commit's isn't one", async () => {
+test("plan: a push run of ci counts only as master's own, read from the API: a pull request's, another branch's, another workflow's or another commit's isn't one", async () => {
   for (const o of [{ event: "pull_request" }, { head_branch: "feature" }, { name: "app" }, { head_sha: OLD }]) {
     const d = await plan(world({ runs: [run(o)] }));
     assert.equal(d.deploy.action, "skip", JSON.stringify(o));
-    assert.match(d.deploy.reason, /no push run of ci/);
+    assert.match(d.deploy.reason, /no push or merge-queue run of ci/);
   }
 });
 test("plan: a re-run, a run still going, a red run, or a required job missing or red: no deploy", async () => {
@@ -110,6 +110,69 @@ test("plan: a re-run, a run still going, a red run, or a required job missing or
   assert.match((await plan(world({ runs: [run({ conclusion: "failure" })] }))).deploy.reason, /concluded failure/);
   assert.match((await plan(world({ jobs: JOBS.slice(1) }))).deploy.reason, new RegExp(`job ${REQUIRED_JOBS[0].replace(/[()]/g, "\\$&")} x0`));
   assert.match((await plan(world({ jobs: JOBS.map((j, i) => (i === 2 ? { ...j, conclusion: "failure" } : j)) }))).deploy.reason, /failure/);
+});
+// (the merge queue's run of ci at a commit: GitHub's own branch for the group, in this repository)
+const mq = (o) => run({ id: 70, event: "merge_group", path: ".github/workflows/ci.yml", head_branch: `${QUEUE_PREFIX}pr-4731-${S("9")}`, head_repository: { full_name: REPO }, ...o });
+test("plan: the merge queue's green run at M counts as M's ci, M's push run pending or absent (the queue's tip, before its push run)", async () => {
+  for (const runs of [[mq({})], [run({ status: "pending", conclusion: null }), mq({})], [mq({}), run({ id: 51, status: "queued", conclusion: null })]]) {
+    const d = await plan(world({ runs }));
+    assert.equal(d.deploy.action, "deploy", `${JSON.stringify(runs.map((r) => [r.event, r.status]))}: ${d.deploy.reason}`);
+    assert.deepEqual([d.main, d.candidate.behind], [M, 0]);
+  }
+});
+test("plan: a merge-queue run counts only as GitHub's own group in this repository, of ci, at that commit", async () => {
+  for (const o of [{ head_branch: "gh-readonly-queue/other/pr-1-x" }, { head_branch: "master" }, { head_repository: { full_name: "someone/sagebrush" } }, { head_repository: undefined }, { name: "app" }, { path: ".github/workflows/experimental.yml" }, { head_sha: OLD }]) {
+    const d = await plan(world({ runs: [mq(o)] }));
+    assert.equal(d.deploy.action, "skip", JSON.stringify(o));
+    assert.match(d.deploy.reason, /no push or merge-queue run of ci at 33333333/, JSON.stringify(o));
+  }
+});
+test("plan: a merge-queue run cancelled (a superseded group) is no answer; red, re-run or a required job red is red, over a green run too", async () => {
+  const c = await plan(world({ runs: [mq({ conclusion: "cancelled" })] }));
+  assert.equal(c.deploy.action, "skip");
+  assert.match(c.deploy.reason, /cancelled \(a superseded merge group\)/);
+  assert.equal((await plan(world({ runs: [mq({ conclusion: "cancelled" }), run({})] }))).deploy.action, "deploy");
+  // (a push run cancelled, replaced by a newer push, is no answer either: the queue's green run at M decides)
+  const p = await plan(world({ runs: [run({ conclusion: "cancelled" })] }));
+  assert.equal(p.deploy.action, "skip");
+  assert.match(p.deploy.reason, /cancelled \(replaced by a newer push\)/);
+  assert.equal((await plan(world({ runs: [run({ conclusion: "cancelled" }), mq({})] }))).deploy.action, "deploy");
+  // (a merge group's run red on a job outside the deploy's still lands the commit: no answer, and a green push decides)
+  const q = await plan(world({ runs: [mq({ conclusion: "failure" })] }));
+  assert.equal(q.deploy.action, "skip");
+  assert.match(q.deploy.reason, /\(merge queue\) concluded failure: only a green merge-queue run counts/);
+  for (const runs of [[run({}), mq({ conclusion: "failure" })], [mq({ conclusion: "failure" }), run({})]]) assert.equal((await plan(world({ runs }))).deploy.action, "deploy", JSON.stringify(runs.map((r) => r.event)));
+  for (const [runs, re] of [[[mq({}), run({ conclusion: "failure" })], /concluded failure/], [[mq({ run_attempt: 2 })], /re-run/]]) {
+    const d = await plan(world({ runs }));
+    assert.notEqual(d.deploy.action, "deploy", JSON.stringify(runs));
+    assert.match(d.deploy.reason, re);
+  }
+  const j = await plan(world({ runs: [mq({})], jobsOf: { 70: JOBS.map((x, i) => (i === 1 ? { ...x, conclusion: "failure" } : x)) } }));
+  assert.notEqual(j.deploy.action, "deploy");
+  assert.match(j.deploy.reason, /run 70: job .* failure/);
+  // (a merge group's run without a required job, its change not affecting it: no answer; with M's push run green, M)
+  const k = await plan(world({ runs: [mq({})], jobsOf: { 70: JOBS.slice(1) } }));
+  assert.equal(k.deploy.action, "skip");
+  assert.match(k.deploy.reason, /\(merge queue\) didn't run job/);
+  assert.equal((await plan(world({ runs: [mq({}), run({})], jobsOf: { 70: JOBS.slice(1) } }))).deploy.action, "deploy");
+  // (a merge group's run with a required job skipped: no answer, the green push decides)
+  const sk = { 70: JOBS.map((x, i) => (i === 0 ? { ...x, conclusion: "skipped" } : x)) };
+  assert.match((await plan(world({ runs: [mq({})], jobsOf: sk }))).deploy.reason, /\(merge queue\) didn't run job/);
+  assert.equal((await plan(world({ runs: [mq({}), run({})], jobsOf: sk }))).deploy.action, "deploy");
+  // (a merge group's run with a required job twice is red, not no answer)
+  assert.match((await plan(world({ runs: [mq({}), run({})], jobsOf: { 70: [...JOBS, JOBS[0]] } }))).deploy.reason, /run 70: job .* x2/);
+  // (a push run without one is red, as before)
+  assert.match((await plan(world({ runs: [mq({}), run({})], jobsOf: { 50: JOBS.slice(1) } }))).deploy.reason, /run 50: job .* x0/);
+});
+test("plan, the candidate: M's pins pending and no green run before it but the queue's: the newest commit with its own pins and a green merge-queue run is deployed", async () => {
+  const stale = JSON.stringify({ v: 1, source: "0".repeat(64), modules: {} });
+  const d = await plan(world({ runs: [mq({})], older: { [DEP]: [mq({ id: 71, head_sha: DEP, conclusion: "cancelled" })], [OLD]: [mq({ id: 72, head_sha: OLD }), run({ id: 62, head_sha: OLD, status: "pending", conclusion: null })] } }), {
+    git: { show: (rev, path) => (path === "wasm/pins.json" && rev !== OLD ? stale : git().show(rev, path)) },
+  });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.main, d.deploy.n, d.candidate.behind], [OLD, 70, 2]);
+  assert.match(d.candidate.skipped[0].reason, /wasm pins at 33333333 are pending/);
+  assert.match(d.candidate.skipped[1].reason, /superseded merge group/);
 });
 test("plan: master's runs not all read (N3) waits", async () => {
   const w = world({ runs: Array.from({ length: 1001 }, (_, i) => run({ id: 100 + i, name: "other" })) });
@@ -138,7 +201,7 @@ test("plan, the candidate: past a red run and a commit with no run (its pending 
     const e = await plan(world({ runs: [], older, jobsOf: { 61: JOBS.slice(1) } }));
     assert.equal(e.main, M, JSON.stringify(older));
     assert.equal(e.deploy.action, "skip");
-    assert.match(e.deploy.reason, /no push run of ci at 33333333/);
+    assert.match(e.deploy.reason, /no push or merge-queue run of ci at 33333333/);
   }
 });
 
@@ -257,6 +320,152 @@ test("plan: the sync gate diffs from the baseline's core (the core DEV really ra
   assert.deepEqual(seen, [[SEED, M, 0], [CORE0, M, 2]]);
   assert.equal(d.deploy.action, "stop");
   assert.match(d.deploy.reason, /the sync protocol changed web\/sync-protocol\/p\.ts/);
+});
+
+// (a deploy job's log as GitHub serves it: each line after its timestamp; cf's boxed output; dev-state.mjs's after line)
+const V1 = "0800eb97-4bd2-4b00-9217-b35d9181a857", V2 = "22222222-2222-4222-8222-222222222222";
+const jobLog = (o = {}) => [
+  "2026-12-05T16:27:07.7608067Z prior: version 16fe8a04-3040-4694-bfc4-738e19cad3f5, served n63, stamp core 177d860e: the baseline's",
+  "2026-12-05T16:27:25.3883313Z │  Uploaded sagebrush-site-dev (14.19 sec)",
+  "2026-12-05T16:27:25.3884327Z │  Deployed sagebrush-site-dev triggers (0.45 sec)",
+  `2026-12-05T16:27:25.3886168Z │  Current Version ID: ${o.cf ?? V1}`,
+  "2026-12-05T16:27:25.3887104Z ◆  Deploy complete",
+  ...(o.afters ?? [`after: ours ${V1}, live ${V1}, deployed true`]).map((l) => `2026-12-05T16:27:25.7374515Z ${l}`),
+  "2026-12-05T16:27:34.0380320Z recover: rollback failed (POST sagebrush-site-dev/deployments: 400); the automation halts until a person clears it",
+].join("\n") + "\n";
+test("plan, adopt_run: versionFromLog: exactly one after line, ours live and deployed, and cf's one Current Version ID the same", () => {
+  assert.equal(versionFromLog(jobLog()), V1);
+  assert.equal(versionFromLog(jobLog().replace(/\n/g, "\r\n")), V1);
+  for (const [o, re] of [[{ afters: [] }, /0 "after: \.\.\. deployed true" lines/], [{ afters: [`after: ours ${V1}, live ${V1}, deployed true`, `after: ours ${V1}, live ${V1}, deployed true`] }, /2 "after/],
+    [{ afters: [`after: ours ${V1}, live ${V2}, deployed unknown`] }, /0 "after/], [{ afters: [`after: ours ${V1}, live ${V2}, deployed true`] }, /names two versions/], [{ cf: V2 }, /cf deploy reported 2222.*, not 0800/],
+    [{ afters: [`x after: ours ${V1}, live ${V1}, deployed true`] }, /0 "after/]]) assert.throws(() => versionFromLog(jobLog(o)), re, JSON.stringify(o));
+  assert.throws(() => versionFromLog(jobLog() + jobLog().split("\n")[3] + "\n"), /reported no single version/);
+});
+
+test("plan, adopt_run: the adopted run's live deploy, for the prior-state check only; every gate from the real baseline; the schedule never adopts", async () => {
+  const BOT = "github-actions[bot]", RUN = "47541768323", MSG = `auto-dev run ${RUN} attempt 1`;
+  const at = { id: 3, creator: BOT, payload: { attempt: true, cloud: OLD, core: OLD, run_id: RUN, run_attempt: "1", message: MSG, prior_version: "16fe8a04-3040-4694-bfc4-738e19cad3f5" }, state: "failure" };
+  const fail = { id: 4, creator: BOT, payload: { cloud: OLD, core: OLD, run_id: RUN, deployed: "true", halt: true, outcome: "rollback failed", step: "post-deploy-checks" }, state: "failure" };
+  // (the run: this repository's cloud-dev.yml, dispatched on master at DEP, on M's first-parent line in the fake git)
+  const RUNINFO = { id: Number(RUN), path: ".github/workflows/cloud-dev.yml", repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master", head_sha: DEP, event: "workflow_dispatch" };
+  const w = (o = {}) => {
+    const x = world({ records: o.records ?? [fail, at, SEEDREC] });
+    x.routes[`/repos/${REPO}/actions/runs/${RUN}`] = { ...RUNINFO, ...o.run };
+    x.lists[`/repos/${REPO}/actions/runs/${RUN}/attempts/1/jobs`] = { items: o.jobs ?? [{ id: 901, name: "plan" }, { id: 902, name: "deploy" }], key: "jobs" };
+    x.routes[`/repos/${REPO}/actions/jobs/902/logs`] = o.log ?? jobLog();
+    return x;
+  };
+  const person = { event: "workflow_dispatch", mode: "deploy", resume: true, ack: null, ackDrift: null, ackSync: null, adoptRun: RUN };
+  const seen = [];
+  const diffNames = (a, b, paths) => { seen.push([a, b, paths.length]); return []; };
+  // (an older failure record, before deployed_version: the version from the run's own deploy job log)
+  const d = await plan(w(), { git: { diffNames }, inputs: person });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.match(d.deploy.reason, new RegExp(`over the baseline 44444444 \\(the seed\\), adopting run ${RUN}'s live deploy \\(${V1}, its rollback failed\\) for the prior-state check`));
+  assert.deepEqual(d.deploy.adoption, { run_id: RUN, run_attempt: "1", message: MSG, cloud: OLD, core: OLD, outcome: "rollback failed", n: 70, version: V1, version_from: "log", migrations_applied: MIG });
+  assert.deepEqual(d.deploy.baseline, { cloud: SEED, core: CORE0, seed: true, n: 63, worker_version: null, stamp: false }, "the real baseline");
+  assert.deepEqual(seen.filter(([, , l]) => l !== TOOLING_PATHS.length), [[SEED, M, 0], [CORE0, M, 2]], "drift and the sync gate from the real baseline");
+  // (final review, finding 2: a failure record with deployed_version gets the same proof from the run itself: this
+  // repository's cloud-dev.yml on master, one deploy job, its one after line and cf's version, equal to the record's)
+  const withV = (v) => [{ ...fail, payload: { ...fail.payload, deployed_version: v } }, at, SEEDREC];
+  const r = await plan(w({ records: withV(V1) }), { inputs: person });
+  assert.deepEqual([r.deploy.action, r.deploy.adoption.version, r.deploy.adoption.version_from], ["deploy", V1, "record and log"]);
+  for (const [o, re] of [[{ run: { path: ".github/workflows/ci.yml" } }, /can't be identified: run 47541768323 isn't this repository's \.github\/workflows\/cloud-dev\.yml on master/],
+    [{ run: { id: 1 } }, /isn't this repository's/], [{ log: "nothing" }, /can't be identified: the deploy job's log has 0 "after/], [{ log: jobLog({ afters: [] }) }, /0 "after/],
+    [{ log: jobLog({ afters: [`after: ours ${V2}, live ${V2}, deployed true`], cf: V2 }) }, new RegExp(`its failure record's deployed_version ${V1} isn't ${V2}, the version its deploy job's log names`)]]) {
+    const x = await plan(w({ records: withV(V1), ...o }), { inputs: person });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /^adopt_run "47541768323": /);
+    assert.match(x.deploy.reason, re);
+    assert.equal(x.deploy.adoption, null);
+  }
+  assert.match((await plan(w({ records: withV(V2) }), { inputs: person })).deploy.reason, /deployed_version 2222.* isn't 0800eb97-4bd2-4b00-9217-b35d9181a857/);
+  // (final review, finding 1: the operator applied 0002 and acknowledged it on the adopted run's dispatch (the files at
+  // its commit), and the newer candidate removed it: DEV's D1 still has it, so it is gone and the cycle stops)
+  const M2 = { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) };
+  const migs = (atM) => ({ migrations: (rev) => (rev === OLD ? [...MIG, M2] : rev === M ? atM : MIG) });
+  const g = await plan(w(), { git: migs(MIG), inputs: person });
+  assert.equal(g.deploy.action, "stop", g.deploy.reason);
+  assert.match(g.deploy.reason, /^D1: migration files differ from the baseline's \(with run 47541768323's acknowledged files\) \(new or changed: none; gone: web\/share\/migrations\/0002\.sql/);
+  // (kept: deployed with no acknowledgment again, and the success record's inventory, the decision's, holds 0002)
+  const k = await plan(w(), { git: migs([...MIG, M2]), inputs: person });
+  assert.equal(k.deploy.action, "deploy", k.deploy.reason);
+  assert.deepEqual([k.deploy.adoption.migrations_applied, k.deploy.migrations], [[...MIG, M2], [...MIG, M2]]);
+  // (the adopted commit's files lack the baseline's: it can't have passed the D1 gate; its commit not in the clone)
+  assert.match((await plan(w(), { git: { migrations: (rev) => (rev === OLD ? [] : MIG) }, inputs: person })).deploy.reason, /^adopt_run "47541768323": the migration files at its commit lack the baseline's web\/share\/migrations\/0001_init\.sql 1{64}: its deploy can't have passed the D1 gate/);
+  assert.match((await plan(w(), { git: { has: (rev) => rev !== OLD && ORDER.includes(rev) }, inputs: person })).deploy.reason, /^adopt_run "47541768323": its commit 77777777 isn't in the clone/);
+  // (finding 2: the sync change since the real baseline's core still stops for the probe, with adopt_run)
+  const sy = await plan(w(), { git: { diffNames: (a, b, paths) => (paths.length === 2 ? ["web/sync-protocol/p.ts"] : []) }, inputs: person });
+  assert.equal(sy.deploy.action, "stop");
+  assert.match(sy.deploy.reason, /the DEV size probe and purge canary are needed/);
+  // (the version can't be identified: stopped, no adoption in the decision)
+  for (const [o, re] of [[{ run: { path: ".github/workflows/other.yml" } }, /isn't this repository's \.github\/workflows\/cloud-dev\.yml on master/], [{ run: { head_branch: "feature" } }, /on master/],
+    [{ run: { head_repository: { full_name: "x/fork" } } }, /on master/], [{ jobs: [{ id: 901, name: "plan" }] }, /hasn't exactly one deploy job/], [{ jobs: [{ id: 902, name: "deploy" }, { id: 903, name: "deploy" }] }, /exactly one deploy job/],
+    [{ log: jobLog({ cf: V2 }) }, /cf deploy reported/], [{ log: jobLog({ afters: [] }) }, /0 "after/]]) {
+    const x = await plan(w(o), { inputs: person });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /^adopt_run "47541768323": the version it deployed can't be identified: /);
+    assert.match(x.deploy.reason, re);
+    assert.equal(x.deploy.adoption, null);
+  }
+  // (SEC H1: head_branch is only a ref name: a tag named master reports it too.  The run's commit must be on master's
+  // first-parent line, and its event a dispatch or the schedule)
+  const SIDE = S("6"), TAG = S("a");
+  const sideGit = { has: (r) => ORDER.includes(r) || r === SIDE || r === TAG, isAncestor: (a, b) => a === SIDE || (ORDER.includes(a) && ORDER.indexOf(a) <= ORDER.indexOf(b)) };
+  for (const [o, g, re] of [
+    [{ run: { head_sha: TAG } }, {}, /its commit aaaaaaaa isn't on master's first-parent line/],
+    [{ run: { head_sha: TAG } }, sideGit, /its commit aaaaaaaa isn't on master's first-parent line/],
+    [{ run: { head_sha: SIDE } }, sideGit, /its commit 66666666 isn't on master's first-parent line/],
+    [{ run: { head_sha: null } }, {}, /its commit null isn't on master's first-parent line/],
+    [{ run: { event: "push" } }, {}, /its event is "push", not workflow_dispatch or schedule/],
+    [{ run: { event: "pull_request_target" } }, {}, /its event is "pull_request_target"/],
+    [{ run: { event: undefined } }, {}, /its event is null/],
+  ]) for (const records of [undefined, withV(V1)]) {
+    const x = await plan(w({ ...o, records }), { git: g, inputs: person });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /^adopt_run "47541768323": the version it deployed can't be identified: run 47541768323 isn't this repository's \.github\/workflows\/cloud-dev\.yml on master: /);
+    assert.match(x.deploy.reason, re);
+    assert.equal(x.deploy.adoption, null);
+  }
+  // (the schedule's run, at master's head itself: accepted, as the dispatch at DEP above)
+  assert.equal((await plan(w({ run: { event: "schedule", head_sha: M } }), { inputs: person })).deploy.action, "deploy");
+  // (Codex, the recorded commit pinned to the one DEV serves: X derives OLD's n 70 and only it (and M) carry 0002.sql,
+  // never applied nor acknowledged; X is in the clone, an ancestor of M but off its first-parent line (a merged side
+  // branch), so its n doesn't name one commit: refused before its inventory is read, and the D1 gate never sees 0002)
+  {
+    const X = S("b"), M2 = { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) };
+    const xGit = { has: (r) => ORDER.includes(r) || r === X, isAncestor: (a2, b2) => a2 === X || (ORDER.includes(a2) && ORDER.indexOf(a2) <= ORDER.indexOf(b2)), migrations: (rev) => (rev === X || rev === M ? [...MIG, M2] : MIG) };
+    const xNOf = (m) => (m === X ? 70 : nOf(m));
+    for (const core of [OLD, X]) {
+      const recs = [{ ...fail, payload: { ...fail.payload, cloud: X, core } }, { ...at, payload: { ...at.payload, cloud: X, core } }, SEEDREC];
+      const x = await plan(w({ records: recs }), { git: xGit, nOf: xNOf, inputs: person });
+      assert.equal(x.deploy.action, "stop", x.deploy.reason);
+      assert.match(x.deploy.reason, core === X ? /^adopt_run "47541768323": its commit bbbbbbbb isn't on master's first-parent line: its n doesn't name one commit/ : /^adopt_run "47541768323": its records' core 77777777 isn't their cloud bbbbbbbb/);
+      assert.equal(x.deploy.adoption, null);
+    }
+    // (without adopt_run, the same candidate's 0002 is new and needs its acknowledgment, as the base gate answers)
+    assert.match((await plan(w(), { git: xGit, nOf: xNOf, inputs: { ...person, adoptRun: null } })).deploy.reason, /^D1: migration files differ from the baseline's \(new or changed: web\/share\/migrations\/0002\.sql/);
+  }
+  // (the recorded commit after the run's own: a run deploys a candidate at or before its head)
+  assert.match((await plan(w({ run: { head_sha: SEED } }), { inputs: person })).deploy.reason, /^adopt_run "47541768323": its commit 77777777 isn't the run's own 44444444 or a first-parent ancestor of it/);
+  assert.equal((await plan(w({ run: { head_sha: OLD } }), { inputs: person })).deploy.action, "deploy", "the run's own commit");
+  // (the attempt and failure records naming different commits: refused (gates.mjs adoptionOf))
+  for (const p2 of [{ cloud: DEP }, { core: DEP }]) assert.match((await plan(w({ records: [{ ...fail, payload: { ...fail.payload, ...p2 } }, at, SEEDREC] }), { inputs: person })).deploy.reason, /^adopt_run "47541768323": its failure record's commits aren't its attempt's/);
+  // (its n must derive)
+  assert.match((await plan(w(), { inputs: person, nOf: (m) => (m === OLD ? (() => { throw new Error("off the line"); })() : nOf(m)) })).deploy.reason, /^adopt_run "47541768323": no release n for 77777777: off the line/);
+  // (the schedule, plan-only or a dispatch without resume never adopts)
+  for (const o of [{ event: "schedule" }, { mode: "plan-only" }, { resume: false }]) {
+    const x = await plan(w(), { inputs: { ...person, ...o } });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /adopt_run is only for a person's dispatch in mode deploy with resume/);
+  }
+  // (a record of the run by anyone but the workflow: refused; without the input, no adoption key at all)
+  const forged = await plan(w({ records: [{ ...fail, creator: "wstein-agents" }, at, SEEDREC] }), { inputs: person });
+  assert.match(forged.deploy.reason, /written by wstein-agents, not github-actions\[bot\]/);
+  assert.equal("adoption" in (await plan(w(), { inputs: { ...person, adoptRun: null } })).deploy, false);
+  // (the inputs, from the environment: a schedule event's are empty)
+  assert.deepEqual([inputsFrom({ EVENT: "workflow_dispatch", MODE: "deploy", ADOPT_RUN: ` ${RUN} ` }).adoptRun, inputsFrom({ MODE: "deploy" }).mode], [RUN, "deploy"]);
+  assert.deepEqual([inputsFrom({ EVENT: "schedule", MODE: "", ADOPT_RUN: "" }).adoptRun, inputsFrom({}).mode], [null, null]);
 });
 
 test("plan: decides only for the commit its scripts came from", async () => {

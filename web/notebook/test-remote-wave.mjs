@@ -238,6 +238,16 @@ export async function runWaveTests(check) {
     await p.gesture(["a"]);
     check(["a", "s", "m"].every((id) => (p.outputs.get(id) ?? "").split("\n").filter((l) => l.startsWith("out ")).length === 1), `each entry's output exactly once (${JSON.stringify([...p.outputs])})`);
   });
+  await control("a wave entry's error and value: its sink told them, as a single run's (#2577)", async () => {
+    const p = await william();
+    p.fake.kernel = async (code) => ({ events: [
+      { type: "stream", name: "stdout", text: `${code}\n`, result: true, mark: 2 },
+      { type: "stream", name: "stderr", text: "E\n", exception: { ename: "E", evalue: "v" }, mark: 3 },
+    ], outcome: { status: "ok", ms: 1 } });
+    await p.gesture(["a"]);
+    const k = (p.kinds.get("a") ?? []).filter(Boolean); // (the marked ones: a wave's own notes are unmarked)
+    check(JSON.stringify(k) === JSON.stringify([{ result: true, mark: 2 }, { exception: { ename: "E", evalue: "v" }, mark: 3 }]), `the entry's kinds (${JSON.stringify(k)})`);
+  });
   // ---------------------------------------------------------------- the whole envelope (WCODE-A3)
   // (a valid wave, and one field at a time made malformed: each refused, by the validator both sides use)
   const okWave = () => ({

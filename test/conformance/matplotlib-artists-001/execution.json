@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "stage": "round1-author-repair",
+  "parent": "896e87741be28df528601de1d05bec9ced3c6f1c",
+  "reference": {
+    "python": "3.14.10",
+    "numpy": "2.5.1",
+    "matplotlib": "3.11.1",
+    "backend": "Agg"
+  },
+  "coordinator_pin_ruling": "d0f7c539",
+  "product_runtime": {
+    "integration": "a836ebdd1fc87bc489d0809dd531a61bb7bd8d35",
+    "master": "9b20aafba2fe63a7d1cafeac710f1cfc3637d356",
+    "source_blobs_verified": 1826,
+    "artifact_hashes_verified": 9,
+    "mode": "retained independently built integration CLI; new author harness transpile; no product build"
+  },
+  "official_repeated_recordings": 2,
+  "ordinary_harness_checks": 37,
+  "target_accounting": {
+    "rows": 33,
+    "exact": 0,
+    "capability_gap": 33,
+    "wrong_artist_geometry_observations": 0,
+    "tolerance": 0
+  },
+  "real_reference_normal_harness_negatives": 17,
+  "four_mode_exact_recorder_main_guard_checks": 92,
+  "four_mode_live_reference_pin_checks": 16,
+  "historical_evidence": "history/original-32",
+  "builds": 0,
+  "VMs": 0,
+  "installs": 0,
+  "independent_clear": false,
+  "scope_limit": "Source-bound integration execution at the stated master only; no original-parent or later-master claim."
+}

@@ -1,0 +1,157 @@
+{
+ "cases": [
+  {
+   "id": "csv-first-hour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 x\n2 2 y\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \"x\" \"y\"\n"
+  },
+  {
+   "id": "csv-column-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  4 variables:\n $ a: int  1 2 3\n $ b: num  1.5 NA 2000\n $ c: logi  TRUE FALSE NA\n $ d: chr  \"x\" \"\" \"z\"\n"
+  },
+  {
+   "id": "csv-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ x: logi  TRUE FALSE\n'data.frame':\t3 obs. of  1 variable:\n $ x: logi  TRUE FALSE NA\n"
+  },
+  {
+   "id": "csv-logical-other-spellings-are-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t4 obs. of  1 variable:\n $ x: chr  \"T\" \"F\" \"true\" \"false\"\n'data.frame':\t2 obs. of  1 variable:\n $ x: chr  \"true\" \"false\"\n'data.frame':\t2 obs. of  1 variable:\n $ x: chr  \"True\" \"FALSE\"\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \"TRUE\" \"1\"\n"
+  },
+  {
+   "id": "csv-integers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 7\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  5 -3\n'data.frame':\t2 obs. of  1 variable:\n $ x: int  0 2\n'data.frame':\t1 obs. of  1 variable:\n $ x: int 2147483647\n"
+  },
+  {
+   "id": "csv-integer-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ x: num  -2.15e+09 -2.15e+09\n[1] 2147483648          1\n"
+  },
+  {
+   "id": "csv-doubles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: num  1 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  0.5 5\n'data.frame':\t2 obs. of  1 variable:\n $ x: num  1e+05 2e+00\n'data.frame':\t2 obs. of  1 variable:\n $ x: num  1e-05 2e+00\n'data.frame':\t2 obs. of  1 variable:\n $ x: num  1e+05 2e+00\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  0.123 2\n"
+  },
+  {
+   "id": "csv-doubles-as-literals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.10000000000000001\"     \"1e-300\"                 \n[3] \"4.9406564584124654e-324\" \"123456.789\"             \n[5] \"-2.4999999999999999e-07\"\n[1] TRUE TRUE TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "csv-doubles-r-inexact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4.9100000000000004e-06\"  \"0.089687956025999993\"   \n[3] \"-5.6363499999999997e-05\" \"7.9660000000000006e-23\" \n[1] TRUE TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "csv-doubles-special",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t4 obs. of  1 variable:\n $ a: num  Inf -Inf NaN Inf\n'data.frame':\t2 obs. of  1 variable:\n $ x: num  NaN NaN\n'data.frame':\t3 obs. of  1 variable:\n $ x: num  -Inf Inf Inf\n"
+  },
+  {
+   "id": "csv-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \"1L\" \"2\"\n'data.frame':\t2 obs. of  1 variable:\n $ x: chr  \"1d5\" \"2\"\n'data.frame':\t2 obs. of  1 variable:\n $ x: chr  \"  \" \"b\"\n'data.frame':\t2 obs. of  1 variable:\n $ x: chr  \"a b\" \" c\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "csv-quotes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ x: chr  \"a,b\" \"c\\\"d\"\n $ y: int  1 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 2\n'data.frame':\t1 obs. of  2 variables:\n $ x: chr \"a\\nb\"\n $ y: int 1\n"
+  },
+  {
+   "id": "csv-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: logi  NA NA\n'data.frame':\t2 obs. of  1 variable:\n $ x: num  NA 1.5\n'data.frame':\t2 obs. of  1 variable:\n $ x: chr  NA \"b\"\n'data.frame':\t2 obs. of  2 variables:\n $ x: logi  NA NA\n $ y: logi  NA NA\n"
+  },
+  {
+   "id": "csv-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  5 variables:\n $ x.y  : int 1\n $ X2nd : int 2\n $ a.b  : int 3\n $ X    : int 4\n $ x.y.1: int 5\n'data.frame':\t1 obs. of  7 variables:\n $ if.  : int 1\n $ TRUE.: int 2\n $ NA.  : int 3\n $ ..1  : int 4\n $ X_a  : int 5\n $ X.2a : int 6\n $ a.b  : int 7\n'data.frame':\t1 obs. of  3 variables:\n $ a  : int 1\n $ a.2: int 2\n $ a.1: int 3\n[1] \"a\"   \"a.3\" \"a.4\" \"a.1\" \"a.2\"\n[1] \"X\"   \"X.1\" \"X.2\"\n"
+  },
+  {
+   "id": "csv-short-records-filled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 3\n $ b: int  2 NA\n"
+  },
+  {
+   "id": "csv-short-records-character-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ V1: chr  \"a\" \"1\" \"3\"\n $ V2: chr  \"b\" \"2\" \"\"\n'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"x\" \"z\"\n $ b: chr  \"y\" \"\"\n'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"x\" \"z\"\n $ b: logi  TRUE NA\n'data.frame':\t2 obs. of  3 variables:\n $ a: chr  \"x\" \"y\"\n $ b: logi  NA NA\n $ c: logi  NA NA\n"
+  },
+  {
+   "id": "csv-blank-fields",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: int  NA 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  NA 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  NA 2\n $ b: int  1 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: logi  NA TRUE\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  NA 1.5\n'data.frame':\t2 obs. of  1 variable:\n $ a: logi  NA NA\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \" \" \"x\"\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \" \" \"x\"\n"
+  },
+  {
+   "id": "csv-quoted-newlines-in-the-first-records",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ V1: chr  \"a\\nb\\nc\\nd\\ne\\nf\" \"1\"\n $ V2: chr  \"x\" \"2\"\n'data.frame':\t1 obs. of  2 variables:\n $ x.y: int 1\n $ z  : int 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"1\\n2\" \"4\"\n $ b: int  3 5\n"
+  },
+  {
+   "id": "csv-blank-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 3\n $ b: int  2 4\n'data.frame':\t1 obs. of  2 variables:\n $ x: int 1\n $ y: int 2\n[1] 7\n"
+  },
+  {
+   "id": "csv-header-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t0 obs. of  2 variables:\n $ a: logi \n $ b: logi \n'data.frame':\t0 obs. of  1 variable:\n $ a: logi \n"
+  },
+  {
+   "id": "csv-text-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 3\n $ b: int  2 4\n"
+  },
+  {
+   "id": "csv-header-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ V1: chr  \"a\" \"1\"\n $ V2: chr  \"b\" \"2\"\n"
+  },
+  {
+   "id": "csv-sep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  2 variables:\n $ a: int 1\n $ b: int 2\n"
+  },
+  {
+   "id": "csv-strings-as-factors-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  2 variables:\n $ a: chr \"x\"\n $ b: chr \"y\"\n"
+  },
+  {
+   "id": "csv-no-lines",
+   "status": 1,
+   "stderr": "Error in read.table(file = file, header = header, sep = sep, quote = quote,  : \n  no lines available in input\nCalls: read.csv -> read.table\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/df/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

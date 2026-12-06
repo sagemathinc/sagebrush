@@ -48,6 +48,46 @@ const HOSTKEY = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
 const SSH_USER = "pretest";
 const GONE = new Set(["STOPPING", "STOPPED", "TERMINATED", "SUSPENDING", "SUSPENDED"]);
 
+// Text for a log line made of the controller's own words (a VmError's message: fixed text, names and gcpWhy's output):
+// printable characters only, clipped to `max`
+export function clean(text, max = 200) {
+  let m;
+  try { m = String(text ?? ""); } catch { return ""; }
+  m = m.replace(/[\t\n\r\f\v]/g, " ").replace(/[^\x20-\x7e]/g, "").trim();
+  if (m.length <= max) return m;
+  return max > 3 ? m.slice(0, max - 3) + "..." : m.slice(0, Math.max(0, max));
+}
+
+// GCP's refusal, by ALLOWLIST, never its free text (which can't be shown free of credentials by any set of patterns:
+// Codex on #4644): its status code and reasons (words), the permission names its message names (compute.images.list),
+// and the resource paths it names (projects/<id>/global|zones/<zone>/<kind>/<name>); anything else in the message is
+// "[rest omitted]".  The words and paths are what say why a call was refused; nothing in them is a credential.
+const WORD = /^[A-Za-z_]{1,40}$/;
+const PERMISSION = /^[a-z]+(?:\.[a-zA-Z]+)+$/;
+const RESOURCE = /^projects\/[a-z][a-z0-9-]{4,28}[a-z0-9]\/(?:global|zones\/[a-z]+-[a-z]+[0-9]+-[a-z])\/[a-zA-Z]+\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const safeWord = (w) => (typeof w === "string" && WORD.test(w) ? w : w ? "[omitted]" : "");
+export function gcpWhy(r) {
+  const e = r?.json?.error;
+  if (e === null || typeof e !== "object") return "";
+  const head = [];
+  if (typeof e.status === "string" && /^[A-Z_]{1,40}$/.test(e.status)) head.push(e.status);
+  for (const x of Array.isArray(e.errors) ? e.errors.slice(0, 5) : []) if (typeof x?.reason === "string" && WORD.test(x.reason) && !head.includes(x.reason)) head.push(x.reason);
+  const msg = typeof e.message === "string" ? e.message : "";
+  const words = msg.split(/[\s'"`,;()[\]{}<>]+/).map((w) => w.replace(/[.:]+$/, "")).filter(Boolean);
+  const perms = [...new Set(words.filter((w) => PERMISSION.test(w)))].slice(0, 5);
+  const paths = [...new Set(words.map((w) => (w.includes("projects/") ? w.slice(w.indexOf("projects/")) : w)).filter((w) => RESOURCE.test(w)))].slice(0, 3);
+  const parts = [head.join(" "), perms.join(" "), paths.join(" ")].filter(Boolean);
+  if (msg.trim()) parts.push("[rest omitted]");
+  return parts.join("; ");
+}
+
+// (a worker's boot image, checked before any insert (sec2, Dec 6; defence in depth behind the org policy
+//  compute.trustedImageProjects): only one of this project's own pretest-img-* images, by the relative path the insert
+//  uses, which the API resolves in the controller's project; a family, another project's image or anything else is refused)
+//  (Compute's own image-name rule, length included: [a-z]([-a-z0-9]{0,61}[a-z0-9])?, so pretest-img--x is one)
+const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
+export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
+
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
 }
@@ -128,7 +168,7 @@ export function pretestVm(opts = {}) {
     let tok = "";
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
-      if (r.status !== 200) throw new VmError("api", `list ${r.status}`);
+      if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -169,7 +209,7 @@ export function pretestVm(opts = {}) {
     let tok = "";
     do {
       const r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${o.imageFamily}"`)}&maxResults=500${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
-      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}`);
+      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
       items.push(...(r.json?.items ?? []));
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -237,6 +277,7 @@ export function pretestVm(opts = {}) {
     const image = await newestImage();
     const { dir, pub } = await keyPair(name);
     try {
+      let lastRefusal = "";
       for (const type of o.types) {
         for (const zone of o.zones) {
           const want = { name, type, pub, zone };
@@ -250,19 +291,21 @@ export function pretestVm(opts = {}) {
             labels: { owner: "sagebrush", purpose: "pretest-worker", run: runId },
             shieldedInstanceConfig: { enableSecureBoot: true, enableVtpm: true, enableIntegrityMonitoring: true },
           };
+          if (!ownImage(body.disks[0].initializeParams.sourceImage)) throw new VmError("image", "the boot image isn't one of this project's pretest-img-* images");
           // (an insert whose answer is lost, or a poll that fails, may still leave a VM: deleted by name, best effort,
           //  before the error goes up; the name is the run's own, so nothing else can be hit)
           const drop = async () => { try { await rawApi("DELETE", `/zones/${zone}/instances/${name}`); } catch { /* (the delete's own failure: maxRunDuration ends it) */ } };
           let r;
           try { r = await api("POST", `/zones/${zone}/instances`, body); } catch (e) { await drop(); throw e; }
-          if (r.status === 409) throw new VmError("exists", `${name} already exists`);
+          if (r.status === 409) throw new VmError("exists", `${name} already exists${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
           if (r.status !== 200) {
             // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of
             //  rights is neither, and stops here: it means the project isn't as the setup script left it)
             const reason = String(r.json?.error?.errors?.[0]?.reason ?? r.json?.error?.status ?? "");
-            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403 ${reason.slice(0, 60)}`);
-            if (r.status === 400) throw new VmError("request", `insert ${name}: 400 ${reason.slice(0, 60)}`);
-            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: reason.slice(0, 60) });
+            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            if (r.status === 400) throw new VmError("request", `insert ${name}: 400${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: safeWord(reason), ...(gcpWhy(r) ? { message: gcpWhy(r) } : {}) });
+            lastRefusal = `${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`;
             continue;
           }
           // (no operations right: the instance itself says whether the insert took)
@@ -289,7 +332,7 @@ export function pretestVm(opts = {}) {
           return { name, ready: ready(name) };
         }
       }
-      throw new VmError("capacity", "no zone had spot capacity for any type");
+      throw new VmError("capacity", `no zone had spot capacity for any type${lastRefusal ? ` (last: ${lastRefusal})` : ""}`);
     } catch (e) {
       if (!vms.has(name)) fs.rmSync(dir, { recursive: true, force: true });
       throw e;

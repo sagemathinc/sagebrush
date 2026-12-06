@@ -13,13 +13,19 @@
 // hour, and the controller measures it only if the PR still points at it.
 //
 // Which heads are done comes from the controller's own lines (--out): a head with a green, red or conflict line is
-// done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.  The PR list is read
+// done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.
+//
+// Each pass first measures the merge train's open requests, the train/* branches (ci/pretest/train.mjs), each only
+// while GitHub's rules restrict who can push it; a request that can't be run as asked (its trailers, its base, a job
+// name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
+import * as G from "./github.mjs";
+import * as T from "./train.mjs";
 
 export const SAME_REPO = "sagemathinc/sagebrush";
 export const API = `https://api.github.com/repos/${SAME_REPO}`;
@@ -34,16 +40,21 @@ export function eligible(p) {
     SHA.test(String(p.head?.sha ?? ""));
 }
 
-// "pr:head" -> { final, tries }, from the controller's lines
+// "pr:head" (a train's: "train:id:head") -> { final, tries }, from the controller's lines
 export function measured(text) {
   const m = new Map();
   for (const l of text.split("\n")) {
     let r;
     try { r = JSON.parse(l); } catch { continue; }
-    if (!r || !Number.isInteger(r.pr) || !SHA.test(String(r.head ?? ""))) continue;
-    const k = `${r.pr}:${r.head}`;
+    if (!r || !SHA.test(String(r.head ?? ""))) continue;
+    const train = typeof r.train === "string" && T.ID.test(r.train);
+    if (!train && !Number.isInteger(r.pr)) continue;
+    const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
     const e = m.get(k) ?? { final: false, tries: 0 };
-    if (FINAL.includes(r.outcome)) e.final = true;
+    // (a train's request that can't be run as asked won't run on a second try either)
+    // (a train whose check run GitHub never took isn't done: it's measured again, to complete one)
+    if (train && r.posted === false) e.tries++;
+    else if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
     else e.tries++;
     m.set(k, e);
   }
@@ -58,11 +69,18 @@ export function pick(pulls, done, max) {
     .slice(0, max);
 }
 
-export async function pass(a, { list, get, measure, log = console.log }) {
-  const done = measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
+const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
+
+export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, log = console.log }) {
+  const done = readDone(a);
+  // (a failure looking at the trains is logged, never the end of the PRs' pass)
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  if (trains) await trainsLook(done);
   const todo = pick(await list(), done, a.max);
   let ran = 0;
-  for (const p of todo) {
+  for (const [i, p] of todo.entries()) {
+    // (and again before each PR after the first: a PR's run can take an hour, and a train shouldn't wait it out)
+    if (trains && i > 0) await trainsLook(readDone(a));
     let now = null;
     try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
     if (!eligible(now) || now.head.sha !== p.head.sha) {
@@ -74,6 +92,51 @@ export async function pass(a, { list, get, measure, log = console.log }) {
   }
   log(`pass: ${todo.length} chosen, ${ran} measured`);
   return ran;
+}
+
+// The train requests not yet done, in their turn for the rules budget below (turn), then by id; each run only while its
+// branch is guarded
+// (a train found unguarded isn't asked about again for UNGUARDED_TTL_MS: the anonymous API's 60 calls an hour are
+//  shared with the PR list. A guarded one is always asked again, just before it runs)
+export const UNGUARDED_TTL_MS = 30 * 60_000;
+const unguarded = new Map();
+// (when each train branch was first seen: a train's turn for the budget is the time it was last asked about, or first
+//  seen if never, oldest first, so new branches never starve an older one and an older one never starves a new one)
+const firstSeen = new Map();
+// (and the rules API is asked at most RULES_PER_HOUR times in any hour, however many train branches there are: a
+//  train over the budget waits for a later look)
+export const RULES_PER_HOUR = 10;
+const asks = [];
+// (the unguarded cache and the budget, emptied: a test's own clock starts fresh)
+export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
+// (a branch never asked about is a moment ahead of one asked when it was first seen)
+const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
+export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now }) {
+  const listed = await trains();
+  // (branches gone since are forgotten)
+  for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
+  const todo = listed.filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
+    .map((t) => (firstSeen.has(t.id) || firstSeen.set(t.id, now()), t))
+    .sort((x, y) => turn(x.id) - turn(y.id) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  for (const t of todo) {
+    const seen = unguarded.get(t.id);
+    if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;
+    while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
+    if (asks.length >= RULES_PER_HOUR) {
+      log(`train ${t.id}: the rules API's hourly budget is spent: looked at later`);
+      continue;
+    }
+    asks.push(now());
+    let ok = false;
+    try { ok = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
+    if (!ok) {
+      unguarded.set(t.id, now());
+      log(`train ${t.id}: no active rule restricts who can create and update train/${t.id}: not run`);
+      continue;
+    }
+    unguarded.delete(t.id);
+    await measureTrain(t);
+  }
 }
 
 // ---- the public API, anonymously
@@ -98,7 +161,9 @@ export async function listOpen(f = fetch, pages = 3) {
 export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
 
 // ---- the unit's mode: the controller VM's fixed paths, the App's number from ci/pretest/app.json (non-secret, in the
-// repository; absent: measured and written, never posted), and a pass every PASS_GAP_MS after the last one ended
+// repository; absent: measured and written, never posted) with, optionally, its installation's number (any other is
+// refused), the KMS key's version (1 when absent) and "shadow": true (neutral checks; absent: success or failure, to
+// gate), and a pass every PASS_GAP_MS after the last one ended
 export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
@@ -106,14 +171,31 @@ export const APP_FILE = new URL("./app.json", import.meta.url);
 export function readApp(path = APP_FILE) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  // (each number judged by its JSON text, not the value it parses to: an array, a string, 0, a sign, an exponent or a
+  //  fraction, even one that rounds to an integer such as 1.0000000000000001, is refused: Codex on #4381)
+  // (the sources by holder, so a nested object's field can't stand in for a top-level one)
+  const sources = new Map();
   let j;
-  try { j = JSON.parse(text); } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
-  if (!/^[0-9]{1,12}$/.test(String(j?.app_id ?? ""))) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
-  return { appId: String(j.app_id) };
+  try {
+    j = JSON.parse(text, function (k, v, c) {
+      if (!sources.has(this)) sources.set(this, Object.create(null));
+      sources.get(this)[k] = c?.source;
+      return v;
+    });
+  } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
+  if (j === null || typeof j !== "object" || Array.isArray(j)) throw new Error("ci/pretest/app.json isn't an object");
+  const src = sources.get(j) ?? Object.create(null);
+  const num = (k, max) => typeof src[k] === "string" && /^[1-9][0-9]*$/.test(src[k]) && Number(src[k]) <= max;
+  if (!num("app_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
+  if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
+  if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
+  if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true };
 }
 export function unitArgs(app, state = STATE) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
-    "--ledger", join(state, "ledger.jsonl"), ...(app ? ["--post", "--app-id", app.appId] : [])]);
+    "--ledger", join(state, "ledger.jsonl"),
+    ...(app ? ["--post", "--app-id", app.appId, "--kms-key-version", String(app.kmsKeyVersion ?? 1), ...(app.installationId ? ["--installation-id", app.installationId] : []), ...(app.shadow === true ? ["--shadow"] : [])] : [])]);
 }
 // (the bare repository and master's checkout, made empty the first time: the controller fetches into both)
 export function ensureRepos(a) {
@@ -132,26 +214,47 @@ export async function serve(a, deps, { sleep, passes = Infinity, log = console.l
     try {
       await pass(a, { ...deps, log });
     } catch (e) {
-      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+      // (500: a refusal of rights carries GCP's own words, clipped at 300 by the controller)
+      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 500);
       log(`service: the pass failed: ${why}`);
       if (/refused a right/.test(why)) gap = RIGHTS_GAP_MS;
     }
-    if (i + 1 < passes) await sleep(gap);
+    if (i + 1 < passes) await gapWithTrains(a, deps, { sleep, gap, log });
+  }
+}
+// The gap between passes, with the train requests looked at every TRAIN_POLL_MS (git ls-remote; the API only for a
+// new request's rules), so a train waits minutes, not a pass
+export const TRAIN_POLL_MS = 2 * 60_000;
+export async function gapWithTrains(a, deps, { sleep, gap, log }) {
+  // (no trains in the rights cooldown: nothing starts until a person has looked)
+  if (!deps.trains || gap >= RIGHTS_GAP_MS) return sleep(gap);
+  for (let left = gap; left > 0; left -= TRAIN_POLL_MS) {
+    await sleep(Math.min(left, TRAIN_POLL_MS));
+    try {
+      await passTrains(readDone(a), { ...deps, log });
+    } catch (e) {
+      log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
+      if (/refused a right/.test(String(e?.message ?? e))) return sleep(RIGHTS_GAP_MS);
+    }
   }
 }
 
 // The live dependencies: the API, and the controller measuring one PR at the head chosen
 export async function deps(a) {
-  const { vm, post } = await C.wire(a);
+  const { vm, post, check } = await C.wire(a);
   const measure = async (pr, head) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0;
-  return { list: () => listOpen(), get: (n) => getPull(n), measure };
+  return {
+    list: () => listOpen(), get: (n) => getPull(n), measure,
+    trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
+    measureTrain: (t) => T.measureTrain(a, vm, t, { check, text: G.trainCheck }),
+  };
 }
 
 // The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
 // (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
 export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log } = {}) {
   const a = unitArgs(app(), resolve(state));
-  log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
+  log(`controller: the service, ${a.post ? `posting as App ${a.appId}${a.shadow ? " (shadow: neutral)" : " (gating: success or failure)"}` : "not posting (no ci/pretest/app.json)"}`);
   ensureRepos(a);
   await run(a, await makeDeps(a), { sleep, log });
 }
@@ -170,7 +273,16 @@ export function parseArgs(argv) {
   return { ...a, max };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

@@ -26,6 +26,8 @@ import { createOutputFrames, PACKAGED_SHELL } from "./output-frames.js";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
+import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
+import "../plotly/output.js";
 import { Reactive, SCOPE_SEP } from "../../src/notebook-reactive.ts";
 
 // A remote kernel's rich output (HTML, Markdown, SVG), isolated (OUT-ISO phase 2 for host kernels, issue #3539): the
@@ -80,6 +82,7 @@ const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interp
 import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
+import { highlightR } from "./highlight-r.js";
 import { armStop, disarmStop, stopIgnored } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -218,7 +221,7 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
  * @param {HTMLElement} root
  * @param {object} [opts]
  * @param {import("./types").Kernel} [opts.kernel] runs code (none: cells cannot run)
- * @param {"python"|"sage"|"magma"|"matlab"} [opts.mode]
+ * @param {"python"|"sage"|"magma"|"matlab"|"r"} [opts.mode]
  * @param {string} [opts.assetBase] where sagebrush-math.js and sagebrush-viewer3d.js are (default: the page)
  * @param {(name: string) => string | undefined} [opts.assetUrl] the URL of one of them, if not under assetBase (a blob: in a downloaded file)
  * @param {boolean} [opts.readOnly]
@@ -272,6 +275,7 @@ export function createNotebook(root, opts = {}) {
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
   const isMatlab = () => mode === "matlab";
+  const isR = () => mode === "r";
 
   root.classList.add("sbnb");
   root.replaceChildren();
@@ -296,7 +300,8 @@ export function createNotebook(root, opts = {}) {
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
   const index = (cell) => cells().indexOf(cell);
   function paint(cell) {
-    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
+    // (R: plain text until it has a highlighter of its own)
+    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
     // (a Markdown cell's blocks: its text changed elsewhere, merged, undone, an agent's)
     if (cell.blocks && cell.ta.value !== cell.blocksText) { cell.blocksText = cell.ta.value; cell.blocks.value = cell.ta.value; }
   }
@@ -405,6 +410,7 @@ export function createNotebook(root, opts = {}) {
       el.replaceWith(tmp);
       appendDisplay(tmp, { ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) }, el.sbMd ?? {}, !!el.sbResult, host);
       const fresh = [...tmp.children];
+      if (Object.hasOwn(el, "sbLoadedExecutionCount")) for (const child of fresh) child.sbLoadedExecutionCount = el.sbLoadedExecutionCount;
       tmp.replaceWith(...fresh);
       // (the loaded outputs' elements, for saveOutputs: still the same outputs, saved as loaded)
       const i = L ? L.els.indexOf(el) : -1;
@@ -523,6 +529,8 @@ export function createNotebook(root, opts = {}) {
     const el = box.lastElementChild;
     if (el && el !== before) {
       el.sbFull = { ...b };
+      // Plotly exports must retain the validated, sanitized figure.
+      if (el.classList.contains("plotly")) el.sbFull[PLOTLY] = el.sbBundle[PLOTLY];
       if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
       if (result) el.sbResult = true;
     }
@@ -531,6 +539,30 @@ export function createNotebook(root, opts = {}) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
     if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
     const fig = h("figure", "plot");
+    if (b[PLOTLY] !== undefined) {
+      const figure = figureJSON(b[PLOTLY]);
+      fig.classList.add("plotly");
+      fig.sbBundle = { ...b, [PLOTLY]: figure };
+      const view = document.createElement("sb-plotly-output");
+      view.rendererUrl = opts.loadAsset ? () => opts.loadAsset("sagebrush-plotly.js") : asset("sagebrush-plotly.js");
+      const png = b["image/png"];
+      if (typeof png === "string" && !pixels.take(imageSize("image/png", png), "image/png\n" + pictureKey(png))) view.savedPng = png;
+      view.figure = figure;
+      view.onFigure = (value) => {
+        fig.sbBundle[PLOTLY] = value;
+        if (fig.sbFull) fig.sbFull[PLOTLY] = value;
+        box.sbLoaded = null;
+      };
+      view.onImage = (png) => {
+        fig.sbBundle["image/png"] = png;
+        if (fig.sbFull) fig.sbFull["image/png"] = png;
+        // A freshly generated static image belongs in exports even for loaded outputs.
+        box.sbLoaded = null;
+      };
+      fig.appendChild(view);
+      box.appendChild(fig);
+      return;
+    }
     const svg = b["image/svg+xml"] && safeSvg(b["image/svg+xml"], pixels);
     // (a remote kernel's 3D scene or graph: our viewer over its data, its labels as text; its SVG never in this page,
     //  drawn in the isolated frame only when no view could be shown)
@@ -653,7 +685,7 @@ export function createNotebook(root, opts = {}) {
   }
 
   // A cell's output as Jupyter outputs (stream and display_data).
-  function saveOutputs(box) {
+  function saveOutputs(box, executionCount = null) {
     // outputs loaded from a file and not changed since are saved as they
     // were: every MIME type, metadata, errors and execution counts (the
     // page shows only some of them)
@@ -684,7 +716,8 @@ export function createNotebook(root, opts = {}) {
     const metaOf = (el) => el.sbMd ?? el.sbMeta ?? {};
     // (a run's value: Jupyter's execute_result, its execution_count the cell's (withCount); any other display,
     //  display_data)
-    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: null, data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
+    const countOf = (el) => Object.hasOwn(el, "sbLoadedExecutionCount") ? el.sbLoadedExecutionCount : executionCount;
+    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: countOf(el), data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
     for (const el of box?.children ?? []) {
       if (el.tagName === "PRE" && el.sbBundle) {
         outs.push(shown(el, dataOf(el)));
@@ -694,7 +727,7 @@ export function createNotebook(root, opts = {}) {
         const traceback = el.sbTraceback && el.sbTracebackText === text ? el.sbTraceback : text.replace(/\n$/, "").split("\n");
         outs.push({ output_type: "error", ename: el.sbError?.ename ?? "", evalue: el.sbError?.evalue ?? "", traceback });
       } else if (el.tagName === "PRE" && el.sbKind === "result") {
-        outs.push({ output_type: "execute_result", execution_count: null, data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
+        outs.push({ output_type: "execute_result", execution_count: countOf(el), data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
         for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
       } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out") || el.classList.contains("host-out")) && (el.sbBundle || el.sbFull)) {
@@ -711,7 +744,7 @@ export function createNotebook(root, opts = {}) {
         outs.push({ output_type: "display_data", data, metadata: (img && el.sbMeta) || {} });
       } else if (el.classList.contains("interact")) {
         stream("stdout", "[interactive controls: run the cell to use them]\n");
-        outs.push(...saveOutputs(el.querySelector(".iout")));
+        outs.push(...saveOutputs(el.querySelector(".iout"), executionCount));
       }
     }
     return outs;
@@ -719,7 +752,7 @@ export function createNotebook(root, opts = {}) {
   // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
   function cellOutputs(c) {
     const m = /\[(\d+)\]/.exec(c.n.textContent), n = m ? Number(m[1]) : null;
-    return saveOutputs(c.out).map((o) => (o.output_type === "execute_result" && o.execution_count == null ? { ...o, execution_count: n } : o));
+    return saveOutputs(c.out, n);
   }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
   // (the text the notebook writes into a cell's output in place: a stream is appended to the last <pre> (appendText),
@@ -729,7 +762,11 @@ export function createNotebook(root, opts = {}) {
   const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
-    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    if (box) {
+      // Plotly may discard unsupported template defaults. Never reuse the
+      // original loaded JSON in place of its validated saved output.
+      box.sbLoaded = box.querySelector("sb-plotly-output") ? null : { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    }
   }
   function loadOutputsInto(box, outs) {
     for (const o of outs ?? []) {
@@ -741,6 +778,7 @@ export function createNotebook(root, opts = {}) {
         pre.sbTraceback = tb;
         pre.sbTracebackText = pre.textContent;
       } else if (o.data) {
+        const before = box.lastElementChild;
         const b = {};
         // (a JSON MIME type's value, saved as its JSON (dataOf): as its text again, as the kernel sends it and as the
         //  3D viewer and the others read it; a list of lines, any other type's text)
@@ -750,6 +788,7 @@ export function createNotebook(root, opts = {}) {
           const pre = appendText(box, (b["text/plain"] ?? "") + "\n", false, result ? { result: true } : null);
           if (result && o.metadata && typeof o.metadata === "object" && Object.keys(o.metadata).length) pre.sbMd = o.metadata;
         } else appendDisplay(box, b, o.metadata, result);
+        if (result && box.lastElementChild && box.lastElementChild !== before) box.lastElementChild.sbLoadedExecutionCount = o.execution_count;
       }
     }
   }
@@ -1063,6 +1102,14 @@ export function createNotebook(root, opts = {}) {
     // (an input() field still waiting: its run ended, by a Stop or a restart)
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
   }
+  // A cell the scheduler queued that never started (the page left the reactive notebook, into R): its marks go and
+  // its count is as before, so it runs as any cell does when a person runs it. Not a cell a run of is on its way
+  // (a person ran it meanwhile): its queued mark and Stop are that run's.
+  function unqueue(cell) {
+    if (!cell.el.classList.contains("queued") || cell.el.classList.contains("running") || cell.execs > 0) return;
+    settle(cell);
+    if (cell.n.textContent === "[*]") cell.n.textContent = cell.nBefore ?? "[ ]";
+  }
   // A code cell's last run time, kept in the document (for the estimates of
   // stale cells, and the time limit's choices, after a reload): two
   // significant digits, changed only when it changes noticeably (a rerun
@@ -1259,6 +1306,11 @@ export function createNotebook(root, opts = {}) {
     let waited = 0, waitFrom = null;
     const k = runK;
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
+    // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
+    // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
+    const counted = cell;
+    counted.execs = (counted.execs || 0) + 1;
+    const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         clear();
@@ -1345,7 +1397,7 @@ export function createNotebook(root, opts = {}) {
         }
         resolve({ ok: false, ms: 0, stopped: true });
       },
-    })));
+    }))).finally(ended);
   }
   // (a reactive cell's `above`: the keys of the code cells above it, nearest first, as the worker keys each cell's
   // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one)
@@ -1378,7 +1430,9 @@ export function createNotebook(root, opts = {}) {
   // the analysis a worker's: opts.analyzer.analyze(code, mode))
   let reactiveOn = !!opts.reactive;
   let budget = opts.budget ?? 10000;
-  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer;
+  // (R: not reactive: lib/_rill has no def/use analysis yet, and R is never given to the Python analyzer; its cells run
+  // as a person runs them, as outside the reactive notebook)
+  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer && !isR();
   const analyses = new Map(); // mode + code -> Promise<analysis>
   const cellById = (id) => cells().find((c) => c.id === id);
   // The scheduler of the interpreter's state: one per interpreter (kept on it).
@@ -1390,6 +1444,9 @@ export function createNotebook(root, opts = {}) {
       // cells it last saw, and it touches no other notebook's cells)
       const k = kernel;
       const shown = () => kernel === k;
+      // (runs only while the notebook is reactive: a run in flight when the page switched into R doesn't rerun its
+      // readers in R, which runs only what a person runs)
+      const live = () => shown() && reactive();
       let lastCells = [];
       const baseHost = {
         // (a cell's code is its text version's text: what a consent captured is what is registered)
@@ -1407,17 +1464,21 @@ export function createNotebook(root, opts = {}) {
           return analyses.get(key);
         },
         execute(id, code, forget, scoped, extra) {
-          if (!shown()) return Promise.resolve({ ok: false, ms: 0, stopped: true });
+          if (!live()) {
+            const c = shown() ? cellById(id) : null;
+            if (c) unqueue(c);
+            return Promise.resolve({ ok: false, ms: 0, stopped: true });
+          }
           const cell = cellById(id);
           return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
-        forget: (names, _cells, extra) => new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, stopped: resolve, skipped: resolve })),
+        forget: (names, _cells, extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, stopped: resolve, skipped: resolve })),
         // one wave (a remote kernel that sends them: remote-kernel.js executeWave; the gate's host checks it): each
         // entry that runs gets its cell's sink (execCell, its output cleared only when it starts); the others are
         // placeholders.  null if a cell to run is gone (nothing was sent): the scheduler runs cell by cell.
         ...(k.executeWave ? {
           async executeWave(plan, extra) {
-            if (!shown()) return null;
+            if (!live()) return null;
             const cells = plan.entries.map((e) => (e.run ? cellById(e.cell) : null));
             if (plan.entries.some((e, i) => e.run && !cells[i])) return null;
             const regs = plan.entries.map(() => null);
@@ -1445,6 +1506,8 @@ export function createNotebook(root, opts = {}) {
         ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode, sep: SCOPE_SEP }) } : {}),
         status(id, st) {
           if (!shown()) return;
+          // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)
+          if (!reactive()) { const c = cellById(id); if (c) unqueue(c); return; }
           const cell = cellById(id);
           if (cell) { showStatus(cell, st); markEdited(cell); }
           emit("status", id, st);
@@ -1481,6 +1544,7 @@ export function createNotebook(root, opts = {}) {
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
+      if (cell.n.textContent !== "[*]") cell.nBefore = cell.n.textContent;
       cell.n.textContent = "[*]";
       armStop(cell);
       return;
@@ -1648,7 +1712,7 @@ export function createNotebook(root, opts = {}) {
   // one match or a longer common prefix is inserted, several are listed below
   // the caret and filtered as you type: ↑/↓ choose, Tab/Enter accept, Esc closes.
   let comp = null; // { cell, start, matches, sel }
-  const LANG_NAME = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
+  const LANG_NAME = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
   let tabAsked = 0; // the latest Tab's number: only its answer takes the loading note away
   function closeCompleter() {
     comp = null;
@@ -1963,7 +2027,7 @@ export function createNotebook(root, opts = {}) {
       const v = ta.value, p = ta.selectionStart, line = v.slice(v.lastIndexOf("\n", p - 1) + 1, p);
       let ind = /^[ \t]*/.exec(line)[0];
       const atEol = ta.selectionEnd === (v.indexOf("\n", p) < 0 ? v.length : v.indexOf("\n", p));
-      if (isMatlab() ? /^\s*(if|for|parfor|while|function|switch|case|otherwise|try|catch|else|elseif)\b(?!.*\bend\b)/.test(line) : !isMagma() && /:\s*(#.*)?$/.test(line)) ind += "    ";
+      if (isMatlab() ? /^\s*(if|for|parfor|while|function|switch|case|otherwise|try|catch|else|elseif)\b(?!.*\bend\b)/.test(line) : isR() ? /\{\s*(#.*)?$/.test(line) : !isMagma() && /:\s*(#.*)?$/.test(line)) ind += isR() ? "  " : "    ";
       else if (atEol && /^\s*(return|pass|break|continue|raise)\b/.test(line)) ind = ind.slice(0, Math.max(0, ind.length - 4));
       document.execCommand("insertText", false, "\n" + ind);
     } else if (e.key === "Backspace" && !mod && !e.altKey && ta.selectionStart === ta.selectionEnd) {
@@ -2182,10 +2246,40 @@ export function createNotebook(root, opts = {}) {
     paint(cell);
     relabel();
   }
-  // Highlight fenced Python/Sage code in Markdown as in code cells.
+  // Highlight fenced Python/Sage (MATLAB, Magma, R) code in Markdown as in code cells.
   const mdHighlight = (code, lang) => (/^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
     : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
+    : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
+  // (a fence the selection is in (a caret inside it, or a range over some of its text) isn't drawn again while it is:
+  // its nodes, and so the selection and the browser's state for it, stay as they are; it is drawn in the notebook's
+  // language once the selection leaves it)
+  const staleFences = new Set();
+  function fenceCovered(code) {
+    const sel = document.getSelection();
+    for (let i = 0; i < (sel?.rangeCount ?? 0); i++) {
+      const r = sel.getRangeAt(i);
+      if (r.collapsed ? code.contains(r.startContainer) : r.intersectsNode(code)) return true;
+    }
+    return false;
+  }
+  function paintFence(code) {
+    const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
+    code.innerHTML = html;
+  }
+  function rehighlightFences(root) {
+    for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
+      if (fenceCovered(code)) staleFences.add(code);
+      else paintFence(code);
+    }
+  }
+  const onSelectionChange = () => {
+    for (const code of staleFences) {
+      if (!code.isConnected) staleFences.delete(code);
+      else if (!fenceCovered(code)) { staleFences.delete(code); paintFence(code); }
+    }
+  };
+  document.addEventListener("selectionchange", onSelectionChange);
   async function renderMd(cell) {
     closeBlocks(cell);
     cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
@@ -2895,7 +2989,8 @@ export function createNotebook(root, opts = {}) {
     if (keepLocal) setSynced(rev, list, mode);
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
-    reactiveSync();
+    // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
+    if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
     seedTimes(); // (cells new from there)
     emit("remote", doc);
   }
@@ -2918,16 +3013,23 @@ export function createNotebook(root, opts = {}) {
     schedule();
   }
   function setMode(m, notify = true) {
-    const before = mode;
-    mode = ["python", "sage", "magma", "matlab"].includes(m) ? m : "python";
+    const before = mode, wasReactive = reactive();
+    mode = ["python", "sage", "magma", "matlab", "r"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
+    // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
+    // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
+    if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
+    // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
+    if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {
       kernel.reactive.reset();
       kernel.remoteGate?.documentReplaced();
     }
+    // (a document being shown starts it once its cells are in: load, applyRemote)
+    if (!wasReactive && reactive() && !loading) reactiveLoad();
   }
 
   // ---------------------------------------------------------- for agents
@@ -3102,6 +3204,8 @@ export function createNotebook(root, opts = {}) {
     root,
     /** Every image file this document's Markdown cells refer to, loaded (or found missing): before an export. */
     imagesReady: async () => {
+      // Plotly's static image is generated by the real renderer before an export reads the MIME bundle.
+      await Promise.all([...root.querySelectorAll("sb-plotly-output")].map((v) => v.prepareImage()));
       if (!imageUrls) return;
       // (the paths of the document as it is now, again after each wait: one reloaded meanwhile, or a new image in it,
       //  is waited for too, until a wait ends with every image it refers to settled)
@@ -3258,6 +3362,7 @@ export function createNotebook(root, opts = {}) {
       removeEventListener("beforeunload", onBeforeUnload);
       guarded = false;
       document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("selectionchange", onSelectionChange);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");

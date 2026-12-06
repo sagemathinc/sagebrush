@@ -6,6 +6,13 @@ from numbers import Real as _Real
 from _graphics import to_color, colormap as _colormap, TAB10 as _TAB10, CSS_COLORS as _CSS_COLORS
 
 
+# matplotlib's own colormaps that are ListedColormaps (the others are segment ones), with their reverses
+_LISTED_BUILTINS = frozenset(n + r for n in (
+    "Accent", "Dark2", "Paired", "Pastel1", "Pastel2", "Set1", "Set2", "Set3", "berlin", "cividis", "inferno", "magma",
+    "managua", "okabe_ito", "plasma", "tab10", "tab20", "tab20b", "tab20c", "turbo", "twilight", "twilight_shifted",
+    "vanimo", "viridis") for r in ("", "_r"))
+
+
 class Colormap:
     def __init__(self, name="custom", N=256):
         self.name, self.N = name, N
@@ -62,11 +69,16 @@ class Colormap:
         return ListedColormap(list(reversed(cmap_table(self.name))), name=self.name + "_r" if name is None else name)
 
     def resampled(self, lutsize):
+        # (one of matplotlib's listed colormaps: its table sampled at linspace(0, 1, lutsize), the name kept, as its
+        # ListedColormap.resampled; the segment ones re-evaluate segment data Sagebrush's tables don't carry)
         from _graphics import cmap_size
         if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
             raise NotImplementedError()
-        raise NotImplementedError("Colormap.resampled: matplotlib's own colormaps resampled to another number of "
-                                  "colors are not supported in Sagebrush yet")
+        if self.name in _LISTED_BUILTINS:
+            import numpy as np
+            return ListedColormap(self(np.linspace(0, 1, lutsize)), name=self.name)
+        raise NotImplementedError("Colormap.resampled: matplotlib's own segment colormaps (%s) resampled to another "
+                                  "number of colors are not supported in Sagebrush yet" % self.name)
 
     def _table_color(self, t):
         # (a custom colormap's color at t for drawing: its table's entry, as a CSS color, each channel rounded to a
@@ -742,3 +754,9 @@ def to_rgb(c):
 def to_hex(c, keep_alpha=False):
     rgba = to_rgba(c)
     return "#" + "".join("%02x" % round(v * 255) for v in (rgba if keep_alpha else rgba[:3]))
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

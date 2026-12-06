@@ -1,0 +1,490 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "PD310-construct-000",
+      "family": "construct",
+      "expression": "pd.Series([2, -1, 6], dtype='int64', name='value')"
+    },
+    {
+      "id": "PD310-construct-001",
+      "family": "construct",
+      "expression": "pd.Series([0, 0, 0], dtype='int64', name='value')"
+    },
+    {
+      "id": "PD310-construct-002",
+      "family": "construct",
+      "expression": "pd.Series([1.5, -2.0, 4.5], dtype='float64', name='value')"
+    },
+    {
+      "id": "PD310-construct-003",
+      "family": "construct",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value')"
+    },
+    {
+      "id": "PD310-construct-004",
+      "family": "construct",
+      "expression": "pd.Series([], dtype='float64', name='value')"
+    },
+    {
+      "id": "PD310-construct-005",
+      "family": "construct",
+      "expression": "pd.Series([True, False, True], dtype='bool', name='value')"
+    },
+    {
+      "id": "PD310-construct-006",
+      "family": "construct",
+      "expression": "pd.DataFrame({'u':[2,5,8],'v':[1,4,7]})"
+    },
+    {
+      "id": "PD310-construct-007",
+      "family": "construct",
+      "expression": "pd.DataFrame({'u':[0,-3],'v':[True,False]})"
+    },
+    {
+      "id": "PD310-construct-008",
+      "family": "construct",
+      "expression": "pd.DataFrame({'u':[1.5,None],'v':[2.5,4.0]})"
+    },
+    {
+      "id": "PD310-construct-009",
+      "family": "construct",
+      "expression": "pd.DataFrame({'u':[],'v':[]})"
+    },
+    {
+      "id": "PD310-construct-010",
+      "family": "construct",
+      "expression": "pd.DataFrame({'u':[4],'v':[-4]})"
+    },
+    {
+      "id": "PD310-construct-011",
+      "family": "construct",
+      "expression": "pd.DataFrame({'u':[True,False],'v':[False,True]})"
+    },
+    {
+      "id": "PD310-selection-000",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[2, -3, 7], 'v':[1, 4, -2]}, index=['r0','r1','r2'])['u']"
+    },
+    {
+      "id": "PD310-selection-001",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[2, -3, 7], 'v':[1, 4, -2]}, index=['r0','r1','r2'])[['v','u']]"
+    },
+    {
+      "id": "PD310-selection-002",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[2, -3, 7], 'v':[1, 4, -2]}, index=['r0','r1','r2']).iloc[:2]"
+    },
+    {
+      "id": "PD310-selection-003",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[2, -3, 7], 'v':[1, 4, -2]}, index=['r0','r1','r2']).loc['r0':'r1',['v']]"
+    },
+    {
+      "id": "PD310-selection-004",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[2, -3, 7], 'v':[1, 4, -2]}, index=['r0','r1','r2']).iloc[-1,0]"
+    },
+    {
+      "id": "PD310-selection-005",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[2, -3, 7], 'v':[1, 4, -2]}, index=['r0','r1','r2']).iloc[[2,0],[1,0]]"
+    },
+    {
+      "id": "PD310-selection-006",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[3, -2, 8], 'v':[3, 6, 0]}, index=['r0','r1','r2'])['u']"
+    },
+    {
+      "id": "PD310-selection-007",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[3, -2, 8], 'v':[3, 6, 0]}, index=['r0','r1','r2'])[['v','u']]"
+    },
+    {
+      "id": "PD310-selection-008",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[3, -2, 8], 'v':[3, 6, 0]}, index=['r0','r1','r2']).iloc[:2]"
+    },
+    {
+      "id": "PD310-selection-009",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[3, -2, 8], 'v':[3, 6, 0]}, index=['r0','r1','r2']).loc['r0':'r1',['v']]"
+    },
+    {
+      "id": "PD310-selection-010",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[3, -2, 8], 'v':[3, 6, 0]}, index=['r0','r1','r2']).iloc[-1,0]"
+    },
+    {
+      "id": "PD310-selection-011",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[3, -2, 8], 'v':[3, 6, 0]}, index=['r0','r1','r2']).iloc[[2,0],[1,0]]"
+    },
+    {
+      "id": "PD310-selection-012",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[4, -1, 9], 'v':[5, 8, 2]}, index=['r0','r1','r2'])['u']"
+    },
+    {
+      "id": "PD310-selection-013",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[4, -1, 9], 'v':[5, 8, 2]}, index=['r0','r1','r2'])[['v','u']]"
+    },
+    {
+      "id": "PD310-selection-014",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[4, -1, 9], 'v':[5, 8, 2]}, index=['r0','r1','r2']).iloc[:2]"
+    },
+    {
+      "id": "PD310-selection-015",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[4, -1, 9], 'v':[5, 8, 2]}, index=['r0','r1','r2']).loc['r0':'r1',['v']]"
+    },
+    {
+      "id": "PD310-selection-016",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[4, -1, 9], 'v':[5, 8, 2]}, index=['r0','r1','r2']).iloc[-1,0]"
+    },
+    {
+      "id": "PD310-selection-017",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[4, -1, 9], 'v':[5, 8, 2]}, index=['r0','r1','r2']).iloc[[2,0],[1,0]]"
+    },
+    {
+      "id": "PD310-selection-018",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[5, 0, 10], 'v':[7, 10, 4]}, index=['r0','r1','r2'])['u']"
+    },
+    {
+      "id": "PD310-selection-019",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[5, 0, 10], 'v':[7, 10, 4]}, index=['r0','r1','r2'])[['v','u']]"
+    },
+    {
+      "id": "PD310-selection-020",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[5, 0, 10], 'v':[7, 10, 4]}, index=['r0','r1','r2']).iloc[:2]"
+    },
+    {
+      "id": "PD310-selection-021",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[5, 0, 10], 'v':[7, 10, 4]}, index=['r0','r1','r2']).loc['r0':'r1',['v']]"
+    },
+    {
+      "id": "PD310-selection-022",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[5, 0, 10], 'v':[7, 10, 4]}, index=['r0','r1','r2']).iloc[-1,0]"
+    },
+    {
+      "id": "PD310-selection-023",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[5, 0, 10], 'v':[7, 10, 4]}, index=['r0','r1','r2']).iloc[[2,0],[1,0]]"
+    },
+    {
+      "id": "PD310-mask-000",
+      "family": "mask",
+      "expression": "pd.Series([2, -1, 6, 0], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-001",
+      "family": "mask",
+      "expression": "pd.Series([2, -1, 6, 0], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-002",
+      "family": "mask",
+      "expression": "pd.Series([2, -1, 6, 0], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-mask-003",
+      "family": "mask",
+      "expression": "pd.Series([0, 0, 0], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-004",
+      "family": "mask",
+      "expression": "pd.Series([0, 0, 0], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-005",
+      "family": "mask",
+      "expression": "pd.Series([0, 0, 0], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-mask-006",
+      "family": "mask",
+      "expression": "pd.Series([-4, -3, -2], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-007",
+      "family": "mask",
+      "expression": "pd.Series([-4, -3, -2], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-008",
+      "family": "mask",
+      "expression": "pd.Series([-4, -3, -2], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-mask-009",
+      "family": "mask",
+      "expression": "pd.Series([1.5, -2.0, 0.0], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-010",
+      "family": "mask",
+      "expression": "pd.Series([1.5, -2.0, 0.0], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-011",
+      "family": "mask",
+      "expression": "pd.Series([1.5, -2.0, 0.0], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-mask-012",
+      "family": "mask",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-013",
+      "family": "mask",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-014",
+      "family": "mask",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-mask-015",
+      "family": "mask",
+      "expression": "pd.Series([None, None], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-016",
+      "family": "mask",
+      "expression": "pd.Series([None, None], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-017",
+      "family": "mask",
+      "expression": "pd.Series([None, None], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-mask-018",
+      "family": "mask",
+      "expression": "pd.Series([], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-019",
+      "family": "mask",
+      "expression": "pd.Series([], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-020",
+      "family": "mask",
+      "expression": "pd.Series([], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-mask-021",
+      "family": "mask",
+      "expression": "pd.Series([7], dtype='float64', name='value')>0"
+    },
+    {
+      "id": "PD310-mask-022",
+      "family": "mask",
+      "expression": "pd.Series([7], dtype='float64', name='value')<=2"
+    },
+    {
+      "id": "PD310-mask-023",
+      "family": "mask",
+      "expression": "pd.Series([7], dtype='float64', name='value').isna()"
+    },
+    {
+      "id": "PD310-summary-000",
+      "family": "summary",
+      "expression": "pd.Series([2.0, -1.0, 5.0], dtype='float64', name='value').sum()"
+    },
+    {
+      "id": "PD310-summary-001",
+      "family": "summary",
+      "expression": "pd.Series([2.0, -1.0, 5.0], dtype='float64', name='value').mean()"
+    },
+    {
+      "id": "PD310-summary-002",
+      "family": "summary",
+      "expression": "pd.Series([2.0, -1.0, 5.0], dtype='float64', name='value').min()"
+    },
+    {
+      "id": "PD310-summary-003",
+      "family": "summary",
+      "expression": "pd.Series([2.0, -1.0, 5.0], dtype='float64', name='value').max()"
+    },
+    {
+      "id": "PD310-summary-004",
+      "family": "summary",
+      "expression": "pd.Series([2.0, -1.0, 5.0], dtype='float64', name='value').count()"
+    },
+    {
+      "id": "PD310-summary-005",
+      "family": "summary",
+      "expression": "pd.Series([2.0, -1.0, 5.0], dtype='float64', name='value').sum(skipna=False)"
+    },
+    {
+      "id": "PD310-summary-006",
+      "family": "summary",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value').sum()"
+    },
+    {
+      "id": "PD310-summary-007",
+      "family": "summary",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value').mean()"
+    },
+    {
+      "id": "PD310-summary-008",
+      "family": "summary",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value').min()"
+    },
+    {
+      "id": "PD310-summary-009",
+      "family": "summary",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value').max()"
+    },
+    {
+      "id": "PD310-summary-010",
+      "family": "summary",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value').count()"
+    },
+    {
+      "id": "PD310-summary-011",
+      "family": "summary",
+      "expression": "pd.Series([2.0, None, 6.0], dtype='float64', name='value').sum(skipna=False)"
+    },
+    {
+      "id": "PD310-summary-012",
+      "family": "summary",
+      "expression": "pd.Series([None, None], dtype='float64', name='value').sum()"
+    },
+    {
+      "id": "PD310-summary-013",
+      "family": "summary",
+      "expression": "pd.Series([None, None], dtype='float64', name='value').mean()"
+    },
+    {
+      "id": "PD310-summary-014",
+      "family": "summary",
+      "expression": "pd.Series([None, None], dtype='float64', name='value').min()"
+    },
+    {
+      "id": "PD310-summary-015",
+      "family": "summary",
+      "expression": "pd.Series([None, None], dtype='float64', name='value').max()"
+    },
+    {
+      "id": "PD310-summary-016",
+      "family": "summary",
+      "expression": "pd.Series([None, None], dtype='float64', name='value').count()"
+    },
+    {
+      "id": "PD310-summary-017",
+      "family": "summary",
+      "expression": "pd.Series([None, None], dtype='float64', name='value').sum(skipna=False)"
+    },
+    {
+      "id": "PD310-summary-018",
+      "family": "summary",
+      "expression": "pd.Series([], dtype='float64', name='value').sum()"
+    },
+    {
+      "id": "PD310-summary-019",
+      "family": "summary",
+      "expression": "pd.Series([], dtype='float64', name='value').mean()"
+    },
+    {
+      "id": "PD310-summary-020",
+      "family": "summary",
+      "expression": "pd.Series([], dtype='float64', name='value').min()"
+    },
+    {
+      "id": "PD310-summary-021",
+      "family": "summary",
+      "expression": "pd.Series([], dtype='float64', name='value').max()"
+    },
+    {
+      "id": "PD310-summary-022",
+      "family": "summary",
+      "expression": "pd.Series([], dtype='float64', name='value').count()"
+    },
+    {
+      "id": "PD310-summary-023",
+      "family": "summary",
+      "expression": "pd.Series([], dtype='float64', name='value').sum(skipna=False)"
+    },
+    {
+      "id": "PD310-table-summary-000",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,4.0,6.0],'v':[1.0,3.0,5.0]}).sum(axis=0)"
+    },
+    {
+      "id": "PD310-table-summary-001",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,4.0,6.0],'v':[1.0,3.0,5.0]}).mean(axis=0)"
+    },
+    {
+      "id": "PD310-table-summary-002",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,4.0,6.0],'v':[1.0,3.0,5.0]}).sum(axis=1)"
+    },
+    {
+      "id": "PD310-table-summary-003",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,4.0,6.0],'v':[1.0,3.0,5.0]}).describe()"
+    },
+    {
+      "id": "PD310-table-summary-004",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,None,6.0],'v':[None,3.0,5.0]}).sum(axis=0)"
+    },
+    {
+      "id": "PD310-table-summary-005",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,None,6.0],'v':[None,3.0,5.0]}).mean(axis=0)"
+    },
+    {
+      "id": "PD310-table-summary-006",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,None,6.0],'v':[None,3.0,5.0]}).sum(axis=1)"
+    },
+    {
+      "id": "PD310-table-summary-007",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[2.0,None,6.0],'v':[None,3.0,5.0]}).describe()"
+    },
+    {
+      "id": "PD310-table-summary-008",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[0.0,-2.0],'v':[4.0,2.0]}).sum(axis=0)"
+    },
+    {
+      "id": "PD310-table-summary-009",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[0.0,-2.0],'v':[4.0,2.0]}).mean(axis=0)"
+    },
+    {
+      "id": "PD310-table-summary-010",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[0.0,-2.0],'v':[4.0,2.0]}).sum(axis=1)"
+    },
+    {
+      "id": "PD310-table-summary-011",
+      "family": "table-summary",
+      "expression": "pd.DataFrame({'u':[0.0,-2.0],'v':[4.0,2.0]}).describe()"
+    },
+    {
+      "id": "PD310-selection-interior-loc-000",
+      "family": "selection",
+      "expression": "pd.DataFrame({'u':[11,22,33,44]}, index=['a','b','c','d']).loc['b':'c',['u']]"
+    }
+  ]
+}

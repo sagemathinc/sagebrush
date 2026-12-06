@@ -1,7 +1,9 @@
 // The pretest service's one GitHub write (design: the pretest service, §4 "The GitHub App" and C4; the coordinator's
-// ruling for step 1): a completed check run named `pretest`, conclusion neutral, on the head the controller measured,
-// with the measurement as its text.  Step 1 posts nothing else: no status, no comment.  Neutral is informational only
-// while `pretest` is not a required check (GitHub counts neutral as passing for a required one): never make it required.
+// ruling for step 1): a completed check run named `pretest` on the head the controller measured, with the measurement
+// as its text.  It posts nothing else: no status, no comment.  Its conclusion (conclusionOf): success only for green,
+// failure for every other outcome (red, infra, conflict, rights, error), so it can gate as a required check; neutral
+// only in shadow mode, ci/pretest/app.json's explicit "shadow": true, which must never be a required check (GitHub
+// counts neutral as passing for a required one).
 //
 // The credential path, all on the controller and never logged or stored:
 //   1. an App JWT (RS256), signed by Cloud KMS asymmetricSign with the App's key, which never leaves KMS; the call
@@ -14,7 +16,13 @@ import { createHash } from "node:crypto";
 
 export const OWNER = "sagemathinc";
 export const REPO = "sagebrush";
-export const KMS_KEY = "projects/sagebrush-pretest/locations/us-central1/keyRings/pretest/cryptoKeys/github-app/cryptoKeyVersions/1";
+// (the key's version: ci/pretest/app.json's kms_key_version, 1 when it names none: a rotated key is a reviewed change
+//  to that non-secret file, never an edit on the controller)
+export const kmsKey = (version = 1) => {
+  if (!Number.isSafeInteger(version) || version < 1 || version > 9999) throw new Error("the KMS key version is 1 to 9999");
+  return `projects/sagebrush-pretest/locations/us-central1/keyRings/pretest/cryptoKeys/github-app/cryptoKeyVersions/${version}`;
+};
+export const KMS_KEY = kmsKey(1);
 const API = "https://api.github.com";
 const KMS = "https://cloudkms.googleapis.com/v1";
 const SHA = /^[0-9a-f]{40}$/;
@@ -22,6 +30,8 @@ const JOB = /^[a-z0-9][a-z0-9-]*$/;
 const OUTCOMES = ["green", "red", "infra", "conflict", "rights", "error"];
 const STATUSES = ["pass", "fail", "missing"];
 const SUMMARY_MAX = 4000;
+// (gating: never neutral; anything but green, an outcome this module doesn't know included, is a failure)
+export const conclusionOf = (outcome, shadow) => (shadow === true ? "neutral" : outcome === "green" ? "success" : "failure");
 
 const b64url = (b) => Buffer.from(b).toString("base64url");
 // (this module's own failures say only a fixed text and a status; anything else, a JSON parse error say, can quote
@@ -31,7 +41,7 @@ const failWhy = (e) => (e instanceof PostError ? e.message : `${e?.name ?? "erro
 const json = async (r, what) => { try { return await r.json(); } catch { throw new PostError(`${what}: unreadable response`); } };
 
 // ---- the check run's text, from the controller's line only (C4)
-export function checkText(line) {
+export function checkText(line, { shadow = false } = {}) {
   const outcome = OUTCOMES.includes(line?.outcome) ? line.outcome : "error";
   const short = (s) => (SHA.test(String(s)) ? String(s).slice(0, 8) : "?");
   // (every job counts, and the counts come first, so they always fit; names are listed whole within what's left of
@@ -42,8 +52,10 @@ export function checkText(line) {
   const title = outcome === "conflict" ? `measured: conflicts with master ${short(line.master)}`
     : `measured: ${outcome} vs master ${short(line.master)}, ${jobs.length} jobs${mins}`;
   const lines = [
-    "Pretest step 1: a measurement only, posted as neutral. It is meant to be informational; it must not be made a required",
-    "check, since GitHub counts neutral as passing for a required check.",
+    ...(shadow
+      ? ["Pretest shadow: a measurement only, posted as neutral. It is meant to be informational; it must not be made a required",
+        "check, since GitHub counts neutral as passing for a required check."]
+      : ["Pretest: success only when every job passed on the merged tree; any other outcome (red, infra, conflict, error) is a failure."]),
     "",
     `- master: ${short(line?.master)}; head: ${short(line?.head)}; merged tree: ${short(line?.tree)}`,
     `- outcome: ${outcome}`,
@@ -72,7 +84,7 @@ export function checkText(line) {
 
 // ---- the App JWT, signed in KMS
 export async function appJwt({ appId, sign, now = Date.now }) {
-  if (!/^[0-9]{1,12}$/.test(String(appId))) throw new Error("the App id is a number");
+  if (!/^[1-9][0-9]{0,11}$/.test(String(appId))) throw new Error("the App id is a number");
   const t = Math.floor(now() / 1000);
   const input = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({ iat: t - 60, exp: t + 540, iss: String(appId) }))}`;
   const sig = await sign(createHash("sha256").update(input).digest());
@@ -103,12 +115,14 @@ const gh = (f, method, path, auth, body) =>
     signal: AbortSignal.timeout(30_000),
   });
 
-// An installation token for this repository only, with checks: write only
-export async function installationToken({ jwt, fetch: f = fetch }) {
+// An installation token for this repository only, with checks: write only.  installationId: app.json's, when it names
+// one: an installation that isn't it is refused, never used
+export async function installationToken({ jwt, fetch: f = fetch, installationId = null }) {
   const i = await gh(f, "GET", `/repos/${OWNER}/${REPO}/installation`, `Bearer ${jwt}`);
   if (i.status !== 200) throw new PostError(`installation ${i.status}`);
   const id = (await json(i, "installation"))?.id;
   if (!Number.isSafeInteger(id)) throw new PostError("installation: no id");
+  if (installationId != null && id !== Number(installationId)) throw new PostError("installation: not app.json's");
   const t = await gh(f, "POST", `/app/installations/${id}/access_tokens`, `Bearer ${jwt}`, { repositories: [REPO], permissions: { checks: "write" } });
   if (t.status !== 201) throw new PostError(`access token ${t.status}`);
   const token = (await json(t, "access token"))?.token;
@@ -116,14 +130,56 @@ export async function installationToken({ jwt, fetch: f = fetch }) {
   return token;
 }
 
-// One neutral check run on the measured head.  -> true when GitHub took it; false (with only a status logged) when not
-export async function postNeutral(line, { appId, sign, fetch: f = fetch, now = Date.now, log = console.log }) {
+// ---- a train's check run (ci/pretest/train.mjs): in progress from its start, updated as each lane finishes, then
+// completed, neutral, with the controller's whole line as raw JSON in output.text for the train's lander.  The line is
+// the controller's own (C4): its plan's names, its outcomes, counts, SHAs and times; nothing a worker wrote.
+export const TEXT_MAX = 60_000;
+export function trainCheck(id, line, { done = null, of = null, shadow = false } = {}) {
+  const tid = String(id).replace(/[^A-Za-z0-9._-]/g, "?").slice(0, 100);
+  if (done != null) {
+    return { title: `train ${tid}: running, ${done} of ${of} lanes done`.slice(0, 200), summary: `Train ${tid}: in progress (${done} of ${of} lanes done).` };
+  }
+  const { title, summary } = checkText(line, { shadow });
+  let text = JSON.stringify(line);
+  // (too long for the field: the jobs' map is dropped, never the outcome; the summary still counts every job)
+  if (text.length > TEXT_MAX) text = JSON.stringify({ ...line, jobs: {}, seconds: {}, truncated: true });
+  if (text.length > TEXT_MAX) text = JSON.stringify({ v: line.v, train: line.train, head: line.head, master: line.master, outcome: line.outcome, partial: line.partial !== false, truncated: true });
+  const part = line.partial === true ? " (partial: Train-Jobs only)" : "";
+  return { title: `train ${tid}${part}: ${title}`.slice(0, 200), summary: `Train ${tid}${part}.\n${summary}`, text };
+}
+
+// One write to a check run: a new one (id null: POST, -> its id) or an update (PATCH, -> the id), or null with only a
+// status logged when GitHub didn't take it
+export async function checkRun(id, body, { appId, installationId = null, sign, fetch: f = fetch, now = Date.now, log = console.log, what = "check" }) {
+  try {
+    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f, installationId });
+    const r = id == null
+      ? await gh(f, "POST", `/repos/${OWNER}/${REPO}/check-runs`, `token ${token}`, { name: "pretest", ...body })
+      : await gh(f, "PATCH", `/repos/${OWNER}/${REPO}/check-runs/${Number(id)}`, `token ${token}`, body);
+    if (r.status !== (id == null ? 201 : 200)) {
+      log(`pretest ${what}: not posted (HTTP ${Number(r.status)})`);
+      return null;
+    }
+    if (id != null) return id;
+    const got = (await json(r, "check run"))?.id;
+    if (!Number.isSafeInteger(got)) throw new PostError("check run: no id");
+    return got;
+  } catch (e) {
+    log(`pretest ${what}: not posted (${failWhy(e)})`);
+    return null;
+  }
+}
+
+// One completed check run on the measured head, its conclusion conclusionOf(outcome, shadow).  -> true when GitHub took
+// it; false (with only a status logged) when not
+export async function postCheck(line, { appId, installationId = null, shadow, sign, fetch: f = fetch, now = Date.now, log = console.log }) {
+  if (typeof shadow !== "boolean") throw new Error("postCheck: shadow is true or false");
   if (!SHA.test(String(line?.head))) return false;
   try {
-    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f });
-    const { title, summary } = checkText(line);
+    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f, installationId });
+    const { title, summary } = checkText(line, { shadow });
     const r = await gh(f, "POST", `/repos/${OWNER}/${REPO}/check-runs`, `token ${token}`, {
-      name: "pretest", head_sha: line.head, status: "completed", conclusion: "neutral",
+      name: "pretest", head_sha: line.head, status: "completed", conclusion: conclusionOf(line.outcome, shadow),
       completed_at: new Date(now()).toISOString(), output: { title, summary },
     });
     if (r.status !== 201) {

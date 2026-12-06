@@ -769,8 +769,14 @@ export function formatError(d: any, o: { reader?: string; remedy?: string } = {}
   if (d?.format !== undefined && d.format !== FORMAT) return `not a Sagebrush board: its format is "${String(d.format).slice(0, 40)}"`;
   if (d?.version !== undefined && !(Number.isInteger(d.version) && d.version >= 1)) return "not a Sagebrush board: its version is not a number";
   if (d?.version > VERSION) return `this board is in version ${d.version} of the format, from a later Sagebrush; ${o.reader ?? "this page"} reads version ${VERSION}: ${o.remedy ?? "reload it, or update the app"}`;
-  // (on a page, an id is one item's: an edge names it)
   const pages: any[] = Array.isArray(d?.pages) ? d.pages : [d];
+  // (R: not on boards yet, its answer checks have no R form; refused, never run as Python, as an unknown mode would be)
+  const isR = (m: unknown) => typeof m === "string" && m.trim().toLowerCase() === "r";
+  let rItem: string | null = null;
+  const findR = (ns: unknown) => { if (Array.isArray(ns)) for (const n of ns) { if (!n || typeof n !== "object" || rItem !== null) continue; if (isR(n.mode)) rItem = String(n.id ?? ""); findR(n.children); } };
+  for (const p of pages) findR(p?.nodes);
+  if (isR(d?.mode) || rItem !== null) return `not a board this page can show: ${isR(d?.mode) ? "its language (mode) is R" : `its item "${String(rItem).slice(0, 40)}" is in R`}, and boards don't run R yet: an R notebook does`;
+  // (on a page, an id is one item's: an edge names it)
   for (let i = 0; i < pages.length; i++) {
     const seen = new Set<string>();
     let twice: string | null = null;

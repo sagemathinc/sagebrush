@@ -4,6 +4,7 @@
 # Sagebrush's; known.json names each case with its reason.
 import builtins
 import io
+import math
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -113,10 +114,6 @@ case("reshape.melt-series", lambda: pd.melt(s))
 case("reshape.memory_usage-deep-str", lambda: dfs.memory_usage(deep=True))
 case("reshape.series-memory_usage-deep-str", lambda: pd.Series(["a"]).memory_usage(deep=True))
 case("reshape.info-deep-str", lambda: dfs.info(memory_usage="deep"))
-case("reshape.to_numpy-nan-to-int", lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="int64"))
-case("reshape.frame-to_numpy-nan-to-int", lambda: pd.DataFrame({"a": [1.5, np.nan]}).to_numpy(dtype="int64", na_value=0))
-case("reshape.frame-to_numpy-str-to-float", lambda: dfs.to_numpy(dtype=float))
-case("reshape.to_numpy-str-to-float", lambda: pd.Series(["1.5"]).to_numpy(dtype=float))
 case("reshape.to_numpy-datetime-to-int", lambda: sdt.to_numpy(dtype="int64"))
 case("reshape.to_numpy-kwargs", lambda: s.to_numpy(foo=1))
 
@@ -312,3 +309,162 @@ case("csv.dtype-dict-int16", lambda: rc("a,b\n1,2\n", dtype={"a": "int16"}))
 case("csv.dtype-uint32", lambda: rc("a,b\n1,2\n", dtype="uint32"))
 case("csv.dtype-dict-uint32", lambda: rc("a,b\n1,2\n", dtype={"b": "uint32"}))
 case("csv.dtype-float32", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}))
+
+# to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
+# dtype) or a value of another kind, so these raise rather than give another dtype
+from fractions import Fraction as _Fr
+case("num.int-beyond-int64-str", lambda: pd.to_numeric(["9223372036854775808", "1"]))
+case("num.int-beyond-int64", lambda: pd.to_numeric([2 ** 64, 1]))
+case("num.int-beyond-int64-coerce", lambda: pd.to_numeric(pd.Series(["-9223372036854775809", "x"]), errors="coerce"))
+case("num.complex", lambda: pd.to_numeric([1j, 2]))
+case("num.fraction", lambda: pd.to_numeric([_Fr(1, 2), 1]))
+case("num.nested", lambda: pd.to_numeric([[1, 2], [3, 4]]))
+case("num.dtype-backend", lambda: pd.to_numeric(["1"], dtype_backend="numpy_nullable"))
+case("num.timestamp", lambda: pd.to_numeric(pd.Timestamp("2020-01-01")))
+case("num.object", lambda: pd.to_numeric(object()))
+case("num.array-0d-downcast", lambda: pd.to_numeric(np.array(5), downcast="integer"))
+case("num.series-uint64", lambda: pd.to_numeric(pd.to_datetime(pd.Series(["2020-01-01"])), downcast="unsigned"))
+case("num.int64-beyond-2-53", lambda: pd.to_numeric(["9007199254740993"]))
+case("num.int64-beyond-2-53-integer", lambda: pd.to_numeric(pd.Series(["-9007199254740993", "1"]), downcast="integer"))
+case("num.frame-apply-axis1", lambda: pd.DataFrame({"a": ["1"], "b": ["x"]}).apply(pd.to_numeric, axis=1, errors="coerce"))
+
+
+# a func that changes the frame it is applied over (its columns, values, index, or the index's name): refused
+# after the call that changed it, since pandas reads some of the frame before the first call and some as it is then
+def changing(change, result, axis=0):
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=["a", "b"])
+    seen = []
+
+    def f(s):
+        seen.append(str(s.name))
+        if len(seen) == 1:
+            change(df)
+        return result(s)
+    return df.apply(f, axis=axis)
+
+
+def add_column(df):
+    df["extra"] = [5, 6]
+
+
+def delete_column(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(columns="b", inplace=True)
+
+
+def rename_columns(df):
+    df.columns = ["x", "y"]
+
+
+def replace_column(df):
+    df["b"] = [10, 20]
+
+
+def set_cell(df):
+    df.iloc[1, 0] = 100
+
+
+def rename_index(df):
+    df.index = [7, 8]
+
+
+def delete_row(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(index=1, inplace=True)
+
+
+for _name, _change in [("add-column", add_column), ("delete-column", delete_column), ("rename-columns", rename_columns),
+                       ("replace-column", replace_column), ("set-cell", set_cell), ("rename-index", rename_index),
+                       ("delete-row", delete_row)]:
+    case("apply.changing-frame-%s-other" % _name, lambda: changing(_change, lambda s: pd.Series(s.tolist(), index=[9, 8])))
+    case("apply.changing-frame-%s-same" % _name, lambda: changing(_change, lambda s: s * 1))
+    case("apply.changing-frame-%s-sum" % _name, lambda: changing(_change, lambda s: s.sum()))
+    case("apply.changing-frame-%s-axis1" % _name, lambda: changing(_change, lambda s: s.sum(), axis=1))
+
+
+def _index_name_new():
+    df = pd.DataFrame([[1, 2], [3, 4]], index=pd.Index(["i", "j"], name="old"))
+
+    def f(row):
+        df.index.name = "new"
+        return row.sum()
+    return df.apply(f, axis=1)
+
+
+def _index_replaced_restored():
+    df = pd.DataFrame({"a": ["first", "second"]}, index=["i", "j"])
+    calls = []
+
+    def f(row):
+        calls.append(row.name)
+        df.index = ["x", "y"] if len(calls) == 1 else ["i", "j"]
+        return row.name
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-index-name-axis1", _index_name_new)
+case("apply.changing-frame-index-replaced-restored-axis1", _index_replaced_restored)
+
+
+def _columns_name_signed_zero():
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["a", "b"], name=0.0))
+    calls = []
+
+    def f(row):
+        r = math.copysign(1.0, row.index.name)
+        calls.append(r)
+        if len(calls) == 1:
+            df.columns.name = -0.0
+        return r
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-columns-name-signed-zero-axis1", _columns_name_signed_zero)
+
+
+def _columns_name_signed_nan():
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["a", "b"], name=math.copysign(math.nan, 1.0)))
+    calls = []
+
+    def f(row):
+        r = math.copysign(1.0, row.index.name)
+        calls.append(r)
+        if len(calls) == 1:
+            df.columns.name = math.copysign(math.nan, -1.0)
+        return r
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-columns-name-signed-nan-axis1", _columns_name_signed_nan)
+
+
+def _partial_write():
+    df = pd.DataFrame([[1, 2], [3, 4]])
+
+    def f(row):
+        try:
+            df.iloc[:, 0] = [99, float(2 ** 63)]
+        except (TypeError, OverflowError):
+            pass
+        return df.iloc[0, 0]
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-partial-write-axis1", _partial_write)
+
+# qcut's refusals: inputs whose bins pandas computes from types the subset doesn't hold here, and the interval
+# constructors beyond qcut's
+case("qcut.category", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("category"), 2))
+case("qcut.datetime", lambda: pd.qcut(pd.to_datetime(pd.Series(["2020-01-01", "2020-02-01"])), 2))
+case("qcut.object", lambda: pd.qcut(pd.Series([1, 2.5, True], dtype=object), 2))
+case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
+case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
+case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))
+case("interval.str-ends", lambda: pd.Interval("a", "b"))
+case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
+case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
+case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
