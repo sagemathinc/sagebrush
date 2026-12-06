@@ -80,6 +80,7 @@ const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interp
 import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
+import { highlightR } from "./highlight-r.js";
 import { armStop, disarmStop, stopIgnored } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -298,7 +299,7 @@ export function createNotebook(root, opts = {}) {
   const index = (cell) => cells().indexOf(cell);
   function paint(cell) {
     // (R: plain text until it has a highlighter of its own)
-    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? esc(cell.ta.value) + "\n" : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
+    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
     // (a Markdown cell's blocks: its text changed elsewhere, merged, undone, an agent's)
     if (cell.blocks && cell.ta.value !== cell.blocksText) { cell.blocksText = cell.ta.value; cell.blocks.value = cell.ta.value; }
   }
@@ -2209,10 +2210,42 @@ export function createNotebook(root, opts = {}) {
     paint(cell);
     relabel();
   }
-  // Highlight fenced Python/Sage code in Markdown as in code cells.
+  // Highlight fenced Python/Sage (MATLAB, Magma, R) code in Markdown as in code cells.
   const mdHighlight = (code, lang) => (/^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
     : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
+    : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
+  // (a selection inside a fence is kept across its highlighting: as offsets in its text, put back on the new nodes)
+  function textOffset(el, node, off) {
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEnd(node, off);
+    return r.toString().length;
+  }
+  function textPoint(el, n) {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode()); ) { if (n <= t.length) return [t, n]; n -= t.length; }
+    return [el, el.childNodes.length];
+  }
+  function fenceSelectionEnd(el, node, off) {
+    return el.contains(node) ? textOffset(el, node, off) : [node, off];
+  }
+  function rehighlightFences(root) {
+    const sel = document.getSelection();
+    for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
+      const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
+      // (each end of a selection touching the fence: inside it, as an offset in its text; outside it, as it is)
+      const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+      const kept = r && r.intersectsNode(code) ? [fenceSelectionEnd(code, r.startContainer, r.startOffset), fenceSelectionEnd(code, r.endContainer, r.endOffset)] : null;
+      code.innerHTML = html;
+      if (!kept) continue;
+      const nr = document.createRange();
+      nr.setStart(...(typeof kept[0] === "number" ? textPoint(code, kept[0]) : kept[0]));
+      nr.setEnd(...(typeof kept[1] === "number" ? textPoint(code, kept[1]) : kept[1]));
+      sel.removeAllRanges();
+      sel.addRange(nr);
+    }
+  }
   async function renderMd(cell) {
     closeBlocks(cell);
     cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
@@ -2950,6 +2983,9 @@ export function createNotebook(root, opts = {}) {
     mode = ["python", "sage", "magma", "matlab", "r"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
+    // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
+    // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
+    if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
     if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
