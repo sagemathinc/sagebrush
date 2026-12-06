@@ -25,7 +25,8 @@ export function failuresIn(log) {
     if (s && !out.includes(s)) out.push(s);
   };
   for (const raw of String(log).split("\n")) {
-    const line = raw.replace(/^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\r$/, "");
+    // (node:test indents a nested subtest's lines: the ✖ and not-ok forms are read at any indent)
+    const line = raw.replace(/^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\r$/, "").trimStart();
     let m;
     if ((m = /^FAILED ([\w./-]+): (.+?)(?: \(exit [^)]*\))?(?: after [\d.]+s)?$/.exec(line))) add(`${m[1]}: ${m[2]}`);
     else if ((m = /^not ok \d+ - (.+)$/.exec(line))) add(m[1]);
@@ -36,9 +37,12 @@ export function failuresIn(log) {
 
 // The comment (or the new issue's body) for a run's failed jobs: [{name, url, failures: [...]}]
 export function report(run, jobs) {
+  // (every failed job and its log first, then the names: the cut below can drop names, never a job's link)
   const lines = [`The nightly run ${run.url} (${run.sha.slice(0, 12)}, ${run.date}) failed:`, ""];
+  for (const j of jobs) lines.push(`- **${j.name}** ([log](${j.url}))`);
+  lines.push("", "What their logs name:", "");
   for (const j of jobs) {
-    lines.push(`- **${j.name}** ([log](${j.url}))`);
+    lines.push(`- **${j.name}**`);
     for (const f of j.failures.slice(0, MAX_NAMES)) lines.push(`  - \`${(f.length > MAX_NAME ? f.slice(0, MAX_NAME) + "..." : f).replace(/`/g, "'")}\``);
     if (j.failures.length > MAX_NAMES) lines.push(`  - ... and ${j.failures.length - MAX_NAMES} more`);
     if (!j.failures.length) lines.push("  - (no failing test named in its log: see the log)");
@@ -49,17 +53,17 @@ export function report(run, jobs) {
   return text.length > MAX_BODY ? text.slice(0, text.lastIndexOf("\n", MAX_BODY)) + `\n\n(cut at ${MAX_BODY} characters: see the run)` : text;
 }
 
-// The open nightly-red issue's number, or null: every page of the open backlog issues read (the newest first, and the
-// repository has hundreds), matched by its exact title.  (`api` returns one page's array: a test's stand-in, or gh.)
+// The open nightly-red issue's number, or null: every page of the open issues read, whatever their labels (a person may
+// relabel it: a lookup by label made a second issue), the newest first, matched by its exact title.  (`api` returns one page's array: a test's stand-in, or gh.)
 export function findOpen(api, repo) {
   for (let page = 1; page <= 50; page++) {
-    const items = api(`repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100&page=${page}`);
+    const items = api(`repos/${repo}/issues?state=open&per_page=100&page=${page}`);
     if (!Array.isArray(items)) throw new Error("nightly-red: the open issues can't be read");
     const hit = items.find((i) => i.title === TITLE && !i.pull_request);
     if (hit) return hit.number;
     if (items.length < 100) return null;
   }
-  throw new Error("nightly-red: more than 5,000 open backlog issues: the lookup stops");
+  throw new Error("nightly-red: more than 5,000 open issues: the lookup stops");
 }
 
 const gh = (args, input) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
