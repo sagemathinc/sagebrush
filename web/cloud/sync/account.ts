@@ -22,7 +22,7 @@ import { MAX_CK_HOLDS, RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
-import { NOT_YET, emailListed, noPlanSource } from "./interim-plan.ts";
+import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
@@ -111,6 +111,18 @@ const VERSIONS_SCAN = 2000;
 
 /** Open batch holds an account may have at once (LIMIT-97A-2): as many as the live batches a document keeps. */
 const MAX_HOLDS = LIMITS.liveBatches;
+
+/**
+ * The interim plan for `account` (no CoCalc, not DEV): on SYNC_EMAILS, DEV's fixed plan; on an active class's list
+ * (sagebrush#4142), the same plan at the class's storage per student; on both, the larger storage.  Either source
+ * listing the account grants it, even while the other can't say; "not" only when both say not; else "unknown" (D1
+ * can't say), and the caller grants nothing new.  Registered or not, an account gets the same answer (emailLimits, planOf).
+ */
+async function interimPlan(env: SyncEnv, account: string): Promise<{ plan: Limits } | "not" | "unknown"> {
+  const [r, cs] = await Promise.all([emailListed(env, account), classStorage(env, account)]);
+  if (r === "listed" || typeof cs === "number") return { plan: { ...DEV_LIMITS, storage_bytes: Math.max(r === "listed" ? DEV_LIMITS.storage_bytes : 0, typeof cs === "number" ? cs : 0) } };
+  return r === "not" && cs === null ? "not" : "unknown";
+}
 
 /** The limits CoCalc gives an account (web/cloud/design/sync-server.md §6), as this service reads them. */
 /** (one storage_bytes for sharing and sync together, §6.1: sync has no storage limit of its own) */
@@ -1793,15 +1805,16 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.revokeEmailPlan();
     const fresh = !recheck && this.get("limits_source") === "email" && Date.now() - Number(this.get("limits_fetched") ?? 0) < (testMode(this.env) ? 0 : EMAIL_RECHECK_MS);
     if (fresh) return this.limitsNow();
-    const r = await emailListed(this.env, own);
-    if (r === "listed") {
-      if (this.get("limits") !== JSON.stringify(DEV_LIMITS) || this.get("limits_source") !== "email") {
-        this.storeLimits(DEV_LIMITS, Date.now(), Date.now(), "email");
+    const r = await interimPlan(this.env, own);
+    if (typeof r === "object") {
+      const plan = r.plan;
+      if (this.get("limits") !== JSON.stringify(plan) || this.get("limits_source") !== "email") {
+        this.storeLimits(plan, Date.now(), Date.now(), "email");
         this.set("limits_issued", 0);
         this.arm();
       }
       this.set("limits_fetched", Date.now());
-      return DEV_LIMITS;
+      return plan;
     }
     if (r === "not") {
       if (this.get("limits")) this.dropPlan();
@@ -1840,7 +1853,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const env = this.env;
     if (localMode(env)) return localPlan(env, await accountOverride(env, account));
     if (testPlan(env, account)) return DEV_LIMITS;
-    if (noPlanSource(env)) return (await emailListed(env, account)) === "listed" ? DEV_LIMITS : null;
+    if (noPlanSource(env)) {
+      const r = await interimPlan(env, account);
+      return typeof r === "object" ? r.plan : null;
+    }
     if (!env.COCALC_ORIGIN || !env.COCALC_CLIENT_SECRET) return env.SHARE_DEV === "1" ? DEV_LIMITS : null;
     return this.askCoCalc(account).catch(() => null);
   }

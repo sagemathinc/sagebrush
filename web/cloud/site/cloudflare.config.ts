@@ -197,6 +197,10 @@ export default defineConfig({
               // whose WorkOS identity has a verified address on this list.  Comma-separated addresses, a secret set by
               // hand, never in a file here; unset or empty, nobody has a plan: web/sync/env.ts emailListed)
               SYNC_EMAILS: bindings.secret(),
+              // (who may ask to sync: every signed-in account (William, Dec 5 2026, sagebrush#4142).  Only an account with
+              // a plan gets sync: one on SYNC_EMAILS or on an active class's list (interim-plan.ts); every other one is
+              // told "Sync isn't available yet", as before.  SYNC_ACCOUNTS still admits by id.)
+              SYNC_ADMIT: bindings.text("all"),
               // connected computers (web/cloud/remote): production's own relay and account objects, and the per-IP
               // limit before any D1 work, 60 a minute, in a namespace of its own (42xx, as the rest of production's,
               // never DEV's).  The challenge key is a secret of its own, set by hand and never in the deploy's secrets

@@ -258,7 +258,7 @@ let cls;
   const r = await post("/api/share/delete-everything", await sessionFor(HOLDER), { confirm: "delete" });
   ok(r.status < 300, `H1 the holder deletes everything (${r.status})`);
   const g = await one("SELECT account_id, revoked_at, note, source_ref FROM grants WHERE id = ?1", c.id);
-  ok(g?.revoked_at === null && g.account_id !== HOLDER && g.note === "Kept" && g.source_ref === `purged:${c.id}`, "H1 the class isn't revoked; its holder is anonymized, its title kept", g);
+  ok(g?.revoked_at === null && g.account_id !== HOLDER && g.note === "removed" && g.source_ref === `purged:${c.id}`, "H1 the class isn't revoked; its holder and title are anonymized", g);
   ok((await limitsOf(await sessionFor(KID)))?.storage_bytes === GiB, "H1 its student keeps the class storage");
   ok((await rows("SELECT 1 FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke'", c.id)).length === 0, "H1 no revoke audit row for it");
 }
