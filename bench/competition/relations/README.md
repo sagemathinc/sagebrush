@@ -70,13 +70,16 @@ minimum of 3 runs, or 1 run when it takes over 10 s.
 
 `check_relations.py` trusts no engine.
 
-- **P, S, E:** solved means some row of the reduced basis is ±(r, r·a),
-  with a the lattice's last column. For lindep, it means the returned
-  vector is ±r. The logs of primes are linearly independent, so the
-  relations are exactly the multiples of r. No other answer counts.
-- **N:** the reduced rows must be lattice vectors, and the product of their
-  Gram-Schmidt norms must equal the lattice's determinant (so they form a
-  basis). Then every nonzero lattice vector has norm at least
+- **Every LLL answer must be a basis of the lattice:** n+1 rows, each a
+  lattice vector (x, x·a), with a the lattice's last column. They must be
+  independent (positive Gram-Schmidt norms), and the product of those norms
+  must equal the lattice's determinant (a sublattice's is at least twice
+  as large). Anything else is "✗ (not a basis)".
+- **P, S, E:** solved means the answer is such a basis and one of its rows
+  is ±(r, r·a). For lindep, it means the returned vector is ±r. The logs of
+  primes are linearly independent, so the relations are exactly the
+  multiples of r. No other answer counts.
+- **N:** for such a basis, every nonzero lattice vector has norm at least
   min_i ‖b_i*‖. Take a relation x of the exact values with max-norm H. Its
   lattice vector (x, x·a) has |x·a| ≤ ‖x‖₁/2, since a is 10^D v rounded.
   So its norm is at most H·sqrt((n+1)(1 + (n+1)/4)), and the cell shows

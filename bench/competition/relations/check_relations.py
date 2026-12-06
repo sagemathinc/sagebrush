@@ -52,7 +52,8 @@ GS_BITS = 128
 
 
 def gs_norms_sq(B):
-    """|b_i*|^2 of the rows of B, from the exact Gram matrix, in mpmath at GS_BITS bits."""
+    """|b_i*|^2 of the rows of B, from the exact Gram matrix, in mpmath at GS_BITS bits;
+    None when the rows are dependent (a zero or negative |b_j*|^2)."""
     k = len(B)
     G = [[sum(x * y for x, y in zip(B[i], B[j])) for j in range(i + 1)] for i in range(k)]
     with mpmath.workprec(GS_BITS):
@@ -63,6 +64,8 @@ def gs_norms_sq(B):
             for j in range(i + 1):
                 s = mpmath.mpf(G[i][j]) - mpmath.fsum(L[i][t] * L[j][t] * d[t] for t in range(j))
                 if j == i:
+                    if s <= 0:
+                        return None
                     d[i] = s
                 else:
                     L[i][j] = s / d[j]
@@ -79,6 +82,25 @@ def lattice_check(inp, rows):
         if sum(x * y for x, y in zip(r[:m], a)) != r[m]:
             return "a row is not in the lattice"
     return None
+
+
+def basis_check(inp, rows):
+    """(None, |b_i*|^2) when rows are a basis of the lattice: n+1 rows in it,
+    independent, with prod |b_i*| = det (a sublattice has a det at least
+    twice as large); else (the reason, None)."""
+    why = lattice_check(inp, rows)
+    if why:
+        return why, None
+    d = gs_norms_sq(rows)
+    if d is None:
+        return "not a basis (dependent rows)", None
+    with mpmath.workprec(GS_BITS):
+        a = [int(q[-1]) for q in inp["m"]]
+        logdet = mpmath.log(1 + sum(c * c for c in a)) / 2
+        logprod = mpmath.fsum(mpmath.log(x) for x in d) / 2
+        if abs(logprod - logdet) > mpmath.log(2) / 2:
+            return "not a basis of the lattice (prod |b_i*| != det)", None
+    return None, d
 
 
 def high_values(inp, dps):
@@ -127,16 +149,21 @@ def check(engine, inp, res):
         rec["log10max"] = round(math.log10(max(1, max(abs(c) for c in x))), 1)
         return "%s (returned a vector%s, log10 max=%.1f)" % (tm, ", spurious" if spurious else ", NOT spurious", rec["log10max"]), rec
     rows = [[int(c) for c in r] for r in out]
-    why = lattice_check(inp, rows)
+    why, d = basis_check(inp, rows)
     if kind != "N":
         r = [int(c) for c in inp["planted"]]
         a = [int(q[-1]) for q in inp["m"]]
         full = r + [sum(x * y for x, y in zip(r, a))]
         neg = [-c for c in full]
-        ok = any(q == full or q == neg for q in rows)
-        rec["solved"] = ok
-        if ok:
+        found = any(q == full or q == neg for q in rows)
+        # (solved: the relation is a row of a basis of the lattice, not of
+        # any set of rows that contains it)
+        rec["solved"] = found and why is None
+        if rec["solved"]:
             return tm + " ✓", rec
+        if found:
+            rec["error"] = why
+            return "✗ (not a basis)", rec
         if any(q[:m] == r or q[:m] == neg[:m] for q in rows):
             rec["error"] = "a row has +-r but the wrong last coordinate"
             return "✗ (wrong row)", rec
@@ -145,15 +172,8 @@ def check(engine, inp, res):
         return "✗ (not found)", rec
     if why:
         rec["error"] = why
-        return "✗ (%s)" % why, rec
-    d = gs_norms_sq(rows)
+        return "✗ (not a basis)", rec
     with mpmath.workprec(GS_BITS):
-        a = [int(q[-1]) for q in inp["m"]]
-        logdet = mpmath.log(1 + sum(c * c for c in a)) / 2
-        logprod = mpmath.fsum(mpmath.log(x) for x in d) / 2 if all(x > 0 for x in d) else None
-        if logprod is None or abs(logprod - logdet) > mpmath.log(2) / 2:
-            rec["error"] = "not a basis of the lattice (prod |b_i*| != det)"
-            return "✗ (not a basis)", rec
         gmin = mpmath.sqrt(min(d))
         H = gmin / mpmath.sqrt(m * (1 + mpmath.mpf(m) / 4))
         x = float(mpmath.log10(H))
