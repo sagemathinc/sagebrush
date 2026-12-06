@@ -14,9 +14,15 @@
 //   - the pins don't record this source with other bytes (the build isn't reproducible: a person must look);
 //   - the commit changes exactly wasm/pins.json, and its parent is this run's commit.
 // Then, on the one branch the pin uses (PIN_BRANCH, written only by the pins App) and at most one pull request from it:
-//   - the open pin pull request already has this commit's pins and proposes exactly wasm/pins.json (its file list):
-//     nothing to do (or, if it isn't queued, queued as that head); one proposing anything more is replaced as an older
-//     pin is;
+//   - the open pin pull request already has this commit's pins, proposes exactly wasm/pins.json (its file list), and
+//     its base has this commit's wasm/pins.json: nothing to do (or, if it isn't queued, queued as that head); one
+//     proposing anything more, or cut before master's pins last changed (it conflicts with master), is replaced as an
+//     older pin is;
+//   - an older pin (other pins), proposing exactly wasm/pins.json, on master's current wasm/pins.json, that is in the
+//     merge queue and not reported UNMERGEABLE there: left there to land.  It
+//     is pending once it lands, not wrong (below); the run after its landing pins this source.  Dequeuing it would
+//     rebuild every group behind it, and its replacement would wait out its checks at the back of the queue: about a
+//     quarter of merges change the source, so a pin replaced at each one rarely landed (#4603);
 //   - otherwise, in this order: an older pin's entry is dequeued (a refusal because it is already in a group is fine:
 //     the next step drops it from the queue anyway), its auto-merge is turned off, the branch is force-updated to this
 //     pin commit and read back, the pull request opened (or its text updated), and auto-merge turned on with
@@ -36,9 +42,13 @@ export const PIN_BRANCH = "pins/auto";
 const realGit = (root) => (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 // (gh, with the App's token in GH_TOKEN: its JSON answer)
 const realGh = (args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) || "null");
+const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// (GitHub reads a just-pushed branch's old head for a few seconds: auto-merge with the new head's oid is refused meanwhile)
+export const STALE_HEAD = /expected head oid does not match/i;
+export const ENQUEUE_TRIES = 6, ENQUEUE_WAIT_MS = 5000;
 
-// Returns { action: "queued" | "current", lines }; throws on any refusal.  (`git`, `gh`: the runners, a test's stand-ins)
-export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(root), gh = realGh } = {}) {
+// Returns { action: "queued" | "current" | "waiting", lines }; throws on any refusal.  (`git`, `gh`: the runners, a test's stand-ins)
+export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(root), gh = realGh, sleep = sleepMs } = {}) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`wasm-pin-commit: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || git(["rev-parse", "HEAD"]) !== sha) throw new Error(`wasm-pin-commit: the checkout isn't this run's commit ${sha}`);
@@ -65,19 +75,34 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   const lines = [`pin commit ${pin} on ${sha}:`, readFileSync(pinsPath(root), "utf8").trimEnd()];
 
   // (queued once its checks pass, as exactly `oid` (fails closed: an error fails the job))
+  // (a refusal because GitHub still reads the branch's old head is tried again, ENQUEUE_TRIES times in all, ENQUEUE_WAIT_MS
+  // apart; any other refusal, or the last, fails the job: on Dec 6 one such refusal right after the force-update failed it)
   const enqueue = (pr, oid) => {
-    try {
-      gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
-    } catch (e) {
-      throw new Error(`wasm-pin-commit: pull request #${pr.number} at ${oid} couldn't be queued: ${String(e.stderr ?? e.message).trim().slice(0, 300)}`);
+    for (let k = 1; ; k++) {
+      try {
+        gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
+        return;
+      } catch (e) {
+        const why = String(e.stderr ?? e.message).trim();
+        if (k < ENQUEUE_TRIES && STALE_HEAD.test(why)) {
+          sleep(ENQUEUE_WAIT_MS);
+          continue;
+        }
+        throw new Error(`wasm-pin-commit: pull request #${pr.number} at ${oid} couldn't be queued: ${why.slice(0, 300)}`);
+      }
     }
   };
-  // (whether the pull request is in the queue, or has auto-merge on: one GraphQL read, which must answer)
-  const queuedOrPending = (pr) => {
+  // (the pull request's queue state: whether it is in the queue, and whether auto-merge is on; one GraphQL read, which
+  // must answer)
+  const queueState = (pr) => {
     const r = gh(["api", "graphql", "-f", "query=query($id: ID!) { node(id: $id) { ... on PullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { state } } } }", "-f", `id=${pr.node_id}`]);
     const n = r?.data?.node;
     if (n === undefined || n === null || typeof n !== "object") throw new Error(`wasm-pin-commit: pull request #${pr.number}'s queue state can't be read`);
-    return n.autoMergeRequest != null || n.mergeQueueEntry != null;
+    return { inQueue: n.mergeQueueEntry != null, state: n.mergeQueueEntry?.state ?? null, autoMerge: n.autoMergeRequest != null };
+  };
+  const queuedOrPending = (pr) => {
+    const q = queueState(pr);
+    return q.inQueue || q.autoMerge;
   };
   // the open pin pull request, if any: at most one
   const owner = repo.split("/")[0];
@@ -89,19 +114,36 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     const head = pr.head?.sha;
     if (!/^[0-9a-f]{40}$/.test(head ?? "")) throw new Error("wasm-pin-commit: the pin pull request's head can't be read");
     // (--depth=1 only in a shallow checkout, as CI's is: in a full one it would make the repository shallow)
-    git(["fetch", "-q", ...(git(["rev-parse", "--is-shallow-repository"]) === "true" ? ["--depth=1"] : []), "origin", head]);
+    // (depth 2: its parent too, the base whose wasm/pins.json is compared below)
+    git(["fetch", "-q", ...(git(["rev-parse", "--is-shallow-repository"]) === "true" ? ["--depth=2"] : []), "origin", head]);
     // (these pins already, and what the pull request proposes, its whole diff from its merge base as GitHub lists it,
     // is exactly wasm/pins.json: anything more there, a writer's push to the branch, even under a pins-only last
     // commit, is replaced by this pin commit below, never queued as the pin)
     const files = gh(["api", `repos/${repo}/pulls/${pr.number}/files?per_page=100`]);
     const pinsOnly = Array.isArray(files) && files.length === 1 && files[0]?.filename === "wasm/pins.json" && files[0]?.status === "modified";
-    if (pinsOnly && git(["rev-parse", `${head}:wasm/pins.json`]) === pinsBlob) {
+    // (and its base has this commit's wasm/pins.json: else master's pins moved since it was cut, as when an older pin
+    // lands after it, so it conflicts with master, gets no checks and is never queued; then it is replaced as an older
+    // pin is, never left as "already has this build's pins" while master's source stays the same, #3596)
+    // (a parent without wasm/pins.json, or no parent, reads as a different base: replaced, never a job that fails at every
+    // run on that branch: Codex on #4604)
+    const blobAt = (rev) => { try { return git(["rev-parse", `${rev}:wasm/pins.json`]); } catch { return null; } };
+    // (and only for a pull request of one commit: then that commit's parent is its merge base with master; a longer
+    // branch can end on a parent with master's pins and still conflict with master (A to B to C there, A to B on
+    // master): Codex on #4604.  The count is GitHub's, so a shallow checkout needs no more history)
+    const one = gh(["api", `repos/${repo}/pulls/${pr.number}`])?.commits === 1;
+    const baseSame = one && blobAt(`${head}^`) !== null && blobAt(`${head}^`) === blobAt(sha);
+    if (pinsOnly && baseSame && git(["rev-parse", `${head}:wasm/pins.json`]) === pinsBlob) {
       // (these pins already: queued, or waiting for their checks with auto-merge on; else queued now, as that head,
       // so a run whose queueing failed is completed by the next one)
       if (queuedOrPending(pr)) return { action: "current", lines: [`pull request #${pr.number} already has this build's pins (${head.slice(0, 12)}), queued: nothing to do`] };
       enqueue(pr, head);
       return { action: "queued", lines: [`pull request #${pr.number} had this build's pins (${head.slice(0, 12)}) but wasn't queued: queued now`] };
     }
+    // (an older pin, exactly wasm/pins.json, already in the merge queue: left to land (header, #4603); not one cut before
+    // master's pins last changed, which conflicts with master, nor one the queue already calls UNMERGEABLE: those are
+    // replaced (Codex on #4604))
+    const q = pinsOnly && baseSame ? queueState(pr) : null;
+    if (q?.inQueue && q.state !== "UNMERGEABLE") return { action: "waiting", lines: [`pull request #${pr.number}'s older pin (${head.slice(0, 12)}) is in the merge queue: left to land; the run after it lands pins this source`] };
     // (an older pin: out of the queue first; already in a group, the force-update below drops it)
     try {
       gh(["api", "graphql", "-f", "query=mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }", "-f", `id=${pr.node_id}`]);
