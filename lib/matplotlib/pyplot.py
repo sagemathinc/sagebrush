@@ -5,7 +5,8 @@
     plt.xlabel('n'); plt.legend(); plt.show()
 
 Supported: figure, subplots, subplot, plot (format strings), scatter, bar,
-barh, hist, fill_between, fill, errorbar, step, axhline, axvline, text, annotate,
+barh, hist, fill_between, fill, errorbar, step, axhline, axvline, hlines, vlines,
+twinx, text, annotate,
 title, xlabel, ylabel, xlim, ylim, xscale/yscale ('log'), semilogx, semilogy,
 loglog, xticks, yticks,
 grid, legend, axis, suptitle, savefig (SVG), show, close, gcf, gca, clf;
@@ -466,6 +467,145 @@ class _AxLine2D(Line2D):
 
 # (its type's name matplotlib's: axhline's line and its legend handle are Line2D objects)
 _AxLine2D.__name__ = _AxLine2D.__qualname__ = "Line2D"
+
+
+class _LineCollection:
+    """What hlines and vlines return, as matplotlib's LineCollection: its
+    segments, colors, widths and label (each segment is drawn as a line; the
+    first carries the legend entry)."""
+
+    def __init__(self, prims, rgba, widths, label):
+        self._prims, self._rgba, self._widths, self._label = prims, rgba, widths, label
+        self._prim = prims[0] if prims else None
+
+    def get_segments(self):
+        import numpy as np
+        return [np.array([[float(p._xdata[0]), float(p._ydata[0])], [float(p._xdata[1]), float(p._ydata[1])]]) for p in self._prims]
+
+    def get_colors(self):
+        import numpy as np
+        return np.array(self._rgba, dtype=float).reshape(-1, 4)
+
+    get_color = get_edgecolor = get_colors
+
+    def get_label(self):
+        return self._label
+
+    def set_label(self, s):
+        self._label = None if s is None else str(s)
+        if self._prim is not None:
+            Line2D(self._prim).set_label(s)
+
+    def set_color(self, c):
+        cs = _segment_values(c, len(self._prims), _one_color)
+        alpha = self._prim.options.get("alpha") if self._prim is not None else None
+        self._rgba = _collection_rgba(c, alpha)
+        for p, ci in zip(self._prims, cs):
+            Line2D(p).set_color(ci)
+
+    set_colors = set_edgecolor = set_color
+
+    def get_linewidth(self):
+        import numpy as np
+        return np.array(self._widths, dtype=float)
+
+    get_linewidths = get_linewidth
+
+    def set_linewidth(self, w):
+        self._widths = _given_widths(w)
+        for p, wi in zip(self._prims, _segment_values(w, len(self._prims), _scalar)):
+            p.options["thickness"] = float(wi) * PT
+
+    set_linewidths = set_linewidth
+
+    def set_linestyle(self, ls):
+        for p, s in zip(self._prims, _segment_values(ls, len(self._prims), lambda v: isinstance(v, str))):
+            p.options["linestyle"] = _collection_dash(s)
+            p.options["hidden"] = s in ("None", "none", " ", "") or not self.get_visible()
+
+    set_linestyles = set_linestyle
+
+    def set_alpha(self, a):
+        for p in self._prims:
+            Line2D(p).set_alpha(a)
+        self._rgba = [tuple(r[:3]) + (float(a) if a is not None else 1.0,) for r in self._rgba]
+
+    def get_visible(self):
+        return not (self._prim is not None and self._prim.options.get("_lc_hidden"))
+
+    def set_visible(self, b):
+        for p in self._prims:
+            p.options["_lc_hidden"] = not b
+            p.options["hidden"] = not b or p.options.get("linestyle") in ("None", "none", " ", "")
+
+    def __repr__(self):
+        return "<matplotlib.collections.LineCollection object at 0x%x>" % (id(self) & 0xffffffffffff)
+
+
+# (matplotlib's class name, which pyplot itself does not export)
+_LineCollection.__name__ = _LineCollection.__qualname__ = "LineCollection"
+
+
+# LineCollection's properties (matplotlib's Collection.set): those hlines and vlines take, those that change nothing
+# drawn here, and the rest, which are not supported
+_LC_PROPS = {"agg_filter", "alpha", "animated", "antialiased", "aa", "antialiaseds", "array", "capstyle", "clim",
+             "clip_box", "clip_on", "clip_path", "cmap", "color", "colors", "edgecolor", "edgecolors", "ec", "facecolor",
+             "facecolors", "fc", "figure", "gapcolor", "gid", "hatch", "hatch_linewidth", "hatchcolor", "in_layout",
+             "joinstyle", "label", "linestyle", "linestyles", "ls", "dashes", "linewidth", "linewidths", "lw",
+             "mouseover", "norm", "offset_transform", "transOffset", "offsets", "path_effects", "paths", "picker",
+             "pickradius", "rasterized", "segments", "sketch_params", "snap", "transform", "url", "urls", "verts",
+             "visible", "zorder"}
+_LC_INERT = {"animated", "antialiased", "aa", "antialiaseds", "clip_on", "gid", "in_layout", "mouseover", "picker",
+             "pickradius", "rasterized", "snap", "url", "zorder"}
+
+
+def _collection_dash(ls):
+    """a line style of hlines or vlines: matplotlib's names and short forms; a dash pattern is not supported"""
+    if not isinstance(ls, str):
+        raise NotImplementedError("dash patterns (%r) are not supported by sagebrush's matplotlib" % (ls,))
+    if ls not in DASHES and ls not in ("none", " "):
+        raise ValueError("Do not know how to convert %r to dashes" % ls)
+    return ls
+
+
+def _one_color(c):
+    """whether c is one color (a name, or 3 or 4 numbers), not a list of them"""
+    if isinstance(c, str):
+        return True
+    v = c.tolist() if hasattr(c, "tolist") else c
+    return isinstance(v, (tuple, list)) and len(v) in (3, 4) and all(isinstance(t, (int, float)) and not isinstance(t, bool) for t in v)
+
+
+def _segment_values(v, n, single):
+    """the value of each of n segments: v itself when single(v), else v's items in turn (repeated, as a
+    collection's properties are)"""
+    if single(v):
+        return [v] * n
+    vs = list(v.tolist() if hasattr(v, "tolist") else v)
+    if not vs:
+        raise ValueError("a list of no values is not a valid value here")
+    return [vs[i % len(vs)] for i in range(n)]
+
+
+def _scalar(v):
+    return isinstance(v, (int, float)) or getattr(v, "ndim", None) == 0
+
+
+def _given_widths(w):
+    """get_linewidth: the widths as given (one, or each of a list), as floats"""
+    return [float(w)] if _scalar(w) else [float(v) for v in (w.tolist() if hasattr(w, "tolist") else w)]
+
+
+def _collection_rgba(colors, alpha):
+    """get_colors: the colors as given (one, or each of a list), as RGBA rows, alpha= replacing their own"""
+    rows = [_to_rgba(c) for c in ([colors] if _one_color(colors) else (colors.tolist() if hasattr(colors, "tolist") else list(colors)))]
+    return [tuple(float(t) for t in r[:3]) + ((float(alpha),) if alpha is not None else (float(r[3]),)) for r in rows]
+
+
+def _flat_floats(v):
+    """hlines' and vlines' positions and ends as matplotlib ravels them: a flat list of floats"""
+    import numpy as np
+    return [float(t) for t in np.ravel(np.asarray(v, dtype=float))]
 
 
 # Line2D's properties (matplotlib.lines.Line2D.set): those a line drawn here
@@ -1328,6 +1468,13 @@ def _rgba_css(r):
                                    for v in r[:3]), a
 
 
+def _x_owner(ax):
+    """the Axes whose x ticks and tick labels ax's are: a twin's (twinx) x axis is not shown, its ticks are its
+    host's, set and read there, as matplotlib's shared locator and formatter"""
+    host = ax.__dict__.get("_twin_host")
+    return ax if host is None else host
+
+
 class Axes:
     __sagebrush_missing__ = _missing("Axes")
 
@@ -1390,6 +1537,11 @@ class Axes:
                 else:
                     ax._drop_unheld_view(a)
         return p
+
+    def _children(self):
+        """how many artists the Axes holds, as matplotlib's _children: a LineCollection's segments after its first
+        are drawn as lines of their own, one artist"""
+        return sum(1 for p in self._prims if not p.options.get("_lc_part"))
 
     def _drop_unheld_view(self, a):
         # (autoscaling asked for without a finite value: a view held goes when other data has a value on the axis,
@@ -1601,7 +1753,7 @@ class Axes:
             lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
             p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                              "marker": "None" if marker in (None, "", " ", "none") else marker,
-                             "linewidth": lw, "markersize": ms, "child_label": "_child%d" % len(self._prims)}
+                             "linewidth": lw, "markersize": ms, "child_label": "_child%d" % self._children()}
             out.append(Line2D(self._add(p, scalex, scaley)))
         return out
 
@@ -2280,6 +2432,73 @@ class Axes:
                 ax._drop_unheld_view(a)
         return art
 
+    def hlines(self, y, xmin, xmax, colors=None, linestyles="solid", *, label="", data=None, **kwargs):
+        """Horizontal lines at each y from xmin to xmax (data coordinates), as matplotlib's: a LineCollection."""
+        return self._lines("hlines", y, xmin, xmax, colors, linestyles, label, data, kwargs)
+
+    def vlines(self, x, ymin, ymax, colors=None, linestyles="solid", *, label="", data=None, **kwargs):
+        """Vertical lines at each x from ymin to ymax (data coordinates), as matplotlib's: a LineCollection."""
+        return self._lines("vlines", x, ymin, ymax, colors, linestyles, label, data, kwargs)
+
+    def _lines(self, name, v, lo, hi, colors, linestyles, label, data, kw):
+        if data is not None:
+            raise NotImplementedError("%s(): data= is not supported by sagebrush's matplotlib" % name)
+        # (the keywords as matplotlib's Collection.set takes them: an unknown one its AttributeError, before anything
+        # is made; one that changes nothing drawn here passed over)
+        width, alpha, visible = rcParams.get("lines.linewidth", 1.5), None, True
+        for k, val in kw.items():
+            if k not in _LC_PROPS:
+                raise AttributeError("LineCollection.set() got an unexpected keyword argument '%s'" % k)
+        for k, val in kw.items():
+            if k in ("linewidth", "linewidths", "lw"):
+                width = val
+            elif k in ("color", "colors", "edgecolor", "edgecolors", "ec"):
+                colors = val
+            elif k in ("linestyle", "ls", "dashes"):
+                linestyles = val
+            elif k == "alpha":
+                alpha = _alpha_checked(val)
+                if alpha is not None and not _scalar(alpha):
+                    raise NotImplementedError("%s(): an alpha for each line is not supported by sagebrush's matplotlib" % name)
+                alpha = None if alpha is None else float(alpha)
+            elif k == "visible":
+                visible = bool(val)
+            elif k not in _LC_INERT:
+                raise NotImplementedError("%s(): %s not supported by sagebrush's matplotlib" % (name, k))
+        # (as matplotlib's: the positions and ends raveled, each end broadcast to the positions' count)
+        vs = _flat_floats(v)
+        n = len(vs)
+
+        def spread(a):
+            a = _flat_floats(a)
+            if len(a) not in (1, n):
+                raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (len(a), n))
+            return a * n if len(a) == 1 else a
+        los, his = spread(lo), spread(hi)
+        # (rcParams lines.color, C0, not the color cycle, as matplotlib's; a list of colors, styles or widths taken
+        # in turn, repeated)
+        if colors is None:
+            colors = rcParams.get("lines.color", "C0")
+        cs = [to_color(c) for c in _segment_values(colors, n, _one_color)]
+        rgba = _collection_rgba(colors, alpha)
+        styles = [_collection_dash(s) for s in _segment_values(linestyles, n, lambda s: isinstance(s, str))]
+        widths = _segment_values(width, n, _scalar)
+        given_widths = _given_widths(width)
+        label = "" if label is None else str(label)
+        # (no label: matplotlib's '_child<n>', n the artists the Axes held)
+        shown = label or "_child%d" % self._children()
+        prims = []
+        for i in range(n):
+            xs, ys = ([vs[i], vs[i]], [los[i], his[i]]) if name == "vlines" else ([los[i], his[i]], [vs[i], vs[i]])
+            first = i == 0
+            none = styles[i] in ("None", "none", " ", "")
+            p = Line(xs, ys, color=cs[i] if alpha is None else _opaque(cs[i]), color_given=cs[i], thickness=float(widths[i]) * PT,
+                     linestyle=styles[i], alpha=alpha, label=shown if first and not shown.startswith("_") else None,
+                     label_given=label if first and label else None, legend_role="child" if first else "none",
+                     hidden=not visible or none, _lc_hidden=not visible, _lc_part=not first)
+            prims.append(self._add(p))
+        return _LineCollection(prims, rgba, given_widths, shown)
+
     def text(self, x, y, s, fontsize=10, color=None, ha="left", va="baseline", rotation=0, transform=None, **kw):
         # (ax.transAxes: axes fractions, wherever the limits are when it is
         # drawn; as matplotlib's ax.text, not clipped unless clip_on=True)
@@ -2822,7 +3041,7 @@ class Axes:
         return self.plot(*args, **{k: v for k, v in kwargs.items() if k not in {*dx, *dy}})
 
     def set_xticks(self, ticks, labels=None, **kw):
-        return self._set_ticks("x", ticks, labels, kw)
+        return _x_owner(self)._set_ticks("x", ticks, labels, kw)
 
     def set_yticks(self, ticks, labels=None, **kw):
         return self._set_ticks("y", ticks, labels, kw)
@@ -2931,7 +3150,7 @@ class Axes:
 
     def set_xticklabels(self, labels, **kw):
         kw = dict(kw)
-        self._set_ticklabels("x", labels, kw, minor=kw.pop("minor", False))
+        _x_owner(self)._set_ticklabels("x", labels, kw, minor=kw.pop("minor", False))
 
     def set_yticklabels(self, labels, **kw):
         kw = dict(kw)
@@ -2942,7 +3161,7 @@ class Axes:
         return ticklabels(self, a)
 
     def get_xticklabels(self, minor=False, which=None):
-        return self._which_ticklabels("x", minor, which)
+        return _x_owner(self)._which_ticklabels("x", minor, which)
 
     def get_yticklabels(self, minor=False, which=None):
         return self._which_ticklabels("y", minor, which)
@@ -3046,6 +3265,30 @@ class Axes:
     def get_legend(self):
         """The Legend legend() made, or None."""
         return self.__dict__.get("_legend_obj")
+
+    def twinx(self, axes_class=None, *, delta_zorder=0.0, **kwargs):
+        """Axes in the same box sharing this x axis, their y axis on the right, as matplotlib's: their own color
+        cycle and y limits, the x limits autoscaled over the data of both; drawn over these, their x axis and
+        patch not shown.  Both Axes' adjustable becomes 'datalim', as matplotlib's."""
+        if axes_class is not None or delta_zorder or kwargs:
+            given = (["axes_class"] if axes_class is not None else []) + (["delta_zorder"] if delta_zorder else []) + sorted(kwargs)
+            raise NotImplementedError("twinx(): %s not supported by sagebrush's matplotlib" % ", ".join(given))
+        if getattr(self, "name", None) == "3d" or getattr(self, "_cb_of", None) is not None:
+            raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
+        tw = Axes(self.figure, self._rect)
+        # (the host's place: its grid cell, or the position given; drawn in the host's plot area, get_position the
+        # host's)
+        for a in ("_grid", "_bounds"):
+            if getattr(self, a, None) is not None:
+                setattr(tw, a, getattr(self, a))
+        if self._opts.get("exact"):
+            tw._opts["exact"] = self._opts["exact"]
+        tw._twin_host = self
+        self.figure.axes.append(tw)
+        tw._share("x", self)
+        for ax in (self, tw):
+            ax._opts["_adjustable"] = "datalim"
+        return tw
 
     def set_aspect(self, aspect, **kw):
         """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'."""
@@ -3192,6 +3435,7 @@ class Axes:
     def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
         the limits, as matplotlib's); minor=True the minor ones set"""
+        self = _x_owner(self)
         if minor:
             import numpy as np
             return np.array(self._minor_ticks("x")[0], dtype=float)
@@ -3331,6 +3575,13 @@ class Axes:
             # (none when the Axes' use_sticky_edges is off, as matplotlib's autoscale_view)
             if self._opts.get("_" + a + "sticky") and getattr(self, "use_sticky_edges", True):
                 o[a + "sticky"] = list(self._opts["_" + a + "sticky"])
+        # (a twin (twinx) is drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
+        # upwards, its x axis (ticks, label) and patch not shown, as matplotlib's)
+        if self.__dict__.get("_twin_host") is not None:
+            o["twin_host"] = True
+            o["yaxis_side"], o["ylabel_rotation"] = "right", 90
+            for k in ("facecolor", "xlabel", "xminor", "xminor_seq"):
+                o.pop(k, None)
         return Panel(prims, **o)
 
 
@@ -3470,7 +3721,9 @@ class Figure:
         r, c = (index - 1) // ncols, (index - 1) % ncols
         rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
         for a in self.axes:
-            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
+            # (a twin (twinx) in that place is not the subplot there: its host is, as matplotlib's)
+            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))) \
+                    and a.__dict__.get("_twin_host") is None:
                 return a
         # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
         ax = cls(self, rect)
@@ -3596,6 +3849,20 @@ class Figure:
         for ax in self.axes:
             ax._apply_aspect()
         panels = [self._placed(ax) for ax in self.axes]
+        # (a twin (twinx) is drawn in its host's plot area, the host's box and placing its own: the host, before it
+        # in fig.axes, is drawn first, with room on its right for its twins' y axes)
+        for i, ax in enumerate(self.axes):
+            host = ax.__dict__.get("_twin_host")
+            if host is not None and host in self.axes:
+                hp, rect = panels[self.axes.index(host)]
+                p = panels[i][0]
+                p._host_panel = hp
+                hp.options["twin_room"] = hp.options.get("twin_room", []) + [p]
+                if hp.options.get("exact"):
+                    p.options["exact"] = hp.options["exact"]
+                else:
+                    p.options.pop("exact", None)
+                panels[i] = (p, rect)
         self._align_margins(panels)
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
 
@@ -3606,13 +3873,16 @@ class Figure:
         tick labels, axis labels and titles take), as render_frame lays out
         their boxes.  Exact panels (subplots_adjust, gridspec) are placed by
         matplotlib's positions already; fixed-aspect panels (imshow, axis
-        equal) and colorbar Axes keep their own margins."""
+        equal) and colorbar Axes keep their own margins; a twin (twinx) is
+        drawn in its host's plot area."""
         from matplotlib._axes_geometry import _uses_grid
         width, height = self._size[0] * 100, self._size[1] * 100
         top = 30 if self._suptitle else 0
         cells = []
         for ax, (p, (fx, fy, fw, fh)) in zip(self.axes, panels):
-            if p.options.get("exact") or not _uses_grid(ax) or getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None:
+            # (a twin (twinx) is drawn in its host's plot area: the host's margins have room for its y axis)
+            if p.options.get("exact") or not _uses_grid(ax) or getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None \
+                    or ax.__dict__.get("_twin_host") is not None:
                 continue
             # (a fixed aspect's plot area is shrunk to its shape inside the box, as matplotlib's apply_aspect, which
             # places it by its box: a floor from a neighbour's labels would move and shrink it instead)
@@ -3835,7 +4105,8 @@ def _axes_patches(svg, axes):
         k += 1
         out.append(svg[pos:m.end()])
         pos = m.end()
-        if ax is not None and ax._opts.get("axes", True):
+        # (a twin's (twinx) patch is not shown, as matplotlib's: its host's is under both)
+        if ax is not None and ax._opts.get("axes", True) and ax.__dict__.get("_twin_host") is None:
             x, y, w, h = m.group(1).split()
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="#ffffff" stroke="none"/>' % (x, y, w, h))
     out.append(svg[pos:])
@@ -4090,6 +4361,21 @@ for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar",
               "axhline", "axvline", "text", "annotate", "pie", "grid", "legend", "axis",
               "semilogx", "semilogy", "loglog"):
     globals()[_name] = _forward(_name)
+
+
+def hlines(y, xmin, xmax, colors=None, linestyles="solid", *, label="", data=None, **kwargs):
+    """Horizontal lines at each y from xmin to xmax in the current Axes: a LineCollection."""
+    return gca().hlines(y, xmin, xmax, colors, linestyles, label=label, data=data, **kwargs)
+
+
+def vlines(x, ymin, ymax, colors=None, linestyles="solid", *, label="", data=None, **kwargs):
+    """Vertical lines at each x from ymin to ymax in the current Axes: a LineCollection."""
+    return gca().vlines(x, ymin, ymax, colors, linestyles, label=label, data=data, **kwargs)
+
+
+def twinx(ax=None):
+    """Axes sharing the x axis of ax (the current Axes), their y axis on the right; they become the current Axes."""
+    return (ax if ax is not None else gca()).twinx()
 
 
 def sci(im):

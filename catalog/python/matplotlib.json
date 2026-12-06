@@ -748,5 +748,123 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.hlines",
+    "kind": "method",
+    "signature": "(self, y, xmin, xmax, colors=None, linestyles='solid', *, label='', data=None, **kwargs)",
+    "summary": "Horizontal lines at each y from xmin to xmax (data coordinates), the ends broadcast: a LineCollection.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0, 4], [0, 2], label='price')\nlc = ax.hlines([0.5, 1.5], 0, 4, colors='r', linestyles='dashed', label='levels')\nprint(len(lc.get_segments()), lc.get_colors().tolist())\nax.legend()\nplt.show()",
+        "expected": "2 [[1.0, 0.0, 0.0, 1.0]]\n[figure 1: Plot: line \"price\" through 2 points, line \"levels\" through 2 points, line through 2 points; x from -0.2 to 4.2, y from -0.1 to 2.1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.vlines",
+    "kind": "method",
+    "signature": "(self, x, ymin, ymax, colors=None, linestyles='solid', *, label='', data=None, **kwargs)",
+    "summary": "Vertical lines at each x from ymin to ymax (data coordinates), the ends broadcast: a LineCollection.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nlc = ax.vlines([1, 2, 3], 0, [1, 4, 9], colors=['g', 'b'])\nprint([s.tolist() for s in lc.get_segments()][0])\nplt.show()",
+        "expected": "[[1.0, 0.0], [1.0, 1.0]]\n[figure 1: Plot: line through 2 points, line through 2 points, line through 2 points; x from 0.9 to 3.1, y from -0.45 to 9.45]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.hlines",
+    "kind": "function",
+    "signature": "(y, xmin, xmax, colors=None, linestyles='solid', *, label='', data=None, **kwargs)",
+    "summary": "Horizontal lines at each y from xmin to xmax in the current Axes: a LineCollection.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 10], [0, 1])\nplt.hlines(0.5, 0, 10, colors='gray', linestyles='dotted')\nplt.show()",
+        "expected": "[figure 1: Plot: line through 2 points, line through 2 points; x from -0.5 to 10.5, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.vlines",
+    "kind": "function",
+    "signature": "(x, ymin, ymax, colors=None, linestyles='solid', *, label='', data=None, **kwargs)",
+    "summary": "Vertical lines at each x from ymin to ymax in the current Axes: a LineCollection.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 10], [0, 1])\nplt.vlines([2, 8], 0, 1, colors='k')\nplt.show()",
+        "expected": "[figure 1: Plot: line through 2 points, line through 2 points, line through 2 points; x from -0.5 to 10.5, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.twinx",
+    "kind": "method",
+    "signature": "(self, axes_class=None, *, delta_zorder=0.0, **kwargs)",
+    "summary": "Axes in the same box sharing this x axis, with their own y axis on the right: two scales on one plot.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [1, 4, 9])\nax.set_ylabel('price')\nax2 = ax.twinx()\nax2.plot([1, 2, 3], [100, 50, 10], color='g')\nax2.set_ylabel('volume')\nprint(len(fig.axes), ax2.get_xlim() == ax.get_xlim())\nplt.show()",
+        "expected": "2 True\n[figure 1: Plot: line through 3 points; x from 0.9 to 3.1, y (price) from 0.6 to 9.4; right y axis: line through 3 points; x from 0.9 to 3.1, y (volume) from 5.5 to 104.5]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "The twin has its own color cycle and y axis, drawn on the right in its host's plot area, over it; the x axis (limits, scale, ticks) is shared, autoscaled over the data of both, and only the host's is shown. Both Axes' adjustable becomes 'datalim'. axes_class=, delta_zorder= and other keywords are NotImplementedError.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.twinx",
+    "kind": "function",
+    "signature": "(ax=None)",
+    "summary": "Axes sharing the x axis of ax (the current Axes), their y axis on the right; they become the current Axes.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 1, 2], [0, 1, 4])\nright = plt.twinx()\nright.plot([0, 1, 2], [10, 5, 0], color='r')\nprint(plt.gca() is right)\nplt.show()",
+        "expected": "True\n[figure 1: Plot: line through 3 points; x from -0.1 to 2.1, y from -0.2 to 4.2; right y axis: line through 3 points; x from -0.1 to 2.1, y from -0.5 to 10.5]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "As Axes.twinx.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]

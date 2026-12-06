@@ -2333,7 +2333,22 @@ class Panel:
         top, bottom, _, yt, room = self._margins(x, y, w, h)
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if o.get("ylabel") else 0)) if o.get("axes", True) else 8
-        return left, max(top, room), 14, bottom
+        return left, max(top, room), self._twin_right(w, h, top, bottom), bottom
+
+    def _twin_right(self, w, h, top, bottom):
+        """The right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
+        take there, their tick labels and labels"""
+        right = 14
+        for tw in self.options.get("twin_room") or ():
+            t = tw.options
+            if t.get("axes", True) is False:
+                continue
+            ts, ls = float(t.get("tick_size", 10.5)), float(t.get("label_size", 12))
+            g = tw.ranges(max(w - 70, 50), max(h - top - bottom, 50))
+            yt = tw.ticks(g[2], g[3], g[5], t.get("yticks"), t.get("yticklabels"), max(3, int(h / 70)), "y")
+            room = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
+            right = max(right, room + (ls + 6 if t.get("ylabel") else 0))
+        return right
 
     def svg(self, x, y, w, h):
         """SVG for this panel inside the box (x, y, w, h); returns (svg, description)."""
@@ -2352,7 +2367,7 @@ class Panel:
         top = max(top, room, getattr(self, "_min_top", 0))
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
-        right = 14
+        right = self._twin_right(w, h, top, bottom)
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):
@@ -2381,8 +2396,17 @@ class Panel:
                 left += (pw - xr * k) / 2
                 top += (ph - yr * k) / 2
                 pw, ph = xr * k, yr * k
-        xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
-        P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        H = getattr(getattr(self, "_host_panel", None), "_plot_box", None) if o.get("twin_host") else None
+        if H is not None:
+            # (a twin (matplotlib's twinx): its host's plot area and x axis, the host drawn already; its own y axis)
+            pw, ph = H.w, H.h
+            xlo, xhi, xlog = H.xlo, H.xhi, H.xlog
+            _, _, ylo, yhi, _, ylog = self.ranges(pw, ph)
+            P = _Placed(H.left, H.top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        else:
+            xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
+            P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        self._plot_box = P
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
         P.mirror = getattr(self, "_mirror", (False, False))
@@ -2391,6 +2415,10 @@ class Panel:
         dx, dy = (85, 55) if frame else (60, 45)
         xt = self.ticks(xlo, xhi, xlog, o.get("xticks"), o.get("xticklabels"), max(3, int(pw / dx)))
         yt = self.ticks(ylo, yhi, ylog, o.get("yticks"), o.get("yticklabels"), max(3, int(ph / dy)), "y")
+        if H is not None:
+            # (the shared x axis, its ticks, grid lines and offset text, is drawn by the host)
+            xt = []
+            getattr(self, "_offset_text", {}).pop("x", None)
 
         out = ['<g class="sb-panel" data-xr="%r %r" data-yr="%r %r" data-box="%s %s %s %s"%s%s>' % (
             xlo, xhi, ylo, yhi, _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph),
@@ -2847,6 +2875,7 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     for panel, (fx, fy, fw, fh) in panels:
         if not panel.options.get("exact"):
             panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
+    hosts = {}
     for panel, (fx, fy, fw, fh) in panels:
         panel._legend_box = None
         # (an exactly placed box of negative width or height, as negative spacing gives: drawn over its span with that
@@ -2862,11 +2891,17 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
                 panel.options[k] = not panel.options.get(k)
             panel._mirror = (False, False)
         body.append(s)
-        descs.append(d)
+        # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
+        host = getattr(panel, "_host_panel", None)
+        if host is not None and id(host) in hosts:
+            descs[hosts[id(host)]] += "; right y axis: " + d
+        else:
+            hosts[id(panel)] = len(descs)
+            descs.append(d)
     if title:
         body.insert(0, '<text x="%s" y="20" text-anchor="middle" font-size="15" font-weight="600">%s</text>' % (
             _fmt(width / 2), markup.svg(title, 15) if markup else _rich(title)))
-    kind = "Plot" if len(panels) == 1 else "Figure with %d plots" % len(panels)
+    kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
     return "".join(body), desc
 

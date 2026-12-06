@@ -147,6 +147,10 @@ def position(ax, original=False):
     it (a colorbar's own: its share of that room); then, as matplotlib's
     apply_aspect, shrunk to a colorbar's box aspect, or with an aspect and
     adjustable 'box' to the data's shape, and placed by its anchor."""
+    # (a twin (twinx) is where its host is, as matplotlib's twinned Axes)
+    host = ax.__dict__.get("_twin_host")
+    if host is not None:
+        return position(host, original)
     owner = getattr(ax, "_cb_of", None)
     parent, k = owner if owner else (ax, None)
     pb = _cell(parent)
