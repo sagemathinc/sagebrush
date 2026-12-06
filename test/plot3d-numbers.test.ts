@@ -151,6 +151,19 @@ class Branded(p3.Graphics3d):
     def _html(self, *a, **k):
         return "<!-- branded -->" + super()._html(*a, **k)
 print(Branded(p3.line3d([(0, 0, 0), (1, 2, 3)])._primitives)._repr_mimebundle_()["text/html"][:16])
+class Inst(p3.Graphics3d):
+    def __init__(self, prims):
+        super().__init__(prims)
+        self._html = lambda: "<p>instance</p>"
+class Desc:
+    def __get__(self, obj, cls=None):
+        if obj is None:
+            raise AttributeError("instance HTML only")
+        return lambda: "<p>descriptor</p>"
+class D(p3.Graphics3d):
+    _html = Desc()
+prims = p3.line3d([(0, 0, 0), (1, 1, 1)])._primitives
+print(Inst(prims)._repr_mimebundle_()["text/html"], D(prims)._repr_mimebundle_()["text/html"])
 A, B, C = (0, 0, 0), (1, 1, 1), (2, 0, 1)
 class Odd(list):
     def __iter__(self):
@@ -167,6 +180,7 @@ print(struct.pack(">d", p3._significant([x], 5, p3._r)[0]).hex(), p3._f1((0.25,)
 `], { encoding: "utf8" });
   assert.equal(out, [
     "<!-- branded -->",
+    "<p>instance</p> <p>descriptor</p>",
     "[[0, 0, 0, 2.0, 0, 1.0, 2.0, 0, 1.0, 1.0, 1.0, 1.0]]",
     "TypeError can only concatenate tuple (not \"list\") to tuple",
     "7ff8000000000000 0.2",
