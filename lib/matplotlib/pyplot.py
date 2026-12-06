@@ -797,6 +797,17 @@ def _rgba_list(c):
     return [_to_rgba(v if isinstance(v, str) else tuple(v)) for v in c]
 
 
+def _css_own_alpha(v):
+    """a color scatter's c= gives a point, as drawn: with its own alpha when it has one below 1 (an RGBA tuple, a
+    "#rrggbbaa" string), as matplotlib's facecolors keep it"""
+    css = to_color(_to_rgba(v) if isinstance(v, str) else v)
+    a = _to_rgba(v)[3] if isinstance(v, str) else float(v[3]) if isinstance(v, (tuple, list)) and len(v) == 4 else 1.0
+    if not 0 <= a < 1 or not css.startswith("#") or len(css) != 7:
+        return css
+    return "rgba(%d, %d, %d, %s)" % (int(css[1:3], 16), int(css[3:5], 16), int(css[5:7], 16),
+                                     ("%.6f" % a).rstrip("0").rstrip(".") or "0")
+
+
 def _mapped_css(t, cmap, alpha=None):
     """the CSS colors of normalized values t through a colormap object, as drawn: 'none' (no fill) for the
     transparent "bad" color (a value the norm masked, or a map of no colors); alpha, if given, replacing each color's
@@ -2108,8 +2119,7 @@ class Axes:
                     alpha = None
                 clim = (nrm.vmin, nrm.vmax)
             else:
-                colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
-                          for v in carr]
+                colors = ["none" if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)
@@ -2232,15 +2242,190 @@ class Axes:
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
+        stacked = kw.pop("stacked", False)
+        if label is not None:
+            # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
+            # (as np.asarray reads it: a NumPy array by its dimensions; any other object with a length and
+            # items (a list, a UserList, an array.array, a list subclass whatever its attributes) a sequence;
+            # a string, a dict, a number or anything else one label)
+            if isinstance(label, (str, bytes)):
+                many = False
+            elif type(label).__name__ == "ndarray":
+                many = label.ndim >= 1
+            else:
+                # (np.asarray asks PySequence_Check: the C mappings, a dict (or a subclass) and a mappingproxy,
+                # are one object, their str the label; a mapping class written in Python, a UserDict or a
+                # ChainMap, is a sequence of its keys)
+                import types
+                many = (hasattr(label, "__len__") and hasattr(label, "__getitem__")
+                        and not isinstance(label, (dict, types.MappingProxyType)))
+            label = [str(v) for v in label] if many else [str(label)]
+        sets = _hist_datasets(x)
+        if sets == []:
+            sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
+        if sets is not None and len(sets) > 1:
+            return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
+                                   edgecolor, histtype, stacked or histtype == "barstacked")
+        if sets is not None:
+            # (one dataset in a list, as matplotlib's [[...]]: its weights unwrapped by _hist_weights)
+            x = sets[0]
+        counts, edges = self._hist_counts(x, bins, range, density, cumulative, weights)
+        col = self._color(color) if alpha is None else _opaque(self._color(color))
+        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype)
+        import sys
+        np = sys.modules.get("numpy")
+        if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
+            counts, edges = np.array(counts), np.array(edges)
+        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+
+    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None):
+        """a histogram's bars (rects as (x, y, width, height), the full bins unless given), its step outline, or
+        its filled step (stepfilled); base: the heights a stacked step stands on (the previous dataset's tops)"""
+        nb = len(counts)
+        if histtype in ("step", "stepfilled"):
+            # (matplotlib's step path: from the base at the first edge, along the tops, down to the base at the
+            # last; a filled step closes back along the base)
+            base = base or [0.0] * nb
+            xs, ys = [edges[0]], [base[0] if nb else 0.0]
+            for i in builtin_range(nb):
+                xs += [edges[i], edges[i + 1]]
+                ys += [counts[i], counts[i]]
+            xs.append(edges[-1])
+            ys.append(base[-1] if nb else 0.0)
+            if histtype == "step":
+                self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
+            else:
+                for i in builtin_range(nb - 1, 0, -1):
+                    xs += [edges[i], edges[i]]
+                    ys += [base[i], base[i - 1]]
+                xs.append(xs[0])
+                ys.append(ys[0])
+                # (an edgecolor given outlines it, at the patch's alpha, as matplotlib's; none by default)
+                edge = to_color(edgecolor) if edgecolor is not None else None
+                self._add(Polygon(xs, ys, color=col, alpha=alpha, label=label, edgecolor=edge,
+                                  edge_alpha=alpha if edge else None))
+        else:
+            if rects is None:
+                rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
+            # (matplotlib's: the label on the first bar, and a BarContainer)
+            self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
+                            legend_role="both" if label is not None else "container"))
+        self._opts.setdefault("_bars", True)
+        self._opts.setdefault("_ysticky", []).append(0.0)
+
+    def _hist_many(self, sets, bins, range, density, cumulative, weights, color, alpha, label, edgecolor,
+                   histtype, stacked):
+        """several datasets in one hist, as matplotlib's (ported from Matplotlib 3.11.1's Axes.hist, matplotlib
+        License; NOTICE.md): one set of bins from all of them, each counted over those edges (its own density
+        unless stacked), stacked as running sums; bars side by side in 0.8 of a bin, or stacked; a step outline
+        each.  Returns the counts (one row a dataset), the edges and a list of the BarContainers."""
+        import numbers
+        nx = len(sets)
+        wsets = [None] * nx if weights is None else (_hist_datasets(weights) or [weights])
+        if len(wsets) != nx or any(w is not None and len(_list(w)) != len(_list(xi)) for xi, w in zip(sets, wsets)):
+            raise ValueError("weights should have the same shape as x")
+        if color is None:
+            cols = [self._color() for _ in sets]
+        else:
+            given = [color] if isinstance(color, str) or _color_like(color) else list(color)
+            cols = [to_color(c) for c in given] * (nx if len(given) == 1 and _color_like(color) else 1)
+            if len(cols) != nx:
+                raise ValueError("The 'color' keyword argument must have one color per dataset, but %d datasets "
+                                 "and %d colors were provided" % (nx, len(cols)))
+        # (the bins from every dataset together; with no values at all, the first one's, from the range)
+        f32 = all(_hist_is_f32(xi) for xi in sets)
+        if any(len(_list(xi)) for xi in sets):
+            joined = [v for xi in sets for v in (xi.tolist() if hasattr(xi, "tolist") else list(xi))]
+            if f32:
+                import numpy as np
+                joined = np.array(joined, dtype="float32")
+            # (matplotlib's range ends are the datasets' own minimum and maximum, the first found on a tie: when
+            # both are float32 values, NumPy's linspace runs in float32 even over float64 data)
+            ends32 = None
+            if range is None and isinstance(bins, int):
+                lo = hi = None
+                for xi in sets:
+                    vals = [v for v in _list(xi) if v == v]
+                    if vals:
+                        a, b = min(vals), max(vals)
+                        if lo is None or a < lo[0]:
+                            lo = (a, _hist_is_f32(xi))
+                        if hi is None or b > hi[0]:
+                            hi = (b, _hist_is_f32(xi))
+                ends32 = lo is not None and lo[1] and hi[1]
+            _, edges = self._hist_counts(joined, bins, range, False, False, None, ends32=ends32)
+        else:
+            _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
+        e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
+        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+                for xi, wi in zip(sets, wsets)]
+        nb = len(edges) - 1
+        widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
+        if stacked:
+            for k in builtin_range(1, nx):
+                tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
+            if density:
+                total = _pairwise_sum(tops[-1], float)
+                tops = [[(c / widths[i]) / total for i, c in enumerate(row)] for row in tops]
+        if cumulative:
+            back = isinstance(cumulative, numbers.Number) and cumulative < 0
+            order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
+            for k, row in enumerate(tops):
+                shares = [c * widths[i] for i, c in enumerate(row)] if density else row
+                acc, out = 0.0, [0.0] * nb
+                for i in order:
+                    acc += shares[i]
+                    out[i] = acc
+                tops[k] = out
+        labels = label or []
+        prims = []
+        if histtype == "step" or histtype == "stepfilled":
+            # (drawn last dataset first, as matplotlib's; returned in order; a stacked one on the one before)
+            for k in builtin_range(nx - 1, -1, -1):
+                col = cols[k] if alpha is None or histtype == "step" else _opaque(cols[k])
+                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
+                                histtype, base=tops[k - 1] if stacked and k else None)
+                prims.append(self._prims[-1])
+            prims.reverse()
+        else:
+            dr = 1.0 if stacked else 0.8
+            bottom = [0.0] * nb
+            for k in builtin_range(nx):
+                if stacked:
+                    rects = [(edges[i], bottom[i], widths[i], tops[k][i] - bottom[i]) for i in builtin_range(nb)]
+                    bottom = tops[k]
+                else:
+                    # (each bar dr / nx of its bin, centred at its offset from the bin's left edge)
+                    rects = []
+                    for i in builtin_range(nb):
+                        w = dr * widths[i] / nx
+                        centre = edges[i] + (-0.5 * dr * widths[i] * (1 - 1 / nx) + 0.5 * widths[i]) + k * w
+                        rects.append((centre - w / 2, 0.0, w, tops[k][i]))
+                col = cols[k] if alpha is None else _opaque(cols[k])
+                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
+                                histtype, rects)
+                prims.append(self._prims[-1])
+        import numpy as np
+        return np.array(tops, dtype=float), np.array(edges, dtype=float), [
+            _Artist(q, "container.BarContainer") for q in prims]
+
+    def _hist_counts(self, x, bins, range, density, cumulative, weights, edges32=False, ends32=None):
+        """one dataset's counts and its bins, as NumPy's histogram makes them under matplotlib; edges32: the
+        edges given are a float32 array's (a density's widths their float32 differences); ends32: the range's
+        ends are float32 values, so a bin count's edges are made in float32 whatever the data's type"""
         # (a NaN is dropped with its weight, as matplotlib's: each value keeps its own weight; the values are read
         # in place, no list of the kept ones, so a long sample needs no more memory than before)
         data = _list(x)
         ws, wkind, wrap = _hist_weights(weights, len(data))
         # (float32 data: NumPy's edges for a bin count are float32 and the bin index is found in float32, from the
         # data's own limits, or with an explicit range in double from the float32 offset)
-        f32 = str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
-            str(getattr(v, "dtype", "")) == "float32" for v in x)
-        kind = ("f32data" if range is None else "f32range") if f32 else None
+        f32 = _hist_is_f32(x)
+        if ends32 is None and range is not None:
+            # (range ends given as float32 values: NumPy's linspace runs in float32, whatever the data's type)
+            ends32 = all(str(getattr(r, "dtype", "")) == "float32" for r in range)
+        # (the edges' arithmetic, and the bin index's: float32 only for float32 data)
+        ekind = "f32data" if ends32 or f32 and range is None else "f32range" if f32 else None
+        kind = ("f32data" if range is None or ends32 else "f32range") if f32 else "f32ends" if ends32 else None
         lo = hi = None
         for v in data:
             if v == v:
@@ -2262,11 +2447,11 @@ class Axes:
         lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
-            if kind == "f32data":
+            if ekind == "f32data":
                 lo, hi = _f32(lo), _f32(hi)
         if isinstance(bins, int):
             # (NumPy's linspace edges, the last exactly hi, so the largest value is counted)
-            edges = _linspace_edges(float(lo), float(hi), bins, kind)
+            edges = _linspace_edges(float(lo), float(hi), bins, ekind)
             # (values kept between the range's own ends, not the edges: an overflowing range's first edge is NaN)
             first, last = (_f32(lo), _f32(hi)) if f32 else (float(lo), float(hi))
         else:
@@ -2311,8 +2496,8 @@ class Axes:
                 total = wrap.total(sum(counts))
             else:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
-            width = (lambda i: _f32(edges[i + 1] - edges[i])) if f32 and isinstance(bins, int) else (
-                lambda i: edges[i + 1] - edges[i])
+            w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
+            width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
             counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
@@ -2326,27 +2511,7 @@ class Axes:
             for i in order:
                 acc += shares[i]
                 counts[i] = acc
-        col = self._color(color) if alpha is None else _opaque(self._color(color))
-        if histtype == "step":
-            xs, ys = [edges[0]], [0.0]
-            for i in builtin_range(nb):
-                xs += [edges[i], edges[i + 1]]
-                ys += [counts[i], counts[i]]
-            xs.append(edges[-1])
-            ys.append(0.0)
-            self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
-        else:
-            rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
-            # (matplotlib's: the label on the first bar, and a BarContainer)
-            self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
-                            legend_role="both" if label is not None else "container"))
-        self._opts.setdefault("_bars", True)
-        self._opts.setdefault("_ysticky", []).append(0.0)
-        import sys
-        np = sys.modules.get("numpy")
-        if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
-            counts, edges = np.array(counts), np.array(edges)
-        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+        return counts, edges
 
     def fill_between(self, x, y1, y2=0, alpha=None, color=None, label=None, where=None, **kw):
         xs, a = _list(x), _list(y1)
@@ -2938,7 +3103,10 @@ class Axes:
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
         # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
-        art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
+        if live is not None:
+            # (its norm, im.norm, the one get_clim reads: a norm assigned later, its bounds)
+            art.norm = live
+        art.get_clim = (lambda: (art.norm.vmin, art.norm.vmax)) if live is not None else (lambda: art._clim)
         art.get_cmap = lambda: _cmap_object(art.cmap)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
@@ -3678,6 +3846,10 @@ class Axes:
         subplots_adjust or tight_layout set)."""
         W, H = self.figure._size
         _, _, w, h = self._rect
+        if getattr(self, "_cb_exact", False):
+            # (a colorbar placed by its geometry: its length there now, the subplot parameters as they are when drawn)
+            b = self.get_position(original=True)
+            w, h = b.width, b.height
         grid = getattr(self, "_grid", None)
         fig = self.figure
         if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
@@ -4194,6 +4366,13 @@ class Figure:
                 bb = position(ax, original=True)
                 p.options["exact"] = True
                 return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
+        if getattr(ax, "_cb_box", False):
+            # (an Axes a colorbar below or above took room from: its box as matplotlib's geometry leaves it, after its
+            # aspect, at the colorbar's panchor)
+            from matplotlib._axes_geometry import position
+            bb = position(ax)
+            p.options["exact"] = True
+            return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
         return p, ax._draw_rect()
 
     def _frame(self):
@@ -4437,6 +4616,9 @@ def _uniform_bin(v, edges, n, lo, hi, kind=None):
         f = _f32(_f32(_f32(v - lo) / _f32(hi - lo)) * n)
     elif kind == "f32range":
         f = _f32(v - _f32(lo)) / (hi - lo) * n
+    elif kind == "f32ends":
+        # (float64 data over float32 range ends: the ends' difference is float32's)
+        f = (v - lo) / _f32(hi - lo) * n
     else:
         f = (v - lo) / (hi - lo) * n
     if not math.isfinite(f):
@@ -4511,6 +4693,39 @@ def _hist_weights(weights, n):
     if not all(type(w) is float for w in vals):
         vals = [float(w) for w in vals]
     return vals, kind, None
+
+
+def _hist_is_f32(x):
+    """x float32 data as NumPy takes it: a float32 array, or a list of float32 scalars"""
+    return str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
+        str(getattr(v, "dtype", "")) == "float32" for v in x)
+
+
+def _hist_datasets(x):
+    """hist's datasets as matplotlib's _reshape_2D finds them: a 2-D array's columns, a list's items when any of
+    them is a sequence (a number among them a dataset of one); None for one flat dataset"""
+    nd = getattr(x, "ndim", None)
+    if nd is not None:
+        if nd == 2:
+            return [x[:, i] for i in builtin_range(x.shape[1])]
+        return None
+    def seq(v):
+        # (a dataset when it has a dimension, as np.ndim finds it: a 0-d array is a number)
+        nd = getattr(v, "ndim", None)
+        return nd >= 1 if nd is not None else hasattr(v, "__len__") and not isinstance(v, str)
+    if isinstance(x, (list, tuple)) and any(seq(v) for v in x):
+        return [v if seq(v) else [v] for v in x]
+    return None
+
+
+def _color_like(c):
+    """c one color (a name, or an RGB(A) tuple of numbers), not a list of them"""
+    if isinstance(c, str):
+        return True
+    try:
+        return len(c) in (3, 4) and all(isinstance(v, (int, float)) for v in c)
+    except TypeError:
+        return False
 
 
 def _pairwise_sum(vals, rnd):
@@ -5028,21 +5243,34 @@ class ContourSet:
         return (self.levels[0], self.levels[-1])
 
 
+_CB_XLABEL_SHIFT = 2  # (px: a colorbar below its Axes, its label moved away from the strip to matplotlib's place)
+
+
 class Colorbar:
     """A colorbar in its own axes (cax), ticks and a label on the right: a contour
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
     a scatter colored by values, a ScalarMappable)."""
 
-    def __init__(self, mappable, cax):
-        self.mappable, self.ax = mappable, cax
+    def __init__(self, mappable, cax, orientation="vertical", plain=False):
+        self.mappable, self.ax, self.orientation = mappable, cax, orientation
+        across = orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
+        from matplotlib.colors import LogNorm
+        # (a log norm's colorbar, unless boundaries or values given (their own scale): its long axis log, as
+        # matplotlib's)
+        log = not plain and isinstance(getattr(mappable, "norm", None), LogNorm)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
             L = mappable.levels
-            rects = [(0.0, L[i], 1.0, L[i + 1] - L[i]) for i in builtin_range(len(L) - 1)]
+            rects = [(L[i], 0.0, L[i + 1] - L[i], 1.0) if across else (0.0, L[i], 1.0, L[i + 1] - L[i])
+                     for i in builtin_range(len(L) - 1)]
             cax._prims = [Rects(rects, colors=list(mappable._band))]
             lo, hi = L[0], L[-1]
         else:
             import numpy as np
             lo, hi = mappable.get_clim()
+            if log and not (lo is not None and hi is not None and 0 < lo < float("inf") and 0 < hi < float("inf")):
+                # (bounds a log scale can't take, as an autoscaled LogNorm of no positive value leaves them:
+                # matplotlib's error)
+                raise ValueError("Invalid vmin or vmax")
             if lo is None or hi is None:
                 # (an unscaled norm, as a ScalarMappable's without set_array: matplotlib's colorbar makes it 0 to 1)
                 lo, hi = 0.0, 1.0
@@ -5050,28 +5278,58 @@ class Colorbar:
                     mappable.set_clim(lo, hi)
             lo, hi = float(lo), float(hi)
             if not hi > lo:
-                lo, hi = lo - 0.5, hi + 0.5
-            # (256 rows of the colormap, the highest value at the top)
+                # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
+                lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
+            # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
-            px = np.zeros((256, 1, 4), dtype=np.uint8)
+            px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
             for i in builtin_range(256):
-                r, g, b = _rgb(colormap((255 - i) / 255, cmap or _default_cmap()))
-                px[i, 0] = (r, g, b, 255)
-            cax._prims = [Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar from %s to %s" % (_short(lo), _short(hi)))]
+                if across:
+                    px[0, i] = tuple(_rgb(colormap(i / 255, cmap or _default_cmap()))) + (255,)
+                else:
+                    px[i, 0] = tuple(_rgb(colormap((255 - i) / 255, cmap or _default_cmap()))) + (255,)
+            what = "colorbar from %s to %s" % (_short(lo), _short(hi))
+            cax._prims = [Image(_png_url(px), lo, hi, 0.0, 1.0, first_col_x=lo, what=what) if across else
+                          Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]
         self.vmin, self.vmax = lo, hi
-        cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
-                          "yaxis_side": "right", "_colorbar": True})
+        if across:
+            # (its label where matplotlib's is: below the strip 2 px further than an Axes' x label is drawn here, above
+            # it where an x label above is drawn, #4881)
+            self._label_shift = 0 if cax._opts.get("xaxis_side") == "top" else _CB_XLABEL_SHIFT
+            cax._opts.update({"xmin": lo, "xmax": hi, "ymin": 0.0, "ymax": 1.0, "margins": 0, "yticks": [],
+                              "_colorbar": True, "xlabel_pad": self._label_shift})
+        else:
+            cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
+                              "yaxis_side": "right", "_colorbar": True})
+        # (the long axis's scale: log for a log norm; a colorbar axes reused, its earlier bar's log scale not kept)
+        get_scale, set_scale = getattr(cax, "get_%sscale" % self._long()), getattr(cax, "set_%sscale" % self._long())
+        if log:
+            set_scale("log")
+        elif get_scale() != "linear":
+            set_scale("linear")
 
-    def set_label(self, label="", labelpad=None, **kw):
-        self.ax._opts["ylabel"] = str(label)
+    def _long(self):
+        # (the axis the values run along: y, x for a horizontal colorbar)
+        return "x" if self.orientation == "horizontal" else "y"
+
+    def set_label(self, label, *, loc=None, labelpad=None, **kw):
+        # (the label required, loc one along the long axis, checked before the label changes, as matplotlib's)
+        places = ("left", "center", "right") if self._long() == "x" else ("bottom", "center", "top")
+        if loc is not None and loc not in places:
+            raise ValueError("%r is not a valid value for loc. Supported values are %s"
+                             % (loc, ", ".join("'%s'" % v for v in places)))
+        # (None clears it, as matplotlib's Text.set_text(None))
+        self.ax._opts[self._long() + "label"] = "" if label is None else str(label)
         if labelpad is not None:
-            self.ax._opts["ylabel_pad"] = float(labelpad) * PT
+            # (an x label's pad beyond matplotlib's default 4 points, which its place already holds)
+            pad = float(labelpad) - (4 if self._long() == "x" else 0)
+            self.ax._opts[self._long() + "label_pad"] = pad * PT + (self._label_shift if self._long() == "x" else 0)
 
     def set_ticks(self, ticks, labels=None, **kw):
-        self.ax.set_yticks(ticks, labels)
+        getattr(self.ax, "set_%sticks" % self._long())(ticks, labels)
 
     def set_ticklabels(self, labels, **kw):
-        self.ax.set_yticklabels(labels)
+        getattr(self.ax, "set_%sticklabels" % self._long())(labels)
 
 
 _NO_MAPPABLE = ("No mappable was found to use for colorbar creation. First define a mappable such as an image "
@@ -5101,18 +5359,36 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         fx, fy, fw, fh = parent._rect
         if getattr(parent, "_cb_rect", None) is None:
             parent._cb_rect = parent._rect
-        parent._rect = (fx, fy, fw * 0.82, fh)
-        cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
-        cax._opts["exact"] = parent._opts.get("exact", False)
+        if g["location"] in ("bottom", "top"):
+            # (below or above the Axes, as matplotlib's make_axes: the Axes' height less the colorbar's fraction and
+            # pad, the colorbar placed by its geometry)
+            room = fh * (g["fraction"] + g["pad"])
+            parent._rect = (fx, fy if g["location"] == "bottom" else fy + room, fw, fh - room)
+            cax = Axes(fig, (fx, fy + fh - fh * g["fraction"] if g["location"] == "bottom" else fy, fw, fh * g["fraction"]))
+            # (the colorbar drawn where matplotlib's geometry puts it; above, its ticks and label above it)
+            cax._cb_exact = True
+            if g["location"] == "top":
+                cax._opts["xaxis_side"] = "top"
+        else:
+            parent._rect = (fx, fy, fw * 0.82, fh)
+            cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
+        # (a horizontal one's panel exactly its box, as a 3-D Axes' colorbar's)
+        cax._opts["exact"] = parent._opts.get("exact", False) or getattr(cax, "_cb_exact", False)
         if getattr(parent, "name", None) == "3d":
             # (a 3-D Axes is placed as matplotlib places it: its colorbar too)
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if g["location"] in ("bottom", "top") and getattr(parent, "name", None) != "3d":
+            # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
+            # its _draw_rect)
+            parent._cb_box = True
         fig.axes.append(cax)
-    cb = Colorbar(mappable, cax)
-    if kw.get("label"):
-        cb.set_label(kw["label"])
+    orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
+    cb = Colorbar(mappable, cax, orientation, plain=kw.get("boundaries") is not None or kw.get("values") is not None)
+    # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
+    # matplotlib's)
+    cb.set_label(kw.get("label", ""))
     if current is not None:
         fig._ca = (current, len(fig.axes))
     return cb
