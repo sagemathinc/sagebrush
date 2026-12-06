@@ -5,7 +5,7 @@
 // Prints JSON; exits 1 if a budget is missed (BOARD_BUDGET=0 to only report).
 // First paint is the median of BOARD_RUNS loads (5), its budget 300 ms
 // (400 where CI is set: a shared runner), gated where CI is set only with
-// BOARD_PAINT_GATE=1 (the nightly run): a pull request's CI reports it.
+// BOARD_PAINT_GATE=1 (the nightly run, ci-local.py): a pull request's CI reports it.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,8 +71,8 @@ try {
 // frame: 8 ms at the 95th percentile, so the browser has the rest), first
 // paint under 300 ms (the median's; on a shared CI runner, CI set, 400)
 // (first paint is wall-clock time on the whole machine: a loaded shared runner missed it at 752 ms (#4611), so in a
-// pull request's or the merge queue's CI it is reported, not gated; the nightly run, BOARD_PAINT_GATE=1, and a run
-// outside CI gate it)
+// pull request's, a push's or the merge queue's CI (BOARD_PAINT_GATE=0) it is reported, not gated; the nightly run,
+// scripts/ci-local.py and a run outside CI gate it)
 const misses = [];
 const ci = /^(1|true)$/i.test(process.env.CI ?? "");
 out.paintBudget = ci ? 400 : 300;
