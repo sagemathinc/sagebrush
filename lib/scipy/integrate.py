@@ -1046,13 +1046,17 @@ _ODE_PARAMS = {"rtol", "atol", "nsteps", "method", "with_jacobian", "lband", "ub
 def _ode_options(it):
     """ode's integrator settings by value: an option array or list changed in place compares unequal"""
     def value(v):
-        if isinstance(v, np.ndarray):
-            return ("a", str(v.dtype), v.shape, v.tobytes())
-        if isinstance(v, (list, tuple)):
-            return (type(v), tuple(value(e) for e in v))
-        if isinstance(v, float):
+        if v is None or type(v) in (bool, int, str):
+            return (type(v), v)
+        if type(v) is float:
             return ("f", v.hex() if v == v else "nan")
-        return ("o", type(v), repr(v))
+        if type(v) is np.ndarray and v.dtype.kind in "biuf":
+            return ("a", str(v.dtype), v.shape, v.tobytes())
+        if type(v) in (list, tuple):
+            return (type(v), tuple(value(e) for e in v))
+        # (anything else, whose value may change unseen (an object array, a number-like object): never equal, so
+        # the solver is built afresh at every call, as master's)
+        return object()
     return tuple((k, value(it[k])) for k in sorted(it))
 
 
@@ -1088,11 +1092,13 @@ class ode:
         self._solver = None
 
     def __getstate__(self):
-        # (pickled and copied without the kept solver, which holds a local function and belongs to this object)
-        state = dict(self.__dict__)
-        state.pop("_solver", None)
-        state.pop("_solver_busy", None)
-        return state
+        # (pickled and copied without the kept solver, which holds a local function and belongs to this object; a
+        # subclass's slots as object's state gives them)
+        state = object.__getstate__(self)
+        d, slots = state if isinstance(state, tuple) else (state, None)
+        if d:
+            d = {k: v for k, v in d.items() if k not in ("_solver", "_solver_busy")}
+        return (d, slots) if isinstance(state, tuple) else d
 
     @property
     def y(self):

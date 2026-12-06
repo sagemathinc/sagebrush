@@ -268,3 +268,47 @@ print("pickle state", "_solver" in r.__dict__, "_solver" in r.__getstate__(), "_
   assert.equal(out, ["rtol True", "atol `atol` must be positive.", "max_step True -2", "deepcopy 0.3 0.2",
     "nested copy 0.3 0.2 0.4", "nested self 0.3 0.4", "pickle state True False False", ""].join("\n"));
 });
+
+test("the kept solver: a subclass's slots kept through copies and pickles, and options compared by value only when plain", () => {
+  // (copy, deepcopy and pickle.dumps keep a slotted subclass's slots; an object or string tolerance array, or a
+  // number-like max_step whose value can change, is never taken as unchanged, so the solver is built afresh as on
+  // master. Each line is what master gives)
+  const out = py(`
+import copy, pickle, warnings
+import numpy as np
+from scipy.integrate import ode
+warnings.simplefilter("ignore")
+def fone(t, y):
+    return [1.0]
+class Tagged(ode):
+    __slots__ = ("tag",)
+r = Tagged(fone).set_integrator("dopri5")
+r.tag = "trial-7"
+r.set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+print("slots", copy.copy(r).tag, copy.deepcopy(r).tag, type(pickle.dumps(r)).__name__)
+for at in (np.array(1e-6, dtype=object), np.array("0.000001", dtype="U8")):
+    q = ode(fone).set_integrator("dopri5", atol=at).set_initial_value([0.0], 0.0)
+    print("atol", round(q.integrate(0.1)[0], 12), q.get_return_code())
+class Cap:
+    def __init__(self, v):
+        self.v = v
+    def __float__(self):
+        return float(self.v)
+    def __le__(self, o):
+        return self.v <= o
+    def __lt__(self, o):
+        return self.v < o
+    def __ge__(self, o):
+        return self.v >= o
+    def __gt__(self, o):
+        return self.v > o
+cap = Cap(1.0)
+q = ode(fone).set_integrator("dopri5", max_step=cap, nsteps=3).set_initial_value([0.0], 0.0)
+q.integrate(0.01)
+cap.v = 0.001
+q.integrate(0.02)
+print("cap", q.t < 0.02, q.get_return_code())
+`);
+  assert.equal(out, ["slots trial-7 trial-7 bytes", "atol 0.1 1", "atol 0.1 1", "cap True -2", ""].join("\n"));
+});
