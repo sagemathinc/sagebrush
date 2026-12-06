@@ -2,6 +2,7 @@
 
 Issue: https://github.com/sagemathinc/sagebrush/issues/4205
 Review: https://github.com/sagemathinc/sagebrush/pull/3864#issuecomment-7443391609
+Lifetime repair: https://github.com/sagemathinc/sagebrush/pull/4411#issuecomment-7448126305
 Real captures are never rewritten. In-memory mutations are labelled controls.
 Use --full to include the actual Node harness and public-API mutation runner.
 """
@@ -12,7 +13,6 @@ import json
 import os
 from pathlib import Path
 import runpy
-import signal
 import subprocess
 import sys
 
@@ -22,6 +22,13 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def positive_seconds(value):
+    number = float(value)
+    if not 0 < number < float('inf'):
+        raise argparse.ArgumentTypeError('positive finite deadline required')
+    return number
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--python', required=True)
@@ -29,15 +36,29 @@ def main():
     parser.add_argument('--evidence', required=True)
     parser.add_argument('--mode-check', action='store_true')
     parser.add_argument('--full', action='store_true')
+    parser.add_argument('--mode-timeout', type=positive_seconds, default=600)
+    parser.add_argument('--full-timeout', type=positive_seconds, default=500)
+    parser.add_argument('--only-mode', choices=['normal','minus-O','env1','env2'])
     args = parser.parse_args()
+    require(args.mode_timeout <= 600 and args.full_timeout <= 500,
+            'test deadlines may only shorten the existing aggregate bounds')
     root = Path(__file__).resolve().parent
     evidence = Path(args.evidence).resolve()
     require(evidence.is_dir(), 'existing private evidence directory required')
+    module = runpy.run_path(str(root/'observer-controls.py'))
+    with module['fixture_run'](root, evidence):
+        execute(args, root, evidence, module)
+
+
+def execute(args, root, evidence, module):
+    run_owned = module['run_owned']
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     if not args.mode_check:
         modes = []
         for name, flags, optimize in [('normal', [], None), ('minus-O', ['-O'], None),
                                       ('env1', [], '1'), ('env2', [], '2')]:
+            if args.only_mode and name != args.only_mode:
+                continue
             dest = evidence/name
             dest.mkdir()
             child_env = env.copy()
@@ -45,18 +66,18 @@ def main():
             if optimize:
                 child_env['PYTHONOPTIMIZE'] = optimize
             command = [args.python, *flags, str(Path(__file__).resolve()), '--mode-check',
-                       '--python', args.python, '--node', args.node, '--evidence', str(dest)]
+                       '--python', args.python, '--node', args.node, '--evidence', str(dest),
+                       '--full-timeout', str(args.full_timeout)]
             if args.full:
                 command.append('--full')
-            with (dest/'run.log').open('w') as log:
-                process = subprocess.Popen(command, cwd=root.parents[2], env=child_env,
-                                           stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-                try:
-                    code = process.wait(timeout=600)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
-                    raise RuntimeError('contract mode timeout: '+name)
+            try:
+                process = run_owned(command, cwd=root.parents[2], env=child_env,
+                                    timeout=args.mode_timeout)
+            except subprocess.TimeoutExpired as error:
+                (dest/'run.log').write_text((error.output or '')+(error.stderr or ''))
+                raise
+            (dest/'run.log').write_text(process.stdout+process.stderr)
+            code = process.returncode
             require(code == 0, 'contract mode failed: '+name)
             modes.append({'mode':name, 'exit':code, 'flags':flags, 'PYTHONOPTIMIZE':optimize,
                           **json.loads((dest/'contract-results.json').read_text())})
@@ -64,18 +85,16 @@ def main():
         print(json.dumps({'modes':len(modes), 'all_passed':True}))
         return
 
-    module = runpy.run_path(str(root/'observer-controls.py'))
     canonical = module['canonical']
     compare = module['validate_equivalent_reference']
     validate_fixtures = module['validate_fixtures']
-    names = ['record.py', 'cases.json', 'golden.json', 'KNOWN.json', 'provenance.json']
+    names = module['LIFETIME']['FIXTURES']
     raw = {name:(root/name).read_bytes() for name in names}
     golden = validate_fixtures(raw)
     flags = ['-O'] if sys.flags.optimize and not os.environ.get('PYTHONOPTIMIZE') else []
     wrapper = module['SAFE_REFERENCE'] + module['LIVE_RELEASE_CHECK'] + "\nsys.argv=[sys.argv[1],sys.argv[2],'--oracle']\nrunpy.run_path(sys.argv[0],run_name='__main__')\n"
-    actual_process = subprocess.run([args.python, *flags, '-c', wrapper, str(root/'record.py'),
-                                     str(root/'cases.json')], env=env, text=True,
-                                    capture_output=True, timeout=40)
+    actual_process = run_owned([args.python, *flags, '-c', wrapper, str(root/'record.py'),
+                                str(root/'cases.json')], cwd=root.parents[2], env=env, timeout=40)
     (evidence/'real-reference.json').write_text(actual_process.stdout)
     (evidence/'real-reference.stderr').write_text(actual_process.stderr)
     require(actual_process.returncode == 0 and not actual_process.stderr, 'real reference failed or emitted warnings')
@@ -149,7 +168,7 @@ def main():
         mutated['KNOWN.json'] = json.dumps(known).encode()
         check(name,lambda x=mutated:validate_fixtures(x),False,marker)
     wrong_live = module['SAFE_REFERENCE'] + "import pandas as pd\npd.__version__='wrong-release'\n" + module['LIVE_RELEASE_CHECK'] + "raise RuntimeError('must not reach observations')\n"
-    bad = subprocess.run([args.python, *flags, '-c', wrong_live],env=env,text=True,capture_output=True,timeout=40)
+    bad = run_owned([args.python, *flags, '-c', wrong_live], env=env, timeout=40)
     (evidence/'wrong-live-release.stderr').write_text(bad.stderr)
     require(bad.returncode == 1 and 'live reference release pin mismatch' in bad.stderr and
             'must not reach observations' not in bad.stderr, 'live release guard failed')
@@ -160,7 +179,11 @@ def main():
         dest.mkdir()
         command = [args.python, *flags, str(root/'observer-controls.py'), '--python', args.python,
                    '--node', args.node, '--evidence', str(dest)]
-        process = subprocess.run(command,env=env,cwd=root.parents[2],text=True,capture_output=True,timeout=500)
+        try:
+            process = run_owned(command, env=env, cwd=root.parents[2], timeout=args.full_timeout)
+        except subprocess.TimeoutExpired as error:
+            (dest/'run.log').write_text((error.output or '')+(error.stderr or ''))
+            raise
         (dest/'run.log').write_text(process.stdout+process.stderr)
         require(process.returncode == 0, 'actual full observer runner failed')
     require(all((root/name).read_bytes() == data for name,data in raw.items()), 'original fixture bytes changed')

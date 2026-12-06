@@ -12,9 +12,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
+import runpy
 import sys
+
+# Original lifetime repair for the same issue and automatic review:
+# https://github.com/sagemathinc/sagebrush/pull/4411#issuecomment-7448126305
+LIFETIME = runpy.run_path(str(Path(__file__).with_name('observer-lifecycle.py')))
+fixture_run = LIFETIME['fixture_run']
+run_owned = LIFETIME['run_owned']
 
 PINS = {'system': 'pandas', 'version': '3.1.0', 'numpy': '2.5.1',
         'python': '3.14.10', 'implementation': 'CPython'}
@@ -73,9 +79,19 @@ def validate_fixtures(raw):
     require(len(set(case['expression'] for case in inputs['cases'])) == 97,
             'duplicate fixture expression')
     for name, field in [('cases.json', 'cases_sha256'), ('golden.json', 'golden_sha256'),
-                        ('record.py', 'recorder_sha256')]:
+                        ]:
         require(hashlib.sha256(raw[name]).hexdigest() == provenance[field],
                 'fixture hash mismatch: ' + name)
+    integrity = json.loads(raw['recorder-integrity.json'])
+    require(type(integrity.get('format')) is int and integrity['format'] == 1,
+            'current recorder integrity format mismatch')
+    require(hashlib.sha256(raw['record.py']).hexdigest() == integrity['current_recorder_sha256'],
+            'fixture hash mismatch: record.py')
+    require(hashlib.sha256(raw['record.generating.txt']).hexdigest() ==
+            provenance['recorder_sha256'] == integrity['historical_recorder_sha256'],
+            'historical generating recorder changed')
+    require(hashlib.sha256(raw['provenance.json']).hexdigest() == integrity['historical_provenance_sha256'],
+            'historical generating provenance changed')
     require(canonical(golden['oracle']) == canonical(provenance['oracle']),
             'historical generating metadata changed')
     expected = {case['id']: case for case in golden['cases']}
@@ -110,10 +126,16 @@ def main(argv=None):
     repo = fixture.parents[2]
     evidence = Path(args.evidence).resolve()
     require(evidence.is_dir(), 'existing evidence directory required')
+    with fixture_run(fixture, evidence):
+        execute(args, fixture, evidence)
+
+
+def execute(args, fixture, evidence):
+    repo = fixture.parents[2]
     all_files = {name: (fixture/name).read_bytes() for name in
-                 ['record.py', 'KNOWN.json', 'provenance.json', 'cases.json', 'golden.json']}
+                 LIFETIME['FIXTURES']}
     golden = validate_fixtures(all_files)
-    files = {name: all_files[name] for name in ['record.py', 'KNOWN.json', 'provenance.json']}
+    files = dict(all_files)
     summary = []
 
     def restore():
@@ -126,10 +148,10 @@ def main(argv=None):
         require(source.count(anchor) == 1, 'recorder replay anchor not unique')
         statement = 'result = json.loads(' + repr(json.dumps(rows)) + ')\n'
         (fixture/'record.py').write_text(source.replace(anchor, statement+anchor))
-        provenance = json.loads(files['provenance.json'])
-        # Current replay integrity changes; immutable generating provenance is restored.
-        provenance['recorder_sha256'] = hashlib.sha256((fixture/'record.py').read_bytes()).hexdigest()
-        (fixture/'provenance.json').write_text(json.dumps(provenance)+'\n')
+        integrity = json.loads(files['recorder-integrity.json'])
+        # Only current replay integrity changes; generating provenance never does.
+        integrity['current_recorder_sha256'] = hashlib.sha256((fixture/'record.py').read_bytes()).hexdigest()
+        (fixture/'recorder-integrity.json').write_text(json.dumps(integrity)+'\n')
         if no_known:
             known = json.loads(files['KNOWN.json'])
             known['cases'] = {}
@@ -138,14 +160,12 @@ def main(argv=None):
     def run(name, expected_pass, marker):
         command = [args.node, '--test', '--test-reporter=tap', '--test-timeout=110000',
                    'dist/test/conformance-pandas-002.test.js']
-        process = subprocess.Popen(command, cwd=repo, text=True, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            output, _ = process.communicate(timeout=120)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
-            raise RuntimeError('control timed out: '+name)
+            process = run_owned(command, cwd=repo, timeout=120)
+        except subprocess.TimeoutExpired as error:
+            (evidence/(name+'.log')).write_text((error.output or '')+(error.stderr or ''))
+            raise
+        output = process.stdout + process.stderr
         (evidence/(name+'.log')).write_text(output)
         require((process.returncode == 0) == expected_pass,
                 'unexpected harness exit: '+name+': '+str(process.returncode))
@@ -156,9 +176,8 @@ def main(argv=None):
     def reference(name, setup):
         wrapper = SAFE_REFERENCE + setup + LIVE_RELEASE_CHECK + "\nsys.argv=[sys.argv[1],sys.argv[2],'--oracle']\nrunpy.run_path(sys.argv[0],run_name='__main__')\n"
         flags = ['-O'] if sys.flags.optimize and not os.environ.get('PYTHONOPTIMIZE') else []
-        process = subprocess.run([args.python, *flags, '-c', wrapper, str(fixture/'record.py'),
-                                  str(fixture/'cases.json')], text=True, capture_output=True,
-                                 timeout=40)
+        process = run_owned([args.python, *flags, '-c', wrapper, str(fixture/'record.py'),
+                             str(fixture/'cases.json')], cwd=repo, timeout=40)
         (evidence/(name+'.json')).write_text(process.stdout)
         (evidence/(name+'.stderr')).write_text(process.stderr)
         require(process.returncode == 0, 'reference process failed: '+name)
@@ -171,7 +190,7 @@ def main(argv=None):
         return measured
 
     try:
-        run('target-baseline', True, 'cases=97')
+        run('target-baseline', True, 'cases=97 exact=94 KNOWN=3 newly-exact=0')
         original = reference('reference-baseline', '')
         validate_equivalent_reference(original, golden)
         inject(original, no_known=True)
@@ -188,7 +207,7 @@ def main(argv=None):
             inject(mutated, no_known=True)
             run(name, False, 'unexpected mismatch '+first_id)
             restore()
-        run('target-restored', True, 'cases=97')
+        run('target-restored', True, 'cases=97 exact=94 KNOWN=3 newly-exact=0')
     finally:
         restore()
     for name, data in all_files.items():
