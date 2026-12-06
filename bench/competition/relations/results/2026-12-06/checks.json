@@ -1,0 +1,1411 @@
+{
+ "lllE1": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0005205900000646579
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.006828816999927767
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0027623389999007486
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.001203277
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0006524489999719663
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0008108169995466596
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.00013761399986833567
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.008732821999999807
+  }
+ },
+ "lllE2": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0006634699999494842
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.007063988000027166
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0029062199999998484
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.002069703
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0006149690007077879
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0008589140006733942
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.00015978299961716402
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.013180952999999773
+  }
+ },
+ "lllE3": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.003018619000044964
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.009245060000012018
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.00310030100001768
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.011745688
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.00229142900025181
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.002803410000524309
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0005373639996832935
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.01095640100000006
+  }
+ },
+ "lllE4": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0054673239999374346
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.010733517999938158
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.003441033000058269
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.02540958
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.002909232000092743
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.003513989000566653
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0008767529998294776
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.007675811000000143
+  }
+ },
+ "lllE5": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.009053133999941565
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0159214669999983
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.004095881000012014
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.045018903
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0041466940001555486
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.004788834999999381
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0013164259999030037
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.012535692000000154
+  }
+ },
+ "lllE6": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.07972456200002398
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.03305227599992122
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.01090709799996148
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.367763269
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.019159581000167236
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.024845699000252353
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.008363437999832968
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.02709720300000007
+  }
+ },
+ "lllE7": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.11662309099995127
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.05069447100004254
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.01853778599991074
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.953416266
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.027401371999985713
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.034550131000287365
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.016524564999599534
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.041835019000000084
+  }
+ },
+ "lllE8": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.2566106139998965
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.06892691199993806
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.02972568500001671
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.250704611
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.05261567900015507
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.062119518000145035
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.02849137800058088
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.068269425
+  }
+ },
+ "lllN01": {
+  "alkahest": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.74,
+   "log10_min_gs": 17.8,
+   "status": "ok",
+   "time": 0.23605923200000234
+  },
+  "flatter": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.75,
+   "log10_min_gs": 17.81,
+   "status": "ok",
+   "time": 0.07762762000004386
+  },
+  "fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.73,
+   "log10_min_gs": 17.79,
+   "status": "ok",
+   "time": 0.03461428900004648
+  },
+  "hex": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.72,
+   "log10_min_gs": 17.78,
+   "status": "ok",
+   "time": 2.706096477
+  },
+  "pari-lindep": {
+   "log10max": 17.7,
+   "spurious": true,
+   "status": "ok",
+   "time": 0.0401706140000897
+  },
+  "pari-qflll": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.73,
+   "log10_min_gs": 17.79,
+   "status": "ok",
+   "time": 0.047405100999640126
+  },
+  "sage-fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.72,
+   "log10_min_gs": 17.78,
+   "status": "ok",
+   "time": 0.032638011000017286
+  },
+  "sagebrush": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.72,
+   "log10_min_gs": 17.77,
+   "status": "ok",
+   "time": 0.10848502800000004
+  }
+ },
+ "lllN02": {
+  "alkahest": {
+   "excludes_10^h": true,
+   "log10_excluded": 6.44,
+   "log10_min_gs": 7.82,
+   "status": "ok",
+   "time": 3.3856437280001046
+  },
+  "flatter": {
+   "excludes_10^h": true,
+   "log10_excluded": 6.44,
+   "log10_min_gs": 7.82,
+   "status": "ok",
+   "time": 0.4174975160000258
+  },
+  "fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 6.48,
+   "log10_min_gs": 7.86,
+   "status": "ok",
+   "time": 0.3710620229999222
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "log10max": 8.2,
+   "spurious": true,
+   "status": "ok",
+   "time": 0.37863290999939636
+  },
+  "pari-qflll": {
+   "excludes_10^h": true,
+   "log10_excluded": 6.42,
+   "log10_min_gs": 7.8,
+   "status": "ok",
+   "time": 0.4825725260006948
+  },
+  "sage-fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 6.48,
+   "log10_min_gs": 7.86,
+   "status": "ok",
+   "time": 0.39089969399992697
+  },
+  "sagebrush": {
+   "excludes_10^h": true,
+   "log10_excluded": 6.45,
+   "log10_min_gs": 7.83,
+   "status": "ok",
+   "time": 0.6264985620000001
+  }
+ },
+ "lllN03": {
+  "alkahest": {
+   "excludes_10^h": true,
+   "log10_excluded": 5.04,
+   "log10_min_gs": 6.6,
+   "status": "ok",
+   "time": 16.752582959999927
+  },
+  "flatter": {
+   "excludes_10^h": true,
+   "log10_excluded": 5.07,
+   "log10_min_gs": 6.62,
+   "status": "ok",
+   "time": 1.474752493999972
+  },
+  "fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 5.03,
+   "log10_min_gs": 6.59,
+   "status": "ok",
+   "time": 1.9097664560000567
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "log10max": 7.3,
+   "spurious": true,
+   "status": "ok",
+   "time": 1.784047627000291
+  },
+  "pari-qflll": {
+   "excludes_10^h": true,
+   "log10_excluded": 5.01,
+   "log10_min_gs": 6.57,
+   "status": "ok",
+   "time": 2.13375997500043
+  },
+  "sage-fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 4.98,
+   "log10_min_gs": 6.54,
+   "status": "ok",
+   "time": 2.055644003999987
+  },
+  "sagebrush": {
+   "excludes_10^h": true,
+   "log10_excluded": 4.99,
+   "log10_min_gs": 6.55,
+   "status": "ok",
+   "time": 2.9101517490000006
+  }
+ },
+ "lllN04": {
+  "alkahest": {
+   "excludes_10^h": true,
+   "log10_excluded": 155.01,
+   "log10_min_gs": 156.12,
+   "status": "ok",
+   "time": 9.631421970999895
+  },
+  "flatter": {
+   "excludes_10^h": true,
+   "log10_excluded": 155.06,
+   "log10_min_gs": 156.18,
+   "status": "ok",
+   "time": 0.6888942609999731
+  },
+  "fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 155.04,
+   "log10_min_gs": 156.15,
+   "status": "ok",
+   "time": 0.5633293239999375
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "log10max": 156.0,
+   "spurious": true,
+   "status": "ok",
+   "time": 0.4469012969993855
+  },
+  "pari-qflll": {
+   "excludes_10^h": true,
+   "log10_excluded": 155.06,
+   "log10_min_gs": 156.18,
+   "status": "ok",
+   "time": 0.6534923770004752
+  },
+  "sage-fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 155.0,
+   "log10_min_gs": 156.11,
+   "status": "ok",
+   "time": 0.5816328820001218
+  },
+  "sagebrush": {
+   "excludes_10^h": true,
+   "log10_excluded": 155.01,
+   "log10_min_gs": 156.13,
+   "status": "ok",
+   "time": 7.101454574999998
+  }
+ },
+ "lllN05": {
+  "alkahest": {
+   "excludes_10^h": false,
+   "log10_excluded": 0.1,
+   "log10_min_gs": 1.91,
+   "status": "ok",
+   "time": 78.01419971299993
+  },
+  "flatter": {
+   "excludes_10^h": false,
+   "log10_excluded": 0.21,
+   "log10_min_gs": 2.02,
+   "status": "ok",
+   "time": 8.26532608399998
+  },
+  "fplll": {
+   "excludes_10^h": false,
+   "log10_excluded": 0.11,
+   "log10_min_gs": 1.92,
+   "status": "ok",
+   "time": 8.302545476999967
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "log10max": 3.5,
+   "spurious": true,
+   "status": "ok",
+   "time": 9.903676992000328
+  },
+  "pari-qflll": {
+   "excludes_10^h": false,
+   "log10_excluded": 0.08,
+   "log10_min_gs": 1.88,
+   "status": "ok",
+   "time": 12.622272962999887
+  },
+  "sage-fplll": {
+   "excludes_10^h": false,
+   "log10_excluded": 0.13,
+   "log10_min_gs": 1.93,
+   "status": "ok",
+   "time": 8.865709102000437
+  },
+  "sagebrush": {
+   "excludes_10^h": false,
+   "log10_excluded": 0.09,
+   "log10_min_gs": 1.9,
+   "status": "ok",
+   "time": 17.394829223
+  }
+ },
+ "lllN06": {
+  "alkahest": {
+   "status": "skip"
+  },
+  "flatter": {
+   "excludes_10^h": true,
+   "log10_excluded": 11.24,
+   "log10_min_gs": 13.24,
+   "status": "ok",
+   "time": 120.54645854299997
+  },
+  "fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 10.92,
+   "log10_min_gs": 12.92,
+   "status": "ok",
+   "time": 488.4272354699997
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "log10max": 15.9,
+   "spurious": true,
+   "status": "ok",
+   "time": 163.39960796800005
+  },
+  "pari-qflll": {
+   "excludes_10^h": true,
+   "log10_excluded": 11.01,
+   "log10_min_gs": 13.01,
+   "status": "ok",
+   "time": 240.5590698240003
+  },
+  "sage-fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 10.93,
+   "log10_min_gs": 12.92,
+   "status": "ok",
+   "time": 511.4268065439992
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 20009966504 > 1702225148; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP01": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.009688396000001376
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.015277707999985068
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.003992561000018213
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.04594681
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0035382679998292588
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.004433076999703189
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0013845499997842126
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.010480449999999975
+  }
+ },
+ "lllP02": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.165384132999975
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.05024602599996797
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.01850519599997824
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.952527702
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.03211958800056891
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.03469124200000806
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.01626498099994933
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.04187129899999986
+  }
+ },
+ "lllP03": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.0843738889999486
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.15958051699999487
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.11055373699991833
+  },
+  "hex": {
+   "solved": true,
+   "status": "ok",
+   "time": 9.794920928
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.13212049400044634
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.14235526199991
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.11213256500013813
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.2709563199999998
+  }
+ },
+ "lllP04": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 3.293428167000002
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.4329820299999483
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.36256669199997305
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.42989817499983474
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.5486019820000365
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.38666908999948646
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.6204165319999997
+  }
+ },
+ "lllP05": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 3.246876360999977
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.3550519369999847
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.33759608100001515
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.344896603000052
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.38712728199971025
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.36106534200007445
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.7105371809999994
+  }
+ },
+ "lllP06": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 10.852386154999976
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.9636831600000733
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.226166648000003
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.252303340999788
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.3208647599994947
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.3147079099999246
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 2.021832227999999
+  }
+ },
+ "lllP07": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 17.11038698099992
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.3632668989999956
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.8683413410000185
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.412569299000097
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.7254770170002303
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.9851249110006393
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 4.016246969000001
+  }
+ },
+ "lllP08": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 42.041586970000026
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 2.334351975000004
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 3.903669335000018
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 2.254257200000211
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 3.068137111999931
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 4.129972431999704
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 17.596352748999998
+  }
+ },
+ "lllP09": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 87.17407521700011
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 4.3438043239999615
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 8.701845305999996
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 5.842666971999279
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 7.628545819000465
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 9.033581564999622
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 36.736098913
+  }
+ },
+ "lllP10": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 423.440048383
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 14.80401743799996
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 36.88900046100002
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 16.109708742000294
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 23.764324946999295
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 39.07916040300006
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 2430228664 > 1775958620; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP11": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 426.42309941400003
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 15.018733436000048
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 37.058738633000075
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 16.104711998999846
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 26.302183967999554
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 38.6441849290004
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 2431566888 > 1775958620; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP12": {
+  "alkahest": {
+   "status": "timeout"
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 47.20424174499999
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 146.03552427700004
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 62.05541584899947
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 89.34873118999985
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 159.52640938100012
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 7893989832 > 1749239420; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP13": {
+  "alkahest": {
+   "status": "timeout"
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 87.60176558599994
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 308.91935910099994
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 124.92944715900012
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 482.72690997799964
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 329.6731909359996
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 14531026080 > 1728994700; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP14": {
+  "alkahest": {
+   "status": "skip"
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 126.24161524200008
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 434.94814118399995
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 147.77216086600038
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 197.5271744239999
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 449.471347015
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 18401977672 > 1711960220; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP15": {
+  "alkahest": {
+   "status": "skip"
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 124.33608808500003
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 448.6231605999999
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 148.45980311699986
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 197.01062827799979
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 453.7811385109999
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 18393790200 > 1711960220; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP16": {
+  "alkahest": {
+   "status": "skip"
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 219.96143005099998
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1057.5131250509999
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 257.20370071399975
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 375.6846937300006
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1140.2721612669993
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 36193559928 > 1627508060; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllP17": {
+  "alkahest": {
+   "status": "skip"
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 735.173433204
+  },
+  "fplll": {
+   "status": "timeout"
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "error": "PariError: the PARI stack overflows (current size: 1073741824; maximum size: 1073741824)\nYou can use pari.allocatemem() to change the stack size and try again",
+   "status": "error"
+  },
+  "pari-qflll": {
+   "error": "PariError: the PARI stack overflows (current size: 1073741824; maximum size: 1073741824)\nYou can use pari.allocatemem() to change the stack size and try again",
+   "status": "not supported"
+  },
+  "sage-fplll": {
+   "status": "timeout"
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 120104229784 > 1416645660; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ },
+ "lllS01": {
+  "alkahest": {
+   "solved": true,
+   "status": "ok",
+   "time": 10.834983846
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.9841349639999635
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.2155113679999658
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.0492315419996885
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.3779924420005045
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 1.3035742439997193
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 2.023799031000001
+  }
+ },
+ "lllS02": {
+  "alkahest": {
+   "status": "skip"
+  },
+  "flatter": {
+   "solved": true,
+   "status": "ok",
+   "time": 123.10985329799996
+  },
+  "fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 440.1685324639998
+  },
+  "hex": {
+   "error": "this driver is compiled for 40x41 and 80x81 (and 6x7, 11x12, 21x22, 31x32)",
+   "status": "not supported"
+  },
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 148.326795254
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 229.1047912820004
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 452.10196548300064
+  },
+  "sagebrush": {
+   "error": "ValueError: LLL: resource limit exceeded (memory in admission: 18396087368 > 1711960220; the limit, 1797721292 bytes, is this reduction's share of the memory observed free); not reduced",
+   "status": "not supported"
+  }
+ }
+}

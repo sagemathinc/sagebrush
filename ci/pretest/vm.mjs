@@ -1,0 +1,426 @@
+// The pretest controller's VM half: everything that touches GCP or SSH. The controller logic (controller.mjs) never
+// sees the GCP token or an SSH private key; it calls create, exec, fetch, destroy and capacity.
+//
+// - Rights: the controller's service account holds exactly pretestWorkers (instances and disks named pretest-w-*, images
+//   pretest-img-*) and pretestSubnetUse on pretest-workers (the GCP setup script, step 10). It has no zone-operations
+//   right, so an insert is followed by reading the instance, never its operation.
+// - A worker: one spot 4-vCPU VM, no service account, no external IP, in pretest-workers, booted from the newest image of
+//   family pretest-img, deleted by GCP itself at maxRunDuration (so a controller that dies leaks at most that long).
+// - SSH: a fresh ed25519 key pair per VM, its private half only in a 0700 temporary directory here. The image's boot
+//   service (image/boot.sh) installs the public half for the user `pretest` with `restrict` and a forced command
+//   (image/ssh-entry.py), and publishes the VM's newly generated host key as the guest attribute pretest/hostkey before
+//   any PR code can run. ready resolves only once that key is pinned; every connection checks against it alone.
+// - Over SSH only three verbs exist (ssh-entry.py): `run <args>` (worker-run.mjs as the PR uid), `check` (SEC D2's rule
+//   check, as root) and `fetch <name> <max>`.
+//   Arguments are a closed character set, so nothing a caller passes is ever a shell string on either side.
+
+import { spawn as nodeSpawn } from "node:child_process";
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+export const DEFAULTS = Object.freeze({
+  project: "sagebrush-pretest",
+  region: "us-central1",
+  zones: Object.freeze(["us-central1-a", "us-central1-b", "us-central1-c", "us-central1-f"]),
+  // (4-vCPU spot shapes, in order of preference; CI's own runners are these sizes, so per-job timings compare)
+  types: Object.freeze(["n2d-standard-4", "c3d-standard-4", "c2d-standard-4"]),
+  network: "pretest-net",
+  subnet: "pretest-workers",
+  imageFamily: "pretest-img",
+  diskGb: 100,
+  maxRunSeconds: 3 * 3600,
+  workers: 32,      // the 128 spot-vCPU quota (setup script SPOT_VCPUS) / 4
+  dayUsd: 40,       // the $1200 monthly budget / 30
+  readyMs: 5 * 60_000,
+});
+// (us-central1 spot prices, USD per hour, read by hand from the pricing page Dec 4 2026: an over-estimate is safe here,
+//  it only lowers dayUsdLeft)
+export const SPOT_USD_PER_HOUR = Object.freeze({ "n2d-standard-4": 0.045, "c3d-standard-4": 0.06, "c2d-standard-4": 0.06 });
+
+// (run: "<pr>-<base36 ms>"; shard: "0".."K-1", or "<i>r" for a retry; the whole name is well under GCE's 63)
+export const RUN_ID = /^[a-z0-9][a-z0-9-]{0,30}$/;
+export const SHARD = /^[0-9]{1,3}r?$/;
+export const NAME = /^pretest-w-[a-z0-9][a-z0-9-]{0,30}-[0-9]{1,3}r?$/;
+export const ARG = /^[A-Za-z0-9._:\/=,@+-]{1,200}$/;
+export const FETCH_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const HOSTKEY = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
+const SSH_USER = "pretest";
+const GONE = new Set(["STOPPING", "STOPPED", "TERMINATED", "SUSPENDING", "SUSPENDED"]);
+
+// Text for a log line made of the controller's own words (a VmError's message: fixed text, names and gcpWhy's output):
+// printable characters only, clipped to `max`
+export function clean(text, max = 200) {
+  let m;
+  try { m = String(text ?? ""); } catch { return ""; }
+  m = m.replace(/[\t\n\r\f\v]/g, " ").replace(/[^\x20-\x7e]/g, "").trim();
+  if (m.length <= max) return m;
+  return max > 3 ? m.slice(0, max - 3) + "..." : m.slice(0, Math.max(0, max));
+}
+
+// GCP's refusal, by ALLOWLIST, never its free text (which can't be shown free of credentials by any set of patterns:
+// Codex on #4644): its status code and reasons (words), the permission names its message names (compute.images.list),
+// and the resource paths it names (projects/<id>/global|zones/<zone>/<kind>/<name>); anything else in the message is
+// "[rest omitted]".  The words and paths are what say why a call was refused; nothing in them is a credential.
+const WORD = /^[A-Za-z_]{1,40}$/;
+const PERMISSION = /^[a-z]+(?:\.[a-zA-Z]+)+$/;
+const RESOURCE = /^projects\/[a-z][a-z0-9-]{4,28}[a-z0-9]\/(?:global|zones\/[a-z]+-[a-z]+[0-9]+-[a-z])\/[a-zA-Z]+\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const safeWord = (w) => (typeof w === "string" && WORD.test(w) ? w : w ? "[omitted]" : "");
+export function gcpWhy(r) {
+  const e = r?.json?.error;
+  if (e === null || typeof e !== "object") return "";
+  const head = [];
+  if (typeof e.status === "string" && /^[A-Z_]{1,40}$/.test(e.status)) head.push(e.status);
+  for (const x of Array.isArray(e.errors) ? e.errors.slice(0, 5) : []) if (typeof x?.reason === "string" && WORD.test(x.reason) && !head.includes(x.reason)) head.push(x.reason);
+  const msg = typeof e.message === "string" ? e.message : "";
+  const words = msg.split(/[\s'"`,;()[\]{}<>]+/).map((w) => w.replace(/[.:]+$/, "")).filter(Boolean);
+  const perms = [...new Set(words.filter((w) => PERMISSION.test(w)))].slice(0, 5);
+  const paths = [...new Set(words.map((w) => (w.includes("projects/") ? w.slice(w.indexOf("projects/")) : w)).filter((w) => RESOURCE.test(w)))].slice(0, 3);
+  const parts = [head.join(" "), perms.join(" "), paths.join(" ")].filter(Boolean);
+  if (msg.trim()) parts.push("[rest omitted]");
+  return parts.join("; ");
+}
+
+// (a worker's boot image, checked before any insert (sec2, Dec 6; defence in depth behind the org policy
+//  compute.trustedImageProjects): only one of this project's own pretest-img-* images, by the relative path the insert
+//  uses, which the API resolves in the controller's project; a family, another project's image or anything else is refused)
+//  (Compute's own image-name rule, length included: [a-z]([-a-z0-9]{0,61}[a-z0-9])?, so pretest-img--x is one)
+const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
+export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
+
+export class VmError extends Error {
+  constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
+}
+
+/** The SSH options every connection uses (SEC C3): no tty, no escape, no forwarding, no local command, the pinned key. */
+export function sshOptions(knownHosts, identity) {
+  return [
+    "-F", "/dev/null", "-T", "-e", "none", "-a", "-x",
+    "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", `IdentityFile=${identity}`, "-o", "IdentityAgent=none",
+    "-o", "StrictHostKeyChecking=yes", "-o", `UserKnownHostsFile=${knownHosts}`, "-o", "GlobalKnownHostsFile=/dev/null",
+    "-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "CheckHostIP=no", "-o", "UpdateHostKeys=no", "-o", "VerifyHostKeyDNS=no",
+    "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "PermitLocalCommand=no",
+    "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ProxyCommand=none", "-o", "ProxyJump=none",
+    "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4", "-o", "LogLevel=ERROR",
+  ];
+}
+
+/** The token from the controller VM's own metadata server (its attached service account); never logged or stored. */
+export async function metadataToken() {
+  const r = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", { headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new VmError("auth", `metadata token ${r.status}`);
+  const j = await r.json();
+  return j.access_token;
+}
+
+/** The Compute API over fetch: (method, path, body?) -> { status, json }. */
+export function computeApi({ project, token = metadataToken } = {}) {
+  const base = `https://compute.googleapis.com/compute/v1/projects/${project}`;
+  let cached = null, at = 0;
+  return async (method, path, body) => {
+    if (!cached || Date.now() - at > 30 * 60_000) { cached = await token(); at = Date.now(); }
+    const r = await fetch(base + path, { method, headers: { Authorization: `Bearer ${cached}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+    let json = null;
+    try { json = await r.json(); } catch { json = null; }
+    return { status: r.status, json };
+  };
+}
+
+/**
+ * The VM half. o: { api (computeApi's shape), spawn (child_process.spawn's), now, sleep(ms), ledger (path of the
+ * day's VM-minute ledger, JSONL), tmp (a 0700 parent for key directories), log(obj), ...DEFAULTS overrides }.
+ * Returns { create, exec, check, fetch, destroy, capacity, live }.
+ */
+export function pretestVm(opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  // (every API call bounded, whatever the transport does: a call that hangs is an "api" error, never a stuck controller)
+  const rawApi = o.api ?? computeApi({ project: o.project });
+  const apiMs = o.apiMs ?? 90_000;
+  const api = (method, path, body) => {
+    let t;
+    const late = new Promise((_, rej) => { t = setTimeout(() => rej(new VmError("api", `${method} timed out`)), apiMs); });
+    return Promise.race([rawApi(method, path, body), late]).finally(() => clearTimeout(t));
+  };
+  const spawn = o.spawn ?? nodeSpawn;
+  const now = o.now ?? Date.now;
+  const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const log = o.log ?? (() => {});
+  const keyRoot = o.tmp ?? fs.mkdtempSync(join(tmpdir(), "pretest-keys-"));
+  fs.mkdirSync(keyRoot, { recursive: true, mode: 0o700 });
+  fs.chmodSync(keyRoot, 0o700);
+  const vms = new Map(); // name -> { zone, type, ip, dir, created }
+
+  // (DAY_USD is a hard cap only with a ledger: required, and one that can't be read is no budget, never "nothing spent")
+  if (typeof o.ledger !== "string" || !o.ledger) throw new VmError("bad_form", "pretestVm needs a ledger path (DAY_USD's record)");
+  const ledgerLines = () => {
+    let text;
+    try { text = fs.readFileSync(o.ledger, "utf8"); } catch (e) {
+      if (e?.code === "ENOENT") return [];
+      throw new VmError("capacity", "the ledger can't be read: no budget");
+    }
+    try { return text.split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
+  };
+  const record = (line) => fs.appendFileSync(o.ledger, JSON.stringify(line) + "\n", { mode: 0o600 });
+
+  /** Every live pretest-w-* instance, from the API (never from memory): [{ name, zone, status }]. */
+  async function live() {
+    const out = [];
+    let tok = "";
+    do {
+      const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
+      if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+      for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status });
+      tok = r.json?.nextPageToken ?? "";
+    } while (tok);
+    return out;
+  }
+
+  /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live. */
+  function spentToday() {
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const start = Date.parse(`${day}T00:00:00Z`);
+    const runs = new Map();
+    for (const l of ledgerLines()) {
+      if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
+      if (l.op === "create") runs.set(l.name + "@" + l.at, { ...l, end: null });
+      if (l.op === "delete") for (const r of runs.values()) if (r.name === l.name && r.end === null) r.end = l.at;
+    }
+    let usd = 0;
+    for (const r of runs.values()) {
+      // (a run with no delete record ended at its lifetime limit at the latest: GCP deletes it then)
+      const from = Math.max(r.at, start), to = Math.min(r.end ?? now(), now(), r.at + o.maxRunSeconds * 1000);
+      if (to > from) usd += ((to - from) / 3_600_000) * (SPOT_USD_PER_HOUR[r.type] ?? Math.max(...Object.values(SPOT_USD_PER_HOUR)));
+    }
+    return usd;
+  }
+
+  async function capacity() {
+    const n = (await live()).length;
+    return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, o.dayUsd - spentToday()) };
+  }
+
+  /**
+   * The family's newest usable image. Read by listing, not by images/family/<f>: the role's condition is on the image's
+   * own name (pretest-img-*), which a family lookup's resource name ("family/pretest-img") never matches, so GCP
+   * refuses that call (403). Only READY, undeprecated pretest-img-* images of this family count.
+   */
+  async function newestImage() {
+    const items = [];
+    let tok = "";
+    do {
+      const r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${o.imageFamily}"`)}&maxResults=500${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
+      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+      items.push(...(r.json?.items ?? []));
+      tok = r.json?.nextPageToken ?? "";
+    } while (tok);
+    const ok = items.filter((i) => i.family === o.imageFamily && i.status === "READY" && !i.deprecated && /^pretest-img-[a-z0-9-]+$/.test(i.name ?? ""));
+    if (!ok.length) throw new VmError("image", `no READY image in family ${o.imageFamily}`);
+    ok.sort((a, b) => Date.parse(b.creationTimestamp) - Date.parse(a.creationTimestamp));
+    return ok[0].name;
+  }
+
+  /** The instance as GCP has it, or null when it's gone. */
+  async function get(zone, name) {
+    const r = await api("GET", `/zones/${zone}/instances/${name}`);
+    if (r.status === 404) return null;
+    if (r.status !== 200) throw new VmError("api", `get ${name} ${r.status}`);
+    return r.json;
+  }
+
+  /** The re-read: what was asked for is what exists. A mismatch is deleted and thrown. */
+  function mismatch(inst, want) {
+    const nic = inst.networkInterfaces ?? [];
+    const proj = `/projects/${o.project}/`;
+    if (inst.name !== want.name) return "name";
+    if (!String(inst.machineType ?? "").endsWith(`/machineTypes/${want.type}`)) return "machine type";
+    if (nic.length !== 1 || !String(nic[0].subnetwork ?? "").endsWith(`${proj}regions/${o.region}/subnetworks/${o.subnet}`)) return "subnet";
+    if (!String(nic[0].network ?? "").endsWith(`${proj}global/networks/${o.network}`)) return "network";
+    if ((nic[0].accessConfigs ?? []).length || (nic[0].ipv6AccessConfigs ?? []).length) return "an external address";
+    if ((inst.serviceAccounts ?? []).length) return "a service account";
+    if ((inst.tags?.items ?? []).length) return "network tags";
+    if (inst.scheduling?.provisioningModel !== "SPOT" || inst.scheduling?.instanceTerminationAction !== "DELETE") return "scheduling";
+    if (String(inst.scheduling?.maxRunDuration?.seconds ?? "") !== String(o.maxRunSeconds)) return "the lifetime limit";
+    if ((inst.disks ?? []).length !== 1 || inst.disks[0].boot !== true || inst.disks[0].autoDelete !== true) return "disks";
+    if (!String(inst.disks[0].source ?? "").endsWith(`${proj}zones/${want.zone}/disks/${want.name}`)) return "the boot disk";
+    if (inst.canIpForward === true) return "ip forwarding";
+    if (inst.labels?.purpose !== "pretest-worker") return "labels";
+    const md = Object.fromEntries((inst.metadata?.items ?? []).map((i) => [i.key, i.value]));
+    if (md["pretest-ssh"] !== want.pub || md["enable-oslogin"] !== "FALSE" || md["block-project-ssh-keys"] !== "TRUE") return "metadata";
+    // (exactly the keys asked for: no startup-script, ssh-keys or anything else a root boot step could act on)
+    if (Object.keys(md).sort().join() !== ["block-project-ssh-keys", "enable-guest-attributes", "enable-oslogin", "pretest-ssh"].join()) return "metadata keys";
+    return null;
+  }
+
+  async function keyPair(name) {
+    const dir = fs.mkdtempSync(join(keyRoot, `${name}-`));
+    fs.chmodSync(dir, 0o700);
+    const r = await run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", name, "-f", join(dir, "id")], 30_000);
+    if (r.code !== 0) throw new VmError("ssh", "ssh-keygen failed");
+    return { dir, pub: fs.readFileSync(join(dir, "id.pub"), "utf8").trim().split(" ").slice(0, 2).join(" ") };
+  }
+
+  // (one create at a time: the capacity check and the insert decided together, so concurrent callers can't both take
+  //  the last free worker)
+  let creating = Promise.resolve();
+  function create(args) {
+    const next = creating.then(() => createOne(args));
+    creating = next.then(() => {}, () => {});
+    return next;
+  }
+
+  async function createOne({ run: runId, shard = 0 }) {
+    if (!RUN_ID.test(String(runId ?? "")) || runId.endsWith("-") || !SHARD.test(String(shard))) throw new VmError("bad_form", "run is [a-z0-9][a-z0-9-]{0,30}, shard 0-999 with an optional r");
+    const name = `pretest-w-${runId}-${shard}`;
+    const cap = await capacity();
+    if (cap.free < 1) throw new VmError("capacity", "no free worker");
+    if (cap.dayUsdLeft <= 0) throw new VmError("capacity", "the day's budget is spent");
+    const image = await newestImage();
+    const { dir, pub } = await keyPair(name);
+    try {
+      let lastRefusal = "";
+      for (const type of o.types) {
+        for (const zone of o.zones) {
+          const want = { name, type, pub, zone };
+          const body = {
+            name, machineType: `zones/${zone}/machineTypes/${type}`, canIpForward: false,
+            scheduling: { provisioningModel: "SPOT", instanceTerminationAction: "DELETE", automaticRestart: false, onHostMaintenance: "TERMINATE", maxRunDuration: { seconds: String(o.maxRunSeconds) } },
+            disks: [{ boot: true, autoDelete: true, initializeParams: { diskName: name, sourceImage: `global/images/${image}`, diskSizeGb: String(o.diskGb), diskType: `zones/${zone}/diskTypes/pd-balanced` } }],
+            networkInterfaces: [{ network: `global/networks/${o.network}`, subnetwork: `regions/${o.region}/subnetworks/${o.subnet}` }],
+            serviceAccounts: [],
+            metadata: { items: [{ key: "pretest-ssh", value: pub }, { key: "enable-guest-attributes", value: "TRUE" }, { key: "enable-oslogin", value: "FALSE" }, { key: "block-project-ssh-keys", value: "TRUE" }] },
+            labels: { owner: "sagebrush", purpose: "pretest-worker", run: runId },
+            shieldedInstanceConfig: { enableSecureBoot: true, enableVtpm: true, enableIntegrityMonitoring: true },
+          };
+          if (!ownImage(body.disks[0].initializeParams.sourceImage)) throw new VmError("image", "the boot image isn't one of this project's pretest-img-* images");
+          // (an insert whose answer is lost, or a poll that fails, may still leave a VM: deleted by name, best effort,
+          //  before the error goes up; the name is the run's own, so nothing else can be hit)
+          const drop = async () => { try { await rawApi("DELETE", `/zones/${zone}/instances/${name}`); } catch { /* (the delete's own failure: maxRunDuration ends it) */ } };
+          let r;
+          try { r = await api("POST", `/zones/${zone}/instances`, body); } catch (e) { await drop(); throw e; }
+          if (r.status === 409) throw new VmError("exists", `${name} already exists${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+          if (r.status !== 200) {
+            // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of
+            //  rights is neither, and stops here: it means the project isn't as the setup script left it)
+            const reason = String(r.json?.error?.errors?.[0]?.reason ?? r.json?.error?.status ?? "");
+            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            if (r.status === 400) throw new VmError("request", `insert ${name}: 400${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: safeWord(reason), ...(gcpWhy(r) ? { message: gcpWhy(r) } : {}) });
+            lastRefusal = `${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`;
+            continue;
+          }
+          // (no operations right: the instance itself says whether the insert took)
+          let inst = null;
+          try {
+            for (let i = 0; i < 30 && !inst; i++) { await sleep(2000); inst = await get(zone, name); }
+          } catch (e) { await drop(); throw e; }
+          if (!inst) { log({ vm: "insert_failed", name, zone, type }); await drop(); continue; }
+          record({ op: "create", name, zone, type, at: now() });
+          vms.set(name, { zone, type, dir, ip: null });
+          // (from here the VM exists: any failure deletes it before the error goes up, so a name the controller never
+          //  learns can't leak)
+          try {
+            let bad = mismatch(inst, want);
+            if (!bad) {
+              const disk = await api("GET", `/zones/${zone}/disks/${name}`);
+              if (disk.status !== 200 || disk.json?.sourceImage === undefined || !String(disk.json.sourceImage).endsWith(`/projects/${o.project}/global/images/${image}`)) bad = "the boot disk's image";
+            }
+            if (bad) throw new VmError("mismatch", `${name}: ${bad}`);
+          } catch (e) {
+            try { await destroy(name); } catch (d) { log({ vm: "destroy_failed", name, why: String(d?.message ?? d).slice(0, 120) }); }
+            throw e;
+          }
+          return { name, ready: ready(name) };
+        }
+      }
+      throw new VmError("capacity", `no zone had spot capacity for any type${lastRefusal ? ` (last: ${lastRefusal})` : ""}`);
+    } catch (e) {
+      if (!vms.has(name)) fs.rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+  }
+
+  /** RUNNING, an internal address, and the host key from the guest attribute pinned. */
+  async function ready(name) {
+    const v = vms.get(name);
+    const end = now() + o.readyMs;
+    while (now() < end) {
+      const inst = await get(v.zone, name);
+      if (!inst) throw new VmError("preempted", `${name} is gone`);
+      if (inst.status === "RUNNING") {
+        const r = await api("GET", `/zones/${v.zone}/instances/${name}/getGuestAttributes?queryPath=${encodeURIComponent("pretest/hostkey")}`);
+        const item = r.status === 200 ? (r.json?.queryValue?.items ?? []).find((i) => i.namespace === "pretest" && i.key === "hostkey") : null;
+        const ip = inst.networkInterfaces?.[0]?.networkIP;
+        if (item && HOSTKEY.test(String(item.value)) && /^10\.64\.\d{1,3}\.\d{1,3}$/.test(ip ?? "")) {
+          v.ip = ip;
+          fs.writeFileSync(join(v.dir, "known_hosts"), `${ip} ${item.value}\n`, { mode: 0o600, flag: "wx" });
+          return { ip };
+        }
+      } else if (GONE.has(inst.status)) throw new VmError("preempted", `${name} is ${inst.status}`);
+      await sleep(5000);
+    }
+    throw new VmError("timeout", `${name} wasn't ready in ${o.readyMs} ms`);
+  }
+
+  function run(cmd, args, timeoutMs, { maxOut = 0 } = {}) {
+    return new Promise((resolve) => {
+      let out = Buffer.alloc(0), over = false, timedOut = false;
+      const child = spawn(cmd, args, { stdio: ["ignore", maxOut ? "pipe" : "ignore", "ignore"] });
+      if (maxOut) child.stdout.on("data", (b) => { if (out.length + b.length > maxOut) { over = true; out = Buffer.concat([out, b]).subarray(0, maxOut); } else out = Buffer.concat([out, b]); });
+      const t = setTimeout(() => { timedOut = true; try { child.kill("SIGKILL"); } catch { /* (gone) */ } }, timeoutMs);
+      child.on("error", () => { clearTimeout(t); resolve({ code: null, timedOut, out, over }); });
+      child.on("close", (code) => { clearTimeout(t); resolve({ code, timedOut, out, over }); });
+    });
+  }
+
+  const sshArgs = (v, words) => [...sshOptions(join(v.dir, "known_hosts"), join(v.dir, "id")), `${SSH_USER}@${v.ip}`, "--", ...words];
+
+  /** After SSH failed: the VM reclaimed (preempted), or an infrastructure failure. Neither is ever a red. */
+  async function why(v, name) {
+    let inst;
+    try { inst = await get(v.zone, name); } catch { return { infra: true }; }
+    return !inst || GONE.has(inst.status) ? { preempted: true } : { infra: true };
+  }
+
+  async function exec(name, argv, { timeoutMs }) {
+    const v = vms.get(name);
+    if (!v?.ip) throw new VmError("not_ready", `${name} isn't ready`);
+    if (!Array.isArray(argv) || argv.length > 64 || !argv.every((a) => typeof a === "string" && ARG.test(a))) throw new VmError("bad_form", "argv: at most 64 words of [A-Za-z0-9._:/=,@+-]");
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new VmError("bad_form", "timeoutMs");
+    const r = await run("ssh", sshArgs(v, ["run", ...argv]), timeoutMs);
+    if (r.timedOut) return { code: null, timedOut: true };
+    // (255 is ssh's own failure; the forced command never exits 255: ssh-entry.py maps it)
+    if (r.code === null || r.code === 255) return { code: null, timedOut: false, ...(await why(v, name)) };
+    return { code: r.code, timedOut: false };
+  }
+
+  /** SEC D2 before each run: the image's rules are all present (check-rules.sh as root). true, or false for anything else. */
+  async function check(name) {
+    const v = vms.get(name);
+    if (!v?.ip) return false;
+    const r = await run("ssh", sshArgs(v, ["check"]), 60_000);
+    return r.code === 0 && !r.timedOut;
+  }
+
+  async function fetchFile(name, file, maxBytes) {
+    const v = vms.get(name);
+    if (!v?.ip || !FETCH_NAME.test(String(file)) || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 << 20) return null;
+    const r = await run("ssh", sshArgs(v, ["fetch", file, String(maxBytes)]), 120_000, { maxOut: maxBytes + 1 });
+    if (r.code !== 0 || r.timedOut || r.over || r.out.length > maxBytes) return null;
+    return r.out;
+  }
+
+  async function destroy(name) {
+    if (!NAME.test(String(name))) throw new VmError("bad_form", "a pretest-w-* name");
+    const v = vms.get(name);
+    let zone = v?.zone;
+    if (!zone) zone = (await live()).find((x) => x.name === name)?.zone;
+    if (zone) {
+      const r = await api("DELETE", `/zones/${zone}/instances/${name}`);
+      if (r.status !== 200 && r.status !== 404) throw new VmError("api", `delete ${name} ${r.status}`);
+      record({ op: "delete", name, zone, at: now() });
+    }
+    if (v) { fs.rmSync(v.dir, { recursive: true, force: true }); vms.delete(name); }
+  }
+
+  return { create, exec, check, fetch: fetchFile, destroy, capacity, live };
+}

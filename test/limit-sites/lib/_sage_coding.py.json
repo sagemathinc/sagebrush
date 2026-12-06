@@ -1,4 +1,44 @@
 {
+ "lib/_sage_coding.py :: AbstractLinearCode.weight_distribution :: raise NotImplementedError(\"The only algorithms implemented currently are 'gap', 'leon' and 'binary'.\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: BCHCode.__init__ :: budget = [_sage_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: BCHCode.__init__ :: coefficients = [_sage_ffsub.down(c, F, budget, refuse) for c in g] #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: BCHCode.__init__.refuse :: return NotImplementedError(\"BCH generator polynomial requires coefficient descent to the base field\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if maximum_error_weight is None: #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if self._max > n - k: #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: maximum_error_weight = n - k #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: raise ValueError(\"maximum_error_weight has to be a Sage integer or a Python int\") from None #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: raise ValueError(\"maximum_error_weight has to be less than code's length minus its dimension\") #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: self._max = int(_sa().ZZ(maximum_error_weight)) #0": {
+  "class": "none",
+  "owner": "sage"
+ },
  "lib/_sage_coding.py :: _gs_decoding_radius :: tau = _gs_max_radius(C._length, C._dimension) #0": {
   "class": "none",
   "owner": "coding theory",

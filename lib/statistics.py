@@ -1,4 +1,4 @@
-# CPython 3.14 Lib/statistics.py (PSF License; see cdn/LICENSE-CPython.txt), changed: Decimal is a placeholder class when the decimal module is missing (NOTICE.md).
+# Copied unchanged from CPython 3.14 Lib/statistics.py (PSF License; see cdn/LICENSE-CPython.txt).
 """
 Basic statistics module.
 
@@ -136,12 +136,7 @@ import random
 import sys
 
 from fractions import Fraction
-try:
-    from decimal import Decimal
-except ImportError:
-    # (Sagebrush has no decimal module yet: a class no value is an instance of, so the Decimal branches are never taken)
-    class Decimal:
-        pass
+from decimal import Decimal
 from itertools import count, groupby, repeat
 from bisect import bisect_left, bisect_right
 from math import hypot, sqrt, fabs, exp, erfc, tau, log, fsum, sumprod

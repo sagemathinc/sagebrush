@@ -11,12 +11,51 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-permissions:
-  actions: read # verify the tagged commit's full CI before publishing
-  contents: write # GitHub release assets
-  id-token: write # npm trusted publishing and provenance
+# (each job states its own permissions: the native-addons build runs third-party build tools and gets read only)
+permissions: {}
 
 jobs:
+  # The native engine's Linux addons (#7 N1; engine/node), for the @sagebrush/native-linux-* packages: built with
+  # cargo-zigbuild against glibc 2.17, so every Linux still supported can load them; a too-old or musl system gets
+  # WebAssembly and the reason (packages/sagebrush/bin/native-choice.cjs). A dispatch builds them without releasing.
+  native-addons:
+    if: github.repository == 'sagemathinc/sagebrush'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read # no write, no OIDC: this job runs third-party build tools
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+          targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+      - name: cargo-zigbuild and zig (hash-locked wheels, scripts/native-build-requirements.txt)
+        run: |
+          pip install --require-hashes --only-binary :all: -r scripts/native-build-requirements.txt
+      - name: build the addons against glibc 2.17, and check the floor
+        run: |
+          set -e
+          cd engine
+          for arch in x86_64 aarch64; do
+            cargo zigbuild --release --locked -p sagebrush-node --target $arch-unknown-linux-gnu.2.17
+            f=target/$arch-unknown-linux-gnu/release/libsagebrush_node.so
+            floor=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+            echo "$arch: $floor $(sha256sum "$f" | cut -d' ' -f1)"
+            [ "$floor" = GLIBC_2.17 ] || { echo "the $arch addon needs $floor, not GLIBC_2.17"; exit 1; }
+            mkdir -p ../native/$arch && cp "$f" ../native/$arch/sagebrush.node
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-addons
+          path: native/
+          if-no-files-found: error
+
   # The Jupyter kernel, end to end with Jupyter's own client, on the bundle built as the release job builds it.  Its
   # own job, read-only: pip resolves jupyter_client's dependencies at run time, so none of that code runs in the job
   # that can publish and write the release.  Neither job uses an Actions cache: any job can write one (its token's
@@ -59,8 +98,12 @@ jobs:
 
   release:
     if: github.repository == 'sagemathinc/sagebrush'
-    needs: [kernel-smoke]
+    needs: [kernel-smoke, native-addons]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read # verify the tagged commit's full CI before publishing
+      contents: write # GitHub release assets
+      id-token: write # npm trusted publishing and provenance
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -177,6 +220,17 @@ jobs:
           fi
           echo "uploaded to https://get.sagebrush.space/$dest/"
           curl -fsSI "https://get.sagebrush.space/$dest/SHA256SUMS" | head -1
+      # The native packages, published before sagebrush (its optional dependencies, and the pins it ships): only once
+      # publishing them is approved (the repository variable SB_PUBLISH_NATIVE=true); until then sagebrush ships
+      # without pins or optional dependencies, and runs WebAssembly, saying so.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SB_PUBLISH_NATIVE == 'true'
+        with:
+          name: native-addons
+          path: native
+      - name: native packages (@sagebrush/native-linux-*)
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SB_PUBLISH_NATIVE == 'true'
+        run: node scripts/native-packages.mjs --wire --publish --addon linux-x64-gnu=native/x86_64/sagebrush.node --addon linux-arm64-gnu=native/aarch64/sagebrush.node
       - name: publish to npm
         if: startsWith(github.ref, 'refs/tags/v')
         run: |

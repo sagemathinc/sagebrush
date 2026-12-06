@@ -2768,12 +2768,12 @@ class FiniteFieldElement:
 
             sage: k.<a> = GF(9); a.frobenius(), a^3
             (2*a + 1, 2*a + 1)
+            sage: F.<b> = GF(16); b.frobenius(2147483644), b.frobenius(-1)
+            (b, b^2 + 1)
         """
-        k = int(k)
-        if k < 0:
-            # x -> x^(p^k) is an automorphism of GF(p^n) of order n: a negative
-            # k is k mod n (the inverse Frobenius for k = -1)
-            k %= self._parent.degree()
+        # x -> x^(p^k) is an automorphism of GF(p^n) of order n: k is k mod n
+        # (the inverse Frobenius for k = -1), before p^k is computed
+        k = int(k) % self._parent.degree()
         return self ** (self._parent._p ** k)
 
     def _conjugates(self):

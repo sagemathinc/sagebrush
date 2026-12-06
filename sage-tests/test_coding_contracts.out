@@ -92,3 +92,8 @@ GF7 rank basis -> [[1]
 [0], [0]
 [1]]
 GF7 random (3,0) -> 3
+ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+linear encoder mutation and encode -> (1)
+GRS encoder systematic positions -> [1 1 0]
+[3 0 1]
+GRS evaluation matrix immutable -> True

@@ -1,0 +1,20 @@
+{
+  "cases_sha256": "441edc64e037219fb62fc12d3831decb65b81a31749ece72f888a966cedc04be",
+  "format": 1,
+  "generating_source": {
+    "cases.json": "441edc64e037219fb62fc12d3831decb65b81a31749ece72f888a966cedc04be",
+    "contract.py": "174f02f716f98a27eb69b8d665fc278779aca3096e350b130372e111e6e8c43a",
+    "observe.py": "4d005e63e3040c72e5f04a1498c2b5e434f8272d9dbebb0b9660702fa735c721",
+    "record.py": "d929c6ba4e04ba3159d0c4b1db086796fdbd3aeef1e15040ff70b213177cff03"
+  },
+  "method": "Pinned real public API execution; original metadata before coercion; no reference implementation source read.",
+  "observer_sha256": "4d005e63e3040c72e5f04a1498c2b5e434f8272d9dbebb0b9660702fa735c721",
+  "recordings_identical": true,
+  "reference": {
+    "backend": "Agg",
+    "matplotlib": "3.11.1",
+    "numpy": "2.5.1",
+    "python": "3.14.10"
+  },
+  "repeated_recording_sha256": "f69e102f88f8ada858e846a983f31a3d9954609dd28b8a83a88a3b2cb4908d44"
+}

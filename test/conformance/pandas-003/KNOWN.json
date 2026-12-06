@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "cases": {
+    "PD310Q-036": {
+      "area": "pandas",
+      "issue": 4162,
+      "group": "int64-beyond-2**53",
+      "reason": "Sagebrush's numpy int64 cannot hold values beyond 2**53: the label 9007199254740993 raises NotImplementedError (int64 values beyond 2**53 are not supported yet) instead of an int64 category",
+      "observed": {
+        "call_exception": {
+          "args": {
+            "items": [
+              {
+                "type": {
+                  "module": "builtins",
+                  "name": "str"
+                },
+                "value": "int64 values beyond 2**53 are not supported yet"
+              }
+            ],
+            "length": 1,
+            "type": {
+              "module": "builtins",
+              "name": "tuple"
+            }
+          },
+          "message": "int64 values beyond 2**53 are not supported yet",
+          "type": {
+            "module": "builtins",
+            "name": "NotImplementedError"
+          }
+        },
+        "id": "PD310Q-036",
+        "input_after": {
+          "items": [
+            {
+              "integer": "0",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            },
+            {
+              "integer": "1",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            },
+            {
+              "integer": "2",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            },
+            {
+              "integer": "3",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            }
+          ],
+          "length": 4,
+          "type": {
+            "module": "builtins",
+            "name": "list"
+          }
+        },
+        "input_before": {
+          "items": [
+            {
+              "integer": "0",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            },
+            {
+              "integer": "1",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            },
+            {
+              "integer": "2",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            },
+            {
+              "integer": "3",
+              "type": {
+                "module": "builtins",
+                "name": "int"
+              }
+            }
+          ],
+          "length": 4,
+          "type": {
+            "module": "builtins",
+            "name": "list"
+          }
+        },
+        "warnings": []
+      }
+    }
+  },
+  "capabilities": {}
+}
