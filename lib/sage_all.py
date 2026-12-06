@@ -965,6 +965,21 @@ class Rational(_Fraction):
             raise TypeError("unable to convert rational %s to an integer" % self)
         return int(self._numerator)
 
+    def __int__(self):
+        """int() truncates toward zero, as Fraction.__int__ of Python 3.11+
+        (defined here so that 3.10, whose Fraction has no __int__ and whose
+        int() would take __index__, which refuses a non-integer, agrees).
+
+        EXAMPLES::
+
+            sage: int(7/3), int(-7/3), int(1/3), int(6/3)
+            (2, -2, 0, 2)
+        """
+        n, d = self._numerator, self._denominator
+        if n < 0:
+            return int(-(-n // d))
+        return int(n // d)
+
     @staticmethod
     def _shift_count(n):
         """A shift count as Sage takes it: an integer, or an integral
