@@ -131,3 +131,18 @@ print(re.search(r'<text x="([0-9.]+)"[^>]*rotate.90[^>]*>twin label', fig._svg()
   // (centred 6.6 px (half its 12 px height and more) inside the 640 px canvas: matplotlib's spans 624.56 to 638.89)
   assert.ok(Number(out[1]) > 600 && Number(out[1]) < 640 - 6.6, out[1]);
 });
+
+test("tick labels moved to the other side are still read back (labeltop, labelright), as matplotlib's", () => {
+  const out = run(["-c", `
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.set_xticks([0, 1], ["A", "B"])
+ax.tick_params(axis="x", labelbottom=False, labeltop=True)
+ax.set_yticks([0, 1], ["C", "D"])
+ax.tick_params(axis="y", labelleft=False, labelright=True)
+print([t.get_text() for t in ax.get_xticklabels()], [t.get_text() for t in ax.get_yticklabels()])
+ax.tick_params(axis="x", labeltop=False)
+print(ax.get_xticklabels())
+`]);
+  assert.deepEqual(out.trim().split("\n"), ["['A', 'B'] ['C', 'D']", "[]"]);
+});

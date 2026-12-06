@@ -2852,10 +2852,17 @@ class Axes:
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
-        for a, name in (("x", "labelbottom"), ("y", "labelright" if "_twin_host" in self.__dict__ else "labelleft")):
+        twin = "_twin_host" in self.__dict__
+        for a, name, other in (("x", "labelbottom", "labeltop"),
+                               ("y", "labelright" if twin else "labelleft", "labelleft" if twin else "labelright")):
             if kw.get(name) is not None and axis in (a, "both"):
                 for k in keys:
                     self._opts[a + k] = bool(kw[name])
+            # (labels moved to the other side (labeltop, labelright) are still the Axis' tick labels: not drawn
+            # here, but read back, as matplotlib's)
+            if kw.get(other) is not None and axis in (a, "both"):
+                for k in keys:
+                    self._opts["_" + a + k + "_other"] = bool(kw[other])
 
     def set_rasterization_zorder(self, z):
         pass  # (contourf is drawn as a picture already)
@@ -3284,7 +3291,8 @@ class Axes:
             if which == "both":
                 return self._ticklabels(a) + self._minor_ticklabels(a)
         # (none when hidden, labelbottom=False, as matplotlib's)
-        if self._opts.get(a + ("minor_labels" if minor else "tick_labels")) is False:
+        k = a + ("minor_labels" if minor else "tick_labels")
+        if self._opts.get(k) is False and not self._opts.get("_" + k + "_other"):
             return []
         return self._minor_ticklabels(a) if minor else self._ticklabels(a)
 
