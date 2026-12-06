@@ -9,7 +9,7 @@
 // SAGEBRUSH_NO_WASM=1) before first use to disable.
 
 import { KERNELS_WASM, KERNELS_RELAXED_WASM } from "./kernels_wasm";
-import { growTo } from "./wasm_room";
+import { checkRoom, growTo } from "./wasm_room";
 import { pollInterrupt } from "./ops";
 
 interface Exports {
@@ -355,6 +355,12 @@ export function wasmUnary(op: "vexp" | "vlog", tab: Float64Array, src: Float64Ar
 export function wasmSinCos(cos: boolean, tab: Float64Array, src: Float64Array, off: number, n: number, dst: Float64Array, slow: (x: number) => number): boolean {
   if (n < UNARY_MIN || !kernels()) return false;
   const R = relaxed();
+  // Preserve the full-input fixed-limit refusal before any copy or native
+  // computation. Chunking reduces scratch use, not the admitted input size
+  // (PR #4446 workspace regression; same padding/alignment as layout/rlayout).
+  let full = 0;
+  for (const len of [tab.length, n, Math.ceil(n / 2)]) full += len + (len & 1) + 72;
+  checkRoom((R ? R.base : base) + full * 8);
   // HARD-343-1: a single wasm call cannot observe Stop. Bound both its
   // classification pass and copies, then poll between chunks. Scalar slow
   // reductions poll at the same interval as numpy's strided unary kernel.

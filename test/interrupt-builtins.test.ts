@@ -167,6 +167,48 @@ function sinCosFallback(cos: boolean, interrupt: boolean): Promise<string> {
   return interruptWorker(w, interrupt ? 300 : null, 2000);
 }
 
+// PR #4446 / HARD-343-1: chunk-boundary polls alone can satisfy the timed
+// rows. Request Stop inside the real scalar callback and verify its separate
+// 1024-call cadence through the public NumPy ufuncs, before a chunk completes.
+test("sin and cos observe Stop within 1024 scalar callbacks (HARD-343-1)", async () => {
+  const w = new Worker(`
+    const { parentPort, workerData } = require("node:worker_threads");
+    const c = require(workerData.dist + "/src/compile.js");
+    const kernels = require(workerData.dist + "/src/runtime/kernels.js");
+    Promise.resolve(c.initParser && c.initParser()).then(() => {
+      c.R.importModule("sys").path.push(c.libDir());
+      const main = c.execModule("import numpy as np\\nx = np.full(65553, 1e300)", "<setup>", "__main__");
+      const original = kernels.wasmSinCos;
+      let calls = 0;
+      kernels.wasmSinCos = (cos, tab, src, off, n, dst, slow) =>
+        original(cos, tab, src, off, n, dst, (x) => {
+          if (++calls === 1) Atomics.store(c.R.INTR, 0, 1);
+          return slow(x);
+        });
+      parentPort.postMessage({ intr: c.R.INTR.buffer });
+      const results = [];
+      try {
+        for (const name of ["sin", "cos"]) {
+          calls = 0;
+          Atomics.store(c.R.INTR, 0, 0);
+          let result = "finished";
+          try { c.R.loader.exec("np." + name + "(x)", main, "exec", "<test>"); }
+          catch (e) { result = c.R.formatException(e).trim().split("\\n").pop(); }
+          results.push({ name, result, calls });
+        }
+      } finally {
+        kernels.wasmSinCos = original;
+        Atomics.store(c.R.INTR, 0, 0);
+      }
+      parentPort.postMessage({ done: JSON.stringify(results) });
+    });
+  `, { eval: true, workerData: { dist: DIST } });
+  assert.deepEqual(JSON.parse(await interruptWorker(w, null, 2000)), [
+    { name: "sin", result: "KeyboardInterrupt", calls: 1024 },
+    { name: "cos", result: "KeyboardInterrupt", calls: 1024 },
+  ]);
+});
+
 // Observe the first poll on a fast-only input: a completed first chunk must
 // not imply that the tail was already processed by one uninterruptible call.
 test("contiguous sin and cos poll between bounded native chunks (HARD-343-1)", async () => {
