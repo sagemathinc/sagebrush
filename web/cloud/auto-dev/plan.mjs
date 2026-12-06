@@ -26,11 +26,12 @@ export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)"
 // rate it is often the only run there is: master's push run of the same commit is pending, replaced by a newer push, and
 // a superseded group's run is cancelled).  Each counted run is its first attempt; a red one, or a required job red in a
 // green one, is red; a cancelled run (a superseded group, a replaced push) is no answer, and so is a merge group's run
-// without the required jobs (its change didn't affect them); one run green with every required job: { green }; else
-// { wait }.  Nothing here comes from an event payload a pull request could set: a merge group's branch and repository
+// that isn't green (a red job outside the deploy's still lands the commit) or that left out or skipped a required job
+// (its change didn't affect it); one run green with every required job: { green }; else { wait }.  Nothing here comes from an event payload a pull request could set: a merge group's branch and repository
 // are GitHub's own (gh-readonly-queue/master/..., this repository), and a fork can't add to the queue.
 export const QUEUE_PREFIX = "gh-readonly-queue/master/";
-const counted = (repo, main) => (r) => r.name === CI_WORKFLOW && r.head_sha === main && ((r.event === "push" && r.head_branch === "master") || (r.event === "merge_group" && String(r.head_branch ?? "").startsWith(QUEUE_PREFIX) && r.head_repository?.full_name === repo));
+export const CI_PATH = ".github/workflows/ci.yml";
+const counted = (repo, main) => (r) => r.name === CI_WORKFLOW && r.head_sha === main && ((r.event === "push" && r.head_branch === "master") || (r.event === "merge_group" && r.path === CI_PATH && String(r.head_branch ?? "").startsWith(QUEUE_PREFIX) && r.head_repository?.full_name === repo));
 export async function ciGreen(gh, repo, runs, main) {
   const mine = runs.filter(counted(repo, main));
   if (!mine.length) return { wait: true, reason: `no push or merge-queue run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
@@ -40,14 +41,17 @@ export async function ciGreen(gh, repo, runs, main) {
     if (r.run_attempt !== 1) return { red: true, reason: `${what} was re-run (attempt ${r.run_attempt})` };
     if (r.status !== "completed") { wait ??= `${what} is ${r.status}`; continue; }
     if (r.conclusion === "cancelled") { wait ??= `${what} was cancelled (${r.event === "merge_group" ? "a superseded merge group" : "replaced by a newer push"})`; continue; }
+    // (a merge group's run is evidence only when green: one red on a job outside the deploy's, a Windows smoke, still
+    // lands the commit, and master's push run then decides)
+    if (r.event === "merge_group" && r.conclusion !== "success") { wait ??= `${what} concluded ${r.conclusion}: only a green merge-queue run counts`; continue; }
     if (r.conclusion !== "success") return { red: true, reason: `${what} concluded ${r.conclusion}` };
     const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/1/jobs`, "jobs");
     if (!complete) return { wait: true, reason: `run ${r.id}'s jobs weren't all read` };
     let all = true;
     for (const j of REQUIRED_JOBS) {
       const js = jobs.filter((x) => x.name === j);
-      // (a merge group's run leaves out the jobs its change doesn't affect: no required job there is no answer)
-      if (r.event === "merge_group" && js.length === 0) { all = false; wait ??= `${what} didn't run job ${j}`; continue; }
+      // (a merge group's run leaves out, or skips, the jobs its change doesn't affect: no answer for that job)
+      if (r.event === "merge_group" && (js.length === 0 || (js.length === 1 && js[0].conclusion === "skipped"))) { all = false; wait ??= `${what} didn't run job ${j}`; continue; }
       if (js.length !== 1 || js[0].conclusion !== "success") return { red: true, reason: `run ${r.id}: job ${j} ${js.length === 1 ? js[0].conclusion : `x${js.length}`}` };
     }
     if (all) green = true;

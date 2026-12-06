@@ -112,7 +112,7 @@ test("plan: a re-run, a run still going, a red run, or a required job missing or
   assert.match((await plan(world({ jobs: JOBS.map((j, i) => (i === 2 ? { ...j, conclusion: "failure" } : j)) }))).deploy.reason, /failure/);
 });
 // (the merge queue's run of ci at a commit: GitHub's own branch for the group, in this repository)
-const mq = (o) => run({ id: 70, event: "merge_group", head_branch: `${QUEUE_PREFIX}pr-4731-${S("9")}`, head_repository: { full_name: REPO }, ...o });
+const mq = (o) => run({ id: 70, event: "merge_group", path: ".github/workflows/ci.yml", head_branch: `${QUEUE_PREFIX}pr-4731-${S("9")}`, head_repository: { full_name: REPO }, ...o });
 test("plan: the merge queue's green run at M counts as M's ci, M's push run pending or absent (the queue's tip, before its push run)", async () => {
   for (const runs of [[mq({})], [run({ status: "pending", conclusion: null }), mq({})], [mq({}), run({ id: 51, status: "queued", conclusion: null })]]) {
     const d = await plan(world({ runs }));
@@ -121,7 +121,7 @@ test("plan: the merge queue's green run at M counts as M's ci, M's push run pend
   }
 });
 test("plan: a merge-queue run counts only as GitHub's own group in this repository, of ci, at that commit", async () => {
-  for (const o of [{ head_branch: "gh-readonly-queue/other/pr-1-x" }, { head_branch: "master" }, { head_repository: { full_name: "someone/sagebrush" } }, { head_repository: undefined }, { name: "app" }, { head_sha: OLD }]) {
+  for (const o of [{ head_branch: "gh-readonly-queue/other/pr-1-x" }, { head_branch: "master" }, { head_repository: { full_name: "someone/sagebrush" } }, { head_repository: undefined }, { name: "app" }, { path: ".github/workflows/experimental.yml" }, { head_sha: OLD }]) {
     const d = await plan(world({ runs: [mq(o)] }));
     assert.equal(d.deploy.action, "skip", JSON.stringify(o));
     assert.match(d.deploy.reason, /no push or merge-queue run of ci at 33333333/, JSON.stringify(o));
@@ -137,7 +137,12 @@ test("plan: a merge-queue run cancelled (a superseded group) is no answer; red, 
   assert.equal(p.deploy.action, "skip");
   assert.match(p.deploy.reason, /cancelled \(replaced by a newer push\)/);
   assert.equal((await plan(world({ runs: [run({ conclusion: "cancelled" }), mq({})] }))).deploy.action, "deploy");
-  for (const [runs, re] of [[[mq({ conclusion: "failure" })], /\(merge queue\) concluded failure/], [[run({}), mq({ conclusion: "failure" })], /concluded failure/], [[mq({}), run({ conclusion: "failure" })], /concluded failure/], [[mq({ run_attempt: 2 })], /re-run/]]) {
+  // (a merge group's run red on a job outside the deploy's still lands the commit: no answer, and a green push decides)
+  const q = await plan(world({ runs: [mq({ conclusion: "failure" })] }));
+  assert.equal(q.deploy.action, "skip");
+  assert.match(q.deploy.reason, /\(merge queue\) concluded failure: only a green merge-queue run counts/);
+  for (const runs of [[run({}), mq({ conclusion: "failure" })], [mq({ conclusion: "failure" }), run({})]]) assert.equal((await plan(world({ runs }))).deploy.action, "deploy", JSON.stringify(runs.map((r) => r.event)));
+  for (const [runs, re] of [[[mq({}), run({ conclusion: "failure" })], /concluded failure/], [[mq({ run_attempt: 2 })], /re-run/]]) {
     const d = await plan(world({ runs }));
     assert.notEqual(d.deploy.action, "deploy", JSON.stringify(runs));
     assert.match(d.deploy.reason, re);
@@ -150,6 +155,10 @@ test("plan: a merge-queue run cancelled (a superseded group) is no answer; red, 
   assert.equal(k.deploy.action, "skip");
   assert.match(k.deploy.reason, /\(merge queue\) didn't run job/);
   assert.equal((await plan(world({ runs: [mq({}), run({})], jobsOf: { 70: JOBS.slice(1) } }))).deploy.action, "deploy");
+  // (a merge group's run with a required job skipped: no answer, the green push decides)
+  const sk = { 70: JOBS.map((x, i) => (i === 0 ? { ...x, conclusion: "skipped" } : x)) };
+  assert.match((await plan(world({ runs: [mq({})], jobsOf: sk }))).deploy.reason, /\(merge queue\) didn't run job/);
+  assert.equal((await plan(world({ runs: [mq({}), run({})], jobsOf: sk }))).deploy.action, "deploy");
   // (a merge group's run with a required job twice is red, not no answer)
   assert.match((await plan(world({ runs: [mq({}), run({})], jobsOf: { 70: [...JOBS, JOBS[0]] } }))).deploy.reason, /run 70: job .* x2/);
   // (a push run without one is red, as before)
