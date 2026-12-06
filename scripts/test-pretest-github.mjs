@@ -71,6 +71,56 @@ const signer = (f) => G.kmsSigner({ token: async () => SA_TOKEN, fetch: f });
     "the installation token is narrowed to this repository and checks: write");
 }
 
+// ---- the installation and the key version: app.json's (ci/pretest/app.json)
+{
+  const { f, calls } = fakeFetch();
+  ok(await G.installationToken({ jwt: "J.W.T", fetch: f, installationId: "4242" }) === INST_TOKEN, "the installation app.json names is used");
+  let why = "";
+  const before = calls.length;
+  try { await G.installationToken({ jwt: "J.W.T", fetch: f, installationId: "188830525" }); } catch (e) { why = e.message; }
+  ok(/not app.json's/.test(why) && calls.length === before + 1 && /\/installation$/.test(calls.at(-1).url), "an installation that isn't app.json's is refused before a token is minted");
+  const logs = [];
+  const { f: f2, calls: c2 } = fakeFetch();
+  ok(await G.postNeutral({ v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "red", wall_seconds: 1, vm_minutes: 1, jobs: { checks: "pass" }, seconds: {} }, { appId: "123456", installationId: "7", sign: signer(f2), fetch: f2, now, log: (s) => logs.push(s) }) === false
+    && !c2.some((c) => /access_tokens|check-runs/.test(c.url)) && logs.length === 1, "postNeutral with another installation's number: no token, no post, one line logged");
+  ok(G.KMS_KEY === G.kmsKey(1) && G.kmsKey(3).endsWith("/cryptoKeys/github-app/cryptoKeyVersions/3"), "the key version is a parameter, 1 by default");
+  for (const v of [0, -1, 1.5, "2", NaN, 10000]) {
+    let threw = false;
+    try { G.kmsKey(v); } catch { threw = true; }
+    ok(threw, `a key version of ${JSON.stringify(v) ?? String(v)} is refused`);
+  }
+  const { f: f3, calls: c3 } = fakeFetch();
+  await G.appJwt({ appId: "123456", sign: G.kmsSigner({ token: async () => SA_TOKEN, fetch: f3, key: G.kmsKey(2) }), now });
+  ok(c3[0].url.endsWith("/cryptoKeyVersions/2:asymmetricSign"), "the signer signs with the version it is given");
+}
+
+// ---- wire(): the controller's own posters, with the real signer and posters and a fake fetch: the configured key version
+// reaches KMS, and an installation that isn't the configured one mints no token and writes no check (Codex on #4381)
+{
+  const wired = async (extra) => {
+    const { f, calls } = fakeFetch();
+    const a = C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--post", "--app-id", "123456", ...extra]);
+    const w = await C.wire(a, { vmModule: { pretestVm: () => ({}), metadataToken: async () => SA_TOKEN }, fetch: f });
+    const logs = [];
+    const real = console.log;
+    console.log = (s) => logs.push(String(s));
+    try {
+      const posted = await w.post({ v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "red", wall_seconds: 1, vm_minutes: 1, jobs: { checks: "pass" }, seconds: {} });
+      const checked = await w.check(null, { head_sha: H, status: "in_progress" });
+      return { calls, logs, posted, checked };
+    } finally { console.log = real; }
+  };
+  const v2 = await wired(["--kms-key-version", "2", "--installation-id", "4242"]);
+  const signs = v2.calls.filter((c) => c.url.endsWith(":asymmetricSign"));
+  ok(signs.length === 2 && signs.every((c) => c.url === `https://cloudkms.googleapis.com/v1/${G.kmsKey(2)}:asymmetricSign`) && v2.posted === true && v2.checked === 1,
+    "wire(): with key version 2, both posters sign with version 2, and with the matching installation both write");
+  const v1 = await wired([]);
+  ok(v1.calls.filter((c) => c.url.endsWith(":asymmetricSign")).every((c) => c.url.endsWith("/cryptoKeyVersions/1:asymmetricSign")) && v1.posted === true, "wire(): no key version named: version 1");
+  const mis = await wired(["--installation-id", "43"]);
+  ok(mis.posted === false && mis.checked === null && !mis.calls.some((c) => /access_tokens|check-runs/.test(c.url)) && mis.logs.length === 2 && mis.logs.every((l) => /not posted/.test(l)),
+    "wire(): installation 43 configured, 4242 returned: no token request and no check write from either poster, one line logged each");
+}
+
 // ---- the post
 const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "red", wall_seconds: 2280, vm_minutes: 131.5,
   jobs: { checks: "pass", "web-sync": "fail", "engine-wasm": "missing", modes: "pass" }, seconds: {} };
@@ -148,6 +198,19 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
   let threw = false;
   try { C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--post"]); } catch { threw = true; }
   ok(threw && C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--post", "--app-id", "123456"]).appId === "123456", "--post needs --app-id");
+  const base = ["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--post", "--app-id", "123456"];
+  for (const bad of [["--app-id", "0"], ["--app-id", "0123"]]) {
+    let t = false;
+    try { C.parseArgs([...base.slice(0, -2), ...bad]); } catch { t = true; }
+    ok(t, `--post ${bad.join(" ")} is refused`);
+  }
+  const p = C.parseArgs([...base, "--installation-id", "188830525", "--kms-key-version", "2"]);
+  ok(p.installationId === "188830525" && p.kmsKeyVersion === "2", "--installation-id and --kms-key-version are taken");
+  for (const bad of [["--installation-id", "1; x"], ["--installation-id", "0"], ["--installation-id", "042"], ["--kms-key-version", "0"], ["--kms-key-version", "10000"], ["--kms-key-version", "1a"]]) {
+    let t = false;
+    try { C.parseArgs([...base, ...bad]); } catch { t = true; }
+    ok(t, `${bad.join(" ")} is refused`);
+  }
   // (the VMs get the day's ledger, in the controller's state directory unless --ledger says otherwise)
   const opts = [];
   const fakeModule = { pretestVm: (o) => (opts.push(o), {}) };

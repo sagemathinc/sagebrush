@@ -258,6 +258,8 @@ export function parseArgs(argv) {
     if (k === "--long") a.long = true;
     else if (k === "--post") a.post = true;
     else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
+    else if (k === "--installation-id" && i + 1 < argv.length) a.installationId = argv[++i];
+    else if (k === "--kms-key-version" && i + 1 < argv.length) a.kmsKeyVersion = argv[++i];
     else if (k === "--ledger" && i + 1 < argv.length) a.ledger = argv[++i];
     else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
@@ -282,7 +284,9 @@ export function parseArgs(argv) {
   const under = (a, b) => { const r = relative(b, a); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
   const inside = (p, dir) => forms(p).some((f) => [resolve(dir), real(dir)].some((d) => under(f, d)));
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
-  if (a.post && !/^[0-9]{1,12}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
+  if (a.post && !/^[1-9][0-9]{0,11}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
+  if (a.installationId != null && !/^[1-9][0-9]{0,11}$/.test(String(a.installationId))) throw new Error("--installation-id is the installation's number");
+  if (a.kmsKeyVersion != null && !/^[1-9][0-9]{0,3}$/.test(String(a.kmsKeyVersion))) throw new Error("--kms-key-version is 1 to 9999");
   return a;
 }
 
@@ -341,17 +345,19 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
   return wrote;
 }
 
-// The VMs and the poster, as the arguments ask: shared with the service (service.mjs)
-export async function wire(a) {
-  const vmModule = await import(a.vm);
+// The VMs and the poster, as the arguments ask: shared with the service (service.mjs).  (the VM module and fetch are
+// parameters so a test can see what the arguments reach)
+export async function wire(a, { vmModule = null, fetch: f = fetch } = {}) {
+  vmModule ??= await import(a.vm);
   const vm = makeVm(vmModule, a);
   let post = null, check = null;
   if (a.post) {
-    const { checkRun, kmsSigner, postNeutral } = await import("./github.mjs");
-    const sign = kmsSigner({ token: vmModule.metadataToken });
-    post = (line) => postNeutral(line, { appId: a.appId, sign });
+    const { checkRun, kmsKey, kmsSigner, postNeutral } = await import("./github.mjs");
+    const sign = kmsSigner({ token: vmModule.metadataToken, key: kmsKey(Number(a.kmsKeyVersion ?? 1)), fetch: f });
+    const installationId = a.installationId ?? null;
+    post = (line) => postNeutral(line, { appId: a.appId, installationId, sign, fetch: f });
     // (a train's check run: created, then updated: train.mjs)
-    check = (id, body) => checkRun(id, body, { appId: a.appId, sign, what: "train check" });
+    check = (id, body) => checkRun(id, body, { appId: a.appId, installationId, sign, fetch: f, what: "train check" });
   }
   return { vm, post, check };
 }
