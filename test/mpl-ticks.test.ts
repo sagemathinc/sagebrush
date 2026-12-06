@@ -305,3 +305,21 @@ for lab in ("5", "50.0", "50.00000"):
   const width: Record<string, number[]> = { "5": [16.19, 13.89, 14.74], "50.0": [31.74, 13.89, 33.79] };
   for (const ws of Object.values(width)) for (const w of ws) assert.ok(322 + 20 + 6 + w <= 400);
 });
+
+test("a wide twin label gives way before a turned left label: the left label drawn whole on the canvas, as matplotlib's", () => {
+  // (the review of #4926, final round: on a 3x3-inch figure, 'L' at 45 degrees on the left and a twin's long upright
+  // label on the right; matplotlib 3.11.1 keeps its box, draws 'L' within x=12.30-27.78 (15.48 px wide, ending at its
+  // anchor, the tick's end and pad, its drawn point 2.36 left of that) and lets the twin's label overflow the right
+  // edge; the plot's 20 units come out of the right margin, the wider, and 'L' stays whole on the 300 px canvas)
+  const out = run(["-c", PANELS + `
+fig, ax = plt.subplots(figsize=(3, 3))
+ax.plot([0, 1], [0, 1], color="red")
+ax.set_yticks([.5], ["L"], rotation=45)
+tw = ax.twinx(); tw.set_ylim(0, 1)
+tw.set_yticks([.5], ["Milliliters per liter (dilution trial I)"])
+svg, (b, *_) = panels(fig)
+m = re.search(r'<text x="([-\\d.]+)" y="([-\\d.]+)" text-anchor="end" transform="rotate\\(-45 [-\\d.]+ [-\\d.]+\\)">L</text>', svg)
+anchor = float(m[1]) + 2.36
+print(turned(svg, "L"), round(anchor - (b[0] - 6), 2), 0 <= anchor - 15.48 and anchor <= b[0] <= 300, b[2] >= 20)`]);
+  assert.equal(out, "[45.0] 0.0 True True\n");
+});

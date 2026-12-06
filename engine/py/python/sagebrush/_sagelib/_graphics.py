@@ -2416,19 +2416,25 @@ class Panel:
 
     def _sides(self, w, h, top, bottom, guess, yt, left, right):
         """(left, right): the margins as the tick labels give them; with a turned y tick label drawn (this panel's or a
-        twin's), cut so the plot keeps its 20 units, svg's floor, the left side's first (to 0; the right to its 14):
-        upright ones' margins as before. A colorbar's turned labels: its bar moved toward matplotlib's place (left of
-        an upright one's; no label moves matplotlib's), to its box's far side (the right margin before it) but 22
-        units beyond the box at most (the Axes beside it ends 4 + 4 + its own right margin, 14 at least, before the
-        box); the labels drawn from there"""
+        twin's), cut so the plot keeps its 20 units, svg's floor, the wider side's first (down to the other's; the
+        left to 0 at most, the right to its 14), then both alike, so the narrower side's labels stay on the canvas
+        (matplotlib's box stays and a wide label overflows): upright ones' margins as before. A colorbar's turned
+        labels: its bar moved toward matplotlib's place (left of an upright one's; no label moves matplotlib's), to
+        its box's far side (the right margin before it) but 22 units beyond the box at most (the Axes beside it ends
+        4 + 4 + its own right margin, 14 at least, before the box); the labels drawn from there"""
         o = self.options
         if o.get("yaxis_side") == "right" and self._turned_below(yt, guess[2], guess[3], guess[5]):
             return min(left, max(w - right - 20, -22.0)), right
         over = left + right + 20 - w
         if over > 0 and self._reach(w, h, top, bottom, guess, yt):
-            cut = min(over, max(0.0, left))
-            left, over = left - cut, over - cut
-            right -= min(over, max(0.0, right - 14))
+            if right > left:
+                cut = min(over, max(0.0, right - max(left, 14.0)))
+                right, over = right - cut, over - cut
+            else:
+                cut = min(over, max(0.0, left - right))
+                left, over = left - cut, over - cut
+            cr = min(over - min(over / 2, max(0.0, left)), max(0.0, right - 14))
+            left, right = left - min(over - cr, max(0.0, left)), right - cr
         return left, right
 
     def _right_room(self, yt, lo=None, hi=None, log=False):
