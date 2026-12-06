@@ -2237,16 +2237,15 @@ class Axes:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
             # (as np.asarray reads it: a NumPy array by its dimensions; any other object with a length and
             # items (a list, a UserList, an array.array, a list subclass whatever its attributes) a sequence;
-            # a string, a mapping, a number or anything else one label)
+            # a string, a dict, a number or anything else one label)
             if isinstance(label, (str, bytes)):
                 many = False
             elif type(label).__name__ == "ndarray":
                 many = label.ndim >= 1
             else:
-                import collections.abc
-                # (a mapping is one object to np.asarray, its str the label)
-                many = (hasattr(label, "__len__") and hasattr(label, "__getitem__")
-                        and not isinstance(label, collections.abc.Mapping))
+                # (a dict, or a subclass, is one object to np.asarray, its str the label; other mappings, a
+                # UserDict or a ChainMap, are read as their keys)
+                many = hasattr(label, "__len__") and hasattr(label, "__getitem__") and not isinstance(label, dict)
             label = [str(v) for v in label] if many else [str(label)]
         sets = _hist_datasets(x)
         if sets == []:
