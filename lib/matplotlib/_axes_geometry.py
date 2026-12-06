@@ -141,12 +141,20 @@ def _colorbar_split(pb, g, grid):
     return Bbox([[pb.x0 * xs + tx, pb.y0 * ys + ty], [pb.x1 * xs + tx, pb.y1 * ys + ty]]), pbcb
 
 
+def root(ax):
+    # (a twin's (twinx) place its host's, as matplotlib's twinned Axes)
+    while "_twin_host" in ax.__dict__:
+        ax = ax._twin_host
+    return ax
+
+
 def position(ax, original=False):
     """Axes.get_position: from the bounds given, the subplot parameters, or
     the rect (one made outside a grid), less the room colorbars took from
     it (a colorbar's own: its share of that room); then, as matplotlib's
     apply_aspect, shrunk to a colorbar's box aspect, or with an aspect and
     adjustable 'box' to the data's shape, and placed by its anchor."""
+    ax = root(ax)
     owner = getattr(ax, "_cb_of", None)
     parent, k = owner if owner else (ax, None)
     pb = _cell(parent)
@@ -506,6 +514,7 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos.bounds)
     else:
         l, b, w, h = (float(v) for v in pos)
+    ax = root(ax)
     # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
     if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
         ax._grid_cell = (ax._rect, ax._opts.get("exact"))

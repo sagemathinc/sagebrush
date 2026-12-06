@@ -14,12 +14,12 @@
     "reference_values": 27,
     "reference_error_contracts": 9,
     "official_repeated_reference_captures": 5,
-    "target_blocked_rows": 36,
-    "target_exact_structural": 0,
-    "target_numerical_agreement": 0,
+    "target_blocked_rows": 1,
+    "target_exact_structural": 35,
+    "target_numerical_agreement": 26,
     "tolerance": 0,
-    "KNOWN_blocked_rows": 36,
-    "qcut_capability_groups": 1
+    "KNOWN_blocked_rows": 1,
+    "qcut_capability_groups": 0
   },
   "normalization": {
     "array_order": "exact",

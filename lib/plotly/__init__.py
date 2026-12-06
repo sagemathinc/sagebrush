@@ -1,14 +1,13 @@
-"""plotly for Sagebrush: a small plotly, written for Sagebrush, that draws in its own 3D viewer.
+"""plotly for Sagebrush: a small plotly, written for Sagebrush, that emits figure JSON for a lazy, self-hosted Plotly.js renderer.
 
     import plotly.express as px
     fig = px.line_3d(x=t, y=y, z=z, labels=dict(x="t", y="y", z="z"))
     fig.show()
 
 What it has is plotly.express's line_3d, from arrays or from a table's columns with color= splitting the rows
-into colored lines, and the figure's show(). The figure is Sagebrush's 3D scene, which turns with the mouse in a
-notebook and is a still picture elsewhere. It does not load plotly.js or contact a Plotly CDN; the browser uses
-Sagebrush's usual library loading and cache. The rest of plotly isn't here; its other names raise an
-AttributeError that says so (the _not_yet module)."""
+into colored lines, and the figure's show(). A notebook loads its own pinned Plotly.js bundle only when a
+figure is displayed, then caches it for offline use. No CDN is used. The Python facade stays lightweight;
+the rest of plotly isn't here; its other names raise an AttributeError that says so (the _not_yet module)."""
 
 __version__ = "7.1.0"
 
