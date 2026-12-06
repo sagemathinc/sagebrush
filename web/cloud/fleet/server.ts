@@ -6,11 +6,13 @@
 //   /api/fleet/v1/{fleet,chain,hosts,hosts/<id>/grants}   the person's own fleet (person.ts; the reads scope r4)
 //   POST /api/fleet/v1/host/pair[/result], /api/fleet/v1/pairings/{lookup,approve}   host pairing (pairing.ts; the
 //                                    pairing service note d3)
+//   PUT  /api/fleet/v1/host/candidates             a host's own signed candidate list; GET ?host=<id>: a fleet peer's
+//                                    (core candidates-service.mjs; fleet reachability r2.2 §9 #2)
 //
 // The handler holds every rule; this file supplies its ctx: the Worker's clock, the body read with a cap and a
 // deadline, the scheme and the source address, the D1 store (store.ts) and the lease key. It logs nothing.
 import { fleetCore } from "../../workspace/fleet/install.ts";
-import { LEASE_ISSUE_DEADLINE_MS, bucket, chainEntries, chainPage, grantRead, grantedAgentCount, hostGen, hostRow, issueLease, peekBucket, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
+import { LEASE_ISSUE_DEADLINE_MS, bucket, candidatesRow, chainEntries, chainPage, grantRead, grantedAgentCount, hostCertBytes, hostGen, hostRow, issueLease, peekBucket, putCandidates, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
 import { handlePerson, type PersonDeps } from "./person.ts";
 import { handlePairing, type PairingHooks } from "./pairing.ts";
 import type { ShareEnv } from "../share/server.ts";
@@ -28,6 +30,7 @@ export interface FleetEnv extends ShareEnv {
 const LEASE_ROUTE = "/api/fleet/v1/host/lease";
 const CHAIN_ROUTE = "/api/fleet/v1/host/chain";
 const GRANT_ROUTE = "/api/fleet/v1/host/grant";
+const CANDIDATES_ROUTE = "/api/fleet/v1/host/candidates";
 
 /** The body, at most `max` + 1 bytes and within `ms`: null past either bound (the handler then refuses it). */
 async function readBody(req: Request, max: number, ms: number): Promise<Uint8Array | null> {
@@ -80,6 +83,7 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
   if (pairing) return pairing;
   if (url.pathname === CHAIN_ROUTE) return chainRead(req, url, env);
   if (url.pathname === GRANT_ROUTE) return grantReadRoute(req, url, env);
+  if (url.pathname === CANDIDATES_ROUTE) return candidatesRoute(req, url, env);
   if (url.pathname !== LEASE_ROUTE) return null;
   const db = env.FLEET_DB;
   if (!db || !env.FLEET_AUD || !env.LEASE_KEY_ID || !env.LEASE_KEY_SEED) return bare(503);
@@ -200,3 +204,57 @@ async function grantReadRoute(req: Request, url: URL, env: FleetEnv): Promise<Re
   return new Response(r.body.length ? r.body : null, { status: r.status, headers: r.headers });
 }
 
+
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * PUT /api/fleet/v1/host/candidates and GET ?host=<id>: the core's handlers over FLEET_DB. A PUT's body is read with a
+ * cap of the list's bound (HOST_CANDIDATES_MAX) and a GET's with 0. Its nonces are the chain read's own store, as the
+ * grant read's are. The list is stored as its exact text (the core verified it, so it is canonical UTF-8).
+ */
+async function candidatesRoute(req: Request, url: URL, env: FleetEnv): Promise<Response> {
+  const db = env.FLEET_DB;
+  if (!db || !env.FLEET_AUD) return bare(503);
+  const core = fleetCore();
+  const aud = env.FLEET_AUD;
+  const put = req.method === "PUT";
+  const body = await readBody(req, put ? core.HOST_CANDIDATES_MAX : 0, core.CANDIDATES_MS);
+  if (body === null) return bare(408);
+  const ctx = {
+    aud,
+    // (the Worker's own clock, read by the handler once)
+    get now() { return Date.now(); },
+    host: async (h: string) => {
+      const r = await hostRow(db, h);
+      return r && { fleet: r.fleet, sign_key: core.unb64(r.sign_key, 32), revoked: r.revoked === 1 };
+    },
+    currentGen: (fleet: string, host: string) => hostGen(db, fleet, host),
+    bucket: (key: string, limit: number, windowMs: number) => bucket(db, key, limit, windowMs, Date.now(), core.newId()),
+    peek: (key: string, limit: number, windowMs: number) => peekBucket(db, key, limit, windowMs, Date.now()),
+    nonces: { spend: (d: { fleet: string; host: string; nonce: string; now: number }) => spendRequestNonce(db, d, core.CHAIN_NONCE_KEEP_MS) },
+    hostCert: async (fleet: string, host: string) => { const b = await hostCertBytes(db, fleet, host); return b === null ? null : core.enc(b); },
+    chain: async (fleet: string) => {
+      const entries = await chainEntries(db, fleet);
+      if (entries.length === 0) return null;
+      return core.replayChain(entries.map((e) => core.enc(e)), { aud, fleet });
+    },
+    candidates: {
+      get: async (fleet: string, host: string) => {
+        const r = await candidatesRow(db, fleet, host);
+        return r && { cert: r.cert, rev: r.rev, bytes: core.enc(r.bytes), not_after_ms: r.not_after_ms };
+      },
+      put: (d: { fleet: string; host: string; cert: string; rev: number; bytes: Uint8Array; not_after_ms: number }) =>
+        putCandidates(db, { fleet: d.fleet, host: d.host, cert: d.cert, rev: d.rev, bytes: utf8.decode(d.bytes), not_after_ms: d.not_after_ms }),
+    },
+  };
+  const q = {
+    method: req.method,
+    target: url.pathname + url.search,
+    scheme: url.protocol === "https:" ? "https" : url.protocol.replace(/:$/, ""),
+    source: sourceOf(req.headers.get("cf-connecting-ip")),
+    header: req.headers.get("sagebrush-sig"),
+    body,
+  };
+  const r = put ? await core.handleCandidatesPut(q, ctx) : await core.handleCandidatesGet(q, ctx);
+  return new Response(r.body.length ? r.body : null, { status: r.status, headers: r.headers });
+}

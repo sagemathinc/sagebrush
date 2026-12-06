@@ -46,9 +46,16 @@ export async function sessionKey(path, subtle = globalThis.crypto?.subtle) {
   return base32(new Uint8Array(digest));
 }
 
-/** The title shown for a session: the notebook's name, trimmed to at most TITLE_MAX characters (code points). */
+// (what a host refuses in a title: C0 and C1 controls; a lone surrogate isn't well-formed Unicode)
+const TITLE_DROP = new RegExp(`[\\u0000-\\u001f\\u007f-\\u009f]|${LONE_SURROGATE.source}`, "g");
+
+/** The title shown for a session: the notebook's name with its spaces collapsed and no control characters, cut to at
+ *  most TITLE_MAX UTF-16 code units (JS length, as the host counts) without splitting a surrogate pair.  It may be
+ *  empty: a host refuses an empty title, so the caller leaves it out then. */
 export function sessionTitle(name) {
-  const t = String(name ?? "").replace(/\s+/g, " ").trim();
-  const cps = [...t];
-  return cps.length > TITLE_MAX ? cps.slice(0, TITLE_MAX - 1).join("") + "…" : t;
+  const t = String(name ?? "").replace(/\s+/g, " ").replace(TITLE_DROP, "").replace(/ {2,}/g, " ").trim();
+  if (t.length <= TITLE_MAX) return t;
+  let cut = TITLE_MAX - 1; // (room for the one-unit "…")
+  if (/[\uD800-\uDBFF]/.test(t[cut - 1])) cut--;
+  return t.slice(0, cut) + "…";
 }

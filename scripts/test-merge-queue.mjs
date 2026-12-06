@@ -66,9 +66,12 @@ for (const w of [ci, app]) {
   for (const [name, job] of Object.entries(w.jobs)) {
     if (job.permissions) {
       // (changes reads the runs of its own commit, to find the merge queue's run of it: scripts/ci-queue-tested.mjs)
-      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate'].includes(name), 'no unexpected token override');
-      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md)
-      assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
+      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate', 'records', 'nightly-red'].includes(name), 'no unexpected token override');
+      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md; records
+      // only the pull request's comments, for its records-accepted: scripts/accepted.mjs; nightly-red, on the schedule
+      // only, reads its run's jobs and writes one issue: scripts/nightly-red.mjs)
+      assert.deepEqual(job.permissions, name === 'size-gate' || name === 'records' ? { contents: 'read', 'pull-requests': 'read' } : name === 'nightly-red' ? { contents: 'read', actions: 'read', issues: 'write' } : { contents: 'read', actions: 'read' });
+      if (name === 'nightly-red') assert.match(job.if, /github\.event_name == 'schedule'/, 'nightly-red writes only on the nightly run');
     }
     for (const step of job.steps ?? []) {
       if (step.uses?.startsWith('actions/download-artifact@') || step.uses === './.github/actions/download-artifact-retry') {

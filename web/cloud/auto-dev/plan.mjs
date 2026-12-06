@@ -1,7 +1,7 @@
 // One cycle's decision (plan-auto-dev-deploy r2 §1.4, r3; since the hosted service moved into sagebrush, one
 // repository and no core.lock to bump), made with no secret: whether to deploy to DEV the newest commit C on master's
-// first-parent line whose own push run of ci is green (the candidate, below; C is master's head M when M's is).  Reads
-// only: the GitHub API (this repository) and git (a full clone of it).  Every list is read to its end or the cycle waits.
+// first-parent line whose own run of ci (master's push, or the merge queue's at that commit) is green (the candidate,
+// below; C is master's head M when M's is).  Reads only: the GitHub API (this repository) and git (a full clone of it).  Every list is read to its end or the cycle waits.
 //   planCycle({ gh, git, repo, checkoutHead, nOf, inputs }) -> decision: { repo, head, main, lock, enabled, candidate, deploy }
 //     (head: M; main: C, the commit checked, built, deployed and recorded; lock: C again, the commit the build checks
 //      out; candidate: how C was found; nOf(commit): its release n, release-id.mjs derive)
@@ -12,39 +12,60 @@ import { makeGitHub } from "./github.mjs";
 import { gitOps, SHA, SYNC_PATHS } from "./git.mjs";
 import { enabledAt } from "./flag.mjs";
 import { pinsStateAt } from "./pins.mjs";
-import { decideDeploy, baselineOf } from "../deploy/gates.mjs";
+import { decideDeploy, baselineOf, adoptionOf } from "../deploy/gates.mjs";
 import { readRecords } from "../deploy/records.mjs";
 import { derive } from "../deploy/release-id.mjs";
+import { reportedVersion } from "../deploy/dev-state.mjs";
 
-// (master's push run of `ci` at M, and the jobs the hosted service needs in it)
+// (`ci`, run at a commit by master's push or the merge queue, and the jobs the hosted service needs in it)
 export const CI_WORKFLOW = "ci";
 export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)", "web-sync (hosted-ui)", "web-sync (hosted-tiered)", "web-sync (hosted-portable)", "web-sync (lti)", "web-sync (lti-b)"];
 
-// every `ci` run at M, read from the API: a push to master, its first attempt, completed green, and each required job
-// green: { green } | { wait } | { red }.  Nothing here comes from an event payload a pull request could set.
+// every `ci` run at a commit, read from the API: master's push runs and the merge queue's runs at that same commit
+// (a merge group's commit is the one the queue then puts on master, so its run tested exactly that tree; at the queue's
+// rate it is often the only run there is: master's push run of the same commit is pending, replaced by a newer push, and
+// a superseded group's run is cancelled).  Each counted run is its first attempt; a red one, or a required job red in a
+// green one, is red; a cancelled run (a superseded group, a replaced push) is no answer, and so is a merge group's run
+// that isn't green (a red job outside the deploy's still lands the commit) or that left out or skipped a required job
+// (its change didn't affect it); one run green with every required job: { green }; else { wait }.  Nothing here comes from an event payload a pull request could set: a merge group's branch and repository
+// are GitHub's own (gh-readonly-queue/master/..., this repository), and a fork can't add to the queue.
+export const QUEUE_PREFIX = "gh-readonly-queue/master/";
+export const CI_PATH = ".github/workflows/ci.yml";
+const counted = (repo, main) => (r) => r.name === CI_WORKFLOW && r.head_sha === main && ((r.event === "push" && r.head_branch === "master") || (r.event === "merge_group" && r.path === CI_PATH && String(r.head_branch ?? "").startsWith(QUEUE_PREFIX) && r.head_repository?.full_name === repo));
 export async function ciGreen(gh, repo, runs, main) {
-  const mine = runs.filter((r) => r.name === CI_WORKFLOW && r.event === "push" && r.head_branch === "master" && r.head_sha === main);
-  if (!mine.length) return { wait: true, reason: `no push run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
+  const mine = runs.filter(counted(repo, main));
+  if (!mine.length) return { wait: true, reason: `no push or merge-queue run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
+  let green = false, wait = null;
   for (const r of mine) {
-    if (r.run_attempt !== 1) return { red: true, reason: `${CI_WORKFLOW} run ${r.id} was re-run (attempt ${r.run_attempt})` };
-    if (r.status !== "completed") return { wait: true, reason: `${CI_WORKFLOW} run ${r.id} is ${r.status}` };
-    if (r.conclusion !== "success") return { red: true, reason: `${CI_WORKFLOW} run ${r.id} concluded ${r.conclusion}` };
+    const what = `${CI_WORKFLOW} run ${r.id}${r.event === "merge_group" ? " (merge queue)" : ""}`;
+    if (r.run_attempt !== 1) return { red: true, reason: `${what} was re-run (attempt ${r.run_attempt})` };
+    if (r.status !== "completed") { wait ??= `${what} is ${r.status}`; continue; }
+    if (r.conclusion === "cancelled") { wait ??= `${what} was cancelled (${r.event === "merge_group" ? "a superseded merge group" : "replaced by a newer push"})`; continue; }
+    // (a merge group's run is evidence only when green: one red on a job outside the deploy's, a Windows smoke, still
+    // lands the commit, and master's push run then decides)
+    if (r.event === "merge_group" && r.conclusion !== "success") { wait ??= `${what} concluded ${r.conclusion}: only a green merge-queue run counts`; continue; }
+    if (r.conclusion !== "success") return { red: true, reason: `${what} concluded ${r.conclusion}` };
     const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/1/jobs`, "jobs");
     if (!complete) return { wait: true, reason: `run ${r.id}'s jobs weren't all read` };
+    let all = true;
     for (const j of REQUIRED_JOBS) {
       const js = jobs.filter((x) => x.name === j);
+      // (a merge group's run leaves out, or skips, the jobs its change doesn't affect: no answer for that job)
+      if (r.event === "merge_group" && (js.length === 0 || (js.length === 1 && js[0].conclusion === "skipped"))) { all = false; wait ??= `${what} didn't run job ${j}`; continue; }
       if (js.length !== 1 || js[0].conclusion !== "success") return { red: true, reason: `run ${r.id}: job ${j} ${js.length === 1 ? js[0].conclusion : `x${js.length}`}` };
     }
+    if (all) green = true;
   }
-  return { green: true };
+  return green ? { green: true } : { wait: true, reason: wait };
 }
 
 // A person's dispatch inputs, from the environment the workflow gives the plan step (never inside a run: script):
 // ACK, migrations_applied (JSON [{name, sha256}]); ACK_DRIFT, ack_drift (JSON [path]); ACK_SYNC, ack_sync (JSON [path]);
-// RESUME, "true" to clear a halt; EVENT, the run's event.
+// RESUME, "true" to clear a halt; ADOPT_RUN, adopt_run (a run id: gates.mjs adoptionOf); EVENT, the run's event; MODE,
+// the dispatch's mode (empty for a schedule event).
 export function inputsFrom(env) {
   const json = (v) => { if (!(v ?? "").trim()) return null; try { return JSON.parse(v); } catch { return "unparseable"; } };
-  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true" };
+  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true", mode: (env.MODE ?? "").trim() || null, adoptRun: (env.ADOPT_RUN ?? "").trim() || null };
 }
 
 // Whether master's history still holds the baseline: on M's first-parent line, and (unless it is the seed, whose n is
@@ -60,13 +81,83 @@ export function historyOf(git, base, main, nOf) {
   return { ok: true };
 }
 
+// The version an adopted run deployed, from its own deploy job's log, always (a failure record's deployed_version, when
+// present, must be the same: the bot that writes records is shared by every workflow of this repository, so a record
+// alone never proves which run deployed what): the run is this repository's cloud-dev.yml on master, by its id: its
+// event a dispatch or the schedule, and its commit on master's first-parent line (head, master's head, as historyOf
+// checks the baseline), since head_branch is only a ref name (a tag named master, with a changed cloud-dev.yml, reports
+// it too, and could print any log line and write the bot's records); its attempt has exactly one job named deploy; that job's log has exactly one `after:` line of dev-state.mjs (ours and
+// live one version, deployed true), and cf deploy's one Current Version ID is the same version.  Job logs are written
+// only by the job itself and read here through the API with the plan's actions: read; nothing a person supplies.
+//   -> { version, headSha: the run's commit }, or throws
+export const WORKFLOW = ".github/workflows/cloud-dev.yml";
+const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+export function versionFromLog(log) {
+  // (each line of a job log starts with its timestamp)
+  const lines = String(log ?? "").split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /, ""));
+  const afters = lines.map((l) => new RegExp(`^after: ours (${UUID_RE}), live (${UUID_RE}), deployed true$`).exec(l)).filter(Boolean);
+  if (afters.length !== 1) throw new Error(`the deploy job's log has ${afters.length} "after: ... deployed true" lines, not one`);
+  const [, ours, live] = afters[0];
+  if (ours !== live) throw new Error("the deploy job's after line names two versions");
+  const cf = reportedVersion(lines.join("\n"));
+  if (cf !== ours) throw new Error(`the deploy job's cf deploy reported ${cf ?? "no single version"}, not ${ours}`);
+  return ours;
+}
+export const RUN_EVENTS = ["workflow_dispatch", "schedule"];
+export async function runVersion(gh, git, repo, run, attempt, head) {
+  const r = await gh.get(`/repos/${repo}/actions/runs/${run}`);
+  if (String(r?.id) !== String(run) || r?.path !== WORKFLOW || r?.repository?.full_name !== repo || r?.head_repository?.full_name !== repo || r?.head_branch !== "master") throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master`);
+  if (!RUN_EVENTS.includes(r?.event)) throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master: its event is ${JSON.stringify(r?.event ?? null)}, not ${RUN_EVENTS.join(" or ")}`);
+  if (!SHA.test(r?.head_sha ?? "") || !SHA.test(head ?? "") || !git.has(r.head_sha) || !git.isFirstParentAncestor(r.head_sha, head)) throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master: its commit ${String(r?.head_sha ?? null).slice(0, 8)} isn't on master's first-parent line`);
+  const { items, complete } = await gh.list(`/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs`, "jobs");
+  const jobs = items.filter((j) => j.name === "deploy");
+  if (!complete || jobs.length !== 1 || !Number.isSafeInteger(jobs[0].id)) throw new Error(`run ${run} attempt ${attempt} hasn't exactly one deploy job`);
+  const log = await gh.get(`/repos/${repo}/actions/jobs/${jobs[0].id}/logs`);
+  if (typeof log !== "string") throw new Error(`run ${run}'s deploy job log isn't text`);
+  return { version: versionFromLog(log), headSha: r.head_sha };
+}
+
+// The adoption for the input adopt_run (gates.mjs adoptionOf, then the run's n, derived from its cloud commit; the
+// version it deployed, from its deploy job's log (runVersion, the run's commit on master's head's first-parent line),
+// equal to its failure record's deployed_version when that is present; and DEV's D1 inventory, adopted): the facts
+// dev-state.mjs prior identifies the live version by, and the D1 gate's inventory, or { reason }.
+// (the recorded commit, pinned to exactly the one DEV serves before anything is read from it: adoptionOf has its
+// attempt and failure records name the same cloud and core; core is cloud (a decision's core is its main); cloud is in
+// the clone and on master's head's first-parent line, where n is one per commit, so the served n, derive(cloud), names
+// that one commit; and it is the run's own commit or a first-parent ancestor of it, since a run deploys a candidate at
+// or before its head)
+// (the D1 inventory: the adopted run passed the D1 gate against this same baseline (nothing between is a success) with
+// the migration files at its commit (its decision.deploy.migrations, git.migrations of its cloud), so those are exactly
+// the baseline's plus the files it acknowledged as applied: no record carries that acknowledgment, the commit does)
+const mkey = (m) => `${m.name} ${m.sha256}`;
+export async function adoptionFor(gh, git, repo, records, run, nOf, head) {
+  const a = adoptionOf(records, run);
+  if (a.reason) return a;
+  const refuse = (why) => ({ reason: `adopt_run ${JSON.stringify(run)}: ${why}` });
+  let n, version, headSha, migrations;
+  if (a.core !== a.cloud) return refuse(`its records' core ${a.core.slice(0, 8)} isn't their cloud ${a.cloud.slice(0, 8)}: a decision's core is the commit it deploys`);
+  if (!git.has(a.cloud)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't in the clone`);
+  if (!SHA.test(head ?? "") || !git.isFirstParentAncestor(a.cloud, head)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't on master's first-parent line: its n doesn't name one commit`);
+  try { n = nOf(a.cloud); } catch (e) { return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${e.message}`); }
+  if (!Number.isSafeInteger(n) || n < 1) return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${JSON.stringify(n)}`);
+  try { ({ version, headSha } = await runVersion(gh, git, repo, run, a.run_attempt, head)); } catch (e) { return refuse(`the version it deployed can't be identified: ${e.message}`); }
+  if (a.deployed_version && a.deployed_version !== version) return refuse(`its failure record's deployed_version ${a.deployed_version} isn't ${version}, the version its deploy job's log names`);
+  if (!git.isFirstParentAncestor(a.cloud, headSha)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't the run's own ${headSha.slice(0, 8)} or a first-parent ancestor of it: a run deploys a candidate at or before its head`);
+  const base = baselineOf(records);
+  try { migrations = git.migrations(a.cloud); } catch (e) { return refuse(`its D1 inventory: ${e.message}`); }
+  const at = new Set(migrations.map(mkey)), missing = base.migrations_applied.map(mkey).filter((k) => !at.has(k));
+  if (missing.length) return refuse(`the migration files at its commit lack the baseline's ${missing.join(", ")}: its deploy can't have passed the D1 gate`);
+  const { deployed_version, ...facts } = a;
+  return { ...facts, n, version, version_from: deployed_version ? "record and log" : "log", migrations_applied: migrations };
+}
+
 // (how far back the candidate is looked for: master's push runs are one running and one pending, a newer push replacing
 // the pending one, so at the merge queue's rate M's own run is seldom finished when a cycle looks)
 export const CANDIDATE_DEPTH = 40;
 
-// One commit's readiness: its push runs of ci green (ciGreen), and its wasm pins its own source's build.
+// One commit's readiness: its runs of ci green (ciGreen), and its wasm pins its own source's build.
 async function readyAt(gh, git, repo, c) {
-  const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}&event=push&branch=master`, "workflow_runs");
+  const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}`, "workflow_runs");
   const ci = runs.complete ? await ciGreen(gh, repo, runs.items, c) : { wait: true, reason: "master's runs weren't all read" };
   if (!ci.green) return ci;
   // (an engine whose wasm pins aren't its own source's build is never built: core-wasm.mjs --release refuses it)
@@ -78,11 +169,13 @@ async function readyAt(gh, git, repo, c) {
 // older than M whose tooling differs from M's isn't a candidate, so a fix to it at M protects the next deploy at once
 // rather than once a commit after it is green; SEC review A's N1.  With the post-deploy sync probes cloud-dev.yml runs
 // from that checkout, and the one module they import; and the npm packages the deploy installs there, the cf CLI that
-// runs with the deploy's credentials among them)
+// runs with the deploy's credentials among them.  Of .github/workflows, cloud-dev.yml only: no other workflow takes
+// part in a deploy, and ci.yml changes with most merges, which passed every older commit over and left DEV waiting
+// for a head that was green with current pins at once, which the merge queue's rate almost never allows)
 export const TOOLING_PATHS = [
   "web/cloud/deploy",
   "web/cloud/auto-dev",
-  ".github/workflows",
+  ".github/workflows/cloud-dev.yml",
   "web/cloud/sync/dev-dbsize-probe.mjs",
   "web/cloud/sync/dev-purge-canary.mjs",
   "web/cloud/sync/size-fixture.mts",
@@ -120,6 +213,8 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   const { records, complete } = await readRecords(gh, repo);
   if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
   const base = baselineOf(records);
+  // (adopt_run: the adopted run's live deploy, for the prior-state check only; every gate stays the real baseline's)
+  const adoption = inputs.adoptRun ? await adoptionFor(gh, git, repo, records, inputs.adoptRun, nOf, head) : null;
   // (from here, `main` is C: the commit checked, built, deployed and recorded)
   const found = await candidateOf(gh, git, repo, head, base);
   const main = found.target, ci = found.ci;
@@ -135,7 +230,7 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   let versionRoute = false;
   try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(git.show(main, "web/cloud/site/src/index.ts")); } catch {}
   const history = historyOf(git, base, main, nOf);
-  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null };
+  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume, mode: inputs.mode ?? null, adoption }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null, ...(adoption ? { adoption: adoption.reason ? null : adoption } : {}) };
   return out;
 }
 

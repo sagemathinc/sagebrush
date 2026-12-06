@@ -1,0 +1,737 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "PLOT-line-0-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-0-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-0-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-0-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],[],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-1-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-1-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-1-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-1-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],[5],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-2-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-2-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-2-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-2-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 1],[1, 3],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-3-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-3-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-3-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-3-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 3],[4, -1, 2],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-4-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-4-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-4-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-4-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([3, 1, 2],[0, 5, -2],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-5-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-5-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-5-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-5-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 1],[2, 4, 3],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-6-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-6-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-6-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-6-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0.25, 0.5, 1.5],[-1.5, 0, 2.25],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-7-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-7-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve',color='purple')[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-7-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve',marker='o',markersize=4)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-line-7-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1, 2, 3, 4],[2, 2, 2, 2],label='curve',linestyle='--',linewidth=2)[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-implicit-x-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-implicit-x-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([2],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-implicit-x-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([-2, 0, 4],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-implicit-x-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([1.5, -3.25, 2.5],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-implicit-x-4",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); line = ax.plot([0, 0, 0],label=\"sample\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-linspace-0",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,0); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]"
+    },
+    {
+      "id": "PLOT-linspace-1",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,1); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]"
+    },
+    {
+      "id": "PLOT-linspace-2",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,2); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]"
+    },
+    {
+      "id": "PLOT-linspace-3",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,3); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]"
+    },
+    {
+      "id": "PLOT-linspace-4",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,5); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]"
+    },
+    {
+      "id": "PLOT-linspace-5",
+      "group": "line",
+      "setup": "fig, ax = plt.subplots(); x=np.linspace(-1,2,7); line=ax.plot(x,x*x-2*x,label=\"quadratic\")[0]",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata())]"
+    },
+    {
+      "id": "PLOT-two-lines-0",
+      "group": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[0,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,-2],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]"
+    },
+    {
+      "id": "PLOT-two-lines-1",
+      "group": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[1,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,-1],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]"
+    },
+    {
+      "id": "PLOT-two-lines-2",
+      "group": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[2,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,0],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]"
+    },
+    {
+      "id": "PLOT-two-lines-3",
+      "group": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[3,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,1],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]"
+    },
+    {
+      "id": "PLOT-two-lines-4",
+      "group": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[4,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,2],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]"
+    },
+    {
+      "id": "PLOT-two-lines-5",
+      "group": "line",
+      "setup": "fig, ax=plt.subplots(); a=ax.plot([0,1,2],[5,1,3],label=\"left\")[0]; b=ax.plot([0,2],[2,3],label=\"right\")[0]",
+      "expression": "[[numbers(z.get_xdata()),numbers(z.get_ydata()),z.get_label()] for z in [a,b]]"
+    },
+    {
+      "id": "PLOT-scatter-0",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-2.0, 0, 2],[-1, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-1",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.75, 0, 2],[0, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-2",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.5, 0, 2],[1, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-3",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.25, 0, 2],[2, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-4",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-1.0, 0, 2],[3, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-5",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.75, 0, 2],[4, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-6",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.5, 0, 2],[5, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-7",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([-0.25, 0, 2],[6, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-8",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.0, 0, 2],[7, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-9",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.25, 0, 2],[8, 2, -1],s=8,color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-10",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.5, 0, 2],[9, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-scatter-11",
+      "group": "scatter",
+      "setup": "fig, ax=plt.subplots(); art=ax.scatter([0.75, 0, 2],[10, 2, -1],s=[4, 9, 16],color=\"navy\",label=\"observations\")",
+      "expression": "[nested(art.get_offsets()),numbers(art.get_sizes()),art.get_label(),list(ax.get_xlim()),list(ax.get_ylim())]",
+      "axis_limits": true
+    },
+    {
+      "id": "PLOT-quiver-0",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-1",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-2",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-3",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-4",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-5",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-6",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-7",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-8",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-quiver-9",
+      "group": "quiver",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-0",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0, 1],[0, 1])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-1",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([2],[5])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-2",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([-3, -1],[4, 4])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-3",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0, 2, 4],[-1, 3, 1])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-4",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0],[0])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-5",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([1, 1],[1, 4])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-6",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([-2, -1, 0],[0, 0, 0])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-auto-limits-7",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0.5, 0.75],[2, 3])",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-0",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-4,2);ax.set_ylim(2,-4)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-1",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-3,3);ax.set_ylim(3,-3)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-2",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-2,4);ax.set_ylim(4,-2)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-3",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(-1,5);ax.set_ylim(5,-1)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-4",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(0,6);ax.set_ylim(6,0)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-5",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(1,7);ax.set_ylim(7,1)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-6",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(2,8);ax.set_ylim(8,2)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-explicit-limits-7",
+      "group": "limits",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,3]);ax.set_xlim(3,9);ax.set_ylim(9,3)",
+      "expression": "[list(ax.get_xlim()),list(ax.get_ylim())]"
+    },
+    {
+      "id": "PLOT-labels-0",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[0,2],label=\"trend\");ax.set_xlabel(\"time 0\");ax.set_ylabel(\"value 0\");ax.set_title(\"trial 0\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-labels-1",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[1,2],label=\"trend\");ax.set_xlabel(\"time 1\");ax.set_ylabel(\"value 1\");ax.set_title(\"trial 1\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-labels-2",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[2,2],label=\"trend\");ax.set_xlabel(\"time 2\");ax.set_ylabel(\"value 2\");ax.set_title(\"trial 2\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-labels-3",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[3,2],label=\"trend\");ax.set_xlabel(\"time 3\");ax.set_ylabel(\"value 3\");ax.set_title(\"trial 3\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-labels-4",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[4,2],label=\"trend\");ax.set_xlabel(\"time 4\");ax.set_ylabel(\"value 4\");ax.set_title(\"trial 4\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-labels-5",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[5,2],label=\"trend\");ax.set_xlabel(\"time 5\");ax.set_ylabel(\"value 5\");ax.set_title(\"trial 5\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-labels-6",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[6,2],label=\"trend\");ax.set_xlabel(\"time 6\");ax.set_ylabel(\"value 6\");ax.set_title(\"trial 6\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-labels-7",
+      "group": "labels",
+      "setup": "fig,ax=plt.subplots();ax.plot([0,1],[7,2],label=\"trend\");ax.set_xlabel(\"time 7\");ax.set_ylabel(\"value 7\");ax.set_title(\"trial 7\")",
+      "expression": "[ax.get_xlabel(),ax.get_ylabel(),ax.get_title()]"
+    },
+    {
+      "id": "PLOT-reference-h-0",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(-1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-reference-v-0",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(-1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-reference-h-1",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(0,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-reference-v-1",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(0,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-reference-h-2",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-reference-v-2",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(1,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-reference-h-3",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axhline(2,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-reference-v-3",
+      "group": "reference",
+      "setup": "fig,ax=plt.subplots();line=ax.axvline(2,label=\"threshold\",color=\"red\",linestyle=\":\")",
+      "expression": "[numbers(line.get_xdata()),numbers(line.get_ydata()),line.get_label()]"
+    },
+    {
+      "id": "PLOT-hist-0",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=2,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]"
+    },
+    {
+      "id": "PLOT-hist-1",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=3,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]"
+    },
+    {
+      "id": "PLOT-hist-2",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=4,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]"
+    },
+    {
+      "id": "PLOT-hist-3",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=5,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]"
+    },
+    {
+      "id": "PLOT-hist-4",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=2,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]"
+    },
+    {
+      "id": "PLOT-hist-5",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=3,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]"
+    },
+    {
+      "id": "PLOT-hist-6",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=4,range=(0,5),density=False,label=\"sample\")",
+      "expression": "[[int(v) for v in counts],numbers(edges)]"
+    },
+    {
+      "id": "PLOT-hist-7",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=5,range=(0,5),density=True,label=\"sample\")",
+      "expression": "[numbers(counts),numbers(edges)]"
+    },
+    {
+      "id": "PLOT-invalid-length-0",
+      "group": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([0, 1],[1])",
+      "expression": "len(line)"
+    },
+    {
+      "id": "PLOT-invalid-length-1",
+      "group": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([0],[1, 2])",
+      "expression": "len(line)"
+    },
+    {
+      "id": "PLOT-invalid-length-2",
+      "group": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([[1, 2]],[3, 4])",
+      "expression": "len(line)"
+    },
+    {
+      "id": "PLOT-invalid-length-3",
+      "group": "validation",
+      "setup": "fig,ax=plt.subplots();line=ax.plot([0, 1, 2],[])",
+      "expression": "len(line)"
+    },
+    {
+      "id": "PLOT-hist-artists-0",
+      "group": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=2,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]"
+    },
+    {
+      "id": "PLOT-hist-artists-1",
+      "group": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=3,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]"
+    },
+    {
+      "id": "PLOT-hist-artists-2",
+      "group": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=4,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]"
+    },
+    {
+      "id": "PLOT-hist-artists-3",
+      "group": "histogram-artists",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,4],bins=5,range=(0,5))",
+      "expression": "[[float(p.get_x()),float(p.get_width()),float(p.get_height())] for p in patches]"
+    },
+    {
+      "id": "PLOT-hist-inclusive-upper-edge",
+      "group": "histogram",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([-1,0,1,2,3,4],bins=3,range=(0,3))",
+      "expression": "[[int(v) for v in counts],numbers(edges)]"
+    }
+  ]
+}

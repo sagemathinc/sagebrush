@@ -13,9 +13,13 @@ import { join } from "node:path";
 // for the CPUs: the engine's 2^20-unit poll cadence, a few ms of work, is
 // pinned strictly by the native Stop tests)
 const DEADLINE_MS = 200;
-// (each calibration call at least this long, 4x the deadline: a shorter
-// one could end within the deadline of T whether or not Stop works)
-const MIN_CALL_MS = 800;
+// (a Stop at a fraction f of the calibration call is tested only when the
+// call's rest after the flag, ms (1 - f), is at least twice the deadline: a
+// call that ignored the flag would then run visibly past it. A fixed shape
+// gets faster with the hardware, and these shapes are already at the
+// engine's caps, so a fraction too late for this runner is skipped, never
+// failed; the native Stop tests pin the poll cadence on any hardware)
+const MIN_REST_MS = 2 * DEADLINE_MS;
 
 let flag: () => number = () => 0;
 const mod = new WebAssembly.Module(readFileSync(join(__dirname, "..", "..", "wasm", "sagebrush-engine.wasm")));
@@ -55,7 +59,7 @@ const rnd = (limbs: number) => {
 };
 const rpairs = (n: number, sign: string) => range(n, () => `${sign}${rnd(4).toString(16)}/${(P * rnd(48)).toString(16)}`);
 
-// (shapes long enough, at least MIN_CALL_MS, that a Stop at a quarter or
+// (shapes long enough that a Stop at a quarter or
 // half of the call is tested, not outrun by the call's own end, within the
 // request's 16 MiB and the reply's and memory's caps; the integral's work is
 // too little per request byte to reach it, and an evaluation's whole cap is
@@ -69,7 +73,7 @@ const shapes: [string, string, string, string][] = [
 ];
 
 for (const [name, fn, a, b] of shapes) {
-  test(`${fn}: a Stop mid-run traps within ${DEADLINE_MS} ms (${name})`, () => {
+  test(`${fn}: a Stop mid-run traps within ${DEADLINE_MS} ms (${name})`, (t) => {
     const req = `{"fn":"${fn}","a":"${a}","b":"${b}"}`;
     flag = () => 0;
     // (the calibration's instance made before t0: ms is the engine's alone)
@@ -79,8 +83,12 @@ for (const [name, fn, a, b] of shapes) {
     const ms = returned - t0;
     if (full.includes("unknown fn")) return;
     assert.ok(full.startsWith('{"ok"'), full.slice(0, 200));
-    assert.ok(ms >= MIN_CALL_MS, `${name}: the call took ${ms.toFixed(1)} ms, under ${MIN_CALL_MS}: too short to test a Stop`);
-    for (const frac of [0.25, 0.5]) {
+    const fracs = [0.25, 0.5].filter((frac) => ms * (1 - frac) >= MIN_REST_MS);
+    if (fracs.length === 0) {
+      t.skip(`${name}: the call took ${ms.toFixed(1)} ms here, too short to leave ${MIN_REST_MS} ms after a Stop at a quarter of it (the native Stop tests pin the poll cadence)`);
+      return;
+    }
+    for (const frac of fracs) {
       // (the instance made before T: its instantiation isn't the Stop's)
       const e = instance();
       const T = performance.now() + ms * frac;

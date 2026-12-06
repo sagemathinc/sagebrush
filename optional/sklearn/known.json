@@ -75,6 +75,31 @@
       "case": "cm.int-weights-running-sum-past-2**53",
       "printed": "!! NotImplementedError: int64 values beyond 2**53 are not supported yet",
       "reason": "as cm.int-weights-past-2**53: the cell's count, 2**53 - 1, fits, but its running sum passes 2**53 on the way, so Sagebrush refuses where scikit-learn gives [[9007199254740991]]"
+    },
+    {
+      "case": "onehot.sparse-output",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(sparse_output=True) (a SciPy sparse matrix) is not in Sagebrush's sklearn 0.x subset: set sparse_output=False",
+      "reason": "scikit-learn's default output is a SciPy sparse matrix, and SciPy's sparse matrices are not in Sagebrush; with sparse_output=False the dense output is scikit-learn's"
+    },
+    {
+      "case": "onehot.infrequent",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(min_frequency=..., max_categories=...) (infrequent categories) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "grouping infrequent categories (min_frequency, max_categories) is not in the subset; fit refuses rather than encode every category"
+    },
+    {
+      "case": "onehot.inverse-transform",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder.inverse_transform is not in Sagebrush's sklearn 0.x subset",
+      "reason": "OneHotEncoder's inverse_transform is not in the subset yet"
+    },
+    {
+      "case": "onehot.structured-dtype",
+      "printed": "!! TypeError: Cannot interpret '[('a', 'f8')]' as a data type",
+      "reason": "a shaped or structured output dtype is not in the subset: Sagebrush's np.dtype has no subarray or structured dtypes, so it refuses the dtype itself (and transform refuses any such dtype before its budget, as it would hide elements or bytes in each cell); scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
+    },
+    {
+      "case": "onehot.string-dtype",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64",
+      "reason": "a string output dtype is not in the subset: transform refuses any output dtype that isn't bool, integer, float or complex before its budget, since a wide string dtype would hide bytes in each cell; scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
     }
   ],
   "tolerances": [

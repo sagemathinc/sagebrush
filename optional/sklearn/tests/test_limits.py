@@ -8,6 +8,7 @@ import sagebrush
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.metrics import confusion_matrix
 from sklearn.model_selection import StratifiedKFold
+from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures
 from sklearn.utils import resample, shuffle
 from _cases import case
 
@@ -86,3 +87,22 @@ case("dummy-reg-int64-rows", lambda: refused_before(allocators, lambda: reg.pred
 from sklearn import _sk_limits
 case("budget-int64-factors", lambda: _sk_limits.budget(
     _sk_limits.MATRIX_CELLS, (np.int64(1 << 62), np.int64(4)), "two NumPy integer factors"))
+
+# The polynomial feature counts are C(3 + d, d), including bias.
+poly = PolynomialFeatures(3).fit(np.ones((1, 3)))
+case("poly-5x20", lambda: poly.transform(np.ones((5, 3))).shape)
+case("poly-6x20", lambda: poly.transform(np.ones((6, 3))))
+wide = PolynomialFeatures(4).fit(np.ones((1, 3)))
+case("poly-powers-35x3", lambda: wide.powers_)
+# A minimum degree drops columns only after the full expansion is allocated.
+trimmed = PolynomialFeatures((3, 3), include_bias=False).fit(np.ones((1, 3)))
+case("poly-trimmed", lambda: trimmed.transform(np.ones((6, 3))))
+encoder = OneHotEncoder(categories=[list(range(10))], sparse_output=False).fit([[0]])
+case("onehot-10x10", lambda: encoder.transform(np.zeros((10, 1))).shape)
+case("onehot-11x10", lambda: encoder.transform(np.zeros((11, 1))))
+# A wide string or a shaped output dtype would multiply every cell past the count charged: refused before any
+# allocator (the shaped one as NumPy spells it, a tuple: Sagebrush's np.dtype has no subarray dtypes)
+wide_str = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype="U1000").fit([[0]])
+case("onehot-string-dtype", lambda: refused_before(allocators, lambda: wide_str.transform([[0], [1]])))
+shaped = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype=(np.float64, (1000,))).fit([[0]])
+case("onehot-shaped-dtype", lambda: refused_before(allocators, lambda: shaped.transform([[0], [1]])))

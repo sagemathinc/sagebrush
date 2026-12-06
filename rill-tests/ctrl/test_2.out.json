@@ -1,0 +1,847 @@
+{
+ "cases": [
+  {
+   "id": "control-range-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 2\n[1] 1 2 3\n[1] 1 2 3 4\n[1] 1 2 3 4 5\n"
+  },
+  {
+   "id": "control-sum-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2: 5\n5: 55\n10: 385\n20: 2870\n50: 42925\n"
+  },
+  {
+   "id": "control-factor-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n[1] \"a\"\n[1] \"b\"\n[1] NA\n"
+  },
+  {
+   "id": "control-if-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "if-false-no-else",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "if-no-else-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "if-else-null-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "if-assignment-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "if-branch-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 8\n"
+  },
+  {
+   "id": "if-condition-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "yes\n[1] 1\n"
+  },
+  {
+   "id": "if-dangling-else",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 5\n"
+  },
+  {
+   "id": "if-chained-else",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"two\"\n"
+  },
+  {
+   "id": "if-body-newline",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "else-top-level",
+   "status": 1,
+   "stderr": "Error: unexpected 'else' in \"else\"\nExecution halted\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "else-after-semicolon",
+   "status": 1,
+   "stderr": "Error: unexpected 'else' in \" else\"\nExecution halted\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "else-braced-context",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "else-parenthesized-context",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "else-in-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "condition-zero-null",
+   "status": 1,
+   "stderr": "Error in if (NULL) 1 : argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-zero-logical",
+   "status": 1,
+   "stderr": "Error in if (logical(0)) 1 : argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-zero-list",
+   "status": 1,
+   "stderr": "Error in if (list()) 1 : argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-many",
+   "status": 1,
+   "stderr": "Error in if (c(NA, TRUE)) 1 : the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-many-character",
+   "status": 1,
+   "stderr": "Error in if (c(\"TRUE\", \"FALSE\")) 1 : the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-na",
+   "status": 1,
+   "stderr": "Error in if (NA) 1 : missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-na-integer",
+   "status": 1,
+   "stderr": "Error in if (NA_integer_) 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-na-real",
+   "status": 1,
+   "stderr": "Error in if (NA_real_) 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-na-character",
+   "status": 1,
+   "stderr": "Error in if (NA_character_) 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-nan",
+   "status": 1,
+   "stderr": "Error in if (NaN) 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-integer-and-infinity",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "condition-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "condition-character",
+   "status": 1,
+   "stderr": "Error in if (\"tRuE\") 1 else 2 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-character-standard",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "condition-character-invalid",
+   "status": 1,
+   "stderr": "Error in if (\"yes\") 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-list-one",
+   "status": 1,
+   "stderr": "Error in if (list(TRUE)) 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-symbol",
+   "status": 1,
+   "stderr": "Error in if (quote(x)) 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "condition-complex-missing",
+   "status": 1,
+   "stderr": "Error in if (NA_complex_) 1 : argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-factor-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "for-atomic-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] NA\n[1] FALSE\n[1] \"a\"\n[1] NA\n[1] 1+2i\n[1] 0+2i\n"
+  },
+  {
+   "id": "for-unname",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "for-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2 3\nNULL\n[[1]]\n[1] TRUE\n\n"
+  },
+  {
+   "id": "for-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "for-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "for-quote",
+   "status": 1,
+   "stderr": "Error in for (i in quote(x)) print(i) : invalid for() loop sequence\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "for-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "for-sequence-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "seq\n[1] 1\n[1] 2\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "for-sequence-snapshot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 3\n[1]  1 99  3\n"
+  },
+  {
+   "id": "for-read-old-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "for-loop-variable-modified",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 9\n"
+  },
+  {
+   "id": "for-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "for-next-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "for-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n"
+  },
+  {
+   "id": "while-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "while-skip",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "while-na",
+   "status": 1,
+   "stderr": "Error in while (NA) 1 : missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "while-length",
+   "status": 1,
+   "stderr": "Error in while (c(TRUE, FALSE)) { : the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "while-zero",
+   "status": 1,
+   "stderr": "Error in while (numeric(0)) 1 : argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "while-jumps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "while-condition-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "test\n[1] 4\n"
+  },
+  {
+   "id": "while-condition-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "for-sequence-break",
+   "status": 1,
+   "stderr": "Error in break : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "repeat-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "repeat-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "repeat-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "nested-break-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 1 \n1 3 \n3 1 \n3 3 \n"
+  },
+  {
+   "id": "nested-break-from-sequence",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "break-unwinds-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "next-unwinds-assignment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "break-top",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "next-top",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-centre-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.5\n[1] 5.5\n[1] 5.5\n"
+  },
+  {
+   "id": "switch-string-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b : 2 3 \nQQ : \na : 1 \nA : \nbb : \n"
+  },
+  {
+   "id": "switch-fallthrough-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b : 2 3 \nQQ : Otherwise: last \na : 1 \nA : 1 \nbb : Otherwise: last \n"
+  },
+  {
+   "id": "switch-numeric-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n[1] 1\n[1] 2\n[1] 3\nNULL\n"
+  },
+  {
+   "id": "switch-visibility-example",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.141593\n"
+  },
+  {
+   "id": "switch-exact-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "switch-duplicate-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "switch-multiple-defaults-with-match",
+   "status": 1,
+   "stderr": "Error: duplicate 'switch' defaults: '1' and '2'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-double-default",
+   "status": 1,
+   "stderr": "Error: duplicate 'switch' defaults: '1' and '2'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-early-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "switch-fallthrough",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "switch-trailing-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "switch-no-match-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "switch-selected-null-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "switch-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n[1] 1\n[1] 4\n"
+  },
+  {
+   "id": "switch-selector-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "selector\n[1] 2\n"
+  },
+  {
+   "id": "switch-jump",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "switch-numeric-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"two\"\n[1] \"two\"\n"
+  },
+  {
+   "id": "switch-numeric-missing",
+   "status": 1,
+   "stderr": "Error: empty alternative in numeric switch\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-na-numeric",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "switch-na-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "switch-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "switch-length-zero",
+   "status": 1,
+   "stderr": "Error in switch(NULL, a = 1) : EXPR must be a length 1 vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-length-many",
+   "status": 1,
+   "stderr": "Error in switch(c(\"a\", \"b\"), a = 1) : EXPR must be a length 1 vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-list-selector",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "switch-complex-selector",
+   "status": 0,
+   "stderr": "Warning message:\nimaginary parts discarded in coercion \n",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "switch-factor-selector",
+   "status": 0,
+   "stderr": "Warning message:\nIn switch(f[1], A = \"I am A\", B = \"Bb..\", C = \" is C\") :\n  EXPR is a \"factor\", treated as integer.\n Consider using 'switch(as.character( * ), ...)' instead.\n",
+   "stdout": "[1] \"I am A\"\n"
+  },
+  {
+   "id": "switch-no-alternatives",
+   "status": 0,
+   "stderr": "Warning message:\nIn switch(\"a\") : 'switch' with no alternatives\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-no-selector",
+   "status": 1,
+   "stderr": "Error in switch() : 'EXPR' is missing\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-empty-selector",
+   "status": 1,
+   "stderr": "Error: argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-partial-selector-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "switch-other-selector-name",
+   "status": 1,
+   "stderr": "Error in switch(x = { : supplied argument name 'x' does not match 'EXPR'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-selector-name-later",
+   "status": 1,
+   "stderr": "Error in switch(a = 1, EXPR = \"a\") : \n  supplied argument name 'a' does not match 'EXPR'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-empty-default",
+   "status": 1,
+   "stderr": "Error: argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-quoted-tags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "break-if-no-loop",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "next-arg-no-loop",
+   "status": 1,
+   "stderr": "Error in print(next) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "break-call-no-loop",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "break-paren-no-loop",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "next-bad-arity",
+   "status": 1,
+   "stderr": "Error in next : 1 argument passed to 'next' which requires 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "if-bad-arity",
+   "status": 1,
+   "stderr": "Error in if (NULL) NULL : argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "while-bad-arity",
+   "status": 1,
+   "stderr": "Error in while (TRUE) NULL : \n  1 argument passed to 'while' which requires 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "for-bad-arity",
+   "status": 1,
+   "stderr": "Error in for (a in 1:3) NULL : \n  2 arguments passed to 'for' which requires 3\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "repeat-bad-arity",
+   "status": 1,
+   "stderr": "Error in repeat NULL : 0 arguments passed to 'repeat' which requires 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "for-bad-variable",
+   "status": 1,
+   "stderr": "Error in for (\"i\" in { : non-symbol loop variable\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "if-empty-first",
+   "status": 1,
+   "stderr": "Error: argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "if-empty-then",
+   "status": 1,
+   "stderr": "Error: argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "if-empty-else",
+   "status": 1,
+   "stderr": "Error: argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "for-empty-sequence-arg",
+   "status": 1,
+   "stderr": "Error: argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-unknown-tag-empty",
+   "status": 1,
+   "stderr": "Error in switch(x = , a = 1) : \n  supplied argument name 'x' does not match 'EXPR'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-factor-no-alternatives",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In switch(factor(\"a\")) : EXPR is a \"factor\", treated as integer.\n Consider using 'switch(as.character( * ), ...)' instead.\n2: In switch(factor(\"a\")) : 'switch' with no alternatives\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-zero-no-alternatives",
+   "status": 1,
+   "stderr": "Error in switch(NULL) : EXPR must be a length 1 vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-complex-range",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-large-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "condition-language",
+   "status": 1,
+   "stderr": "Error in if (quote(f(1))) 1 : the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "condition-complex-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "loop-lazy-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "if-absent-then",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "if-extra-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "switch-defaults-after-match",
+   "status": 1,
+   "stderr": "Error: duplicate 'switch' defaults: '1' and '2'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-duplicate-empty-default",
+   "status": 1,
+   "stderr": "Error: duplicate 'switch' defaults: '1' and ''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "switch-fallthrough-skips-all-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "switch-positive-range",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": ""
+  },
+  {
+   "id": "for-quoted-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "for (i in 1:2) break\n"
+  },
+  {
+   "id": "repeat-quoted-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "repeat next\n"
+  },
+  {
+   "id": "switch-na-character-tag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "break-primitive-argument",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "break-primitive-with-formals",
+   "status": 1,
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "break-lazy-no-loop",
+   "status": 1,
+   "stderr": "Error in outer(1, 1, \"+\", break) : \n  no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "next-closure-in-sequence",
+   "status": 1,
+   "stderr": "Error in print(next) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/ctrl/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

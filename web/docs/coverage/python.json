@@ -277,6 +277,34 @@
       "search": "sklearn"
     },
     {
+      "id": "numba",
+      "title": "numba's decorators, as no-ops (jit, njit, prange)",
+      "catalog": {
+        "files": [
+          "numba.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/numba/tests"
+      ],
+      "search": "numba"
+    },
+    {
+      "id": "pil",
+      "title": "Images with PIL (Pillow's Image: PNG files, NumPy arrays, convert, resize)",
+      "catalog": {
+        "files": [
+          "pil.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "optional/pil/tests"
+      ],
+      "search": "PIL"
+    },
+    {
       "id": "mpmath",
       "title": "Arbitrary-precision arithmetic (mpmath)",
       "catalog": {

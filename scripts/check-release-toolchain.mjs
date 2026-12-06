@@ -85,12 +85,15 @@ export const REVIEWED = {
   "scripts/wasm-artifact.mjs": "checks and copies an artifact this run built",
   "scripts/wasm-fetch.mjs": "downloads the pinned modules and checks each sha256 against wasm/pins.json",
   "scripts/release-versions.mjs": "reads package and project files",
+  "scripts/nightly-red.mjs": "reads the nightly run's failed jobs and their logs, and opens or comments on one issue, through gh; runs and fetches no code",
   "scripts/build-cli.mjs": "bundles with the lockfile's tools; deno compile with the pinned deno (its runtimes are that deno's version)",
   "web/build.ts": "bundles with the lockfile's tools and the bundle just built",
   "web/test-cli-assets.mjs": "runs the bundle just built",
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
+  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
+  "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
@@ -204,6 +207,8 @@ export const ENV_REVIEWED = {
   PROFILE: "read by the Windows signing check's own pwsh script",
   ALLOW_FRESH: "read by the wasm-modules action's own install step",
   RELEASE: "read by the wasm-modules action's own fetch step (its release input: add --release)",
+  SAGEBRUSH_CPUS_OVERRIDE: "ci.yml's workflow env: read by scripts/ci-cpus.sh, which ci.yml's nightly-red job doesn't run",
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "ci.yml's workflow env: the Actions cache toolkit's download timeout; a job that can write restores no cache",
   // (cloud-dev.yml and cloud-prod.yml, the hosted service's deploys: read by their own steps and the hosted service's deploy scripts)
   GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (attempt.mjs, record.mjs, issue.mjs)",
   REPO: "the repository those records are in (the same scripts)",
@@ -225,6 +230,8 @@ export const ENV_REVIEWED = {
   CLOUD_SHA: "the DEV size probe and purge canary: the commit deployed, in their records",
   CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
   KEYS_NPM: "the cloud-dev.yml keys-dev: the cf CLI install step's outcome, read by keys-dev.mjs report",
+  APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
+  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a

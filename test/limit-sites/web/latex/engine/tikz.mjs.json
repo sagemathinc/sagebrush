@@ -94,30 +94,6 @@
   "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  },
- "web/latex/engine/tikz.mjs :: expandList :: for (let j = 1; j <= n; j++) { out.push(fmtNum(a + j * step)); if (out.length > TIKZ_LIMITS.EXPAND) fail(\"a \\\\foreach list of more than \" + TIKZ_LIMITS.EXPAND + \" items\"); } #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
-  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
- },
- "web/latex/engine/tikz.mjs :: expandList :: if (Math.abs((z - a) / step) > TIKZ_LIMITS.EXPAND) fail(\"a \\\\foreach range of more than \" + TIKZ_LIMITS.EXPAND + \" items\"); #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
-  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
- },
- "web/latex/engine/tikz.mjs :: expandList :: if (out.length > TIKZ_LIMITS.EXPAND) fail(\"a \\\\foreach list of more than \" + TIKZ_LIMITS.EXPAND + \" items\"); #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
-  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
- },
  "web/latex/engine/tikz.mjs :: foreach :: if (++this.expansions > TIKZ_LIMITS.EXPAND) fail(\"\\\\foreach bodies expanded more than \" + TIKZ_LIMITS.EXPAND + \" times\"); #0": {
   "class": "1",
   "disposition": {
@@ -250,5 +226,45 @@
   "class": "none",
   "owner": "the LaTeX preview's TikZ (@sagebrush-latex)",
   "reason": "matched text that refuses nothing: the line cap's attribute, the path state's cap field, pgfmath's max function"
+ },
+ "web/latex/engine/tikz.mjs :: at :: if (ps.plotAt) xs = expandList(ps.plotAt, TIKZ_LIMITS.ITEMS, \"a plot\"); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+ },
+ "web/latex/engine/tikz.mjs :: at :: xs = Math.abs(d) < 0.0001 ? [A, B] : expandList(A + \",\" + texNum(toSp(a + d)) + \",...,\" + B, TIKZ_LIMITS.ITEMS, \"a plot\"); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+ },
+ "web/latex/engine/tikz.mjs :: expandList :: function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = \"a \\\\foreach list\") { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+ },
+ "web/latex/engine/tikz.mjs :: push :: const push = (x) => { out.push(x); if (out.length > limit) fail(what + \" of more than \" + limit + \" items\"); }; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+ },
+ "web/latex/engine/tikz.mjs :: push :: if (n > limit) fail(what.replace(\" list\", \" range\") + \" of more than \" + limit + \" items\"); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
  }
 }

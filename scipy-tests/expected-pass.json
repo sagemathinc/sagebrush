@@ -1,4 +1,5 @@
 [
+  "test_interpolate.py",
   "test_ivp.py",
   "test_odeint.py",
   "test_optimize.py",

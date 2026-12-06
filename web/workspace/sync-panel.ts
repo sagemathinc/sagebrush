@@ -231,7 +231,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     // (the account the server confirmed for this answer, only: never a guess)
     hash: async () => (last?.verified ? last.account : null),
     sync: () => ({ on: !!last && last.status.state !== "off", used: usedHere || (!!last && last.status.state !== "off") }),
-    enable: () => enableOnce(),
+    enable: (expect) => enableOnce(expect),
     reason: () => owner.own.reason,
     reconcile: () => void owner.reconcile(),
     confirm: confirmFn,
@@ -423,14 +423,18 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
 
   // (one Turn on at a time: a click while one is asking (its status request, its confirm) does nothing)
   let enabling = false;
-  async function enableOnce() {
+  /** `expect`: the account the caller turns sync on for (the E2E section's setup); nothing is sent for any other */
+  async function enableOnce(expect?: string) {
     if (enabling) return;
     enabling = true;
-    try { await enable(); } finally { enabling = false; }
+    try { await enable(expect); } finally { enabling = false; }
   }
-  async function enable() {
+  async function enable(expect?: string) {
     const st = last?.status, bound = last?.account ?? null;
     if (!st) return;
+    // (asked for one account, and another is the verified one now: nothing turned on. The request below names `bound`,
+    //  and the server refuses it for any other signed-in account, so a switch after this point is refused too)
+    if (expect !== undefined && (bound !== expect || !last?.verified)) return poll.request();
     // (the lifecycle this action saw: the answer is applied here only if it is still the one)
     const mark = await readLife(w);
     // (EXACT-ONLY: old sync state here, read afresh: nothing asked of the server; the owner's view says it)

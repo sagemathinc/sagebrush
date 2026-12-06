@@ -1,0 +1,29 @@
+{
+ "recall": 0.6364,
+ "stray": 20,
+ "problems": 7,
+ "strayTokens": [
+  "0\u00d72",
+  "1pt\u00d71",
+  "1\u00d72",
+  "2\u00d71",
+  "3cm1cmsqueezed\u00d71",
+  "5big\u00d71",
+  "7\u00d71",
+  "8\u00d71",
+  "90up\u00d71",
+  "mirror\u00d71",
+  "raisebox\u00d71",
+  "reflectbox\u00d71",
+  "resizebox\u00d72",
+  "rotatebox\u00d71",
+  "scalebox\u00d73"
+ ],
+ "missingTokens": [
+  "big\u00d71",
+  "rorrim\u00d71",
+  "squeezed\u00d71",
+  "up\u00d71"
+ ],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here"
+}

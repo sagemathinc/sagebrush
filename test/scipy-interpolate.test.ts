@@ -1,0 +1,147 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// lib/scipy/interpolate.py where it is not SciPy (scipy-tests/test_interpolate.py
+// compares the rest with SciPy itself): what it does not implement raises
+// NotImplementedError naming it, never a plausible answer; scipy.interpolate
+// loads as a submodule of scipy.
+const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+
+test("scipy.interpolate: what is not ported raises NotImplementedError", () => {
+  const out = py(`
+import numpy as np
+import scipy.interpolate as si
+from scipy.interpolate import interp1d, CubicSpline, PPoly
+x, y = [0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 4.0, 9.0]
+cases = [
+    lambda: interp1d(x, y, kind="cubic"),
+    lambda: interp1d(x, y, kind=2),
+    lambda: si.make_interp_spline,
+    lambda: si.RegularGridInterpolator,
+    lambda: CubicSpline(x, y).roots(),
+    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0])(0.5),
+    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).integrate(0, 2),
+    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).antiderivative(),
+]
+for c in cases:
+    try:
+        c()
+        print("no error")
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not")[0].split(":")[0])
+try:
+    si.no_such_name
+except AttributeError as e:
+    print("AttributeError", e)
+`);
+  assert.equal(out, [
+    "NotImplementedError scipy.interpolate.interp1d(kind='cubic')",
+    "NotImplementedError scipy.interpolate.interp1d(kind=2)",
+    "NotImplementedError scipy.interpolate.make_interp_spline",
+    "NotImplementedError scipy.interpolate.RegularGridInterpolator",
+    "NotImplementedError scipy.interpolate.PPoly.roots",
+    "NotImplementedError scipy.interpolate",
+    "NotImplementedError scipy.interpolate",
+    "NotImplementedError scipy.interpolate",
+    // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
+    "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
+    "",
+  ].join("\n"));
+});
+
+test("scipy.interpolate as an attribute of scipy, and the rows of the gap first seen in published notebooks", () => {
+  const out = py(`
+import scipy
+print(scipy.interpolate.__name__)
+from scipy.interpolate import interp1d, CubicSpline
+f = interp1d([0, 1, 2], [0, 10, 20])
+print(abs(float(f(1.5)) - 15) < 1e-12, abs(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)) - 3.375) < 0.2)
+print(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)))
+`);
+  assert.equal(out, "scipy.interpolate\nTrue True\n3.375000000000001\n"); // (as SciPy prints it)
+});
+
+test("scipy.interpolate.interp1d: a few float points (the fast path) as the general evaluation, on a grid", () => {
+  // (interp1d.__call__ takes a float, a float64 scalar or 0-d array, or up to 16 float points point by point;
+  // each answer here is compared with _Interpolator1D.__call__'s, the general path, in type, dtype, shape,
+  // strides, values (float.hex) and error; and an ascending x skips the sort with the sorted gathers' copies)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+from scipy.interpolate import _Interpolator1D
+nan, inf = float('nan'), float('inf')
+def key(f, xn):
+    try:
+        r = f(xn)
+    except Exception as e:
+        return ('E', type(e).__name__, str(e))
+    vals = [complex(v) for v in np.asarray(r, dtype=complex).ravel().tolist()]
+    return (type(r).__name__, str(r.dtype), r.shape, r.strides,
+            [(v.real.hex() if v.real == v.real else 'nan', v.imag.hex() if v.imag == v.imag else 'nan') for v in vals])
+x = np.array([-1.0, 0.0, 0.5, 0.5, 2.0, 3.5])
+ys = [(np.array([1.0, -2.0, 0.25, 4.0, 1e300, -0.0]), -1),
+      (np.array([[1.0, 2.0], [0.0, -1.0], [3.0, 3.0], [5.0, 1.0], [2.0, 2.0], [7.0, -7.0]]), 0),
+      (np.array([[1.0, 0.0, 3.0, 5.0, 2.0, 7.0], [2.0, -1.0, 3.0, 1.0, 2.0, -7.0]]), -1),
+      (np.array([1, 2, 3, 4, 5, 6]), 0),
+      (np.array([1 + 1j, 2, 3j, 4, 5, 6]), 0)]
+fills = [dict(), dict(bounds_error=False), dict(bounds_error=False, fill_value=0.5),
+         dict(fill_value='extrapolate'), dict(bounds_error=False, fill_value=(-1.0, 1.0)),
+         dict(bounds_error=False, fill_value=1j)]
+pts = [-2.0, -1.0, 0.0, 0.25, 0.5, 1.0, 3.5, 4.0, nan, inf, -inf]
+xns = pts + [np.float64(0.75), np.array(1.25), [0.0, 0.3, 5.0], np.array([0.5, -3.0]), [0.1] * 16]
+n = bad = 0
+for kind in ['linear', 'nearest', 'nearest-up', 'previous', 'next']:
+    for y, axis in ys:
+        for fk in fills:
+            f = interp1d(x, y, kind=kind, axis=axis, **fk)
+            for xn in xns:
+                n += 1
+                if key(f, xn) != key(lambda v: _Interpolator1D.__call__(f, v), xn):
+                    bad += 1
+                    print('differs', kind, y.dtype, axis, fk, xn)
+fast = sum(interp1d(x, ys[0][0], kind=k, bounds_error=False)._evaluate_points([0.25, 9.0]) is not None
+           for k in ['linear', 'nearest', 'nearest-up', 'previous', 'next'])
+print(n, bad, fast)
+xs = np.array([0.0, 1.0, 1.0, 2.0]); yv = np.array([[1.0, 2.0, 3.0, 4.0]])
+for copy in (True, False):
+    g = interp1d(xs, yv, copy=copy)
+    print(g.x is xs, g.y is yv, g.x.tolist() == xs.tolist(), g.y.flags['C_CONTIGUOUS'], g.y.tolist() == yv.tolist())
+`);
+  assert.equal(out, "2400 0 5\nFalse False True True True\nFalse False True True True\n");
+});
+
+test("interp1d's fast paths leave to the general path: a read-only provider's array, complex data, a non-bool bounds_error, a wide row", () => {
+  // (each as master gives it: the constructor's arrays writable copies; a complex fill's NaN bytes kept; a
+  // bounds_error array's ambiguous truth raised; a wide 2-D y evaluated by the array kernels)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+class Frozen:
+    def __array__(self, dtype=None, copy=None):
+        a = np.array([2., 3.], dtype=dtype)
+        a.flags.writeable = False
+        return a
+f = interp1d([0., 1.], Frozen())
+f.y[0] = 9.
+print(float(f(0.0)))
+fill = np.frombuffer(bytes.fromhex("0000000000000040785600000000f07f"), dtype=np.complex128)
+print(interp1d([0., 1.], [1.+3j, 2.+4j], kind="nearest", bounds_error=False, fill_value=fill)(2.0).tobytes().hex())
+try:
+    interp1d([0., 1.], [2., 3.], bounds_error=np.array([True, False]))(0.5)
+except ValueError:
+    print("ValueError")
+class LazyLinear(interp1d):
+    def __init__(self, x, y):
+        self.pending = (x, y)
+    def _prepare_x(self, x):
+        if self.pending is not None:
+            super().__init__(*self.pending)
+            self.pending = None
+        return super()._prepare_x(x)
+print(float(LazyLinear([0., 1.], [10., 20.])(0.5)))
+y = np.arange(65536.).reshape(8, 8192)
+print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
+`);
+  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)", ""].join("\n"));
+});

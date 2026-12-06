@@ -71,7 +71,7 @@ pub const SMALL_MAX_REQUEST: usize = 256;
 // (the peaks: the largest of the closed forms over the admitted corners, 53.3
 // MiB for the series ops and 29.0 MiB for sigma_table, with room; the
 // corner test in tests/series_ops.rs checks them)
-pub static OPS: [SeriesOp; 16] = [
+pub static OPS: [SeriesOp; 17] = [
     SeriesOp { name: "series_mul", max_request: SERIES_MAX_REQUEST, peak: 64 * MIB, work: zseries::WORK_MAX, run: series_mul },
     SeriesOp { name: "series_pow", max_request: SERIES_MAX_REQUEST, peak: 64 * MIB, work: zseries::WORK_MAX, run: series_pow },
     SeriesOp { name: "series_euler", max_request: SMALL_MAX_REQUEST, peak: 8 * MIB, work: zseries::WORK_MAX, run: series_euler },
@@ -101,6 +101,8 @@ pub static OPS: [SeriesOp; 16] = [
     // (floor division of an integer polynomial by a nonzero integer, per
     // coefficient: pscale's path, the divisions prepaid)
     SeriesOp { name: "zpoly_fdiv", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_fdiv },
+    // (composition reserves its own peak on the shared memory ledger)
+    SeriesOp { name: "poly_compose", max_request: zmul::REQUEST_MAX as usize, peak: u64::MAX, work: zmul::WORK_MAX, run: poly_compose },
 ];
 
 /// The admitted request's path: run, then the reply text (an error reply
@@ -108,8 +110,11 @@ pub static OPS: [SeriesOp; 16] = [
 pub(crate) fn run(op: &SeriesOp, req: &str) -> String {
     match (op.run)(req, op) {
         Ok(s) => s,
-        Err(e) if e.contains(zseries::INTERNAL_PREFIX) => json!({ "error": e, "internal": true }).to_string(),
-        Err(e) => json!({ "error": e }).to_string(),
+        Err(e) => match super::REFUSED.with(|c| c.borrow_mut().take()) {
+            Some(r) => json!({ "memory": super::memory_error_value(&r) }).to_string(),
+            None if e.contains(zseries::INTERNAL_PREFIX) => json!({ "error": e, "internal": true }).to_string(),
+            None => json!({ "error": e }).to_string(),
+        },
     }
 }
 
@@ -494,4 +499,22 @@ fn qpoly_eval(req: &str, op: &SeriesOp) -> Result<String, String> {
     let pre = |e: String| format!("{}: {}", name, e);
     let (ca, cb) = (qpoly::scan(a).map_err(pre)?, qpoly::scan(b).map_err(pre)?);
     peval::reply(&ca, &cb, req.len() as u64, &qpoly::CAPS).map_err(pre)
+}
+
+/// poly_compose: {a, b} -> a(b) over Z or Q, in the hex token format.
+fn poly_compose(req: &str, op: &SeriesOp) -> Result<String, String> {
+    let name = op.name;
+    let [a, b] = fields(req, ["a", "b"], name)?;
+    let (a, b) = (need(get_str(a, "a", name)?, "a", name)?, need(get_str(b, "b", name)?, "b", name)?);
+    let pre = |e: String| format!("{}: {}", name, e);
+    let (ca, cb) = (qpoly::scan(a).map_err(pre)?, qpoly::scan(b).map_err(pre)?);
+    qpoly::compose_reply(&ca, &cb, req.len() as u64, |bytes| {
+        sagebrush_ledger::reserve("polynomial composition", bytes).map_err(|e| {
+            let message = e.to_string();
+            if let sagebrush_ledger::EngineError::Memory(r) = e {
+                super::REFUSED.with(|c| *c.borrow_mut() = Some(r));
+            }
+            message
+        })
+    }).map_err(pre)
 }
