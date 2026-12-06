@@ -10,7 +10,7 @@ import operator
 
 import numpy as np
 
-from ._pd_errors import unsupported_name
+from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
@@ -82,6 +82,7 @@ def _column_of(values, dtype):
     return Column(dtype, list(values))
 
 
+_HINT = hint("pandas.DataFrame")
 _PLAIN_LABELS = (int, float, str, bytes, bool, type(None), Timestamp)
 
 
@@ -1041,7 +1042,14 @@ class DataFrame(object):
             from ._pd_names import DATAFRAME
             if name in DATAFRAME:
                 raise unsupported_name("DataFrame.%s" % name)
-        raise AttributeError("'DataFrame' object has no attribute '%s'" % name)
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
+        # AttributeError, with its name and obj, as pandas')
+        if name.startswith("_") or type(self) is not DataFrame:
+            raise context(AttributeError("'DataFrame' object has no attribute '%s'" % name), name, self)
+        # (missing()'s error, made here: a hasattr() probe pays no call for it)
+        e = context(NotInSagebrushYet("'DataFrame' object has no attribute '%s'" % name), name, self)
+        e._pd_missing_hint = _HINT
+        raise e
 
     # --- arithmetic (_pd_frame_arith) ---------------------------------------
 

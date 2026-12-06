@@ -2202,3 +2202,11 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         (fig if fig is not None else plt.gcf()).colorbar(art, cax=cbar_ax, ax=None if cbar_ax is not None else ax,
                                                           **(cbar_kws or {}))
     return ax
+
+
+# (a FacetGrid's or JointGrid's missing public attribute says it is not in Sagebrush yet; a name the module lacks keeps
+# its own NotImplementedError above, naming what is)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

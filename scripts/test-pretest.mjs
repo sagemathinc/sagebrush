@@ -11,6 +11,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as C from "../ci/pretest/controller.mjs";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { clean, gcpWhy, pretestVm, safeWord } from "../ci/pretest/vm.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const workerPath = join(root, "ci", "pretest", "worker-run.mjs");
@@ -450,6 +453,99 @@ try {
   ok(/--image=pretest-base-20261204 /.test(create) && !/--image-family/.test(create) && good.calls.indexOf(create) === 1,
     "build.sh: a pretest-base-* image is the create's --image, right after the lookup");
   rmSync(d, { recursive: true, force: true });
+}
+
+// ---- what a GCP refusal names, by allowlist (vm.mjs gcpWhy; Codex on #4644: no set of patterns can show free text free
+// of credentials, so none of it is shown): its status and reasons, permission names and resource paths; the rest omitted
+{
+  const said = (message, reason = "forbidden") => ({ status: 403, json: { error: { code: 403, status: "PERMISSION_DENIED", message, errors: [{ reason }] } } });
+  const perm = gcpWhy(said("Required 'compute.images.list' permission for 'projects/sagebrush-pretest'"));
+  ok(perm === "PERMISSION_DENIED forbidden; compute.images.list; [rest omitted]", `the permission a refusal names is shown, with its status and reason (${perm})`);
+  const path = gcpWhy(said("Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1'"));
+  ok(path.includes("compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1"), `and the resource path it names (${path})`);
+  const image = gcpWhy(said("The resource 'projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41' is not ready", "resourceNotReady"));
+  ok(image.includes("projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41"), `an image's whole name is shown, never masked (${image})`);
+  ok(gcpWhy({ status: 403, json: {} }) === "" && gcpWhy(undefined) === "" && gcpWhy({ json: { error: { message: { toString: 0 }, errors: "x", status: "not ok" } } }) === "", "no error, or one of the wrong shape: nothing");
+  ok(gcpWhy(said("")) === "PERMISSION_DENIED forbidden", "no message: the status and reason, nothing omitted");
+  ok(gcpWhy(said("x", "quota exceeded; rm -rf")) === "PERMISSION_DENIED; [rest omitted]" && safeWord("bad reason!") === "[omitted]" && safeWord("forbidden") === "forbidden", "a reason that isn't one word is left out");
+  // (every credential shape, the two Codex found included: none of its characters is shown)
+  const key = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => (i === 15 ? 252 : 7))).toString("base64");
+  const jwt = Buffer.from(' {"alg":"none"}').toString("base64url") + "." + Buffer.from(' {"sub":"me"}').toString("base64url") + ".";
+  const shapes = { "a standard Base64 key": `key ${key} here`, "a JWT whose JSON begins with a space": `assertion ${jwt}`, "a Bearer value": "Authorization: Bearer sk-abc123DEF456", "an OAuth token": "token ya29.a0AfB_byC-1234567890abc", "a GitHub token": "ghp_0123456789abcdefAB", "a key in a URL": "https://user:p4ssw0rd@example.com/x" };
+  for (const [what, text] of Object.entries(shapes)) {
+    const out = gcpWhy(said(`refused: ${text}`));
+    ok(out === "PERMISSION_DENIED forbidden; [rest omitted]", `${what}: not shown (${out})`);
+  }
+  // (a path or permission look-alike carrying anything but its safe characters is left out too)
+  const odd = gcpWhy(said("projects/sagebrush-pretest/zones/us-central1-a/instances/x?token=abc projects/sagebrush-pretest/global/images/IMG"));
+  ok(!odd.includes("token") && !odd.includes("IMG") && !odd.includes("projects/"), `a path with a query or capitals is left out (${odd})`);
+  ok(clean("a\nb\tc\u0000d\u00e9") === "a b cd" && clean("abcd", 2).length <= 2 && clean({ toString: 0 }) === "" && clean("y".repeat(300)).length === 200, "clean (the controller's own words): printable only, clipped");
+  const pf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/preflight.mjs"), "utf8");
+  ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 3 && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf) && /safeWord\(String\(r\.json\?\.error\?\.errors/.test(pf), "the preflight prints the allowlisted refusal on FAIL and its two INFO refusals, never on a PASS, and its reason only as a word");
+}
+
+// ---- a VM refusal's own words reach the controller's log, never the line (Codex on #4644: the service dropped them)
+{
+  const words = "list images: 403: Required 'compute.images.list' permission for 'projects/sagebrush-pretest'";
+  const refuse = (code) => fakeVm({ create: () => { throw Object.assign(new Error(words), { code }); } });
+  const r = await C.runShard(refuse("image"), base);
+  ok(r.final.outcome === "infra" && r.final.detail === words, "a refused create keeps its error's words on the attempt (sanitized)");
+  const line = await C.measurePr(refuse("image"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(C.detailsOf(line).includes(words) && !JSON.stringify(line).includes("compute.images.list"), "the measured line carries them for the log only: never serialized (a train's check posts its line)");
+  const odd = await C.runShard(fakeVm({ create: () => { throw new TypeError("fetch failed: https://x/?key=ya29.LEAKLEAK"); } }), base);
+  ok(odd.final.detail === "TypeError" && !JSON.stringify(odd).includes("LEAK"), "an error that isn't a VmError (no code) logs only its class, never its message");
+  const lineR = await C.measurePr(refuse("rights"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(lineR.outcome === "rights" && C.detailsOf(lineR)[0] === words, "a refusal of rights carries GCP's words too");
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/controller.mjs"), "utf8");
+  ok(/for \(const d of detailsOf\(line\)\) log\(`PR \$\{pr\}: \$\{d\}`\)/.test(src) && /should have \(PR \$\{pr\}\): stopped\$\{detailsOf\(line\)\.length/.test(src) && /l\.slice\(0, 600\)/.test(src), "main logs each attempt's words and puts the first in a rights stop; preflight lines keep 600 characters");
+}
+
+// ---- vm.mjs's refusals carry GCP's words, redacted (Codex on #4644): images list, insert 409, quota and 503
+{
+  const d5 = mkdtempSync(join(tmpdir(), "pretest-vmwords-"));
+  const keygen = (cmd, args) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.kill = () => {};
+    setImmediate(() => {
+      const f = args[args.indexOf("-f") + 1];
+      writeFileSync(f, "private"); writeFileSync(f + ".pub", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA pretest\n");
+      child.stdout.end();
+      child.emit("close", 0);
+    });
+    return child;
+  };
+  const TOKEN = "ya29.LEAKLEAKLEAKLEAKLEAK";
+  const vmWith = (insert, images = null) => {
+    const logs = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return images ?? { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: [] } };
+      if (method === "POST" && path.endsWith("/instances")) return insert();
+      if (method === "DELETE") return { status: 404, json: {} };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: keygen, sleep: async () => {}, tmp: join(d5, "k"), ledger: join(d5, `l${Math.random()}.jsonl`), log: (o) => logs.push(o), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    return { vm, logs };
+  };
+  const refusal = (status, message, reason = "forbidden") => ({ status, json: { error: { code: status, message: `${message} (token ${TOKEN})`, errors: [{ reason }] } } });
+  const why = async (vm) => { try { await vm.create({ run: "7-x", shard: "0" }); return "created"; } catch (e) { return e.message; } }; // (a VmError's message begins with its code)
+  try {
+    const img = await why(vmWith(() => refusal(500, "x"), refusal(403, "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'")).vm);
+    ok(img === "image: list images: 403: forbidden; compute.images.list; [rest omitted]", `the images list's refusal names the permission and nothing else of the message (${img})`);
+    const exists = await why(vmWith(() => refusal(409, "The resource 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0' already exists", "alreadyExists")).vm);
+    ok(exists === "exists: pretest-w-7-x-0 already exists: alreadyExists; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 409 names its reason and the resource (${exists})`);
+    const q = vmWith(() => refusal(503, "The zone does not have enough resources available", "resourceNotReady"));
+    const cap = await why(q.vm);
+    ok(cap === "capacity: no zone had spot capacity for any type (last: 503: resourceNotReady; [rest omitted])", `a 503 that ends the zones names its reason in the capacity error (${cap})`);
+    ok(q.logs.some((l) => l.vm === "insert_refused" && l.reason === "resourceNotReady" && l.message === "resourceNotReady; [rest omitted]"), "...and in the insert_refused log record");
+    const bad = vmWith(() => refusal(503, "x", "not a word; ya29.LEAK"));
+    await why(bad.vm);
+    ok(bad.logs.some((l) => l.vm === "insert_refused" && l.reason === "[omitted]") && !JSON.stringify(bad.logs).includes("LEAK"), "a reason that isn't one word is omitted from the log record");
+    const rights = await why(vmWith(() => refusal(403, "Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0'")).vm);
+    ok(rights === "rights: insert pretest-w-7-x-0: 403: forbidden; compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 403 (rights) names the permission and the resource (${rights})`);
+    for (const out of [img, exists, cap, rights]) ok(!out.includes("LEAK") && !out.includes("ya29"), `(no part of the message's credential: ${out.slice(0, 40)})`);
+  } finally { rmSync(d5, { recursive: true, force: true }); }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

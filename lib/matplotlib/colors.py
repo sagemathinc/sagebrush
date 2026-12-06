@@ -754,3 +754,9 @@ def to_rgb(c):
 def to_hex(c, keep_alpha=False):
     rgba = to_rgba(c)
     return "#" + "".join("%02x" % round(v * 255) for v in (rgba if keep_alpha else rgba[:3]))
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

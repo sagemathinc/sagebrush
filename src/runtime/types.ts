@@ -1208,7 +1208,59 @@ exc("KeyError", LookupError, (c) => {
   method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
-exc("AttributeError", Exception);
+const AttributeError = exc("AttributeError", Exception);
+// (CPython's name and obj members: slots kept out of the instance dict, None until set. Pickled and copied as
+// before them, AttributeError and its subclasses alike (object's reduce, the state its __getstate__ gives), with the
+// name added to the dict part of that state, where it was kept before; obj never pickled, as CPython's (a miss's is
+// its module or object). A state's "name" or "obj" restored into the instance dict, as a pickle written before them,
+// is read back from there.)
+for (const k of ["name", "obj"]) {
+  const slot = "$attr_" + k;
+  getset(AttributeError, k,
+    (o: any) => (o[slot] !== undefined ? o[slot] : Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null),
+    (o: any, v: any) => void setAttrSlot(o, slot, v),
+    (o: any) => {
+      delete o[slot];
+      if (Object.prototype.hasOwnProperty.call(o, k)) delete o[k];
+    });
+}
+function setAttrSlot(o: any, slot: string, v: any): void {
+  Object.defineProperty(o, slot, { value: v, writable: true, enumerable: false, configurable: true });
+}
+method(AttributeError, "__getstate__", (self: any) => {
+  const state = object.$dict.get("__getstate__")(self);
+  const extra: [string, any][] = [];
+  if (self.$attr_name !== undefined) extra.push(["name", self.$attr_name]);
+  if (extra.length === 0) return state;
+  const slotted = Array.isArray(state) && !(state instanceof PyDict);
+  const base = slotted ? state[0] : state;
+  const d = new PyDict();
+  if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
+  for (const [k, v] of extra) dictSet(d, k, v);
+  return slotted ? tuple([d, state[1]]) : d;
+});
+// The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
+// have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint
+// of its hook, $hint (where to search for what Sagebrush has), made only when it is shown: a miss that hasattr()
+// catches costs what a plain one does. The `_not_yet` module makes them (modules.ts), as does the runtime for a
+// module or class with a __sagebrush_missing__ hook (object.ts raiseMissing).
+export const NotYetError = objectType("AttributeError", [AttributeError], new Map(), "builtins");
+const notYetStr = method(NotYetError, "__str__", (self: any) => {
+  const s = BaseException.$dict.get("__str__")(self);
+  const h = self.$hint;
+  const r = h === undefined || h === null ? "" : callObj(h, [self.$attr_name ?? null]);
+  return typeof r === "string" ? s + r : s;
+});
+method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(self))})`);
+// (pickled and copied as the builtin it is named for, with the message as shown, its instance dict (an attribute
+// set on it, its __notes__) and its name: it unpickles as a plain AttributeError, as CPython's error for the same
+// miss does; the hint's hook, kept outside the dict, not pickled)
+method(NotYetError, "__reduce__", (self: any) => {
+  const state = new PyDict();
+  for (const k of attrNames(self)) if (k !== "args") dictSet(state, k, self[k]);
+  if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
+  return tuple([AttributeError, tuple([notYetStr(self)]), state]);
+});
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and
@@ -1861,6 +1913,8 @@ export function floatCall(x: any = 0): any {
   if (typeof x === "string") {
     const v = parseFloatLiteral(x);
     if (v === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+    // (-nan keeps its sign bit, as CPython's)
+    if (v !== v && stripAscii(asciiNumeral(x)).startsWith("-")) return O.floatFromBits(0xfff8000000000000n);
     return O.mkfloat(v);
   }
   // (as CPython's PyNumber_Float: an int or float as it is; else __float__,

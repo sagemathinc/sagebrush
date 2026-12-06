@@ -24,6 +24,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { clean } from "./vm.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -208,7 +209,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
       created = await vm.create({ run, shard });
     } catch (e) {
       const code = String(e?.code ?? "create");
-      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20) });
+      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20), detail: detailOf(e) });
     }
     name = created.name;
     setName(name);
@@ -227,7 +228,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code });
     return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code });
   } catch (e) {
-    return out("infra", { why: "error", detail: String(e?.message ?? e).slice(0, 200) });
+    return out("infra", { why: "error", detail: detailOf(e) });
   }
 }
 
@@ -244,14 +245,24 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     : finals.includes("red") ? "red" : "green";
   const jobs = {}, seconds = {};
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
-  return {
+  // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
+  const details = [...new Set(results.flatMap((r) => r.attempts).map((a) => a.detail).filter(Boolean))].slice(0, 5);
+  const line = {
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
     shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
     jobs, seconds,
   };
+  if (details.length) Object.defineProperty(line, DETAILS, { value: details, enumerable: false });
+  return line;
 }
+// (an error's words for the log: a VmError's (code set), which are the controller's own and gcpWhy's allowlist; of any
+//  other error only its class, as its message may quote anything)
+const detailOf = (e) => (typeof e?.code === "string" ? clean(e.message, 300) : clean(e?.name ?? "error", 60));
+// (a line's attempts' own words: a symbol, never serialized; empty for a line without them)
+const DETAILS = Symbol("details");
+export const detailsOf = (line) => line?.[DETAILS] ?? [];
 
 export function parseArgs(argv) {
   const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
@@ -304,7 +315,8 @@ export function makeVm(vmModule, a) {
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
 export function runPreflight(log = console.log) {
   const r = spawnSync(process.execPath, [new URL("./preflight.mjs", import.meta.url).pathname], { encoding: "utf8", timeout: 15 * 60_000 });
-  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 200)}`);
+  // (600: a check's own text and GCP's message, itself clipped at 200 by vm.mjs clean, both fit)
+  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 600)}`);
   return r.status === 0;
 }
 
@@ -342,8 +354,9 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     wrote++;
     if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
-    // (a refusal of rights means the project isn't as set up: stop, for a person to look)
-    if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
+    for (const d of detailsOf(line)) log(`PR ${pr}: ${d}`);
+    // (a refusal of rights means the project isn't as set up: stop, for a person to look, with GCP's words when it said any)
+    if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped${detailsOf(line).length ? `: ${detailsOf(line)[0]}` : ""}`);
   }
   return wrote;
 }

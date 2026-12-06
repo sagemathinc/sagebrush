@@ -26,6 +26,19 @@ from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, 
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
+try:
+    from matplotlib import _names
+except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
+    class _names:
+        AXES = FIGURE = PYPLOT = ()
+try:
+    from _not_yet import hint_known as _hint_known, missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: no hook, the plain AttributeError)
+    def _hint_known(what, label, names):
+        return None
+
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 
 PT = 100 / 72  # pixels per point at 100 dpi
 
@@ -115,6 +128,24 @@ def _parse_fmt(fmt):
     return color, marker, ls
 
 
+def _step_expand(xs, ys, where):
+    """the vertices a step line is drawn through: where 'post' each value holds until the next x, else ('pre') each
+    value holds from the previous x"""
+    sx, sy = [], []
+    for i in builtin_range(min(len(xs), len(ys))):
+        if i == 0:
+            sx.append(xs[0])
+            sy.append(ys[0])
+            continue
+        if where == "post":
+            sx += [xs[i], xs[i]]
+            sy += [ys[i - 1], ys[i]]
+        else:
+            sx += [xs[i - 1], xs[i]]
+            sy += [ys[i], ys[i]]
+    return sx, sy
+
+
 def _first_dim_shape(v):
     """the shape matplotlib's plot checks for x or y: the value as a NumPy array, at least 1-D (a scalar is (1,)); a
     sized value NumPy here doesn't read as a sequence (an array.array, a deque, a dict's values or keys, integers past
@@ -131,7 +162,75 @@ def _first_dim_shape(v):
     return tuple(np.atleast_1d(a).shape)
 
 
-def _list(v):
+def _ragged(v):
+    """None when NumPy can make a rectangular array of v, else the shape it detected before the inhomogeneous part
+    (sequences mixed with other values, None too, or rows of different lengths, at any depth); a 0-d array is a
+    value"""
+    import numpy as np
+
+    def seq(e):
+        return isinstance(e, (list, tuple)) or (isinstance(e, np.ndarray) and e.ndim >= 1)
+
+    memo = {}
+
+    def shape(e, seen=()):
+        # (the shape, and whether it is whole; a sequence holding itself is ragged; one shared by several rows is
+        # looked at once)
+        if not seq(e):
+            return (), True
+        if isinstance(e, np.ndarray) and e.dtype != object:
+            return tuple(e.shape), True
+        if id(e) in seen:
+            return (), False
+        if id(e) in memo:
+            return memo[id(e)]
+        memo[id(e)] = r = _shape_of(e, [shape(t, seen + (id(e),)) for t in e])
+        return r
+
+    def _shape_of(e, subs):
+        if all(ok for _, ok in subs) and len({s for s, _ in subs}) <= 1:
+            return (len(subs),) + (subs[0][0] if subs else ()), True
+        common = subs[0][0]
+        for s, _ in subs[1:]:
+            k = 0
+            while k < min(len(common), len(s)) and common[k] == s[k]:
+                k += 1
+            common = common[:k]
+        return (len(subs),) + common, False
+
+    if not isinstance(v, np.ndarray) and hasattr(v, "__array__"):
+        # (an array-like NumPy reads through __array__, as matplotlib's asarray does)
+        try:
+            v = np.asarray(v)
+        except (TypeError, ValueError):
+            pass
+    if not seq(v):
+        return None
+    s, ok = shape(v)
+    return None if ok else s
+
+
+def _step_vertex(v):
+    """a step line's vertex as plot draws it: a float, None for a missing or non-finite value, else as given"""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return v
+    return f if math.isfinite(f) else None
+
+
+def _column(rows, j):
+    """column j of a 2-D array given as rows (a one-column array's only column): floats where every value of the
+    array is a number, as NumPy makes a float array of it, else the values as given, as its object array"""
+    import numpy as np
+    numeric = all(isinstance(v, (int, float, np.number)) for r in rows for v in r)
+    return [float(v) if numeric else v for v in (r[j if len(r) > 1 else 0] for r in rows)]
+
+
+def _list(v, keep_none=False):
+    """v as a list of floats (its rows kept as lists); keep_none keeps a None in it (plot's coordinates, a gap)"""
     if v is None:
         return None
     if isinstance(v, (int, float)):
@@ -139,7 +238,22 @@ def _list(v):
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
         v = tolist()
-    return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
+        if not isinstance(v, list):
+            # (a 0-d array: its one value)
+            v = [v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
+
+
+def _given_values(v):
+    """a line setter's values as given (a NumPy array's as Python's), for its getter, as matplotlib keeps them"""
+    if isinstance(v, (int, float)):
+        return [v]
+    tolist = getattr(v, "tolist", None)
+    if tolist is not None:
+        v = tolist()
+        if not isinstance(v, list):
+            return [v]
+    return list(v)
 
 
 def _given_data(given, drawn):
@@ -214,13 +328,19 @@ class Line2D:
         # the drawn ones skip them. orig=False: matplotlib's processed data, x and y as floats broadcast together)
         if orig:
             p = self._prim
-            return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
+            if hasattr(p, "_xgiven"):
+                # (set_xdata's values as given: Decimals, Fractions, integers and booleans too; a step line's
+                # data as given, its vertices drawn as steps)
+                return list(p._xgiven)
+            return _given_data(getattr(p, "_xdata", p.xs), p.xs)
         return self._cached("x")[0]
 
     def get_ydata(self, orig=True):
         if orig:
             p = self._prim
-            return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
+            if hasattr(p, "_ygiven"):
+                return list(p._ygiven)
+            return _given_data(getattr(p, "_ydata", p.ys), p.ys)
         return self._cached("y")[1]
 
     def _cached(self, axis):
@@ -237,7 +357,8 @@ class Line2D:
         if getattr(p, "_proc", None) is None:
             try:
                 p._proc = self._processed()
-            except ValueError:
+            except (ValueError, TypeError):
+                # (none yet: data that can't be processed (shapes that don't broadcast, dates) is processed when read)
                 p._proc = None
         p._stale = getattr(p, "_stale", set()) | {axis}
 
@@ -276,16 +397,48 @@ class Line2D:
         self._mark_stale("x")
         self._hold_limits()
         p = self._prim
-        p.xs = [None if v is None else float(v) for v in _list(x)]
-        p._xgiven = list(p.xs)
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
+        p._xgiven = _given_values(x)
+        try:
+            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+        except BaseException:
+            if had:
+                p._xgiven = before
+            else:
+                del p._xgiven
+            raise
+        self._restep()
 
     def set_ydata(self, y):
         # (drawn as before; the values as given kept for get_ydata)
         self._mark_stale("y")
         self._hold_limits()
         p = self._prim
-        p.ys = [None if v is None else float(v) for v in _list(y)]
-        p._ygiven = list(p.ys)
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
+        p._ygiven = _given_values(y)
+        try:
+            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+        except BaseException:
+            if had:
+                p._ygiven = before
+            else:
+                del p._ygiven
+            raise
+        self._restep()
+
+    def _restep(self):
+        # (a step line draws its data as steps again, as matplotlib's drawstyle does)
+        p = self._prim
+        where = getattr(p, "_step_where", None)
+        if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
+            sx, sy = _step_expand(p._xgiven, p._ygiven, where)
+            # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
+            # isn't a number (a date) as given)
+            p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -977,18 +1130,6 @@ class ErrorbarContainer(tuple):
         return "<ErrorbarContainer object of %d artists>" % len(self)
 
 
-def _missing(what):
-    """the hint for a name of matplotlib's that Sagebrush lacks (an
-    AttributeError's, src/runtime/object.ts missingHint)"""
-    def hint(name):
-        from matplotlib import _names
-        if name in getattr(_names, what.upper()):
-            return (": matplotlib's %s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python,"
-                    " or the search box)" % (what, name, name))
-        return None
-    return hint
-
-
 def _axes_style():
     """The rc settings an Axes takes when it is made, as matplotlib's do
     (so a style in a with-block stays with the plots made in it): its
@@ -1200,7 +1341,7 @@ def _rgba_css(r):
 
 
 class Axes:
-    __sagebrush_missing__ = _missing("Axes")
+    __sagebrush_missing__ = _hint_known("matplotlib.axes.Axes", "matplotlib's Axes", _names.AXES)
 
     def __init__(self, fig, rect):
         self.figure = fig
@@ -1372,10 +1513,14 @@ class Axes:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
         args = list(args)
         groups = []
+        none_x = set()
         while args:
             a = args.pop(0)
             if args and not isinstance(args[0], str):
                 x, y = a, args.pop(0)
+                if x is None:
+                    # (an x given as None: matplotlib's ValueError, not the indices)
+                    none_x.add(len(groups))
             else:
                 x, y = None, a
             fmt = args.pop(0) if args and isinstance(args[0], str) else ""
@@ -1395,8 +1540,16 @@ class Axes:
             raise ValueError(message)
 
         for k, (x, y, fmt) in enumerate(groups):
-            if y is None:
+            if y is None or k in none_x:
                 refused(k, "x, y, and format string must not be None")
+            # (a ragged x or y, a None among sequences too, NumPy's ValueError as matplotlib's asarray raises it)
+            for v in ((x, y) if x is not None else (y,)):
+                detected = _ragged(v)
+                if detected is not None:
+                    refused(k, "setting an array element with a sequence." if hasattr(v, "dtype") else
+                            "Input could not be cast to an at-least-1D NumPy array" if x is None else
+                            "setting an array element with a sequence. The requested array has an inhomogeneous shape "
+                            "after %d dimensions. The detected shape was %r + inhomogeneous part." % (len(detected), detected))
             if x is not None:
                 sx, sy = _first_dim_shape(x), _first_dim_shape(y)
                 if sx[:1] != sy[:1]:
@@ -1417,14 +1570,15 @@ class Axes:
                         g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         out = []
         for x, y, fmt in groups:
-            ys = _list(y)
+            # (a None among the coordinates kept, as matplotlib's object array, read back as given and drawn as a gap)
+            ys = _list(y, keep_none=True)
             if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
                 cols = list(zip(*ys))
-                xs0 = _list(x) if x is not None else list(range(len(ys)))
+                xs0 = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
                 for col in cols:
                     out.extend(self.plot(xs0, list(col), fmt, **kw))
                 continue
-            xs = _list(x) if x is not None else list(range(len(ys)))
+            xs = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
             fc, fm, fl = _parse_fmt(fmt)
             ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))
@@ -1461,6 +1615,12 @@ class Axes:
                              "marker": "None" if marker in (None, "", " ", "none") else marker,
                              "linewidth": lw, "markersize": ms, "child_label": "_child%d" % len(self._prims)}
             out.append(Line2D(self._add(p, scalex, scaley)))
+        if not out:
+            # (no line made, from no arguments or arrays with no columns: matplotlib's plot still asks each axis it
+            # scales to autoscale, which from no data is -0.055 to 0.055)
+            for a, scale in (("x", scalex), ("y", scaley)):
+                if scale:
+                    self._opts[a + "autoscale_empty"] = True
         return out
 
     def quiver(self, *args, color=_K, cmap=None, norm=None, label=None, alpha=None, scale=None, scale_units=None,
@@ -2067,19 +2227,23 @@ class Axes:
 
     def step(self, x, y, *args, where="pre", **kw):
         xs, ys = _list(x), _list(y)
-        sx, sy = [], []
-        for i in builtin_range(len(xs)):
-            if i == 0:
-                sx.append(xs[0])
-                sy.append(ys[0])
-                continue
-            if where == "post":
-                sx += [xs[i], xs[i]]
-                sy += [ys[i - 1], ys[i]]
-            else:
-                sx += [xs[i - 1], xs[i]]
-                sy += [ys[i], ys[i]]
-        return self.plot(sx, sy, *args, **kw)
+        sx, sy = _step_expand(xs, ys, where)
+        lines = self.plot(sx, sy, *args, **kw)
+        # (the lines read back the data as given, as matplotlib's, whose drawstyle draws the steps; a 2-D x or y one
+        # line per column, each its own column)
+        cols = isinstance(ys[0], (list, tuple)) if ys else False
+        xcols = isinstance(xs[0], (list, tuple)) if xs else False
+        for j, l in enumerate(lines):
+            p = l._prim
+            p._step_where = where
+            # (a one-column array broadcast against the other's columns; its values floats where all of the array's
+            # are numbers, as NumPy makes it a float array, else as given (dates, Decimals: an object array))
+            p._xgiven = _column(xs, j) if xcols else list(xs)
+            p._ygiven = _column(ys, j) if cols else list(ys)
+            if xcols or cols:
+                # (each line drawn through its own columns' steps)
+                l._restep()
+        return lines
 
     def stem(self, x, y=None, **kw):
         if y is None:
@@ -3244,7 +3408,7 @@ class _AxesArray:
 
 
 class Figure:
-    __sagebrush_missing__ = _missing("Figure")
+    __sagebrush_missing__ = _hint_known("matplotlib.figure.Figure", "matplotlib's Figure", _names.FIGURE)
 
     def __init__(self, figsize=None, dpi=None, facecolor=None, **kw):
         fs = figsize or rcParams["figure.figsize"]
@@ -3449,7 +3613,50 @@ class Figure:
         for ax in self.axes:
             ax._apply_aspect()
         panels = [self._placed(ax) for ax in self.axes]
+        self._align_margins(panels)
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
+
+    def _align_margins(self, panels):
+        """The grid's panels, so that their plot areas line up: each takes the
+        widest left and right margins of the panels in its grid column, and
+        the tallest top and bottom margins of those in its row (the room their
+        tick labels, axis labels and titles take), as render_frame lays out
+        their boxes.  Exact panels (subplots_adjust, gridspec) are placed by
+        matplotlib's positions already; fixed-aspect panels (imshow, axis
+        equal) and colorbar Axes keep their own margins."""
+        from matplotlib._axes_geometry import _uses_grid
+        width, height = self._size[0] * 100, self._size[1] * 100
+        top = 30 if self._suptitle else 0
+        cells = []
+        for ax, (p, (fx, fy, fw, fh)) in zip(self.axes, panels):
+            if p.options.get("exact") or not _uses_grid(ax) or getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None:
+                continue
+            # (a fixed aspect's plot area is shrunk to its shape inside the box, as matplotlib's apply_aspect, which
+            # places it by its box: a floor from a neighbour's labels would move and shrink it instead)
+            if p.options.get("fit_aspect") and p.options.get("aspect_ratio") not in (None, "automatic", "auto"):
+                continue
+            nrows, ncols = ax._grid
+            row, col = min(nrows - 1, int(round(fy * nrows))), min(ncols - 1, int(round(fx * ncols)))
+            # (the box render_frame gives it)
+            w, h = fw * width - 8, fh * (height - top) - 4
+            m = p.margins(fx * width + 4, top + fy * (height - top) + 2, w, h)
+            cells.append((p, (nrows, ncols, row, col), m, (w, h)))
+        cols, rows = {}, {}
+        for _, (nr, nc, r, c), (l, t, rt, b), _ in cells:
+            k = (nr, nc, c)
+            cols[k] = (max(cols.get(k, (0, 0))[0], l), max(cols.get(k, (0, 0))[1], rt))
+            k = (nr, nc, r)
+            rows[k] = (max(rows.get(k, (0, 0))[0], t), max(rows.get(k, (0, 0))[1], b))
+        # (shared only if every panel of the column (row) keeps its smallest plot width (height), 20 units, with
+        # them, as render_frame's _min_top; else each keeps its own, rather than push a panel out of its box)
+        for _, (nr, nc, r, c), _, (w, h) in cells:
+            if cols[(nr, nc, c)] is not None and w - sum(cols[(nr, nc, c)]) < 20:
+                cols[(nr, nc, c)] = None
+            if rows[(nr, nc, r)] is not None and h - sum(rows[(nr, nc, r)]) < 20:
+                rows[(nr, nc, r)] = None
+        for p, (nr, nc, r, c), _, _ in cells:
+            (l, rt), (t, b) = cols[(nr, nc, c)] or (0, 0), rows[(nr, nc, r)] or (0, 0)
+            p.options["margins_at_least"] = (l, t, rt, b)
 
     def _placed(self, ax):
         """An Axes' panel and where it goes: in the figure's grid as the
@@ -4171,8 +4378,9 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     return cb
 
 
-# (a name of matplotlib.pyplot's that Sagebrush lacks: its AttributeError says so)
-__sagebrush_missing__ = _missing("pyplot")
+# (a name of matplotlib.pyplot's that Sagebrush lacks: its AttributeError says so, those of _names.PYPLOT with the
+# wording they had before the _not_yet module)
+__sagebrush_missing__ = _hint_known(__name__, "matplotlib's pyplot", _names.PYPLOT)
 
 
 def __getattr__(name):
@@ -4181,4 +4389,11 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
-    raise AttributeError("module 'matplotlib.pyplot' has no attribute %r%s" % (name, __sagebrush_missing__(name) or ""))
+    msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

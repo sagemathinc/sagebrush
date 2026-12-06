@@ -204,6 +204,8 @@ interface Run {
   payload: any | null; // (a single run's payload until dispatch; null after)
   events: any[]; // retained: {seq, ...}, oldest first
   eventBytes: number;
+  kindBytes: number; // (the retained events' uncharged kind bytes: at most eventBytes + KIND_SLACK)
+  errorMarks: Set<number>; // (marks whose error has said its evalue: later chunks of one say "")
   firstSeq: number; // the seq of events[0] (events before it were dropped)
   nextSeq: number;
   outcome: Outcome | null;
@@ -270,6 +272,42 @@ export type GatewayOptions = {
   //  process that hosts this gateway ends itself nonzero once what it sends has been flushed)
   onEngineFault?: (message: string) => void;
 };
+
+const EVALUE_MAX = 4096; // (engine/py/python/sagebrush/remote/child.py's: an error's evalue as a stream event carries it)
+// (a session's chunk's kind, for its stream event: the run's error ({exception: {ename, evalue}, mark}) or its value
+//  ({result: true, mark}), src/notebook-session.ts tagged, so the page saves them as Jupyter's error and
+//  execute_result; anything malformed is dropped, the text stays; gateway.py's _output_kind, the same)
+// (the first n code points of s, as Python's s[:n]: never half of a surrogate pair)
+const clipPoints = (s: string, n: number): string => {
+  if (s.length <= n) return s;
+  let i = 0;
+  for (let k = 0; k < n && i < s.length; k++) i += s.codePointAt(i)! > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+};
+export function outputKind(m: any): Record<string, unknown> {
+  const mark = Number.isSafeInteger(m?.mark) && m.mark > 0 ? m.mark : null;
+  const x = m?.exception;
+  let k: Record<string, unknown>;
+  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") k = { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, EVALUE_MAX) } };
+  else if (m?.result === true) k = { result: true };
+  else return {};
+  if (mark !== null) k.mark = mark;
+  return k;
+}
+
+const KIND_KEYS = ["exception", "result", "mark"]; // (an event's kind: what outputKind adds to its base fields)
+// (a run's retained kind bytes are at most its retained charged bytes plus this: one error's ename and evalue at their
+//  largest encoding (6 bytes a code point, a JSON escape), whose chunk may precede the text that holds them, and 1 KiB;
+//  so at most runEventBytes + KIND_SLACK a run, whatever its worker sends; gateway.py's, the same)
+const KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024;
+const withoutKind = (e: any) => Object.fromEntries(Object.entries(e).filter(([k]) => !KIND_KEYS.includes(k)));
+// (an event's [charged, uncharged] encoded bytes: retention charges its base fields only, as before kinds were said,
+//  so the same output is evicted at the same point; its kind's bytes are bounded apart (emit); gateway.py's _charge)
+function charge(e: any): [number, number] {
+  if (!KIND_KEYS.some((k) => k in e)) return [enc(e), 0];
+  const n = enc(withoutKind(e));
+  return [n, enc(e) - n];
+}
 
 /** A run's outcome when the native engine faulted (design N1 r3's engine_fault, as a run's outcome). */
 const FAULT_OUTCOME = (message: string): Outcome => ({ status: "error", reason: "engine_fault", fault: true, detail: message.slice(0, 120) });
@@ -632,7 +670,7 @@ export class LocalGateway {
       return this.answer(req, 400, { error: "malformed" });
     }
     const run: Run = {
-      request, digest: req.digest!, wave: isWave ? body.payload : null, payload: isWave ? null : body.payload, events: [], eventBytes: 0,
+      request, digest: req.digest!, wave: isWave ? body.payload : null, payload: isWave ? null : body.payload, events: [], eventBytes: 0, kindBytes: 0, errorMarks: new Set(),
       firstSeq: 1, nextSeq: 1, outcome: null, tomb: false, listeners: new Set(), charge: req.bytes, owner: isWave ? "wave" : "gateway",
       workerId: 0, ends: isWave ? body.payload.entries.map(() => null) : null, current: -1, stopLatched: false, stop: null, recordBytes: 0,
     };
@@ -722,8 +760,8 @@ export class LocalGateway {
     return new Promise((resolve) => {
       this.workerRuns.set(id, (m) => {
         if (m.start) return onEvent({ type: "start" });
-        if (typeof m.stream === "string") return onEvent({ type: "stream", name: m.stream === "stderr" ? "stderr" : "stdout", text: String(m.text ?? "") });
-        if (m.display) return onEvent({ type: "display", data: m.display });
+        if (typeof m.stream === "string") return onEvent({ type: "stream", name: m.stream === "stderr" ? "stderr" : "stdout", text: String(m.text ?? ""), ...outputKind(m) });
+        if (m.display) return onEvent({ type: "display", data: m.display, ...(m.result === true ? { result: true } : {}) });
         if (m.clear) return onEvent({ type: "clear" });
         if (m.interact) return onEvent({ type: "stream", name: "stderr", text: "(interactive controls aren't shown from a remote kernel yet)\n" });
         if (m.skipped) { this.workerRuns.delete(id); return resolve({ status: "refused", reason: "cancelled" }); }
@@ -800,10 +838,18 @@ export class LocalGateway {
   // ---- events: retained per run and per binding, streamed to subscriptions
 
   private emit(b: Binding, run: Run, ev: any) {
-    const e = { seq: run.nextSeq++, ...ev };
-    const bytes = enc(e);
+    let e: any = { seq: run.nextSeq++, ...ev };
+    // (one evalue per error, whatever the worker sends: its first chunk's)
+    if (e.exception && "mark" in e) {
+      if (run.errorMarks.has(e.mark)) e.exception = { ...e.exception, evalue: "" };
+      else if (run.errorMarks.size < GATEWAY_LIMITS.eventsPerRun) run.errorMarks.add(e.mark);
+    }
+    let [bytes, kb] = charge(e);
+    // (a kind bigger than the run's charged output allows: the event goes on without it, its text kept)
+    if (kb && run.kindBytes + kb > run.eventBytes + bytes + KIND_SLACK) [e, kb] = [withoutKind(e), 0];
     run.events.push(e);
     run.eventBytes += bytes;
+    run.kindBytes += kb;
     b.eventBytes += bytes;
     // per run: the oldest events go past 10,000 or 4 MiB
     while (run.events.length > GATEWAY_LIMITS.eventsPerRun || run.eventBytes > GATEWAY_LIMITS.runEventBytes) this.dropOldest(b, run);
@@ -817,10 +863,16 @@ export class LocalGateway {
   }
   private dropOldest(b: Binding, run: Run) {
     const e = run.events.shift();
-    const n = enc(e);
+    const [n, kb] = charge(e);
     run.eventBytes -= n;
+    run.kindBytes -= kb;
     b.eventBytes -= n;
     run.firstSeq = e.seq + 1;
+    // (the kind bound kept as charged bytes go: the oldest retained kinds dropped first, their text kept)
+    for (let i = 0; run.kindBytes > run.eventBytes + KIND_SLACK && i < run.events.length; i++) {
+      const k2 = charge(run.events[i])[1];
+      if (k2) { run.events[i] = withoutKind(run.events[i]); run.kindBytes -= k2; }
+    }
   }
 
   private subscribe(req: Req, run: Run, after: number) {
@@ -884,6 +936,8 @@ export class LocalGateway {
     b.eventBytes -= r.eventBytes;
     r.events = [];
     r.eventBytes = 0;
+    r.kindBytes = 0;
+    r.errorMarks = new Set();
     r.firstSeq = r.nextSeq;
     const before = r.recordBytes;
     r.recordBytes = this.recordSize(r);
