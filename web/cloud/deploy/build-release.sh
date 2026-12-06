@@ -57,6 +57,9 @@ status_before=$(git status --porcelain --untracked-files=no)
 bun web/build.ts
 bun web/csp.ts
 node web/cloud/prepare-site.mjs
+# (every file the service worker precaches is in the site's public files: else its install fails and the math has no
+#  stylesheet, as DEV's katex/ and icons/ 404s on Dec 5 showed only after the deploy)
+node web/site-shell.mjs web/dist/sw.js web/cloud/site/public || die "the site lacks files the service worker precaches"
 for p in atlas demo; do [ ! -e "web/cloud/site/public/$p" ] || die "the site would serve /$p/ (it serves neither the atlas nor the demos)"; done
 # --- the Worker's served release, appended to the generated build-id.ts (web/build.ts writes it on every build, and
 # cf build consumes it): exactly one BUILD and no RELEASE before; the fixed serialization appended; read back, exactly

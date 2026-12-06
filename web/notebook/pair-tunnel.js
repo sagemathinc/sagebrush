@@ -124,7 +124,7 @@ export function route(method, url) {
     names.forEach((k, i) => (ref[k] = hit[i + 1]));
     if (rpc === "g.events" || rpc === "g.watch") {
       const q = /^\?after=(0|[1-9]\d{0,15})$/.exec(u.search);
-      if (!q || Number(q[1]) > Number.MAX_SAFE_INTEGER) throw new TunnelNotSent(`an ${rpc === "g.watch" ? "watch" : "events"} request takes only after=N`);
+      if (!q || Number(q[1]) > Number.MAX_SAFE_INTEGER) throw new TunnelNotSent(`${rpc === "g.watch" ? "a watch" : "an events"} request takes only after=N`);
       ref.after = Number(q[1]);
     } else if (u.search) throw new TunnelNotSent("this request takes no query");
     return { rpc, ref, events: rpc === "g.events" || rpc === "g.watch" };

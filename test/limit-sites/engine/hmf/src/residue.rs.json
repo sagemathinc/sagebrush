@@ -3,5 +3,15 @@
   "class": "2+3",
   "owner": "HMF engine",
   "row": "inv-39"
+ },
+ "engine/hmf/src/residue.rs :: reduce_is_exact_at_the_coordinate_extremes :: assert_eq!(r.reduce(i128::MAX, -1), Res(9, 0)); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "test input at the coordinate type's extreme, not a limit"
+ },
+ "engine/hmf/src/residue.rs :: reduce_is_exact_at_the_coordinate_extremes :: let edges = [i128::MIN, i128::MIN + 1, -(1i128 << 64), -1, 0, 1, 1i128 << 64, i128::MAX - 1, i128::MAX]; #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "test input at the coordinate type's extreme, not a limit"
  }
 }

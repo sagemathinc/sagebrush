@@ -4,55 +4,85 @@
 //! first allocation is its decode, after its reservation; a refused
 //! reservation allocates nothing but the error reply; and every admitted
 //! call's peak live memory, its reply included, is within its
-//! reservation.  One test (the counters are global).
+//! reservation.  The counters are per thread, so a measurement sees only
+//! its own thread's allocations.
 
 use sagebrush_web::bin_ops::{call_bin, reservation};
 use sagebrush_web::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN};
 use sagebrush_wire as wire;
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-/// Armed (1): the live bytes just after the next allocation are recorded
-/// in FIRST_LIVE, with its size in FIRST_SIZE.
-static FIRST_ARMED: AtomicUsize = AtomicUsize::new(0);
-static FIRST_LIVE: AtomicUsize = AtomicUsize::new(0);
-static FIRST_SIZE: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // (per thread, so another thread's allocations never reach a measurement; const-initialized with no
+    // destructor: safe to touch from the allocator, even while the thread exits; signed, since a thread may
+    // free a block another thread allocated)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+    /// Armed: the live bytes just after the next allocation are recorded in FIRST_LIVE, with its size in
+    /// FIRST_SIZE.
+    static FIRST_ARMED: Cell<bool> = const { Cell::new(false) };
+    static FIRST_LIVE: Cell<isize> = const { Cell::new(0) };
+    static FIRST_SIZE: Cell<isize> = const { Cell::new(0) };
+}
+
+/// After an allocation of `size` bytes: record it if the first-allocation probe is armed.
+fn first(size: isize) {
+    if FIRST_ARMED.try_with(|a| a.replace(false)).unwrap_or(false) {
+        let _ = FIRST_LIVE.try_with(|f| f.set(live()));
+        let _ = FIRST_SIZE.try_with(|f| f.set(size));
+    }
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        // (a free never raises the peak: only what is live after an allocation, or both blocks during a realloc)
+        if grow > 0 || transient > 0 {
+            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        }
+        live.set(now + grow);
+    });
+}
+
+fn live() -> isize {
+    LIVE.with(Cell::get)
+}
+
+fn peak() -> isize {
+    PEAK.with(Cell::get)
+}
+
+fn set_peak(v: isize) {
+    PEAK.with(|p| p.set(v));
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments,
 // so System's GlobalAlloc contract carries over; the counting only updates
-// atomics.
+// this thread's cells, which never allocate.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = System.alloc(l);
         if !p.is_null() {
-            let live = LIVE.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(live, Relaxed);
-            if FIRST_ARMED.swap(0, Relaxed) == 1 {
-                FIRST_LIVE.store(live, Relaxed);
-                FIRST_SIZE.store(l.size(), Relaxed);
-            }
+            count(l.size() as isize, 0);
+            first(l.size() as isize);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        LIVE.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = System.realloc(p, l, new);
         if !q.is_null() {
             // (the old and new blocks may coexist while copying)
-            PEAK.fetch_max(LIVE.load(Relaxed) + new, Relaxed);
-            if new >= l.size() {
-                LIVE.fetch_add(new - l.size(), Relaxed);
-            } else {
-                LIVE.fetch_sub(l.size() - new, Relaxed);
-            }
+            let (old, new) = (l.size() as isize, new as isize);
+            count(new - old, old.min(new));
         }
         q
     }
@@ -104,13 +134,13 @@ fn req(op: &str, p: u64, polys: &[&[u64]]) -> Vec<u8> {
 /// One call measured: (the growth of live memory, the reply included; the
 /// size of its first allocation; the reply).
 fn measured(r: &[u8]) -> (usize, usize, Vec<u8>) {
-    let base = LIVE.load(Relaxed);
-    PEAK.store(base, Relaxed);
-    FIRST_SIZE.store(0, Relaxed);
-    FIRST_ARMED.store(1, Relaxed);
+    let base = live();
+    set_peak(base);
+    FIRST_SIZE.with(|f| f.set(0));
+    FIRST_ARMED.with(|a| a.set(true));
     let out = call_bin(r);
-    FIRST_ARMED.store(0, Relaxed);
-    (PEAK.load(Relaxed) - base, FIRST_SIZE.load(Relaxed), out)
+    FIRST_ARMED.with(|a| a.set(false));
+    ((peak() - base) as usize, FIRST_SIZE.with(Cell::get) as usize, out)
 }
 
 fn is_ok(r: &[u8]) -> bool {
@@ -194,4 +224,41 @@ fn binary_calls_allocate_only_within_their_reservation() {
     let r = req("nmod_poly_mul", 101, &[&small, &small]);
     assert!(is_ok(&measured(&r).2));
     sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
+}
+
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    for _ in 0..200 {
+        let base = live();
+        set_peak(base);
+        let block = vec![1u8; 4096];
+        std::thread::yield_now();
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+    }
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
 }

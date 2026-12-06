@@ -38,6 +38,10 @@ type Rec = { v: 1; seq?: number; migrated?: number; w?: string; docs: Record<str
 /** How long another window's write may be in flight: past it, its mark is no longer waited for (a write is one local
  * call to the app). */
 export const MARK_MS = 120_000;
+/** Whether a mark made `at` is live at `t`: no older than MARK_MS, nor dated more than MARK_MS ahead (the clock stepped
+ * back since it was made: Date.now() isn't monotonic, and a mark dated ahead would otherwise stay live, merged over every
+ * time and counted against MARKS_MAX, until the clock caught up). */
+const liveAt = (at: number, t: number) => Math.abs(t - at) <= MARK_MS;
 /** At most this many windows' writes in flight (a mark each): a write that finds this many live marks of others isn't
  * made (tried again later), so marks are never dropped for room, only once landed, settled or past MARK_MS. */
 export const MARKS_MAX = 32;
@@ -192,14 +196,14 @@ export function grantsSync(ws: GrantsWorkspace, invoke: Invoke, storage: Store =
       // (each window's write marked: one whose text grants.json is landed, and is the base; this page's own, not in flight
       // here, is settled now, merged over too unless grants.json is still the base, which every write's own nonce makes
       // mean nothing was written since; another window's, maybe still in flight, merged over and kept, until it lands or
-      // is older than MARK_MS)
+      // is past MARK_MS, older or dated ahead)
       const marks = Object.entries(cur.pending ?? {}), landed = marks.find(([, m]) => m.text === text);
       const keepMarks: Record<string, Mark> = {}, over: string[] = [];
       for (const [w, m] of marks) {
         if (m === landed?.[1]) continue;
         if (w === me) { if (text !== cur.seenFile) over.push(m.text); continue; }
         over.push(m.text);
-        if (now() - m.at <= MARK_MS) keepMarks[w] = m;
+        if (liveAt(m.at, now())) keepMarks[w] = m;
       }
       const shared = parseGrants(landed ? landed[1].text : cur.seenFile), known = !!shared || over.length > 0 || seen !== "";
       let merged = mergeGrants(shared ? shared.docs : base, file, local, known);
@@ -259,7 +263,7 @@ export function grantsSync(ws: GrantsWorkspace, invoke: Invoke, storage: Store =
         mark((r) => {
           // (too many other windows writing at once: this write isn't made, and is tried again later; its mark would
           // be past MARKS_MAX)
-          const live = Object.entries(r.pending ?? {}).filter(([w, m]) => w !== me && now() - m.at <= MARK_MS).length;
+          const live = Object.entries(r.pending ?? {}).filter(([w, m]) => w !== me && liveAt(m.at, now())).length;
           if (live >= MARKS_MAX) throw new Error(`grants.json: ${live} other windows are writing it at once; tried again shortly`);
           was = r.seenFile;
           return { ...r, pending: { ...r.pending, [me]: { text: json, at: now() } } };

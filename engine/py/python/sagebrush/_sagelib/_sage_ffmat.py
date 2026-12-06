@@ -1122,10 +1122,11 @@ class FFVector:
         ((1, 2, 3), (2, 4, 1), 4)
     """
 
-    __slots__ = ("_base", "_e", "_space")
+    __slots__ = ("_base", "_e", "_space", "_immutable")
 
     def __init__(self, base, entries):
         self._base = base
+        self._immutable = False
         self._space = None  # (an element of a subspace: that subspace, its parent)
         # Read and admit the entries within the heap budget before converting.
         self._e = [base(x) for x in _admitted_entries(base, entries)]
@@ -1148,7 +1149,17 @@ class FFVector:
         return self._e[i]
 
     def __setitem__(self, i, v):
+        if self._immutable:
+            raise ValueError("vector is immutable; please change a copy instead (use copy())")
         self._e[i] = self._base(v)
+
+    def set_immutable(self):
+        """Prevent changes to the entries of this vector."""
+        self._immutable = True
+
+    def is_immutable(self):
+        """Whether changes to this vector's entries are prohibited."""
+        return self._immutable
 
     def cross_product(self, other):
         """The cross product of vectors of length 3.
@@ -1604,6 +1615,27 @@ def _echelon(rows, base, ncols, want_rows=True):
 
 # ------------------------------------------------------------------ matrices
 
+def _ff_index(k, n):
+    """a finite-field matrix's row or column index as Sage reads it: a slice as it is, else an integer (a float
+    is "index must be an integer"), in range"""
+    if isinstance(k, slice):
+        # (a zero step is refused here, before the other index is read, as Sage's)
+        if k.step == 0:
+            raise ValueError("slice step cannot be zero")
+        return k
+    if isinstance(k, (list, tuple)):
+        # (a list of indices, as before: an empty one selects nothing)
+        return k
+    import operator
+    try:
+        k = operator.index(k)
+    except TypeError:
+        raise TypeError("index must be an integer") from None
+    if not -n <= k < n:
+        raise IndexError("matrix index out of range")
+    return k
+
+
 class FFMatrix:
     """A dense matrix over a finite field.
 
@@ -1751,15 +1783,21 @@ class FFMatrix:
         return _sage_expr._latex_matrix(self._rows, self._ncols)
 
     def __getitem__(self, ij):
+        from _sage_matrix import _read_key
         if isinstance(ij, tuple):
-            i, j = ij
+            # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
+            # an IndexError, B[1.5, 2] a TypeError)
+            if len(ij) != 2:
+                raise IndexError("index must be an integer or pair of integers")
+            i = _ff_index(_read_key(ij[0]), len(self._rows))
+            j = _ff_index(_read_key(ij[1]), self._ncols)
             if isinstance(i, slice) or isinstance(j, slice):
                 rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
                 return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows])
             return self._rows[i][j]
         if isinstance(ij, slice):
             return FFMatrix(self._base, self._rows[ij], self._ncols)
-        return FFVector(self._base, self._rows[ij])
+        return FFVector(self._base, self._rows[_read_key(ij)])
 
     def __setitem__(self, ij, v):
         if getattr(self, "_immutable", False):

@@ -428,8 +428,6 @@ Removing the `.mjs` changes 1,071 refs: every tag, and every branch whose histor
    explicit list that a maintainer approves. Fewer refs to rewrite.
 6. **Inventory the commit SHAs that files use.** Search tests, scripts and fixtures for SHAs passed to git
    (`git show`, `rev-parse`, `cat-file`, and fields like `"commit"` and `"rev"`). Known so far:
-   - `test/arraybuffer-sites.base.json`'s `header.commit` (`c7f538f9...`), which
-     `test/arraybuffer-sites.test.ts` recomputes and fetches;
    - `07b50cf5` in `web/share/test-share.mjs` and `web/cloud/share/test-share.mjs`, which print SKIP without it;
    - `test/limit-sweep/manifest.json`'s `rev` (`8a0cc5d6...`).
 
@@ -577,10 +575,14 @@ this commit's build:
 5. **The pin's pull request and its queue group.**
    - On the pull request, `--pr-check` accepts the pins only while they are current for the merge commit. A pin
      whose source master has since moved past is refused there, and waits for the next push's job to replace it.
-   - In the queue, `ci-paths.mjs` sees a group whose whole diff from the queue's own `base_sha` (renames as a deletion
-     and an addition) is exactly `wasm/pins.json` (`pin_group`). So no test runs again. Its modules are still built
-     and checked against the pins: pins of this source with other bytes fail, and pins of another source (an engine
-     change ahead of it in the same group) are pending and merge harmlessly.
+   - In the queue, `ci-paths.mjs` sees a group whose whole diff from its target branch (the group head's diff from
+     its merge-base with `origin/master`, renames as a deletion and an addition) is exactly `wasm/pins.json`
+     (`pin_group`). So no test runs again. Its modules are still built and checked against the pins: pins of this
+     source with other bytes fail.
+   - Its diff from the group's own `base_sha` is not enough. When queue entries are stacked, `base_sha` is the
+     previous entry's head, and the queue merges every entry under a green head. A pin group stacked on entries whose
+     own groups failed would then skip every suite, pass, and merge them all (a census failure reached master that
+     way on Dec 2 2026). Stacked on unmerged entries, the pin group runs the full tier like any other group.
    - A push to master that changes only `wasm/pins.json` (`pin_commit`), as the merged pin's squash commit does, also
      runs no test again.
 

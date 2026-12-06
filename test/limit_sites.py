@@ -117,9 +117,8 @@ def short(key):
 # like, whose limits are their originals'), sagebrush/ (the package's API, audited with its modules), and lib/_rill/,
 # whose owner adds it with its sites registered)
 NESTED = ("lib/_sprig/",)
-# (generated data, out of the census: the Sage-mode name index, which scripts/sage_names.py writes from the
-# sources; its strings are names and module names, and it refuses nothing)
-GENERATED = ("lib/_sage_names.py",)
+# (generated data, out of the census: Sage's name and module path indexes, which contain only names)
+GENERATED = ("lib/_sage_names.py", "lib/_sage_module_paths.py")
 
 
 def in_lib_census(path):

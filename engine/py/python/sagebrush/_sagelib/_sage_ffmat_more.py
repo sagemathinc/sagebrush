@@ -11,6 +11,13 @@ import _sage_ff as _ff
 from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _sa, _vec_base
 
 
+def _check_mutable(M):
+    """Sage's refusal of an in-place change to an immutable matrix (the in-place operations changed
+    one, a code's cached generator matrix among them, and so its encodings)."""
+    if getattr(M, "_immutable", False):
+        raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
+
+
 class _Sequence(list):
     """A list printed one item per line, as Sage's sequences of vectors or
     of (eigenvalue, eigenspace) pairs: also inside a tuple's repr."""
@@ -62,6 +69,7 @@ class FFMatrixMethods:
             [10 14]
             [ 3  4]
         """
+        _check_mutable(self)
         i, j, s = self._row_index(i), self._row_index(j), self._base(s)
         ri, rj = self._rows[i], self._rows[j]
         for k in range(int(start_col), self._ncols):
@@ -76,6 +84,7 @@ class FFMatrixMethods:
             [1 1]
             [3 1]
         """
+        _check_mutable(self)
         i, j, s = self._col_index(i), self._col_index(j), self._base(s)
         for r in self._rows[int(start_row):]:
             r[i] = r[i] + s * r[j]
@@ -89,6 +98,7 @@ class FFMatrixMethods:
             [ 1  2]
             [15 20]
         """
+        _check_mutable(self)
         i, s = self._row_index(i), self._base(s)
         r = self._rows[i]
         for k in range(int(start_col), self._ncols):
@@ -102,7 +112,17 @@ class FFMatrixMethods:
             sage: A = matrix(GF(101), [[1, 2], [3, 4]]); A.rescale_col(0, 2); A
             [2 2]
             [6 4]
+
+        An immutable matrix is refused, as Sage's::
+
+            sage: A.set_immutable()
+            sage: try:
+            ....:     A.rescale_col(0, 0)
+            ....: except ValueError as e:
+            ....:     print(e)
+            matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
+        _check_mutable(self)
         i, s = self._col_index(i), self._base(s)
         for r in self._rows[int(start_row):]:
             r[i] = r[i] * s
@@ -116,6 +136,7 @@ class FFMatrixMethods:
             [3 4]
             [1 2]
         """
+        _check_mutable(self)
         r1, r2 = self._row_index(r1), self._row_index(r2)
         self._rows[r1], self._rows[r2] = self._rows[r2], self._rows[r1]
 
@@ -128,6 +149,7 @@ class FFMatrixMethods:
             [2 1]
             [4 3]
         """
+        _check_mutable(self)
         c1, c2 = self._col_index(c1), self._col_index(c2)
         for r in self._rows:
             r[c1], r[c2] = r[c2], r[c1]
@@ -630,6 +652,7 @@ class FFMatrixMethods:
             sage: A.subdivisions()
             ([1], [1])
         """
+        _check_mutable(self)
         def norm(x, n):
             if x is None:
                 return []

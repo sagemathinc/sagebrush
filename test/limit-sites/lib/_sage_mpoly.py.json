@@ -19,6 +19,10 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -103,5 +107,19 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Selects another engine route after a packing refusal."
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: combine = max if op == \"lcmp\" else min #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
  }
 }

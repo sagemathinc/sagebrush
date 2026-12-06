@@ -291,19 +291,14 @@ def _fzero_search(F, x0, show, outs):
     (a, fa, b, fb, k, flag, x, fx) where flag is None when it found a sign
     change"""
     fx0 = F(x0)
+    if type(fx0) is complex or not _math.isfinite(fx0):
+        raise _err("Initial function value must be finite and real.", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite")
     R = _single_round if F.single else _same_round
     if show:
         _m._write("Search for an interval around %g containing a sign change:\n" % x0)
         _m._write(" Func-count    a          f(a)             b          f(b)                    Procedure\n")
-        if type(fx0) is complex:
-            _m._write("%5.0f%16.6g%14s%14.6g%14s               initial interval\n" % (1, x0, "complex", x0, "complex"))
-        else:
-            _fzero_search_row(1, x0, fx0, x0, fx0, "initial interval")
+        _fzero_search_row(1, x0, fx0, x0, fx0, "initial interval")
     vals = {"funccount": 1.0, "fval": fx0, "iteration": 0.0, "procedure": _m.Char("initial interval")}
-    if type(fx0) is complex:
-        return None, None, None, None, 0, -4, x0, fx0
-    if not _math.isfinite(fx0):
-        return None, None, None, None, 0, -3, x0, fx0
     if outs and _call_output(outs, x0, vals, "init"):
         return None, None, None, None, 0, -1, x0, fx0
     a = b = x0

@@ -1,4 +1,9 @@
 {
+ "lib/_magma.py ::  :: \"Roots\": {\"Max\": _param_int}, \"Determinant\": {\"Divisor\": _param_int, \"Proof\": _param_bool}, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
  "lib/_magma.py ::  :: _CYCLO_CLASS_MAX = 12 #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -8,6 +13,11 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py ::  :: _FF_PARAMS = {\"Factorization\": {\"Al\", \"Proof\"}, \"Factorisation\": {\"Al\", \"Proof\"}, \"Roots\": {\"Max\"}, \"Determinant\": {\"Divisor\", \"Proof\"}, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (Max := 0: none asked for) and the parameters admitted by the finite-field guard; Magma's names, not Sagebrush limits"
  },
  "lib/_magma.py ::  :: _FF_POWERS_MAX = 2 ** 20 #0": {
   "class": "3",
@@ -109,6 +119,16 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py :: Divisors :: if count > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Divisors of a factorization: the collection bound, as Insert's, before the divisors are made"
+ },
  "lib/_magma.py :: Insert :: if len(s) + pad + 1 > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
@@ -148,6 +168,31 @@
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
+ },
+ "lib/_magma.py :: Roots :: def Roots(f, R=None, *, Max=None): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
+ },
+ "lib/_magma.py :: Roots :: if Max == 0 and R is None and isinstance(f, (_MFFPoly, _sp.Polynomial)) and (f.p._c if isinstance(f, _MFFPoly) else not f.is_zero()): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (Max := 0: none asked for) and the parameters admitted by the finite-field guard; Magma's names, not Sagebrush limits"
+ },
+ "lib/_magma.py :: Roots :: if Max is not None and not 0 <= Max < 2 ** 30: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
+ "lib/_magma.py :: Roots :: raise MagmaError(\"Bad value for parameter 'Max': value not small non-negative\", \"'Roots'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
+ "lib/_magma.py :: Roots :: return _roots_upto(_roots(f, R), Max) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
  },
  "lib/_magma.py :: RootsInSplittingField :: then L of at most EMBED_MAX elements (ff.embed_max, unlimited by default; #0": {
   "class": "none",
@@ -233,6 +278,16 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _cat :: for s in (a, b)) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "cat into a finite field: the entries made (integers and other fields' elements going in) refused past the collection bound through _collect_refusal (the memory guard), before any is made"
+ },
  "lib/_magma.py :: _collect :: _COLLECT_MAX of them, before the collection is built (HARD-FCC-1).\"\"\" #0": {
   "class": "1+2",
   "owner": "Magma compatibility/runtime memory",
@@ -298,6 +353,21 @@
  "lib/_magma.py :: _ff_refuse :: return lambda: MagmaError(\"%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != \"'!'\", pos) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_magma.py :: _ffp_resultant.lift :: raise # (a bound's refusal, ff.embed_max or the work: said as it is) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "re-raises an existing bound's refusal instead of masking it; the word is in a comment"
+ },
+ "lib/_magma.py :: _ffvec_coerce :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "one budget of the existing ff.work limit (lib/_limits.py) shared by a vector's entries; not a new cap"
+ },
+ "lib/_magma.py :: _ffvec_coerce :: y = _ff_into(F, e, budget) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "passes the shared ff.work budget to each entry's coercion; not a new cap"
  },
  "lib/_magma.py :: _fun_admit_fraction :: budget.charge(work=8 * (D + 1) ** 3 * _fun_scalar_cost(F, B), what=what + \" normalization\") #0": {
   "class": "2+3",

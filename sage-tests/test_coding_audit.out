@@ -1,0 +1,58 @@
+11 BCH generator -> [(1, 1, 1)]
+11 BCH parameters -> (7, 4, 3, x^3 + x + 1)
+11 BCH offset -> x^4 + x^3 + x^2 + 1
+11 BCH jump -> x^6 + x^5 + x^4 + x^3 + x^2 + x + 1
+11 BCH specified root -> x^3 + x^2 + 1
+11 BCH nonprime base -> x^2 + (a + 1)*x + 1
+11 BCH zero matrix shapes -> ((0, 0), (3, 3))
+11 BCH invalid length -> ArithmeticError multiplicative order of 2 not defined since it is not a unit modulo 6
+11 BCH invalid distance -> ValueError designed_distance must belong to [1, n]
+12 weights -> x*y^2 + y^3
+12 univariate -> t^2 + 1
+13 Hamming index -> (1, 31, 3)
+13 negative index -> IndexError The value of the index 'i' (=-1) must be between 0 and 'q^k -1' (=1099511627775), inclusive, where 'q' is the size of the base field and 'k' is the dimension of the code.
+14 Hamming metadata -> (4095, 4083, 3)
+15 large-field RS -> (1)
+16 negative dimension -> ArithmeticError nrows must be nonnegative
+16 negative length -> ArithmeticError ncols must be nonnegative
+17 long word -> ValueError The word to decode has to be in the ambient space of the code
+17 wrong word field -> ValueError The word to decode has to be in the ambient space of the code
+17 integer word -> (1)
+17 wrong erasure field -> ValueError The erasure vector has to be a vector over GF(2) of the same length as the code
+17 integer erasures -> (0, 0)
+18 Gao failure -> DecodingError Decoding failed because the number of errors exceeded the decoding radius
+18 Welch failure -> DecodingError Decoding failed because the number of errors exceeded the decoding radius
+19 odd key equation -> (1, (0, 0, 0, 0))
+19 key equation message -> (1)
+19 key equation within radius -> (1, 1, 1, 1)
+19 key equation failure -> DecodingError Decoding failed because the number of errors exceeded the decoding radius
+19 repeated locator root -> ZeroDivisionError inverse of Mod(0, 5) does not exist
+20 erasure radius -> (0, 1)
+20 erasure radius, odd remainder -> (1, 1, 0)
+20 too many erasures -> ValueError The number of erasures exceed decoding capability
+21 accessors -> (True, True)
+22 empty multipliers -> [1, 1, 1] Reed-Solomon Code over GF(2)
+23 wrong polynomial ring -> ValueError polynomial_ring's base field has to be the same as code's
+23 compatible polynomial ring -> 'y'
+24 membership -> (False, True, True)
+25 list encoding -> ValueError The value to encode must be in Vector space of dimension 1 over Finite Field of size 2
+25 integer encoding -> (1, 1)
+25 invalid unencode -> EncodingError Given word is not in the code
+26 callable -> (1, 1)
+27 integer matrix -> ValueError 'generator' must be defined on a field (not a ring)
+27 row space -> [2, 1] linear code over GF(2)
+27 ambient space -> [2, 2] linear code over GF(2)
+28 excessive bound -> ValueError maximum_error_weight has to be less than code's length minus its dimension
+28 missing syndrome -> KeyError (1)
+29 syndrome keys -> (True, True)
+30 distance algorithm -> ValueError The algorithm argument must be one of None, 'gap' or 'guava'; got 'other'
+30 distribution algorithm -> NotImplementedError The only algorithms implemented currently are 'gap', 'leon' and 'binary'.
+30 binary distribution -> [1, 0, 1]
+31 zero distance -> RuntimeError Computation failed due to some GAP error
+32 Hamming real order -> ValueError order has to be a Sage Integer or a Python int
+32 Hamming zero matrix -> ValueError n (=-1) must be nonnegative
+33 invalid Golay extension -> ValueError extension must be either True or False
+33 false Golay extension -> 23
+34 empty encoder -> ValueError There is no Encoder named ''. The known Encoders are: ['GeneratorMatrix', 'Systematic']
+34 empty decoder -> ValueError There is no Decoder named ''. The known Decoders are: ['InformationSet', 'NearestNeighbor', 'Syndrome']
+35 self dual -> (True, False)

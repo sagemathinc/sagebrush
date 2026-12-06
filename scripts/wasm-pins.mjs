@@ -320,7 +320,18 @@ async function selfTest() {
     g("commit", "-qm", "none");
     await pass("no module committed passes (nothing to compare)", async () => committedMismatches({ root: repo }).length === 0);
     await expect("an unknown revision is an error, not a pass", async () => committedMismatches({ root: repo, rev: "no-such-rev" }), /is not a commit/);
-    await expect("a directory that isn't a repository is an error", async () => committedMismatches({ root: join(dir, "r1") }), /is not a commit/);
+    // Original regression coverage: https://github.com/sagemathinc/sagebrush/issues/3928
+    // Finding: https://github.com/sagemathinc/sagebrush/pull/3903#issuecomment-7434932580
+    // Nest inside a valid repository so enclosing-worktree discovery is exercised
+    // even when TMPDIR is outside a checkout. A local invalid gitdir marker then
+    // isolates just this synthetic non-repository; normal Git discovery stays on.
+    const nonRepo = join(repo, "non-repository");
+    mkdirSync(join(nonRepo, "wasm"), { recursive: true });
+    writeFileSync(pinsPath(nonRepo), formatPins(pinsOf(mods)));
+    await pass("an ordinary child discovers its valid enclosing repository", async () => committedMismatches({ root: nonRepo }).length === 0);
+    writeFileSync(join(nonRepo, ".git"), "gitdir: missing-repository\n");
+    await expect("a directory that isn't a repository is an error", async () => committedMismatches({ root: nonRepo }), /is not a commit/);
+    await pass("the enclosing repository remains valid after isolating its child", async () => committedMismatches({ root: repo }).length === 0);
     // the CI artifact: exactly the five modules and this run's manifest, every module matching it
     const run = { GITHUB_RUN_ID: "7", GITHUB_SHA: "c".repeat(40), GITHUB_EVENT_NAME: "push" };
     const artifact = (name, env = run) => {

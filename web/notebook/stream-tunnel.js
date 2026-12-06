@@ -53,6 +53,7 @@ export function streamAnswerProblem(m) {
  */
 export function streamTunnel({ socket, jwk, jkt, onClose, timeoutMs = STREAM_TUNNEL.helloMs, timers = globalThis }) {
   if (!socket || typeof socket.send !== "function") return Promise.reject(new PairError("no kernel stream to pair on", { kind: "config", sent: false }));
+  if (!jwk || typeof jwk !== "object" || typeof jkt !== "string") return Promise.reject(new PairError("no key to pair with", { kind: "config", sent: false }));
   const params = { protocol: 1, purpose: "kernel", jwk: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, jkt };
   return new Promise((resolve, reject) => {
     let done = false;

@@ -1,4 +1,14 @@
 {
+ "engine/hmf/src/field.rs :: conj_and_mul_are_exact_in_range :: for &(a, b) in &[(0i64, 0i64), (3, -7), (i64::MAX, 0), (i64::MIN, 0), (i64::MAX - 5, 5), (i64::MIN + 1, -1), (-1, i64::MAX)] { #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "test input at the coordinate type's extreme, not a limit"
+ },
+ "engine/hmf/src/field.rs :: conj_refuses_a_sum_past_i64 :: Elt::new(i64::MAX, 1).conj(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "test input at the coordinate type's extreme, not a limit"
+ },
  "engine/hmf/src/field.rs :: factor_u64_steps :: let d = pollard_brent(m, &mut budget).ok_or_else(|| format!(\"could not factor {} within the work limit (unsupported)\", n))?; #0": {
   "class": "2+3",
   "owner": "HMF engine",

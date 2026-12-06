@@ -1,7 +1,8 @@
 //! The nmod ops' peak live memory, measured by a counting allocator, at
 //! each op's worst admitted request: within the op's closed-form bound
 //! (nmod_ops::OPS, the request itself included); and refusals at a cap
-//! allocate nothing size-dependent.  One test (the counters are global).
+//! allocate nothing size-dependent.
+//! The counters are per thread, so a measurement sees only its own thread's allocations.
 
 use sagebrush_web::nmod_ops::*;
 use std::alloc::{GlobalAlloc, Layout, System};

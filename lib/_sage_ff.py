@@ -1013,13 +1013,15 @@ class IntegerMod:
         return _elt(self._parent, pow(self._v, e, n))
 
     def inverse_of_unit(self):
-        """The inverse (ZeroDivisionError for a non-unit).
+        """The inverse of a unit.
 
         EXAMPLES::
 
             sage: Mod(5, 12).inverse_of_unit()
             5
         """
+        if not self._parent._is_gf and _m.gcd(self._v, self._parent._n) != 1:
+            raise ArithmeticError("element is not a unit")
         return self ** -1
 
     def __invert__(self):
@@ -2766,12 +2768,12 @@ class FiniteFieldElement:
 
             sage: k.<a> = GF(9); a.frobenius(), a^3
             (2*a + 1, 2*a + 1)
+            sage: F.<b> = GF(16); b.frobenius(2147483644), b.frobenius(-1)
+            (b, b^2 + 1)
         """
-        k = int(k)
-        if k < 0:
-            # x -> x^(p^k) is an automorphism of GF(p^n) of order n: a negative
-            # k is k mod n (the inverse Frobenius for k = -1)
-            k %= self._parent.degree()
+        # x -> x^(p^k) is an automorphism of GF(p^n) of order n: k is k mod n
+        # (the inverse Frobenius for k = -1), before p^k is computed
+        k = int(k) % self._parent.degree()
         return self ** (self._parent._p ** k)
 
     def _conjugates(self):

@@ -1,7 +1,7 @@
 //! The series ops' peak live memory, measured by a counting allocator, at
 //! the largest requests they admit: within each request's admitted peak
-//! (zseries's closed forms, the request and reply included).  One test (the
-//! counters are global).
+//! (zseries's closed forms, the request and reply included).
+//! The counters are per thread, so a measurement sees only its own thread's allocations.
 
 use sagebrush_arith::{zmul, zseries};
 use std::alloc::{GlobalAlloc, Layout, System};

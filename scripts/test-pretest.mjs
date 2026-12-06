@@ -1,0 +1,672 @@
+// ci: checks.6 order=34
+// ci/pretest: the worker's run (worker-run.mjs) and the controller's logic (controller.mjs), against a fake vm.mjs
+// with the real one's signatures (create, exec, fetch, destroy).  The git rows use scratch repositories; the end-to-end
+// rows have the fake VM run the real worker-run.mjs locally, over a scratch repository with a copy of ci-local.py and
+// a two-job workflow, so a whole run (fetch, M, the shard's jobs, result.json, the controller's reading of it) is
+// tested without GCP or SSH.
+//   node scripts/test-pretest.mjs
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as C from "../ci/pretest/controller.mjs";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { clean, gcpWhy, ownImage, pretestVm, safeWord } from "../ci/pretest/vm.mjs";
+import { opWhy, preflight } from "../ci/pretest/preflight.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const workerPath = join(root, "ci", "pretest", "worker-run.mjs");
+let failures = 0;
+const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
+const sh = (cwd, cmd, args) => {
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const git = (cwd, ...args) => sh(cwd, "git", args);
+
+// ---- planShards, on this repository's own plan
+{
+  const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
+  const plan = JSON.parse(r.stdout);
+  const names = plan.jobs.map((j) => j.name).filter((n) => !C.EXCLUDE.includes(n));
+  for (const k of [1, 3, 4, 8]) {
+    const shards = C.planShards(plan, k);
+    const all = shards.flatMap((s) => s.jobs);
+    ok(shards.length <= k && all.length === names.length && new Set(all).size === all.length && names.every((n) => all.includes(n)), `K=${k}: every planned job is in exactly one of ${shards.length} shards, wasm-pins in none`);
+    const eng = shards.find((s) => s.jobs.includes("engine-wasm"));
+    ok(eng && C.ENGINE_ORDER.filter((n) => names.includes(n)).join(",") === eng.jobs.filter((n) => C.ENGINE_ORDER.includes(n)).join(","), `K=${k}: the engine jobs are in one shard, in their order`);
+    ok(shards.every((s) => s.jobs.join(",") === names.filter((n) => s.jobs.includes(n)).join(",")), `K=${k}: each shard keeps the plan's order`);
+    ok(shards.every((s) => s.jobs.every((n) => s.runs[n] === plan.jobs.find((j) => j.name === n).runs)), `K=${k}: each shard carries its jobs' planned runs`);
+  }
+  const four = C.planShards(plan, 4).map((s) => s.weight);
+  const units = plan.jobs.filter((j) => !C.EXCLUDE.includes(j.name));
+  const heaviest = Math.max(...units.filter((j) => !C.ENGINE_ORDER.includes(j.name)).map((j) => j.runs * Math.min(j.timeout_minutes, 45)),
+    units.filter((j) => C.ENGINE_ORDER.includes(j.name)).reduce((t, j) => t + j.runs * Math.min(j.timeout_minutes, 45), 0));
+  ok(Math.max(...four) - Math.min(...four) <= heaviest, `K=4: the shards' weights are within one unit of each other (${four.join(", ")})`);
+  let threw = false;
+  try { C.planShards(plan, 0); } catch { threw = true; }
+  ok(threw, "a shard count below 1 is refused");
+  let oddThrew = null;
+  try { C.planShards({ jobs: [...plan.jobs, { name: "unit_test", runs: 1, timeout_minutes: 5 }], skipped: [] }, 4); } catch (e) { oddThrew = e.message; }
+  ok(oddThrew && /unit_test/.test(oddThrew), "a job id a worker can't be given (unit_test) is refused by name, never silently left out");
+  ok(["wasm-pins", "wasm-publish", "core-api-stamp"].every((n) => C.EXCLUDE.includes(n)) && C.planShards({ jobs: [{ name: "core-api-stamp", runs: 1, timeout_minutes: 5 }, { name: "checks", runs: 1, timeout_minutes: 5 }] }, 2).flatMap((s) => s.jobs).join() === "checks",
+    "master's own write jobs (pins, publishing, the Core API stamp) are never planned");
+  // (the master checkout is cleaned before each plan, so the measurements can't live in it)
+  const args = (out, bare = "/tmp/b.git") => ["--prs", "1", "--bare", bare, "--master-checkout", "/var/lib/pretest-ctl/master", "--out", out];
+  const refused = (argv) => { try { C.parseArgs(argv); return false; } catch { return true; } };
+  ok(refused(args("/var/lib/pretest-ctl/master/runs.jsonl")) && refused(args("/var/lib/pretest-ctl/master/x/../runs.jsonl")) && refused(args("/tmp/o.jsonl", "/var/lib/pretest-ctl/master/b.git")) && !refused(args("/var/lib/pretest-ctl/runs.jsonl")) && !refused(args("/var/lib/pretest-ctl/master2/runs.jsonl")),
+    "--out or --bare inside the master checkout is refused (it's cleaned before each plan); a sibling path is fine");
+  {
+    // (a "..name" entry inside is inside, the checkout itself is refused, and a link into it is seen through)
+    const t = mkdtempSync(join(tmpdir(), "pretest-inside-"));
+    try {
+      const co = join(t, "master");
+      mkdirSync(join(co, "..runs"), { recursive: true });
+      symlinkSync(co, join(t, "link"));
+      const a2 = (out) => ["--prs", "1", "--bare", join(t, "b.git"), "--master-checkout", co, "--out", out];
+      ok(refused(a2(join(co, "..runs", "o.jsonl"))) && refused(a2(co)) && refused(a2(join(t, "link", "o.jsonl"))) && !refused(a2(join(t, "o.jsonl"))),
+        "a '..name' entry inside the checkout, the checkout itself and a path through a link into it are all refused");
+      // (a link inside the checkout to an outside file, a link outside to a file not made yet inside, and a directory
+      // link followed by .. that lands inside: git clean would take each, so each is refused. The last path is written
+      // as a string: join() would take its ".." lexically, as the guard must not)
+      writeFileSync(join(t, "ext.jsonl"), "");
+      symlinkSync(join(t, "ext.jsonl"), join(co, "linked.jsonl"));
+      symlinkSync(join(co, "future.jsonl"), join(t, "to-future.jsonl"));
+      mkdirSync(join(co, "sub"));
+      symlinkSync(join(co, "sub"), join(t, "dirlink"));
+      ok(refused(a2(join(co, "linked.jsonl"))) && refused(a2(join(t, "to-future.jsonl"))) && refused(a2(`${t}/dirlink/../o.jsonl`)) && !refused(a2(join(t, "ext.jsonl"))),
+        "a link inside to a file outside, a link outside to a file not yet made inside, and a link's .. landing inside are refused; the outside file itself is fine");
+    } finally {
+      rmSync(t, { recursive: true, force: true });
+    }
+  }
+}
+
+// ---- readResult: a worker's result is believed only about its own shard
+{
+  const shard = { jobs: ["a", "b", "c"], runs: { a: 1, b: 2, c: 1 } };
+  const tree = "1".repeat(40);
+  const res = (o) => Buffer.from(JSON.stringify({ v: 1, tree, error: null, failed: false, jobs: [], ...o }));
+  const good = C.readResult(res({ jobs: [{ name: "a", ok: true, seconds: 10 }, { name: "b", ok: true, seconds: 5 }, { name: "b", ok: true, seconds: 6 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
+  ok(good.ok && good.jobs.a === "pass" && good.jobs.b === "pass" && good.jobs.c === "pass" && good.seconds.b === 11, "every run passed: each job passes, its runs' seconds summed");
+  const mixed = C.readResult(res({ jobs: [{ name: "a", ok: false, seconds: 1 }, { name: "b", ok: true, seconds: 1 }, { name: "zz", ok: true, seconds: 1 }, { name: "__proto__", ok: true }] }), { tree, shard });
+  ok(mixed.ok && mixed.jobs.a === "fail" && mixed.jobs.b === "pass" && mixed.jobs.c === "missing" && !("zz" in mixed.jobs) && Object.keys(mixed.jobs).length === 3,
+    "a failed run fails its job; a job with runs, none failed, passes (a PR may change its matrix); none is missing; names not in the shard are ignored");
+  // (a worker can't fail another shard's job: measurePr merges the shards' jobs, so a foreign name would land there)
+  const foreign = C.readResult(res({ jobs: [{ name: "a", ok: true, seconds: 1 }, { name: "b", ok: true }, { name: "c", ok: true }, { name: "other-shard-job", ok: false }, { name: "constructor", ok: false }] }), { tree, shard });
+  ok(foreign.ok && Object.keys(foreign.jobs).sort().join() === "a,b,c" && Object.values(foreign.jobs).every((v) => v === "pass"), "a failing job named outside the shard is ignored: a worker can't make another shard red");
+  // (a job named like an Object member counts like any other)
+  const oddNames = { jobs: ["constructor", "toString"], runs: { constructor: 1, toString: 1 } };
+  const named = C.readResult(Buffer.from(JSON.stringify({ v: 1, tree, error: null, failed: false, jobs: [{ name: "constructor", ok: true, seconds: 3 }, { name: "toString", ok: true, seconds: 4 }] })), { tree, shard: oddNames });
+  ok(named.ok && named.jobs.constructor === "pass" && named.jobs.toString === "pass" && named.seconds.constructor === 3, "jobs named constructor or toString pass like any other, with their seconds");
+  ok(C.readResult(res({ tree: "2".repeat(40) }), { tree, shard }).why === "tree_mismatch", "a result for another tree is refused");
+  ok(C.readResult(Buffer.from("{\"v\":1,"), { tree, shard }).why === "not_json", "a result that doesn't parse is refused");
+  ok(C.readResult(Buffer.alloc(C.MAX_RESULT + 1, 32), { tree, shard }).why === "too_large", "a result over 1 MB is refused unread");
+  ok(C.readResult(null, { tree, shard }).why === "no_result" && C.readResult(res({ v: 2 }), { tree, shard }).why === "bad_version", "no result, or another version, is refused");
+  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error", "a worker that didn't reach its jobs says so");
+  // (the controller decided the merge is clean; a worker's "conflict" is an error, not the PR's outcome)
+  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
+  // (a row with no boolean ok is a failure, never a pass)
+  const odd = C.readResult(res({ jobs: [{ name: "a", ok: "yes", seconds: 1 }, { name: "b", seconds: 1 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
+  ok(odd.jobs.a === "fail" && odd.jobs.b === "fail" && odd.jobs.c === "pass", "a report row whose ok isn't true is a failure");
+  ok(C.readResult(res({ failed: true, jobs: [{ name: "a", ok: true }, { name: "b", ok: true }, { name: "c", ok: true }] }), { tree, shard }).runFailed === true && good.runFailed === false && C.readResult(res({ failed: undefined }), { tree, shard }).runFailed === true,
+    "the run's own failure is read (failed must be exactly false for none)");
+}
+
+// ---- the fake vm.mjs: the real one's signatures, scripted per call
+function fakeVm(script = {}) {
+  const calls = [];
+  let n = 0;
+  const live = new Set();
+  return {
+    calls, live,
+    async create({ run, shard }) {
+      calls.push(["create", run, shard]);
+      if (script.create) await script.create({ run, shard });
+      const name = `pretest-w-${run}-${shard}`;
+      live.add(name);
+      n++;
+      return { name, ready: Promise.resolve() };
+    },
+    async check(name) {
+      calls.push(["check", name]);
+      return script.check ? script.check(name) : true;
+    },
+    async exec(name, argv, opts) {
+      calls.push(["exec", name, argv, opts]);
+      return script.exec ? script.exec(name, argv, opts, n) : { code: 0 };
+    },
+    async fetch(name, path, max) {
+      calls.push(["fetch", name, path, max]);
+      return script.fetch ? script.fetch(name, path, max) : null;
+    },
+    async destroy(name) {
+      calls.push(["destroy", name]);
+      live.delete(name);
+    },
+  };
+}
+const vmError = (code) => Object.assign(new Error(`${code}: x`), { code });
+const M = "a".repeat(40), H = "b".repeat(40), T = "c".repeat(40);
+const shard = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 30, weight: 30 };
+const greenResult = Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: false, jobs: [{ name: "x", ok: true, seconds: 60 }, { name: "y", ok: true, seconds: 30 }] }));
+const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tree: T, long: false };
+
+{
+  const vm = fakeVm({ fetch: () => greenResult });
+  const r = await C.runShard(vm, base);
+  const execs = vm.calls.filter((c) => c[0] === "exec");
+  const order = vm.calls.map((c) => c[0]).join(",");
+  ok(r.final.outcome === "green" && r.attempts.length === 1 && r.final.jobs.x === "pass", "a green shard: one attempt, its jobs pass");
+  ok(order === "create,check,exec,fetch,destroy", `the rules check runs first, before any PR code (${order})`);
+  ok(JSON.stringify(execs[0][2]) === JSON.stringify(["--repo", C.REPO, "--master", M, "--head", H, "--tree", T, "--jobs", "x,y", "--out", C.RESULT]),
+    "the worker's arguments only (vm.mjs's forced command adds the sudo), with the controller's own shas, tree and jobs");
+  ok(execs[0][3].timeoutMs === (30 + 20) * 60_000, "the worker's time limit is the shard's job timeouts plus 20 minutes");
+  ok(vm.calls.find((c) => c[0] === "fetch")[2] === "result.json" && vm.calls.find((c) => c[0] === "fetch")[3] === C.MAX_RESULT, "the result is fetched by its bare name, capped at 1 MB");
+  // (vm.mjs's limit: each word at most 200 characters, at most 64 words)
+  const many = Array.from({ length: 40 }, (_, i) => `a-rather-long-job-name-${i}`);
+  const argv = C.workerArgv({ repo: C.REPO, master: M, head: H, tree: T, jobs: many, long: true });
+  const lists = argv.filter((w, i) => argv[i - 1] === "--jobs");
+  ok(argv.every((w) => /^[A-Za-z0-9._:\/=,@+-]{1,200}$/.test(w)) && argv.length <= 64 && lists.join(",") === many.join(",") && lists.length > 1 && argv.at(-1) === "--long",
+    `a long job list is split across repeated --jobs, each word within vm.mjs's form (${lists.length} lists)`);
+  ok(vm.calls.some((c) => c[0] === "create" && c[1] === "7-r" && c[2] === "0") && vm.live.size === 0, "the VM is created for its run and shard, and destroyed after");
+}
+{
+  // preempted once: retried on a fresh VM, and the retry's result counts
+  let k = 0;
+  const vm = fakeVm({ exec: () => (k++ === 0 ? { code: null, preempted: true } : { code: 0 }), fetch: () => greenResult });
+  const r = await C.runShard(vm, base);
+  const creates = vm.calls.filter((c) => c[0] === "create").map((c) => c[2]);
+  ok(r.attempts.length === 2 && r.attempts[0].outcome === "infra" && r.attempts[0].why === "preempted" && r.final.outcome === "green" && creates.join() === "0,0r" && vm.live.size === 0,
+    "a preempted shard is retried once on a fresh VM, and both VMs are destroyed");
+}
+{
+  // (F4: a run past its timeout on a live VM is the PR's hang: red and final, its jobs missing, no second VM)
+  const vm = fakeVm({ exec: () => ({ code: null, timedOut: true }) });
+  const r = await C.runShard(vm, base);
+  ok(r.attempts.length === 1 && r.final.outcome === "red" && r.final.why === "timeout" && Object.values(r.final.jobs).length > 0 && Object.values(r.final.jobs).every((s) => s === "missing")
+    && vm.calls.filter((c) => c[0] === "create").length === 1 && vm.live.size === 0, "a timeout on a live VM is red and final: never retried on a second VM");
+}
+{
+  const vm = fakeVm({ exec: () => ({ code: null, timedOut: false, infra: true }) });
+  const r = await C.runShard(vm, base);
+  ok(r.attempts.length === 2 && r.final.outcome === "infra" && vm.live.size === 0, "an infrastructure failure twice is infra, never red, and not retried a third time");
+}
+{
+  for (const [what, v] of [["false (failed or timed out)", false], ["anything but true", "yes"]]) {
+    const vm = fakeVm({ check: () => v });
+    const r = await C.runShard(vm, base);
+    ok(r.final.outcome === "infra" && r.attempts.length === 2 && r.attempts.every((a) => a.why === "check_rules") && !vm.calls.some((c) => c[0] === "exec") && vm.live.size === 0,
+      `a VM whose rules check is ${what} runs no PR code, is destroyed, and is retried once on a fresh VM`);
+  }
+  {
+    // (ci-local's own failure, its cleanup or the engine's restore, with every job passed: never green)
+    const vm = fakeVm({ fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "x", ok: true, seconds: 1 }, { name: "y", ok: true, seconds: 1 }] })) });
+    const r = await C.runShard(vm, base);
+    ok(r.final.outcome === "infra" && r.final.why === "runner_failed" && r.attempts.length === 2, "a run that failed with every job passed is infra (retried once), never green");
+  }
+}
+{
+  // no capacity, or a quota: waited out with backoff, not a failure, and the retry isn't used up
+  const slept = [];
+  const sleep = async (ms) => { slept.push(ms / 60_000); };
+  let k = 0;
+  const vm = fakeVm({ create: () => { if (k++ < 3) throw vmError("capacity"); }, fetch: () => greenResult });
+  const r = await C.runShard(vm, base, Date.now, sleep);
+  ok(r.final.outcome === "green" && slept.join() === "1,2,4" && r.attempts.filter((a) => a.outcome === "capacity").length === 3 && vm.calls.filter((c) => c[0] === "create").every((c) => c[2] === "0"),
+    "no capacity (workers, budget, quota or spot) is waited out with backoff (1, 2, 4 min), then the shard runs, its retry unused");
+  const slept2 = [];
+  const never = fakeVm({ create: () => { throw vmError("capacity"); } });
+  const r2 = await C.runShard(never, base, Date.now, async (ms) => { slept2.push(ms); });
+  ok(r2.final.outcome === "capacity" && slept2.length === C.BACKOFF_MIN.length && !never.calls.some((c) => c[0] === "destroy"), "capacity that never comes ends as capacity (infra for the PR) after the backoff, with no VM to destroy");
+}
+{
+  // a refusal of rights: not retried, not waited out
+  const slept = [];
+  const vm = fakeVm({ create: () => { throw vmError("rights"); } });
+  const r = await C.runShard(vm, base, Date.now, async (ms) => { slept.push(ms); });
+  ok(r.final.outcome === "rights" && r.attempts.length === 1 && slept.length === 0, "a refusal of rights is neither retried nor waited out");
+  const m = fakeVm({ create: () => { throw vmError("mismatch"); } });
+  const r2 = await C.runShard(m, base);
+  ok(r2.final.outcome === "infra" && r2.attempts.length === 2 && r2.attempts[0].why === "mismatch", "a VM that wasn't as asked (vm.mjs deleted it) is infra, retried once");
+}
+{
+  // (a planned job the worker didn't report is red, never green)
+  const vm = fakeVm({ fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: false, jobs: [{ name: "x", ok: true, seconds: 1 }] })) });
+  const r = await C.runShard(vm, base);
+  ok(r.final.outcome === "red" && r.final.jobs.x === "pass" && r.final.jobs.y === "missing", "a planned job missing from the report makes the shard red");
+}
+{
+  const vm = fakeVm({ fetch: () => greenResult });
+  vm.destroy = async () => { throw new Error("gone wrong"); };
+  const r = await C.runShard(vm, base);
+  ok(r.final.outcome === "green" && r.final.destroy_failed === "pretest-w-7-r-0", "a VM that couldn't be destroyed is recorded by name, never ignored");
+}
+{
+  const vm = fakeVm({ fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "x", ok: true, seconds: 1 }, { name: "y", ok: false, seconds: 1 }] })) });
+  const r = await C.runShard(vm, base);
+  ok(r.final.outcome === "red" && r.attempts.length === 1 && r.final.jobs.y === "fail", "a failing job is red, and red isn't retried");
+}
+{
+  const vm = fakeVm({ fetch: () => Buffer.from("not json") });
+  const r = await C.runShard(vm, base);
+  ok(r.final.outcome === "infra" && r.attempts.length === 2, "an unreadable result is infra, never red (a worker can't make itself red or green by garbling it)");
+}
+{
+  const vm = fakeVm({ exec: () => { throw new Error("boom"); } });
+  const r = await C.runShard(vm, base);
+  ok(r.final.outcome === "infra" && vm.live.size === 0, "an exception mid-run still destroys the VM");
+}
+{
+  let t = 0;
+  const now = () => (t += 60_000);
+  const vm = fakeVm({ fetch: (name) => (name.endsWith("-1") ? Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "z", ok: false, seconds: 3 }] })) : greenResult) });
+  const line = await C.measurePr(vm, { pr: 7, master: M, head: H, tree: T, shards: [shard, { jobs: ["z"], runs: { z: 1 }, minutes: 10, weight: 10 }], repo: C.REPO, long: false, run: "7-r" }, now);
+  ok(line.outcome === "red" && line.jobs.x === "pass" && line.jobs.z === "fail" && line.shards.length === 2 && line.vm_minutes > 0 && line.wall_seconds > 0 && line.master === M && line.head === H && line.tree === T,
+    "a PR's line: the shards' jobs together, red if any is, with its wall time, VM-minutes and the controller's own shas");
+}
+
+// ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
+const dir = mkdtempSync(join(tmpdir(), "pretest-"));
+try {
+  const origin = join(dir, "origin");
+  mkdirSync(join(origin, "scripts"), { recursive: true });
+  mkdirSync(join(origin, ".github", "workflows"), { recursive: true });
+  copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
+  // (M's own wasm-fetch: here it records that it ran, with --force, in M's checkout)
+  writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "import { writeFileSync } from 'node:fs';\nif (process.env.PRETEST_WASM_FAIL) process.exit(3);\nwriteFileSync('fetched.txt', process.argv.slice(2).join(' '));\n");
+  writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
+    "name: t\non: push\njobs:\n  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f a.txt && test -f b.txt && test \"$PRETEST_MARK\" = from-image\n  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n  mac:\n    runs-on: macos-15\n    steps:\n      - run: \"false\"\n  gone:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: \"true\"\n  wasm-pins:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: \"false\"\n");
+  writeFileSync(join(origin, "a.txt"), "base\n");
+  writeFileSync(join(origin, "c.txt"), "base\n");
+  git(origin, "init", "-q", "-b", "master");
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "base");
+  git(origin, "checkout", "-q", "-b", "pr");
+  writeFileSync(join(origin, "b.txt"), "pr\n");
+  // (the PR removes a job master's plan has: it's missing in the result, not an error)
+  const wfPath = join(origin, ".github", "workflows", "ci.yml");
+  writeFileSync(wfPath, readFileSync(wfPath, "utf8").replace(/  gone:\n(    .*\n|      .*\n)*/, ""));
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "pr");
+  const head = git(origin, "rev-parse", "HEAD");
+  git(origin, "checkout", "-q", "-b", "conflicting", "master");
+  writeFileSync(join(origin, "c.txt"), "theirs\n");
+  git(origin, "commit", "-q", "-am", "c theirs");
+  const conflicting = git(origin, "rev-parse", "HEAD");
+  git(origin, "checkout", "-q", "master");
+  writeFileSync(join(origin, "c.txt"), "ours\n");
+  git(origin, "commit", "-q", "-am", "c ours");
+  const master = git(origin, "rev-parse", "HEAD");
+  git(origin, "update-ref", "refs/pull/7/head", head);
+  git(origin, "update-ref", "refs/pull/8/head", conflicting);
+
+  const bare = join(dir, "bare.git");
+  git(dir, "init", "-q", "--bare", bare);
+  const f = C.fetchPr(bare, origin, 7);
+  ok(f.master === master && f.head === head, "the bare repo fetches master and the PR's head by the PR's ref");
+  const m = C.mergeTree(bare, master, head);
+  const files = git(bare, "ls-tree", "--name-only", m.tree ?? "HEAD").split("\n");
+  ok(m.tree && files.includes("a.txt") && files.includes("b.txt") && git(bare, "show", `${m.tree}:c.txt`) === "ours", "M is master plus the PR's change, as a tree, with nothing checked out");
+  const f8 = C.fetchPr(bare, origin, 8);
+  ok(C.mergeTree(bare, f8.master, f8.head).conflict === true, "a conflicting PR is a conflict, not an error");
+  let threw = false;
+  try { C.mergeTree(bare, "master", head); } catch { threw = true; }
+  ok(threw, "M is computed only from full shas");
+
+  // the warm clone a worker's image has, at an older master, with an untracked file in it; each fake VM gets its own
+  // copy of it, and its own result.json (VMs share nothing), and runs worker-run here
+  const image = join(dir, "image");
+  git(dir, "clone", "-q", origin, image);
+  git(image, "checkout", "-q", "--detach", `${master}~1`);
+  writeFileSync(join(image, "stray.txt"), "left by the image\n");
+  const disk = (name) => join(dir, "vms", name);
+  const envFile = join(dir, "env.json");
+  writeFileSync(envFile, JSON.stringify({ PRETEST_MARK: "from-image" }));
+  const localVm = () => fakeVm({
+    exec: (name, argv) => {
+      if (!existsSync(disk(name))) {
+        mkdirSync(disk(name), { recursive: true });
+        spawnSync("cp", ["-a", image, join(disk(name), "repo")]);
+      }
+      const args = argv.map((x) => (x === C.RESULT ? join(disk(name), "result.json") : x));
+      return { code: spawnSync("node", [workerPath, ...args, "--dir", join(disk(name), "repo"), "--env", envFile], { encoding: "utf8" }).status };
+    },
+    fetch: (name, file) => (existsSync(join(disk(name), file)) ? readFileSync(join(disk(name), file)) : null),
+  });
+
+  const out = join(dir, "runs.jsonl");
+
+  const checkout = join(dir, "master-checkout");
+  git(dir, "clone", "-q", origin, checkout);
+  writeFileSync(join(checkout, "stray.py"), "# left from an earlier checkout\n");
+  const vm = localVm();
+  const args = { prs: [7, 8], bare, masterCheckout: checkout, out, shards: 2, repo: origin, long: false };
+  for (const [what, pf] of [["a failed preflight", () => false], ["a preflight that answers anything but true", () => 1], ["a preflight that throws", () => { throw new Error("x"); }]]) {
+    let refused = false;
+    try { await C.main(args, vm, () => {}, Date.now, undefined, pf); } catch { refused = true; }
+    ok(refused && vm.calls.length === 0 && !existsSync(out), `${what}: the controller refuses to start, and no VM is made`);
+  }
+  let preflights = 0;
+  await C.main(args, vm, () => {}, Date.now, undefined, () => (preflights++, true));
+  ok(preflights === 1, "the preflight runs once, at the start");
+  {
+    const out2 = join(dir, "runs-rights.jsonl");
+    const rv = fakeVm({ create: () => { throw vmError("rights"); } });
+    let stopped = false;
+    try { await C.main({ ...args, prs: [7, 7], out: out2 }, rv, () => {}, Date.now, undefined, () => true); } catch { stopped = true; }
+    const ls = readFileSync(out2, "utf8").trim().split("\n");
+    ok(stopped && ls.length === 1 && JSON.parse(ls[0]).outcome === "rights", "a refusal of rights is recorded, and the controller stops before the next PR");
+  }
+  {
+    const out3 = join(dir, "runs-moved.jsonl");
+    const mv = localVm();
+    const posted = [];
+    await C.main({ ...args, prs: [7], out: out3, expect: new Map([[7, "0".repeat(40)]]) }, mv, () => {}, Date.now, undefined, () => true, async (l) => posted.push(l));
+    ok(!existsSync(out3) && mv.calls.length === 0 && posted.length === 0, "a head the service chose that the PR no longer points at: nothing run, written or posted");
+    const out4 = join(dir, "runs-nofetch.jsonl");
+    const posted4 = [];
+    const wrote = await C.main({ ...args, prs: [99], out: out4, expect: new Map([[99, "9".repeat(40)]]) }, localVm(), () => {}, Date.now, undefined, () => true, async (l) => posted4.push(l));
+    const l4 = JSON.parse(readFileSync(out4, "utf8").trim());
+    ok(wrote === 1 && l4.outcome === "error" && l4.head === "9".repeat(40) && l4.chosen === true && posted4.length === 0,
+      "a chosen head whose fetch failed is written with that head (so the try counts against its limit), never posted");
+  }
+  const lines = readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const l7 = lines[0];
+  ok(lines.length === 2 && l7.pr === 7 && l7.master === master && l7.head === head && l7.tree === m.tree, "a line per PR, with the master and head it chose and the tree it merged");
+  ok(l7.outcome === "red" && l7.jobs.good === "pass" && l7.jobs.bad === "fail" && !("wasm-pins" in l7.jobs) && l7.shards.length === 2,
+    "end to end: the worker built M and ran each shard's jobs with the image's environment; M's file from the PR is there (good passes), bad fails, wasm-pins isn't run");
+  ok(l7.jobs.gone === "missing" && !("mac" in l7.jobs), "a job the PR removed is missing (red), and a job on another platform's runner (macOS) isn't planned");
+  ok(!existsSync(join(checkout, "stray.py")), "the controller's master checkout is cleaned: nothing left from before can shadow master's files");
+  ok(lines[1].pr === 8 && lines[1].outcome === "conflict" && !vm.calls.some((c) => c[0] === "create" && String(c[1]).startsWith("8-")), "a conflicting PR is recorded as a conflict, and no VM is made for it");
+  ok(vm.live.size === 0, "every VM made is destroyed");
+  const vm0 = vm.calls.find((c) => c[0] === "create" && c[2] === "0");
+  const warm = join(disk(`pretest-w-${vm0[1]}-0`), "repo");
+  const result = join(disk(`pretest-w-${vm0[1]}-0`), "result.json");
+  const w = JSON.parse(readFileSync(result, "utf8"));
+  const parents = git(warm, "log", "-1", "--format=%P", w.commit);
+  ok(w.v === 1 && w.tree === m.tree && parents === `${master} ${head}` && git(warm, "rev-parse", "HEAD") === w.commit && !existsSync(join(warm, "stray.txt")), "the worker checked out M as a commit of master and head, over the warm clone, untracked files gone");
+  ok(readFileSync(join(warm, "fetched.txt"), "utf8") === "--force", "the worker fetched the modules M's own pins name (wasm-fetch --force, in M)");
+  ok(Array.isArray(w.absent), "the result names the jobs M's workflow no longer has");
+  ok((statSync(result).mode & 0o777) === 0o644 && !existsSync(result + ".tmp"), "result.json is 0644 and written whole (no temporary file left)");
+
+  // the worker's own checks
+  const runWorker = (args) => spawnSync("node", [workerPath, ...args], { encoding: "utf8" });
+  rmSync(result, { force: true });
+  const bad = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", "f".repeat(40), "--jobs", "good", "--out", result, "--dir", warm]);
+  const wb = JSON.parse(readFileSync(result, "utf8"));
+  ok(bad.status === 1 && wb.error === "tree_mismatch" && wb.tree === m.tree && wb.jobs.length === 0, "a worker whose M isn't the controller's tree runs nothing, and says so");
+  const cf = runWorker(["--repo", origin, "--master", master, "--head", conflicting, "--tree", m.tree, "--jobs", "good", "--out", result, "--dir", warm]);
+  ok(cf.status === 1 && JSON.parse(readFileSync(result, "utf8")).error === "conflict", "a worker given a conflicting pair reports a conflict");
+  const ba = runWorker(["--repo", origin, "--master", "main", "--head", head, "--tree", m.tree, "--jobs", "good", "--out", result, "--dir", warm]);
+  ok(ba.status === 2 && JSON.parse(readFileSync(result, "utf8")).error === "bad_args", "a worker given a branch name rather than a sha refuses, and says so");
+  const two = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good", "--jobs", "bad", "--out", result, "--dir", warm, "--env", envFile]);
+  const wt = JSON.parse(readFileSync(result, "utf8"));
+  ok(two.status === 1 && wt.jobs.map((j) => `${j.name}:${j.ok}`).join() === "good:true,bad:false", "repeated --jobs are one list, in order");
+  for (const [what, text] of [["a number", '{"PATH": 1}'], ["a lowercase name", '{"path": "/bin"}'], ["an array", '["PATH"]'], ["not JSON", "{"]]) {
+    writeFileSync(join(dir, "bad-env.json"), text);
+    const be = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good", "--out", result, "--dir", warm, "--env", join(dir, "bad-env.json")]);
+    ok(be.status === 1 && JSON.parse(readFileSync(result, "utf8")).error === "env", `an image environment with ${what} is refused before anything runs, and said so`);
+  }
+  writeFileSync(join(dir, "fail-env.json"), JSON.stringify({ PRETEST_WASM_FAIL: "1" }));
+  const wfail = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good", "--out", result, "--dir", warm, "--env", join(dir, "fail-env.json")]);
+  const wfr = JSON.parse(readFileSync(result, "utf8"));
+  ok(wfail.status === 1 && wfr.error === "wasm_fetch" && wfr.jobs.length === 0, "a worker whose module fetch fails runs no job, and says so (infra for the controller)");
+  const bj = runWorker(["--repo", origin, "--master", master, "--head", head, "--tree", m.tree, "--jobs", "good;rm -rf /", "--out", result, "--dir", warm]);
+  ok(bj.status === 2, "a worker given a job list that isn't names refuses");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// the image builder boots ONE named base image (pretest-base-*), never the family: a family is chosen freely when an
+// image is made and IAM conditions see only names (sec2's C1 on pretest-ops-setup.sh)
+{
+  const b = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ci", "pretest", "image", "build.sh"), "utf8");
+  ok(!/--image-family/.test(b) && /--image="\$BASE_IMAGE"/.test(b) && b.includes("^pretest-base-[a-z0-9-]+$") && b.indexOf("BASE_IMAGE=") < b.indexOf("compute instances create"),
+    "build.sh: the builder boots --image=<a pretest-base-* name>, resolved and checked before the create, never --image-family");
+}
+// ...and by behavior (Codex on #3791): build.sh against a stub gcloud that logs every call. A family whose newest
+// image isn't pretest-base-* stops the bake before ANY create or delete; a pretest-base-* one is the create's --image
+{
+  const here = dirname(fileURLToPath(import.meta.url));
+  const d = mkdtempSync(join(tmpdir(), "pretest-build-"));
+  const log = join(d, "calls.log");
+  const stub = join(d, "gcloud");
+  // (the log's path reaches the stub through the environment, never pasted into its source: a TMPDIR holding "$" or a
+//  quote must not change what the stub runs; Codex on #3791)
+  writeFileSync(stub, '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$STUB_LOG"\ncase "$*" in *describe-from-family*) printf \'%s\\n\' "$BASE";; *"instances create"*) exit 1;; esac\nexit 0\n', { mode: 0o755 });
+  const run = (base) => {
+    writeFileSync(log, "");
+    const r = spawnSync("bash", [join(here, "..", "ci", "pretest", "image", "build.sh"), "a".repeat(40)], {
+      env: { ...process.env, PATH: `${d}:${process.env.PATH}`, STUB_LOG: log, BASE: base, PROJECT_ID: "p", DRY_RUN: "0", BAKE_MINUTES: "0" }, encoding: "utf8", timeout: 20000 });
+    return { status: r.status, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
+  };
+  for (const evil of ["pretest-img-example", "", "Pretest-base-x", "pretest-base-x;rm"]) {
+    const r = run(evil);
+    ok(r.status === 1 && r.calls.length === 1 && /describe-from-family pretest-base/.test(r.calls[0]),
+      `build.sh: a family resolving to '${evil}' stops after the lookup, with no create and no delete`);
+  }
+  const good = run("pretest-base-20261204");
+  const create = good.calls.find((c) => /instances create/.test(c)) ?? "";
+  ok(/--image=pretest-base-20261204 /.test(create) && !/--image-family/.test(create) && good.calls.indexOf(create) === 1,
+    "build.sh: a pretest-base-* image is the create's --image, right after the lookup");
+  rmSync(d, { recursive: true, force: true });
+}
+
+// ---- what a GCP refusal names, by allowlist (vm.mjs gcpWhy; Codex on #4644: no set of patterns can show free text free
+// of credentials, so none of it is shown): its status and reasons, permission names and resource paths; the rest omitted
+{
+  const said = (message, reason = "forbidden") => ({ status: 403, json: { error: { code: 403, status: "PERMISSION_DENIED", message, errors: [{ reason }] } } });
+  const perm = gcpWhy(said("Required 'compute.images.list' permission for 'projects/sagebrush-pretest'"));
+  ok(perm === "PERMISSION_DENIED forbidden; compute.images.list; [rest omitted]", `the permission a refusal names is shown, with its status and reason (${perm})`);
+  const path = gcpWhy(said("Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1'"));
+  ok(path.includes("compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1"), `and the resource path it names (${path})`);
+  const image = gcpWhy(said("The resource 'projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41' is not ready", "resourceNotReady"));
+  ok(image.includes("projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41"), `an image's whole name is shown, never masked (${image})`);
+  ok(gcpWhy({ status: 403, json: {} }) === "" && gcpWhy(undefined) === "" && gcpWhy({ json: { error: { message: { toString: 0 }, errors: "x", status: "not ok" } } }) === "", "no error, or one of the wrong shape: nothing");
+  ok(gcpWhy(said("")) === "PERMISSION_DENIED forbidden", "no message: the status and reason, nothing omitted");
+  ok(gcpWhy(said("x", "quota exceeded; rm -rf")) === "PERMISSION_DENIED; [rest omitted]" && safeWord("bad reason!") === "[omitted]" && safeWord("forbidden") === "forbidden", "a reason that isn't one word is left out");
+  // (every credential shape, the two Codex found included: none of its characters is shown)
+  const key = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => (i === 15 ? 252 : 7))).toString("base64");
+  const jwt = Buffer.from(' {"alg":"none"}').toString("base64url") + "." + Buffer.from(' {"sub":"me"}').toString("base64url") + ".";
+  const shapes = { "a standard Base64 key": `key ${key} here`, "a JWT whose JSON begins with a space": `assertion ${jwt}`, "a Bearer value": "Authorization: Bearer sk-abc123DEF456", "an OAuth token": "token ya29.a0AfB_byC-1234567890abc", "a GitHub token": "ghp_0123456789abcdefAB", "a key in a URL": "https://user:p4ssw0rd@example.com/x" };
+  for (const [what, text] of Object.entries(shapes)) {
+    const out = gcpWhy(said(`refused: ${text}`));
+    ok(out === "PERMISSION_DENIED forbidden; [rest omitted]", `${what}: not shown (${out})`);
+  }
+  // (a path or permission look-alike carrying anything but its safe characters is left out too)
+  const odd = gcpWhy(said("projects/sagebrush-pretest/zones/us-central1-a/instances/x?token=abc projects/sagebrush-pretest/global/images/IMG"));
+  ok(!odd.includes("token") && !odd.includes("IMG") && !odd.includes("projects/"), `a path with a query or capitals is left out (${odd})`);
+  ok(clean("a\nb\tc\u0000d\u00e9") === "a b cd" && clean("abcd", 2).length <= 2 && clean({ toString: 0 }) === "" && clean("y".repeat(300)).length === 200, "clean (the controller's own words): printable only, clipped");
+  const pf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/preflight.mjs"), "utf8");
+  ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 4 && /operation: HTTP \$\{r\.status\}\$\{said\(r\)\}/.test(pf) && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf) && /safeWord\(String\(r\.json\?\.error\?\.errors/.test(pf), "the preflight prints the allowlisted refusal on FAIL, on an unreadable operation and on its two INFO refusals, never on a PASS, and its reason only as a word");
+}
+
+// ---- the preflight's check 5 waits for GCP's refusal (Dec 6: an insert from debian-cloud is ACCEPTED (200) and refused
+// in its operation by compute.trustedImageProjects; the old check deleted at once, cancelling every insert unrefused)
+{
+  const P = "projects/sagebrush-pretest", Z = "us-central1-a", TRUSTED = "constraints/compute.trustedImageProjects";
+  const refusedOp = { status: "DONE", error: { errors: [{ code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated for project sagebrush-pretest. Use of images from project debian-cloud is prohibited.` }] } };
+  // (a fake Compute API: checks 1-3 and 4 refused as designed; check 5 as `five` says; every call recorded)
+  const fake = (five = {}) => {
+    const calls = [], vms = new Map();
+    let polls = 0, cancelled = false;
+    const api = async (method, path) => {
+      calls.push(`${method} ${path}`);
+      const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
+      if (method === "POST" && path === `/zones/${Z}/instances`) {
+        if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.insert) return five.insert;
+        if (!five.noVm) vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
+        return { status: 200, json: { name: "operation-123-abc", status: "RUNNING" } };
+      }
+      if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
+      if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
+      if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
+      if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
+        polls++;
+        if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
+        if (five.opAlwaysThrows) throw new TypeError("fetch failed");
+        if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
+        if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.appearsBetween && !vms.has(five.appearsBetween) && !cancelled) { vms.set(five.appearsBetween, "RUNNING"); return { status: 200, json: { status: "DONE" } }; }
+        if (polls < 3 || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
+        const done = five.op ?? refusedOp;
+        if (done === refusedOp || done.error) vms.delete("pretest-w-preflight-1");
+        return { status: 200, json: done };
+      }
+      if (method === "GET" && path.startsWith("/regions/")) return { status: 403, json: {} };
+      if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-x", status: "READY" }] } };
+      return { status: 403, json: { error: { errors: [{ reason: "forbidden" }] } } };
+    };
+    return { api, calls };
+  };
+  const run = async (five, waitMs = 20_000) => {
+    const out = [], f = fake(five);
+    // (a fake clock: sleeps advance it, and an operation read takes five.lag ms of it)
+    let t = 0;
+    const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
+    const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
+    return { okAll, out, calls: f.calls, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
+  };
+  let r = await run({});
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`) && !r.left, `refused in its operation, the constraint named: PASS (${r.five})`);
+  ok(r.calls.indexOf(`GET /zones/${Z}/operations/operation-123-abc`) < r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) || !r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`), "the check waits for the operation before it deletes anything");
+  ok(!r.five.includes("prohibited") && !r.five.includes("debian-cloud is"), "the operation's free text is never printed, only its code and the constraint's name");
+  r = await run({ op: { status: "DONE" } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("the insert succeeded") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `the insert went through: FAIL, and the VM is deleted (${r.five})`);
+  r = await run({ vmStatus: "RUNNING" });
+  ok(!r.okAll && r.five.includes("the VM is RUNNING") && !r.left, `a VM that boots: FAIL at once (${r.five})`);
+  r = await run({ disk: { status: 200, json: { sourceImage: "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201" } } });
+  ok(!r.okAll && r.five.includes("its boot disk exists, not from this project's images"), `a boot disk from the foreign image: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
+  ok(!r.okAll && r.five.includes("for another reason: ZONE_RESOURCE_POOL_EXHAUSTED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
+  r = await run({ op403: true });
+  ok(!r.okAll && r.five.includes("the insert's operation: HTTP 403") && r.five.includes("compute.zoneOperations.get"), `an unreadable operation: FAIL, naming the missing right (${r.five})`);
+  r = await run({ op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `no answer in time: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE" }, stuck: true });
+  ok(!r.okAll && r.left === "  !! pretest-w-preflight-1 may still exist in us-central1-a: an admin must check and delete it", "a VM that won't go away is reported for an admin");
+  // (Codex on #4927: a throw while waiting, and an insert still pending at the timeout with no VM yet, both left the
+  //  cleanup undone)
+  r = await run({ opThrows: 1 });
+  ok(!r.okAll && r.five.includes("waiting on it failed (TypeError)") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `a throw while waiting: FAIL, and the VM is still deleted (${r.five})`);
+  // (Codex on #4927: check 4's insert accepted, its VM appearing just as its operation reads DONE, after an instance read
+  //  said 404: read in that order, cleanup saw "404 and DONE" and sent no DELETE)
+  r = await run({ four: { status: 200, json: { name: "operation-123-abc" } }, appearsBetween: "pretest-w-preflight-0" });
+  ok(r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-0`) && !r.left, "a VM that appears as its operation completes is still deleted (the operation is read before the instance)");
+  r = await run({ opAlwaysThrows: true });
+  ok(!r.okAll && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && r.left !== undefined, "every operation read throws: the VM is still sent DELETE, and the run fails with the admin line (the insert can't be confirmed settled)");
+  r = await run({ op: "never", noVm: true }, 4000);
+  const del = r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`);
+  ok(!r.okAll && r.five.includes("no answer within 4 s") && del > 0 && r.calls.slice(del).some((c) => c === `GET /zones/${Z}/operations/operation-123-abc`) && !r.left, "an insert still pending at the timeout, no VM yet: a DELETE is sent and the insert's operation is followed to DONE before it counts as gone");
+  r = await run({ insert: { status: 412, json: { error: { message: `Constraint ${TRUSTED} violated`, errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes("HTTP 412"), `a refusal at once (412) still passes (${r.five})`);
+  r = await run({ four: { status: 200, json: { name: "operation-4" } } });
+  ok(!r.okAll && /^FAIL 4\. .*accepted, where IAM should have refused it/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 accepted at all: FAIL (IAM must refuse it at once)");
+  r = await run({ insert: { status: 400, json: { error: { message: "Invalid value for field", errors: [{ reason: "invalid" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 that doesn't name the constraint proves nothing");
+  // (Codex on #4927, items 3-5 and its backlog: only the refusal a check is about passes it; the deadline counts request
+  //  time; the constraint is found in any of an operation's errors; a failed operation with no errors list says so)
+  r = await run({ insert: { status: 400, json: { error: { message: "Constraint constraints/compute.requireShieldedVm violated for project sagebrush-pretest", errors: [{ reason: "badRequest" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 naming another constraint: FAIL");
+  r = await run({ insert: { status: 412, json: { error: { message: "Constraint constraints/gcp.resourceLocations violated", errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 412 naming another constraint: FAIL");
+  r = await run({ insert: { status: 403, json: { error: { message: "Required 'compute.images.useReadOnly' permission for 'projects/debian-cloud/global/images/debian-12'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "check 5 refused by IAM, not the policy: FAIL");
+  const four = (message) => ({ four: { status: 403, json: { error: { message, errors: [{ reason: "forbidden" }] } } } });
+  r = await run(four("Required 'compute.instances.create' permission to create instance from the specified image."));
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused for another permission: FAIL");
+  r = await run(four(`Required 'compute.images.getFromFamily' permission for '${P}/global/images/family/pretest-base'`));
+  ok(r.okAll && /^PASS 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on the family lookup (getFromFamily): PASS");
+  r = await run({ lag: 80 }, 20);
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && /refused only after|no answer within/.test(r.five), `a refusal that comes after the deadline, counting request time: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
+  ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
+  r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });
+  ok(!r.okAll && r.five.includes("its operation failed for another reason: HTTP 403"), `a failed operation with no errors list isn't "succeeded" (${r.five})`);
+  const w = opWhy({ error: { errors: [{ code: "CONDITION_NOT_MET", message: `${TRUSTED} Bearer ya29.secret` }, { code: "bad code!" }] } });
+  ok(w.named && w.text === `CONDITION_NOT_MET [omitted]; ${TRUSTED}` && !w.text.includes("ya29"), `opWhy: codes as words, the constraint as a fixed name, nothing else (${w.text})`);
+  ok(opWhy(undefined).text === "" && !opWhy({ error: { errors: "x" } }).named, "opWhy of no operation or a malformed one: nothing");
+}
+
+// ---- a worker's boot image is one of this project's pretest-img-* images, checked before any insert (sec2, Dec 6)
+{
+  ok(ownImage("global/images/pretest-img-20261206-d76abe41") && ownImage("global/images/pretest-img--x") && ownImage(`global/images/pretest-img-${"x".repeat(51)}`), "this project's pretest-img-* images, any name Compute allows (pretest-img--x, 63 characters): allowed");
+  ok(!ownImage(`global/images/pretest-img-${"x".repeat(52)}`), "a 64-character name (past Compute's limit): refused");
+  for (const bad of ["projects/debian-cloud/global/images/family/debian-12", "global/images/family/pretest-img", "global/images/pretest-base-20261204", "projects/sagebrush-pretest/global/images/pretest-img-x", "global/images/pretest-img-x/../../debian", "global/images/pretest-img-", "global/images/pretest-img-X", "https://compute.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12", undefined, ""])
+    ok(!ownImage(bad), `refused: ${bad}`);
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/vm.mjs"), "utf8");
+  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body)');
+  ok(at > 0 && post > at, "create checks the very sourceImage it sends, before the insert");
+}
+
+// ---- a VM refusal's own words reach the controller's log, never the line (Codex on #4644: the service dropped them)
+{
+  const words = "list images: 403: Required 'compute.images.list' permission for 'projects/sagebrush-pretest'";
+  const refuse = (code) => fakeVm({ create: () => { throw Object.assign(new Error(words), { code }); } });
+  const r = await C.runShard(refuse("image"), base);
+  ok(r.final.outcome === "infra" && r.final.detail === words, "a refused create keeps its error's words on the attempt (sanitized)");
+  const line = await C.measurePr(refuse("image"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(C.detailsOf(line).includes(words) && !JSON.stringify(line).includes("compute.images.list"), "the measured line carries them for the log only: never serialized (a train's check posts its line)");
+  const odd = await C.runShard(fakeVm({ create: () => { throw new TypeError("fetch failed: https://x/?key=ya29.LEAKLEAK"); } }), base);
+  ok(odd.final.detail === "TypeError" && !JSON.stringify(odd).includes("LEAK"), "an error that isn't a VmError (no code) logs only its class, never its message");
+  const lineR = await C.measurePr(refuse("rights"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(lineR.outcome === "rights" && C.detailsOf(lineR)[0] === words, "a refusal of rights carries GCP's words too");
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/controller.mjs"), "utf8");
+  ok(/for \(const d of detailsOf\(line\)\) log\(`PR \$\{pr\}: \$\{d\}`\)/.test(src) && /should have \(PR \$\{pr\}\): stopped\$\{detailsOf\(line\)\.length/.test(src) && /l\.slice\(0, 600\)/.test(src), "main logs each attempt's words and puts the first in a rights stop; preflight lines keep 600 characters");
+}
+
+// ---- vm.mjs's refusals carry GCP's words, redacted (Codex on #4644): images list, insert 409, quota and 503
+{
+  const d5 = mkdtempSync(join(tmpdir(), "pretest-vmwords-"));
+  const keygen = (cmd, args) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.kill = () => {};
+    setImmediate(() => {
+      const f = args[args.indexOf("-f") + 1];
+      writeFileSync(f, "private"); writeFileSync(f + ".pub", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA pretest\n");
+      child.stdout.end();
+      child.emit("close", 0);
+    });
+    return child;
+  };
+  const TOKEN = "ya29.LEAKLEAKLEAKLEAKLEAK";
+  const vmWith = (insert, images = null) => {
+    const logs = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return images ?? { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: [] } };
+      if (method === "POST" && path.endsWith("/instances")) return insert();
+      if (method === "DELETE") return { status: 404, json: {} };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: keygen, sleep: async () => {}, tmp: join(d5, "k"), ledger: join(d5, `l${Math.random()}.jsonl`), log: (o) => logs.push(o), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    return { vm, logs };
+  };
+  const refusal = (status, message, reason = "forbidden") => ({ status, json: { error: { code: status, message: `${message} (token ${TOKEN})`, errors: [{ reason }] } } });
+  const why = async (vm) => { try { await vm.create({ run: "7-x", shard: "0" }); return "created"; } catch (e) { return e.message; } }; // (a VmError's message begins with its code)
+  try {
+    const img = await why(vmWith(() => refusal(500, "x"), refusal(403, "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'")).vm);
+    ok(img === "image: list images: 403: forbidden; compute.images.list; [rest omitted]", `the images list's refusal names the permission and nothing else of the message (${img})`);
+    const exists = await why(vmWith(() => refusal(409, "The resource 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0' already exists", "alreadyExists")).vm);
+    ok(exists === "exists: pretest-w-7-x-0 already exists: alreadyExists; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 409 names its reason and the resource (${exists})`);
+    const q = vmWith(() => refusal(503, "The zone does not have enough resources available", "resourceNotReady"));
+    const cap = await why(q.vm);
+    ok(cap === "capacity: no zone had spot capacity for any type (last: 503: resourceNotReady; [rest omitted])", `a 503 that ends the zones names its reason in the capacity error (${cap})`);
+    ok(q.logs.some((l) => l.vm === "insert_refused" && l.reason === "resourceNotReady" && l.message === "resourceNotReady; [rest omitted]"), "...and in the insert_refused log record");
+    const bad = vmWith(() => refusal(503, "x", "not a word; ya29.LEAK"));
+    await why(bad.vm);
+    ok(bad.logs.some((l) => l.vm === "insert_refused" && l.reason === "[omitted]") && !JSON.stringify(bad.logs).includes("LEAK"), "a reason that isn't one word is omitted from the log record");
+    const rights = await why(vmWith(() => refusal(403, "Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0'")).vm);
+    ok(rights === "rights: insert pretest-w-7-x-0: 403: forbidden; compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 403 (rights) names the permission and the resource (${rights})`);
+    for (const out of [img, exists, cap, rights]) ok(!out.includes("LEAK") && !out.includes("ya29"), `(no part of the message's credential: ${out.slice(0, 40)})`);
+  } finally { rmSync(d5, { recursive: true, force: true }); }
+}
+
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);

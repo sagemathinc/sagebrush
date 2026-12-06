@@ -1,0 +1,574 @@
+{
+  "format": 1,
+  "capabilities": {},
+  "cases": {
+    "SP114B-symbols-000": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement single-name string returns scalar; currently blocked during execution by ImportError: cannot import name 'symbols' from 'sympy': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "cannot import name 'symbols' from 'sympy': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "ImportError"
+        },
+        "id": "SP114B-symbols-000"
+      }
+    },
+    "SP114B-symbols-001": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement whitespace names return tuple; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-symbols-001"
+      }
+    },
+    "SP114B-symbols-002": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement seq keyword retains singleton sequence; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-symbols-002"
+      }
+    },
+    "SP114B-symbols-003": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement numeric range expands symbol names; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-symbols-003"
+      }
+    },
+    "SP114B-symbols-004": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement comma separated names; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-symbols-004"
+      }
+    },
+    "SP114B-symbols-005": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement positive assumption on created symbol; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-symbols-005"
+      }
+    },
+    "SP114B-symbols-006": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement integer assumption on created symbol; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-symbols-006"
+      }
+    },
+    "SP114B-symbols-007": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement list input preserves list container; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-symbols-007"
+      }
+    },
+    "SP114B-rational-000": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement zero numerator canonical scalar box; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-rational-000"
+      }
+    },
+    "SP114B-rational-001": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement integral quotient canonical scalar box; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-rational-001"
+      }
+    },
+    "SP114B-rational-002": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement negative denominator sign reduction; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-rational-002"
+      }
+    },
+    "SP114B-rational-003": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement exact decimal string constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-rational-003"
+      }
+    },
+    "SP114B-rational-004": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement fraction string constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-rational-004"
+      }
+    },
+    "SP114B-rational-005": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement binary exact float constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-rational-005"
+      }
+    },
+    "SP114B-sympify-000": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement fraction string exact rational; currently blocked during execution by TypeError: sympify: '1/10' is not a number or an expression",
+      "observed": {
+        "exception": {
+          "message": "sympify: '1/10' is not a number or an expression",
+          "phase": "execute",
+          "type": "TypeError"
+        },
+        "id": "SP114B-sympify-000"
+      }
+    },
+    "SP114B-sympify-001": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement arithmetic string precedence; currently blocked during execution by TypeError: sympify: '2 + 3*4' is not a number or an expression",
+      "observed": {
+        "exception": {
+          "message": "sympify: '2 + 3*4' is not a number or an expression",
+          "phase": "execute",
+          "type": "TypeError"
+        },
+        "id": "SP114B-sympify-001"
+      }
+    },
+    "SP114B-sympify-002": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement symbolic polynomial string; currently blocked during execution by TypeError: sympify: '(z + 1)**2' is not a number or an expression",
+      "observed": {
+        "exception": {
+          "message": "sympify: '(z + 1)**2' is not a number or an expression",
+          "phase": "execute",
+          "type": "TypeError"
+        },
+        "id": "SP114B-sympify-002"
+      }
+    },
+    "SP114B-sympify-003": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement locals keyword preserves symbol assumptions; currently blocked during execution by TypeError: Symbol.__init__() got an unexpected keyword argument 'positive'",
+      "observed": {
+        "exception": {
+          "message": "Symbol.__init__() got an unexpected keyword argument 'positive'",
+          "phase": "execute",
+          "type": "TypeError"
+        },
+        "id": "SP114B-sympify-003"
+      }
+    },
+    "SP114B-sympify-004": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement rational keyword exact exponent string; currently blocked during execution by TypeError: sympify() got an unexpected keyword argument 'rational'",
+      "observed": {
+        "exception": {
+          "message": "sympify() got an unexpected keyword argument 'rational'",
+          "phase": "execute",
+          "type": "TypeError"
+        },
+        "id": "SP114B-sympify-004"
+      }
+    },
+    "SP114B-sympify-005": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement boolean string return scalar type; currently blocked during execution by TypeError: sympify: 'True' is not a number or an expression",
+      "observed": {
+        "exception": {
+          "message": "sympify: 'True' is not a number or an expression",
+          "phase": "execute",
+          "type": "TypeError"
+        },
+        "id": "SP114B-sympify-005"
+      }
+    },
+    "SP114B-solve-000": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement repeated polynomial factor distinct-root list; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-000"
+      }
+    },
+    "SP114B-solve-001": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement nonzero constant empty solution list; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-001"
+      }
+    },
+    "SP114B-solve-002": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement Eq input with irrational roots; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Eq': sympy.Eq is not in Sagebrush yet (to find what is: sagebrush --search Eq --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Eq': sympy.Eq is not in Sagebrush yet (to find what is: sagebrush --search Eq --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-solve-002"
+      }
+    },
+    "SP114B-solve-003": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement complex quadratic roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-003"
+      }
+    },
+    "SP114B-solve-004": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement cubic with zero and three distinct roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-004"
+      }
+    },
+    "SP114B-solve-005": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement rational quadratic roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-005"
+      }
+    },
+    "SP114B-solve-006": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement dict keyword single-variable bindings; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-006"
+      }
+    },
+    "SP114B-solve-007": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement equation and variable list input with dict keyword; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-007"
+      }
+    },
+    "SP114B-solve-008": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement set keyword preserves variable list and solution tuple set; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "observed": {
+        "exception": {
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "phase": "execute",
+          "type": "NotImplementedError"
+        },
+        "id": "SP114B-solve-008"
+      }
+    },
+    "SP114B-comparison-000": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Preserve original substituted numerical scalar and relational-result boxing; the displayed numeric/boolean values agree, but original type/representation metadata differs from the real reference.",
+      "observed": {
+        "id": "SP114B-comparison-000",
+        "value": {
+          "bindings": [
+            [
+              {
+                "type": {
+                  "module": "builtins",
+                  "name": "str"
+                },
+                "value": "positive"
+              },
+              {
+                "type": {
+                  "module": "builtins",
+                  "name": "bool"
+                },
+                "value": true
+              }
+            ],
+            [
+              {
+                "type": {
+                  "module": "builtins",
+                  "name": "str"
+                },
+                "value": "value"
+              },
+              {
+                "type": {
+                  "module": "sympy",
+                  "name": "Integer"
+                },
+                "value": 1
+              }
+            ]
+          ],
+          "type": {
+            "module": "builtins",
+            "name": "dict"
+          }
+        }
+      }
+    },
+    "SP114B-comparison-001": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Preserve original substituted numerical scalar and relational-result boxing; the displayed numeric/boolean values agree, but original type/representation metadata differs from the real reference.",
+      "observed": {
+        "id": "SP114B-comparison-001",
+        "value": {
+          "items": [
+            {
+              "type": {
+                "module": "sympy",
+                "name": "Integer"
+              },
+              "value": -2
+            },
+            {
+              "type": {
+                "module": "builtins",
+                "name": "bool"
+              },
+              "value": true
+            }
+          ],
+          "type": {
+            "module": "builtins",
+            "name": "tuple"
+          }
+        }
+      }
+    },
+    "SP114B-comparison-002": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement exact rational substituted value and rational threshold; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-comparison-002"
+      }
+    },
+    "SP114B-comparison-003": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Preserve original substituted numerical scalar and relational-result boxing; the displayed numeric/boolean values agree, but original type/representation metadata differs from the real reference.",
+      "observed": {
+        "id": "SP114B-comparison-003",
+        "value": {
+          "items": [
+            {
+              "type": {
+                "module": "sympy",
+                "name": "Integer"
+              },
+              "value": 0
+            },
+            {
+              "type": {
+                "module": "builtins",
+                "name": "bool"
+              },
+              "value": true
+            },
+            {
+              "type": {
+                "module": "builtins",
+                "name": "bool"
+              },
+              "value": true
+            }
+          ],
+          "type": {
+            "module": "builtins",
+            "name": "tuple"
+          }
+        }
+      }
+    },
+    "SP114B-comparison-004": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Preserve original substituted numerical scalar and relational-result boxing; the displayed numeric/boolean values agree, but original type/representation metadata differs from the real reference.",
+      "observed": {
+        "id": "SP114B-comparison-004",
+        "value": {
+          "items": [
+            {
+              "type": {
+                "module": "sympy",
+                "name": "Integer"
+              },
+              "value": 5
+            },
+            {
+              "type": {
+                "module": "builtins",
+                "name": "bool"
+              },
+              "value": true
+            },
+            {
+              "type": {
+                "module": "builtins",
+                "name": "bool"
+              },
+              "value": false
+            }
+          ],
+          "type": {
+            "module": "builtins",
+            "name": "tuple"
+          }
+        }
+      }
+    },
+    "SP114B-comparison-005": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement derivative substitution exact scalar boxing and sign; currently blocked during execution by TypeError: '<' not supported between instances of 'Expr' and 'int'",
+      "observed": {
+        "exception": {
+          "message": "'<' not supported between instances of 'Expr' and 'int'",
+          "phase": "execute",
+          "type": "TypeError"
+        },
+        "id": "SP114B-comparison-005"
+      }
+    },
+    "SP114B-comparison-006": {
+      "area": "symbolic algebra",
+      "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
+      "reason": "Implement real false ordered comparisons after rational substitution; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+      "observed": {
+        "exception": {
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
+          "phase": "execute",
+          "type": "AttributeError"
+        },
+        "id": "SP114B-comparison-006"
+      }
+    }
+  }
+}

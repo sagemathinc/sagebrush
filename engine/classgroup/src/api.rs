@@ -71,14 +71,16 @@ fn monic(f: &[BigInt]) -> Result<(), String> {
 pub fn nf_data(f: &[BigInt]) -> Result<NfData, crate::nf::factor::FactorError> {
     monic(f)?;
     let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
-    let disc = o.disc();
-    let index = num_integer::Roots::sqrt(&(Order::equation_order(f).disc() / &disc).abs());
+    let disc = o.disc()?;
+    // (disc(f) from the power sums: no second multiplication table)
+    let disc_f = crate::nf::order::equation_disc(f)?;
+    let index = num_integer::Roots::sqrt(&(&disc_f / &disc).abs());
     let (r1, r2, w, w_proven) = if o.n == 1 {
         (1, 0, 2, true)
     } else {
         let ro = crate::nf::embed::reduce_order(&o)?;
         let emb = Embeddings::new(&ro)?;
-        let (w, proven) = roots_of_unity(&ro, &emb);
+        let (w, proven) = roots_of_unity(&ro, &emb, &disc_f);
         (emb.r1, emb.r2, w, proven)
     };
     // the HNF of the numerators: upper triangular over 1, a, a^2, ...,
@@ -99,7 +101,8 @@ pub fn nf_data(f: &[BigInt]) -> Result<NfData, crate::nf::factor::FactorError> {
 /// Q(zeta_20) no prime below 41 splits completely, and the 2-part needs one
 /// that does).  With a real embedding (the signature is certified), U = 2.
 /// L = U proves w.
-pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings) -> (u32, bool) {
+/// (`disc_f`: the discriminant of f, crate::nf::order::equation_disc.)
+pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings, disc_f: &BigInt) -> (u32, bool) {
     let n = o.n;
     let one: ZMat = (0..n).map(|i| (0..n).map(|j| BigInt::from((i == j) as i32)).collect()).collect();
     let red = crate::nf::embed::lll(&one, emb);
@@ -123,13 +126,13 @@ pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings) -> (u32, bool) {
         is_root_of_unity(&x)
     }).count() as u64;
     // the upper bound from residue fields
-    let disc = Order::equation_order(&o.f).disc();
+    let disc = disc_f;
     let small: Vec<u64> = (2..=(n as u64 + 1)).filter(|&l| crate::relations::is_prime_u64(l)).collect();
     let mut gs: Vec<(u64, BigInt)> = vec![];
     let mut p = 2u64;
     while emb.r1 == 0 && gs.len() < 40 && p < 5000 {
         p += 1;
-        if !crate::relations::is_prime_u64(p) || (&disc % BigInt::from(p)).is_zero() {
+        if !crate::relations::is_prime_u64(p) || (disc % BigInt::from(p)).is_zero() {
             continue;
         }
         let gp = sagebrush_poly::factor_mod(&o.f, p).iter().fold(BigInt::zero(), |acc, (fac, e)| {
@@ -209,7 +212,7 @@ pub fn primes_above(f: &[BigInt], p: u64) -> Result<Vec<PrimeData>, crate::nf::f
         return Err(format!("primes above p >= 2^32 are not supported (p = {})", p).into());
     }
     let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
-    let dk = o.disc();
+    let dk = o.disc()?;
     let ps = crate::nf::prime::decompose(&o, &dk, p)?;
     Ok(ps.into_iter().map(|q| {
         let (pi, pi_den) = if q.f as usize == o.n { (vec![BigInt::from(p)], BigInt::one()) } else { small_generator(&o, &q.pi, p) };
@@ -249,17 +252,32 @@ pub fn fixed_to_decimal(x: &BigInt, prec: u32, digits: usize) -> String {
     let x = x.abs();
     let sign = if neg { "-" } else { "" };
     let one = BigInt::one() << prec as usize;
-    let half = BigInt::one() << (prec as usize).saturating_sub(1);
+    // (half a unit of 2^-prec; at prec 0 the value is an integer and nothing is added)
+    let half = if prec == 0 { BigInt::zero() } else { BigInt::one() << (prec as usize - 1) };
     let ten = BigInt::from(10);
     // round(x 10^k / 2^prec)
     let round = |k: usize| (&x * ten.pow(k as u32) + &half) >> prec as usize;
+    // round(x / (2^prec 10^e)) 10^e, as an integer: the units place or above
+    let round_int = |e: usize| {
+        let unit = &one * ten.pow(e as u32);
+        let q = (&x * BigInt::from(2) + &unit) / (&unit * BigInt::from(2));
+        format!("{}{}", sign, q * ten.pow(e as u32))
+    };
     if x >= one {
         let int_digits = (&x >> prec as usize).to_string().len();
-        let mut frac_digits = digits.saturating_sub(int_digits).max(1);
+        if int_digits >= digits {
+            // the significant digits end at or above the units place: an integer
+            // (1.5 to one digit is 2, 125.5 to two is 130)
+            return round_int(int_digits - digits);
+        }
+        let mut frac_digits = digits - int_digits;
         let mut scaled = round(frac_digits);
-        // rounding up into a new integer digit (9.99... to 10.00...): one
-        // fractional digit fewer, for the same number of significant digits
-        if frac_digits > 1 && digits > int_digits && scaled.to_string().len() > frac_digits.max(digits) {
+        // rounding up into a new integer digit (9.96 to 10.0 at three digits):
+        // one fractional digit fewer, for the same number of significant digits
+        if scaled.to_string().len() > digits {
+            if frac_digits == 1 {
+                return round_int(0);
+            }
             frac_digits -= 1;
             scaled = round(frac_digits);
         }
@@ -1332,5 +1350,37 @@ mod decimal_tests {
         assert_eq!(fixed_to_decimal(&tiny, 700, 30), "1.00000000000000000000000000000e-100");
         assert_eq!(fixed_to_decimal(&-(BigInt::from(3) << 190usize), p, 4), "-0.002930");
         assert_eq!(fixed_to_decimal(&-(BigInt::from(3) << 199usize), p, 5), "-1.5000");
+    }
+
+    #[test]
+    fn digits_at_or_above_the_units_place_round_to_an_integer() {
+        // x / 2^1: 3/2 = 1.5, 251/2 = 125.5, 19/2 = 9.5, 1999/2 = 999.5
+        let f = |x: i64, prec: u32, d: usize| fixed_to_decimal(&BigInt::from(x), prec, d);
+        assert_eq!(f(3, 1, 1), "2");
+        assert_eq!(f(-3, 1, 1), "-2");
+        assert_eq!(f(251, 1, 2), "130");
+        assert_eq!(f(251, 1, 3), "126");
+        assert_eq!(f(251, 1, 4), "125.5");
+        assert_eq!(f(19, 1, 1), "10");
+        assert_eq!(f(1999, 1, 3), "1000");
+        // rounding up into a new integer digit, one fractional digit left: 9.96 to two digits is 10
+        assert_eq!(f(249, 0, 2), "250");
+        let x = (BigInt::from(996) << 100usize) / 100u32; // about 9.96
+        assert_eq!(fixed_to_decimal(&x, 100, 2), "10");
+        assert_eq!(fixed_to_decimal(&x, 100, 3), "9.96");
+        // precision 0: an exact integer is not nudged by a half unit
+        assert_eq!(f(1, 0, 2), "1.0");
+        assert_eq!(f(1, 0, 1), "1");
+        assert_eq!(f(15, 0, 1), "20");
+        assert_eq!(f(14, 0, 1), "10");
+    }
+
+    #[test]
+    fn complex_roots_keep_the_digit_count_above_the_point() {
+        // 2x - 3: the root 1.5, to one significant digit
+        let r = complex_roots(&[BigInt::from(-3), BigInt::from(2)], 1).unwrap();
+        assert_eq!(r, vec![("2".to_string(), "0".to_string(), 1)]);
+        let r = complex_roots(&[BigInt::from(-3), BigInt::from(2)], 2).unwrap();
+        assert_eq!(r, vec![("1.5".to_string(), "0".to_string(), 1)]);
     }
 }

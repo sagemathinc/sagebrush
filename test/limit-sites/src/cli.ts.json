@@ -30,6 +30,14 @@
   "owner": "CLI/runtime configuration",
   "reason": "the session's limits handed to the prompt's worker unchanged (as cliWorker's); it refuses nothing."
  },
+ "src/cli.ts :: main :: if (!(await serverLimits(lim))) return; #3": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "sagebrush --gateway-fd checks the run's --limits before serving, as every server mode does: invalid limits end it with status 2 before anything starts."
+ },
  "src/cli.ts :: promptFront :: const worker = new Worker(entry, { stdout: true, stderr: true, workerData: { sagebrushPrompt: { argv, limits } } }); #0": {
   "class": "none",
   "owner": "CLI/runtime configuration",

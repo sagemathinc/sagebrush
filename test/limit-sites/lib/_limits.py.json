@@ -53,6 +53,26 @@
   "class": "3",
   "owner": "polynomial factorization + configuration"
  },
+ "lib/_limits.py ::  :: \"sklearn.matrix_cells\": (UNLIMITED, 1, 2 ** 62), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "sklearn.matrix_cells"
+   }
+  },
+  "owner": "sklearn + configuration",
+  "reason": "sklearn.matrix_cells: opt-in budget of optional/sklearn's allocations sized by a product of counts beyond the input (confusion matrices, StratifiedKFold, Dummy predictions, OneHotEncoder and PolynomialFeatures outputs); unlimited by default, read via sagebrush.limit, MemoryError before allocating."
+ },
+ "lib/_limits.py ::  :: \"sklearn.resample_samples\": (UNLIMITED, 1, 2 ** 62), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "sklearn.resample_samples"
+   }
+  },
+  "owner": "sklearn + configuration",
+  "reason": "sklearn.resample_samples: the opt-in budget of the samples optional/sklearn's resample draws past the input's own (replace=True with a larger n_samples), unlimited by default, read through sagebrush.limit and refused with MemoryError before allocating."
+ },
  "lib/_limits.py ::  :: \"unlimited\" may also be given explicitly. An unlimited value resolves to #0": {
   "class": "none",
   "owner": "finite fields + configuration"

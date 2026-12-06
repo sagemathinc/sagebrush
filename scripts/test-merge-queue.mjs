@@ -42,17 +42,39 @@ const workflow = name => JSON.parse(execFileSync('bun', ['-e',
   'console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))',
   join(root, '.github/workflows', name + '.yml')], { encoding: 'utf8' }));
 const ci = workflow('ci'), app = workflow('app');
+// (the retried download, .github/actions/download-artifact-retry: its three downloads pass only its own inputs, so
+// they stay in the current run too, and its inputs offer no token, repository or run id)
+{
+  const retry = JSON.parse(execFileSync('bun', ['-e',
+    'console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))',
+    join(root, '.github/actions/download-artifact-retry/action.yml')], { encoding: 'utf8' }));
+  assert.deepEqual(Object.keys(retry.inputs).sort(), ['merge-multiple', 'name', 'path', 'pattern']);
+  const downloads = retry.runs.steps.filter((st) => st.uses?.startsWith('actions/download-artifact@'));
+  assert.equal(downloads.length, 3, 'three attempts');
+  for (const st of downloads) assert.deepEqual(Object.keys(st.with).sort(), ['merge-multiple', 'name', 'path', 'pattern']);
+  assert.equal(downloads.at(-1)['continue-on-error'], undefined, 'the last attempt fails the step');
+  // (the retries key on each attempt's outcome: under continue-on-error its conclusion reads success, so a guard on
+  // conclusion would never retry; Codex on #3327)
+  assert.deepEqual(downloads.map((st) => st['continue-on-error'] ?? null), [true, true, null]);
+  assert.deepEqual(downloads.map((st) => st.id ?? null).slice(0, 2), ['first', 'second']);
+  assert.deepEqual(downloads.map((st) => st.if ?? null), [null, "steps.first.outcome == 'failure'", "steps.second.outcome == 'failure'"]);
+  const waits = retry.runs.steps.filter((st) => st.run);
+  assert.deepEqual(waits.map((st) => st.if), ["steps.first.outcome == 'failure'", "steps.second.outcome == 'failure'"]);
+}
 for (const w of [ci, app]) {
   assert.deepEqual(w.permissions, { contents: 'read' }, 'queue code gets only a read-only repository token');
   for (const [name, job] of Object.entries(w.jobs)) {
     if (job.permissions) {
       // (changes reads the runs of its own commit, to find the merge queue's run of it: scripts/ci-queue-tested.mjs)
-      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate'].includes(name), 'no unexpected token override');
-      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md)
-      assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
+      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate', 'records', 'nightly-red'].includes(name), 'no unexpected token override');
+      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md; records
+      // only the pull request's comments, for its records-accepted: scripts/accepted.mjs; nightly-red, on the schedule
+      // only, reads its run's jobs and writes one issue: scripts/nightly-red.mjs)
+      assert.deepEqual(job.permissions, name === 'size-gate' || name === 'records' ? { contents: 'read', 'pull-requests': 'read' } : name === 'nightly-red' ? { contents: 'read', actions: 'read', issues: 'write' } : { contents: 'read', actions: 'read' });
+      if (name === 'nightly-red') assert.match(job.if, /github\.event_name == 'schedule'/, 'nightly-red writes only on the nightly run');
     }
     for (const step of job.steps ?? []) {
-      if (step.uses?.startsWith('actions/download-artifact@')) {
+      if (step.uses?.startsWith('actions/download-artifact@') || step.uses === './.github/actions/download-artifact-retry') {
         for (const key of ['github-token', 'repository', 'run-id'])
           assert.equal(step.with?.[key], undefined, 'artifact download stays in the current run');
       }

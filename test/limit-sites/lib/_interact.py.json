@@ -1,0 +1,117 @@
+{
+ "lib/_interact.py :: _RangeSlider :: _RangeSlider(ints=True, max=10.0, min=0.0, step=1.0, value=[2.0, 5.0]) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _RangeSlider.__init__ :: def __init__(self, vmin, vmax, step_size=None, default=None, label=None): #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _RangeSlider.__init__ :: self.default = tuple(default) if default is not None else (vmin, vmax) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _RangeSlider.__init__ :: super().__init__(vmin, vmax, step_size, None, label) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _RangeSlider.spec :: return {\"kind\": \"range\", \"min\": float(self.vmin), \"max\": float(self.vmax), \"step\": float(self.step), #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _RangeSlider.spec :: {'ints': True, 'kind': 'range', 'max': 10.0, 'min': 0.0, 'step': 1.0, 'value': [2.0, 5.0]} #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider :: _Slider(ints=True, max=10.0, min=0.0, step=1.0, value=5.0) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider :: {'kind': 'slider', 'labels': ['1', '2', '4', '8'], 'max': 3, 'min': 0, 'step': 1, 'value': 0} #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.__init__ :: def __init__(self, vmin, vmax=None, step_size=None, default=None, label=None, display_value=True): #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.__init__ :: if vmax is None: # a list of values #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.__init__ :: ints = all(isinstance(v, int) for v in (vmin, vmax)) and (step_size is None or isinstance(step_size, int)) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.__init__ :: self.step = step_size if step_size is not None else (1 if ints else (float(vmax) - float(vmin)) / 100) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.__init__ :: self.vmin, self.vmax = vmin, vmax #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.spec :: return {\"kind\": \"slider\", \"min\": 0, \"max\": len(self.values) - 1, \"step\": 1, \"value\": self.default, #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.spec :: return {\"kind\": \"slider\", \"min\": float(self.vmin), \"max\": float(self.vmax), \"step\": float(self.step), #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _Slider.spec :: {'ints': True, 'kind': 'slider', 'max': 10.0, 'min': 0.0, 'step': 2.0, 'value': 0.0} #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: _ipy_control :: c.default = min(max(initial, c.vmin), c.vmax) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
+ "lib/_interact.py :: _ipy_control :: raise NotImplementedError(\"interact: a float slider's NaN default %r is not supported in Sagebrush\" % (initial,)) #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a case of ipywidgets' interact Sagebrush doesn't implement (a float slider's NaN Decimal default, which ipywidgets passes through as nan): raised at setup, never another starting value; not a cap"
+ },
+ "lib/_interact.py :: range_slider :: \"\"\"range_slider(vmin, vmax, step_size=None, default=None, label=None), as #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: range_slider.__init__ :: _si()._range_slider.__init__(self, vmin, vmax, step_size, default, label) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: slider :: \"\"\"slider(vmin, vmax=None, step_size=None, default=None, label=None) or #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: slider :: (slider(ints=True, max=10.0, min=0.0, step=1.0, value=5.0), 9007199254740993) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_interact.py :: slider.__init__ :: _si()._slider.__init__(self, vmin, vmax, step_size, default, label, display_value) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ }
+}

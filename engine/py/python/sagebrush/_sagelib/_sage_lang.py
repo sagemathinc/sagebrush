@@ -482,7 +482,62 @@ class RealNumber(float):
             sage: RR(2).sqrt()
             1.41421356237310
         """
-        return RealNumber(_m.sqrt(self)) if self >= 0 else complex(0, _m.sqrt(-self))
+        if self >= 0:
+            return RealNumber(_m.sqrt(self))
+        # (a number of CC, as Sage's, not a Python complex; sqrt(-infinity) is +infinity*I)
+        import _sage_real
+        return _sage_real.RealField_(53)(self).sqrt()
+
+    def _as_mp(self):
+        # (a number past the doubles is its MP value, not the float's infinity or zero)
+        mp = getattr(self, "_mp", None)
+        if mp is not None:
+            return mp
+        import _sage_real
+        return _sage_real.RealField_(53)(self)
+
+    def sign_mantissa_exponent(self):
+        """(sign, mantissa, exponent) with self = sign * mantissa * 2^exponent, the mantissa of 53 bits.
+
+        EXAMPLES::
+
+            sage: RR(3).sign_mantissa_exponent(), RR(0).nextabove().sign_mantissa_exponent()
+            ((1, 6755399441055744, -51), (1, 4503599627370496, -4611686018427387956))
+        """
+        return self._as_mp().sign_mantissa_exponent()
+
+    def nextabove(self):
+        """The next number of RR above, as MPFR's (above 0 the smallest positive number, past the doubles).
+
+        EXAMPLES::
+
+            sage: RR(1).nextabove(), RR(-1).nextabove() == -(1 - 2^-53)
+            (1.00000000000000, True)
+        """
+        import sage_all
+        return sage_all.RR(self._as_mp().nextabove())
+
+    def nextbelow(self):
+        """The next number of RR below, as MPFR's.
+
+        EXAMPLES::
+
+            sage: RR(1).nextbelow() == 1 - 2^-53
+            True
+        """
+        import sage_all
+        return sage_all.RR(self._as_mp().nextbelow())
+
+    def ulp(self):
+        """The unit in the last place, as MPFR's (for 0 the smallest positive number, +infinity for an infinity).
+
+        EXAMPLES::
+
+            sage: RR(1).ulp() == 2^-52, RR('-infinity').ulp()
+            (True, +infinity)
+        """
+        import sage_all
+        return sage_all.RR(self._as_mp().ulp())
 
     def exp(self):
         """The exponential.
@@ -508,11 +563,24 @@ class RealNumber(float):
             (0.693147180559945 + 3.14159265358979*I, 3.00000000000000 + 4.53236014182719*I)
         """
         if float.__float__(self) < 0:
+            if isinstance(base, _RealBig) or type(base).__name__ == "RealNumberMP":
+                # (a base past the doubles or of RealField(p): in the 53-bit
+                # field, never its float's infinity or 0)
+                from _sage_real import _negative_real_log
+                return _negative_real_log(_rr_mp()(self), base)
             import _sage_matrix
             return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
         if base is None and float.__float__(self) == 0:
             # (log(+-0) is -infinity, as MPFR's)
             return RealNumber(-_INF)
+        if float.__float__(self) < 0:
+            # (a negative number's is complex, as Sage's: RR(-1).log() is 3.14159265358979*I, log(-infinity)
+            # +infinity + 3.14159265358979*I; to a base, CC's: RR(-1).log(SR(2)) is 4.53236014182719*I, while
+            # RR(-1).log(e) is refused, as in Sage)
+            if base is not None:
+                from _sage_matrix import ComplexNumber
+                return ComplexNumber(complex(float.__float__(self))).log(base)
+            return self._as_mp().log(base)
         return RealNumber(_m.log(self) if base is None else _m.log(self, base))
 
     def floor(self):
@@ -738,14 +806,13 @@ class RealNumber(float):
 
             sage: RR(8).nth_root(3), RR(-8).nth_root(3)
             (2.00000000000000, -2.00000000000000)
+            sage: RR(125/2^30).nth_root(3).exact_rational(), RR(32).nth_root(3)
+            (5/1024, 3.17480210393640)
         """
-        x = float(self)
-        n = int(n)
-        r = abs(x) ** (1.0 / n)
-        rr = round(r)
-        if rr ** n == abs(x):
-            r = float(rr)
-        return RealNumber(-r if x < 0 and n % 2 else r)
+        # correctly rounded, as MPFR's root: the 53-bit MP field's nth_root
+        # (an exact root exact; its errors for n <= 0 and an even root of a
+        # negative number), not the double abs(x) ** (1 / n)
+        return _rr_from_mp(_rr_mp()(self).nth_root(n))
 
     def sign(self):
         """-1, 0 or 1.
@@ -799,8 +866,14 @@ class RealNumber(float):
 
             sage: RR(1).is_infinity(), RR('-inf').is_infinity(), RR('nan').is_infinity()
             (False, True, False)
+
+        A finite number past the doubles is not infinite (its float is), as Sage's::
+
+            sage: RealField(53)('+infinity').nextbelow().is_infinity(), RR('-infinity').nextabove().is_negative_infinity()
+            (False, False)
         """
-        return _m.isinf(self)
+        mp = getattr(self, "_mp", None)
+        return mp.is_infinity() if mp is not None else _m.isinf(self)
 
     def is_positive_infinity(self):
         """Whether +infinity.
@@ -810,7 +883,8 @@ class RealNumber(float):
             sage: RR('inf').is_positive_infinity(), RR('-inf').is_positive_infinity(), RR(1).is_positive_infinity()
             (True, False, False)
         """
-        return float(self) == _m.inf
+        mp = getattr(self, "_mp", None)
+        return mp._special == "+inf" if mp is not None else float(self) == _m.inf
 
     def is_negative_infinity(self):
         """Whether -infinity.
@@ -820,7 +894,8 @@ class RealNumber(float):
             sage: RR('-inf').is_negative_infinity(), RR('inf').is_negative_infinity()
             (True, False)
         """
-        return float(self) == -_m.inf
+        mp = getattr(self, "_mp", None)
+        return mp._special == "-inf" if mp is not None else float(self) == -_m.inf
 
     def is_NaN(self):
         """Whether NaN.

@@ -112,6 +112,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-arith (deps: bigint, interrupt, par, wire) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and it reinterprets an i64 slice as u64 / calls an AVX2-compiled copy of a safe kernel, on its own numeric slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
+   "file": "engine/arith/tests/compose_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the composition's reserved peak against the live heap). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out."
+  },
+  {
    "file": "engine/arith/tests/nmod_fast_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
@@ -305,9 +311,9 @@
   },
   {
    "file": "engine/interrupt/src/lib.rs",
-   "item": "fn poll_host",
-   "hash": "498e2ae89c8735cb0ba87f3c274698ef0f748a095577f198acee075133618a4f",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "item": "fn poll_tick",
+   "hash": "bdf9ac2b0e55938242fd11f86cb62f592c17a652d5d5487ee75f0b11b17c158a",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag), during which the host may write one u32 into the crate's own tick::CLOCK atomic (the slot clock_slot exports); it then reads that atomic and stores the period in the tick's own atomics. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/interrupt/src/lib.rs",
@@ -588,8 +594,8 @@
   {
    "file": "engine/poly/tests/modp_stop.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "644ec3433664359dcb0e4bbd1e87f577bc5b1b3189c68dea294cfb75d0f7e70a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator. Token-identical to engine/web/tests/nmod_alloc.rs's audited item (the same hash); here it counts the process's live bytes for the Stop test's no-leak check."
+   "hash": "8e0873555d7e698a095388747dfe99d0e9839d230e29b52d2f9b489489c4521c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/nmod_alloc.rs's audited item (the same hash): a System-forwarding counting allocator. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it counts this thread's live bytes for the Stop test's no-leak check."
   },
   {
    "file": "engine/raster/src/lib.rs",
@@ -726,8 +732,8 @@
   {
    "file": "engine/sym/tests/trace_stop.rs",
    "item": "impl GlobalAlloc for Count",
-   "hash": "adb893caebecae695aeb476fbac8212fcf270ff80c423bb0cde4e94462b4a27a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (integration retains nothing after a stopped trace); it writes only its own LIVE counter."
+   "hash": "07041142c4d0157ec25d9d16257e897b3d9c66be0e56fd9199daceed25ec1a55",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (integration retains nothing after a stopped trace). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/wasmheap/src/lib.rs",
@@ -740,6 +746,24 @@
    "item": "impl GlobalAlloc for Heap",
    "hash": "acde7c633e586ff68a939d6e673900483359d7366c4cb314036663c9b35ac6e1",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-wasmheap (no workspace deps; the heap of Sagebrush's own wasm modules) does not depend on sagebrush-ledger, so it cannot name those types, and it forwards allocator calls to dlmalloc, grows the module's own memory within the host's page bound and records a refusal in its own atomics. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/web/src/lib.rs",
+   "item": "fn sb_panic_ptr",
+   "hash": "06fb44e3793b912e48bd55d57ba2a62475c6f38337a10568889786050fd5138a",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It returns the address of the PANIC static (AtomicU8, u8's layout), which the host reads (sb_panic_len bytes) after a trap."
+  },
+  {
+   "file": "engine/web/src/lib.rs",
+   "item": "fn sb_clock_slot",
+   "hash": "68d5207125461f3d481ecf1c019a1be7367cb119211ad0fac1884be707c4548b",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It returns sagebrush_interrupt::clock_slot(), the address of the tick's clock atomic, where a host writes one u32 during `interrupted`."
+  },
+  {
+   "file": "engine/web/src/lib.rs",
+   "item": "fn sb_panic_len",
+   "hash": "c051d988955b4b3c0e29bf138245f763dbee4e75b8a2f796fbd6f9bbd06e99b0",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It loads PANIC_LEN."
   },
   {
    "file": "engine/web/src/lib.rs",
@@ -762,26 +786,26 @@
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_call",
-   "hash": "55deb71d33c1b87ea98907acd56248d206d5db65aea7a54cd5aa8779748c9f3d",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "43aa4570eb79c92254bc98e90371dbc50ea4158f91d3986f9de2e2a50991ff5d",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_sym_call",
-   "hash": "f9851e316a64fe2a6396ef391256a01039ef8541807c996edfbfef7847fe83f8",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "3f4e6681fb52c5e513e9c85fd0062ac912837f5223c48711aff581bec503e610",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_mp_call",
-   "hash": "6c3cb3a42ffb7e1eaa17a929ae8f68b391dc78e4f24da04592204ad10beeaf58",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "a8ff4f50817d0c70c4438a4bced5999edb22e9bdfe54385c36d5913514518d8c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_bin_call",
-   "hash": "07ebba0bc85fbaa266e82f40f95081583662c303c536d2670b5188a6c1f1d0f3",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer, as sb_mp_call's; the call's reservation is taken inside the safe bin_ops::call_bin through the safe ledger API. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
+   "hash": "b86a2dd83668397c73edd4ce011b1f3722402ec084ab3f50501bbc8e34347416",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer, as sb_mp_call's; the call's reservation is taken inside the safe bin_ops::call_bin through the safe ledger API. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee). Each call starts with record_panics(), a safe call (the panic record's length set to 0, and the wasm panic hook installed once, writing only the fixed PANIC statics; an interruption is not recorded), then new_run(), a safe call (the progress frames' reset and the Smith progress state's reset: stores only, no pointer from the request), before the unsafe reads; its unsafe operations are unchanged."
   },
   {
    "file": "engine/web/src/lib.rs",
@@ -864,32 +888,32 @@
   {
    "file": "engine/web/tests/bin_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "644ec3433664359dcb0e4bbd1e87f577bc5b1b3189c68dea294cfb75d0f7e70a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator. Token-identical to engine/web/tests/nmod_alloc.rs's audited item (the same hash); here it measures the binary entry point's allocations against its reservations."
+   "hash": "8e0873555d7e698a095388747dfe99d0e9839d230e29b52d2f9b489489c4521c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/nmod_alloc.rs's audited item (the same hash): a System-forwarding counting allocator. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures the binary entry point's allocations against its reservations."
   },
   {
    "file": "engine/web/tests/bin_echelon_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "644ec3433664359dcb0e4bbd1e87f577bc5b1b3189c68dea294cfb75d0f7e70a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator. Token-identical to engine/web/tests/nmod_alloc.rs's audited item (the same hash); here it measures the binary nmod_echelon's peak live memory against its reservation (bin_ops::echelon_reservation) and its largest phase. Test-only, not shipped."
+   "hash": "8e0873555d7e698a095388747dfe99d0e9839d230e29b52d2f9b489489c4521c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/nmod_alloc.rs's audited item (the same hash): a System-forwarding counting allocator. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures the binary nmod_echelon's peak live memory against its reservation (bin_ops::echelon_reservation) and its largest phase. Test-only, not shipped."
   },
   {
    "file": "engine/web/tests/bin_mat_mul_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "644ec3433664359dcb0e4bbd1e87f577bc5b1b3189c68dea294cfb75d0f7e70a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the binary GF(p) product's peak against its reservation). Token-identical to engine/web/tests/bin_alloc.rs's audited item (same hash)."
+   "hash": "8e0873555d7e698a095388747dfe99d0e9839d230e29b52d2f9b489489c4521c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/nmod_alloc.rs's audited item (the same hash): a System-forwarding counting allocator. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures the binary GF(p) product's peak against its reservation."
   },
   {
    "file": "engine/web/tests/divrem_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "3f019520e6ba19c22c010e6d78590c43f0cba957a3e8a8d0a0102e1dd8872e7a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: series_alloc.rs's audited System-forwarding counting allocator (alloc, dealloc and realloc pass the caller's own pointer and layout to System unchanged; the counting only updates atomics), with test-only additions: it counts allocations (an atomic), and it can refuse one allocation, the first of at least a set size or the one at a set count, by returning null, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure). Here it measures the division ops' live memory against their word ledger's prediction, checks that writing the reply allocates nothing, fails each of a division's allocations in turn, and checks the heap's baseline after each refusal, an allocation failure and a Stop."
+   "hash": "db64950fb90a5628ebabb7d9e9d5a544afee1ecfa981b7566ed4f693fba685e6",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator with test-only failure injection. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting (live and peak bytes, and the number of successful allocations and reallocations) only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. The failure injection is per thread too: alloc can refuse one of this thread's allocations, the first of at least a set size or the one at a set count, by returning null without calling System, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure); another thread's allocations are never refused. Here it measures the division ops' live memory against their word ledger's prediction, checks that writing the reply allocates nothing, fails each of a division's allocations in turn, and checks the heap's baseline after each refusal, an allocation failure and a Stop."
   },
   {
    "file": "engine/web/tests/eval_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "3f019520e6ba19c22c010e6d78590c43f0cba957a3e8a8d0a0102e1dd8872e7a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token-identical to engine/web/tests/scale_alloc.rs's audited item (the same hash): a System-forwarding counting allocator whose accounting is conservative and only updates atomics. Here it measures qpoly_eval's live memory after the lcm against its word ledger's prediction, checks that the reply fills its exact reservation, fails each of a call's allocations in turn, and checks the heap's baseline after each refusal and a Stop."
+   "hash": "db64950fb90a5628ebabb7d9e9d5a544afee1ecfa981b7566ed4f693fba685e6",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/divrem_alloc.rs's audited item (the same hash). a System-forwarding counting allocator with test-only failure injection. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting (live and peak bytes, and the number of successful allocations and reallocations) only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. The failure injection is per thread too: alloc can refuse one of this thread's allocations, the first of at least a set size or the one at a set count, by returning null without calling System, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure); another thread's allocations are never refused. Here it measures qpoly_eval's live memory after the lcm against its word ledger's prediction, checks that the reply fills its exact reservation, fails each of a call's allocations in turn, and checks the heap's baseline after each refusal and a Stop."
   },
   {
    "file": "engine/web/tests/host_handles.rs",
@@ -906,8 +930,8 @@
   {
    "file": "engine/web/tests/json_parse_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "9a7688ace56889a86bdf76de35c6ee8542de21b5d7f4b61b74acb189c4ef62cd",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator."
+   "hash": "c20e9df7228adb3484790cc50e9027a6789548a77a9d5c107329fcad28776095",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator. alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc is GlobalAlloc's default, through those two); the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures a parsed JSON request's peak against json_tree_bound and a refused request's allocations."
   },
   {
    "file": "engine/web/tests/new_run.rs",
@@ -930,14 +954,14 @@
   {
    "file": "engine/web/tests/qpoly_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/series_alloc.rs's audited item (the same hash): a System-forwarding counting allocator whose counting only updates two atomics. Here it measures qpoly_mul's peak live memory against its admitted peak and checks that the heap returns to its baseline."
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/series_alloc.rs's audited item (the same hash): a System-forwarding counting allocator. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures qpoly_mul's peak live memory against its admitted peak and checks that the heap returns to its baseline."
   },
   {
    "file": "engine/web/tests/scale_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "3f019520e6ba19c22c010e6d78590c43f0cba957a3e8a8d0a0102e1dd8872e7a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token-identical to engine/web/tests/divrem_alloc.rs's audited item (the same hash); here it measures the per-coefficient maps' (qpoly_scale, qpoly_derivative, qpoly_integral) live memory against their word ledger's prediction, checks that writing the reply allocates nothing, fails each of a call's allocations in turn, and checks the heap's baseline after each refusal and a Stop."
+   "hash": "db64950fb90a5628ebabb7d9e9d5a544afee1ecfa981b7566ed4f693fba685e6",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/divrem_alloc.rs's audited item (the same hash). a System-forwarding counting allocator with test-only failure injection. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting (live and peak bytes, and the number of successful allocations and reallocations) only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. The failure injection is per thread too: alloc can refuse one of this thread's allocations, the first of at least a set size or the one at a set count, by returning null without calling System, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure); another thread's allocations are never refused. Here it measures the per-coefficient maps' (qpoly_scale, qpoly_derivative, qpoly_integral) live memory against their word ledger's prediction, checks that writing the reply allocates nothing, fails each of a call's allocations in turn, and checks the heap's baseline after each refusal and a Stop."
   },
   {
    "file": "engine/web/tests/series_alloc.rs",

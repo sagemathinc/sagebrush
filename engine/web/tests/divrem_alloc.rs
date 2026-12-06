@@ -1,5 +1,6 @@
-//! zpoly_divrem's live memory, measured by a counting allocator (one test:
-//! the counters are global; natively and under wasm32-wasip1):
+//! zpoly_divrem's live memory, measured by a counting allocator (the
+//! counters are per thread, so a measurement sees only its own thread's
+//! allocations; natively and under wasm32-wasip1):
 //! - the heap's peak during a call is within the ledger's prediction, 8
 //!   (fixed rows + the ledger's high-water) bytes;
 //! - the ledger's high-water admits and one word below refuses, with the
@@ -13,58 +14,108 @@ use sagebrush_arith::coprime::Meter;
 use sagebrush_arith::pdivrem::{self, DivFault, Words};
 use sagebrush_arith::qpoly;
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-static ALLOCS: AtomicUsize = AtomicUsize::new(0);
-/// fail the first allocation of at least this many bytes (0: none)
-static FAIL_FROM: AtomicUsize = AtomicUsize::new(0);
-/// fail the allocation whose ALLOCS count reaches this (0: none)
-static FAIL_AT: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // (per thread, so another thread's allocations never reach a measurement; const-initialized with no
+    // destructor: safe to touch from the allocator, even while the thread exits; signed, since a thread may
+    // free a block another thread allocated)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+    /// this thread's successful allocations and reallocations
+    static ALLOCS: Cell<usize> = const { Cell::new(0) };
+    /// fail this thread's first allocation of at least this many bytes (0: none)
+    static FAIL_FROM: Cell<usize> = const { Cell::new(0) };
+    /// fail this thread's allocation whose ALLOCS count reaches this (0: none)
+    static FAIL_AT: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Whether this thread's allocation of `size` bytes is one the test asked to fail (each request, once).
+fn refuse(size: usize) -> bool {
+    let f = FAIL_FROM.try_with(Cell::get).unwrap_or(0);
+    if f != 0 && size >= f {
+        let _ = FAIL_FROM.try_with(|c| c.set(0));
+        return true;
+    }
+    let n = FAIL_AT.try_with(Cell::get).unwrap_or(0);
+    if n != 0 && ALLOCS.try_with(Cell::get).unwrap_or(0) + 1 >= n {
+        let _ = FAIL_AT.try_with(|c| c.set(0));
+        return true;
+    }
+    false
+}
+
+/// One more successful allocation or reallocation on this thread.
+fn counted() {
+    let _ = ALLOCS.try_with(|a| a.set(a.get() + 1));
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        // (a free never raises the peak: only what is live after an allocation, or both blocks during a realloc)
+        if grow > 0 || transient > 0 {
+            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        }
+        live.set(now + grow);
+    });
+}
+
+fn live() -> isize {
+    LIVE.with(Cell::get)
+}
+
+fn peak() -> isize {
+    PEAK.with(Cell::get)
+}
+
+fn set_peak(v: isize) {
+    PEAK.with(|p| p.set(v));
+}
+
+fn allocs() -> usize {
+    ALLOCS.with(Cell::get)
+}
+
+fn fail_from(size: usize) {
+    FAIL_FROM.with(|c| c.set(size));
+}
+
+fn fail_at(n: usize) {
+    FAIL_AT.with(|c| c.set(n));
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments
 // (or returns null for an allocation the test asks to fail, which the
 // GlobalAlloc contract allows), so System's contract carries over; the
-// counting only updates atomics.
+// counting only updates this thread's cells, which never allocate.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        let f = FAIL_FROM.load(Relaxed);
-        if f != 0 && l.size() >= f {
-            FAIL_FROM.store(0, Relaxed);
-            return std::ptr::null_mut();
-        }
-        let n = FAIL_AT.load(Relaxed);
-        if n != 0 && ALLOCS.load(Relaxed) + 1 >= n {
-            FAIL_AT.store(0, Relaxed);
+        if refuse(l.size()) {
             return std::ptr::null_mut();
         }
         let p = System.alloc(l);
         if !p.is_null() {
-            ALLOCS.fetch_add(1, Relaxed);
-            let live = LIVE.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(live, Relaxed);
+            counted();
+            count(l.size() as isize, 0);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        LIVE.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = System.realloc(p, l, new);
         if !q.is_null() {
-            ALLOCS.fetch_add(1, Relaxed);
+            counted();
             // (the old and new blocks may coexist while copying)
-            PEAK.fetch_max(LIVE.load(Relaxed) + new, Relaxed);
-            if new >= l.size() {
-                LIVE.fetch_add(new - l.size(), Relaxed);
-            } else {
-                LIVE.fetch_sub(l.size() - new, Relaxed);
-            }
+            let (old, new) = (l.size() as isize, new as isize);
+            count(new - old, old.min(new));
         }
         q
     }
@@ -116,13 +167,13 @@ fn qcall_failing(a: &str, b: &str, k: usize) -> (Result<String, DivFault>, usize
     let fixed = pdivrem::fixed_rows_q(&fb, mm, r, &pa, l.nb as u64).unwrap();
     let plan = pdivrem::Plan { n, m: mm, k: if n >= mm { n - mm + 1 } else { 0 }, fixed, limit: pdivrem::DIVREM_Q_CAPS.int.peak / 8 - fixed, work: pa.limit };
     let led = Words::new(plan.limit);
-    let b0 = ALLOCS.load(Relaxed);
+    let b0 = allocs();
     if k != 0 {
-        FAIL_AT.store(b0 + k, Relaxed);
+        fail_at(b0 + k);
     }
     let out = pdivrem::reply_q_on(&fa, &fb, &plan, &pa, l, &led, &mut m);
-    FAIL_AT.store(0, Relaxed);
-    (out, ALLOCS.load(Relaxed) - b0)
+    fail_at(0);
+    (out, allocs() - b0)
 }
 
 /// Z's division with the k-th allocation from its start failed.
@@ -132,25 +183,25 @@ fn zcall_failing(a: &str, b: &str, k: usize) -> (Result<String, DivFault>, usize
     let Ok(Ok(plan)) = pdivrem::admit_z(&fa, &fb, r, &qpoly::CAPS) else { panic!("not a division") };
     let led = Words::new(plan.limit);
     let mut m = Meter::new(plan.work);
-    let b0 = ALLOCS.load(Relaxed);
+    let b0 = allocs();
     if k != 0 {
-        FAIL_AT.store(b0 + k, Relaxed);
+        fail_at(b0 + k);
     }
     let out = pdivrem::reply_z_on(&fa, &fb, &plan, &led, &mut m);
-    FAIL_AT.store(0, Relaxed);
-    (out, ALLOCS.load(Relaxed) - b0)
+    fail_at(0);
+    (out, allocs() - b0)
 }
 
 /// (the growth of live memory during f, the live bytes after it less
 /// before it), f's result dropped inside.
 fn measure<T>(f: impl FnOnce() -> T, keep: impl FnOnce(&T)) -> (usize, isize) {
-    let base = LIVE.load(Relaxed);
-    PEAK.store(base, Relaxed);
+    let base = live();
+    set_peak(base);
     let r = f();
     keep(&r);
-    let peak = PEAK.load(Relaxed) - base;
+    let peak = (peak() - base) as usize;
     drop(r);
-    (peak, LIVE.load(Relaxed) as isize - base as isize)
+    (peak, live() - base)
 }
 
 fn power_less_one(n: usize) -> String {
@@ -240,9 +291,9 @@ fn divrem_peaks_caps_and_baselines() {
     }
     let (_, after) = measure(
         || {
-            FAIL_FROM.store(100_000, Relaxed);
+            fail_from(100_000);
             let x = qcall(&half, "-2,2", None, None);
-            FAIL_FROM.store(0, Relaxed);
+            fail_from(0);
             x
         },
         |x| assert_eq!(x.0.as_ref().unwrap_err(), &DivFault::Memory),
@@ -258,9 +309,9 @@ fn divrem_peaks_caps_and_baselines() {
         let dv = pdivrem::divide_z(&fa, &fb, &plan, &led, &mut m).unwrap();
         let bytes = pdivrem::reply_bytes(&dv, &mut m).unwrap() as usize;
         let mut out = String::with_capacity(bytes);
-        let before = ALLOCS.load(Relaxed);
+        let before = allocs();
         pdivrem::emit(&dv, &mut out, &mut m).unwrap();
-        assert_eq!(ALLOCS.load(Relaxed), before, "emit allocated");
+        assert_eq!(allocs(), before, "emit allocated");
         assert_eq!((out.len(), out.capacity()), (bytes, bytes), "the reply fills its reservation exactly");
     }
 
@@ -277,9 +328,9 @@ fn divrem_peaks_caps_and_baselines() {
         let dv = pdivrem::divide_q(&fa, &fb, &plan, &pa, l, &led, &mut m).unwrap();
         let bytes = pdivrem::reply_bytes(&dv, &mut m).unwrap() as usize;
         let mut out = String::with_capacity(bytes);
-        let before = ALLOCS.load(Relaxed);
+        let before = allocs();
         pdivrem::emit(&dv, &mut out, &mut m).unwrap();
-        assert_eq!(ALLOCS.load(Relaxed), before, "Q's emit allocated");
+        assert_eq!(allocs(), before, "Q's emit allocated");
         assert_eq!(out, "{\"ok\":{\"q\":\"1/8,-1/4,1/2\",\"r\":\"7/8\"}}");
         assert_eq!((out.len(), out.capacity()), (bytes, bytes), "Q's reply fills its reservation exactly");
     }
@@ -306,9 +357,9 @@ fn divrem_peaks_caps_and_baselines() {
     // growth) is the memory refusal, and the heap is back at its baseline
     let (_, after) = measure(
         || {
-            FAIL_FROM.store(100_000, Relaxed);
+            fail_from(100_000);
             let x = call(&p20k, "-1,1", None, None);
-            FAIL_FROM.store(0, Relaxed);
+            fail_from(0);
             x
         },
         |x| assert_eq!(x.0.as_ref().unwrap_err(), &DivFault::Memory),
@@ -358,4 +409,41 @@ fn divrem_peaks_caps_and_baselines() {
             }
         }
     }
+}
+
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    for _ in 0..200 {
+        let base = live();
+        set_peak(base);
+        let block = vec![1u8; 4096];
+        std::thread::yield_now();
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+    }
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
 }

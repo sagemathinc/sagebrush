@@ -173,7 +173,7 @@ export async function openRecovery({ hpke, state, ctx, typed, wrapper, seen }) {
   let seed;
   try {
     seed = seedOfCode(typed);
-    const keys = await recoveryKeys(seed, state.account);
+    const keys = await recoveryKeys(seed, state.account, ctx.aud);
     if (keys.sign.key !== state.recovery.signKey || (await keyId("x25519", keys.kem.publicRaw)) !== state.recovery.kemKey) fail("recovery_failed", RECOVERY_FAILED);
     const r = await openWrapper({ hpke, state, ctx, bytes: wrapper, me: { kind: "recovery", id: state.account, recipient: keys.kem }, seen });
     return { sign: keys.sign, kem: keys.kem, ...r };

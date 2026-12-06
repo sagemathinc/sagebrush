@@ -112,6 +112,22 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Pairing server text that refuses nothing: a statistic (peak buffered output or fragments), a field or option declaration, or the frame cap the hello's result advertises."
  },
+ "src/notebook-pair.ts :: hello :: if (++this.sessionWrong >= PAIR_LIMITS.wrongAttempts) { this.session = null; this.sessionWrong = 0; } #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
+ },
+ "src/notebook-pair.ts :: hello :: if (this.timers.now() - this.codeIssued > PAIR_LIMITS.codeMs) return this.refuse(c, msg.id, \"refused\", \"this code expired: run the command again for a new one\"); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "sagebrush --gateway-fd checks the run's --limits before serving, as every server mode does: invalid limits end it with status 2 before anything starts."
+ },
  "src/notebook-pair.ts :: paired :: c.send({ jsonrpc: \"2.0\", id, result: { protocol: 1, purpose: \"kernel\", token: c.token, nonce: this.gateway.currentNonce(), limits: { frame: PAIR_LIMITS.frame }, ...(session ? { session } : {}) } }); #0": {
   "class": "none",
   "owner": "sagebrush-remote-compute",
@@ -126,22 +142,6 @@
   "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
  },
  "src/notebook-pair.ts :: tooLong :: const tooLong = (v: unknown) => typeof v === \"string\" && v.length > PAIR_LIMITS.keyChars; #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "sagebrush-remote-compute",
-  "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
- },
- "src/notebook-pair.ts :: tooLong :: if (++this.sessionWrong >= PAIR_LIMITS.wrongAttempts) { this.session = null; this.sessionWrong = 0; } #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "sagebrush-remote-compute",
-  "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
- },
- "src/notebook-pair.ts :: tooLong :: if (this.timers.now() - this.codeIssued > PAIR_LIMITS.codeMs) return this.refuse(c, msg.id, \"refused\", \"this code expired: run the command again for a new one\"); #0": {
   "class": "1",
   "disposition": {
    "1": "shared"

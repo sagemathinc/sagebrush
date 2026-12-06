@@ -198,6 +198,34 @@ for ax in ((-3, -3), (-1, -1), (0, -3), (1, 1), (5, 5), (0, 3), (-4, 0), (-3, -1
 for ax in ((0, 1, 2**31), (0, 1, 3), (0, 1, 2), (), (0, 0, 0), (-9, 1, 2, 0)):
     for p_ in (1, None, "fro"):
         show(f"norm axis={ax} ord={p_}", lambda: L.norm(np.ones((2, 3, 4), dtype=f4), p_, axis=ax))
+# matrix_power's exponent through operator.index: a float, string or None is NumPy's TypeError, after the square check
+for n_ in (1.5, 2.0, np.float64(2), np.float32(-1), "2", None, True, False, np.int8(2), np.int64(-1), np.uint8(3)):
+    show(f"matrix_power n={n_!r}", lambda: L.matrix_power(np.array([[1., 2.], [3., 4.]]), n_))
+show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.5))
+# an array exponent: only a zero-dimensional integer one is an index (one element of rank 1 or 2 is not)
+for lab, n_ in (("array(2)", np.array(2)), ("array([2])", np.array([2])), ("array([[2]])", np.array([[2]])),
+                ("array(2.0)", np.array(2.0)), ("array([True])", np.array([True]))):
+    show(f"matrix_power n={lab}", lambda: L.matrix_power(np.array([[0., 1.], [1., 0.]]), n_))
+
+
+
+class _IndexProxy:
+    # (claims an array's class, with its own __index__: an index, not an array of rank 1)
+    def __init__(self, array):
+        self.array = array
+
+    @property
+    def __class__(self):
+        return type(self.array)
+
+    def __getattr__(self, name):
+        return getattr(self.array, name)
+
+    def __index__(self):
+        return self.array.item()
+
+
+show("matrix_power n=index proxy of array([2])", lambda: L.matrix_power(np.array([[0., 1.], [1., 0.]]), _IndexProxy(np.array([2]))))
 import time
 for n in (40_000, 200_000):
     s = "a" + "\0" * n + "b"

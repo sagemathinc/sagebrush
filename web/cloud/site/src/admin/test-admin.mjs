@@ -36,7 +36,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (I, K: core's web/share/identity, which cloud/share/server.ts imports for WorkOS sessions and sealed refresh tokens)
 // (Z, U, T, W: core's web/cloud/mirror (the agent chat log mirror), which cloud/share/server.ts imports for the purge, and its format)
 // (L: the relay token's inDomain, which the account browser's labels use)
-const FILES = { S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", Z: "cloud/mirror/server.ts", U: "cloud/mirror/crypto.ts", T: "cloud/mirror/account.ts", W: "workspace/agent-chat/mirror-format.ts", L: "cloud/site/src/relay-token.ts" };
+// (G, C: the grant and class routes (sagebrush#2345, #4142), which cloud/share/server.ts imports)
+// (V, B: the signer origin's share pieces, which cloud/share/server.ts imports (its cookies, kind sets and sign-in
+// context), and the route table they read (web/cloud/keys/allow.ts))
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", Z: "cloud/mirror/server.ts", U: "cloud/mirror/crypto.ts", T: "cloud/mirror/account.ts", W: "workspace/agent-chat/mirror-format.ts", L: "cloud/site/src/relay-token.ts" };
 function build(subs = []) {
   const dir = mkdtempSync(join(tmpdir(), "sb-admin-"));
   for (const f of Object.values(FILES)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }

@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// lib/sympy: a subset of SymPy's interface over the symbolic engine.  The
+// expected lines are SymPy 1.14's own output for the same programs
+// (sympy-tests/run.py compares the rest with SymPy itself when it is
+// installed); what is not part of the subset raises NotImplementedError.
+const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+
+test("sympy: float powers, diff, subs with a NumPy number, and SymPy's printed and LaTeX forms", () => {
+  const out = py(`
+import numpy as np
+from sympy import diff
+from sympy.abc import X, Y
+f = 1.25*X**3.2/(2.5**3.2 + X**3.2)
+print(f)
+print(diff(f, X))
+print(f._repr_latex_())
+print(diff(3*X*Y, Y))
+m = diff(f, X).subs(X, np.float64(1.75))
+print(m, round(m, 4), float(m) > 0)
+`);
+  assert.equal(out, [
+    "1.25*X**3.2/(X**3.2 + 18.7675692809599)",
+    "4.0*X**2.2/(X**3.2 + 18.7675692809599) - 4.0*X**5.4/(X**3.2 + 18.7675692809599)**2",
+    "$\\displaystyle \\frac{1.25 X^{3.2}}{X^{3.2} + 18.7675692809599}$",
+    "3*X",
+    "0.419365758682269 0.4194 True",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: Matrix jacobian, subs with a list of pairs, and a NumPy array of the result", () => {
+  const out = py(`
+import numpy as np
+from sympy import Matrix
+from sympy.abc import N, P
+F = Matrix([0.8*N*(1 - N/40) - 0.05*N*P, 0.02*N*P - 0.4*P])
+J = F.jacobian(Matrix([N, P]))
+print(J)
+print(J._repr_latex_())
+A = np.array(J.subs([(N, 20.0), (P, 8.0)]), dtype=float)
+print(A.shape, [round(float(x), 9) for x in A.ravel()])
+`);
+  assert.equal(out, [
+    "Matrix([[-0.04*N - 0.05*P + 0.8, -0.05*N], [0.02*P, 0.02*N - 0.4]])",
+    "$\\displaystyle \\left[\\begin{matrix}- 0.04 N - 0.05 P + 0.8 & - 0.05 N\\\\0.02 P & 0.02 N - 0.4\\end{matrix}\\right]$",
+    "(2, 2) [-0.4, -1.0, 0.16, 0.0]",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: diff's integer order and subs with a dict", () => {
+  const out = py(`
+from sympy import diff
+from sympy.abc import X, Y
+print(diff(X**4, X, 2))
+print((3*X*Y).subs({X: 2}))
+`);
+  assert.equal(out, "12*X**2\n6*Y\n");
+});
+
+test("sympy: solve imports but raises NotImplementedError when called; a symbolic matrix is no float array", () => {
+  const out = py(`
+import numpy as np
+from sympy import solve, Matrix
+from sympy.abc import X
+try:
+    solve(X**2 - 1, X)
+    print("no error")
+except NotImplementedError as e:
+    print("NotImplementedError", str(e).split(",")[0])
+try:
+    np.array(Matrix([X, 1]), dtype=float)
+    print("no error")
+except TypeError:
+    print("TypeError")
+`);
+  assert.equal(out, "NotImplementedError sympy.solve is not part of Sagebrush's sympy\nTypeError\n");
+});
+
+test("sympy: what SymPy computes but this sympy can't is refused, never a different answer (Codex review)", () => {
+  // (SymPy gives 16777216.0 for the float32 case, computing at its precision; exact int64 entries beyond 2**53
+  // aren't in Sagebrush's NumPy; a dict whose sums of one size SymPy orders by a sort key that isn't here, giving
+  // different results in different orders; a symbolic exponent with the same base)
+  const out = py(`
+import numpy as np
+from sympy import Matrix, Float
+from sympy.abc import X, Y, Z
+for f in [lambda: float((X + 1).subs(X, np.float32(2**24))),
+          lambda: X + np.float32(1.5),
+          lambda: Float(2.5) * np.float32(1.5),
+          lambda: np.array(Matrix([2**54 + 1]), dtype=np.int64),
+          lambda: (X + Y + Z).subs({X + Y: 1, Y + Z: 2}),
+          lambda: (X**Y).subs(X**2, Z)]:
+    try:
+        print("no error", f())
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not")[0])
+print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float64(2**24))))
+`);
+  assert.equal(out, [
+    "NotImplementedError a NumPy float32",
+    "NotImplementedError a NumPy float32",
+    "NotImplementedError a NumPy float32",
+    "NotImplementedError int64 values beyond 2**53 are not supported yet",
+    "NotImplementedError subs with a dict whose keys of the same size give different results in different orders (SymPy orders them by its sort key; pass a list of pairs)",
+    "NotImplementedError subs of X**2 in X**Y (a symbolic exponent)",
+    "Z + 1 16777217.0",
+    "",
+  ].join("\n"));
+});
+
+test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
+  // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
+  // 5000-entry lists would be 25 million entries, refused before they are built)
+  const out = py(`
+from sympy import Matrix, Symbol
+xs = [Symbol("a%d" % i) for i in range(10)]
+try:
+    print("no error", sum(xs).subs({xs[i] + xs[(i + 1) % 10]: i for i in range(10)}))
+except NotImplementedError as e:
+    print("NotImplementedError", str(e).split(" (pass")[0])
+try:
+    print("no error", Matrix([[1]])[[0] * 5000, [0] * 5000].shape)
+except MemoryError as e:
+    print("MemoryError", e)
+print(Matrix([[1, 2], [3, 4]])[[1, 1, 0], [0, 0]])
+`);
+  assert.equal(out, [
+    "NotImplementedError subs with a dict of 10 expressions of the same size",
+    "MemoryError Matrix indexing would build 5000 x 5000 entries from a 1 x 1 matrix",
+    "Matrix([[3, 3], [3, 3], [1, 1]])",
+    "",
+  ].join("\n"));
+});
