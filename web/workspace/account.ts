@@ -66,11 +66,11 @@ const CSS = `
 .sbacct-who span { display: block; font-size: 12.5px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbacct-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sbacct-menu button:hover, .sbacct-menu button:focus-visible { background: var(--code, var(--board-hover, #f3f2ec)); outline: none; }
-.sbacct-dlg { width: min(500px, 94vw); padding: 18px 20px 16px; border-radius: 12px; border: 1px solid var(--line, var(--board-border, #d4d4cb));
+.sbacct-dlg { box-sizing: border-box; width: min(500px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 18px 20px 16px; border-radius: 12px; border: 1px solid var(--line, var(--board-border, #d4d4cb));
   background: var(--cell, var(--board-surface, #fff)); color: var(--fg, inherit); box-shadow: 0 12px 40px rgba(0, 0, 0, .22); font: 14px/1.45 system-ui, sans-serif; }
 .sbacct-dlg::backdrop { background: rgba(0, 0, 0, .28); }
 .sbacct-dlg h2 { margin: 0 0 14px; font-size: 17px; }
-.sbacct-dlg section { padding: 0 0 10px; }
+.sbacct-dlg .sbacct-sec { padding: 0 0 10px; }
 .sbacct-row { display: grid; grid-template-columns: 6.5em 1fr auto; gap: 4px 10px; align-items: center; margin: 0; padding: 6px 0; }
 .sbacct-row dt { opacity: .75; }
 .sbacct-row dd { margin: 0; overflow-wrap: anywhere; }
@@ -78,8 +78,8 @@ const CSS = `
 .sbacct-dlg button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; cursor: pointer;
   border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--code, var(--board-hover, #f3f2ec)); color: inherit; }
 @media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
-.sbacct-dlg footer { display: flex; justify-content: flex-end; padding-top: 6px; }
-.sbacct-dlg footer button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+.sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }
+.sbacct-dlg .sbacct-foot button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
 `;
 
 /** One row of the Account dialog: a label, its value, and an optional copy button for the value. */
@@ -90,8 +90,11 @@ const accountSections = (a: { email: string; id: string }): Row[][] => [
 ];
 
 /** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
- * button); Escape, Done or the backdrop closes it, and it is removed when closed. */
-export function openAccountDialog(a: { email: string; id: string }): HTMLDialogElement {
+ * button); Escape, Done or the backdrop closes it, and it is removed when closed, focus back on `returnFocus`.  It is
+ * placed in `parent` (the account control itself, inside the page's own root), so a page that holds its keys and
+ * clipboard while one of its dialogs is open (the board: dialog[open] in its root) holds them for this one too.
+ * (Plain divs, never footer or section: a page's own rules for those, the notebook's while it loads, don't reach it.) */
+export function openAccountDialog(a: { email: string; id: string }, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): HTMLDialogElement {
   const dlg = document.createElement("dialog");
   dlg.className = "sbacct-dlg";
   dlg.setAttribute("aria-labelledby", "sbacct-dlg-title");
@@ -100,7 +103,8 @@ export function openAccountDialog(a: { email: string; id: string }): HTMLDialogE
   h.textContent = "Account";
   dlg.append(h);
   for (const rows of accountSections(a)) {
-    const sec = document.createElement("section");
+    const sec = document.createElement("div");
+    sec.className = "sbacct-sec";
     for (const r of rows) {
       const dl = document.createElement("dl");
       dl.className = "sbacct-row";
@@ -127,7 +131,8 @@ export function openAccountDialog(a: { email: string; id: string }): HTMLDialogE
     }
     dlg.append(sec);
   }
-  const foot = document.createElement("footer");
+  const foot = document.createElement("div");
+  foot.className = "sbacct-foot";
   const done = document.createElement("button");
   done.type = "button";
   done.textContent = "Done";
@@ -139,8 +144,13 @@ export function openAccountDialog(a: { email: string; id: string }): HTMLDialogE
     const r = dlg.getBoundingClientRect();
     if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
   });
-  dlg.addEventListener("close", () => dlg.remove());
-  document.body.append(dlg);
+  // (the dialog's keys are its own: Escape closes it (the browser's cancel too), and none reaches the page behind it)
+  dlg.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); dlg.close(); }
+  });
+  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
+  (opts.parent ?? document.body).append(dlg);
   dlg.showModal();
   done.focus();
   return dlg;
@@ -197,7 +207,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       b.onclick = () => { close(); run(); };
       menu.append(b);
     };
-    item("Account…", () => void openAccountDialog(a));
+    item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
     item("Sign out", () => void signOut());
     btn.onclick = () => {
