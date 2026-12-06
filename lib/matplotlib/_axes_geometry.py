@@ -383,6 +383,10 @@ class FigureCanvas:
     def draw(self):
         for ax in self.figure.axes:
             ax._apply_aspect()
+        # (each line's processed data made again, as matplotlib's draw does)
+        recache = getattr(self.figure, "_recache_lines", None)
+        if recache is not None:
+            recache()
 
     def draw_idle(self):
         self.draw()
