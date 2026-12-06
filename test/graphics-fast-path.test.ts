@@ -68,7 +68,7 @@ def val(kind):
 cases = text = box = fast = 0
 for k in range(800):
     kind = R.choice(["mixed", "half", "none", "inf", "plain"])
-    n = R.choice([0, 1, 63, 64, 200])
+    n = R.choice([0, 1, 63, 511, 512, 600])
     xs = [val(kind) for _ in range(n)]
     ys = [val(R.choice([kind, "plain"])) for _ in range(n + (R.random() < 0.05))]
     if R.random() < 0.5:
@@ -77,10 +77,10 @@ for k in range(800):
     ylo, yspan = R.choice([-1.0, 0.0, -1e200]), R.choice([2.0, 1e-7, 1e250, 400.0])
     P = g._Placed(R.choice([80.5, 64.03, 10]), R.choice([30.25, 34.0]), R.choice([600.3, 1e-9]), 380.7, lo, lo + span, ylo, ylo + yspan, False, False)
     cases += 1
-    fast += n >= 64 and g._mapped_text_np(xs, ys, P.left, P.w, P._x0, P._x1 - P._x0, P.top + P.h, P.h, P._y0, P._y1 - P._y0) is not None
+    fast += n >= g._NP_POINTS and g._mapped_text_np(xs, ys, P.left, P.w, P._x0, P._x1 - P._x0, P.top + P.h, P.h, P._y0, P._y1 - P._y0) is not None
     text += outcome(old_text, P, xs, ys) != outcome(g._mapped_text, P, xs, ys)
     box += outcome(old_bbox, xs, ys) != outcome(g._bbox, xs, ys)
-print(cases, text, box, fast > 50)
+print(cases, text, box, fast > 30)
 `);
   assert.equal(out.trim(), "800 0 0 True");
 });

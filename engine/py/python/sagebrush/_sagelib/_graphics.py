@@ -1678,12 +1678,16 @@ def _floats_or_none(vals):
     return True, none
 
 
+_NP_POINTS = 512  # (below this many points the loop is as fast as numpy's round trip)
+
+
 def _mapped_text_np(xs, ys, left, w, x0, dx, bottom, h, y0, dy):
     """_mapped_text by numpy, the same float operations in the same order on each point, or None where that isn't
     certain: data other than floats and Nones, a NaN, a placement not all floats, a zero span (map_all raises)"""
     okx, nx = _floats_or_none(xs)
     oky, ny = _floats_or_none(ys) if okx else (False, False)
-    if not oky or len(xs) != len(ys) or dx == 0 or dy == 0 or any(type(v) is not float for v in (left, w, x0, dx, bottom, h, y0, dy)):
+    # (a None in the data: the loop's, which leaves it out at no cost)
+    if not oky or nx or ny or len(xs) != len(ys) or dx == 0 or dy == 0 or any(type(v) is not float for v in (left, w, x0, dx, bottom, h, y0, dy)):
         return None
     import numpy as np
     nan = math.nan
@@ -1733,8 +1737,8 @@ def _mapped_text(P, xs, ys):
         return None, None
     left, w, x0, dx = P.left, P.w, P._x0, P._x1 - P._x0
     bottom, h, y0, dy = P.top + P.h, P.h, P._y0, P._y1 - P._y0
-    if type(xs) is list and len(xs) >= 64:
-        # (many points: numpy's, where it is certainly the same)
+    if type(xs) is list and len(xs) >= _NP_POINTS and "numpy" in sys.modules:
+        # (many points, numpy already loaded (never imported for this alone): numpy's, where it is certainly the same)
         r = _mapped_text_np(xs, ys, left, w, x0, dx, bottom, h, y0, dy)
         if r is not None:
             return r
