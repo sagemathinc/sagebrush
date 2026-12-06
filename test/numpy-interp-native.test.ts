@@ -119,3 +119,39 @@ for f in [lambda: np.interp(1.0, [], []), lambda: np.interp(2.5, [1, 2, 3], [3, 
     ].join("\n"),
   );
 });
+
+test("what stays on the loop: a bool or integer fp, an xp of 2**31 values or more, a bool, wide or subclassed endpoint", () => {
+  // (each as the loop gives it: a bool buffer's raw byte 2 read as True; 2**32 broadcast values the loop's lists refuse
+  // with a MemoryError, promptly; np.bool_ and an int subclass that refuses ordering as endpoints, unused; an int64
+  // endpoint beyond 2**53 refused as the loop refuses it)
+  const code = `
+import numpy as np
+def show(f):
+    try:
+        r = np.asarray(f())
+        print(r.dtype, r.tolist())
+    except Exception as e:
+        print(type(e).__name__)
+class UnorderedInt(int):
+    def __lt__(self, o):
+        raise TypeError("UnorderedInt disallows ordering")
+    __le__ = __gt__ = __ge__ = __lt__
+show(lambda: np.interp([-1., 0., .5, 1., 2.], [0., 1.], np.frombuffer(b"\\x02\\x00", dtype=np.bool_)))
+show(lambda: np.interp(0., np.broadcast_to(0., (2 ** 32,)), np.broadcast_to(4., (2 ** 32,))))
+show(lambda: np.interp(.5, [0., 1.], [0., 1.], left=np.bool_(True), right=np.bool_(False)))
+show(lambda: np.interp(.5, [0., 1.], [0., 1.], left=UnorderedInt(2)))
+show(lambda: np.interp(-1, [0, 1], [0, 1], left=np.int64(2 ** 53 + 1)))
+show(lambda: np.interp(-1, [0., 1.], [0., 1.], left=2 ** 60))
+`;
+  assert.equal(
+    run(code),
+    [
+      "float64 [1.0, 1.0, 0.5, 0.0, 0.0]",
+      "MemoryError",
+      "float64 0.5",
+      "float64 0.5",
+      "NotImplementedError",
+      "float64 1.152921504606847e+18",
+    ].join("\n"),
+  );
+});

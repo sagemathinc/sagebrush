@@ -4287,13 +4287,15 @@ def _interp_part(v, x0, x1, y0, y1, part=False):
 
 def _interp_end_native(v):
     """Whether interp's left or right is one the native kernel takes: None, or a real number that float64 holds as
-    the loop below's array(res, float64) does (an int in int64's range), so never an error the loop would raise only
+    the loop below's array(res, float64) does (an int within 2**53), so never an error the loop would raise only
     where the value is used"""
     if v is None or type(v) is float:
         return True
-    if isinstance(v, int):
-        return -2 ** 63 <= v < 2 ** 63
-    return isinstance(v, (floating, integer, bool_))
+    # (an int exactly, or a NumPy integer, within 2**53: a double holds it, so no conversion error the loop would
+    # raise, and no ordering of a subclass's; bools, wider ints and anything else go to the loop)
+    if type(v) is int or (isinstance(v, integer) and not isinstance(v, bool_)):
+        return -2 ** 53 <= int(v) <= 2 ** 53
+    return isinstance(v, floating)
 
 
 def interp(x, xp, fp, left=None, right=None, period=None):
@@ -4302,8 +4304,11 @@ def interp(x, xp, fp, left=None, right=None, period=None):
     fp_a = asarray(fp)
     # (real values without a period, the common case: the native kernel, which reads xp and fp in place, a call
     # O(log n) per value rather than O(n) for the lists below; its values bit for bit the loop's)
-    if (period is None and xp_a.ndim == 1 and fp_a.ndim == 1 and fp_a.dtype.kind in "biuf"
-            and 0 < len(xp_a) == len(fp_a) and _interp_end_native(left) and _interp_end_native(right)):
+    # (float fp only: an integer fp's values are Python ints in the loop, whose differences are exact where doubles'
+    # may round, and a bool buffer may hold bytes other than 0 and 1; xp of 2**31 values or more, which the loop's
+    # lists refuse with a MemoryError, stays on the loop too)
+    if (period is None and xp_a.ndim == 1 and fp_a.ndim == 1 and fp_a.dtype.kind == "f"
+            and 0 < len(xp_a) == len(fp_a) < 2 ** 31 and _interp_end_native(left) and _interp_end_native(right)):
         r = _np.interp_f64(_floats(x), xp_a, fp_a, left, right)
         return r if r.ndim else r[()]
     xp_l = xp_a.tolist()
