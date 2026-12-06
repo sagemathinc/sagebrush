@@ -2446,7 +2446,8 @@ class Panel:
             if xlabel:
                 has_xt = bool(xt)
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
-                    _fmt(P.left + pw / 2), _fmt(P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0), _fmt(ls), _fill(o.get("label_color")), rich(xlabel, ls)))
+                    _fmt(P.left + pw / 2), _fmt(P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0 + float(o.get("xlabel_pad", 0))),
+                    _fmt(ls), _fill(o.get("label_color")), rich(xlabel, ls)))
             if ylabel:
                 lwr = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
                 pad = float(o.get("ylabel_pad", 0))

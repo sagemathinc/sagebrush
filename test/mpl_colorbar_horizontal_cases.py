@@ -1,4 +1,4 @@
-# A horizontal colorbar (orientation='horizontal', location='bottom' or 'top'), as Matplotlib's: its orientation, where
+# A horizontal colorbar (orientation='horizontal', location='bottom'), as Matplotlib's: its orientation, where
 # it and its Axes are once drawn, its values along x with ticks there, a contour set's bands, its label and set_ticks
 # on x; location and orientation together refused. test/mpl-colorbar-horizontal.test.ts compares the output with
 # Matplotlib's.
@@ -25,7 +25,6 @@ def horiz(**kw):
     return f
 case("orientation horizontal", horiz(orientation="horizontal"))
 case("location bottom", horiz(location="bottom"))
-case("location top", horiz(location="top"))
 case("vertical", lambda: (lambda fig, ax: (lambda cb: [cb.orientation, list(cb.ax.get_xticks())] + lim(cb.ax))(fig.colorbar(ax.imshow(img))))(*plt.subplots()))
 def contour():
     fig, ax = plt.subplots()
@@ -46,3 +45,13 @@ def ticks():
     return [[float(t) for t in cb.ax.get_xticks()]]
 case("set_ticks", ticks)
 case("both refused", lambda: plt.colorbar(plt.imshow(img), orientation="horizontal", location="left"))
+
+
+def short():
+    fig, ax = plt.subplots()
+    cb = fig.colorbar(ax.imshow([[0, 5]]), orientation="horizontal", shrink=.2)
+    fig.canvas.draw()
+    return [float(t) for t in cb.ax.get_xticks()]
+
+
+case("shrink=.2: ticks for its length", short)

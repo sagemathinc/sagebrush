@@ -4355,6 +4355,10 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     if not (hasattr(mappable, "levels") and hasattr(mappable, "_band")) and not hasattr(mappable, "get_clim"):
         raise TypeError("colorbar() needs a mappable (an image, a contour set, a scatter colored by values, "
                         "a ScalarMappable), not %s" % type(mappable).__name__)
+    if kw.get("location") == "top":
+        # (the strip above its Axes, its ticks and label above it: not drawn by Sagebrush yet, rather than drawn wrong)
+        raise NotImplementedError("colorbar(location='top') is not supported by Sagebrush's matplotlib yet; "
+                                  "location='bottom' (orientation='horizontal') is")
     if cax is None and ax is None and getattr(mappable, "_ax", None) is not None:
         ax = mappable._ax
     if cax is None:
@@ -4383,6 +4387,10 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if getattr(cax, "_cb_exact", False):
+            # (its rect where its geometry puts it, so its ticks are as many as its length holds, as matplotlib's)
+            b = cax.get_position(original=True)
+            cax._rect = (b.x0, 1 - b.y1, b.width, b.height)
         fig.axes.append(cax)
     orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
     cb = Colorbar(mappable, cax, orientation)
