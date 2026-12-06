@@ -444,7 +444,19 @@ class FancyArrow(Polygon):
         draw = pr.svg
 
         def svg(P):
-            vs = self.get_verts()
+            # (a CLOSEPOLY's own vertex not drawn: the shape closed back to its subpath's start, as matplotlib's
+            # path drawing)
+            vs, start = [], None
+            codes = self._path.codes
+            for i, (x, y) in enumerate(self._path.vertices.tolist()):
+                code = 2 if codes is None else int(codes[i])
+                if code == 79:
+                    if start is not None:
+                        vs.append(start)
+                    continue
+                if code == 1 or start is None:
+                    start = (float(x), float(y))
+                vs.append((float(x), float(y)))
             from _graphics import Polygon as _P
             q = _P([v[0] for v in vs], [v[1] for v in vs])
             for k in ("xs", "ys", "_xdata", "_ydata"):

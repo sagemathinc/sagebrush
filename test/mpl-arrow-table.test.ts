@@ -182,3 +182,17 @@ print(a.get_autoscalex_on(), b.get_autoscalex_on())
     "(0.0, 0.0, 0.0, 1.0) (1.0, 0.0, 0.0, 1.0) (0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)",
     "False True", ""].join("\n"));
 });
+
+test("review rows: an arrow's CLOSEPOLY vertex not drawn; hidden table text of a huge size stepped down", () => {
+  const out = py(pre + `
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([.25, .25, .5, .5]); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+a = ax.arrow(.2, .3, .4, 0, width=.12, length_includes_head=True, color='r'); a.get_xy()[-1] = [.5, .9]
+b = io.BytesIO(); fig.savefig(b, format='png'); b.seek(0); im = plt.imread(b)
+print([tuple(int(round(float(v) * 255)) for v in im[y, x][:3]) for x, y in ((180, 180), (160, 240))])
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([.5, .25, .3, .5])
+t = ax.table(cellText=[['x']], colWidths=[.009]); c = t[0, 0]; c.get_text().set_visible(False)
+c.set_fontsize(24000); fig.canvas.draw(); print(c.get_fontsize())
+c.set_fontsize(1e6 + 0.25); fig.canvas.draw(); print(c.get_fontsize())
+`);
+  assert.equal(out, ["[(255, 255, 255), (255, 0, 0)]", "1.0", "1.0", ""].join("\n"));
+});

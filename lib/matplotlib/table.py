@@ -120,11 +120,15 @@ class Cell(Rectangle):
         required = self.get_required_width(dpi, iw, ix)
         if not (fontsize > 1 and required > width):
             return fontsize
-        # (steps to take: a size FreeType can't render refused first, hidden text too, so the steps always end)
-        _check_size(fontsize, dpi)
-        if self._text.get_visible() and self._text.get_text() != "":
-            # (straight to a little above where matplotlib's steps of 1 stop (fontsize - n is exact), then its steps;
-            # not for hidden or empty text, whose width doesn't follow its size)
+        if not self._text.get_visible() or self._text.get_text() == "":
+            # (hidden or empty text, whose width doesn't follow its size: straight to where matplotlib's steps of 1
+            # stop, at 1 or less (each step exact below 2 ** 53; from there the steps below, which refuse a size a
+            # step leaves as it was, where matplotlib's never end))
+            if fontsize < 2.0 ** 53:
+                fontsize -= math.ceil(fontsize - 1)
+                self.set_fontsize(fontsize)
+        else:
+            # (straight to a little above where matplotlib's steps of 1 stop (fontsize - n is exact), then its steps)
             k = required / fontsize
             stop = max(1.0, width / k) if k > 0 else 1.0
             n = math.floor(fontsize - stop) - 2
