@@ -25,6 +25,103 @@ pub mod series_ops;
 
 static mut REPLY: Vec<u8> = Vec::new();
 
+// ---- a panic's message, for the host
+//
+// A panic in wasm traps (`unreachable`), and the trap says nothing more.  So
+// before it traps, a hook (installed at a call's entry) records the panic's
+// message and place, its first PANIC_MAX bytes, where the host reads them
+// after the trap (sb_panic_ptr, sb_panic_len: the trapped instance's memory
+// is still readable) to raise a typed error.  An interruption (Stop) is not
+// recorded: the host knows its own Stop.  Nothing is allocated: the record
+// is a fixed static, written in place.
+
+const PANIC_MAX: usize = 512;
+static PANIC: [std::sync::atomic::AtomicU8; PANIC_MAX] = [const { std::sync::atomic::AtomicU8::new(0) }; PANIC_MAX];
+static PANIC_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The panic record's writer: the first PANIC_MAX bytes, cut back to whole
+/// UTF-8 characters by the reader (`panic_record`).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+struct PanicRecord(usize);
+
+impl std::fmt::Write for PanicRecord {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        for &b in s.as_bytes() {
+            if self.0 == PANIC_MAX {
+                return Err(std::fmt::Error);
+            }
+            PANIC[self.0].store(b, std::sync::atomic::Ordering::Relaxed);
+            self.0 += 1;
+        }
+        Ok(())
+    }
+}
+
+fn record_panics() {
+    // (wasm only: natively a panic unwinds to its caller, and the test
+    // harness's own hook reports it)
+    // (a record is this call's: a panic traps and the instance is retired,
+    // so none could be left, but per call it needs no such argument)
+    PANIC_LEN.store(0, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(target_arch = "wasm32")]
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    #[cfg(target_arch = "wasm32")]
+    ONCE.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            if info.payload().is::<sagebrush_interrupt::Interrupted>() {
+                return;
+            }
+            let mut w = PanicRecord(0);
+            let _ = std::fmt::Write::write_fmt(&mut w, format_args!("{info}"));
+            PANIC_LEN.store(w.0, std::sync::atomic::Ordering::Relaxed);
+        }));
+    });
+}
+
+/// The recorded panic message, as the host reads it (whole UTF-8 characters).
+pub fn panic_record() -> String {
+    let n = PANIC_LEN.load(std::sync::atomic::Ordering::Relaxed);
+    let b: Vec<u8> = PANIC[..n].iter().map(|b| b.load(std::sync::atomic::Ordering::Relaxed)).collect();
+    match std::str::from_utf8(&b) {
+        Ok(s) => s.to_string(),
+        Err(e) => String::from_utf8_lossy(&b[..e.valid_up_to()]).into_owned(),
+    }
+}
+
+/// The panic record (bytes; sb_panic_len of them): read by the host after a
+/// trap.  An optional export: a host that doesn't look for it reports the
+/// trap as it is.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation (AtomicU8 has u8's layout).
+#[allow(unsafe_code)]
+pub extern "C" fn sb_panic_ptr() -> *const u8 {
+    PANIC.as_ptr() as *const u8
+}
+
+/// The engine's clock slot (sagebrush_interrupt::clock_slot): a host with a
+/// clock writes it, microseconds modulo 2^30, during `sagebrush.interrupted`,
+/// and the checks between two questions then follow the time between them.
+/// An optional export: a host that doesn't read it gives no clock, and the
+/// engine asks every 1024 checks.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_clock_slot() -> *const u32 {
+    sagebrush_interrupt::clock_slot()
+}
+
+/// The panic record's length: 0 when no panic was recorded.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_panic_len() -> usize {
+    PANIC_LEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
 // the symbol unique);
@@ -67,6 +164,7 @@ pub fn new_run() {
     sagebrush_poly::reset_binomial_units();
     sagebrush_arith::nmod_mat::reset_fast_product();
     sagebrush_sym::num::reset_steps();
+    sagebrush_interrupt::new_call_tick();
 }
 
 #[no_mangle]
@@ -78,6 +176,7 @@ pub fn new_run() {
 // this).  That is the supported boundary: any other native caller is unsupported.
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
     new_run();
     let req = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap_or("");
     let r = &mut *std::ptr::addr_of_mut!(REPLY);
@@ -99,6 +198,7 @@ pub unsafe extern "C" fn sb_call(ptr: *const u8, len: usize) -> *const u8 {
 // this).  That is the supported boundary: any other native caller is unsupported.
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_sym_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
     new_run();
     let req = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap_or("");
     let r = &mut *std::ptr::addr_of_mut!(REPLY);
@@ -118,6 +218,7 @@ pub unsafe extern "C" fn sb_sym_call(ptr: *const u8, len: usize) -> *const u8 {
 // this).  That is the supported boundary: any other native caller is unsupported.
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_mp_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
     new_run();
     let req = std::slice::from_raw_parts(ptr, len);
     let r = &mut *std::ptr::addr_of_mut!(REPLY);
@@ -138,6 +239,7 @@ pub unsafe extern "C" fn sb_mp_call(ptr: *const u8, len: usize) -> *const u8 {
 // this).  That is the supported boundary: any other native caller is unsupported.
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_bin_call(ptr: *const u8, len: usize) -> *const u8 {
+    record_panics();
     new_run();
     let req = std::slice::from_raw_parts(ptr, len);
     let r = &mut *std::ptr::addr_of_mut!(REPLY);
@@ -520,13 +622,16 @@ pub extern "C" fn sb_progress_ptr() -> *const u32 {
 
 /// The hosts' progress self-test: `depth` nested calls of op `op`, the
 /// innermost counting `steps` steps (each a coarse interrupt check, so the
-/// host copies the frames), then an in-band error if `fail`.  It computes
-/// nothing; the hosts' tests use it (test/progress.test.ts).
+/// host copies the frames, or a check if `fine`), then a panic if `panic`, or
+/// an in-band error if `fail`.  It computes nothing; the hosts' tests use it
+/// (test/progress.test.ts, test/engine-tick.test.ts).
 fn progress_selftest(v: &Value) -> Result<Value, String> {
     use sagebrush_interrupt::progress;
     let depth = v.get("depth").and_then(Value::as_u64).unwrap_or(1).clamp(1, 40) as usize;
     let steps = v.get("steps").and_then(Value::as_u64).unwrap_or(1).min(1 << 32);
     let op = v.get("op").and_then(Value::as_u64).unwrap_or(1) as u32;
+    // (each step a check, not a coarse one: the hosts' tests of the tick)
+    let fine = v.get("fine").and_then(Value::as_bool).unwrap_or(false);
     let mut calls: Vec<progress::Call> = (0..depth).map(|_| progress::begin(op)).collect();
     let last = calls.last_mut().expect("depth >= 1");
     for k in 1..=steps {
@@ -539,7 +644,14 @@ fn progress_selftest(v: &Value) -> Result<Value, String> {
         r.unit = 8;
         r.work = k;
         last.publish();
-        sagebrush_interrupt::check_coarse();
+        if fine {
+            sagebrush_interrupt::check();
+        } else {
+            sagebrush_interrupt::check_coarse();
+        }
+    }
+    if v.get("panic").and_then(Value::as_bool).unwrap_or(false) {
+        panic!("progress_selftest: the requested panic");
     }
     // (innermost first, as nested calls end)
     while let Some(c) = calls.pop() {
@@ -2116,6 +2228,33 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!([count, m]))
         }
         _ => Err(format!("unknown fn '{}'", f)),
+    }
+}
+
+#[cfg(test)]
+mod panic_record_tests {
+    use super::*;
+
+    #[test]
+    fn the_record_keeps_its_first_bytes_in_whole_characters() {
+        // (the one test that writes the record)
+        let put = |s: &str| {
+            let mut w = PanicRecord(0);
+            let r = std::fmt::Write::write_str(&mut w, s);
+            PANIC_LEN.store(w.0, std::sync::atomic::Ordering::Relaxed);
+            r
+        };
+        assert_eq!(panic_record(), "");
+        assert!(put("index out of bounds: the len is 0 but the index is 4").is_ok());
+        assert_eq!(panic_record(), "index out of bounds: the len is 0 but the index is 4");
+        assert_eq!(sb_panic_len(), 52);
+        // too long: its first PANIC_MAX bytes, then whole characters only
+        let long = format!("{}{}", "a".repeat(PANIC_MAX - 1), "é tail");
+        assert!(put(&long).is_err());
+        assert_eq!(sb_panic_len(), PANIC_MAX);
+        assert_eq!(panic_record(), "a".repeat(PANIC_MAX - 1));
+        assert!(put(&"b".repeat(PANIC_MAX)).is_ok());
+        assert_eq!(panic_record(), "b".repeat(PANIC_MAX));
     }
 }
 

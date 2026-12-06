@@ -648,12 +648,12 @@
     },
     {
       "case": "csv.sep-non-ascii",
-      "message": "pandas.read_csv(sep='\u00e9' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas.read_csv(sep='é' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
     },
     {
       "case": "csv.quotechar-non-ascii",
-      "message": "pandas.read_csv(quotechar='\u00ab' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas.read_csv(quotechar='«' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
     },
     {
@@ -1072,28 +1072,8 @@
       "reason": "info(memory_usage='deep') of str or object data adds each Python object's sys.getsizeof, which only CPython's object sizes give; it raises after the column table is built, before anything is printed"
     },
     {
-      "case": "reshape.to_numpy-nan-to-int",
-      "message": "pandas.Series.to_numpy(dtype=) of missing values to an integer dtype (numpy's cast of NaN; give na_value=) is not in Sagebrush's pandas 0.x subset",
-      "reason": "a NaN cast to an integer dtype is numpy's undefined cast (INT64_MIN on x86); Sagebrush refuses it rather than give another value; na_value= fills it first"
-    },
-    {
-      "case": "reshape.frame-to_numpy-nan-to-int",
-      "message": "pandas.DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN with numpy before na_value applies) is not in Sagebrush's pandas 0.x subset",
-      "reason": "a frame's to_numpy casts before na_value applies, so a NaN still goes through numpy's undefined cast to an integer; Sagebrush refuses it rather than give another value"
-    },
-    {
-      "case": "reshape.frame-to_numpy-str-to-float",
-      "message": "pandas.DataFrame.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset",
-      "reason": "a frame with str columns converts through an object array, which Sagebrush's numpy doesn't have yet; it raises before any work"
-    },
-    {
-      "case": "reshape.to_numpy-str-to-float",
-      "message": "pandas.Series.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset",
-      "reason": "str values to a numeric dtype convert through an object array, which Sagebrush's numpy doesn't have yet; it raises before any work"
-    },
-    {
       "case": "reshape.to_numpy-datetime-to-int",
-      "message": "pandas.Series.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas.Series.to_numpy(dtype=) of datetime columns to a numeric dtype (Sagebrush's numpy has no datetime64 yet) is not in Sagebrush's pandas 0.x subset",
       "reason": "a datetime column's to_numpy goes through numpy's datetime64, which Sagebrush's numpy doesn't have yet; it raises before any work"
     },
     {
