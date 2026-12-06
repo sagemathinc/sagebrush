@@ -18,7 +18,7 @@ KEYWORDS = {
     "for": "FOR", "in": "IN", "next": "NEXT", "break": "BREAK",
     "TRUE": "NUM_CONST", "FALSE": "NUM_CONST", "NULL": "NULL_CONST", "Inf": "NUM_CONST",
     "NaN": "NUM_CONST", "NA": "NUM_CONST", "NA_integer_": "NUM_CONST", "NA_real_": "NUM_CONST",
-    "NA_character_": "NUM_CONST",
+    "NA_character_": "NUM_CONST", "NA_complex_": "NUM_CONST",
 }
 
 # operators, longest first ("**" is "^": ?Arithmetic)
@@ -120,9 +120,16 @@ class _Lexer:
             self.line_start = self.src.rindex("\n", i, j) + 1
 
     def where(self, k):
-        """The (line, column) of src[k], columns from 1."""
+        """The (line, column) of src[k], columns from 1: a tab spans to the next multiple of 8, and R names a
+        character's last column (R 4.5.3: "<tab>\\x00"'s NUL error is at column 12, and "<tab>a\\<tab>"'s
+        unrecognized escape at 16)."""
         nl = self.src.rfind("\n", 0, k)
-        return self.src.count("\n", 0, k) + 1, k - (nl + 1) + 1
+        col = 1
+        for j in range(nl + 1, k):
+            col = (col + 7) // 8 * 8 + 1 if self.src[j] == "\t" else col + 1
+        if k < len(self.src) and self.src[k] == "\t":
+            col = (col + 7) // 8 * 8
+        return self.src.count("\n", 0, k) + 1, col
 
     def eof(self, incomplete=False):
         n = len(self.src)
@@ -195,16 +202,26 @@ class _Lexer:
                 i = j
                 continue
             if c == "`":
+                # (a backtick name takes a string's escapes but not Unicode ones: R 4.5.3, `a\n` is "a" and a newline)
                 j = i + 1
                 buf = []
                 while j < n and src[j] != "`":
                     if src[j] == "\\" and j + 1 < n:
-                        j += 1
+                        k, v, _, err = _escape(src, j + 1, True)
+                        if err:
+                            msg, at = err
+                            return self.error(i, k, (msg,) + self.where(at))
+                        buf.append(v)
+                        j = k
+                        continue
                     buf.append(src[j])
                     j += 1
                 if j >= n:
                     return self.eof(True)
-                self.add("SYMBOL", "".join(buf), i, j + 1, line, col).value = ("backtick", None, None)
+                name, bad = _text(buf)
+                if bad:
+                    return self.error(i, j + 1, (bad,) + self.where(i))
+                self.add("SYMBOL", name, i, j + 1, line, col).value = ("backtick", None, None)
                 self.advance_lines(i, j)
                 i = j + 1
                 continue
@@ -332,6 +349,90 @@ ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "a": "\a", "f": "\f", "v"
            "\\": "\\", "'": "'", '"': '"', "`": "`", " ": " ", "\n": "\n"}
 
 
+def _escape(src, j, backtick=False, low=False):
+    """The escape whose letter is at src[j] (after its backslash): (end, value, kind, error).  value is a str, or for
+    an octal or hex escape past \\177 the int byte it stands for; kind is "u" for a Unicode escape, "x" for an octal
+    or hex one, else None; error is None or (message, offset), the offset R's location names (the escape's last
+    character)."""
+    n = len(src)
+    e = src[j]
+    if e in ESCAPES:
+        return j + 1, ESCAPES[e], None, None
+    if e in "01234567":
+        k = j
+        while k < n and k - j < 3 and src[k] in "01234567":
+            k += 1
+        v = int(src[j:k], 8)
+        if v > 0o377:
+            return k, None, None, ("\\%s exceeds maximum allowed octal value \\377" % src[j:k], k - 1)
+        if v == 0:
+            return k, None, None, ("nul character not allowed", k - 1)
+        return k, chr(v) if v < 0x80 else v, "x", None
+    if e == "x":
+        k = j + 1
+        while k < n and k - j - 1 < 2 and src[k] in HEX:
+            k += 1
+        if k == j + 1:
+            return k, None, None, ("'\\x' used without hex digits in character string", j)
+        v = int(src[j + 1:k], 16)
+        if v == 0:
+            return k, None, None, ("nul character not allowed", k - 1)
+        return k, chr(v) if v < 0x80 else v, "x", None
+    if e in "uU":
+        if backtick:
+            what = "uxxxx" if e == "u" else "Uxxxxxxxx"
+            return j + 1, None, None, ("\\%s sequences not supported inside backticks" % what, j)
+        lim = 4 if e == "u" else 8
+        k = j + 1
+        braced = k < n and src[k] == "{"
+        if braced:
+            k += 1
+        d0 = k
+        while k < n and k - d0 < lim and src[k] in HEX:
+            k += 1
+        if k == d0:
+            return k, None, None, ("'\\%s' used without hex digits in character string" % e, j)
+        digits = src[d0:k]
+        if braced and (k >= n or src[k] != "}"):
+            return k, None, None, ("invalid \\%s{%s} sequence" % (e, "x" * lim), k)
+        v = int(digits, 16)
+        end = k + 1 if braced else k
+        if v > 0x10FFFF:
+            return k, None, None, ("invalid \\%s{%s} value %s" % (e, "x" * lim, digits), k)
+        if v == 0:
+            return end, None, None, ("nul character not allowed", end - 1)
+        if 0xD800 <= v <= 0xDBFF and not low and src.startswith("\\", end) and end + 1 < n and src[end + 1] in "uU":
+            # (a high surrogate escape right before a low one is the pair's character: R 4.5.3, "\uD83D\uDE00" is
+            # U+1F600, in either escape form)
+            k2, w, _, err = _escape(src, end + 1, low=True)
+            if err is None and 0xDC00 <= ord(w) <= 0xDFFF:
+                return k2, chr(0x10000 + ((v - 0xD800) << 10) + (ord(w) - 0xDC00)), "u", None
+        if 0xD800 <= v <= 0xDFFF and not low:
+            # R 4.5.3 keeps the bytes, with two warnings (rill-tests/parse/test_6.R): refused when reached
+            from .eval import NotSupported
+            return k, None, None, (NotSupported("an unpaired surrogate escape"), j)
+        return end, chr(v), "u", None
+    return j + 1, None, None, ("'\\%s' is an unrecognized escape in character string" % e, j)
+
+
+def _text(buf):
+    """The string of buf's characters and bytes: bytes past \\177 (from octal or hex escapes) stand for UTF-8
+    together with the text around them ("\\xc3\\xa9" is "é"); a string that isn't valid UTF-8 is refused."""
+    if all(isinstance(c, str) for c in buf):
+        return "".join(buf), None
+    out = bytearray()
+    for c in buf:
+        if isinstance(c, str):
+            out += c.encode("utf-8")
+        else:
+            out.append(c)
+    try:
+        return bytes(out).decode("utf-8"), None
+    except UnicodeDecodeError:
+        from .eval import NotSupported
+        return None, NotSupported("strings that aren't valid UTF-8")
+
+
 def string(src, i):
     """The quoted string at i: (end, value, error), where error is None,
     "incomplete", or (message, offset) with the offset R's location names."""
@@ -349,65 +450,21 @@ def string(src, i):
         j += 1
         if j >= n:
             return n, None, "incomplete"
-        e = src[j]
-        if e in ESCAPES:
-            buf.append(ESCAPES[e])
-            j += 1
-        elif e in "01234567":
-            k = j
-            while k < n and k - j < 3 and src[k] in "01234567":
-                k += 1
-            v = int(src[j:k], 8)
-            if v == 0:
-                return k, None, ("nul character not allowed", j)
-            buf.append(chr(v))
-            octhex_used = True
-            j = k
-        elif e == "x":
-            k = j + 1
-            while k < n and k - j - 1 < 2 and src[k] in HEX:
-                k += 1
-            if k == j + 1:
-                return k, None, ("'\\x' used without hex digits in character string", j)
-            v = int(src[j + 1:k], 16)
-            if v == 0:
-                return k, None, ("nul character not allowed", j)
-            buf.append(chr(v))
-            octhex_used = True
-            j = k
-        elif e in "uU":
-            lim = 4 if e == "u" else 8
-            k = j + 1
-            braced = k < n and src[k] == "{"
-            if braced:
-                k += 1
-            d0 = k
-            while k < n and k - d0 < lim and src[k] in HEX:
-                k += 1
-            if k == d0:
-                return k, None, ("'\\%s' used without hex digits in character string" % e, j)
-            digits = src[d0:k]
-            if braced and (k >= n or src[k] != "}"):
-                return k, None, ("invalid \\%s{%s} sequence" % (e, "x" * lim), k)
-            v = int(digits, 16)
-            if v > 0x10FFFF:
-                return k, None, ("invalid \\%s{%s} value %s" % (e, "x" * lim, digits), k)
-            if 0xD800 <= v <= 0xDFFF:
-                # R 4.5.3 keeps the bytes, with two warnings (rill-tests/parse/test_6.R): refused when reached
-                from .eval import NotSupported
-                return k, None, (NotSupported("an unpaired surrogate escape"), j)
-            if v == 0:
-                return k, None, ("nul character not allowed", j)
-            buf.append(chr(v))
-            unicode_used = True
-            j = k + 1 if braced else k
-        else:
-            return j + 1, None, ("'\\%s' is an unrecognized escape in character string" % e, j)
+        k, v, kind, err = _escape(src, j)
+        if err:
+            return k, None, err
+        buf.append(v)
+        unicode_used = unicode_used or kind == "u"
+        octhex_used = octhex_used or kind == "x"
+        j = k
     if j >= n:
         return n, None, "incomplete"
     if unicode_used and octhex_used:
         return j + 1, None, ("mixing Unicode and octal/hex escapes in a string is not allowed", j)
-    return j + 1, "".join(buf), None
+    value, bad = _text(buf)
+    if bad:
+        return j + 1, None, (bad, i)
+    return j + 1, value, None
 
 
 def raw_string(src, i):

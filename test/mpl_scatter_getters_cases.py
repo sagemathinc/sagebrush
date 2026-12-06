@@ -1,0 +1,245 @@
+# What scatter returns read back through matplotlib's PathCollection getters: get_offsets (the points as given, float,
+# n x 2), get_sizes (as given, 36.0 by default), get_array (the mapped values, None when colors are given),
+# get_facecolors/get_edgecolors (RGBA rows, one for a single color), and set_offsets read back.
+# test/mpl-scatter-getters.test.ts compares the output with Matplotlib's.
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+
+def rows(a):
+    return [[round(float(v), 6) for v in r] for r in np.asarray(a).tolist()]
+
+
+def show(label, s):
+    try:
+        arr = s.get_array()
+        out = (np.asarray(s.get_offsets()).dtype.name, rows(s.get_offsets()), np.asarray(s.get_sizes()).tolist(),
+               None if arr is None else np.asarray(arr).tolist(), rows(s.get_facecolors()), rows(s.get_edgecolors()))
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, out)
+
+
+fig, ax = plt.subplots()
+show("default", ax.scatter([1, 2], [3, 4]))
+show("s scalar", ax.scatter([1, 2], [3, 4], s=20))
+show("s list", ax.scatter([1, 2], [3, 4], s=[10, 20]))
+show("s floats", ax.scatter([1, 2], [3, 4], s=np.array([4.5, 9.0])))
+show("color name", ax.scatter([1, 2], [3, 4], color="red"))
+show("color hex", ax.scatter([1], [3], color="#00ff0080"))
+show("c colors", ax.scatter([1, 2], [3, 4], c=["r", "b"]))
+show("c rgb rows", ax.scatter([1, 2], [3, 4], c=[(1, 0, 0), (0, 0, 1)]))
+show("alpha", ax.scatter([1], [1], color="red", alpha=0.5))
+show("edge", ax.scatter([1], [1], color="red", edgecolors="k"))
+show("edge alpha", ax.scatter([1], [1], color="red", edgecolors="k", alpha=0.25))
+show("int arrays", ax.scatter(np.array([1, 2]), np.array([3, 4])))
+show("empty", ax.scatter([], []))
+fig.canvas.draw()
+fig, ax = plt.subplots()
+m = ax.scatter([1, 2, 3], [1, 2, 3], c=[1, 2, 3])
+m2 = ax.scatter([1, 2], [1, 2], c=[0.0, 10.0], cmap="gray", alpha=0.5)
+fig.canvas.draw()
+show("mapped, drawn", m)
+show("mapped gray alpha, drawn", m2)
+fig, ax = plt.subplots()
+s = ax.scatter([1, 2], [3, 4])
+s.set_offsets([[5, 6], [7, 8]])
+show("set_offsets", s)
+plt.figure()
+show("pyplot", plt.scatter([0.5], [1.5], s=50, color="g"))
+
+# set_offsets with three columns: each point's first two read back, the drawing unchanged
+fig, ax = plt.subplots()
+s = ax.scatter([1, 2], [3, 4])
+s.set_offsets([[5, 6, 9], [7, 8, 10]])
+show("set_offsets 3 columns", s)
+# a single color as c: one row whatever the number of points, also with no points
+fig, ax = plt.subplots()
+show("c single name", ax.scatter([1, 2], [3, 4], c="g"))
+show("c one-item list", ax.scatter([1, 2], [3, 4], c=["g"]))
+show("c one rgb row", ax.scatter([1, 2], [3, 4], c=[(0.2, 0.3, 0.4)]))
+show("c red no points", ax.scatter([], [], c="red"))
+# 'none': no rows
+show("color none alpha", ax.scatter([1, 2], [3, 4], color="none", alpha=0.4))
+show("c none", ax.scatter([1, 2], [3, 4], c="none"))
+# an alpha per point
+show("alpha per point colors", ax.scatter([1, 2], [3, 4], c=["red", "blue"], alpha=[0.2, 0.7]))
+# sizes from a buffer
+import array
+show("s array.array", ax.scatter([1, 2], [3, 4], s=array.array("f", [5.25, 7.5])))
+show("s memoryview", ax.scatter([1, 2], [3, 4], s=memoryview(array.array("f", [5.25, 7.5]))))
+fig.canvas.draw()
+# mapped: a masked value is the transparent bad color, alpha not on it; an edge color under per-point alpha; the
+# colors as the norm is now
+fig, ax = plt.subplots()
+m1 = ax.scatter([1, 2], [3, 4], c=[0, float("inf")])
+m2 = ax.scatter([1, 2], [3, 4], c=[0, 2], norm="log", vmin=1, vmax=2, alpha=0.4)
+m3 = ax.scatter([1, 2], [3, 4], c=[0, 1], edgecolors="red", alpha=[0.2, 0.7])
+from matplotlib.colors import Normalize
+nrm = Normalize(0, 1)
+m4 = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap="gray", norm=nrm)
+fig.canvas.draw()
+print("masked rows", rows(m1.get_facecolors()), rows(m1.get_edgecolors()))
+print("log masked alpha", rows(m2.get_facecolors()), rows(m2.get_edgecolors()))
+print("mapped edge alpha", rows(m3.get_edgecolors()))
+nrm.vmax = 2
+fig.canvas.draw()
+print("norm changed", rows(m4.get_facecolors()), m4.get_clim())
+# a color cycle set by name: its colors as given
+with matplotlib.rc_context({"axes.prop_cycle": matplotlib.cycler(color=["g", "r"])}):
+    fig, ax = plt.subplots()
+    show("cycle by name", ax.scatter([1], [2]))
+# sizes from a 64-bit integer buffer
+fig, ax = plt.subplots()
+show("s array.array q", ax.scatter([1, 2], [3, 4], s=array.array("q", [5, 7])))
+show("s array.array Q", ax.scatter([1, 2], [3, 4], s=array.array("Q", [5, 7])))
+# colors given are read when the points are made: a list changed after, a cycle color under a context left
+cl = ["red", "blue"]
+mut = ax.scatter([1, 2], [3, 4], c=cl)
+cl[0] = "green"
+show("c list changed after", mut)
+with matplotlib.rc_context({"axes.prop_cycle": matplotlib.cycler(color=["g", "r"])}):
+    c0 = ax.scatter([1], [2], c="C0", edgecolors="C1")
+show("C0 after context", c0)
+# an explicit transparent color keeps the alpha given
+show("transparent black alpha", ax.scatter([1, 2], [3, 4], c=[(0, 0, 0, 0), (1, 0, 0, 1)], alpha=0.5))
+show("transparent name alpha", ax.scatter([1], [2], color=(0, 0, 0, 0), alpha=[0.3]))
+# mapped: a point left out (position or size not finite) is transparent; a colormap's transparent color takes alpha
+from matplotlib.colors import ListedColormap
+fig, ax = plt.subplots()
+d1 = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap="gray", alpha=0.5)
+d2 = ax.scatter([1, 2, 3], [1, 2, 3], s=[10, float("nan"), 30], c=[0, 1, 2], cmap="gray")
+d3 = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap=ListedColormap([(0, 0, 0, 0), (1, 0, 0, 1)]), alpha=[0.4, 0.7])
+fig.canvas.draw()
+print("mapped nan x", rows(d1.get_facecolors()))
+print("mapped nan size", rows(d2.get_facecolors()))
+print("listed transparent alpha", rows(d3.get_facecolors()))
+# a marker of lines only: its edge the face color, edgecolors aside
+import warnings
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    show("marker x edgecolors", ax.scatter([1], [2], color="red", marker="x", edgecolors="blue"))
+    show("marker + edgecolors none", ax.scatter([1], [2], color="red", marker="+", edgecolors="none"))
+show("marker o edgecolors", ax.scatter([1], [2], color="red", marker="o", edgecolors="blue"))
+# a colormap that reads alpha in its __call__: the mapped colors are cmap(values, alpha=alpha), not alpha set after
+import numpy as np
+
+
+class AlphaZero(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        if alpha is not None:
+            X = np.zeros_like(np.asarray(X, dtype=float))
+        return super().__call__(X, alpha=alpha, bytes=bytes)
+
+
+fig, ax = plt.subplots()
+az = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap=AlphaZero(["red", "blue"]), alpha=0.4)
+fig.canvas.draw()
+print("alpha-aware colormap", rows(az.get_facecolors()), rows(az.get_edgecolors()))
+# sizes read when the points are made: a list changed after, a buffer released after; a 64-bit buffer's type kept
+fig, ax = plt.subplots()
+sl = [5, 7]
+ms = ax.scatter([1, 2], [3, 4], s=sl)
+sl[0] = 99
+mv = memoryview(array.array("d", [5.0, 7.0]))
+mr = ax.scatter([1, 2], [3, 4], s=mv)
+mv.release()
+mq = ax.scatter([1, 2], [3, 4], s=memoryview(array.array("Q", [5, 7])))
+print("sizes kept", ms.get_sizes().tolist(), mr.get_sizes().tolist(), str(mq.get_sizes().dtype), mq.get_sizes().tolist())
+# a 'none' among colors given as a list: transparent black, the alpha given on it too
+show("c none in list alpha", ax.scatter([1, 2], [3, 4], c=["none", "#00000000"], alpha=0.5))
+# line-only markers: an asterisk tuple, the rc marker, edge colors per point
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    show("marker asterisk tuple", ax.scatter([1], [2], color="red", marker=(5, 2, 0), edgecolors="none"))
+    with matplotlib.rc_context({"scatter.marker": "x"}):
+        show("rc scatter.marker x", ax.scatter([1], [2], color="red", edgecolors="none"))
+    show("marker x edgecolors list", ax.scatter([1], [2], color="red", marker="x", edgecolors=["blue", "green"]))
+show("marker star tuple", ax.scatter([1], [2], color="red", marker=(5, 1, 0), edgecolors="blue"))
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    ax.scatter([1], [2], color="red", marker="+", edgecolors="blue")
+print("unfilled warning", [str(w.message) for w in caught])
+# plotnonfinite: a point at a non-finite position kept, its color mapped; a colormap's own call on a left-out value
+
+
+class Green(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return np.tile([0.0, 1.0, 0.0, 1.0], (np.size(X), 1))
+
+
+fig, ax = plt.subplots()
+pn = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap="gray", plotnonfinite=True)
+gr = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap=Green(["g"]))
+fig.canvas.draw()
+print("plotnonfinite", rows(pn.get_facecolors()))
+print("colormap own call on left out", rows(gr.get_facecolors()))
+# alpha per point given as a list subclass that can't be copied, or a memoryview
+
+
+class NoCopy(list):
+    def __copy__(self):
+        raise TypeError("no copy")
+
+
+fig, ax = plt.subplots()
+show("alpha list subclass", ax.scatter([1, 2], [3, 4], color="red", alpha=NoCopy([0.25, 0.75])))
+show("alpha memoryview", ax.scatter([1, 2], [3, 4], color="red", alpha=memoryview(array.array("d", [0.25, 0.75]))))
+# plotnonfinite: the value of a point at a non-finite position in the norm's scaling
+fig, ax = plt.subplots()
+pn2 = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 2, 1], cmap="gray", plotnonfinite=True)
+# a colormap's own call on a left-out point: its value as data, not NaN
+
+
+class NanRed(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        a = np.asarray(X, dtype=float).ravel()
+        return np.array([[1.0, 0.0, 0.0, 1.0] if np.isnan(v) else [0.0, 0.0, 1.0, 1.0] for v in a])
+
+
+nr = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[0, 1, 2], cmap=NanRed(["k"]))
+# alpha per point: a memoryview with mapped colors; a numpy array changed before the drawing
+mva = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap="gray", alpha=memoryview(array.array("d", [0.25, 0.75])))
+al1 = np.array([0.25, 0.75])
+la1 = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap="gray", alpha=al1)
+al1[0] = 0.5
+al2 = np.array([0.25, 0.75])
+la2 = ax.scatter([1, 2], [3, 4], color="red", alpha=al2)
+al2[0] = 0.5
+fig.canvas.draw()
+print("plotnonfinite scaling", rows(pn2.get_facecolors()), rows(pn2.get_edgecolors()))
+print("colormap own call data", rows(nr.get_facecolors()), rows(nr.get_edgecolors()))
+print("mapped alpha memoryview", rows(mva.get_facecolors()), rows(mva.get_edgecolors()))
+print("alpha array changed", rows(la1.get_facecolors()), rows(la1.get_edgecolors()), rows(la2.get_facecolors()),
+      rows(la2.get_edgecolors()))
+# alpha per point as a column array or a nested list; a memoryview whose buffer changes before the drawing
+
+
+class FlatAlpha(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X, alpha=None if alpha is None else np.ravel(alpha), bytes=bytes)
+
+
+fig, ax = plt.subplots()
+ca = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap="gray", alpha=np.array([[0.25], [0.75]]))
+na = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap=FlatAlpha(["black", "white"]), alpha=[[0.25, 0.75]])
+
+
+class F32Lime(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        out = np.array(super().__call__(X, alpha=alpha, bytes=bytes), dtype=float)
+        if isinstance(alpha, np.ndarray) and alpha.dtype == np.float32:
+            out[0, :3] = (0.0, 1.0, 0.0)
+        return out
+
+
+fa = ax.scatter([1, 2], [1, 2], c=[0, 1], cmap=F32Lime(["red", "white"]), alpha=np.array([0.25, 0.75], dtype=np.float32))
+# plotnonfinite with every position non-finite: the values still scale the norm
+pa = ax.scatter([float("nan"), float("nan")], [1, 2], c=[1, 2], cmap="gray", plotnonfinite=True)
+fig.canvas.draw()
+print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors()))
+print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
+print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
+print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))

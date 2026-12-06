@@ -1,12 +1,13 @@
 """Rill's corpus of recorded R outputs (design/rill.md §7).
 
     python3 rill-tests/run.py --verify              # provenance complete, every output's hash recorded
-    python3 rill-tests/run.py --regen [FILE ...]    # re-record from the oracle (VM4), files given or all
+    python3 rill-tests/run.py --regen [FILE ...]    # re-record from the oracle, files given or all
     python3 rill-tests/run.py --regen --all         # an oracle bump: re-record everything
 
-A case file is rill-tests/<area>/test_<n>.R: cases separated by lines "#-- <id>"
-(lines before the first are comments). Its outputs are test_<n>.out.json,
-written only by --regen from the oracle: each case's stdout, stderr and exit
+A case file is rill-tests/<area>/test_<n>.R or rill-tests/intro/ch<n>.R. Cases
+are separated by lines "#-- <id>" (lines before the first are comments). Its
+outputs are in the adjoining .out.json, written only by --regen from the
+oracle: each case's stdout, stderr and exit
 status from a fresh `Rscript --vanilla -` with the pinned environment
 (oracle.py). rill-tests/PROVENANCE.json records the oracle's environment, as
 recorded from inside the runs, and the sha256 of every case file and output.
@@ -14,6 +15,11 @@ recorded from inside the runs, and the sha256 of every case file and output.
 Held-out files (rill-tests/heldout/<phase>/) are frozen by their SHA256SUMS
 once committed: --regen refuses to touch a frozen held-out file (a needed fix
 becomes a new visible case, design/rill.md §7.4).
+
+The oracle is R 4.5.3: with RILL_ORACLE_RSCRIPT set to an Rscript on this
+machine, that R run locally, in a minimal environment (the same oracle.py
+and pinned settings; its environment record must match PROVENANCE.json's);
+else over ssh on RILL_ORACLE_HOST.  With neither, --regen refuses.
 
 An oracle bump (a new R or package version) re-records everything with
 --all, in one PR that shows the diff and updates KNOWN.json; --regen of some
@@ -23,6 +29,7 @@ PROVENANCE.json.
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -30,8 +37,10 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PROV = os.path.join(HERE, "PROVENANCE.json")
-HOST = os.environ.get("RILL_ORACLE_HOST", "sagebrush-4")
-RSCRIPT = "~/sbm-r/env/bin/Rscript"
+HOST = os.environ.get("RILL_ORACLE_HOST")
+# (a local oracle: an Rscript on this machine, run without ssh)
+LOCAL = os.environ.get("RILL_ORACLE_RSCRIPT")
+RSCRIPT = LOCAL or "~/sbm-r/env/bin/Rscript"
 REMOTE = "~/sbm-r/rill-oracle"
 RECORD_KEYS = ["R.version.string", "platform", "locale", "timezone", "options", "namespaces"]
 
@@ -46,9 +55,11 @@ def rel(path):
 
 def case_files():
     out = []
+    intro = os.path.join(HERE, "intro")
     for d, _, fs in os.walk(HERE):
         for f in fs:
-            if f.startswith("test_") and f.endswith(".R"):
+            if ((f.startswith("test_") and f.endswith(".R"))
+                    or (d == intro and re.fullmatch(r"ch[0-9]+\.R", f))):
                 out.append(os.path.join(d, f))
     return sorted(out)
 
@@ -126,13 +137,34 @@ def regen(paths, everything):
     with tempfile.TemporaryDirectory() as d:
         cj = os.path.join(d, "cases.json")
         write_json(cj, cases)
-        ssh("mkdir -p %s && rm -f %s/cases.json %s/results.json" % (REMOTE, REMOTE, REMOTE))
-        for f in (os.path.join(HERE, "oracle.py"), cj):
-            subprocess.run(["scp", "-q", f, "%s:%s/" % (HOST, REMOTE.replace("~/", ""))], check=True)
-        ssh("cd %s && TMPDIR=$HOME/sbm-r/tmp python3 oracle.py %s cases.json > results.json" % (REMOTE, RSCRIPT))
         rj = os.path.join(d, "results.json")
-        subprocess.run(["scp", "-q", "%s:%s/results.json" % (HOST, REMOTE.replace("~/", "")), rj], check=True)
-        results = json.load(open(rj, encoding="utf-8"))
+        if LOCAL:
+            tmp = os.path.join(d, "tmp")
+            os.mkdir(tmp)
+            # (a minimal environment: nothing of the caller's, such as R_LIBS, reaches R; oracle.py adds the pinned
+            # LC_ALL and TZ)
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", d), "TMPDIR": tmp}
+            with open(rj, "w", encoding="utf-8") as out:
+                subprocess.run([sys.executable, os.path.join(HERE, "oracle.py"), LOCAL, cj], stdout=out, check=True, env=env)
+            results = json.load(open(rj, encoding="utf-8"))
+        elif HOST:
+            results = remote(cj, rj)
+        else:
+            raise SystemExit("no oracle: set RILL_ORACLE_RSCRIPT to a local R 4.5.3 Rscript, or RILL_ORACLE_HOST to a host with one")
+    return record_results(prov, paths, cases, results, everything)
+
+
+def remote(cj, rj):
+    """The cases in cj run on the oracle host over ssh; the results read back from rj."""
+    ssh("mkdir -p %s && rm -f %s/cases.json %s/results.json" % (REMOTE, REMOTE, REMOTE))
+    for f in (os.path.join(HERE, "oracle.py"), cj):
+        subprocess.run(["scp", "-q", f, "%s:%s/" % (HOST, REMOTE.replace("~/", ""))], check=True)
+    ssh("cd %s && TMPDIR=$HOME/sbm-r/tmp python3 oracle.py %s cases.json > results.json" % (REMOTE, RSCRIPT))
+    subprocess.run(["scp", "-q", "%s:%s/results.json" % (HOST, REMOTE.replace("~/", "")), rj], check=True)
+    return json.load(open(rj, encoding="utf-8"))
+
+
+def record_results(prov, paths, cases, results, everything):
     if len(results) != len(cases):
         raise SystemExit("oracle returned %d results for %d cases" % (len(results), len(cases)))
     records = set(r["provenance"] for r in results)
@@ -155,7 +187,7 @@ def regen(paths, everything):
         f = rel(p)
         write_json(out_path(p), {"format": "rill-out", "v": 1, "file": f, "cases": by_file[f]})
         prov["files"][f] = {"r_sha256": sha256(p), "out_sha256": sha256(out_path(p)), "cases": len(by_file[f])}
-    prov["oracle"] = {"host": "VM4 (%s)" % HOST, "rscript": RSCRIPT, "env": {"LC_ALL": "C.UTF-8", "TZ": "UTC"},
+    prov["oracle"] = {"host": "local" if LOCAL else HOST, "rscript": "Rscript (local)" if LOCAL else RSCRIPT, "env": {"LC_ALL": "C.UTF-8", "TZ": "UTC"},
                       "record": record, "oracle_py_sha256": sha256(os.path.join(HERE, "oracle.py")),
                       "run_py_sha256": sha256(os.path.abspath(__file__))}
     write_json(PROV, prov)

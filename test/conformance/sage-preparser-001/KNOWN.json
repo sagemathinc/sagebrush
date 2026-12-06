@@ -1,0 +1,426 @@
+{
+  "format": 1,
+  "validated_base": "177d860e9153b515379ae1d466eeb804f10254e6",
+  "cases": {
+    "integer-14": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "integer-14",
+        "preparse": {
+          "value": "ans = Integer(007)"
+        },
+        "result": {
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "integer-15": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "integer-15",
+        "preparse": {
+          "value": "ans = Integer(00012)"
+        },
+        "result": {
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "integer-16": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "integer-16",
+        "preparse": {
+          "value": "ans = 1/2"
+        },
+        "result": {
+          "value": "1/2"
+        }
+      }
+    },
+    "integer-17": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "integer-17",
+        "preparse": {
+          "value": "ans = (1/10)+(2/10)==(3/10)"
+        },
+        "result": {
+          "value": "True"
+        }
+      }
+    },
+    "integer-18": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "integer-18",
+        "preparse": {
+          "value": "ans = 0xdead"
+        },
+        "result": {
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "integer-19": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "integer-19",
+        "preparse": {
+          "value": "ans = 0b101"
+        },
+        "result": {
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "integer-20": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "integer-20",
+        "preparse": {
+          "value": "ans = 0o77"
+        },
+        "result": {
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "integer-22": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "integer-22",
+        "preparse": {
+          "value": "ans = (Integer(12)).factor()"
+        },
+        "result": {
+          "value": "2^2 * 3"
+        }
+      }
+    },
+    "integer-23": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "integer-23",
+        "preparse": {
+          "value": "ans = Integer(0x_10)"
+        },
+        "result": {
+          "value": "16"
+        }
+      }
+    },
+    "real-06": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "real-06",
+        "preparse": {
+          "value": "ans = RealNumber('1000.50')"
+        },
+        "result": {
+          "value": "1000.50000000000"
+        }
+      }
+    },
+    "real-08": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "real-08",
+        "preparse": {
+          "value": "ans = RealNumber('1e400') == infinity"
+        },
+        "result": {
+          "error": "NotImplementedError"
+        }
+      }
+    },
+    "real-19": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "real-19",
+        "preparse": {
+          "value": "ans = parent(1.5)"
+        },
+        "result": {
+          "value": "Real Field with 53 bits of precision"
+        }
+      }
+    },
+    "fstring-06": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "fstring-06",
+        "preparse": {
+          "value": "ans = f\"{Integer(1)/Integer(2)=}\""
+        },
+        "result": {
+          "value": "1/2=1/2"
+        }
+      }
+    },
+    "fstring-07": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "fstring-07",
+        "preparse": {
+          "value": "ans = f\"{RealNumber('1.5'):>20}\""
+        },
+        "result": {
+          "value": "                 1.5"
+        }
+      }
+    },
+    "fstring-08": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "fstring-08",
+        "preparse": {
+          "value": "ans = f\"{RealNumber('1e3'):>20}\""
+        },
+        "result": {
+          "value": "              1000.0"
+        }
+      }
+    },
+    "fstring-10": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "fstring-10",
+        "preparse": {
+          "value": "ans = f\"{'!'+str(2^3)}\""
+        },
+        "result": {
+          "value": "!8"
+        }
+      }
+    },
+    "fstring-11": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "fstring-11",
+        "preparse": {
+          "value": "ans = f\"{'}'+str(1/2)}\""
+        },
+        "result": {
+          "value": "}1/2"
+        }
+      }
+    },
+    "fstring-12": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "fstring-12",
+        "preparse": {
+          "value": "ans = f\"{':'+str(1.5)}\""
+        },
+        "result": {
+          "value": ":1.5"
+        }
+      }
+    },
+    "fstring-13": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "fstring-13",
+        "preparse": {
+          "value": "ans = f'''{f\"{1/2}\"}'''"
+        },
+        "result": {
+          "value": "1/2"
+        }
+      }
+    },
+    "fstring-14": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "fstring-14",
+        "preparse": {
+          "value": "ans = f\"{\"(ellipsis_range(Integer(1),Ellipsis,Integer(3)))\"}\""
+        },
+        "result": {
+          "value": "(ellipsis_range(1,Ellipsis,3))"
+        }
+      }
+    },
+    "fstring-15": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "fstring-15",
+        "preparse": {
+          "value": "ans = f'{'2**Integer(3)'}'"
+        },
+        "result": {
+          "value": "2^3"
+        }
+      }
+    },
+    "fstring-16": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "fstring-16",
+        "preparse": {
+          "value": "ans = f\"{'{':>Integer(20)}\""
+        },
+        "result": {
+          "value": "                   {"
+        }
+      }
+    },
+    "generator-short": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-short",
+        "preparse": {
+          "value": "R = QQ[('t',)]; (t,) = R._first_ngens(1)\nans = t**Integer(2)+Integer(1)"
+        },
+        "result": {
+          "value": "t^2 + 1"
+        }
+      }
+    },
+    "generator-two-short": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-two-short",
+        "preparse": {
+          "value": "R = QQ[('u', 'v',)]; (u, v,) = R._first_ngens(2)\nans = (u+v)**Integer(2)"
+        },
+        "result": {
+          "value": "u^2 + 2*u*v + v^2"
+        }
+      }
+    },
+    "generator-indented": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-indented",
+        "preparse": {
+          "value": "if True:\n    R = QQ[('t',)]; (t,) = R._first_ngens(1)\nans = t**Integer(2)"
+        },
+        "result": {
+          "value": "t^2"
+        }
+      }
+    },
+    "generator-multiline": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "generator-multiline",
+        "preparse": {
+          "value": "R = PolynomialRing(; (t,) = R._first_ngens(1)\n QQ\n)\nans = t**Integer(2)"
+        },
+        "result": {
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "generator-continued": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "generator-continued",
+        "preparse": {
+          "value": "R = PolynomialRing(\\; (t,) = R._first_ngens(1)\nQQ)\nans = t**Integer(2)"
+        },
+        "result": {
+          "error": "SyntaxError"
+        }
+      }
+    },
+    "generator-chained": {
+      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "observed": {
+        "id": "generator-chained",
+        "preparse": {
+          "value": "R = QQ[('u',)]; (u,) = R._first_ngens(1)\nS = R[('v',)]; (v,) = S._first_ngens(1)\nans = (u+v)**Integer(2)"
+        },
+        "result": {
+          "error": "TypeError"
+        }
+      }
+    },
+    "generator-two-statements": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-two-statements",
+        "preparse": {
+          "value": "R = QQ[('u',)]; (u,) = R._first_ngens(1); S = QQ[('v',)]; (v,) = S._first_ngens(1)\nans = (u**Integer(2), v**Integer(2))"
+        },
+        "result": {
+          "value": "(u^2, v^2)"
+        }
+      }
+    },
+    "generator-comment": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-comment",
+        "preparse": {
+          "value": "R = QQ[('t',)]; (t,) = R._first_ngens(1)# generator\nans = t**Integer(2)"
+        },
+        "result": {
+          "value": "t^2"
+        }
+      }
+    },
+    "generator-prior-statement": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-prior-statement",
+        "preparse": {
+          "value": "a = Integer(2); R = QQ[('t',)]; (t,) = R._first_ngens(1)\nans = a*t"
+        },
+        "result": {
+          "value": "2*t"
+        }
+      }
+    },
+    "generator-unicode": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-unicode",
+        "preparse": {
+          "value": "R = QQ[('α',)]; (α,) = R._first_ngens(1)\nans = α**Integer(2)"
+        },
+        "result": {
+          "value": "α^2"
+        }
+      }
+    },
+    "generator-gen-index": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "generator-gen-index",
+        "preparse": {
+          "value": "R = QQ[('t',)]; (t,) = R._first_ngens(1)\nans = R.gen(Integer(0)) == t"
+        },
+        "result": {
+          "value": "True"
+        }
+      }
+    },
+    "boundary-00": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "boundary-00",
+        "preparse": {
+          "value": "ans = Integer(2) + \\\nInteger(3)"
+        },
+        "result": {
+          "value": "5"
+        }
+      }
+    },
+    "boundary-01": {
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
+      "observed": {
+        "id": "boundary-01",
+        "preparse": {
+          "value": "ans = Integer(2) \\\n ** Integer(3)"
+        },
+        "result": {
+          "value": "8"
+        }
+      }
+    }
+  }
+}

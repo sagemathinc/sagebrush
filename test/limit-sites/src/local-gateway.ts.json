@@ -86,6 +86,14 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
  },
+ "src/local-gateway.ts :: emit :: else if (run.errorMarks.size < GATEWAY_LIMITS.eventsPerRun) run.errorMarks.add(e.mark); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "Local gateway: a run's output kinds (#2577) are not charged to its event retention, so eviction is the base's; their bytes stay within the run's charged bytes plus one error's evalue and 1 KiB, and one evalue per mark is kept, over that the kind is dropped and the text kept."
+ },
  "src/local-gateway.ts :: emit :: if (b.eventBytes <= GATEWAY_LIMITS.bindingEventBytes) break; #0": {
   "class": "1",
   "disposition": {
@@ -134,6 +142,14 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
+ "src/local-gateway.ts :: nativeSessions :: const EVALUE_MAX = 4096; // (engine/py/python/sagebrush/remote/child.py's: an error's evalue as a stream event carries it) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "Local gateway: a run's error kind on its stream events (#2577) keeps ename to 64 and evalue to 4096 characters, as the remote child clips them, so each traceback chunk's event stays within its frame; only that metadata is trimmed, never the text."
+ },
  "src/local-gateway.ts :: numberProblem :: if (v > Number.MAX_SAFE_INTEGER) return \"range\"; #0": {
   "class": "1",
   "disposition": {
@@ -141,6 +157,22 @@
   },
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
+ },
+ "src/local-gateway.ts :: outputKind :: const KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "Local gateway: a run's output kinds (#2577) are not charged to its event retention, so eviction is the base's; their bytes stay within the run's charged bytes plus one error's evalue and 1 KiB, and one evalue per mark is kept, over that the kind is dropped and the text kept."
+ },
+ "src/local-gateway.ts :: outputKind :: if (x && typeof x === \"object\" && typeof x.ename === \"string\" && typeof x.evalue === \"string\") k = { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, EVALUE_MAX) } }; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "Local gateway: a run's error kind on its stream events (#2577) keeps ename to 64 and evalue to 4096 characters, as the remote child clips them, so each traceback chunk's event stays within its frame; only that metadata is trimmed, never the text."
  },
  "src/local-gateway.ts :: postRun :: if (b.runs.size >= GATEWAY_LIMITS.runs) { this.unreserve(req); return this.answer(req, 429, { error: \"limit\", reason: \"runs\" }); } #0": {
   "class": "1",

@@ -58,8 +58,20 @@ function windowOf(h, label, { frame = false } = {}) {
   ctx.window = ctx;
   // (a frame of the window's page: its own top; Windows runs the script in frames too)
   ctx.top = frame ? {} : ctx;
-  ctx.__TAURI_INTERNALS__ = { metadata: { currentWebview: { label } } };
-  ctx.__TAURI__ = { core: { invoke: h.invoke(label) }, event: { listen: (ev, f) => { if (ev === "sb-settings-changed") h.listeners.set(label, f); return Promise.resolve(() => {}); } } };
+  // (Tauri's internals, as the app's pages have them, no window.__TAURI__ global: invoke, and Tauri's event listen,
+  // plugin:event|listen with a callback transformCallback made)
+  const callbacks = new Map();
+  let nextCallback = 1;
+  const invoke = h.invoke(label);
+  ctx.__TAURI_INTERNALS__ = {
+    metadata: { currentWebview: { label } },
+    transformCallback: (f) => { const id = nextCallback++; callbacks.set(id, f); return id; },
+    invoke: (cmd, a) => {
+      if (cmd !== "plugin:event|listen") return invoke(cmd, a);
+      if (a.event === "sb-settings-changed" && J(a.target) === J({ kind: "Any" })) h.listeners.set(label, callbacks.get(a.handler));
+      return Promise.resolve(1);
+    },
+  };
   vm.createContext(ctx);
   vm.runInContext(template.replace("/*KEYS*/[]", J(KEYS)).replace("/*SETTINGS*/null", J(h.file)), ctx);
   // (the document is there)

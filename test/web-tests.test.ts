@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -340,4 +341,112 @@ test("web-tests shards partition a target exactly once, in stable plan order", (
   assert.equal(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").length, 3);
   for (const bad of ["0/3", "4/3", "1/0", "x/3"])
     assert.equal(cli(dir, "plan", "web", "--shard", bad).status, 2, bad);
+});
+
+test("web-tests run: a quarantined web suite is skipped in a pull request's and a merge group's run, and runs in every other", () => {
+  const dir = repo({
+    "web/test-1.mjs": suite("// ci: web order=10"),
+    "web/test-2.mjs": suite("// ci: web order=20\n// ci: other order=10"),
+    ".github/workflows/ci.yml": workflow("web", "other"),
+  });
+  const entry = { suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] };
+  writeFileSync(join(dir, "q.json"), JSON.stringify([entry]));
+  const run = (env: Record<string, string>, ...args: string[]) => {
+    rmSync(join(dir, "log.txt"), { force: true });
+    const r = spawnSync(process.execPath, [script, "run", ...args], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_EVENT_NAME: "", SB_QUARANTINE: "", SB_QUARANTINE_LIST: join(dir, "q.json"), ...env },
+    });
+    const log = existsSync(join(dir, "log.txt")) ? readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]) : [];
+    return { ...r, log };
+  };
+  for (const event of ["pull_request", "merge_group"]) {
+    const r = run({ GITHUB_EVENT_NAME: event }, "web");
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.log, ["test-1.mjs"], event);
+    assert.match(r.stdout, /quarantine: skipped \(it runs nightly\): web: node web\/test-2\.mjs \(#7, until 2026-12-10\)/);
+    assert.match(r.stdout, /web-tests: ran 1 of 1 \(web\)/);
+    // (every run of the suite: its other target too, where nothing else is left to run)
+    const o = run({ GITHUB_EVENT_NAME: event }, "other");
+    assert.equal(o.status, 0, o.stderr);
+    assert.deepEqual(o.log, []);
+    assert.match(o.stdout, /every suite of other is quarantined: nothing to run/);
+  }
+  const others: Record<string, string>[] = [{ GITHUB_EVENT_NAME: "schedule" }, { GITHUB_EVENT_NAME: "push" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }, {}, { GITHUB_EVENT_NAME: "merge_group", SB_QUARANTINE: "off" }];
+  for (const env of others) {
+    const r = run(env, "web");
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.log, ["test-1.mjs", "test-2.mjs"], JSON.stringify(env));
+  }
+  // (a skip applies after the shard: the shards' suites don't move)
+  const s = run({ GITHUB_EVENT_NAME: "merge_group" }, "web", "--shard", "2/2");
+  assert.equal(s.status, 0, s.stderr);
+  assert.deepEqual(s.log, []);
+  // (a malformed list fails the run: nothing runs on a list nobody can read)
+  writeFileSync(join(dir, "q.json"), JSON.stringify([{ ...entry, name: "web/helper.mjs" }]));
+  const bad = run({ GITHUB_EVENT_NAME: "merge_group" }, "web");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /quarantine list is malformed/);
+  assert.deepEqual(bad.log, []);
+});
+
+// (the four ways the gate's skip could go wrong unseen: the checked-in list unread, a name matched by its basename, a
+// parallel target dispatched before the skip, and a malformed list accepted outside the gate)
+test("web-tests run: a merge group reads the checked-in list itself, with no override", () => {
+  const dir = repo({
+    "web/test-1.mjs": suite("// ci: web order=10"),
+    "web/test-2.mjs": suite("// ci: web order=20"),
+    ".github/workflows/ci.yml": workflow("web"),
+    "test/quarantine.json": JSON.stringify([{ suite: "web", name: "web/test-2.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
+  });
+  // (the script and the list module copied beside the list, as in a checkout: the list is the one next to them)
+  mkdirSync(join(dir, "scripts"));
+  for (const f of ["web-tests.mjs", "quarantine.mjs"]) writeFileSync(join(dir, "scripts", f), readFileSync(join(__dirname, "..", "..", "scripts", f)));
+  const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_EVENT_NAME: "merge_group", SB_QUARANTINE: "" };
+  delete env.SB_QUARANTINE_LIST;
+  const r = spawnSync(process.execPath, [join(dir, "scripts", "web-tests.mjs"), "run", "web"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]), ["test-1.mjs"]);
+  assert.match(r.stdout, /quarantine: skipped \(it runs nightly\): web: node web\/test-2\.mjs/);
+});
+
+test("web-tests run: a listed suite is matched by its whole path, never its basename", () => {
+  const dir = repo({
+    "web/workspace/test-export.mjs": suite("// ci: web order=10 env=FLAVOR=workspace"),
+    "web/board/test-export.mjs": suite("// ci: web order=20 env=FLAVOR=board"),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": JSON.stringify([{ suite: "web", name: "web/workspace/test-export.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
+  });
+  const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "merge_group", SB_QUARANTINE: "", SB_QUARANTINE_LIST: join(dir, "q.json") } });
+  assert.equal(r.status, 0, r.stderr);
+  // (each line: the script's basename, its arguments, then FLAVOR)
+  assert.deepEqual(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n"), ["test-export.mjs board"]);
+});
+
+test("web-tests run: in a parallel target a listed suite is skipped before any worker starts", () => {
+  const files: Record<string, string> = { ".github/workflows/ci.yml": workflow("web-runner") };
+  for (let i = 1; i <= 4; i++) files[`web/test-${i}.mjs`] = suite(`// ci: web-runner order=${i}0`);
+  files["q.json"] = JSON.stringify([{ suite: "web", name: "web/test-3.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]);
+  const dir = repo(files);
+  const r = spawnSync(process.execPath, [script, "run", "web-runner"], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "pull_request", SB_QUARANTINE: "", SB_QUARANTINE_LIST: join(dir, "q.json") } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]).sort(), ["test-1.mjs", "test-2.mjs", "test-4.mjs"]);
+  assert.doesNotMatch(r.stdout, /START web-runner: node web\/test-3\.mjs/);
+  assert.match(r.stdout, /quarantine: skipped \(it runs nightly\): web-runner: node web\/test-3\.mjs/);
+});
+
+test("web-tests run: a malformed list fails the nightly run too, before any suite starts", () => {
+  const dir = repo({
+    "web/test-1.mjs": suite("// ci: web order=10"),
+    ".github/workflows/ci.yml": workflow("web"),
+    "q.json": "[{ not json",
+  });
+  for (const event of ["schedule", "push", ""]) {
+    rmSync(join(dir, "log.txt"), { force: true });
+    const r = spawnSync(process.execPath, [script, "run", "web"], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: event, SB_QUARANTINE: "", SB_QUARANTINE_LIST: join(dir, "q.json") } });
+    assert.equal(r.status, 1, event);
+    assert.match(r.stderr, /quarantine list is malformed/);
+    assert.equal(existsSync(join(dir, "log.txt")), false, `${event}: no suite ran`);
+  }
 });

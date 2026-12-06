@@ -1,0 +1,331 @@
+{
+ "cases": [
+  {
+   "id": "outer-signed-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"\n[1] \"0\" \"0\"\n"
+  },
+  {
+   "id": "outer-formal-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "XY     [,1]\n[1,]    3\n"
+  },
+  {
+   "id": "outer-formal-order-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "XYF     [,1]\n[1,]    6\n"
+  },
+  {
+   "id": "outer-dots-star",
+   "status": 1,
+   "stderr": "Error in outer(1, 2, \"*\", cat(\"forced\")) : \n  using ... with FUN = \"*\" is an error\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-dots-default",
+   "status": 1,
+   "stderr": "Error in outer(1:2, 3, , 5) : using ... with FUN = \"*\" is an error\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-dots-operator",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : operator needs one or two arguments\nCalls: outer\nExecution halted\n",
+   "stdout": "forced"
+  },
+  {
+   "id": "outer-dots-colon",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : 3 arguments passed to ':' which requires 2\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-empty-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    2\n     [,1] [,2]\n[1,]    3    4\n[2,]    6    8\n"
+  },
+  {
+   "id": "outer-fun-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] \n[1,] \"1 2\"\n     [,1]  [,2] \n[1,] \"1-3\" \"1-4\"\n[2,] \"2-3\" \"2-4\"\n     [,1]\n[1,] \"ab\"\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n[3,]    2    1\n      [,1]  [,2]  [,3]\n[1,]  TRUE FALSE FALSE\n[2,] FALSE  TRUE FALSE\n     [,1] [,2]\n[1,]    1    2\n[2,]    0    0\n"
+  },
+  {
+   "id": "outer-fun-unknown",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuchfn' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-fun-number",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-fun-na",
+   "status": 1,
+   "stderr": "Error in if (is.character(FUN) && FUN == \"*\") { : \n  missing value where TRUE/FALSE needed\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-fun-length-mismatch",
+   "status": 1,
+   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 4] do not match the length of object [1]\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n     [,1] [,2]\n<0 x 0 matrix>\n<0 x 0 matrix>\n"
+  },
+  {
+   "id": "outer-null-star-error",
+   "status": 1,
+   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-null-y-star",
+   "status": 1,
+   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 0] do not match the length of object [4]\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-factor",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(X, Y, ...) : ‘+’ not meaningful for factors\n",
+   "stdout": "     [,1]\n[1,]   NA\n"
+  },
+  {
+   "id": "outer-complex-product",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] 0+1i\n     [,1] [,2]\n[1,] 0+1i 2+0i\n[2,] 0+2i 4+0i\n     b    c\na 0+2i 0-1i\n"
+  },
+  {
+   "id": "outer-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\na 3\nb 6\n  [,1] [,2]\na    2    3\nb    3    4\n     x\n[1,] 4\n[2,] 5\n"
+  },
+  {
+   "id": "outer-empty-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "outer-empty-complex-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a\n     ab\n     a\n"
+  },
+  {
+   "id": "outer-warning-attribution",
+   "status": 0,
+   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\n",
+   "stdout": "     [,1]\n[1,]    0\n"
+  },
+  {
+   "id": "outer-inf-power-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\n",
+   "stdout": "     [,1]\n[1,]  Inf\n"
+  },
+  {
+   "id": "outer-matrix-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1]\n[1,]    1\n\n"
+  },
+  {
+   "id": "outer-function-value-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2] \n[1,] \"1 3\" \"1 4\"\n[2,] \"2 3\" \"2 4\"\n"
+  },
+  {
+   "id": "outer-missing-y",
+   "status": 1,
+   "stderr": "Error in outer(1:2) : argument \"Y\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-named-xy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    3\n[2,]    6\n"
+  },
+  {
+   "id": "outer-op",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    2\n  [,1] [,2] [,3]\na    1    2    3\nb    2    4    6\n"
+  },
+  {
+   "id": "factor-ops",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1) : ‘+’ not meaningful for factors\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "factor-ops-left",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(1, factor(\"x\")) : ‘-’ not meaningful for factors\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "factor-ops-unary",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f) : ‘-’ not meaningful for factors\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "factor-ops-ordered",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.ordered(o, 1) : '+' is not meaningful for ordered factors\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "factor-ops-mod",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(f, 1:3) : ‘%%’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n"
+  },
+  {
+   "id": "inf-power-warning",
+   "status": 0,
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \n",
+   "stdout": "[1] Inf\n[1] Inf\n[1] 0\n[1] Inf\n[1] NaN\n"
+  },
+  {
+   "id": "complex-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1+ 1i 10+10i\n[1]   1+  0i NaN+NaNi\n[1]   1.5+2.00i 100.0-0.25i\n[1]  -2e-01- 4e-01i  2e+299+4e+299i\n[1]  1+ 1i     NA 10+10i\n"
+  },
+  {
+   "id": "brace-deparse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "{\n    1\n    2\n}\nif (a) {\n    b\n}\n"
+  },
+  {
+   "id": "outer-star-dots-after-operands",
+   "status": 1,
+   "stderr": "Error in outer(X = { : using ... with FUN = \"*\" is an error\nExecution halted\n",
+   "stdout": "XY"
+  },
+  {
+   "id": "outer-star-dots-missing-operand",
+   "status": 1,
+   "stderr": "Error: object 'unknownX' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-fun-lookup-before-dots",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-dots-missing",
+   "status": 1,
+   "stderr": "Error: object 'unknownExtra' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-unused-argument",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : unused argument (foo = 3)\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-unused-argument-value",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : unused argument (foo = NULL)\nCalls: outer\nExecution halted\n",
+   "stdout": "x"
+  },
+  {
+   "id": "outer-factor-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 1    1   \nLevels: 1 2\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "outer-closure-frame",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : invalid 'length.out' value\nCalls: outer -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-op-frame",
+   "status": 1,
+   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: %o% -> outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-null-result",
+   "status": 1,
+   "stderr": "Error in dim(robj) <- c(dX, dY) : attempt to set an attribute on NULL\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-ordered-mixed",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"+\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "[1] 2\n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "factor-malformed-print",
+   "status": 1,
+   "stderr": "Error in as.character.factor(x) : malformed factor\nCalls: <Anonymous> ... print.factor -> as.character -> as.character.factor\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-malformed-as-character",
+   "status": 1,
+   "stderr": "Error in as.character.factor(factor(\"a\") + ordered(\"a\")) : \n  malformed factor\nCalls: as.character -> as.character.factor\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-compare-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n    \n[1,]\n[2,]\n"
+  },
+  {
+   "id": "brace-deparse-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "{\n    1\n    {\n        2\n        3\n    }\n}\nfunction(x) {\n    x\n    {\n        y\n    }\n}\n"
+  },
+  {
+   "id": "factor-ordered-codes-integer",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \n",
+   "stdout": "[1] 0\n[1] TRUE\n[1] 2\n"
+  },
+  {
+   "id": "factor-ordered-codes-vector",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nWarning message:\nIn Ops.factor(x, 1L) : ‘+’ not meaningful for factors\nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"^\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"%/%\" \n",
+   "stdout": "[1] 0 2\n[1] 0.5 2.0\n[1] 0.5 2.0\n[1] NA NA\n[1] 1 2\n[1] 1 2\n[1] 0 2\n"
+  },
+  {
+   "id": "factor-codes-plain",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
+   "stdout": "[1] 1 2 1\n[1] 1 2 1\n[1]  1 NA\n"
+  }
+ ],
+ "file": "rill-tests/mat/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -615,3 +615,25 @@ fn clear_refused_by_the_lcm_meter() {
     let e = clear_reply(&f, r, &CAPS).err().unwrap();
     assert!(e.contains("the denominators' lcm needs more than"), "{}", e);
 }
+
+#[test]
+fn composition_clears_both_denominators() {
+    let a = scan("1/2,0,1,0/7").unwrap();
+    let b = scan("-2/4,1/3,0").unwrap();
+    // (x² + 1/2)(x/3 - 1/2), in Sage 10.10, is x²/9 - x/3 + 3/4.
+    let reply = compose_reply(&a, &b, 64, |_| Ok(())).unwrap();
+    assert_eq!(reply, r#"{"ok":"3/4,-1/3,1/9"}"#);
+}
+
+#[test]
+fn composition_reserves_memory_before_computing() {
+    let a = scan("1/2,0,1").unwrap();
+    let b = scan("-1/2,1/3").unwrap();
+    let mut calls = 0;
+    let reply = compose_reply(&a, &b, 64, |_| {
+        calls += 1;
+        if calls == 2 { Err("refused".to_string()) } else { Ok(()) }
+    });
+    assert_eq!(reply, Err("refused".to_string()));
+    assert_eq!(calls, 2);
+}

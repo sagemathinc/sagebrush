@@ -29,7 +29,7 @@ const out = checkOnly ? process.argv[3] : join(here, "dist");
 if (!checkOnly) {
   // (everything below comes from a complete `bun web/build.ts`: it can stop part way, with index.html written but
   // not the notices or the icons, when web/js-dependencies.json changed; scripts/build-all.sh handles that)
-  const FILES = ["index.html", "sagebrush-app.js", "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-gitpush-worker.js", "sagebrush-latex.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js", "sagebrush-latex-run.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-graphview.js", "sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt", "katex", "icons", "lib"];
+  const FILES = ["index.html", "sagebrush-app.js", "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-gitpush-worker.js", "sagebrush-latex.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js", "sagebrush-latex-run.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-graphview.js", "sagebrush-selftest.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js", "sagebrush-desktop.js", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt", "katex", "icons", "lib"];
   const missing = [...FILES, "shell", "pkg", "pkgset", "pkgmeta", "board", "sagebrush-notebook.js"].filter((f) => !existsSync(join(src, f)));
   if (missing.length) throw new Error(`web/dist is missing ${missing.join(", ")}: run \`bun web/build.ts\` to the end (if it stops with "web/js-dependencies.json changed", run node scripts/third-party-notices.mjs and build again), or scripts/build-all.sh, which does both`);
   if (!existsSync(join(here, "THIRD-PARTY-NOTICES-native.txt"))) throw new Error("app/THIRD-PARTY-NOTICES-native.txt is missing: run node scripts/third-party-notices.mjs (or git checkout -- app/THIRD-PARTY-NOTICES-native.txt)");
@@ -57,15 +57,24 @@ if (!checkOnly) {
   // the approvals window's page (app/signer/, app/src-tauri/src/signer.rs): shown on the app protocol only, never
   // served at the page's origin (lib.rs serve_page refuses /signer/)
   cpSync(join(here, "signer"), join(out, "signer"), { recursive: true });
+  // each page's Content-Security-Policy, which the app's server sends with it (app/page-csp.ts; lib.rs serve_page):
+  // written last, from the pages as they are here
+  const csp = spawnSync("bun", [join(here, "page-csp.ts"), out], { stdio: "inherit" });
+  if (csp.status !== 0) throw new Error(`app/page-csp.ts failed (${csp.error?.message ?? "exit " + csp.status}): app/dist has no page-csp.json`);
 }
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+
+// Every page's policy, exactly as its pages are now (a page changed after page-csp.json was written, or one added,
+// and the app would send it a policy that refuses its own inline scripts)
+const cspCheck = spawnSync("bun", [join(here, "page-csp.ts"), "--check", out], { encoding: "utf8" });
+const cspBad = cspCheck.status === 0 ? null : `page-csp.json: ${(cspCheck.stderr || cspCheck.error?.message || "exit " + cspCheck.status).trim()}`;
 
 // The worker's chunks, as its manifest names them ({file: "lib/...", sha256: "..."}
 // in the bundle), each in app/dist with exactly that SHA-256
 const worker = readFileSync(join(out, "sagebrush-worker.js"), "utf8");
 const named = new Map([...worker.matchAll(/file:\s*"(lib\/[a-z0-9-]+\.(?:src|pre)\.[0-9a-f]{16}\.json)",\s*sha256:\s*"([0-9a-f]{64})"/g)].map((m) => [m[1], m[2]]));
 const mentioned = new Set(worker.match(/lib\/[a-z0-9-]+\.(?:src|pre)\.[0-9a-f]{16}\.json/g) ?? []);
-const bad = [];
+const bad = cspBad ? [cspBad] : [];
 if (named.size === 0) bad.push("the worker names no library chunk with its SHA-256 (has web/lib-lazy.ts's manifest changed shape?)");
 for (const f of mentioned) if (!named.has(f)) bad.push(`${f}: the worker names it without its SHA-256`);
 for (const [f, want] of named) {
@@ -113,7 +122,7 @@ const pageFiles = [...readdirSync(out).filter((f) => /\.(html|m?js)$/.test(f)), 
 const refs = new Set();
 for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").matchAll(/\b(sagebrush-[a-z0-9-]+\.(?:m?js|wasm)|docs-index(?:-[a-z]+)?\.json)\b/g)) refs.add(m[1]);
 // (the site's only, though the page names them: the notebook page's agent chunk, fetched only by its Agent button, which
-// the page never shows in the app (window.__TAURI__): a page there is one the agent's program doesn't accept; and an
+// the page never shows in the app (web/tauri-ipc.ts): a page there is one the agent's program doesn't accept; and an
 // agent's runs of code, which the app refuses (no sandbox there: chat plan PR 4a); and the 3D view's hooks, offered only
 // on the hosts web/build.ts lists for them)
 const SITE_ONLY = new Set(["sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"]);

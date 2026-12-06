@@ -1,0 +1,158 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+// matplotlib's legends (test/mpl_legend_state_cases.py, against what CPython with matplotlib printed:
+// test/mpl-oracle.json): a refused legend() call changing nothing, the Legend object, patch handles; and drawn, a
+// swatch keeping its artist's color from when the legend was made, and loc='best' avoiding the data.
+const TEST = __dirname + "/../../test/";
+const oracle = JSON.parse(readFileSync(TEST + "mpl-oracle.json", "utf8"));
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+
+test("legends as matplotlib's: refused calls, the Legend object and its texts, patch handles (test/mpl_legend_state_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_legend_state_cases.py"]), oracle["mpl_legend_state_cases.py"]);
+});
+
+test("a legend's swatch keeps the color its artist had when the legend was made, as matplotlib's", () => {
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+l, = ax.plot([0, 1], color="blue", label="a")
+ax.legend()
+l.set_color("red")
+s = fig._svg()
+print(re.findall(r'<path d="[^"]*h22" stroke="([^"]+)"', s[s.index('class="sb-legend"'):]))`]);
+  assert.equal(out, "['blue']\n");
+});
+
+test("loc='best' puts the legend where it covers the least data, as matplotlib's", () => {
+  // (matplotlib 3.11.2: upper left, upper right, upper left)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+for xs, ys, lim in (([.85, 1], [.9, 1], True), ([0, 1], [1, 0], False), ([0, 1], [0, 1], False)):
+    fig, ax = plt.subplots()
+    if lim:
+        ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.plot(xs, ys, label="L")
+    ax.legend(loc="best")
+    s = fig._svg()
+    x, y, w, h = (float(v) for v in re.search(r'class="sb-legend"><rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"', s).groups())
+    L, T, W, H = (float(v) for v in re.search(r'<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)" fill="none"', s).groups())
+    print(("upper" if y < T + H / 3 else "lower" if y + h > T + 2 * H / 3 else "center"), ("left" if x < L + W / 3 else "right" if x + w > L + 2 * W / 3 else "center"))
+    plt.close(fig)`]);
+  assert.equal(out, "upper left\nupper right\nupper left\n");
+});
+
+test("patch swatches as the patch is when the legend is made: no fill, its edge, a face changed before", () => {
+  // (matplotlib 3.11.2: a transparent swatch with a red edge; cyan with a red edge)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    g = fig._svg().split('class="sb-legend"')[1]
+    return re.search(r'width="22" height="10" fill="([^"]+)"[^>]*? stroke="([^"]+)"', g).groups()
+fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, facecolor="blue", edgecolor="red", label="R")); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", edgecolor="red", label="R")); p.set_facecolor("cyan"); ax.legend(); p.set_facecolor("green"); print(swatch(fig))`]);
+  assert.equal(out, "('none', 'red')\n('cyan', 'red')\n");
+});
+
+test("loc='best' within a bbox_to_anchor box, counting reference lines and each bar, as matplotlib's", () => {
+  // (matplotlib 3.11.2: upper right, lower left, upper right)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+def corner(fig):
+    s = fig._svg()
+    x, y, w, h = (float(v) for v in re.search(r'class="sb-legend"><rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"', s).groups())
+    L, T, W, H = (float(v) for v in re.search(r'<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)" fill="none"', s).groups())
+    return ("upper" if y < T + H / 3 else "lower" if y + h > T + 2 * H / 3 else "center") + " " + ("left" if x < L + W / 3 else "right" if x + w > L + 2 * W / 3 else "center")
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.plot([.2, .4], [.2, .2], label="L"); ax.legend(loc="best", bbox_to_anchor=(.2, .2, .6, .6)); print(corner(fig))
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axhline(.965, label="L"); ax.legend(loc="best"); print(corner(fig))
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.bar([.06, .96], [.29, .025], width=.04, bottom=.7, label="Tall and short bars"); ax.legend(loc="best"); print(corner(fig))`]);
+  assert.equal(out, "upper right\nlower left\nupper right\n");
+});
+
+test("patch swatches after setters and loc='best' around log bars and polygons, as matplotlib's", () => {
+  // (matplotlib 3.11.2: the swatch edge at the alpha of the legend's moment; a black edge for an unfilled patch whose
+  // edge is set to None; upper left beside a tall bar on a log axis; upper right beside a polygon at the left)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    g = fig._svg().split('class="sb-legend"')[1]
+    return dict(re.findall(r'([a-z-]+)="([^"]+)"', re.search(r'width="22" height="10"([^>]*)/>', g).group(1)))
+def corner(fig):
+    s = fig._svg()
+    x, y, w, h = (float(v) for v in re.search(r'class="sb-legend"><rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"', s).groups())
+    L, T, W, H = (float(v) for v in re.search(r'<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)" fill="none"', s).groups())
+    return ("upper" if y < T + H / 3 else "lower" if y + h > T + 2 * H / 3 else "center") + " " + ("left" if x < L + W / 3 else "right" if x + w > L + 2 * W / 3 else "center")
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", edgecolor="red", label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75); print(swatch(fig)["stroke"], swatch(fig)["stroke-opacity"])
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, edgecolor="red", label="R")); p.set_edgecolor(None); ax.legend(); print(swatch(fig)["stroke"])
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_yscale("log"); ax.set_ylim(1, 100); ax.bar([.96], [99], width=.04, label="L"); ax.legend(loc="best"); print(corner(fig))
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.fill([.65, .65, .99], [.8, .99, .8], label="L"); ax.legend(loc="best"); print(corner(fig))`]);
+  assert.equal(out, "red 0.25\nblack\nupper left\nupper right\n");
+});
+
+test("patch swatches after a face reset, fill turned on, a width reset and an alpha over an RGBA edge, as matplotlib's", () => {
+  // (matplotlib 3.11.2: the default blue face; blue and no edge; a red edge 1 wide; a red edge at the alpha alone)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    g = fig._svg().split('class="sb-legend"')[1]
+    return re.search(r'<rect [^>]*width="22" height="10"([^>]*)/>', g).group(1)
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="red", label="R")); p.set_facecolor(None); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, label="R")); p.set_fill(True); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red", linewidth=4, label="R")); p.set_linewidth(None); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="#ff000080", label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75); print(swatch(fig))`]);
+  assert.equal(out, [
+    ' fill="#1f77b4"',
+    ' fill="#1f77b4"',
+    ' fill="#1f77b4" stroke="red" stroke-width="1"',
+    ' fill="#1f77b4" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"',
+  ].join("\n") + "\n");
+});
+
+test("patch swatches under an alpha over a shorthand-hex or RGBA-tuple color: the alpha alone, as matplotlib's", () => {
+  // (matplotlib 3.11.2: red face and edge at opacity 0.25 for both)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+for c in ("#f008", (1, 0, 0, .5)):
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=c, edgecolor=c, label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75)
+    print(re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))`]);
+  assert.equal(out, ' fill="#f00" fill-opacity="0.25" stroke="#f00" stroke-width="1" stroke-opacity="0.25"\n' +
+    ' fill="#ff0000" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"\n');
+});
+
+test("a ('C0', alpha) pair under the patch's alpha drawn from the current color cycle, as matplotlib's", () => {
+  // (matplotlib 3.11.2: red swatch and patch under a red cycle)
+  const out = run(["-c", `import re
+from fractions import Fraction
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["red"])}):
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, color=("C0", Fraction(1, 1)), alpha=.25, label="R")); ax.legend()
+    s = fig._svg(); print("#1f77b4" in s, len(re.findall(r'fill="#ff0000"', s)) >= 2)`]);
+  assert.equal(out, "False True\n");
+});
+
+test("a patch's alpha on its edge too (an RGBA edge's own alpha replaced), and a cycle color kept from when it was set; set_alpha after it was drawn", () => {
+  // (matplotlib 3.11.2: the edge at 0.5 on the patch and the swatch; the patch blue after a linewidth change under a red cycle)
+  const out = run(["-c", `import re
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="none", edgecolor=("#ff000080", .5), alpha=.5, label="R")); ax.legend(); s = fig._svg()
+print(re.findall(r'stroke="(#[0-9a-f]+)" stroke-width="1" stroke-opacity="([0-9.]+)"', s))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, color=("C0", 1.0), alpha=.25, label="R"))
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["red"])}):
+    p.set_linewidth(2)
+ax.legend(); s = fig._svg(); print("#ff0000" in s)
+for a in (None, .5):
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="none", edgecolor="red", alpha=.25)); p.set_alpha(a)
+    print(re.findall(r'<path [^>]*stroke="red"[^>]*/>', fig._svg())[0].split("stroke-width")[1])`]);
+  assert.equal(out, "[('#ff0000', '0.5'), ('#ff0000', '0.5')]\nFalse\n" +
+    '="1"/>\n="1" stroke-opacity="0.5"/>\n');
+});

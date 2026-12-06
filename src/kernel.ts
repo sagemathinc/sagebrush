@@ -4,7 +4,7 @@
 // on a pure-JavaScript ZeroMQ transport (./zmtp), so installing it needs
 // neither Python nor a native library:
 //
-//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|all]
+//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|r|all]
 //   sagebrush --uninstall-jupyter-kernel [...the same options]
 //   sagebrush --jupyter-kernel CONNECTION_FILE [--mode sage] [--pkgset ID|FILE]   (what kernel.json runs)
 //
@@ -30,10 +30,12 @@ import { magmaToPython, MagmaSyntaxError } from "./magma";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { requestCtrlC } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { typeName } from "./runtime/object";
 import { exitStatus } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
+import { rillCellSource, rillIsIncomplete } from "./rill";
 
 export type Mode = KernelMode;
 
@@ -101,8 +103,9 @@ function modes(args: string[]): Mode[] {
   const i = args.indexOf("--mode");
   const m = i >= 0 ? args[i + 1] : "sage";
   if (m === "all") return [...KERNEL_MODES];
-  if (!isModeName(m) || KERNEL_MODES.indexOf(m) < 0) throw new Error(`--mode must be ${KERNEL_MODES.join(", ")} or all, not ${m}`);
-  return [m];
+  const k = (KERNEL_MODES as readonly string[]).indexOf(m) >= 0 ? (m as Mode) : null;
+  if (!isModeName(m) || k === null) throw new Error(`--mode must be ${KERNEL_MODES.join(", ")} or all, not ${m}`);
+  return [k];
 }
 
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18.75" fill="#AE472A"/><path fill="#FADEB6" d="M14.5 63.4 16.5 61.8 18.8 59.8 25.3 58.4 26.3 56 27.4 54 28.6 52 30.2 50 32.8 48 33.3 43.3 43.5 43.3 43.5 48.6 45.7 48.6 45.7 45 47.3 45 47.3 49.2 47.9 50 49.6 52 43 54.2 37.1 56 34.4 58 31.2 60 29.6 62 28.9 63.4Z"/><path fill="#FADEB6" d="M55.6 63.4 57 62 59.7 60 63.6 58.6 64 55.2 67.7 55.2 67.7 51 68.2 49.6 69.6 49.6 70.4 51 70.4 55 71 56 72 58 76.9 60 79.6 62 81.6 63.4Z"/><path fill="#FADEB6" d="M58 39.5C57.7 40.7 58 44.7 57.6 46.5 57.2 48.3 56.9 49.1 55.6 50.2 54.3 51.4 52.5 52.1 50 53.4 47.5 54.7 42.6 56.8 40.4 58.2 38.2 59.6 36.6 60.7 36.7 62 36.8 63.3 38.6 64.7 41.2 66 43.8 67.3 50.3 68.7 52.4 69.9 54.5 71.1 54.9 72.2 53.8 73.4 52.6 74.6 49.2 75.6 45.5 77 41.8 78.4 34.9 80.6 31.5 82 28.1 83.4 25.4 84.7 25.3 85.4 25.2 86.2 27.7 86.2 31 86.5 34.3 86.8 40.2 87.7 45 87.5 49.8 87.3 55.7 86.4 60 85.2 64.3 84 68.4 82.3 70.6 80.6 72.8 78.9 73.4 76.8 73.3 75 73.2 73.2 72.4 71.5 70 70 67.6 68.5 62.7 67.2 59 66 55.3 64.8 50.2 63.7 48 62.6 45.8 61.5 45.2 60.8 45.9 59.6 46.6 58.4 49.9 56.7 52 55.2 54.1 53.7 57.1 52.3 58.4 50.6 59.7 48.9 59.5 46.9 59.7 45 59.9 43.1 59.7 40.4 59.4 39.5 59.1 38.6 58.3 38.3 58 39.5Z"/><path fill="#BAC49E" d="M59.2 40.8C54.5 36 54.8 28.5 60 24 65 19.6 72 17.5 79.3 13.4 79 21 77.5 28.5 71.5 33.6 67 37.4 62.5 39.3 59.9 40.8Z"/><path fill="#AE472A" d="M57.7 37C57.3 31 62 26.2 72.6 22.3 66 26.6 61.6 31.2 59.5 36.8Z"/></svg>`;
@@ -628,7 +631,7 @@ export function kernelWorker(mode: Mode) {
   port.on("message", async (m: any) => {
     const { main, host } = await ready;
     if (m.check !== undefined) {
-      port.postMessage({ id: m.id, more: needsMore(m.check, { sage: mode === "sage" }) });
+      port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(m.check, { sage: mode === "sage" }) });
       return;
     }
     if (m.complete !== undefined) {
@@ -639,6 +642,8 @@ export function kernelWorker(mode: Mode) {
     current = m.id;
     currentCount = typeof m.count === "number" ? m.count : null;
     currentSilent = m.silent === true;
+    // (a new run: the import search lists its folders again)
+    listingEpoch.n++;
     last = Date.now();
     errorReported = null;
     line = "";
@@ -678,6 +683,22 @@ export function kernelWorker(mode: Mode) {
           errorReported = { ename: "MATLAB", evalue: lines[0], traceback: lines };
           port.postMessage({ id: m.id, error: errorReported });
         }
+      }
+    } else if (mode === "r") {
+      // R: run on lib/_rill in the kernel's one R session; its error is Jupyter's error (as IRkernel's): ename Error,
+      // evalue R's message, the traceback R's text of it as R prints it, so the reply carries it (a silent request's
+      // only copy); kept from stderr, as MATLAB's is. Its figures are shown as display_data, once at the end of the cell
+      const rill = R.importModule("_rill");
+      R.callObj(R.getattr(rill, "host_shows_errors"), []);
+      R.callObj(R.getattr(rill, "host_shows_figures"), []);
+      run(rillCellSource(m.code), main, "exec", "<cell>");
+      const e = R.callObj(R.getattr(rill, "cell_error"), []);
+      if (e !== null && e !== undefined && errorReported === null) {
+        const [evalue, text] = R.toArray(R.builtins.list(e)).map((x: unknown) => String(x));
+        errorReported = { ename: "Error", evalue, traceback: text.split("\n") };
+        // (what the cell printed before its error first, as R shows it and as a Python error is sent)
+        flush();
+        port.postMessage({ id: m.id, error: errorReported });
       }
     } else {
       run(MAGIC_PRE, host, "exec", "<autoreload>");
