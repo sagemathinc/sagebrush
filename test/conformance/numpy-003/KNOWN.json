@@ -96,13 +96,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'max'",
+          "message": "'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-max-001",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/integer-scalar-max"
     },
     "NP251-C3-max-002": {
@@ -112,13 +112,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'max'",
+          "message": "'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-max-002",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'max'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-max-signed-zero"
     },
     "NP251-C3-max-003": {
@@ -128,13 +128,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'max'",
+          "message": "'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-max-003",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-max-initial"
     },
     "NP251-C3-max-004": {
@@ -144,13 +144,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'max'",
+          "message": "'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-max-004",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'max': numpy.int64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-max-where-and-initial"
     },
     "NP251-C3-max-005": {
@@ -160,13 +160,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'max'",
+          "message": "'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-max-005",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'max'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'max': numpy.float64.max is not in Sagebrush yet (to find what is: sagebrush --search max --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-max-keepdims"
     },
     "NP251-C3-mean-001": {
@@ -176,13 +176,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'mean'",
+          "message": "'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-mean-001",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'mean'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/integer-scalar-mean"
     },
     "NP251-C3-mean-002": {
@@ -192,13 +192,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float32' object has no attribute 'mean'",
+          "message": "'float32' object has no attribute 'mean': numpy.float32.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-mean-002",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float32' object has no attribute 'mean'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float32' object has no attribute 'mean': numpy.float32.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/float32-scalar-mean"
     },
     "NP251-C3-mean-003": {
@@ -208,13 +208,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'mean'",
+          "message": "'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-mean-003",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'mean'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'mean': numpy.int64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-mean-dtype"
     },
     "NP251-C3-mean-004": {
@@ -224,13 +224,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'mean'",
+          "message": "'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-mean-004",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'mean'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-mean-signed-zero"
     },
     "NP251-C3-mean-005": {
@@ -240,13 +240,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'mean'",
+          "message": "'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-mean-005",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'mean'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'mean': numpy.float64.mean is not in Sagebrush yet (to find what is: sagebrush --search mean --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-mean-keepdims"
     },
     "NP251-C3-promotion-003": {
@@ -306,13 +306,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'round'",
+          "message": "'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-round-001",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/float64-scalar-round-decimals"
     },
     "NP251-C3-round-002": {
@@ -322,13 +322,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'round'",
+          "message": "'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-round-002",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-round-negative-zero"
     },
     "NP251-C3-round-003": {
@@ -338,13 +338,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'round'",
+          "message": "'int64' object has no attribute 'round': numpy.int64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-round-003",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'round'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'round': numpy.int64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/integer-scalar-round-negative-decimals"
     },
     "NP251-C3-round-004": {
@@ -354,13 +354,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float32' object has no attribute 'round'",
+          "message": "'float32' object has no attribute 'round': numpy.float32.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-round-004",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float32' object has no attribute 'round'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float32' object has no attribute 'round': numpy.float32.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/float32-scalar-round"
     },
     "NP251-C3-round-006": {
@@ -370,13 +370,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'round'",
+          "message": "'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-round-006",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'round': numpy.float64.round is not in Sagebrush yet (to find what is: sagebrush --search round --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-round-out-return-boxing"
     },
     "NP251-C3-sum-001": {
@@ -386,13 +386,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'sum'",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-sum-001",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/reduction-scalar-chained-sum"
     },
     "NP251-C3-sum-002": {
@@ -402,13 +402,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'sum'",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-sum-002",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/integer-scalar-sum"
     },
     "NP251-C3-sum-003": {
@@ -418,13 +418,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'sum'",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-sum-003",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-sum-dtype"
     },
     "NP251-C3-sum-004": {
@@ -434,13 +434,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'sum'",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-sum-004",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-sum-keepdims"
     },
     "NP251-C3-sum-005": {
@@ -450,13 +450,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'sum'",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-sum-005",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-sum-initial"
     },
     "NP251-C3-sum-006": {
@@ -466,13 +466,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'int64' object has no attribute 'sum'",
+          "message": "'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-sum-006",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'int64' object has no attribute 'sum': numpy.int64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-sum-where"
     },
     "NP251-C3-sum-007": {
@@ -482,13 +482,13 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "'float64' object has no attribute 'sum'",
+          "message": "'float64' object has no attribute 'sum': numpy.float64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "NP251-C3-sum-007",
         "warnings": []
       },
-      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'sum'",
+      "reason": "Scalar/0-d method availability or required observation is absent: 'float64' object has no attribute 'sum': numpy.float64.sum is not in Sagebrush yet (to find what is: sagebrush --search sum --mode python, or the search box)",
       "work_item": "numpy/scalar-methods/scalar-sum-signed-zero"
     }
   },
