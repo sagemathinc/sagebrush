@@ -25,6 +25,7 @@ import { ND_MATMUL_MIN, ndMatmul, useNd } from "./nd";
 import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
+import * as RK from "./rk";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -6896,6 +6897,12 @@ newBuiltinModule("_numpy", (m) => {
     O.registerFloat64Fast(cls, t, f);
     return null;
   });
+  // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
+  fn("_rk_stage", RK.rkStage);
+  fn("_rk_bcomb", RK.rkBcomb);
+  fn("_rk_error_norm", RK.rkErrorNorm);
+  fn("_rk_scale", RK.rkScale);
+  fn("_rk_interp_q", RK.rkInterpQ);
   fn("register_scalar", (name: string, cls: any) => {
     scalarCtors[name] = cls;
     typeDtypes.set(cls, D[name]);

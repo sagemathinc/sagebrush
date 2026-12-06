@@ -33,6 +33,7 @@ import warnings
 from bisect import bisect_left, bisect_right
 
 import numpy as np
+from _numpy import _rk_stage, _rk_bcomb, _rk_error_norm, _rk_scale, _rk_interp_q
 
 __all__ = ["odeint", "ODEintWarning", "solve_ivp", "OdeSolution", "OdeSolver", "DenseOutput",
            "RK23", "RK45", "DOP853", "quad", "dblquad", "tplquad", "nquad", "IntegrationWarning",
@@ -198,29 +199,43 @@ _MAX_FACTOR = 10.0
 # ---------------------------------------------------------------- the solvers' arithmetic, on lists
 
 def _rk_step(fun, t, y, f, h, tab, K):
-    """One explicit Runge-Kutta step: K[0..s] are the stages (K[s] = f(t+h, y_new))."""
+    """One explicit Runge-Kutta step: K[0..s] are the stages (K[s] = f(t+h, y_new)). The arithmetic is
+    native (_numpy._rk_*: the same float operations in the same order); None from it means an input it
+    does not take (an int, a complex, a non-finite float), and the Python loop below computes it."""
     n = len(y)
     K[0] = f
     C, A = tab["C"], tab["A"]
     for s in range(1, len(C)):
         terms = A[s]
-        yi = [0.0] * n
-        for j in range(n):
-            acc = 0.0
-            for k, a in terms:
-                acc += K[k][j] * a
-            yi[j] = y[j] + acc * h
+        yi = _rk_stage(y, K, terms, h)
+        if yi is None:
+            yi = [0.0] * n
+            for j in range(n):
+                acc = 0.0
+                for k, a in terms:
+                    acc += K[k][j] * a
+                yi[j] = y[j] + acc * h
         K[s] = fun(t + C[s] * h, yi)
     B = tab["B"]
-    y_new = [0.0] * n
-    for j in range(n):
-        acc = 0.0
-        for k in range(len(B)):
-            acc += K[k][j] * B[k]
-        y_new[j] = y[j] + h * acc
+    y_new = _rk_bcomb(y, K, B, h)
+    if y_new is None:
+        y_new = [0.0] * n
+        for j in range(n):
+            acc = 0.0
+            for k in range(len(B)):
+                acc += K[k][j] * B[k]
+            y_new[j] = y[j] + h * acc
     f_new = fun(t + h, y_new)
     K[len(C)] = f_new
     return y_new, f_new
+
+
+def _rk_weights(atol, rtol, y, y_new):
+    """The step's error weights, atol[j] + max(|y[j]|, |y_new[j]|) * rtol[j]."""
+    scale = _rk_scale(atol, rtol, y, y_new)
+    if scale is None:
+        scale = [atol[j] + max(abs(y[j]), abs(y_new[j])) * rtol[j] for j in range(len(y))]
+    return scale
 
 
 def _comb(K, coefs, j):
@@ -233,6 +248,9 @@ def _comb(K, coefs, j):
 
 
 def _error_norm(tab, K, h, scale):
+    r = _rk_error_norm(K, tab.get("E"), tab.get("E5"), tab.get("E3"), h, scale)
+    if r is not None:
+        return r
     n = len(scale)
     if n == 0:
         return 0.0
@@ -333,7 +351,9 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
     n = len(y)
     if "D" not in tab:
         P = tab["P"]
-        Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
+        Q = _rk_interp_q(K, P, n)
+        if Q is None:
+            Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
         return _RkInterp(t_old, t, y_old, Q)
     ns = tab["n_stages"]
     for s, c in enumerate(tab["C_EXTRA"]):
@@ -562,7 +582,7 @@ class _RungeKutta(OdeSolver):
             h = t_new - t
             h_abs = abs(h)
             y_new, f_new = _rk_step(self._fun, t, y, self._f, h, tab, self._K)
-            scale = [atol[j] + max(abs(y[j]), abs(y_new[j])) * rtol[j] for j in range(self.n)]
+            scale = _rk_weights(atol, rtol, y, y_new)
             err = _error_norm(tab, self._K, h, scale)
             if err < 1:
                 factor = _MAX_FACTOR if err == 0 else min(_MAX_FACTOR, _SAFETY * err ** self._error_exponent)
@@ -1393,7 +1413,7 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
                 if abs(h) < hmin and t_new != bound:
                     raise RuntimeError("odeint: the step size needed at t=%r is below hmin=%r" % (tc, hmin))
                 y_new, f_new = _rk_step(F, tc, y, f, h, tab, K)
-                scale = [at[j] + max(abs(y[j]), abs(y_new[j])) * rt[j] for j in range(n)]
+                scale = _rk_weights(at, rt, y, y_new)
                 if not all(scale):
                     raise RuntimeError("odeint: the error weight rtol*|y| + atol became zero at t=%r (component %d); "
                                        "use atol > 0" % (tc, scale.index(0.0)))
