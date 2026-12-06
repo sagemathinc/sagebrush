@@ -1,5 +1,5 @@
 # scipy.integrate RK23/RK45/DOP853 through solve_ivp, odeint and ode: every accepted t, y, dense value,
-# event and count as float.hex. test/scipy_rk_native_cases.expected is master bca0d763's output (the Python
+# event and count as float.hex. test/scipy_rk_native_cases.expected is master 9bfcc186's output (the Python
 # loops); the native Runge-Kutta arithmetic must reproduce it bit for bit, its fallbacks included.
 import hashlib
 import math
@@ -104,3 +104,32 @@ for integ in ("dopri5", "dop853", "vode"):
         print("ode/" + integ, "t", hx(r.t), "ok", r.successful())
     except Exception as e:
         print("ode/" + integ, "EXC", type(e).__name__, e)
+
+# inputs the native arithmetic must leave to the Python loops, through the public API: a NaN carrying a
+# payload, a right-hand side that overflows to inf, and a method whose tables are list subclasses
+# (their __getitem__ is what the Python loop reads)
+import struct
+from scipy.integrate import RK23, RK45
+nan_payload = struct.unpack("<d", struct.pack("<Q", 0x7FF8000000000123))[0]
+class Weights(list):
+    def __getitem__(self, i):
+        return (1.0, 0.0, 0.0)[i]
+class CustomRK23(RK23):
+    _tab = dict(RK23._tab, B=Weights([0.0, 0.0, 0.0]))
+class Row(list):
+    def __getitem__(self, i):
+        return list.__getitem__(self, i) * 2
+class CustomRK45(RK45):
+    _tab = dict(RK45._tab, E=Row(RK45._tab["E"]))
+for tag, f, y0, meth, kw in [
+    ("payload-nan", lambda t, y: [nan_payload if t > 0.3 else 1.0, -y[1]], [0.0, 1.0], "RK45", {}),
+    ("rhs-inf", lambda t, y: [math.inf if t > 0.3 else 1.0], [0.0], "RK45", {}),
+    ("subclass-B", lambda t, y: [1.0], [1.0], CustomRK23, dict(first_step=1)),
+    ("subclass-E", lambda t, y: [y[1], -y[0]], [1.0, 0.0], CustomRK45, {}),
+]:
+    try:
+        r = solve_ivp(f, (0, 1), y0, method=meth, **kw)
+        print("fallback/" + tag, "status", r.status, "nfev", r.nfev)
+        dump("fallback/" + tag + " y", r.y)
+    except Exception as e:
+        print("fallback/" + tag, "EXC", type(e).__name__, e)

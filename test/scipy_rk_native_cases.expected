@@ -244,3 +244,11 @@ ode/dop853 (40, 2) 13260a1be2786976d239efa2 ['0x1.ff5c31b289257p-1'] ['-0x1.d18f
 ode/dop853 t 0x1.0000000000000p+1 ok True
 ode/vode (40, 2) 25a88a28c0b484c51b561e26 ['0x1.ff5c31b287083p-1'] ['-0x1.d18f6ead06809p-1']
 ode/vode t 0x1.0000000000000p+1 ok True
+fallback/payload-nan status -1 nfev 458
+fallback/payload-nan y (2, 38) cc3f08f5d105ba9035b6e9c4 ['0x0.0p+0'] ['0x1.7b4c86e95b018p-1']
+fallback/rhs-inf status -1 nfev 494
+fallback/rhs-inf y (1, 41) ed710e1e02d5cd72f849ad1c ['0x0.0p+0'] ['0x1.3333333333330p-2']
+fallback/subclass-B status 0 nfev 4
+fallback/subclass-B y (1, 2) 400a3eb7dc8906dfbf9ea49d ['0x1.0000000000000p+0'] ['0x1.0000000000000p+1']
+fallback/subclass-E status 0 nfev 32
+fallback/subclass-E y (2, 6) 384d4f9dab352a4803c9c505 ['0x1.0000000000000p+0'] ['-0x1.aed52f36b24bfp-1']

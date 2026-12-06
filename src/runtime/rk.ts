@@ -6,10 +6,15 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 
+// an exact list (or, where a Python loop only iterates, an exact tuple): a subclass may override
+// __getitem__ or __iter__, which the Python loop would call, so it goes to the Python loop
+const exactList = (x: any): boolean => Array.isArray(x) && (x as any).$t !== true && (x as any).$cls === undefined;
+const exactSeq = (x: any): boolean => Array.isArray(x) && (x as any).$cls === undefined;
+
 const rkF = (x: any): number => (typeof x === "number" ? (Number.isInteger(x) ? NaN : x) : x instanceof Obj.FloatBox && x.nanBits === undefined ? x.v : NaN);
 const rkC = (x: any): number => (typeof x === "number" ? (Number.isInteger(x) && !Number.isSafeInteger(x) ? NaN : x) : x instanceof Obj.FloatBox && x.nanBits === undefined ? x.v : NaN);
 const rkRow = (r: any, n: number, conv: (x: any) => number): Float64Array | null => {
-  if (!Array.isArray(r) || (r as any).$t === true || r.length !== n) return null;
+  if (!exactList(r) || r.length !== n) return null;
   const o = new Float64Array(n);
   for (let j = 0; j < n; j++) {
     const v = conv(r[j]);
@@ -26,10 +31,10 @@ const rkOut = (o: Float64Array): any => {
   }
   return r;
 };
-const rkCoefs = (c: any): Float64Array | null => (Array.isArray(c) && (c as any).$t !== true ? rkRow(c, c.length, rkC) : null);
+const rkCoefs = (c: any): Float64Array | null => (exactList(c) ? rkRow(c, c.length, rkC) : null);
 // K's rows 0..m-1, as float rows of length n
 const rkK = (K: any, m: number, n: number): Float64Array[] | null => {
-  if (!Array.isArray(K) || K.length < m) return null;
+  if (!exactList(K) || K.length < m) return null;
   const out: Float64Array[] = [];
   for (let k = 0; k < m; k++) {
     const r = rkRow(K[k], n, rkF);
@@ -42,12 +47,12 @@ const rkK = (K: any, m: number, n: number): Float64Array[] | null => {
 export function rkStage(y: any, K: any, terms: any, h: any): any {
   const n = Array.isArray(y) ? y.length : -1;
   const yv = rkRow(y, n, rkF), hv = rkF(h);
-  if (yv === null || !Number.isFinite(hv) || !Array.isArray(terms)) return null;
+  if (yv === null || !Number.isFinite(hv) || !exactSeq(terms)) return null;
   // (the largest stage index is tracked here, not spread into Math.max, which overflows the stack on a long row)
   const ks: number[] = [], as: number[] = [];
   let m = 0;
   for (const t of terms) {
-    if (!Array.isArray(t) || t.length !== 2 || !Number.isSafeInteger(t[0]) || t[0] < 0) return null;
+    if (!exactSeq(t) || t.length !== 2 || !Number.isSafeInteger(t[0]) || t[0] < 0) return null;
     const a = rkC(t[1]);
     if (!Number.isFinite(a)) return null;
     ks.push(t[0]);
@@ -134,7 +139,7 @@ export function rkScale(atol: any, rtol: any, y: any, yNew: any): any {
 }
 // _interpolant's Q for RK45 and RK23: Q[j][c] = _comb(K, column c of P, j)
 export function rkInterpQ(K: any, P: any, n: any): any {
-  if (!Array.isArray(P) || P.length === 0 || !Number.isSafeInteger(n) || n < 0) return null;
+  if (!exactList(P) || P.length === 0 || !Number.isSafeInteger(n) || n < 0) return null;
   const rows: Float64Array[] = [];
   for (const r of P) {
     const rv = rkCoefs(r);

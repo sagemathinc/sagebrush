@@ -54,4 +54,30 @@ for m in (150000, 400000):
     Ks = [None, None, None]
     y_new, f_new = I._rk_step(lambda t, y: [1.0], 0.0, [1.0], [1.0], 0.5, tab, Ks)
     assert Ks[1] == [1.0] and y_new == [1.0 + 0.5 * (1.0 * 0.5 + 1.0 * 0.5)], m
+# a tuple, or a list subclass, where the loops take lists: None (the Python loop reads it)
+assert N._rk_bcomb([1.0], ([2.0],), [0.5], 0.5) is None
+assert N._rk_stage([1.0], [[2.0]], ([0, 0.5],), 0.5) == [1.0 + (2.0 * 0.5) * 0.5]
+class L(list):
+    pass
+assert N._rk_stage(L([1.0]), [[2.0]], [(0, 0.5)], 0.5) is None
+assert N._rk_bcomb([1.0], [L([2.0])], [0.5], 0.5) is None
+assert N._rk_bcomb([1.0], [[2.0]], L([0.5]), 0.5) is None
+
+# the public API reaches the fallback: count the None returns while solving with a NaN payload and an inf
+import struct
+counts = {"none": 0}
+for name in ("_rk_stage", "_rk_bcomb", "_rk_scale", "_rk_error_norm"):
+    real = getattr(I, name)
+    def wrapped(*a, _real=real):
+        r = _real(*a)
+        if r is None:
+            counts["none"] += 1
+        return r
+    setattr(I, name, wrapped)
+payload = struct.unpack("<d", struct.pack("<Q", 0x7FF8000000000123))[0]
+solve_ivp(lambda t, y: [payload if t > 0.3 else 1.0, -y[1]], (0, 1), [0.0, 1.0], method="RK45")
+assert counts["none"] > 0, counts
+counts["none"] = 0
+solve_ivp(lambda t, y: [math.inf if t > 0.3 else 1.0], (0, 1), [0.0], method="RK45")
+assert counts["none"] > 0, counts
 print("rk native contract: ok")
