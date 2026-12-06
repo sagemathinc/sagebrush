@@ -2235,7 +2235,8 @@ class Axes:
         stacked = kw.pop("stacked", False)
         if label is not None:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
-            label = [str(label)] if isinstance(label, (str, int, float)) else [str(v) for v in label]
+            many = isinstance(label, (list, tuple)) or getattr(label, "ndim", 0) >= 1
+            label = [str(v) for v in label] if many else [str(label)]
         sets = _hist_datasets(x)
         if sets == []:
             sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
