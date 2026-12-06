@@ -1,5 +1,6 @@
 # plot with None among the coordinates, as Matplotlib (its object array): the line reads back the None as given, and the
-# axis limits leave it out, for y, x, a y alone, markers, a NumPy object array, a 2-D y and tuples.
+# axis limits leave it out, for y, x, a y alone, markers, a NumPy object array, a 2-D y and tuples; a ragged x or y and an
+# x given as None refused with Matplotlib's ValueError; a 0-d object array holding None one point.
 # test/mpl-plot-none.test.ts compares the output with Matplotlib's.
 import matplotlib
 matplotlib.use("Agg")
@@ -27,3 +28,29 @@ case("marker only", lambda ax: one(ax, [0, 1, 2], [1, None, 3], "o"))
 case("object array", lambda ax: one(ax, np.array([0, 1, 2]), np.array([1, None, 3], dtype=object)))
 case("2-D y", lambda ax: one(ax, [0, 1], [[1, None], [2, 3]]))
 case("tuple", lambda ax: one(ax, (0, 1, 2), (1, None, 2)))
+
+
+# a ragged x or y (a None among sequences, rows of different lengths): NumPy's ValueError, nothing drawn
+def refused(ax, *a):
+    try:
+        ax.plot(*a)
+        return "drawn"
+    except ValueError as e:
+        return ["ValueError: %s" % e] + lim(ax)
+
+
+case("ragged y", lambda ax: refused(ax, [None, [1, 2]]))
+case("ragged y pair", lambda ax: refused(ax, [0, 1], [None, [1, 2]]))
+case("ragged x pair", lambda ax: refused(ax, [None, [1, 2]], [0, 1]))
+case("ragged numbers", lambda ax: refused(ax, [0, 1], [1, [1, 2]]))
+case("ragged tuple", lambda ax: refused(ax, (None, (1, 2))))
+case("ragged object array", lambda ax: refused(ax, np.array([None, [1, 2]], dtype=object)))
+case("rows of different lengths", lambda ax: refused(ax, [[1, None], [2]]))
+case("ragged second group", lambda ax: refused(ax, [0, 1], [1, 2], [0, 1], [None, [1, 2]]))
+# an x given as None: matplotlib's ValueError, not the indices
+case("x None", lambda ax: refused(ax, None, [1, None, 3]))
+case("x None second group", lambda ax: refused(ax, [0, 1], [1, 2], None, [1, 2]))
+# a 0-d object array holding None: one point, missing
+case("0-d None", lambda ax: one(ax, np.array(None, dtype=object)))
+case("0-d None x", lambda ax: one(ax, np.array(None, dtype=object), [5]))
+case("0-d None y", lambda ax: one(ax, [5], np.array(None, dtype=object)))
