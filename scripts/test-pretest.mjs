@@ -524,7 +524,10 @@ try {
   };
   const run = async (five, waitMs = 20_000) => {
     const out = [], f = fake(five);
-    const okAll = await preflight({ api: f.api, sleep: async () => {}, print: (l) => out.push(l), zone: Z, waitMs });
+    // (a fake clock: sleeps advance it, and an operation read takes five.lag ms of it)
+    let t = 0;
+    const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
+    const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
     return { okAll, out, calls: f.calls, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
   };
   let r = await run({});
@@ -558,6 +561,25 @@ try {
   ok(!r.okAll && /^FAIL 4\. .*accepted, where IAM should have refused it/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 accepted at all: FAIL (IAM must refuse it at once)");
   r = await run({ insert: { status: 400, json: { error: { message: "Invalid value for field", errors: [{ reason: "invalid" }] } } } });
   ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 that doesn't name the constraint proves nothing");
+  // (Codex on #4927, items 3-5 and its backlog: only the refusal a check is about passes it; the deadline counts request
+  //  time; the constraint is found in any of an operation's errors; a failed operation with no errors list says so)
+  r = await run({ insert: { status: 400, json: { error: { message: "Constraint constraints/compute.requireShieldedVm violated for project sagebrush-pretest", errors: [{ reason: "badRequest" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 naming another constraint: FAIL");
+  r = await run({ insert: { status: 412, json: { error: { message: "Constraint constraints/gcp.resourceLocations violated", errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 412 naming another constraint: FAIL");
+  r = await run({ insert: { status: 403, json: { error: { message: "Required 'compute.images.useReadOnly' permission for 'projects/debian-cloud/global/images/debian-12'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "check 5 refused by IAM, not the policy: FAIL");
+  const four = (message) => ({ four: { status: 403, json: { error: { message, errors: [{ reason: "forbidden" }] } } } });
+  r = await run(four("Required 'compute.instances.create' permission to create instance from the specified image."));
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused for another permission: FAIL");
+  r = await run(four(`Required 'compute.images.getFromFamily' permission for '${P}/global/images/family/pretest-base'`));
+  ok(r.okAll && /^PASS 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on the family lookup (getFromFamily): PASS");
+  r = await run({ lag: 80 }, 20);
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && /refused only after|no answer within/.test(r.five), `a refusal that comes after the deadline, counting request time: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
+  ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
+  r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });
+  ok(!r.okAll && r.five.includes("its operation failed for another reason: HTTP 403"), `a failed operation with no errors list isn't "succeeded" (${r.five})`);
   const w = opWhy({ error: { errors: [{ code: "CONDITION_NOT_MET", message: `${TRUSTED} Bearer ya29.secret` }, { code: "bad code!" }] } });
   ok(w.named && w.text === `CONDITION_NOT_MET [omitted]; ${TRUSTED}` && !w.text.includes("ya29"), `opWhy: codes as words, the constraint as a fixed name, nothing else (${w.text})`);
   ok(opWhy(undefined).text === "" && !opWhy({ error: { errors: "x" } }).named, "opWhy of no operation or a malformed one: nothing");
@@ -565,7 +587,8 @@ try {
 
 // ---- a worker's boot image is one of this project's pretest-img-* images, checked before any insert (sec2, Dec 6)
 {
-  ok(ownImage("global/images/pretest-img-20261206-d76abe41"), "this project's pretest-img-* image: allowed");
+  ok(ownImage("global/images/pretest-img-20261206-d76abe41") && ownImage("global/images/pretest-img--x") && ownImage(`global/images/pretest-img-${"x".repeat(51)}`), "this project's pretest-img-* images, any name Compute allows (pretest-img--x, 63 characters): allowed");
+  ok(!ownImage(`global/images/pretest-img-${"x".repeat(52)}`), "a 64-character name (past Compute's limit): refused");
   for (const bad of ["projects/debian-cloud/global/images/family/debian-12", "global/images/family/pretest-img", "global/images/pretest-base-20261204", "projects/sagebrush-pretest/global/images/pretest-img-x", "global/images/pretest-img-x/../../debian", "global/images/pretest-img-", "global/images/pretest-img-X", "https://compute.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12", undefined, ""])
     ok(!ownImage(bad), `refused: ${bad}`);
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/vm.mjs"), "utf8");

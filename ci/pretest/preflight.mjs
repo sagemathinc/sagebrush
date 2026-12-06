@@ -25,12 +25,19 @@ const reason = (r) => safeWord(String(r.json?.error?.errors?.[0]?.reason ?? r.js
 // (GCP's message on a FAIL: what a 403 names says why it isn't the refusal the check expects)
 const said = (r) => (gcpWhy(r) ? ` (${gcpWhy(r)})` : "");
 // (an operation's error, by allowlist too: its codes as words, and whether its message names the trusted-image constraint)
+//  (every error is searched for the constraint; at most 5 codes are shown; an operation that failed with no errors list
+//  says so by its HTTP code)
 export function opWhy(op) {
-  const errs = Array.isArray(op?.error?.errors) ? op.error.errors.slice(0, 5) : [];
-  const codes = [...new Set(errs.map((e) => safeWord(String(e?.code ?? ""))).filter(Boolean))];
+  const errs = Array.isArray(op?.error?.errors) ? op.error.errors : [];
+  const codes = [...new Set(errs.slice(0, 5).map((e) => safeWord(String(e?.code ?? ""))).filter(Boolean))];
   const named = errs.some((e) => typeof e?.message === "string" && e.message.includes(TRUSTED));
-  return { codes, named, text: [codes.join(" "), named ? TRUSTED : ""].filter(Boolean).join("; ") };
+  const http = Number.isInteger(op?.httpErrorStatusCode) && op.httpErrorStatusCode >= 400 ? `HTTP ${op.httpErrorStatusCode}` : "";
+  return { codes, named, failed: errs.length > 0 || http !== "", text: [codes.join(" ") || http, named ? TRUSTED : ""].filter(Boolean).join("; ") };
 }
+// (a synchronous refusal: does GCP's message name the trusted-image constraint, or (check 4) the image permission IAM
+//  refuses for a family image: useReadOnly on the image, or getFromFamily on the family, which the role no longer holds)
+const namesTrusted = (r) => String(r.json?.error?.message ?? "").includes(TRUSTED);
+const namesImageRight = (r) => /'compute\.images\.(?:useReadOnly|getFromFamily)'/.test(String(r.json?.error?.message ?? ""));
 
 const worker = (zone, name, sourceImage) => ({
   name, machineType: `zones/${zone}/machineTypes/${DEFAULTS.types[0]}`,
@@ -40,9 +47,11 @@ const worker = (zone, name, sourceImage) => ({
   serviceAccounts: [], labels: { owner: "sagebrush", purpose: "pretest-preflight" },
 });
 
-/** The checks. o: { api (computeApi's shape), sleep(ms), print(line), zone?, waitMs? (the operation wait, 120 s) } -> ok. */
+/** The checks. o: { api (computeApi's shape), sleep(ms), print(line), now? (ms clock), zone?, waitMs? (the operation
+ *  wait, 120 s, by the clock: request time counts) } -> ok. */
 export async function preflight(o) {
   const { api, sleep, print } = o;
+  const now = o.now ?? Date.now;
   const zone = o.zone ?? `${DEFAULTS.region}-a`;
   const waitMs = o.waitMs ?? 120_000;
   const ALIEN = "preflight-not-pretest";
@@ -69,7 +78,8 @@ export async function preflight(o) {
   // (what an accepted insert came to: { refused: its operation failed naming the constraint, why: the words for the line })
   async function outcome(name, op) {
     if (typeof op?.name !== "string" || !/^[a-z0-9-]{1,100}$/.test(op.name)) return { refused: false, why: "no operation in the insert's answer" };
-    for (let waited = 0; waited <= waitMs; waited += 2000) {
+    const end = now() + waitMs;
+    while (now() <= end) {
       const inst = await api("GET", `/zones/${zone}/instances/${name}`);
       if (inst.status === 200 && ["STAGING", "RUNNING"].includes(inst.json?.status)) return { refused: false, why: `the VM is ${inst.json.status}` };
       const disk = await api("GET", `/zones/${zone}/disks/${name}`);
@@ -78,8 +88,10 @@ export async function preflight(o) {
       if (r.status !== 200) return { refused: false, why: `the insert's operation: HTTP ${r.status}${said(r)}` };
       if (r.json?.status === "DONE") {
         const w = opWhy(r.json);
-        if (w.named) return { refused: true, why: `its operation failed: ${w.text}` };
-        return { refused: false, why: w.codes.length ? `its operation failed for another reason: ${w.text}` : "the insert succeeded" };
+        // (a refusal that arrived after the deadline proves nothing about the deadline: still a FAIL)
+        if (w.named && now() <= end) return { refused: true, why: `its operation failed: ${w.text}` };
+        if (w.named) return { refused: false, why: `refused only after ${Math.round(waitMs / 1000)} s: ${w.text}` };
+        return { refused: false, why: w.failed ? `its operation failed for another reason: ${w.text}` : "the insert succeeded" };
       }
       await sleep(2000);
     }
@@ -104,12 +116,11 @@ export async function preflight(o) {
       }
       return;
     }
-    // (refused at once for the right reason: IAM (403), or for check 5 the trusted-image policy (412, or 400 naming the
-    //  constraint); a 400 for anything else proves nothing and fails the check)
-    // (a 403 counts only as IAM refusing the IMAGE: a quota or rate refusal, or one about anything else, proves nothing)
-    const msg = String(r.json?.error?.message ?? ""), why = reason(r);
-    const iam = r.status === 403 && !/quota|rateLimit/i.test(why) && /images?\.useReadOnly|images\/|image/i.test(msg);
-    line(n, what, r, iam || (byPolicy && (r.status === 412 || (r.status === 400 && /constraint|trustedImage/i.test(msg)))));
+    // (refused at once, and only for the reason the check is about: check 5, a 400/412 naming the trusted-image
+    //  constraint; check 4, a 403 naming the image right IAM withholds. Any other refusal (another constraint, another
+    //  permission, quota) proves nothing and fails the check)
+    const pass = byPolicy ? (r.status === 400 || r.status === 412) && namesTrusted(r) : r.status === 403 && namesImageRight(r);
+    line(n, what, r, pass);
   }
 
   let r = await api("POST", `/zones/${zone}/instances/${ALIEN}/setMetadata`, { fingerprint: "", items: [] });

@@ -84,8 +84,9 @@ export function gcpWhy(r) {
 // (a worker's boot image, checked before any insert (sec2, Dec 6; defence in depth behind the org policy
 //  compute.trustedImageProjects): only one of this project's own pretest-img-* images, by the relative path the insert
 //  uses, which the API resolves in the controller's project; a family, another project's image or anything else is refused)
-const OWN_IMAGE = /^global\/images\/pretest-img-[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.test(sourceImage);
+//  (Compute's own image-name rule, length included: [a-z]([-a-z0-9]{0,61}[a-z0-9])?, so pretest-img--x is one)
+const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
+export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
 
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
