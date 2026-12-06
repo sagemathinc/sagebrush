@@ -4641,8 +4641,12 @@ def _hist_datasets(x):
         if nd == 2:
             return [x[:, i] for i in builtin_range(x.shape[1])]
         return None
-    if isinstance(x, (list, tuple)) and any(hasattr(v, "__len__") and not isinstance(v, str) for v in x):
-        return [v if hasattr(v, "__len__") and not isinstance(v, str) else [v] for v in x]
+    def seq(v):
+        # (a dataset when it has a dimension, as np.ndim finds it: a 0-d array is a number)
+        nd = getattr(v, "ndim", None)
+        return nd >= 1 if nd is not None else hasattr(v, "__len__") and not isinstance(v, str)
+    if isinstance(x, (list, tuple)) and any(seq(v) for v in x):
+        return [v if seq(v) else [v] for v in x]
     return None
 
 
