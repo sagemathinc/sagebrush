@@ -4291,11 +4291,11 @@ def _interp_end_native(v):
     where the value is used"""
     if v is None or type(v) is float:
         return True
-    # (an int exactly, or a NumPy integer, within 2**53: a double holds it, so no conversion error the loop would
-    # raise, and no ordering of a subclass's; bools, wider ints and anything else go to the loop)
-    if type(v) is int or (isinstance(v, integer) and not isinstance(v, bool_)):
+    # (exactly an int or a NumPy integer type, within 2**53, or exactly a NumPy float type: a double holds it, so no
+    # conversion error the loop would raise, and no method of a subclass's is called; anything else goes to the loop)
+    if type(v) is int or type(v) in (int8, int16, int32, int64, uint8, uint16, uint32, uint64):
         return -2 ** 53 <= int(v) <= 2 ** 53
-    return isinstance(v, floating)
+    return type(v) in (float16, float32, float64)
 
 
 def interp(x, xp, fp, left=None, right=None, period=None):

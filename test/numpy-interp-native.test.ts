@@ -155,3 +155,25 @@ show(lambda: np.interp(-1, [0., 1.], [0., 1.], left=2 ** 60))
     ].join("\n"),
   );
 });
+
+test("an endpoint of a NumPy type's subclass, or a wide NumPy int with float samples, stays on the loop", () => {
+  // (only exact int, float and NumPy number types are the kernel's: a subclass's own __int__ or __float__ is never
+  // called where the loop wouldn't call it; np.int64(2**53 + 1) with float samples is the loop's NotImplementedError)
+  const code = `
+import numpy as np
+class Endpoint(np.int64):
+    def __new__(cls, value):
+        if issubclass(np.int64, int):
+            return int.__new__(cls, value)
+        return np.int64.__new__(cls, value)
+    def __int__(self):
+        raise TypeError("integer conversion disabled")
+print(np.interp(0.5, [0., 1.], [0., 1.], left=Endpoint(2)), np.interp(0.5, [0., 1.], [0., 1.], right=Endpoint(2)))
+try:
+    np.interp(-1.0, [0., 1.], [0., 1.], left=np.int64(2 ** 53 + 1))
+    print("computed")
+except NotImplementedError:
+    print("NotImplementedError")
+`;
+  assert.equal(run(code), ["0.5 0.5", "NotImplementedError"].join("\n"));
+});
