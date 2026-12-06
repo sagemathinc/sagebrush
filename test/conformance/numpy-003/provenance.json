@@ -1,0 +1,91 @@
+{
+  "format": 1,
+  "reference": {
+    "system": "NumPy",
+    "version": "2.5.1",
+    "python": "3.14.10",
+    "cpu_dispatch": {
+      "disabled_requested": [
+        "X86_V4",
+        "AVX512_ICL",
+        "AVX512_SPR"
+      ],
+      "enabled_groups": [
+        "X86_V3"
+      ],
+      "policy": "No AVX-512 dispatch enabled; raw feature mapping retained privately only."
+    },
+    "blas": [
+      {
+        "user_api": "blas",
+        "internal_api": "openblas",
+        "num_threads": 1,
+        "version": "0.3.33.112.0",
+        "threading_layer": "pthreads",
+        "architecture": "Haswell"
+      }
+    ],
+    "cpu": [
+      {
+        "field": "Architecture:",
+        "data": "x86_64"
+      },
+      {
+        "field": "CPU(s):",
+        "data": "16"
+      },
+      {
+        "field": "Vendor ID:",
+        "data": "AuthenticAMD"
+      },
+      {
+        "field": "Model name:",
+        "data": "AMD EPYC 7B13"
+      },
+      {
+        "field": "Thread(s) per core:",
+        "data": "1"
+      },
+      {
+        "field": "Core(s) per socket:",
+        "data": "16"
+      },
+      {
+        "field": "Socket(s):",
+        "data": "1"
+      }
+    ],
+    "raw_cpu_sha256": "4dabc689eec67d1b438ab271c1a81a42e5eb5db2c057abf53123940179252d52",
+    "raw_runtime_sha256": "7acc61496616ba8d7d92d37ca4b6531e293194698f8951cfa4214ad4d616a36d",
+    "redaction": "CPU fields allowlisted; no Flags, raw CPU-feature maps, machine paths or hostnames in public evidence.",
+    "threadpoolctl": "3.6.0"
+  },
+  "hashes": {
+    "cases.json": "92190bea0cfb429457a38cab6420722a502d76ad611ad7954024c32f3a432abd",
+    "observe.py": "d29f977330f82ac0d9dacc8c9e3d56e63a2aa2c4a20da409627e4ec526478e71",
+    "record.py": "70a0780d2f7224f7693300adb6d36d5b155253ae5b8a92637d0868c02ba16714",
+    "golden.json": "0ac8673d8f9946bab7c441b99738b8b39054a3941bb211c1df1e9f7518e5a8cf",
+    "KNOWN.json": "b539a535b20d45a6c0583707865bb49f8c5d7c1ac62981caeba1a6ba19b859ce",
+    "guard_checks.py": "1d6e5987924aaf13dca701342ca28d01d1cca9912a58cab9ad18d9847e4ab226"
+  },
+  "repeat": {
+    "count": 2,
+    "byte_identical": true,
+    "golden_sha256": "0ac8673d8f9946bab7c441b99738b8b39054a3941bb211c1df1e9f7518e5a8cf",
+    "final_recorder_runs": [
+      3,
+      4
+    ]
+  },
+  "comparison": "Exact structured metadata and numeric encodings, including signed zero; canonical nan marker; no tolerances.",
+  "target": {
+    "commit": "9e9b0afbf66db4291f8555bac5d618fff93631c5",
+    "source_manifest": "fresh exact Rust source build; master committed pins were pending",
+    "source": "adb6b7ab80e01da85356296332c412c5719d68f6adbb8a1340be5690c9533027"
+  },
+  "recording_generators": {
+    "observe.py": "98ea88773702fad5de4eaadb0bfd645fc9d615ab92fa3a7e5cb26c613ca21941",
+    "record.py": "e89aeb09bbccd2a5535f2d7bd9fe30e575fa82b545548eaf943bfb86062498eb",
+    "note": "Historical source hashes that generated unchanged golden bytes in final recorder runs 3 and 4. Current source integrity pins in hashes include a later contract-guard repair; no fresh reference recording is claimed."
+  }
+}

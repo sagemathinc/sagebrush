@@ -39,15 +39,16 @@ const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
 // The work directory, made if it isn't there: a real directory (not a link) owned by this account and writable by no
 // one else, made 0700; anything else is refused, as its owner could swap a lane's checkout under a run
-export function ownWorkDir(dir) {
+export function privateDir(dir, what, uid = typeof process.getuid === "function" ? process.getuid() : null) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const st = lstatSync(dir);
-  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`--work ${dir} isn't a directory of its own (a link?)`);
-  if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new Error(`--work ${dir} belongs to another account`);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`${what} ${dir} isn't a directory of its own (a link?)`);
+  if (uid !== null && st.uid !== uid) throw new Error(`${what} ${dir} belongs to another account`);
   chmodSync(dir, 0o700);
-  if ((lstatSync(dir).mode & 0o077) !== 0) throw new Error(`--work ${dir} can't be made private (0700)`);
+  if ((lstatSync(dir).mode & 0o077) !== 0) throw new Error(`${what} ${dir} can't be made private (0700)`);
   return dir;
 }
+export const ownWorkDir = (dir) => privateDir(dir, "--work");
 
 // The work directory's lock: one run at a time in it (another run's clean would delete this one's live lanes). Taken
 // with an exclusive create holding this pid. A lock whose pid is gone is a dead run's, and taken over, but only by
@@ -193,6 +194,93 @@ export function planUnits(jobs, lanes) {
     ...s, jobs: s.jobs.map((n) => byId.get(n)), ...(s.runs ? { runs: Object.fromEntries(Object.entries(s.runs).map(([n, r]) => [byId.get(n), r])) } : {}),
   }));
 }
+// The jobs that calibrate against the machine's own timing (ci/test-tiers.json's alone), apart from the rest: they run
+// one at a time on cores no lane uses (reserveCores), or after every lane and retry, so another lane's load never
+// skews them
+export function aloneSplit(jobs, alone = []) {
+  const set = new Set(alone);
+  return { packed: jobs.filter((j) => !set.has(baseOf(j.name))), alone: jobs.filter((j) => set.has(baseOf(j.name))) };
+}
+// The first port a run tries: 20000 to 29980 by pid, below Linux's ephemeral range at 32768
+export const portBase = (pid) => 20000 + (pid % 500) * 20;
+// Where this account's runs claim their lane ports: one file per port, the run's pid in it, so two runs never take the
+// same one (a pid-derived start alone collides for pids 500 apart). Per account and private, checked as --work is
+// (a shared /tmp path another account could own, link or fill: the SEC hold); another account's ports are still
+// skipped by the bind probe
+//  (one fixed place per account, whatever this run's TMPDIR or XDG_RUNTIME_DIR: two runs with different ones must
+//  still see each other's claims)
+export const PORTS = join("/tmp", `sagebrush-make-test-ports-${typeof process.getuid === "function" ? process.getuid() : "user"}`);
+// Whether nothing on this machine holds the port (a bind on 127.0.0.1 succeeds)
+export const portFree = (p) => spawnSync("python3", ["-I", "-c", "import socket, sys\ns = socket.socket()\ntry:\n    s.bind(('127.0.0.1', int(sys.argv[1])))\nexcept OSError:\n    sys.exit(1)", String(p)]).status === 0;
+// A run's port claimer: claim() -> the next port from start (wrapping within 20000-32767) that no live run has claimed
+// and nothing holds; claim.release() drops this run's claims
+export function portClaimer(dir, start, { pid = process.pid, free = portFree, uid } = {}) {
+  if (uid === undefined) privateDir(dir, "the lane ports' directory");
+  else privateDir(dir, "the lane ports' directory", uid);
+  const mine = [];
+  let next = start;
+  const readOwner = (f) => { try { const n = Number(readFileSync(f, "utf8")); return Number.isSafeInteger(n) && n > 0 ? n : null; } catch { return null; } };
+  const take = (f) => { try { writeFileSync(f, String(pid), { flag: "wx" }); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } };
+  const claim = () => {
+    for (let k = 0; k < 12768; k++) {
+      const p = next;
+      next = next + 1 > 32767 ? 20000 : next + 1;
+      const f = join(dir, String(p));
+      let ok = take(f);
+      // (a claim whose run is gone is taken over, by the one run that holds the takeover's own exclusive file, and only
+      //  if, holding it, the claim is still that dead run's: two runs that both found it stale never both take it, as
+      //  lockWork's takeover; a run that can't get the takeover skips the port)
+      if (!ok) {
+        const owner = readOwner(f);
+        // (a takeover file left by a run killed while holding it is never cleared: clearing one races a live run's fresh
+        //  one, and two runs could then share a port; that port is skipped instead, one port of the range lost)
+        const t = `${f}.takeover`;
+        if (owner !== null && !alive(owner) && take(t)) {
+          try { if (readOwner(f) === owner) { rmSync(f, { force: true }); ok = take(f); } } finally { rmSync(`${f}.takeover`, { force: true }); }
+        }
+      }
+      if (!ok) continue;
+      if (!free(p)) { rmSync(f, { force: true }); continue; }
+      mine.push(f);
+      return p;
+    }
+    throw new Error("no free lane port in 20000-32767");
+  };
+  claim.release = () => { for (const f of mine.splice(0)) rmSync(f, { force: true }); };
+  return claim;
+}
+// A cpu list as Linux writes it ("0-3,8,10-11") -> [0, 1, 2, 3, 8, 10, 11], or null
+export function cpuList(s) {
+  const out = [];
+  for (const p of String(s ?? "").trim().split(",")) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(p);
+    if (!m || Number(m[2] ?? m[1]) < Number(m[1])) return null;
+    for (let i = Number(m[1]); i <= Number(m[2] ?? m[1]); i++) out.push(i);
+  }
+  return out;
+}
+// The alone jobs' own cores: whole physical cores from the end of those this process may use, at least n CPUs, so no
+// lane shares a core's hyperthreads with them (siblings(cpu) -> that core's CPUs, Linux's thread_siblings_list; without
+// it each CPU is a core); the rest everyone else's -> {packed, alone} as taskset lists, or null with fewer than 2n
+// (the alone jobs then run after the lanes, on the whole machine)
+export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
+  if (!Array.isArray(allowed) || allowed.length < 2 * n) return null;
+  const mine = new Set();
+  for (let k = allowed.length - 1; k >= 0 && mine.size < n; k--) {
+    if (mine.has(allowed[k])) continue;
+    const core = siblings(allowed[k]);
+    // (a core some of whose CPUs this process may not use can't be had whole: none of it)
+    if (!Array.isArray(core) || !core.includes(allowed[k]) || !core.every((c) => allowed.includes(c))) return null;
+    for (const c of core) mine.add(c);
+  }
+  const packed = allowed.filter((c) => !mine.has(c));
+  if (packed.length < n) return null;
+  return { packed: packed.join(","), alone: allowed.filter((c) => mine.has(c)).join(",") };
+}
+// A CPU's core, from /sys: its thread_siblings_list, or the CPU alone when it can't be read
+export function siblingsOf(cpu) {
+  try { return cpuList(readFileSync(`/sys/devices/system/cpu/cpu${cpu}/topology/thread_siblings_list`, "utf8")) ?? [cpu]; } catch { return [cpu]; }
+}
 // A commit's whole tree written under dir as its raw blobs: every tracked file, byte for byte as committed, read
 // straight from the object store (git ls-tree, cat-file --batch). No attribute applies, the work tree's included:
 // git archive would leave out export-ignore paths, and a checkout would run a filter an edit after the snapshot set.
@@ -264,7 +352,7 @@ export const KEEP = ["node_modules", "/engine/target", "/wasm/*.wasm", "/wasm/.i
 // Environment variables the tests read as a case filter (web/workspace/test-workspace-sync-old.mjs and others).
 export const CASE_FILTERS = ["ONLY", "ONLY_TABS", "SKIP", "REPEAT"];
 export const withoutCaseFilters = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !CASE_FILTERS.includes(k)));
-async function lane(a, key, jobs, commit, port) {
+async function lane(a, key, jobs, commit, port, pin = null) {
   const dir = join(a.work, `lane-${key}`), tmp = join(a.tmp, `tmp-${key}`), venv = join(a.work, `venv-${key}`);
   const log = join(a.work, `lane-${key}.log`);
   mkdirSync(tmp, { recursive: true });
@@ -315,7 +403,9 @@ async function lane(a, key, jobs, commit, port) {
       const jenv = a.setupPython?.has(baseOf(job)) ? env : { ...env, VIRTUAL_ENV: process.env.VIRTUAL_ENV ?? "", PATH: process.env.PATH };
       const code = await new Promise((done) => {
         // (ci-local itself on the tools' Python, which has its PyYAML)
-        const child = spawn(TOOLS_PY, jobArgs(a.tier, job, report), { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
+        //  (pinned: on the cores reserved for it, taskset exec'ing it, so the pid is the job's)
+        const child = pin ? spawn("taskset", ["-c", pin, TOOLS_PY, ...jobArgs(a.tier, job, report)], { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] })
+          : spawn(TOOLS_PY, jobArgs(a.tier, job, report), { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
         child.on("close", (c, sig) => done(sig ?? c));
         child.on("error", () => done("error"));
       });
@@ -411,9 +501,12 @@ async function run(a, now, t0) {
   //  storage quota is a share of that volume's free space)
   mkdirSync(a.tmpRoot ?? tmpdir(), { recursive: true });
   a.tmp = mkdtempSync(join(a.tmpRoot ?? tmpdir(), "sagebrush-test-tmp-"));
-  // (each lane's own port for ci.yml's fixed 8765: ci-local rewrites it, CI_LOCAL_PORT)
-  let ports = 20000 + (process.pid % 1000) * 20;
-  const port = () => ports++;
+  // (each lane's own port for ci.yml's fixed 8765: ci-local rewrites it, CI_LOCAL_PORT. Below Linux's ephemeral range
+  //  (32768 and up): a port there can be held by any outgoing connection, and a lane's server then can't bind it, as
+  //  interrupt-matrix's couldn't on 36410 in a 16-lane run)
+  //  (each claimed, so two runs at once never share one: portClaimer)
+  const port = portClaimer(PORTS, portBase(process.pid));
+  process.once("exit", () => port.release());
   const snap = snapshot(ROOT);
   // (the engine the jobs test: the tree's own, built here once, unless master's pins record this tree's own engine
   //  source and the tree doesn't change engine/; with pending pins, the pinned modules are an older engine's)
@@ -443,8 +536,18 @@ async function run(a, now, t0) {
   const jobs = splitUnits(whole, planned.units === true);
   if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);
   // (every lane has the same engine, so the engine jobs pack like any other)
-  const shards = planUnits(jobs, a.lanes);
-  console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes (${a.work})`);
+  const { packed, alone } = aloneSplit(jobs, tiers.alone);
+  // (the alone jobs, on Linux with the cores to spare and --lanes 2 or more: one of the --lanes slots is theirs, on
+  //  whole cores of their own, from the start, beside the other lanes, which with this process and every child they
+  //  start keep to the other cores; else after the lanes, on the whole machine)
+  let cores = null;
+  if (alone.length && a.lanes >= 2 && process.platform === "linux") {
+    cores = reserveCores(cpuList(/^Cpus_allowed_list:\s*(.*)$/m.exec(readFileSync("/proc/self/status", "utf8"))?.[1]), 4, siblingsOf);
+    if (cores && spawnSync("taskset", ["-a", "-p", "-c", cores.packed, String(process.pid)], { stdio: "ignore" }).status !== 0) cores = null;
+  }
+  const width = cores ? a.lanes - 1 : a.lanes;
+  const shards = planUnits(packed, width);
+  console.log(`make test: ${whole.length} jobs (${jobs.length} units) in ${shards.length} lanes${alone.length ? `, ${alone.map((j) => j.name).join(", ")} alone` : ""} (${a.work})`);
   // (each failed job or unit runs once more, alone, as soon as its lane is done, while the other lanes still run: the
   //  retries share the machine with the tail instead of waiting for it)
   //  (at most --lanes retries at once, so a mass failure never runs them all together)
@@ -452,8 +555,25 @@ async function run(a, now, t0) {
   //  (a job or unit that didn't pass, failed or missing, an interrupted combination say, is retried)
   //  (each retry has a lane of its own, numbered: sample#0 and a job sample-0 never share a checkout)
   const retries = [];
-  const slot = limiter(a.lanes);
+  const slot = limiter(width);
   let tries = 0;
+  const runAlone = async (pin) => {
+    const out = [];
+    for (const { name: n } of alone) {
+      const x = await lane(a, `alone-${n.replace("#", "-")}`, [n], snap.commit, port(), pin);
+      let y = null;
+      if (a.retry && statuses([x], [n])[n].status !== "pass") {
+        console.log(`make test: ${n} didn't pass; once more, alone`);
+        y = await lane(a, `again${++tries}-${n.replace("#", "-")}`, [n], snap.commit, port(), pin);
+      }
+      out.push([n, x, y]);
+    }
+    return out;
+  };
+  const aloneRun = cores ? runAlone(cores.alone) : null;
+  // (held: its error is the run's, when the lanes are done)
+  aloneRun?.catch(() => {});
+  if (alone.length) console.log(cores ? `make test: ${alone.map((j) => j.name).join(", ")} on cores ${cores.alone}, the lanes on ${cores.packed}` : "make test: the alone jobs after the lanes");
   const results = await Promise.all(shards.map((s, i) => slot(() => lane(a, i, s.jobs, snap.commit, port())).then((x) => {
     if (a.retry) for (const n of s.jobs) if (statuses([x], [n])[n].status !== "pass") {
       console.log(`make test: ${n} didn't pass; once more, alone`);
@@ -465,6 +585,10 @@ async function run(a, now, t0) {
     return x;
   })));
   const again = await Promise.all(retries);
+  for (const [n, x, y] of cores ? await aloneRun : await runAlone(null)) {
+    shards.push({ jobs: [n] }); results.push(x);
+    if (y) again.push([n, y]);
+  }
   // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
   if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
   const names = shards.flatMap((s) => s.jobs);
@@ -475,7 +599,7 @@ async function run(a, now, t0) {
   for (const [n, y] of again) if (st[n].status !== "pass" && statuses([y], [n])[n].status === "pass") st[n].status = "flaky";
   const bad = names.filter((n) => st[n].status === "fail" || st[n].status === "missing");
   const r = {
-    v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length,
+    v: 1, tier: a.tier, outcome: bad.length ? "fail" : "pass", commit: snap.commit, dirty: snap.dirty, engine, lanes: shards.length - alone.length,
     minutes: Math.round((now() - t0) / 60_000), jobs: rounded(byJob(st)), units: rounded(st), left, logs,
     tails: Object.fromEntries(bad.map((n) => [n, tailOf(logs[n], baseOf(n), 30, 4000)])),
   };

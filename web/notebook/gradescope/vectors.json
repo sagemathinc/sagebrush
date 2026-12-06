@@ -1,6 +1,6 @@
 {
- "version": 1,
- "about": "Shared test vectors for the Gradescope PDF's pure parts (outline.ts, layout.ts), run by Sagebrush (test-gradescope-vectors.mjs) and by any implementation that vendors those files. Every 'out' is the expected result; the readOutline and outlineFor cases give only the outline object, which each side stores in a notebook's metadata with its own withOutline(), so these vectors don't depend on the metadata key. Heights are CSS pixels.",
+ "version": 2,
+ "about": "Shared test vectors for the Gradescope PDF's pure parts (outline.ts, layout.ts), run by Sagebrush (test-gradescope-vectors.mjs) and by any implementation that vendors those files. Every 'out' is the expected result; the readOutline and outlineFor cases give only the outline object, which each side stores in a notebook's metadata with its own withOutline(), so these vectors don't depend on the metadata key. Heights are CSS pixels. Version 2: unknown fields in a stored outline are ignored on reading, not refused (readOutline cases 5 and 10).",
  "headingOf": [
   {
    "in": "**Exercise 1.** Plot it",
@@ -2503,7 +2503,7 @@
    }
   },
   {
-   "name": "unknown top-level field",
+   "name": "unknown top-level field is ignored",
    "outline": {
     "v": 1,
     "paper": "letter",
@@ -2524,7 +2524,22 @@
     "extra": true
    },
    "out": {
-    "error": "the notebook's Gradescope outline has an unknown field"
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
    }
   },
   {
@@ -3794,7 +3809,7 @@
    }
   },
   {
-   "name": "exercise unknown field",
+   "name": "exercise unknown field is ignored",
    "outline": {
     "v": 1,
     "paper": "letter",
@@ -3815,7 +3830,22 @@
     ]
    },
    "out": {
-    "error": "the notebook's Gradescope outline has an exercise with an unknown field"
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
    }
   },
   {

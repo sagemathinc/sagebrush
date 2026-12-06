@@ -13,7 +13,7 @@ import { publishEngine, validate } from "./publish-engine.mjs";
 import { makeManifest, verifyArtifact } from "./artifact.mjs";
 import { checkDevOutput, checkKeysOutput, stripDomains, ALLOWED, KEYS_ALLOWED, KEYS_DOMAIN } from "./worker-config.mjs";
 import { checkKeys, readback as keysReadback, health as keysHealth, keysReport, HEALTH_URL } from "./keys-dev.mjs";
-import { baselineOf, decideDeploy } from "./gates.mjs";
+import { adoptionOf, baselineOf, decideDeploy } from "./gates.mjs";
 import { readRecords } from "./records.mjs";
 import { hits, needles } from "./scan-log.mjs";
 import { runChecks } from "./token-check.mjs";
@@ -704,6 +704,137 @@ test("ack_sync: a person's dispatch deploys past core's sync change only acknowl
   }
 });
 
+// ---- adopting a failed rollback (adopt_run): ONLY the prior-state identity check changes; every gate keeps the real baseline
+{
+  const RUN = "47541768323", AD = "9".repeat(40), BOT = "github-actions[bot]";
+  const V0 = "16fe8a04-3040-4694-bfc4-738e19cad3f5", V1 = "0800eb97-4bd2-4b00-9217-b35d9181a857", MSG = `auto-dev run ${RUN} attempt 1`;
+  const attemptRec = { attempt: true, cloud: AD, core: AD, run_id: RUN, run_attempt: "1", message: MSG, prior_version: V0, state: "failure", creator: BOT };
+  const failRec = { cloud: AD, core: AD, run_id: RUN, deployed: "true", halt: true, outcome: "rollback failed", reason: "the deploy failed at post-deploy-checks (POST sagebrush-site-dev/deployments: 400)", step: "post-deploy-checks", state: "failure", creator: BOT };
+  const later = { cloud: M, core: M, run_id: "47589558842", deployed: "none", halt: false, outcome: "none", reason: "stopped before any deploy, at prior-state", step: "prior-state", state: "failure", creator: BOT };
+  const REC = [later, failRec, attemptRec, seed];
+  // (plan.mjs adoptionFor's answer: adoptionOf's facts, the run's derived n, the version it deployed, DEV's D1 inventory
+  // (the baseline's plus what the run acknowledged; here nothing))
+  const facts = (records = REC, run = RUN, inv = MIG) => { const a = adoptionOf(records, run); if (a.reason) return a; const { deployed_version, ...f } = a; return { ...f, n: 66, version: deployed_version ?? V1, version_from: deployed_version ? "record and log" : "log", migrations_applied: inv }; };
+  const by = (o = {}) => go({ records: REC, event: "workflow_dispatch", mode: "deploy", resume: true, adoption: facts(o.records ?? REC), ...o });
+  test("adopt_run: the run's attempt and failed-rollback records, both the workflow's, name its live deploy; every gate stays the real baseline's", () => {
+    assert.deepEqual(adoptionOf(REC, RUN), { run_id: RUN, run_attempt: "1", message: MSG, cloud: AD, core: AD, outcome: "rollback failed", deployed_version: null });
+    assert.equal(adoptionOf([later, { ...failRec, deployed_version: V1 }, attemptRec, seed], RUN).deployed_version, V1);
+    const d = by();
+    assert.equal(d.action, "deploy", d.reason);
+    assert.match(d.reason, new RegExp(`over the baseline bbbbbbbb \\(the seed\\), adopting run ${RUN}'s live deploy \\(${V1}, its rollback failed\\) for the prior-state check, resuming after the halt`));
+    assert.equal(by({ records: [later, { ...failRec, outcome: "restore check failed" }, attemptRec, seed] }).action, "deploy");
+    // (drift from the real baseline's cloud, never the adopted run's)
+    assert.match(by({ drift: ["web/cloud/deploy/gates.mjs"] }).reason, /changed since the baseline bbbbbbbb/);
+    // (the order: above the real baseline, and never below the n DEV serves, the adopted run's)
+    assert.match(by({ n: 65 }).reason, /release n 65 isn't above the adopted run's n 66 \(99999999\), which DEV serves/);
+    assert.match(by({ n: 66 }).reason, /isn't above the adopted run's n 66/);
+    assert.equal(by({ n: 66, main: AD }).action, "deploy", "the adopted commit itself, redeployed");
+    assert.match(by({ n: 63 }).reason, /isn't above DEV's n 63/);
+    // (without adopt_run, nothing changes: the halt holds, and a resume deploys over the seed with no adoption)
+    assert.match(go({ records: REC }).reason, /halted since run 47541768323 \(rollback failed\)/);
+    assert.doesNotMatch(go({ records: REC, event: "workflow_dispatch", resume: true }).reason, /adopting/);
+  });
+  test("adopt_run (finding 2): a sync change since the real baseline's core still needs ack_sync, and the deploy runs the probe and canary", () => {
+    // (the failed run changed sync code, its probe failed and so did its rollback: the change is still unverified)
+    const S = ["web/sync-protocol/protocol.ts"];
+    const stop = by({ syncChanged: S });
+    assert.equal(stop.action, "stop");
+    assert.deepEqual(stop.sync, S);
+    assert.match(stop.reason, /the DEV size probe and purge canary are needed/);
+    const d = by({ syncChanged: S, ackSync: S });
+    assert.deepEqual([d.action, d.probe, d.sync], ["deploy", true, S]);
+  });
+  test("adopt_run (finding 4): the D1 inventory stays the real baseline's: a removed applied file is gone and stops; a new one needs migrations_applied", () => {
+    const gone = by({ migrations: [] });
+    assert.equal(gone.action, "stop");
+    assert.match(gone.reason, /D1: .*gone: 0001_init\.sql/);
+    assert.match(by({ migrations: [], ack: [] }).reason, /changed or removed migration files can't be acknowledged/);
+    const NEW = { name: "web/share/migrations/0002_x.sql", sha256: "2".repeat(64) };
+    assert.match(by({ migrations: [...MIG, NEW] }).reason, /D1: migration files differ/);
+    assert.match(by({ migrations: [...MIG, NEW], ack: [NEW] }).reason, /with 1 migration\(s\) acknowledged as applied/);
+  });
+  test("adopt_run (final review, finding 1): D1's inventory includes what the adopted run acknowledged: a file of it removed since is gone and stops", () => {
+    // (the operator applied 0002 and acknowledged it on run 47541768323's dispatch, whose rollback failed; the newer
+    // candidate removed the file: D1 still has it, so it is gone, exactly as the D1 gate answers given that inventory)
+    const M2 = { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) };
+    const adoption = facts(REC, RUN, [...MIG, M2]);
+    const gone = by({ adoption, migrations: MIG });
+    assert.equal(gone.action, "stop");
+    assert.match(gone.reason, /^D1: migration files differ from the baseline's \(with run 47541768323's acknowledged files\) \(new or changed: none; gone: web\/share\/migrations\/0002\.sql 2{64}\)/);
+    assert.match(by({ adoption, migrations: MIG, ack: [] }).reason, /changed or removed migration files can't be acknowledged \(web\/share\/migrations\/0002\.sql/);
+    // (changed since: gone too, and the new content new)
+    assert.match(by({ adoption, migrations: [...MIG, { ...M2, sha256: "3".repeat(64) }] }).reason, /new or changed: web\/share\/migrations\/0002\.sql 3{64}; gone: web\/share\/migrations\/0002\.sql 2{64}/);
+    // (still there: already applied, no acknowledgment again; a newer file still needs one)
+    assert.equal(by({ adoption, migrations: [...MIG, M2] }).action, "deploy");
+    const M3 = { name: "web/share/migrations/0003.sql", sha256: "4".repeat(64) };
+    assert.match(by({ adoption, migrations: [...MIG, M2, M3] }).reason, /D1: .*new or changed: web\/share\/migrations\/0003\.sql/);
+    assert.match(by({ adoption, migrations: [...MIG, M2, M3], ack: [M2, M3] }).reason, /migrations_applied isn't exactly the new files/);
+    assert.equal(by({ adoption, migrations: [...MIG, M2, M3], ack: [M3] }).action, "deploy");
+    // (an adoption with no D1 inventory: stopped)
+    const { migrations_applied, ...bare } = adoption;
+    assert.match(by({ adoption: bare }).reason, /no n, version or D1 inventory/);
+  });
+  test("adopt_run: only a person's dispatch in mode deploy with resume; never the schedule", () => {
+    for (const [o, re] of [[{ event: "schedule" }, /event schedule/], [{ event: "schedule", enabled: false }, /event schedule/], [{ mode: "plan-only" }, /mode plan-only/], [{ mode: "build-only" }, /mode build-only/], [{ mode: null }, /mode none/], [{ resume: false }, /resume false/]]) {
+      const d = by(o);
+      assert.equal(d.action, "stop", JSON.stringify(o));
+      assert.match(d.reason, /adopt_run is only for a person's dispatch in mode deploy with resume/);
+      assert.match(d.reason, re);
+    }
+    // (an adoption without its n or version: stopped)
+    assert.match(by({ adoption: { ...facts(), version: null } }).reason, /no n, version or D1 inventory/);
+    assert.match(by({ adoption: { ...facts(), n: null } }).reason, /no n, version or D1 inventory/);
+  });
+  test("adopt_run: refused, the cycle stopped with the reason, unless the run is positively the workflow's own failed rollback", () => {
+    const someone = "someone";
+    for (const [records, re, run] of [
+      [[later, failRec, seed], /isn't the newest deploy attempt after the baseline bbbbbbbb \(there is none\)/],
+      [[later, attemptRec, seed], /no failure record of the run after its attempt with deployed true and outcome rollback failed or restore check failed \(none\)/],
+      [[later, { ...failRec, creator: someone }, attemptRec, seed], /written by someone, not github-actions\[bot\]/],
+      [[later, failRec, { ...attemptRec, creator: someone }, seed], /written by someone/],
+      [[{ ...failRec, creator: someone, state: "success" }, attemptRec, seed], /written by someone/],
+      [[later, { ...failRec, outcome: "rolled back, restore verified" }, attemptRec, seed], /no failure record .*\(rolled back, restore verified\)/],
+      [[later, { ...failRec, outcome: "not ours" }, attemptRec, seed], /no failure record/],
+      [[later, { ...failRec, outcome: "unknown", deployed: "unknown" }, attemptRec, seed], /no failure record/],
+      [[later, { ...failRec, deployed: "unknown" }, attemptRec, seed], /no failure record/],
+      [[later, { ...failRec, halt: false }, attemptRec, seed], /no failure record/],
+      [[later, attemptRec, failRec, seed], /no failure record/],
+      [[later, { ...failRec, core: M }, attemptRec, seed], /failure record's commits aren't its attempt's/],
+      [[later, { ...failRec, deployed_version: "x" }, attemptRec, seed], /deployed_version isn't a version id/],
+      [[later, failRec, { ...attemptRec, message: "auto-dev run 1 attempt 1" }, seed], /isn't a finished failure with this run's message/],
+      [[later, failRec, { ...attemptRec, run_attempt: "2" }, seed], /isn't a finished failure with this run's message/],
+      [[later, failRec, { ...attemptRec, state: "in_progress" }, seed], /isn't a finished failure/],
+      // (another deploy attempted after it: only the newest attempt can be what DEV serves)
+      [[{ ...attemptRec, run_id: "47600000000", message: "auto-dev run 47600000000 attempt 1" }, later, failRec, attemptRec, seed], /isn't the newest deploy attempt .*that is run 47600000000/],
+      // (records older than the baseline are never adopted)
+      [[{ ...seed, cloud: "e".repeat(40), seed: false, creator: BOT }, failRec, attemptRec, seed], /there is none/],
+      [REC, /isn't a run id/, "47541768323; rm"],
+      [REC, /isn't a run id/, "0"],
+      [[], /no baseline/],
+    ]) {
+      const d = go({ records, event: "workflow_dispatch", mode: "deploy", resume: true, adoption: facts(records, run ?? RUN) });
+      assert.equal(d.action, "stop", String(re));
+      assert.match(d.reason, re);
+      assert.match(d.reason, /^adopt_run "/);
+    }
+  });
+  test("adopt_run (finding 5, backlog): a second failed rollback, the adopting run's own, is adopted by its newest run; a run's newest attempt counts", () => {
+    // (run 77 left V1 live; run 78, adopting 77, deployed V2 and its rollback failed too: 78 is the newest attempt, its
+    // prior V1, and its failure record names V2)
+    const V2 = "22222222-2222-4222-8222-222222222222", C78 = "8".repeat(40);
+    const at78 = { ...attemptRec, cloud: C78, core: C78, run_id: "78", message: "auto-dev run 78 attempt 1", prior_version: V1 };
+    const f78 = { ...failRec, cloud: C78, core: C78, run_id: "78", deployed_version: V2 };
+    const rec = [f78, at78, failRec, attemptRec, seed];
+    assert.deepEqual([adoptionOf(rec, "78").deployed_version, adoptionOf(rec, "78").cloud], [V2, C78]);
+    assert.match(adoptionOf(rec, RUN).reason, /that is run 78/);
+    // (attempt 1 failed before its upload, attempt 2 deployed and its rollback failed: the newest attempt, 2)
+    const a2 = { ...attemptRec, run_attempt: "2", message: `auto-dev run ${RUN} attempt 2` };
+    const early = { ...failRec, deployed: "none", halt: false, outcome: "none" };
+    assert.deepEqual([adoptionOf([failRec, a2, early, attemptRec, seed], RUN).run_attempt, adoptionOf([failRec, a2, early, attemptRec, seed], RUN).message], ["2", `auto-dev run ${RUN} attempt 2`]);
+    assert.match(adoptionOf([a2, failRec, attemptRec, seed], RUN).reason, /no failure record of the run after its attempt/);
+  });
+}
+
 // ---- the log scan
 test("scan: a secret, its base64 or its URL form, is found; short values never match", () => {
   const ns = needles(["s3cr3t-value-ABC/+=", "short", ""]);
@@ -742,6 +873,20 @@ test("payload: a failure carries its step, deployed, outcome and halt; success i
   assert.match(p.manifest_sha256, /^[0-9a-f]{64}$/);
   assert.throws(() => run("success", art, out({ deployed: "unknown", ours: null })), /no Worker version/);
   assert.throws(() => run("success", artifactFor(M, CO), out({ deployed: "true", ours: V })), /RELEASE/);
+  assert.equal(p.adopted_run, undefined, "no adopt_run: the record as before");
+  // (a failure after cf deploy names the version this run deployed, when recover identified it, for adopt_run)
+  assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "rollback failed", deployed: "true", halt: true, version: V })).deployed_version, V);
+  assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "unknown", deployed: "unknown", halt: true, version: V })).deployed_version, undefined);
+  assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "rollback failed", deployed: "true", halt: true, version: "x" })).deployed_version, undefined);
+  // (a deploy with adopt_run notes the run it adopted: an audit note only)
+  writeFileSync(dec, JSON.stringify({ deploy: { main: M, core: CO, migrations: MIG, versionRoute: true, adoption: { run_id: "47541768323", version: "0800eb97-4bd2-4b00-9217-b35d9181a857", migrations_applied: MIG } } }));
+  const ap = run("success", art, out({ deployed: "true", ours: V }));
+  assert.deepEqual([ap.adopted_run, ap.worker_version, ap.migrations_applied, ap.cloud], ["47541768323", V, MIG, M]);
+  // (the success record's migrations_applied holds the adopted run's D1 inventory, all of it, or there is no record)
+  for (const inv of [[...MIG, { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) }], undefined]) {
+    writeFileSync(dec, JSON.stringify({ deploy: { main: M, core: CO, migrations: MIG, versionRoute: true, adoption: { run_id: "47541768323", version: "0800eb97-4bd2-4b00-9217-b35d9181a857", migrations_applied: inv } } }));
+    assert.throws(() => run("success", art, out({ deployed: "true", ours: V })), /doesn't hold the adopted run's D1 inventory/);
+  }
 });
 function artifactFor(cloud, core, release) {
   const root = tmp();
@@ -1324,4 +1469,10 @@ test("keys-dev report: absent and 'not attached yet' are no failure; any other k
     { check: ok, npm: "success", deploy: "success", readback: rb, health: { state: "failed", reason: "404" } },
     { check: ok, npm: "success", deploy: "success", readback: rb, health: null },
   ]) assert.equal(keysReport(s).failed, true, JSON.stringify(s));
+});
+
+test("the release checks that the hosted site serves every file the service worker precaches, after prepare-site", () => {
+  const sh = readFileSync(new URL("./build-release.sh", import.meta.url), "utf8");
+  assert.match(sh, /node web\/site-shell\.mjs web\/dist\/sw\.js web\/cloud\/site\/public \|\| die/);
+  assert.ok(sh.indexOf("node web/site-shell.mjs") > sh.indexOf("node web/cloud/prepare-site.mjs"), "the check reads prepare-site's copy");
 });
