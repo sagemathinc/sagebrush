@@ -123,7 +123,8 @@ except TypeError as e:
 plt.close("all")
 # (each wide-form vector 1-D; a bare 0-d array; a scalar dict entry draws no group)
 for label, data in [("range+2-D", [range(1, 4), np.array([[6, 7, 8], [9, 10, 11]])]), ("bare 0-d", np.array(1)),
-                    ("dict with 0-d", {"a": range(1, 4), "b": np.array(6)})]:
+                    ("dict with 0-d", {"a": range(1, 4), "b": np.array(6)}), ("dict with a number", {"a": [1, 2, 3], "b": 5}),
+                    ("dict with 2-D", {"a": [1, 2, 3], "b": np.array([[1, 2], [3, 4]])})]:
     fig, ax = plt.subplots()
     try:
         sns.boxplot(data=data, ax=ax)

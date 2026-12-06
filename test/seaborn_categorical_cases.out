@@ -35,3 +35,5 @@ lists h box 1 [6.75, 7.5, 8.25, 6.0, 9.0] []
 range+2-D -> ValueError
 bare 0-d -> TypeError
 dict with 0-d -> 1 boxes
+dict with a number -> 2 boxes
+dict with 2-D -> ValueError

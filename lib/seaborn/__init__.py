@@ -384,10 +384,17 @@ def _groups(data, x, y, orient, order=None):
             for c in cols:
                 if wanted is not None and str(c) not in wanted:
                     continue
-                if np.ndim(data[c]) == 0:
-                    # (a scalar entry: seaborn's wide form draws no group for it)
+                e = data[c]
+                if isinstance(e, np.ndarray) and e.ndim == 0:
+                    # (a 0-d array entry: seaborn's wide form draws no group for it)
                     continue
-                v = np.asarray(data[c], dtype=float).ravel()
+                if np.ndim(e) == 0:
+                    # (a plain number: a constant column, broadcast to the longest entry, as a DataFrame makes it)
+                    longest = max((len(x) for x in data.values() if np.ndim(x) == 1), default=1)
+                    e = [e] * longest
+                elif np.ndim(e) > 1:
+                    raise ValueError("Data must be 1-dimensional, got ndarray of shape %s instead" % (np.shape(e),))
+                v = np.asarray(e, dtype=float).ravel()
                 vals.setdefault(str(c), []).append(v[np.isfinite(v)])
             names = list(vals)
         else:
