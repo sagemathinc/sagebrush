@@ -21,7 +21,10 @@
 #     each reviewed by that person, with resume (the stop was recorded for that commit); ack_sync: JSON ["<path>", ...],
 #     exactly the changed sync-protocol files a sync stop listed (its decision's sync): the deploy then runs the DEV size
 #     probe and purge canary on the version it deployed, and a failure there rolls it back and halts; resume: true clears
-#     a halt (after a person has looked at the issue).
+#     a halt (after a person has looked at the issue); adopt_run: a run id, with resume, when that run's own deploy
+#     landed and its automatic rollback failed: only the prior-state check changes, to need the live version to be
+#     positively that run's own deploy (from the workflow's own records and job log); every gate keeps the real
+#     baseline (gates.mjs adoptionOf, plan.mjs adoptionFor, dev-state.mjs prior).
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
 # The release n is M's own (web/cloud/deploy/release-id.mjs derive), so every checkout here is a full clone; a deploy
 # never goes below the n DEV serves (gates.mjs): a rollback is a revert on master, deployed forward.
@@ -51,6 +54,10 @@ on:
         description: "deploy only: clear a halt (a rollback, a failed restore or an unknown outcome), after looking at the issue"
         type: boolean
         default: false
+      adopt_run:
+        description: "deploy only, with resume: the run id whose own deploy is live after its rollback failed; the prior-state check then needs the live version to be positively that run's (every gate keeps the real baseline)"
+        type: string
+        default: ""
   # (every 15 minutes, on exactly while web/cloud/deploy/auto-dev.config.json is: the workflow lint holds the two together;
   # turning the automation on uncomments these two lines and flips the switch, in one PR)
   # schedule:
@@ -97,6 +104,8 @@ jobs:
           ACK_DRIFT: ${{ inputs.ack_drift }}
           ACK_SYNC: ${{ inputs.ack_sync }}
           RESUME: ${{ inputs.resume }}
+          MODE: ${{ inputs.mode }}
+          ADOPT_RUN: ${{ inputs.adopt_run }}
         run: |
           CHECKOUT_HEAD=$(git rev-parse HEAD) node web/cloud/auto-dev/plan.mjs . > "$RUNNER_TEMP/decision.json"
           cat "$RUNNER_TEMP/decision.json"
