@@ -102,11 +102,12 @@ def lu_gate():
 def wrapper_checks():
     # Known failing output positions are explicit. Uninitialized oracle slots
     # are never read; the Sagebrush-only deterministic fill is tested in node.
+    # Intermediate tcrit=[1.5,1.7] continuation is target-only in
+    # test/scipy-integrate.test.ts: SciPy repeats a stale row instead.
     cases = [('ixpr',dict(ixpr=2),[0.,1.],1,'stale'),
              ('mxhnil',dict(mxhnil=-1),[0.,1.],1,'stale'),
              ('accuracy',dict(rtol=1e-20,atol=1e-20),[0.,1.],1,'stale'),
              ('mxstep',dict(mxstep=1),[0.,1.,2.],1,'current'),
-             ('tcrit',dict(tcrit=[1.5,1.7]),[0.,1.,2.],2,'stale'),
              ('mxordn',dict(mxordn=0),[0.,1.],1,'stale')]
     for name,kw,t,at,path in cases:
         calls=[0]
