@@ -1,6 +1,7 @@
 // The account, at the top right of the notebook and board pages' bars, beside Share: the one place it is. Signed out,
 // "Sign in", to the site's sign-in and back to this page; signed in, the account's initial, with a menu (who is signed
-// in, sync and storage where the page has them, Sign out); for any other answer (another status, a parse or network
+// in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
+// them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 
@@ -10,7 +11,7 @@ export const ACCOUNT_URL = "/api/share/me";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
-export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string };
+export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string };
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
@@ -18,16 +19,18 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
     const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", signal });
     if (r.status === 401) return { state: "out" };
     if (!r.ok) return { state: "none" };
-    return signedIn((await r.json()) as { name?: unknown; email?: unknown } | null);
+    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown } | null);
   } catch {
     return { state: "none" };
   }
 }
 
-const signedIn = (a: { name?: unknown; email?: unknown } | null): AccountState => {
+const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
   const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || "Your account";
-  return { state: "in", name, email };
+  // (the server's own id for the signed-in account, shown only to that account, in Account…)
+  const id = typeof a?.account_id === "string" ? a.account_id : "";
+  return { state: "in", name, email, id };
 };
 
 /** The account, from the page's own sharing check of the same endpoint (bounded by shareStatus's own timeout): an
@@ -63,7 +66,85 @@ const CSS = `
 .sbacct-who span { display: block; font-size: 12.5px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbacct-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sbacct-menu button:hover, .sbacct-menu button:focus-visible { background: var(--code, var(--board-hover, #f3f2ec)); outline: none; }
+.sbacct-dlg { width: min(500px, 94vw); padding: 18px 20px 16px; border-radius: 12px; border: 1px solid var(--line, var(--board-border, #d4d4cb));
+  background: var(--cell, var(--board-surface, #fff)); color: var(--fg, inherit); box-shadow: 0 12px 40px rgba(0, 0, 0, .22); font: 14px/1.45 system-ui, sans-serif; }
+.sbacct-dlg::backdrop { background: rgba(0, 0, 0, .28); }
+.sbacct-dlg h2 { margin: 0 0 14px; font-size: 17px; }
+.sbacct-dlg section { padding: 0 0 10px; }
+.sbacct-row { display: grid; grid-template-columns: 6.5em 1fr auto; gap: 4px 10px; align-items: center; margin: 0; padding: 6px 0; }
+.sbacct-row dt { opacity: .75; }
+.sbacct-row dd { margin: 0; overflow-wrap: anywhere; }
+.sbacct-row code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; white-space: nowrap; }
+.sbacct-dlg button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--code, var(--board-hover, #f3f2ec)); color: inherit; }
+@media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
+.sbacct-dlg footer { display: flex; justify-content: flex-end; padding-top: 6px; }
+.sbacct-dlg footer button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
 `;
+
+/** One row of the Account dialog: a label, its value, and an optional copy button for the value. */
+type Row = { label: string; value: string; mono?: boolean; copy?: boolean };
+/** The Account dialog's sections, in order: the place to add later settings.  Only the signed-in account's own data. */
+const accountSections = (a: { email: string; id: string }): Row[][] => [
+  [{ label: "Email", value: a.email || "None on file" }, { label: "Account id", value: a.id || "Unknown", mono: true, copy: !!a.id }],
+];
+
+/** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
+ * button); Escape, Done or the backdrop closes it, and it is removed when closed. */
+export function openAccountDialog(a: { email: string; id: string }): HTMLDialogElement {
+  const dlg = document.createElement("dialog");
+  dlg.className = "sbacct-dlg";
+  dlg.setAttribute("aria-labelledby", "sbacct-dlg-title");
+  const h = document.createElement("h2");
+  h.id = "sbacct-dlg-title";
+  h.textContent = "Account";
+  dlg.append(h);
+  for (const rows of accountSections(a)) {
+    const sec = document.createElement("section");
+    for (const r of rows) {
+      const dl = document.createElement("dl");
+      dl.className = "sbacct-row";
+      const dt = document.createElement("dt");
+      dt.textContent = r.label;
+      const dd = document.createElement("dd");
+      const v = document.createElement(r.mono ? "code" : "span");
+      v.textContent = r.value;
+      dd.append(v);
+      dl.append(dt, dd);
+      if (r.copy) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "Copy";
+        b.setAttribute("aria-label", `Copy ${r.label.toLowerCase()}`);
+        b.onclick = async () => {
+          try { await navigator.clipboard.writeText(r.value); b.textContent = "Copied"; }
+          catch { getSelection()?.selectAllChildren(v); b.textContent = "Selected"; }
+          setTimeout(() => (b.textContent = "Copy"), 1500);
+        };
+        dl.append(b);
+      }
+      sec.append(dl);
+    }
+    dlg.append(sec);
+  }
+  const foot = document.createElement("footer");
+  const done = document.createElement("button");
+  done.type = "button";
+  done.textContent = "Done";
+  done.onclick = () => dlg.close();
+  foot.append(done);
+  dlg.append(foot);
+  // (a click on the backdrop, outside the dialog's box, closes it; one inside its padding doesn't)
+  dlg.addEventListener("click", (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
+  });
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  done.focus();
+  return dlg;
+}
 
 /** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. */
 export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; destroy(): void } {
@@ -116,6 +197,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       b.onclick = () => { close(); run(); };
       menu.append(b);
     };
+    item("Account…", () => void openAccountDialog(a));
     if (host.storage) item("Sync and storage…", host.storage);
     item("Sign out", () => void signOut());
     btn.onclick = () => {
