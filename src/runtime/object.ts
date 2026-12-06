@@ -798,7 +798,13 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     // PEP 562: a module-level __getattr__ answers for missing attributes
     const g = Object.prototype.hasOwnProperty.call(o, "__getattr__") ? o.__getattr__ : undefined;
     if (g !== undefined && name !== "__getattr__") {
-      if (dflt === undefined) return callObj(g, [name]);
+      if (dflt === undefined) {
+        try {
+          return callObj(g, [name]);
+        } catch (e: any) {
+          throw missingContext(e, name, o);
+        }
+      }
       try {
         return callObj(g, [name]);
       } catch (e: any) {
@@ -815,10 +821,20 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
       if (v !== lazy) return v;
     }
     if (dflt !== undefined) return dflt;
-    raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name);
+    raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o);
   }
   if (dflt !== undefined) return dflt;
-  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`, t.$dict.get("__sagebrush_missing__"), name);
+  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`, t.$dict.get("__sagebrush_missing__"), name, o);
+}
+
+// (as CPython's set_attribute_error_context: an AttributeError from a module's __getattr__ with neither name nor
+// obj set gets both)
+function missingContext(e: any, name: string, o: any): any {
+  if (e !== null && typeof e === "object" && e.$cls !== undefined && isinstance(e, T.AttributeError) && (e.name ?? null) === null && (e.$obj ?? null) === null) {
+    e.name = name;
+    e.$obj = o;
+  }
+  return e;
 }
 
 // What a library class or module of Sagebrush's that lacks a public name
@@ -831,12 +847,14 @@ function ownMissing(m: any): any {
 // (the AttributeError of the hook's own type, its `error`, which adds the hint
 // only when it is shown, from its name and hook: a miss that hasattr() catches
 // costs no more than a plain one)
-function raiseMissing(msg: string, h: any, name: string): never {
-  // (a private name, or a package's submodule not imported yet: CPython's plain AttributeError)
-  if (h === undefined || name.startsWith("_") || h.$submodules?.includes(name)) raise(T.AttributeError, msg);
-  const e = newException(h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
+function raiseMissing(msg: string, h: any, name: string, o: any): never {
+  // (a private name, or a package's submodule not imported yet: CPython's plain AttributeError; either way with name
+  // and obj, as CPython's)
+  const plain = h === undefined || name.startsWith("_") || h.$submodules?.includes(name);
+  const e = newException(plain ? T.AttributeError : h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
   e.name = name;
-  e._hint = h;
+  e.$obj = o;
+  if (!plain) e._hint = h;
   if (handledExceptions.length !== 0) setContext(e);
   throw e;
 }

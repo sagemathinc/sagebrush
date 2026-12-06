@@ -28,6 +28,8 @@ __all__ = [
 
 # (a public name Sagebrush's pandas lacks, and pandas too: an AttributeError that says it is not in Sagebrush yet)
 __sagebrush_missing__ = _hint("pandas")
+# (this module, the obj of its AttributeError, as CPython's)
+import pandas as _self  # noqa: E402
 
 
 def __getattr__(name):
@@ -36,4 +38,4 @@ def __getattr__(name):
         # (the builtin NotImplementedError, not the one that is also an AttributeError: `from pandas import name`
         # turns an AttributeError into a bare ImportError, losing the message)
         raise NotImplementedError("pandas.%s is not in Sagebrush's pandas 0.x subset" % name)
-    raise _missing("module 'pandas' has no attribute '%s'" % name, __sagebrush_missing__, name)
+    raise _missing("module 'pandas' has no attribute '%s'" % name, __sagebrush_missing__, name, _self)

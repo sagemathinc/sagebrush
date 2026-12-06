@@ -106,3 +106,7 @@ True
 (True, False)
 == pickle
 [(True, True, 'no_such_name'), (True, True, 'no_such_name'), (True, True, 'no_such_name'), (True, True, 'no_such_name')]
+== subclass.metaclass-module
+[(False, 42, 'AttributeError'), (False, 42, 'AttributeError')]
+== name-obj
+[('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True)]

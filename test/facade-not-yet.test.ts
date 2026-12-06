@@ -94,7 +94,7 @@ for mod in ${JSON.stringify(MODULES)}:
         print(mod, "has", N)
     except AttributeError as e:
         if not (type(e) is not builtins.AttributeError and str(e) == "module '%s' has no attribute '%s': %s" % (mod, N, hint)
-                and repr(e) == "AttributeError(%r)" % str(e)):
+                and repr(e) == "AttributeError(%r)" % str(e) and e.name == N and e.obj is m):
             print(mod, "attribute:", type(e), repr(str(e)))
     if hasattr(m, N) or getattr(m, N, "d") != "d":
         print(mod, "hasattr/getattr default")
@@ -107,7 +107,7 @@ for mod in ${JSON.stringify(MODULES)}:
     try:
         getattr(m, "_" + N)
     except AttributeError as e:
-        if type(e) is not builtins.AttributeError or str(e) != "module '%s' has no attribute '_%s'" % (mod, N):
+        if type(e) is not builtins.AttributeError or str(e) != "module '%s' has no attribute '_%s'" % (mod, N) or e.name != "_" + N or e.obj is not m:
             print(mod, "private:", type(e), repr(str(e)))
     if hasattr(m, "_" + N) or getattr(m, "_" + N, "d") != "d":
         print(mod, "private hasattr/getattr default")
@@ -138,6 +138,30 @@ print(matplotlib.animation.__name__)
     "True module 'sympy' has no attribute 'abc'", `True module 'plotly' has no attribute "_can't"`,
     `False module 'plotly' has no attribute "can't": plotly.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
     "matplotlib.animation", ""].join("\n"));
+});
+
+test("each miss's name and obj, as CPython's: a submodule not imported yet, private and public names, the plain error and the hinted one; AttributeError's keywords", () => {
+  // (as CPython 3.14 with SymPy, matplotlib and plotly: name and obj set on every miss; pickled, name kept and obj None)
+  const out = run(`
+import pickle
+import matplotlib, plotly, sympy, numpy
+for m, n in ((sympy, "abc"), (matplotlib, "animation"), (plotly, "express"), (sympy, "_nope"), (numpy, "_nope"),
+             (numpy, "sagebrush_no_such_name"), (plotly, "sagebrush_no_such_name")):
+    try:
+        getattr(m, n)
+    except AttributeError as e:
+        r = pickle.loads(pickle.dumps(e))
+        print(n, e.name == n, e.obj is m, r.name == n, r.obj)
+e = AttributeError("m", name="a", obj=1)
+print(e.name, e.obj, AttributeError("m").name, AttributeError("m").obj)
+try:
+    AttributeError("m", nope=1)
+except TypeError as e:
+    print(e)
+`);
+  assert.equal(out, ["abc True True True None", "animation True True True None", "express True True True None", "_nope True True True None",
+    "_nope True True True None", "sagebrush_no_such_name True True True None", "sagebrush_no_such_name True True True None",
+    "a 1 None None", "AttributeError() got an unexpected keyword argument 'nope'", ""].join("\n"));
 });
 
 test("the errors pickle as CPython's: a plain AttributeError with the message shown and its name; the ImportError as itself", () => {
@@ -179,14 +203,14 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
         print(path, "has", N)
     except AttributeError as e:
         want = "'%s' object has no attribute '%s': %s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python, or the search box)" % (t, N, path, N, N)
-        if type(e) is builtins.AttributeError or str(e) != want:
+        if type(e) is builtins.AttributeError or str(e) != want or e.name != N or e.obj is not obj:
             print(path, type(e), repr(str(e)))
     if hasattr(obj, N) or getattr(obj, N, 0) != 0:
         print(path, "hasattr/getattr default")
     try:
         getattr(obj, "_" + N)
     except AttributeError as e:
-        if type(e) is not builtins.AttributeError or str(e) != "'%s' object has no attribute '_%s'" % (t, N):
+        if type(e) is not builtins.AttributeError or str(e) != "'%s' object has no attribute '_%s'" % (t, N) or e.name != "_" + N or e.obj is not obj:
             print(path, "private:", type(e), repr(str(e)))
     # (the protocols the stack probes for, by hasattr: as before, never the hint)
     for probe in ("__array_priority__", "_repr_html_", "__wrapped__", "_ipython_display_"):
@@ -201,9 +225,9 @@ class Mine(sympy.Symbol):
 try:
     Mine("y").sagebrush_no_such_name
 except AttributeError as e:
-    print(type(e) is builtins.AttributeError, e)
+    print(type(e) is builtins.AttributeError, e, e.name)
 `);
-  assert.equal(out, ["True True True no sum", "True 'Mine' object has no attribute 'sagebrush_no_such_name'", ""].join("\n"));
+  assert.equal(out, ["True True True no sum", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
 });
 
 test("the error shown: a traceback reads AttributeError, with the hint", () => {

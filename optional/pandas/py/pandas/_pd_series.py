@@ -728,12 +728,12 @@ class Series(object):
         from ._pd_names import SERIES
         if name in SERIES:
             raise unsupported_name("Series.%s" % name)
-        # (a private name, or a user's subclass: the plain AttributeError, as pandas')
-        if name.startswith("_") or type(self).__module__ != __name__:
-            raise AttributeError("'Series' object has no attribute '%s'" % name)
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
+        # AttributeError, as pandas')
+        if name.startswith("_") or type(self) is not Series:
+            raise AttributeError("'Series' object has no attribute '%s'" % name, name=name, obj=self)
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
-        e = NotInSagebrushYet("'Series' object has no attribute '%s'" % name)
-        e.name = name
+        e = NotInSagebrushYet("'Series' object has no attribute '%s'" % name, name=name, obj=self)
         e._pd_hint = _HINT
         raise e
 

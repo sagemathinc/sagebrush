@@ -1866,23 +1866,22 @@ function notYetHint(what: string, submodules: any[]): any {
   h.$submodules = submodules;
   return h;
 }
-// (the error for `name`, missing from module `mod` (its name), with CPython's message: a plain AttributeError for a
-// private name, a submodule not imported yet or a module with no hook, else the one whose str() adds the hint)
-export function notYetMissing(msg: any, name: any, h: any): any {
-  if (typeof name !== "string" || h === undefined || h === null || name.startsWith("_") || h.$submodules?.includes(name)) return T.AttributeError(msg);
-  const e = Ty.NotYetError(msg);
+// (the error for `name`, missing from module `mod`, with CPython's message, name and obj (the module): a plain
+// AttributeError for a private name, a submodule not imported yet or a module with no hook, else the one whose str()
+// adds the hint)
+export function notYetMissing(msg: any, name: any, mod: any): any {
+  const h = mod !== undefined && mod !== null && Object.prototype.hasOwnProperty.call(mod, "__sagebrush_missing__") ? mod.__sagebrush_missing__ : undefined;
+  const plain = typeof name !== "string" || h === undefined || h === null || name.startsWith("_") || h.$submodules?.includes(name);
+  const e = plain ? T.AttributeError(msg) : Ty.NotYetError(msg);
   e.name = name;
-  e._hint = h;
+  e.$obj = mod ?? null;
+  if (!plain) e._hint = h;
   return e;
-}
-function moduleHook(name: any): any {
-  const mod = typeof name === "string" ? dictGet(sysModules, name) : undefined;
-  return mod !== undefined && mod !== null && Object.prototype.hasOwnProperty.call(mod, "__sagebrush_missing__") ? mod.__sagebrush_missing__ : undefined;
 }
 newBuiltinModule("_not_yet", (m) => {
   m.AttributeError = m.NotInSagebrushYet = Ty.NotYetError;
   // (missing(message, name, __name__): the error a module's own __getattr__ raises for `name`)
-  m.missing = builtin((msg: any, name: any, mod: any) => notYetMissing(msg, name, moduleHook(mod)), "missing");
+  m.missing = builtin((msg: any, name: any, mod: any) => notYetMissing(msg, name, typeof mod === "string" ? dictGet(sysModules, mod) : undefined), "missing");
   m.hint = builtin((what: any, ...submodules: any[]) => notYetHint(String(what), submodules), "hint");
   m.install = builtin((name: any, ...submodules: any[]) => {
     const mod = dictGet(sysModules, name);

@@ -86,3 +86,27 @@ case("subclass.missing", lambda: (type(raised(MyFrame({"a": [1]}), "no_such_name
 case("pickle", lambda: [(lambda e, r: (type(r) is builtins.AttributeError, str(r) == str(e), r.name))(
     raised(obj, "no_such_name"), __import__("pickle").loads(__import__("pickle").dumps(raised(obj, "no_such_name"))))
     for obj in (s, df, df.columns, pd)])
+
+# (a user's subclass whose metaclass has a __module__ that raises: hasattr() and getattr()'s default as pandas', the
+# subclass told by identity, nothing of the user's read)
+class _RaisingModule(type):
+    @property
+    def __module__(cls):
+        raise RuntimeError("the metaclass's __module__ was read")
+
+
+class MetaFrame(pd.DataFrame, metaclass=_RaisingModule):
+    pass
+
+
+class MetaSeries(pd.Series, metaclass=_RaisingModule):
+    pass
+
+
+case("subclass.metaclass-module", lambda: [(hasattr(o, "no_such_name"), getattr(o, "no_such_name", 42),
+                                            type(raised(o, "no_such_name")).__name__)
+                                           for o in (MetaFrame({"a": [1]}), MetaSeries([1]))])
+# (each miss's name and obj, as CPython's: public and private, of the module, pandas.errors, an object and a subclass)
+case("name-obj", lambda: [(raised(o, n).name, raised(o, n).obj is o)
+                          for o in (s, df, df.columns, pd, pd.errors, MyFrame({"a": [1]}))
+                          for n in ("no_such_name", "_no_such_name")])

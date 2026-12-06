@@ -55,12 +55,11 @@ def hint(what):
     return h
 
 
-def missing(message, h, name):
-    """the AttributeError for `name`, missing: CPython's `message`, and for a public name the hint that h, a hook or
-    a class's name, gives when shown"""
+def missing(message, h, name, obj=None):
+    """the AttributeError for `name`, missing from `obj`: CPython's `message`, name and obj, and for a public name the
+    hint that h, a hook or a class's name, gives when shown"""
     if name.startswith("_"):
-        return _BuiltinAttributeError(message)
-    e = NotInSagebrushYet(message)
-    e.name = name
+        return _BuiltinAttributeError(message, name=name, obj=obj)
+    e = NotInSagebrushYet(message, name=name, obj=obj)
     e._pd_hint = h
     return e

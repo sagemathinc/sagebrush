@@ -1042,12 +1042,12 @@ class DataFrame(object):
             from ._pd_names import DATAFRAME
             if name in DATAFRAME:
                 raise unsupported_name("DataFrame.%s" % name)
-        # (a private name, or a user's subclass: the plain AttributeError, as pandas')
-        if name.startswith("_") or type(self).__module__ != __name__:
-            raise AttributeError("'DataFrame' object has no attribute '%s'" % name)
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
+        # AttributeError, as pandas')
+        if name.startswith("_") or type(self) is not DataFrame:
+            raise AttributeError("'DataFrame' object has no attribute '%s'" % name, name=name, obj=self)
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
-        e = NotInSagebrushYet("'DataFrame' object has no attribute '%s'" % name)
-        e.name = name
+        e = NotInSagebrushYet("'DataFrame' object has no attribute '%s'" % name, name=name, obj=self)
         e._pd_hint = _HINT
         raise e
 

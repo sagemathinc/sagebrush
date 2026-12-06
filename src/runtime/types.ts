@@ -1205,7 +1205,19 @@ exc("KeyError", LookupError, (c) => {
   method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
-const AttributeError = exc("AttributeError", Exception);
+// (as CPython's AttributeError_init: keyword-only name and obj, None until set; obj kept out of the instance dict and
+// so of the pickled state, as CPython's AttributeError_getstate keeps only name)
+const AttributeError = exc("AttributeError", Exception, (c) => {
+  c.$dict.set("name", null);
+  getset(c, "obj", (o) => o.$obj ?? null, (o, v) => void (o.$obj = v), (o) => void (o.$obj = null));
+  const init = method(c, "__init__", (self: any, ...args: any[]) => baseInit(self, ...args));
+  init.$kw = (pos: any[], names: string[], values: any[]) => {
+    for (const k of names) if (k !== "name" && k !== "obj") raise(T.TypeError, `${typeName(pos[0])}() got an unexpected keyword argument '${k}'`);
+    baseInit(...pos);
+    names.forEach((k, i) => (k === "obj" ? (pos[0].$obj = values[i]) : (pos[0].name = values[i])));
+    return null;
+  };
+});
 // The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
 // have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint
 // of its hook, _hint (where to search for what Sagebrush has), made only when it is shown: a miss that hasattr()
