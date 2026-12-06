@@ -2150,8 +2150,10 @@ class Panel:
         nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments, Quiver)) and p.bbox() is None
                                 for p in prims)
         # (an inverted axis is a view set: data without a finite value keeps it, as matplotlib's mutated viewLim)
-        nf = [(nonfinite or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
-                                         and p.options.get("autoscale_request") for p in prims)))
+        # (a plot that made no line asks to autoscale too, as matplotlib's plot always does: that axis from nothing)
+        nf = [(nonfinite or (mpl and o.get(a + "autoscale_empty"))
+               or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
+                               and p.options.get("autoscale_request") for p in prims)))
               and not o.get(a + "invert") for a in ("x", "y")]
         if mx:
             xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nf[0])
