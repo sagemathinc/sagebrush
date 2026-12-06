@@ -258,6 +258,8 @@ export function parseArgs(argv) {
     if (k === "--long") a.long = true;
     else if (k === "--post") a.post = true;
     else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
+    else if (k === "--installation-id" && i + 1 < argv.length) a.installationId = argv[++i];
+    else if (k === "--kms-key-version" && i + 1 < argv.length) a.kmsKeyVersion = argv[++i];
     else if (k === "--ledger" && i + 1 < argv.length) a.ledger = argv[++i];
     else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
@@ -282,7 +284,9 @@ export function parseArgs(argv) {
   const under = (a, b) => { const r = relative(b, a); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
   const inside = (p, dir) => forms(p).some((f) => [resolve(dir), real(dir)].some((d) => under(f, d)));
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
-  if (a.post && !/^[0-9]{1,12}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
+  if (a.post && !/^[1-9][0-9]{0,11}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
+  if (a.installationId != null && !/^[1-9][0-9]{0,11}$/.test(String(a.installationId))) throw new Error("--installation-id is the installation's number");
+  if (a.kmsKeyVersion != null && !/^[1-9][0-9]{0,3}$/.test(String(a.kmsKeyVersion))) throw new Error("--kms-key-version is 1 to 9999");
   return a;
 }
 
@@ -341,22 +345,33 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
   return wrote;
 }
 
-// The VMs and the poster, as the arguments ask: shared with the service (service.mjs)
-export async function wire(a) {
-  const vmModule = await import(a.vm);
+// The VMs and the poster, as the arguments ask: shared with the service (service.mjs).  (the VM module and fetch are
+// parameters so a test can see what the arguments reach)
+export async function wire(a, { vmModule = null, fetch: f = fetch } = {}) {
+  vmModule ??= await import(a.vm);
   const vm = makeVm(vmModule, a);
   let post = null, check = null;
   if (a.post) {
-    const { checkRun, kmsSigner, postNeutral } = await import("./github.mjs");
-    const sign = kmsSigner({ token: vmModule.metadataToken });
-    post = (line) => postNeutral(line, { appId: a.appId, sign });
+    const { checkRun, kmsKey, kmsSigner, postNeutral } = await import("./github.mjs");
+    const sign = kmsSigner({ token: vmModule.metadataToken, key: kmsKey(Number(a.kmsKeyVersion ?? 1)), fetch: f });
+    const installationId = a.installationId ?? null;
+    post = (line) => postNeutral(line, { appId: a.appId, installationId, sign, fetch: f });
     // (a train's check run: created, then updated: train.mjs)
-    check = (id, body) => checkRun(id, body, { appId: a.appId, sign, what: "train check" });
+    check = (id, body) => checkRun(id, body, { appId: a.appId, installationId, sign, fetch: f, what: "train check" });
   }
   return { vm, post, check };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain() && process.argv.length <= 2) {
   // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
   //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
   //  wait on each other and node exits 13)
@@ -364,7 +379,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
     console.error(`controller: ${e.message}`);
     process.exit(1);
   });
-} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+} else if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

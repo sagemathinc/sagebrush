@@ -271,7 +271,8 @@ def _v_figsize(key, v):
 
 def _v_titleloc(key, v):
     # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
-    # location's own str, whatever the value's __str__ says)
+    # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
+    # ValidateInStrings, matplotlib License)
     for loc in ("left", "center", "right"):
         if v == loc:
             return loc

@@ -18,6 +18,8 @@ def index(a):
     # int (a strict subclass is deprecated, and becomes its exact int value)
     # (Sagebrush's numpy.bool is an int subclass that NumPy's is not, and
     # marks itself as no index, with its C type's name)
+    if type(a) is int:
+        return a  # (the common case first: no attribute lookups, which cost an exception each when missing)
     not_index = getattr(type(a), "_pyjs_not_an_index", None)
     if isinstance(a, int) and not not_index:
         return int.__pos__(a)

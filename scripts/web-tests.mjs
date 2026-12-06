@@ -28,6 +28,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { read as readQuarantine } from "./quarantine.mjs";
 
 const HEAD_LINES = 40;
 const TARGET = /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*)?(\.[0-9]+)?$/;
@@ -319,6 +320,18 @@ function runParallel(runs, workers, target) {
   });
 }
 
+// The flake quarantine (scripts/quarantine.mjs, test/quarantine.json): a web entry's suite (its script) is skipped, all
+// its runs, in a pull request's and a merge group's run, the gate; every other run (the nightly long tier, a push, a
+// dispatch, a run here) runs it, as does SB_QUARANTINE=off.  {keep, skipped: [{run, entry}]}
+export const GATE_EVENTS = new Set(["pull_request", "merge_group"]);
+export function quarantined(runs, list, env = process.env) {
+  if (!GATE_EVENTS.has(env.GITHUB_EVENT_NAME) || env.SB_QUARANTINE === "off") return { keep: runs, skipped: [] };
+  const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
+  const keep = [], skipped = [];
+  for (const r of runs) (web.has(r.file) ? skipped.push({ run: r, entry: web.get(r.file) }) : keep.push(r));
+  return { keep, skipped };
+}
+
 function main(argv) {
   const [cmd, ...rest] = argv;
   if (cmd === "check") {
@@ -376,6 +389,19 @@ function main(argv) {
       return 1;
     }
     const label = target + (spec ? ` shard ${spec}` : "");
+    // (after the shard: a skip never moves another suite to another shard)
+    let skipped;
+    try {
+      ({ keep: runs, skipped } = quarantined(runs, readQuarantine(process.env.SB_QUARANTINE_LIST || undefined)));
+    } catch (e) {
+      console.error(`::error::the flake quarantine list is malformed: ${e.message}`);
+      return 1;
+    }
+    for (const { run, entry } of skipped) console.log(`quarantine: skipped (it runs nightly): ${run.target}: ${command(run)} (#${entry.issue}, until ${entry.expires})`);
+    if (runs.length === 0) {
+      console.log(`web-tests: every suite of ${label} is quarantined: nothing to run`);
+      return 0;
+    }
     if ((WORKERS[target] ?? 1) > 1)
       return runParallel(runs, WORKERS[target], label);
     let ran = 0;
