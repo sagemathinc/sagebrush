@@ -797,6 +797,17 @@ def _rgba_list(c):
     return [_to_rgba(v if isinstance(v, str) else tuple(v)) for v in c]
 
 
+def _css_own_alpha(v):
+    """a color scatter's c= gives a point, as drawn: with its own alpha when it has one below 1 (an RGBA tuple, a
+    "#rrggbbaa" string), as matplotlib's facecolors keep it"""
+    css = to_color(_to_rgba(v) if isinstance(v, str) else v)
+    a = _to_rgba(v)[3] if isinstance(v, str) else float(v[3]) if isinstance(v, (tuple, list)) and len(v) == 4 else 1.0
+    if not 0 <= a < 1 or not css.startswith("#") or len(css) != 7:
+        return css
+    return "rgba(%d, %d, %d, %s)" % (int(css[1:3], 16), int(css[3:5], 16), int(css[5:7], 16),
+                                     ("%.6f" % a).rstrip("0").rstrip(".") or "0")
+
+
 def _mapped_css(t, cmap, alpha=None):
     """the CSS colors of normalized values t through a colormap object, as drawn: 'none' (no fill) for the
     transparent "bad" color (a value the norm masked, or a map of no colors); alpha, if given, replacing each color's
@@ -2108,8 +2119,7 @@ class Axes:
                     alpha = None
                 clim = (nrm.vmin, nrm.vmax)
             else:
-                colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
-                          for v in carr]
+                colors = ["none" if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)
@@ -2938,7 +2948,10 @@ class Axes:
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
         # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
-        art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
+        if live is not None:
+            # (its norm, im.norm, the one get_clim reads: a norm assigned later, its bounds)
+            art.norm = live
+        art.get_clim = (lambda: (art.norm.vmin, art.norm.vmax)) if live is not None else (lambda: art._clim)
         art.get_cmap = lambda: _cmap_object(art.cmap)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
@@ -5047,9 +5060,13 @@ class Colorbar:
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
     a scatter colored by values, a ScalarMappable)."""
 
-    def __init__(self, mappable, cax, orientation="vertical"):
+    def __init__(self, mappable, cax, orientation="vertical", plain=False):
         self.mappable, self.ax, self.orientation = mappable, cax, orientation
         across = orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
+        from matplotlib.colors import LogNorm
+        # (a log norm's colorbar, unless boundaries or values given (their own scale): its long axis log, as
+        # matplotlib's)
+        log = not plain and isinstance(getattr(mappable, "norm", None), LogNorm)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
             L = mappable.levels
             rects = [(L[i], 0.0, L[i + 1] - L[i], 1.0) if across else (0.0, L[i], 1.0, L[i + 1] - L[i])
@@ -5059,6 +5076,10 @@ class Colorbar:
         else:
             import numpy as np
             lo, hi = mappable.get_clim()
+            if log and not (lo is not None and hi is not None and 0 < lo < float("inf") and 0 < hi < float("inf")):
+                # (bounds a log scale can't take, as an autoscaled LogNorm of no positive value leaves them:
+                # matplotlib's error)
+                raise ValueError("Invalid vmin or vmax")
             if lo is None or hi is None:
                 # (an unscaled norm, as a ScalarMappable's without set_array: matplotlib's colorbar makes it 0 to 1)
                 lo, hi = 0.0, 1.0
@@ -5066,7 +5087,8 @@ class Colorbar:
                     mappable.set_clim(lo, hi)
             lo, hi = float(lo), float(hi)
             if not hi > lo:
-                lo, hi = lo - 0.5, hi + 0.5
+                # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
+                lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
@@ -5088,6 +5110,12 @@ class Colorbar:
         else:
             cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
                               "yaxis_side": "right", "_colorbar": True})
+        # (the long axis's scale: log for a log norm; a colorbar axes reused, its earlier bar's log scale not kept)
+        get_scale, set_scale = getattr(cax, "get_%sscale" % self._long()), getattr(cax, "set_%sscale" % self._long())
+        if log:
+            set_scale("log")
+        elif get_scale() != "linear":
+            set_scale("linear")
 
     def _long(self):
         # (the axis the values run along: y, x for a horizontal colorbar)
@@ -5166,7 +5194,7 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             parent._cb_box = True
         fig.axes.append(cax)
     orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
-    cb = Colorbar(mappable, cax, orientation)
+    cb = Colorbar(mappable, cax, orientation, plain=kw.get("boundaries") is not None or kw.get("values") is not None)
     # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
     # matplotlib's)
     cb.set_label(kw.get("label", ""))

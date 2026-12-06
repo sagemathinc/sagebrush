@@ -25,6 +25,7 @@ import { ND_MATMUL_MIN, ndMatmul, useNd } from "./nd";
 import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
+import * as RK from "./rk";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -1237,6 +1238,60 @@ const LEGACY_COPY_WARNING =
   "__array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword";
 const NO_COPY_ERROR =
   "Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.";
+// fromPy's fast path: a list or tuple (exactly) of exact Python floats into
+// float64, or of exact Python ints a double holds (|v| <= 2**53 - 1) into
+// int64, with no dtype or one naming that dtype read without any call
+// (flatDtype): one pass that checks each element and stores it, as discover
+// and fill would (a float's value as toNum gives it, NaN's payload included;
+// an int's as admitWide's v + 0). Anything else (an empty one, a bool, a
+// subclass, a NumPy scalar, a bigint, ints and floats mixed, a nested
+// sequence, a limit the array would pass) gives null at once: the general
+// path, from the start, as before (nothing is allocated here before every
+// element is checked)
+function flatFromPy(x: any, dtype: any): NDArray | null {
+  if (!Array.isArray(x)) return null;
+  const t = Obj.typeOf(x), n = x.length;
+  if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null;
+  const want = flatDtype(dtype);
+  if (want === undefined) return null;
+  const v0 = x[0];
+  const ints = typeof v0 === "number" && Number.isInteger(v0);
+  const dt = ints ? D.int64 : D.float64;
+  if (want !== null && want !== dt) return null;
+  // (every element checked before the array is made: a list the general path takes costs no allocation here)
+  if (ints) {
+    for (let k = 0; k < n; k++) {
+      const v = x[k];
+      if (typeof v !== "number" || !Number.isSafeInteger(v)) return null;
+    }
+  } else {
+    for (let k = 0; k < n; k++) {
+      const v = x[k];
+      if (typeof v === "number" ? Number.isInteger(v) : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)) return null;
+    }
+  }
+  const out = empty([n], dt), d = out.data;
+  if (ints) for (let k = 0; k < n; k++) d[k] = x[k] + 0;
+  else for (let k = 0; k < n; k++) {
+    const v = x[k];
+    d[k] = typeof v === "number" ? v : v.v;
+  }
+  return out;
+}
+// (the dtype flatFromPy takes: null for none, float64 or int64 when the
+// argument names it as toDtype reads it, with no call and no error possible;
+// undefined for any other, left to toDtype)
+function flatDtype(x: any): DType | null | undefined {
+  if (x === null || x === undefined) return null;
+  let dt: DType | undefined;
+  if (x instanceof DType) dt = x;
+  else if (typeof x === "string") dt = ALIASES[x] === "float64" ? D.float64 : ALIASES[x] === "int64" ? D.int64 : undefined;
+  else if (typeDtypes.has(x)) dt = typeDtypes.get(x);
+  else if (x === T.float) dt = D.float64;
+  else if (x === T.int) dt = D.int64;
+  return dt === D.float64 || dt === D.int64 ? dt : undefined;
+}
+
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
@@ -1259,6 +1314,8 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   }
   if (given && objSpec(dtype)) return strOK ? (objFromPy(x) as any) : objRefuse();
   if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
+  const flat = flatFromPy(x, dtype);
+  if (flat !== null) return flat;
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
   // error for a number expected)
   const objs = (): NDArray => {
@@ -6840,6 +6897,12 @@ newBuiltinModule("_numpy", (m) => {
     O.registerFloat64Fast(cls, t, f);
     return null;
   });
+  // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
+  fn("_rk_stage", RK.rkStage);
+  fn("_rk_bcomb", RK.rkBcomb);
+  fn("_rk_error_norm", RK.rkErrorNorm);
+  fn("_rk_scale", RK.rkScale);
+  fn("_rk_interp_q", RK.rkInterpQ);
   fn("register_scalar", (name: string, cls: any) => {
     scalarCtors[name] = cls;
     typeDtypes.set(cls, D[name]);
