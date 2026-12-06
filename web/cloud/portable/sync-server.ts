@@ -24,7 +24,7 @@ export interface SyncServerOptions {
   dataDir: string;
   stateDir: string;
   bucket: PortableR2Bucket;
-  /** the Worker's text bindings and secrets (SESSION_KEY, SYNC_ACCOUNTS, COCALC_ORIGIN, ...) */
+  /** the Worker's text bindings and secrets (SESSION_KEY, SYNC_ACCOUNTS, ...) */
   vars: Record<string, string>;
   hostname?: string;
   port?: number;

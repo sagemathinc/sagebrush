@@ -1,16 +1,20 @@
 // ci: web-sync.10 order=50
 // DEV's fixed test plan once its guard is gone (CORR-CLOUD26-1): a synthetic account that turned sync on with
 // SHARE_DEV 1 and the fixed plan, then the same storage under a deploy whose bindings no longer give it that plan.
-// Three runs of one Worker on one persisted storage (Durable Objects, D1, R2), as three deploys would be:
+// Three runs of one Worker on one persisted storage (Durable Objects, D1, R2), as three deploys would be.  Plans other
+// than the fixed one come from the test entry's plan seam (share/test-plans.ts): the test_plans table, made in run 1
+// and empty there, so the seam answers "no plan" for every account until run 3 writes one:
 //   1. SHARE_DEV 1, G1 and G2 in SYNC_TEST_ACCOUNTS: both turn sync on with the fixed plan (a 60,000-byte file
-//      uploads: the fixed plan's max_file_bytes; CoCalc's plans here allow 50,000), CoCalc never asked;
-//   2. no SHARE_DEV, G1 still in the test list (CoCalc has no plan for it): the test list admits nobody without
-//      SHARE_DEV 1 (allowed(), a reviewer's PROD sync r1 ruling), so G1 is off the allowlist before any plan is read: the
-//      stored fixed plan never used, status not allowlisted, enable and an upload 403, CoCalc never asked; and the
-//      same after the cache's time would have passed;
-//   3. SHARE_DEV 1, G2 in both lists (a real account now, decision A: CoCalc's plan): CoCalc down, it has no plan
-//      (status unavailable, enable busy, an upload busy); CoCalc up, its plan replaces the fixed one (enable 200,
-//      status active, 60,000 bytes refused 413 by CoCalc's max_file_bytes, a small file uploads).
+//      uploads: the fixed plan's max_file_bytes; the plan seam has no plan for either);
+//   2. no SHARE_DEV, G1 still in the test list: DEV's sign-in isn't a session there, nor an old 'legacy' row; with a
+//      session that deploy accepts (AUTH_PROVIDER "local", the same row made a 'local' one), the test list admits
+//      nobody without SHARE_DEV 1 (allowed(), a reviewer's PROD sync r1 ruling), so G1 is off the allowlist before any
+//      plan is read: the stored fixed plan never used, status not allowlisted, enable and an upload 403; and the same
+//      after the cache's time would have passed;
+//   3. SHARE_DEV 1, G2 in both lists (a real account now, decision A: the plan source's plan): while the seam has no
+//      plan for it, it has none (status unavailable, enable busy, an upload busy: the fixed plan is no fallback); with a
+//      plan written, that plan replaces the fixed one (enable 200, status active, 60,000 bytes refused 413 by its
+//      max_file_bytes, a small file uploads).
 // And a claim release D1 missed, across the guard's loss (CORR-CLOUD26-2): G3 under the fixed plan gives its claim back
 // with D1 failing (claim_dirty); then, the guard gone (no plan), the alarm still writes that release, with D1's
 // sync_accounts away (a D1-only run between, as an outage) on the same backoff as ever, never at once again and again;
@@ -41,19 +45,7 @@ const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).d
 const G3 = "6d6d6d6d-0013-4d6d-8d6d-6d6d6d6d6d13";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 // (SYNC_TEST_PIN_MS: the test entry's seams on, so the alarm gives back a claim's slack in 300 ms, not a minute)
-const shareBindings = { SYNC_TEST_PIN_MS: "1000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key" };
-// ---- a fake CoCalc: plans only for the ids it has, each request counted
-const fake = { limits: new Map(), down: false, calls: new Map() };
-const calls = (id) => fake.calls.get(id) ?? 0;
-async function cocalc(req) {
-  const u = new URL(req.url);
-  if (u.pathname !== "/api/v2/sagebrush/limits") return new Response("not found", { status: 404 });
-  const who = u.searchParams.get("account_id");
-  fake.calls.set(who, calls(who) + 1);
-  if (fake.down) return new Response("down", { status: 503 });
-  const l = fake.limits.get(who);
-  return l ? Response.json(l) : Response.json({ error: "no_account" }, { status: 404 });
-}
+const shareBindings = { SYNC_TEST_PIN_MS: "1000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key" };
 const dir = mkdtempSync(join(tmpdir(), "sync-guard-"));
 const worker = (bindings) =>
   new Miniflare(convertV4MiniflareOptions({
@@ -65,7 +57,6 @@ const worker = (bindings) =>
       bindings,
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["guard.test/*"],
-      outboundService: cocalc,
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1031", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81031", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91031", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1032", simple: { limit: 100000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1033", simple: { limit: 100000, period: 60 } } },
     }],
   }));
@@ -101,6 +92,8 @@ try {
   const db = await mf.getD1Database("SHARE_DB", "guard");
   for (const { path: m } of shareMigrations())
     for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+  // (the plan seam's table, empty: "no plan" for every account until run 3 writes one; kept in the persisted D1)
+  await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
   const signIn = async (account_id) => {
     const r = await dispatch(mf, O + "/auth/dev", { method: "POST", headers: { origin: O, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id }) });
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
@@ -115,57 +108,68 @@ try {
     const rd = await at(s, `/api/sync/v1/blob/${sha(big(id === G1 ? 1 : 2))}`);
     ok(rd.status === 303, `${id.slice(9, 13)}, run 1: the file is read (303 to a signed URL), within the fixed plan's read budget: ${rd.status} ${(await rd.text()).slice(0, 120)}`);
   }
-  ok(calls(G1) === 0 && calls(G2) === 0, `run 1: CoCalc never asked (${calls(G1)}, ${calls(G2)})`);
   await mf.dispose();
 
-  // ---- 2. G1: SHARE_DEV gone, the id still in the test list; CoCalc has no plan for it
-  mf = worker({ ...Object.fromEntries(Object.entries(shareBindings).filter(([k]) => k !== "SHARE_DEV")), SYNC_TEST_ACCOUNTS: G1 });
-  // (G1's session is /auth/dev's, which counts only while DEV's gates are on: here it is signed out; the guard is then
-  // checked with the session this deploy accepts, a CoCalc sign-in's, which the same row becomes)
+  // ---- 2. G1: SHARE_DEV gone, the id still in the test list
+  const noDev = Object.fromEntries(Object.entries(shareBindings).filter(([k]) => k !== "SHARE_DEV"));
+  const tokenHash = sha(decodeURIComponent(s1.split("=")[1]));
+  mf = worker({ ...noDev, SYNC_TEST_ACCOUNTS: G1 });
+  // (G1's session is /auth/dev's, which counts only while DEV's gates are on: here it is signed out; an old 'legacy'
+  // row counts nowhere now)
   {
     const e = await enable(s1);
-    ok(e.status === 401 && e.body.error === "sign in first" && calls(G1) === 0, `G1, run 2: DEV's sign-in isn't a session without SHARE_DEV 1 (401), CoCalc never asked (${calls(G1)} call(s)): ${j(e)}`);
+    ok(e.status === 401 && e.body.error === "sign in first", `G1, run 2: DEV's sign-in isn't a session without SHARE_DEV 1 (401): ${j(e)}`);
     const db2 = await mf.getD1Database("SHARE_DB", "guard");
-    await db2.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(sha(decodeURIComponent(s1.split("=")[1]))).run();
+    await db2.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(tokenHash).run();
+    const l = await enable(s1);
+    ok(l.status === 401 && l.body.error === "sign in first", `G1, run 2: nor is an old 'legacy' row (401): ${j(l)}`);
+  }
+  await mf.dispose();
+  // (the guard then checked with a session a deploy without SHARE_DEV accepts: AUTH_PROVIDER "local"'s, which the same
+  // row becomes, whole: a bounded idle limit, its last activity and an absolute end)
+  mf = worker({ ...noDev, AUTH_PROVIDER: "local", SYNC_TEST_ACCOUNTS: G1 });
+  {
+    const db2 = await mf.getD1Database("SHARE_DB", "guard");
+    const t = Math.floor(Date.now() / 1000);
+    await db2.prepare("UPDATE sessions SET kind = 'local', idle_s = 3600, last_used = ?2, expires = ?2 + 3600, abs_expires = ?2 + 86400 WHERE token_hash = ?1").bind(tokenHash, t).run();
+    const me = await at(s1, "/api/share/me");
+    ok(me.status === 200, `G1, run 2: (the row is a session there: /api/share/me ${me.status})`);
   }
   for (const round of ["at once", "after the cache's time"]) {
     if (round !== "at once") await new Promise((r) => setTimeout(r, 1500));
-    const before = calls(G1);
     const st = await status(s1);
     ok(st.available === false && st.reason === "not_allowlisted", `G1, run 2 (no SHARE_DEV) ${round}: status not allowlisted (the test list admits nobody without SHARE_DEV 1): ${j(st)}`);
     const e = await enable(s1);
-    ok(e.status === 403 && e.body.error === "sync isn't enabled for this account", `G1, run 2 ${round}: enable 403, not the stored fixed plan: ${j(e)}`);
+    ok(e.status === 403 && e.body.error === "Sync isn't available yet", `G1, run 2 ${round}: enable 403, not the stored fixed plan: ${j(e)}`);
     const p = await put(s1, Buffer.from("after the guard " + round));
     ok(p === 403, `G1, run 2 ${round}: an upload is refused (403, off the allowlist): ${p}`);
-    ok(calls(G1) === before, `G1, run 2 ${round}: CoCalc never asked (refused before any plan: ${calls(G1) - before} call(s))`);
   }
   await mf.dispose();
 
-  // ---- 3. G2: in both lists now (a real account: CoCalc's plan), SHARE_DEV 1
+  // ---- 3. G2: in both lists now (a real account: the plan source's plan, here the seam's), SHARE_DEV 1
   mf = worker({ ...shareBindings, SYNC_ACCOUNTS: G2, SYNC_TEST_ACCOUNTS: G2 });
-  fake.down = true;
+  const db3 = await mf.getD1Database("SHARE_DB", "guard");
+  const setPlan = (a, l) => db3.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2) ON CONFLICT(account_id) DO UPDATE SET plan = ?2").bind(a, l === null ? null : JSON.stringify(l)).run();
+  await setPlan(G2, null);
   {
-    const before = calls(G2);
     const st = await status(s2);
-    ok(st.available === false, `G2, run 3, CoCalc down: status not available (the fixed plan isn't an outage's fallback): ${j(st)}`);
+    ok(st.available === false, `G2, run 3, no plan from the plan source: status not available (the fixed plan isn't the fallback): ${j(st)}`);
     const e = await enable(s2);
-    ok(e.status === 503 && e.body.error === "busy", `G2, run 3, CoCalc down: enable 503 busy: ${j(e)}`);
-    ok((await put(s2, Buffer.from("during the outage"))) === 503, "G2, run 3, CoCalc down: an upload is refused");
-    ok(calls(G2) > before, `G2, run 3, CoCalc down: CoCalc asked (${calls(G2) - before})`);
+    ok(e.status === 503 && e.body.error === "busy", `G2, run 3, no plan: enable 503 busy: ${j(e)}`);
+    ok((await put(s2, Buffer.from("with no plan"))) === 503, "G2, run 3, no plan: an upload is refused");
   }
-  fake.down = false;
-  fake.limits.set(G2, { storage_bytes: 1 << 20, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 20 } });
+  await setPlan(G2, { storage_bytes: 1 << 20, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 20 } });
   {
     const e = await enable(s2);
-    ok(e.status === 200 && e.body.state === "active", `G2, run 3, CoCalc up: enable 200, active, on CoCalc's plan: ${j(e)}`);
+    ok(e.status === 200 && e.body.state === "active", `G2, run 3, a plan written: enable 200, active, on that plan: ${j(e)}`);
     const st = await status(s2);
-    ok(st.available === true && st.state === "active", `G2, run 3, CoCalc up: status available, active: ${j(st)}`);
-    ok((await put(s2, big(3))) === 413, "G2, run 3: 60,000 bytes refused, 413: CoCalc's max_file_bytes (50,000) is the plan now, not the fixed one");
-    // (the claim raised under the fixed plan's 1 GiB is above CoCalc's 1 MiB: refused storage_full until the alarm gives
+    ok(st.available === true && st.state === "active", `G2, run 3, a plan written: status available, active: ${j(st)}`);
+    ok((await put(s2, big(3))) === 413, "G2, run 3: 60,000 bytes refused, 413: the plan's max_file_bytes (50,000) is the plan now, not the fixed one");
+    // (the claim raised under the fixed plan's 1 GiB is above the plan's 1 MiB: refused storage_full until the alarm gives
     // the slack back, as for any lower plan, CORR-BDA-1; then the file uploads)
-    const first = await put(s2, Buffer.from("a small file, on CoCalc's plan"));
+    const first = await put(s2, Buffer.from("a small file, on the plan"));
     const firstAnswer = lastPut;
-    ok(first === 201 || (first === 507 && (await until(async () => (await put(s2, Buffer.from("a small file, on CoCalc's plan"))) === 201))), "G2, run 3: a small file uploads, once the fixed plan's claim is given back: " + j({ first: firstAnswer, last: lastPut }));
+    ok(first === 201 || (first === 507 && (await until(async () => (await put(s2, Buffer.from("a small file, on the plan"))) === 201))), "G2, run 3: a small file uploads, once the fixed plan's claim is given back: " + j({ first: firstAnswer, last: lastPut }));
   }
   await mf.dispose();
 

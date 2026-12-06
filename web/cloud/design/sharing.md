@@ -19,19 +19,17 @@ A **collection** is a directory of notebooks, boards and data files that someone
 
 ## Accounts
 
-**Accounts are CoCalc accounts.**
-- Sign-in is an OAuth 2 authorization code flow with PKCE (S256). CoCalc's own sign-in methods (passkeys, two-factor, magic links) come with it.
-- A verified email is required, and there are no anonymous uploads.
+**Accounts are Sagebrush's own** (`AUTH_PROVIDER` "workos", as DEV and production bind it).
+- Sign-in is WorkOS AuthKit's: an OAuth 2 authorization code flow with PKCE (S256). (It was CoCalc's once; that sign-in mode is gone. With no `AUTH_PROVIDER` there is no sign-in at all but DEV's `/auth/dev`, below.)
+- There are no anonymous uploads.
 - Sagebrush keeps its own session: a random token in a `__Host-` cookie (HttpOnly, Secure, SameSite=Lax), stored only as its SHA-256.
-- **DEV only, `POST /auth/dev`** (`SHARE_DEV=1` and the DEV token; production binds neither, `web/cloud/site/test-no-test-accounts-in-prod.mjs`) makes a session for a test account without CoCalc.
+- **DEV only, `POST /auth/dev`** (`SHARE_DEV=1` and the DEV token; production binds neither, `web/cloud/site/test-no-test-accounts-in-prod.mjs`) makes a session for a test account without a sign-in provider.
   - It may ask for a short one: `ttl`, whole seconds from 300 to 32,400 (9 h). That session ends by itself even if nothing revokes it. It is for the sync fuzz harness's scratch sessions (plan-fuzz-F3b).
   - Without `ttl`, it lasts 30 days, as any session.
   - The answer says when it ends (`expires`, seconds).
-- **Everything is keyed by CoCalc's `account_id`, never by email,** since an email can change or be reused by a later account.
+- **Everything is keyed by the account's `account_id`, never by email,** since an email can change or be reused by a later account.
 
-**Limits come from the CoCalc membership tier,** through a server-to-server call: `{storage_bytes, max_file_bytes, private_links}`.
-- They are cached for 10 minutes.
-- If CoCalc can't be reached, the cached value is kept. With nothing cached, uploads are refused: an outage is never read as a quota of zero, or as no limit.
+**Limits** (`{storage_bytes, max_file_bytes, private_links}`): with WorkOS sign-in, Sagebrush's free plan and the account's grants (read from D1 each time; a grants read that fails is a 503, never the free plan taken as the truth). With no `AUTH_PROVIDER`, DEV's fixed limits where `SHARE_DEV=1`, else none. (They came from CoCalc's membership tiers once; that call is gone.)
 
 ## Uploading
 
@@ -73,7 +71,7 @@ Pages read the files with CORS, plus `Cross-Origin-Resource-Policy: cross-origin
 Users can always delete their data.
 - **A collection:** in one transaction, its versions, and the files no other collection of the owner's uses. The files stop being served at once.
 - **"Delete my shared data":** everything of the account's.
-- **Deleting the CoCalc account** offers to do the same:
+- **Deleting the account in CoCalc** (with no `AUTH_PROVIDER` only: the signed purge call is off with WorkOS) offers to do the same:
   - CoCalc sends a signed request to `POST /api/admin/purge` (HMAC-SHA256 over the timestamp, method, path and body; at most 5 minutes old);
   - it is idempotent per `request_id`, and the same id for another account is refused;
   - CoCalc retries from a durable queue until it is accepted.
@@ -106,7 +104,7 @@ Users can always delete their data.
 
 ## Testing
 
-`node web/share/test-share.mjs` runs the API and the files Worker in Miniflare, with D1 and R2, and a fake CoCalc for sign-in and limits. It covers:
+`node web/cloud/share/test-share.mjs` runs the API and the files Worker in Miniflare, with D1 and R2, DEV's `/auth/dev` for sign-in and the test entry's own per-account plans for limits. It covers:
 - sign-in, including return paths that would leave the site;
 - concurrent uploads against the quota, and manifests counted;
 - reading only through a collection;

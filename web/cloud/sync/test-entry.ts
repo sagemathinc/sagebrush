@@ -2,11 +2,14 @@
 // with sharing's sign-in for sessions, and the two object classes.  It alone
 // turns the test seams on (web/sync/env.ts testMode); no deployed entry does.
 (globalThis as { __SAGEBRUSH_SYNC_TEST__?: boolean }).__SAGEBRUSH_SYNC_TEST__ = true;
-import { disableAccount, handleShare } from "../share/server.ts";
+import { disableAccount, handleShare, setPlanSeam } from "../share/server.ts";
 import { handleSync, handleSyncFiles, register, stallCancels, syncScheduled, verifyIO, type Env } from "./server.ts";
 import { accountHash } from "../../sync-protocol/protocol.ts";
 import { setGate } from "../../sync/env.ts";
 import { sealBlobToken } from "./blob-token.ts";
+import { testPlansTable } from "../share/test-plans.ts";
+// (tests only: per-account plans from the test's own test_plans table, share/test-plans.ts)
+setPlanSeam(testPlansTable);
 export { SyncAccount } from "./account.ts";
 export { SyncDoc } from "./doc.ts";
 import { SyncDocProbe as Probe, handleSizeProbe, PROBE_PATH, type ProbeEnv } from "./dev-probe.ts";

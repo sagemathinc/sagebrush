@@ -37,7 +37,7 @@ import { TIERED, canonical, checkManifest, sha256Hex, type Manifest } from "./ma
 import { Sha256, type ShaState } from "../../sync/sha256.ts";
 import { wire, wireRefuseStale, wireText } from "./wire.ts";
 import { testPlan } from "./test-plan.ts";
-import { MAX_PUT, sharingUsed, nowSeconds } from "../share/server.ts";
+import { MAX_PUT, sharingUsed, nowSeconds, seamPlan } from "../share/server.ts";
 import { SESSION_CHECK_DUE, pastEnd, recheckMs, sessionEnd } from "./session-end.ts";
 
 type Row = Record<string, ArrayBuffer | string | number | null>;
@@ -113,7 +113,7 @@ const VERSIONS_SCAN = 2000;
 const MAX_HOLDS = LIMITS.liveBatches;
 
 /**
- * The interim plan for `account` (no CoCalc, not DEV): on SYNC_EMAILS, DEV's fixed plan; on an active class's list
+ * The interim plan for `account` (not DEV): on SYNC_EMAILS, DEV's fixed plan; on an active class's list
  * (sagebrush#4142), the same plan at the class's storage per student; on both, the larger storage.  Either source
  * listing the account grants it, even while the other can't say; "not" only when both say not; else "unknown" (D1
  * can't say), and the caller grants nothing new.  Registered or not, an account gets the same answer (emailLimits, planOf).
@@ -124,7 +124,7 @@ async function interimPlan(env: SyncEnv, account: string): Promise<{ plan: Limit
   return r === "not" && cs === null ? "not" : "unknown";
 }
 
-/** The limits CoCalc gives an account (web/cloud/design/sync-server.md §6), as this service reads them. */
+/** An account's limits, its plan (web/cloud/design/sync-server.md §6), as this service reads them. */
 /** (one storage_bytes for sharing and sync together, §6.1: sync has no storage limit of its own) */
 /** A held blob's identity: its address, its stored bytes' SHA-256 and its size (e2e PR 3a). */
 /** A sealed op's answer: decided (accepted, with the hash of the envelope the log holds; or refused), or undecided. */
@@ -134,8 +134,8 @@ export type Held = { address: string; ct_sha256: string; size: number };
 export type MembershipLimit = "storage_bytes" | "max_file_bytes";
 export type Upgrade = Partial<Record<MembershipLimit, { tier: string; value: number } | null>>;
 export interface Limits { storage_bytes: number; max_file_bytes: number; sync: { enabled: boolean; version_bytes: number; read_bytes_per_day: number; retention_days?: number; doc_fence_rows?: number; snapshots_kept?: number; claims_unused?: number; verify_bytes_per_day?: number }; issued?: number; tier?: string; upgrade?: Upgrade }
-/** Dev deployments with no CoCalc to ask (SHARE_DEV=1): small, fixed limits. */
-/** After CoCalc couldn't say an account's plan, how long before it's asked again (LIMIT-SYNC-STATUS-1). */
+/** Dev deployments (SHARE_DEV=1): small, fixed limits (DEV_LIMITS, below). */
+/** After no source could say an account's plan, how long before it's asked again (LIMIT-SYNC-STATUS-1). */
 const PLAN_RETRY_MS = 5000;
 /** the interim list's plan: asked again when older than this, and dropped when unconfirmed for longer than the TTL */
 const EMAIL_RECHECK_MS = 60_000;
@@ -419,8 +419,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return { available: true, state: "off", limit_bytes: plan.storage_bytes, sync_settled: 0 };
   }
 
-  // ---- CoCalc's plan for an account not registered here (enable, status), stored nowhere: one fetch at
-  // a time in this object, whoever asks, and none again for PLAN_RETRY_MS after CoCalc couldn't answer;
+  // ---- the plan for an account not registered here (enable, status), stored nowhere: one lookup at
+  // a time in this object, whoever asks, and none again for PLAN_RETRY_MS after none could be had;
   // a plan it gave is remembered a minute, for status only (LIMIT-SYNC-STATUS-1)
   private planSeen?: { account: string; at: number; plan: Limits };
   private planFetch?: { account: string; p: Promise<Limits | null> };
@@ -1758,14 +1758,14 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   // ---- limits (§6)
 
   /**
-   * The account's limits: cached LIMITS_TTL_MS; fetched again when older,
-   * the cached value kept if CoCalc can't be reached (an outage is never
-   * read as zero, or as no limit); null if nothing is known.
+   * The account's limits, from the sources this deployment has: a DEV test account's fixed plan, the interim plan
+   * (or a "local" deployment's own), and on DEV (SHARE_DEV "1") its fixed plan, a stored one counting for
+   * LIMITS_TTL_MS after it was stored; null if nothing is known.
    */
   private async limits(): Promise<Limits | null> {
     // (a DEV test account: the fixed plan, stored as any plan is and marked as the test list's, so every reader sees it
-    // and it lasts only while the test list's guard holds; CoCalc never asked.  Stored as CoCalc's plan is: storeLimits,
-    // then the alarm armed, which gives back what a lower limit leaves the claim holding, CORR-BDA-1)
+    // and it lasts only while the test list's guard holds.  Stored as any plan is: storeLimits, then the alarm armed,
+    // which gives back what a lower limit leaves the claim holding, CORR-BDA-1)
     this.revokeTestPlan(noPlanSource(this.env));
     const own = this.get("account_id");
     // (no plan source but the interim list: DEV's fixed plan while the account is listed, asked again at most every
@@ -1783,12 +1783,16 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const cached = this.get("limits");
     const fetched = Number(this.get("limits_fetched") ?? 0);
     if (cached && Date.now() - fetched < (testMode(this.env) ? 1000 : LIMITS_TTL_MS)) return JSON.parse(cached);
-    const env = this.env;
-    if (!env.COCALC_ORIGIN || !env.COCALC_CLIENT_SECRET) return env.SHARE_DEV === "1" ? DEV_LIMITS : cached ? JSON.parse(cached) : null;
+    // (tests only: the plan a test entry's seam gives, share/server.ts seamPlan, applied as a plan source's is; never in
+    // production, where no seam is installed)
+    const t = await seamPlan(this.env, this.get("account_id")!);
+    // (no plan source to ask: DEV's fixed plan where SHARE_DEV is "1", else what is stored, else none)
+    if (t === undefined) return this.env.SHARE_DEV === "1" ? DEV_LIMITS : cached ? JSON.parse(cached) : null;
     try {
-      const l = await this.askCoCalc(this.get("account_id")!);
+      if (t === null) throw new Error("no plan");
+      const l = checkLimits(t);
       // (after the await: what is stored now, since a notice may have landed meanwhile; a newer one
-      // stands, never undone by a fetch, §6, CORR-5E2-3)
+      // stands, never undone by an older plan, §6, CORR-5E2-3)
       const now = this.get("limits");
       if (now && Number(this.get("limits_issued") ?? 0) > (l.issued ?? 0)) {
         this.set("limits_fetched", Date.now());
@@ -1807,7 +1811,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     }
   }
   /**
-   * The interim plan (no CoCalc, not DEV): DEV's fixed plan, stored as from the list (limits_source "email"), while
+   * The interim plan (not DEV): DEV's fixed plan, stored as from the list (limits_source "email"), while
    * emailListed says the account is listed; asked again once the stored one is older than EMAIL_RECHECK_MS, or always
    * with `recheck` (status and enable).  Listed no
    * longer (removed from SYNC_EMAILS, its address changed or no longer verified): whatever plan is stored goes, as a
@@ -1866,15 +1870,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     }
     return l;
   }
-  /** CoCalc's plan for an account, as it answers now; throws if it can't be reached or answers badly. */
-  private async askCoCalc(account: string): Promise<Limits> {
-    const u = new URL("/api/v2/sagebrush/limits", this.env.COCALC_ORIGIN);
-    u.searchParams.set("account_id", account);
-    const r = await fetch(u, { headers: { authorization: "Basic " + btoa("sagebrush:" + this.env.COCALC_CLIENT_SECRET) }, signal: AbortSignal.timeout(5000) });
-    if (!r.ok) throw new Error(String(r.status));
-    return checkLimits(await r.json());
-  }
-  /** The plan of an account not registered here, stored nowhere: null if CoCalc can't say (§6). */
+  /** The plan of an account not registered here, stored nowhere: null if no source gives one (§6). */
   private async planOf(account: string): Promise<Limits | null> {
     const env = this.env;
     if (localMode(env)) return localPlan(env, await accountOverride(env, account));
@@ -1883,8 +1879,16 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const r = await interimPlan(env, account);
       return typeof r === "object" ? r.plan : null;
     }
-    if (!env.COCALC_ORIGIN || !env.COCALC_CLIENT_SECRET) return env.SHARE_DEV === "1" ? DEV_LIMITS : null;
-    return this.askCoCalc(account).catch(() => null);
+    // (tests only: the plan a test entry's seam gives, share/server.ts seamPlan)
+    const t = await seamPlan(env, account);
+    if (t !== undefined) {
+      try {
+        return t === null ? null : checkLimits(t);
+      } catch {
+        return null;
+      }
+    }
+    return env.SHARE_DEV === "1" ? DEV_LIMITS : null;
   }
   private used(): number {
     return Number(this.get("used_bytes") ?? 0);

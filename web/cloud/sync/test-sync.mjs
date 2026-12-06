@@ -21,13 +21,13 @@ const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const C = "33333333-3333-4333-8333-333333333333"; // signed in, never allowlisted
 // (DEV's synthetic test accounts, SYNC_TEST_ACCOUNTS: on testdev.test (SHARE_DEV 1) TP1 in the test list only, TP2 in both
-// lists (so CoCalc's plan: an id in SYNC_ACCOUNTS always asks), TP3 in SYNC_ACCOUNTS only; on testnodev.test (no
+// lists (so the plan source's, the seam's here: an id in SYNC_ACCOUNTS always asks), TP3 in SYNC_ACCOUNTS only; on testnodev.test (no
 // SHARE_DEV) TP4 in the test list.  A stored fixed plan after its guard is gone: test-sync-guard.mjs)
 const TP1 = "6d6d6d6d-0001-4d6d-8d6d-6d6d6d6d6d01", TP2 = "6d6d6d6d-0002-4d6d-8d6d-6d6d6d6d6d02", TP3 = "6d6d6d6d-0003-4d6d-8d6d-6d6d6d6d6d03", TP4 = "6d6d6d6d-0004-4d6d-8d6d-6d6d6d6d6d04";
 // (the status-limit plan r2: GET status's limit_bytes and used_bytes, and enable's and delete's account precondition)
 const SL1 = "51515151-0001-4515-8515-515151515101", SL2 = "51515151-0002-4515-8515-515151515102", SL3 = "51515151-0003-4515-8515-515151515103"; // SL1 a control; SL2 (on) and SL3 (off) with the sharing read failing
-const SL4 = "51515151-0004-4515-8515-515151515104", SL5 = "51515151-0005-4515-8515-515151515105", SL6 = "51515151-0006-4515-8515-515151515106"; // SL4 no plan at CoCalc (the seam bound too); SL5 and SL6 the precondition's
-const D = "44444444-4444-4444-8444-444444444444"; // allowlisted; its limits are first asked for while CoCalc is down
+const SL4 = "51515151-0004-4515-8515-515151515104", SL5 = "51515151-0005-4515-8515-515151515105", SL6 = "51515151-0006-4515-8515-515151515106"; // SL4 no plan (the seam bound too); SL5 and SL6 the precondition's
+const D = "44444444-4444-4444-8444-444444444444"; // allowlisted
 const E = "55555555-5555-4555-8555-555555555555"; // allowlisted; nothing pending but what a test makes (alarms)
 const F = "66666666-6666-4666-8666-666666666666"; // allowlisted; a fetch of its limits held while a notice lands
 const G = "77777777-7777-4777-8777-777777777777"; // allowlisted; an upload outlives its reservation
@@ -92,19 +92,19 @@ const Y3 = "d9d9d9d9-d9d9-4d9d-8d9d-d9d9d9d9d9d9"; // a renewal 1 ms after the d
 const Y4 = "dadadada-dada-4dad-8dad-dadadadadada"; // a lapse notice issued 100 days ago
 const X1 = "dbdbdbdb-dbdb-4dbd-8dbd-dbdbdbdbdbdb"; // a plan without sync from the start
 const X2 = "dcdcdcdc-dcdc-4dcd-8dcd-dcdcdcdcdcdc"; // a plan that ends between enable and the first batch
-const Z0 = "dddddddd-0000-4ddd-8ddd-dddddddddd00"; // turned on while CoCalc is down: nothing cached
+const Z0 = "dddddddd-0000-4ddd-8ddd-dddddddddd00"; // turned on with no plan known
 const Z1 = "dddddddd-0001-4ddd-8ddd-dddddddddd01"; // a lapse while a claim raise is answered
 const P1 = "9a9a9a9a-0001-4a9a-8a9a-9a9a9a9a9a01"; // index ops naming their folder by `parent` (§3)
 const P2 = "9a9a9a9a-0002-4a9a-8a9a-9a9a9a9a9a02"; // the client's own wire ops (sync-outbox.ts wireOf), parent and all
 const ST1 = "5a5a5a5a-0001-4a5a-8a5a-5a5a5a5a5a01"; // GET /status: never synced, plan with sync
 const ST2 = "5a5a5a5a-0002-4a5a-8a5a-5a5a5a5a5a02"; // GET /status: not on the allowlist
 const ST3 = "5a5a5a5a-0003-4a5a-8a5a-5a5a5a5a5a03"; // GET /status beside an enable
-const ST4 = "5a5a5a5a-0004-4a5a-8a5a-5a5a5a5a5a04"; // GET /status while CoCalc is down
-const ST5 = "5a5a5a5a-0005-4a5a-8a5a-5a5a5a5a5a05"; // cold statuses and an enable at once: one CoCalc fetch
+const ST4 = "5a5a5a5a-0004-4a5a-8a5a-5a5a5a5a5a04"; // GET /status with no plan to be had, then one
+const ST5 = "5a5a5a5a-0005-4a5a-8a5a-5a5a5a5a5a05"; // cold statuses and an enable at once, the plan lookup held
 const IC = "1c1c1c1c-0001-4c1c-8c1c-1c1c1c1c1c01"; // allowlisted; index_changed (plan-sync-index-changed r1)
 const N13 = "c6c6c6c6-0013-4c6c-8c6c-c6c6c6c6c613"; // allowlisted; room for exactly one new document (CORR-SYNC13-3)
 const N14 = "c6c6c6c6-0014-4c6c-8c6c-c6c6c6c6c614"; // allowlisted; a legacy account whose new document's init is refused (CORR-SYNC13-4)
-const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled through an outage: a fetch per retry gate
+const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled with no plan to be had
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab";
 // (the cutover's sync reset, POST /api/admin/sync-reset: plan-exact-only r1 §4, the coordinator's ruling B)
 const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then reset
@@ -128,89 +128,75 @@ const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databas
 // (an entry without the test seams' flag, as a deployed one is)
 const plainScript = buildEntry("test-noseams-entry.ts");
 const PURGE_KEY = "purge-key", LIMITS_KEY = "limits-key";
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY, LIMITS_KEY };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY, LIMITS_KEY };
 const URL_KEY = "url-key";
 const LOSE = "fa17fa17fa17";
-// ---- a fake CoCalc: the limits (§6)
-const fake = { limits: new Map(), down: false, calls: new Map() };
+// ---- the accounts' plans (§6): collected here, then written to the test_plans table the test entry's plan seam reads
+// (share/test-plans.ts) once D1 is migrated; a plan changed later with setPlan(account, l), null for none
+const plans = new Map();
 // (one storage_bytes for sharing and sync together, §6.1)
 // (each document keeps 8 fence rows, the floor, unless said: its fixed charge is then 4 KiB + 8 × 192 B, LIMIT-PR13-1)
 const sync = (storage, reads, rows = 8) => ({ storage_bytes: storage, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: reads, ...(rows === null ? {} : { doc_fence_rows: rows }) } });
 // (A's storage is 16 MiB: its documents carry the errata's fixed charge, 13 pages / 0.94 each; the file test of storage_full
 // lowers it for a moment, by a signed notice)
-fake.limits.set(A, sync(16 << 20, 60_000));
-fake.limits.set(B, sync(1 << 20, 1 << 20));
-fake.limits.set(D, sync(1 << 20, 1 << 20));
-fake.limits.set(E, sync(1 << 20, 1 << 20));
-fake.limits.set(F, { ...sync(1000, 1 << 20), issued: 10 });
-fake.limits.set(G, sync(1 << 20, 1 << 20));
-fake.limits.set(H, sync(1 << 20, 1 << 20));
-fake.limits.set(I, sync(1 << 20, 1 << 20));
-fake.limits.set(J, sync(1 << 20, 1 << 20));
-fake.limits.set(K, sync(1 << 20, 1 << 20));
-fake.limits.set(L, sync(1 << 20, 1 << 20));
-fake.limits.set(M, sync(1 << 20, 1 << 20));
-fake.limits.set(O, sync(1 << 20, 1 << 20));
-fake.limits.set(Q, sync(1 << 20, 1 << 20));
-for (const t of [T1, T3]) fake.limits.set(t, sync(10_000, 1 << 20));
-fake.limits.set(T2, sync(100_000, 1 << 20)); // (room for a document's fixed charge, 13 pages / 0.94, and the batches past it)
-fake.limits.set(T7, sync(1 << 20, 1 << 20));
+plans.set(A, sync(16 << 20, 60_000));
+plans.set(B, sync(1 << 20, 1 << 20));
+plans.set(D, sync(1 << 20, 1 << 20));
+plans.set(E, sync(1 << 20, 1 << 20));
+plans.set(F, { ...sync(1000, 1 << 20), issued: 10 });
+plans.set(G, sync(1 << 20, 1 << 20));
+plans.set(H, sync(1 << 20, 1 << 20));
+plans.set(I, sync(1 << 20, 1 << 20));
+plans.set(K, sync(1 << 20, 1 << 20));
+plans.set(L, sync(1 << 20, 1 << 20));
+plans.set(M, sync(1 << 20, 1 << 20));
+plans.set(O, sync(1 << 20, 1 << 20));
+plans.set(Q, sync(1 << 20, 1 << 20));
+for (const t of [T1, T3]) plans.set(t, sync(10_000, 1 << 20));
+plans.set(T2, sync(100_000, 1 << 20)); // (room for a document's fixed charge, 13 pages / 0.94, and the batches past it)
+plans.set(T7, sync(1 << 20, 1 << 20));
 // (K: T8 asks for 5 snapshots kept, T9 for 20, clamped to 8)
 const withK = (l, k) => ({ ...l, sync: { ...l.sync, snapshots_kept: k } });
-fake.limits.set(T8, withK(sync(100_000, 1 << 20), 5));
-fake.limits.set(T9, withK(sync(100_000, 1 << 20), 20));
-for (const v of CV) fake.limits.set(v, sync(1 << 20, 1 << 20));
+plans.set(T8, withK(sync(100_000, 1 << 20), 5));
+plans.set(T9, withK(sync(100_000, 1 << 20), 20));
+for (const v of CV) plans.set(v, sync(1 << 20, 1 << 20));
 const withClaims = (l, n) => ({ ...l, sync: { ...l.sync, claims_unused: n } });
-fake.limits.set(CW[0], sync(1 << 20, 1 << 20));
-fake.limits.set(CW[1], withClaims(sync(1 << 20, 1 << 20), 9));
-fake.limits.set(CW[2], withClaims(sync(1 << 20, 1 << 20), 1000));
-fake.limits.set(CW[3], sync(1 << 20, 1 << 20));
-fake.limits.set(CP, sync(1 << 20, 1 << 20));
-fake.limits.set(CQ, sync(1 << 20, 1 << 20));
-fake.limits.set(CT, sync(1 << 20, 1 << 20));
-fake.limits.set(CR, sync(1 << 20, 1 << 20));
-fake.limits.set(CS, sync(1 << 20, 1 << 20));
+plans.set(CW[0], sync(1 << 20, 1 << 20));
+plans.set(CW[1], withClaims(sync(1 << 20, 1 << 20), 9));
+plans.set(CW[2], withClaims(sync(1 << 20, 1 << 20), 1000));
+plans.set(CW[3], sync(1 << 20, 1 << 20));
+plans.set(CP, sync(1 << 20, 1 << 20));
+plans.set(CQ, sync(1 << 20, 1 << 20));
+plans.set(CT, sync(1 << 20, 1 << 20));
+plans.set(CR, sync(1 << 20, 1 << 20));
+plans.set(CS, sync(1 << 20, 1 << 20));
 // (BH-0a-1: room for tails of 4 MiB in several documents, and the pulls that check them exactly)
-fake.limits.set(CK4, { ...sync(256 << 20, 1 << 30), sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
-fake.limits.set(CK3, { ...sync(256 << 20, 1 << 30), sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
+plans.set(CK4, { ...sync(256 << 20, 1 << 30), sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
+plans.set(CK3, { ...sync(256 << 20, 1 << 30), sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
 // (CK2's files up to 31 MiB: the store's checkpoints are real 30 MiB uploads, their bytes the blobs' sizes, CK-3)
-fake.limits.set(CK2, { ...sync(256 << 20, 1 << 30), max_file_bytes: 31 << 20, sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
-fake.limits.set(CK, { ...sync(256 << 20, 1 << 30), sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
-fake.limits.set(HC, { ...sync(64 << 20, 1 << 30), sync: { ...sync(64 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
-fake.limits.set(T4, sync(1 << 20, 1 << 20, null)); // (no doc_fence_rows: the default, 32)
-fake.limits.set(T5, sync(1 << 20, 1 << 20));
-fake.limits.set(T6, sync(1 << 20, 1 << 20));
-for (const id of [SL1, SL2, SL3, SL5, SL6]) fake.limits.set(id, sync(1 << 20, 1 << 20)); // (SL4: none, so CoCalc answers 404)
-for (const u of [U1, U2, V1]) fake.limits.set(u, sync(10_000, 1 << 20));
-fake.limits.set(U3, sync(1 << 20, 1 << 20)); // (room for the document, so the batch reaches its blob's pin)
+plans.set(CK2, { ...sync(256 << 20, 1 << 30), max_file_bytes: 31 << 20, sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
+plans.set(CK, { ...sync(256 << 20, 1 << 30), sync: { ...sync(256 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
+plans.set(HC, { ...sync(64 << 20, 1 << 30), sync: { ...sync(64 << 20, 1 << 30).sync, version_bytes: 256 << 20 } });
+plans.set(T4, sync(1 << 20, 1 << 20, null)); // (no doc_fence_rows: the default, 32)
+plans.set(T5, sync(1 << 20, 1 << 20));
+plans.set(T6, sync(1 << 20, 1 << 20));
+for (const id of [SL1, SL2, SL3, SL5, SL6]) plans.set(id, sync(1 << 20, 1 << 20)); // (SL4: none, so the seam says no plan)
+for (const u of [U1, U2, V1]) plans.set(u, sync(10_000, 1 << 20));
+plans.set(U3, sync(1 << 20, 1 << 20)); // (room for the document, so the batch reaches its blob's pin)
 const plan = (enabled, days = 3) => ({ storage_bytes: 1 << 20, max_file_bytes: 50_000, sync: { enabled, version_bytes: 1000, read_bytes_per_day: 1 << 20, retention_days: days } });
-for (const r of [R1, R2, R3, R4, W1, W2, Y1, Y2, Y3, Y4, X2]) fake.limits.set(r, plan(true));
-fake.limits.set(X1, plan(false));
-fake.limits.set(Z0, sync(1 << 20, 1 << 20));
-fake.limits.set(N, sync(1 << 20, 1 << 20)); // (enable asks for the plan first)
-for (const st of [ST1, ST2, ST3, ST4, ST5, ST6]) fake.limits.set(st, sync(1 << 20, 1 << 20));
-fake.limits.set(Z1, plan(true, 100));
-fake.limits.set(P1, sync(1 << 20, 1 << 20));
-fake.limits.set(P2, sync(1 << 20, 1 << 20));
-fake.limits.set(FN, sync(1 << 26, 1 << 26));
-fake.limits.set(S1, sync(1 << 20, 1 << 20));
-fake.limits.set(IC, sync(1 << 20, 1 << 20));
-for (const rs of [RS1, RS2, RS3, RS4, RS5]) fake.limits.set(rs, sync(1 << 20, 1 << 20));
-fake.limits.set(TP3, sync(1 << 20, 1 << 20)); // (a SYNC_ACCOUNTS id beside the test list: CoCalc's plan, as always; TP1 and TP4 have none at CoCalc)
-fake.limits.set(TP2, sync(1 << 20, 1 << 20)); // (in both lists: a real account, CoCalc's plan too, max_file_bytes 50,000)
-async function cocalc(req) {
-  const u = new URL(req.url);
-  if (u.pathname === "/api/v2/sagebrush/limits") {
-    // (each account's limits requests, counted as they arrive)
-    const who = u.searchParams.get("account_id");
-    fake.calls.set(who, (fake.calls.get(who) ?? 0) + 1);
-    if (fake.limitsGate) await fake.limitsGate;
-    if (fake.down) return new Response("down", { status: 503 });
-    const l = fake.limits.get(u.searchParams.get("account_id"));
-    return l ? Response.json(l) : Response.json({ error: "no_account" }, { status: 404 });
-  }
-  return new Response("not found", { status: 404 });
-}
+for (const r of [R1, R2, R3, R4, W1, W2, Y1, Y2, Y3, Y4, X2]) plans.set(r, plan(true));
+plans.set(X1, plan(false));
+plans.set(N, sync(1 << 20, 1 << 20)); // (enable asks for the plan first)
+for (const st of [ST1, ST2, ST3, ST4, ST5, ST6]) plans.set(st, sync(1 << 20, 1 << 20));
+plans.set(Z1, plan(true, 100));
+plans.set(P1, sync(1 << 20, 1 << 20));
+plans.set(P2, sync(1 << 20, 1 << 20));
+plans.set(FN, sync(1 << 26, 1 << 26));
+plans.set(S1, sync(1 << 20, 1 << 20));
+plans.set(IC, sync(1 << 20, 1 << 20));
+for (const rs of [RS1, RS2, RS3, RS4, RS5]) plans.set(rs, sync(1 << 20, 1 << 20));
+plans.set(TP3, sync(1 << 20, 1 << 20)); // (a SYNC_ACCOUNTS id beside the test list: the seam's plan, as always; TP1 and TP4 have none there)
+plans.set(TP2, sync(1 << 20, 1 << 20)); // (in both lists: a real account, the seam's plan too, max_file_bytes 50,000)
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     {
@@ -219,7 +205,6 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${RS2},${RS3},${RS4},${RS5},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF, SYNC_TEST_FAIL_RESET_RECORD: RS5, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
-      outboundService: cocalc,
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1005", simple: { limit: 100000, period: 60 } } },
     },
     // the user-content Worker's signed reads with a tight per-IP limit, 2 a minute; and one with none
@@ -231,7 +216,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       ratelimits: { SYNC_FILES_LIMIT: { namespace_id: "1004", simple: { limit: 2, period: 60 } } },
     },
     { ...base, name: "files-open", bindings: { SYNC_URL_KEY: URL_KEY }, routes: ["openfiles.test/*"] },
-    // every seam's binding, but the entry doesn't turn the seams on
+    // every seam's binding, but the entry doesn't turn the seams on (nor the plan seam: J has DEV's fixed plan, SHARE_DEV 1)
     {
       ...base,
       script: plainScript,
@@ -239,7 +224,6 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody", SYNC_TEST_FAIL_SHARING_READ: J },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["plain.test/*"],
-      outboundService: cocalc,
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1007", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81007", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91007", simple: { limit: 1000000, period: 60 } } },
     },
     // sync's bindings, but none of the three ingress limits: off (LIMIT-321-1)
@@ -268,7 +252,6 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       bindings: { ...shareBindings, SYNC_ACCOUNTS: `${TP2},${TP3}`, SYNC_TEST_ACCOUNTS: `${TP1},${TP2}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["testdev.test/*"],
-      outboundService: cocalc,
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1021", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81021", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91021", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1022", simple: { limit: 100000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1023", simple: { limit: 100000, period: 60 } } },
     },
     {
@@ -277,7 +260,6 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       bindings: { ...Object.fromEntries(Object.entries(shareBindings).filter(([k]) => k !== "SHARE_DEV")), SYNC_TEST_ACCOUNTS: TP4 },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["testnodev.test/*"],
-      outboundService: cocalc,
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1024", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81024", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91024", simple: { limit: 1000000, period: 60 } } },
     },
     { ...base, name: "prod", bindings: shareBindings, routes: ["prod.test/*"] },
@@ -285,6 +267,14 @@ const mf = new Miniflare(convertV4MiniflareOptions({
 }));
 const db = await mf.getD1Database("SHARE_DB", "sync");
 await migrate(db);
+// (one SHARE_DB for every Worker here: the plan seam of each test-entry Worker reads this table; an account with no row has
+// no plan, as an account a plan source doesn't know.  The noseams Worker has no seam: DEV's fixed plan, SHARE_DEV 1)
+await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+await db.batch([...plans].map(([a, l]) => db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(a, JSON.stringify(l))));
+/** Set `a`'s plan (null: no plan). */
+const setPlan = (a, l) => db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2) ON CONFLICT(account_id) DO UPDATE SET plan = ?2").bind(a, l === null ? null : JSON.stringify(l)).run();
+/** Hold (true) or let go (false) every plan lookup for `a`, at the seam. */
+const holdPlan = (a, on) => db.prepare("UPDATE test_plans SET held = ?2 WHERE account_id = ?1").bind(a, on ? 1 : 0).run();
 
 // ---- G-3a (security audit G-3): every response with a body that the product sends is typed and nosniff, so a
 // same-origin <script src> can't run it.  Redirects carry no body (not checked: the MIME check applies to where one
@@ -802,7 +792,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(r.status === 400, "…and as a check's ct_sha256");
   // (storage_bytes lowered to what A uses + 10,000, so a 20,000-byte file is over it; then raised back)
   const limitA = async (storage) => {
-    fake.limits.set(A, sync(storage, 60_000));
+    await setPlan(A, sync(storage, 60_000));
     const ts = Math.floor(Date.now() / 1000);
     const nb = JSON.stringify({ request_id: crypto.randomUUID(), account_id: A, issued: Date.now(), limits: sync(storage, 60_000) });
     const lr = await fetchAt(SITE, "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", LIMITS_KEY).update(`${ts}\nPOST\n/api/admin/limits\n${nb}`).digest("hex") }, body: nb });
@@ -844,32 +834,29 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
 // (from here on, A's documents carry r9 §5.7's whole charge and its errata's, 13 pages / 0.94 each and every row: a signed
 // plan notice keeps A's storage at 16 MiB, so the document tests below aren't limited by it)
 {
-  fake.limits.set(A, sync(16 << 20, 60_000));
+  await setPlan(A, sync(16 << 20, 60_000));
   const ts = Math.floor(Date.now() / 1000);
   const body = JSON.stringify({ request_id: crypto.randomUUID(), account_id: A, issued: Date.now(), limits: sync(16 << 20, 60_000) });
   const r = await fetchAt(SITE, "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", LIMITS_KEY).update(`${ts}\nPOST\n/api/admin/limits\n${body}`).digest("hex") }, body });
   ok(r.status === 200 && (await r.json()).applied === true, "(A's storage at 16 MiB for the document tests)");
 }
-// ---- the limits when CoCalc is down (§6): the cache is kept; with nothing cached, uploads wait
+// ---- no plan known (§6): turning sync on asks for the plan first, and with none to be had it isn't turned on at all,
+// never "active" with nothing known; once a plan is there, it is
 {
-  fake.down = true;
-  let r = await put(sa, Buffer.from("while down"));
-  ok(r.status === 201, "CoCalc down: an account with cached limits still uploads");
-  // (a fresh account, turned on while CoCalc is down: turning sync on asks for the plan first, and
-  // can't, so it isn't turned on at all, never "active" with nothing known)
+  await setPlan(Z0, null);
   const sd = await signIn(Z0);
   const acctZ0 = acctNs.get(acctNs.idFromName("acct:" + hashOf(Z0)));
   const ez = await post(sd, "/api/sync/v1/enable", {});
   const ezb = await ez.json();
-  ok(ez.status === 503 && ezb.error === "busy" && /CoCalc can't be reached/.test(ezb.message) && (await acctZ0.lifecycle())?.state === null && (await db.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z0)).first()) === null,
-    "CoCalc down and nothing known: enable says CoCalc can't be reached, and registers nothing (no row, no state): " + JSON.stringify(ezb));
-  r = await put(sd, Buffer.from("d while down"));
+  ok(ez.status === 503 && ezb.error === "busy" && /can't be reached/.test(ezb.message) && (await acctZ0.lifecycle())?.state === null && (await db.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z0)).first()) === null,
+    "no plan known: enable says the plan can't be had, and registers nothing (no row, no state): " + JSON.stringify(ezb));
+  let r = await put(sd, Buffer.from("d with no plan"));
   ok(r.status === 403, "and the account takes no upload: sync isn't on");
-  fake.down = false;
-  await new Promise((r) => setTimeout(r, 600)); // (CoCalc isn't asked again for a moment after it failed: 0.5 s in tests)
+  await setPlan(Z0, sync(1 << 20, 1 << 20));
+  await new Promise((r) => setTimeout(r, 600)); // (the plan isn't asked for again for a moment after none was had: 0.5 s in tests)
   const ez2 = await (await post(sd, "/api/sync/v1/enable", {})).json();
-  r = await put(sd, Buffer.from("d while down"));
-  ok(ez2.state === "active" && r.status === 201, "once CoCalc answers, enable turns it on, and the upload goes");
+  r = await put(sd, Buffer.from("d with no plan"));
+  ok(ez2.state === "active" && r.status === 201, "once a plan is there, enable turns it on, and the upload goes");
 }
 // ---- an op that names a data file's bytes (§3)
 {
@@ -952,20 +939,20 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   for (let i = 0; i < 3; i++) codes.push((await dispatch(mf, `https://tightfiles.test${loc.pathname}${loc.search}`, { headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
   ok(codes[2] === 429, "a reused signed URL is limited per IP at the files Worker, before R2: " + codes.join());
   ok((await dispatch(mf, `https://openfiles.test${loc.pathname}${loc.search}`)).status === 404, "without the per-IP limit bound, the files Worker serves no signed read");
-  // a malformed plan from CoCalc is an outage: the last good limits stay
-  fake.limits.set(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000 });
+  // a malformed plan (the seam's here) is as none: the last good limits stay
+  await setPlan(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000 });
   await new Promise((res) => setTimeout(res, 1200));
   let up = await put(sb, Buffer.from("b after a malformed plan"));
   ok(up.status === 201, "a plan without its sync part keeps the last good limits, never sync off");
-  fake.limits.set(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: "lots", read_bytes_per_day: 1 } });
+  await setPlan(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: "lots", read_bytes_per_day: 1 } });
   await new Promise((res) => setTimeout(res, 1200));
   up = await put(sb, Buffer.from("b after a second malformed plan"));
   ok(up.status === 201, "nor does a malformed number");
-  fake.limits.set(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000, sync: { enabled: false, storage_bytes: 0, version_bytes: 0, read_bytes_per_day: 0 } });
+  await setPlan(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000, sync: { enabled: false, storage_bytes: 0, version_bytes: 0, read_bytes_per_day: 0 } });
   await new Promise((res) => setTimeout(res, 1200));
   up = await put(sb, Buffer.from("b after sync was turned off"));
   ok(up.status === 409, "a well-formed plan without sync does make the account read-only");
-  fake.limits.set(B, sync(1 << 20, 1 << 20));
+  await setPlan(B, sync(1 << 20, 1 << 20));
   await new Promise((res) => setTimeout(res, 1200));
 }
 
@@ -1934,19 +1921,17 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await post(sf, "/api/sync/v1/enable", {});
   ok((await put(sf, Buffer.from("f"))).status === 201, "(F's limits cached: issued 10, 1,000 bytes)");
   await new Promise((r) => setTimeout(r, 1200)); // (the cache is old: the next upload fetches)
-  fake.limits.set(F, { ...sync(1000, 1 << 20), issued: 15 });
-  let open;
-  fake.limitsGate = new Promise((r) => (open = r));
+  await setPlan(F, { ...sync(1000, 1 << 20), issued: 15 });
+  await holdPlan(F, true);
   const upload = put(sf, Buffer.alloc(500, 5));
   await new Promise((r) => setTimeout(r, 200));
   const nb = JSON.stringify({ request_id: crypto.randomUUID(), account_id: F, issued: 20, limits: sync(1, 1 << 20) });
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", nb)).json()).applied === true, "(a notice, issued 20: 1 byte, while the fetch waits)");
-  open();
-  fake.limitsGate = null;
+  await holdPlan(F, false);
   ok((await upload).status === 507, "the fetch's older answer doesn't stand: the upload meets the notice's 1-byte limit (CORR-5E2-3)");
   // CORR-5E2-1: a purge while F's first document is being made
   // (F's limit is 1 byte now; a document needs room for its 4 KiB of meta first, r9 §5.7, so F gets room again)
-  fake.limits.set(F, sync(1 << 20, 1 << 20));
+  await setPlan(F, sync(1 << 20, 1 << 20));
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: F, issued: Date.now(), limits: sync(1 << 20, 1 << 20) }))).json()).applied === true, "(F: room for a document again)");
   const acctF = acctNs.get(acctNs.idFromName("acct:" + hashOf(F)));
   const sxf = await socket(sf);
@@ -2594,8 +2579,8 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const syIn = await put(st2, Buffer.from("1"));
   ok(shIn.status === 413 && syIn.status === 507, "with sync in the ceiling, sharing refuses even one byte (its check is already over, never wrapped), and so do sync's files: " + JSON.stringify([shIn.status, syIn.status]));
   // T2: a downgrade below what is held refuses growth and deletes nothing
-  // (as CoCalc would: its limits answer and its notice both say 5,000)
-  fake.limits.set(T2, sync(5000, 1 << 20));
+  // (as a plan source would: its plan and its notice both say 5,000)
+  await setPlan(T2, sync(5000, 1 << 20));
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: T2, issued: Date.now(), limits: sync(5000, 1 << 20) }))).json()).applied === true, "(T2 downgraded to 5,000)");
   const after = await s2.ask(batch(docT2, 1, [[okT2 + 1, pid(okT2 + 1, "clientT2CE"), [pid(okT2, "clientT2CE")], "e"]]));
   const pulled = await s2.ask({ t: "pull", doc: docT2, epoch: 1, after: 0 });
@@ -2695,7 +2680,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   // (and a second upload's raise queued behind it, with the limit as it was when it asked)
   const pr2b = acctU2.reserve({ account: U2, sha256: sha(Buffer.from("u2 raise, queued")), ct_sha256: sha(Buffer.from("u2 raise, queued")), size: 4000 });
   await new Promise((r) => setTimeout(r, 200));
-  fake.limits.set(U2, sync(0, 1 << 20));
+  await setPlan(U2, sync(0, 1 << 20));
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: U2, issued: Date.now(), limits: sync(0, 1 << 20) }))).json()).applied === true, "(meanwhile, a downgrade to 0)");
   await gs("claim-raise-answer", false);
   const rr2 = await pr2;
@@ -2721,7 +2706,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await gs("claim-raise-answer", true);
   const prv = acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 raise")), ct_sha256: sha(Buffer.from("v1 raise")), size: 5000 });
   ok(await until(async () => (await claimOf(V1)) >= 5000), "(the raise's statement ran in D1: its answer held)");
-  fake.limits.set(V1, sync(0, 1 << 20));
+  await setPlan(V1, sync(0, 1 << 20));
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now(), limits: sync(0, 1 << 20) }))).json()).applied === true, "(meanwhile, a downgrade to 0)");
   await acctV1.setFailClaim({ on: true });
   await gs("claim-raise-answer", false);
@@ -2734,7 +2719,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await acctV1.setFailClaim({ on: false });
   ok(await until(async () => (await claimOf(V1)) <= 1 && (await acctV1.budget()).claim <= 1 && (await acctV1.budget()).dirty === false), "with no further request, the alarm gives the unusable grant back, in D1 too (CORR-BDA-1): " + (await claimOf(V1)));
   // (and a lower limit alone: slack within 2 chunks of the old one, beyond 2 of the new, is given back)
-  fake.limits.set(V1, sync(10_000, 1 << 20));
+  await setPlan(V1, sync(10_000, 1 << 20));
   await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now(), limits: sync(10_000, 1 << 20) }));
   const rv2 = await acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 small")), ct_sha256: sha(Buffer.from("v1 small")), size: 100 });
   await acctV1.abandon({ id: rv2.ok.id });
@@ -2742,7 +2727,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(await until(async () => (await acctV1.budget()).alarm === null, 10_000), "(nothing pending: no alarm)");
   const slack = await claimOf(V1);
   ok(rv2?.ok?.id && slack >= 100 && slack <= 2 * 156, "(an unused claim of " + slack + ", within 2 chunks of 10,000: kept)");
-  fake.limits.set(V1, sync(1000, 1 << 20));
+  await setPlan(V1, sync(1000, 1 << 20));
   await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now() + 1, limits: sync(1000, 1 << 20) }));
   ok(await until(async () => (await claimOf(V1)) <= 64), "a notice lowering the limit to 1,000 (chunk 64) has the alarm give back what is beyond 2 chunks of it, with no further request: " + (await claimOf(V1)));
   // (the cache's refusal says it is temporary)
@@ -2783,7 +2768,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(rb?.code === "readonly" && ru.status === 409, "every write is refused, readonly: a batch and an upload (" + rb?.code + ", " + ru.status + ")");
   const me1 = await (await fetchAt(SITE, "/api/share/me", { headers: { cookie: sr1 } })).json();
   ok(me1.sync_retention?.purge_after === t1 + 3000, "and /me says when the synced data will be deleted");
-  fake.limits.set(R1, plan(true));
+  await setPlan(R1, plan(true));
   ok((await (await notice(R1, true, t1 + 1)).json()).applied === true, "(R1 renews, inside the window)");
   const [, b1b] = await retentionOf(R1);
   ok(b1b.state === "active" && b1b.readonly_since === null && b1b.purge_after === null && (await put(sr1, Buffer.from("R1, renewed"))).status === 201, "renewed inside the window: the clock ends, and writes go again");
@@ -2793,7 +2778,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   // R2: lapse past the window: the same purge as Delete my synced data
   const sr2 = await signIn(R2);
   ok((await post(sr2, "/api/sync/v1/enable", {})).status === 200 && (await put(sr2, Buffer.from("R2's file"))).status === 201, "(R2: on, with a file)");
-  fake.limits.set(R2, plan(false));
+  await setPlan(R2, plan(false));
   ok((await (await notice(R2, false, Date.now())).json()).applied === true, "(R2's membership ends)");
   ok(await until(async () => (await rowState(R2)) === "purged", 10_000), "past retention_days, the account object deletes its synced data, as Delete my synced data does");
   ok((await bkt.list({ prefix: `s/${hashOf(R2).slice(0, 32)}/` })).objects.length === 0 && (await acctNs.get(acctNs.idFromName("acct:" + hashOf(R2))).lifecycle())?.state === null, "nothing of R2's is left in R2, and its account object is a tombstone");
@@ -2881,7 +2866,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const sx2 = await signIn(X2);
   const acctX2 = acctNs.get(acctNs.idFromName("acct:" + hashOf(X2)));
   ok((await (await post(sx2, "/api/sync/v1/enable", {})).json()).state === "active", "(X2: on)");
-  fake.limits.set(X2, plan(false));
+  await setPlan(X2, plan(false));
   await new Promise((r) => setTimeout(r, 1100)); // (its cached plan grows old: the next write that needs room fetches it)
   const ox2 = await socket(sx2);
   await hello(ox2, dev1);
@@ -2907,7 +2892,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await gz("claim-raise-answer", true);
   const prz = acctZ1.reserve({ account: Z1, sha256: sha(Buffer.from("z1 raise")), ct_sha256: sha(Buffer.from("z1 raise")), size: 40_000 });
   ok(await until(async () => ((await db.prepare("SELECT claim_bytes FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z1)).first())?.claim_bytes ?? 0) >= 40_000), "(the raise's statement ran in D1: its answer held)");
-  fake.limits.set(Z1, plan(false, 100));
+  await setPlan(Z1, plan(false, 100));
   // (a 100-day retention: its deadline's alarm is far off, so only the grant's own can give it back soon)
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: Z1, issued: Date.now(), limits: plan(false, 100) }))).json()).applied === true, "(meanwhile, the membership ends: sync off, storage_bytes unchanged)");
   await gz("claim-raise-answer", false);
@@ -3073,7 +3058,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok(bb.account === hashOf(ST1), "…from the session alone: an account named in the query or a header changes nothing: " + JSON.stringify(bb.account));
   }
   for (let i = 0; i < 5; i++) await status(s1);
-  await new Promise((r) => setTimeout(r, 1100)); // (past the object's minute, a second in tests: it asks CoCalc again)
+  await new Promise((r) => setTimeout(r, 1100)); // (past the object's minute, a second in tests: it asks for the plan again)
   [c, b] = await status(s1);
   ok(b.available === true && (await nothing(ST1)), "asked again and again, before and after the plan it remembers grows old: still nothing is made");
   const s2 = await signIn(ST2);
@@ -3082,14 +3067,14 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const sx = await signIn(X1);
   [c, b] = await status(sx);
   ok(b.available === false && b.reason === "plan_has_no_sync" && b.state === "off" && (await nothing(X1)), "a plan without sync: plan_has_no_sync, nothing made: " + JSON.stringify(b));
-  fake.down = true;
+  await setPlan(ST4, null);
   const s4 = await signIn(ST4);
   [c, b] = await status(s4);
-  fake.down = false;
-  ok(b.available === false && b.reason === "cocalc_unreachable" && b.retry_after === 5000 && b.state === "off" && (await nothing(ST4)), "CoCalc down: cocalc_unreachable, with retry_after, nothing made: " + JSON.stringify(b));
+  await setPlan(ST4, sync(1 << 20, 1 << 20));
+  ok(b.available === false && b.reason === "cocalc_unreachable" && b.retry_after === 5000 && b.state === "off" && (await nothing(ST4)), "no plan to be had: cocalc_unreachable, with retry_after, nothing made: " + JSON.stringify(b));
   await new Promise((r) => setTimeout(r, 600));
   [c, b] = await status(s4);
-  ok(b.available === true, "and once CoCalc answers, after the moment it isn't asked: available");
+  ok(b.available === true, "and once there is a plan, after the moment it isn't asked: available");
   [c, b] = await status(sa);
   ok(b.available === true && b.state === "active" && b.generation === (await genOf(A)) && b.account === hashOf(A), "an account on: its state and generation, its account echoed: " + JSON.stringify(b));
   // beside an enable: the statuses are answered from whatever is so, and the one enable registers once
@@ -3099,47 +3084,42 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const [, after] = await status(s3);
   ok(en.status === 200 && enb.state === "active" && enb.generation === 1 && st.every(([c2, b2]) => c2 === 200 && b2.available === true && ["off", "registering", "active"].includes(b2.state)) && after.state === "active" && after.generation === 1 && (await genOf(ST3)) === 1,
     "statuses beside an enable: each answers off, registering or active, the enable registers generation 1 once, and status then says active 1: " + JSON.stringify({ enb, st: st.map(([, x]) => x.state), after }));
-  // LIMIT-SYNC-STATUS-1: cold, at once, four statuses and an enable make one CoCalc request between them
+  // LIMIT-SYNC-STATUS-1: cold, at once, four statuses and an enable, the plan lookup held
   const s5 = await signIn(ST5);
-  let open5;
-  fake.limitsGate = new Promise((r) => (open5 = r));
+  await holdPlan(ST5, true);
   const cold = Promise.all([status(s5), status(s5), post(s5, "/api/sync/v1/enable", {}).then(async (r) => [r.status, await r.json()]), status(s5), status(s5)]);
-  // (all five have arrived in the account object while the one request waits: counted there, not timed.  The whole
-  // wait, its RPCs included, is one race against 20 s, and the gate opens in finally, whatever happened)
+  // (all five have arrived in the account object while the plan lookup waits: counted there, not timed.  The whole
+  // wait, its RPCs included, is one race against 20 s, and the hold ends in finally, whatever happened)
   const acct5 = acctNs.get(acctNs.idFromName("acct:" + hashOf(ST5)));
   let asks5 = null, arrived5 = false, timer5;
   try {
     const waited = (async () => {
-      await until(async () => (fake.calls.get(ST5) ?? 0) >= 1, 5000);
       return until(async () => (asks5 = await acct5.testPlanAsks()) >= 5, 15_000);
     })().catch((e) => "threw: " + String(e?.message ?? e));
     const late = new Promise((r) => (timer5 = setTimeout(() => r("timed out"), 20_000)));
     arrived5 = await Promise.race([waited, late]);
   } finally {
     clearTimeout(timer5);
-    open5();
-    fake.limitsGate = null;
+    await holdPlan(ST5, false);
   }
-  ok(arrived5 === true, "cold statuses and an enable at once: all five reach the account object while CoCalc's one answer is held: " + JSON.stringify({ asks: asks5, arrived: arrived5 }));
-  // (the answers, bounded too: 30 s after the gate opened)
+  ok(arrived5 === true, "cold statuses and an enable at once: all five reach the account object while the plan lookup is held: " + JSON.stringify({ asks: asks5, arrived: arrived5 }));
+  // (the answers, bounded too: 30 s after the hold ended)
   let timer5b;
   const coldRes = await Promise.race([cold.catch(() => null), new Promise((r) => (timer5b = setTimeout(() => r(null), 30_000)))]);
   clearTimeout(timer5b);
-  ok(coldRes !== null && fake.calls.get(ST5) === 1 && coldRes[2][0] === 200 && coldRes[2][1].state === "active" && coldRes.every(([c5]) => c5 === 200),
-    "cold statuses and an enable at once: one CoCalc request between them, and the enable turns sync on: " + JSON.stringify({ calls: fake.calls.get(ST5), res: coldRes && coldRes.map(([, x]) => x.state ?? x) }));
-  // polled through an outage: one CoCalc request per retry gate, not one per poll; an enable meanwhile asks none either
-  fake.down = true;
+  ok(coldRes !== null && coldRes[2][0] === 200 && coldRes[2][1].state === "active" && coldRes.every(([c5]) => c5 === 200),
+    "cold statuses and an enable at once: all answered, and the enable turns sync on: " + JSON.stringify({ res: coldRes && coldRes.map(([, x]) => x.state ?? x) }));
+  // polled with no plan to be had: each poll unreachable with retry_after, also after the retry gate; an enable meanwhile
+  // makes nothing
+  await setPlan(ST6, null);
   const s6 = await signIn(ST6);
   const polls = [];
   for (let i = 0; i < 8; i++) polls.push((await status(s6))[1]);
   const en6 = await post(s6, "/api/sync/v1/enable", {});
-  const calls6 = fake.calls.get(ST6);
   await new Promise((r) => setTimeout(r, 600));
   polls.push((await status(s6))[1]);
-  const calls6b = fake.calls.get(ST6);
-  fake.down = false;
-  ok(calls6 === 1 && calls6b === 2 && polls.every((x) => x.reason === "cocalc_unreachable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
-    "8 statuses and an enable during an outage: one CoCalc request, then one more after the retry gate, each unreachable with retry_after: " + JSON.stringify({ calls6, calls6b, en: en6.status }));
+  ok(polls.every((x) => x.reason === "cocalc_unreachable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
+    "8 statuses and an enable with no plan to be had, then one more status after the retry gate: each unreachable with retry_after, nothing made: " + JSON.stringify({ en: en6.status }));
   await new Promise((r) => setTimeout(r, 600));
   // and a status from another site is refused like every sync request
   const xr = await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: s1, origin: "https://evil.test" } });
@@ -3581,7 +3561,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
 // CORR-SYNC13-3 / LIMIT-PR13-3: a new document's charge is HELD before it is made: of two creations with room for one,
 // exactly one goes; a refused creation holds nothing and leaves no row
 {
-  fake.limits.set(N13, sync(META + 3000, 1 << 20));
+  await setPlan(N13, sync(META + 3000, 1 << 20));
   const st = await signIn(N13);
   ok((await post(st, "/api/sync/v1/enable", {})).status === 200, "(N13: sync on, room for one new document and a small batch)");
   const acct6 = acctNs.get(acctNs.idFromName("acct:" + hashOf(N13)));
@@ -3605,7 +3585,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
 // CORR-SYNC13-4: an account made before docs.total_rev, whose new document's init is refused (its call expired, a
 // known refusal): the cleanup migrates first, so nothing stays held, the placeholder row goes, and a retry makes it
 {
-  fake.limits.set(N14, sync(1 << 20, 1 << 20));
+  await setPlan(N14, sync(1 << 20, 1 << 20));
   const st = await signIn(N14);
   ok((await post(st, "/api/sync/v1/enable", {})).status === 200, "(N14: sync on)");
   const acct7 = acctNs.get(acctNs.idFromName("acct:" + hashOf(N14)));
@@ -4094,17 +4074,16 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await fixture("f6f6f6f6f6f6", SPECS.f6);
 }
 
-// ---- DEV's synthetic test accounts (SYNC_TEST_ACCOUNTS): the fixed DEV plan, CoCalc never asked, only with SHARE_DEV 1
+// ---- DEV's synthetic test accounts (SYNC_TEST_ACCOUNTS): the fixed DEV plan, never the plan seam's, only with SHARE_DEV 1
 {
   const TD = "https://testdev.test", TN = "https://testnodev.test";
-  const calls = (id) => fake.calls.get(id) ?? 0;
   const at = (origin, session, path, init = {}) => fetchAt(origin, path, { ...init, headers: { cookie: session, origin, ...(init.headers ?? {}) } });
   const rowState = async (id) => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first())?.state;
   // (1) a test-list id, the whole life: enable, its status, an upload (the quota), delete, and the purge to its end
   const s1 = await signIn(TP1, TD);
   const e1 = await at(TD, s1, "/api/sync/v1/enable", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   const e1b = await e1.json();
-  ok(e1.status === 200 && e1b.state === "active" && e1b.generation === 1, "a DEV test account turns sync on: 200, active (the fixed plan; CoCalc has no such account): " + JSON.stringify(e1b));
+  ok(e1.status === 200 && e1b.state === "active" && e1b.generation === 1, "a DEV test account turns sync on: 200, active (the fixed plan; the seam has no plan for it): " + JSON.stringify(e1b));
   const st1 = await (await at(TD, s1, "/api/sync/v1/status")).json();
   ok(st1.available === true && st1.state === "active", "its status: available, active: " + JSON.stringify(st1).slice(0, 200));
   const bytes1 = Buffer.from("a DEV test account's file");
@@ -4112,33 +4091,33 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(u1.status === 201 || u1.status === 200, "it uploads under that plan's quota: " + u1.status);
   const d1 = await at(TD, s1, "/api/sync/v1/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: await genOf(TP1) }) });
   ok(d1.status === 200 || d1.status === 202, "Delete my synced data: " + d1.status);
-  ok(await until(async () => (await rowState(TP1)) === "purged"), "…and the purge runs to its end (purged), with no CoCalc purge for it");
-  ok(calls(TP1) === 0, "CoCalc never asked about it, across enable, status, upload, delete and purge: " + calls(TP1) + " call(s)");
-  // (2) an id in both lists: a real account, so CoCalc's plan, not the fixed one (auth's note A, decided)
+  ok(await until(async () => (await rowState(TP1)) === "purged"), "…and the purge runs to its end (purged), with no admin purge for it");
+  // (2) an id in both lists: a real account, so its plan source's plan (the seam's here), not the fixed one (auth's note A, decided)
   const s2 = await signIn(TP2, TD);
   const e2 = await at(TD, s2, "/api/sync/v1/enable", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-  ok(e2.status === 200 && (await e2.json()).state === "active" && calls(TP2) >= 1, "an id in both lists asks CoCalc: 200, active, on CoCalc's plan (" + calls(TP2) + " call(s))");
+  ok(e2.status === 200 && (await e2.json()).state === "active", "an id in both lists: 200, active, on its plan source's plan");
   const big2 = Buffer.alloc(60_000, 7);
   const u2 = await at(TD, s2, `/api/sync/v1/blob/${sha(big2)}`, { method: "PUT", headers: { "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(big2) }, body: big2 });
-  ok(u2.status === 413, "…its plan is CoCalc's: 60,000 bytes refused by CoCalc's max_file_bytes (the fixed plan's would take it): " + u2.status);
-  // (3) an id in SYNC_ACCOUNTS only, beside the test list: CoCalc as always
+  ok(u2.status === 413, "…its plan is the plan source's: 60,000 bytes refused by that plan's max_file_bytes (the fixed plan's would take it): " + u2.status);
+  // (3) an id in SYNC_ACCOUNTS only, beside the test list: its plan source's plan, as always
   const s3 = await signIn(TP3, TD);
   const e3 = await at(TD, s3, "/api/sync/v1/enable", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-  ok(e3.status === 200 && calls(TP3) >= 1, "an id in SYNC_ACCOUNTS alone asks CoCalc for its plan, as before (" + calls(TP3) + " call(s))");
-  // (4) the test list where SHARE_DEV isn't 1: it admits nobody (allowed(), a reviewer's PROD sync r1 ruling): off the
-  // allowlist, refused before any plan is read, CoCalc never asked
+  ok(e3.status === 200, "an id in SYNC_ACCOUNTS alone: on its plan source's plan, as before: " + e3.status);
+  // (4) the test list where SHARE_DEV isn't 1: it admits nobody (allowed(), a reviewer's PROD sync r1 ruling): refused before
+  // any plan is read, here before the allowlist, since no session counts there
   const s4 = await signIn(TP4, TD); // (signed in through DEV's sign-in; the session is the same D1's)
-  // (a /auth/dev session counts only where DEV's gates are on, so it is signed out here; the allowlist is checked with
-  // the session a deploy without them accepts, a CoCalc sign-in's, which the same row becomes)
+  // (a /auth/dev session counts only where DEV's gates are on, so it is signed out here; and with no sign-in provider
+  // bound, no other session counts either, an old 'legacy' row included: nobody reaches the allowlist there at all)
   const n4 = await at(TN, s4, "/api/sync/v1/enable", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   const n4b = await n4.json().catch(() => ({}));
-  ok(n4.status === 401 && n4b.error === "sign in first" && calls(TP4) === 0, "DEV's sign-in, where SHARE_DEV isn't 1: not a session there (401), CoCalc never asked: " + n4.status + " " + JSON.stringify(n4b).slice(0, 160));
+  ok(n4.status === 401 && n4b.error === "sign in first", "DEV's sign-in, where SHARE_DEV isn't 1: not a session there (401): " + n4.status + " " + JSON.stringify(n4b).slice(0, 160));
   await db.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(createHash("sha256").update(decodeURIComponent(s4.split("=")[1])).digest("hex")).run();
   const e4 = await at(TN, s4, "/api/sync/v1/enable", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   const e4b = await e4.json().catch(() => ({}));
-  ok(e4.status === 403 && e4b.error === "sync isn't enabled for this account" && calls(TP4) === 0, "the test list bound without SHARE_DEV 1: admits nobody: 403, no fixed plan, CoCalc never asked (" + calls(TP4) + " call(s)): " + JSON.stringify(e4b).slice(0, 160));
-  const st4 = await (await at(TN, s4, "/api/sync/v1/status")).json().catch(() => ({}));
-  ok(st4.available === false && st4.reason === "not_allowlisted", "…and its status: not allowlisted: " + JSON.stringify(st4).slice(0, 160));
+  ok(e4.status === 401 && e4b.error === "sign in first", "the test list bound without SHARE_DEV 1: admits nobody, the same row as an old 'legacy' session not a session either (401), no fixed plan: " + JSON.stringify(e4b).slice(0, 160));
+  const st4 = await at(TN, s4, "/api/sync/v1/status");
+  const st4b = await st4.json().catch(() => ({}));
+  ok(st4.status === 401 && st4b.error === "sign in first", "…and its status: 401 too: " + JSON.stringify(st4b).slice(0, 160));
 }
 
 // ---- index_changed (§5.2, plan-sync-index-changed r1): the account's other sockets told the index log grew

@@ -1,11 +1,12 @@
 // ci: web-sync.10 order=30
-// Sync for every CoCalc account (SYNC_ADMIT, web/sync/env.ts allowed()): with it "all", every signed-in account is
+// Sync for every signed-in account (SYNC_ADMIT, web/sync/env.ts allowed()): with it "all", every signed-in account is
 // admitted and its plan governs the rest; with it unset or anything else, only the lists, as before.  And the
 // rollback: the same storage under a Worker with it unbound (as a deploy that unbinds it is, its objects restarted and
 // their sockets with them) admits nothing new, refuses the account's socket and uploads, and keeps every op; bound
 // again, it goes on from them.  (On a socket that stays open, the account object's own guards, sessionLive on every
 // message and admit() on every batch and upload, check the same allowed(); a deploy leaves no such socket.)
-// In Miniflare with real Durable Objects (SQLite), D1 and R2.
+// In Miniflare with real Durable Objects (SQLite), D1 and R2; the accounts' plans from the test entry's plan seam (the
+// test_plans table, share/test-plans.ts).
 //
 //   node web/cloud/sync/test-sync-admit.mjs
 import { readFileSync, rmSync } from "node:fs";
@@ -33,37 +34,27 @@ function ok(cond, what) {
 
 const OPEN = "a0a0a0a0-0001-4a0a-8a0a-a0a0a0a0a001"; // on no list; a plan with sync
 const NOSYNC = "a0a0a0a0-0002-4a0a-8a0a-a0a0a0a0a002"; // on no list; a plan without sync
-const NOPLAN = "a0a0a0a0-0003-4a0a-8a0a-a0a0a0a0a003"; // on no list; CoCalc has no plan for it
-const BADPLAN = "a0a0a0a0-0004-4a0a-8a0a-a0a0a0a0a004"; // on no list; CoCalc's answer isn't a plan
+const NOPLAN = "a0a0a0a0-0003-4a0a-8a0a-a0a0a0a0a003"; // on no list; the plan source has no plan for it
+const BADPLAN = "a0a0a0a0-0004-4a0a-8a0a-a0a0a0a0a004"; // on no list; the plan source's answer isn't a plan
 const LISTED = "a0a0a0a0-0005-4a0a-8a0a-a0a0a0a0a005"; // in SYNC_ACCOUNTS
 const SMALL = "a0a0a0a0-0006-4a0a-8a0a-a0a0a0a0a006"; // on no list; a small plan (its file limit)
 const ROLL = "a0a0a0a0-0007-4a0a-8a0a-a0a0a0a0a007"; // on no list; the rollback's account
 
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key" };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key" };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: id + "1", simple: { limit: 100000, period: 60 } } });
 
-// ---- a fake CoCalc: each account's plan
+// ---- each account's plan, written to the plan seam's table (migrate, below); NOPLAN has no row ("no plan")
 const plan = (enabled, max = 50_000) => ({ storage_bytes: 1 << 20, max_file_bytes: max, sync: { enabled, version_bytes: 1000, read_bytes_per_day: 1 << 20 } });
-const plans = new Map([[OPEN, plan(true)], [NOSYNC, plan(false)], [LISTED, plan(true)], [SMALL, plan(true, 100)], [ROLL, plan(true)]]);
-async function cocalc(req) {
-  const u = new URL(req.url);
-  if (u.pathname === "/api/v2/sagebrush/limits") {
-    const who = u.searchParams.get("account_id");
-    if (who === BADPLAN) return Response.json({ storage_bytes: "lots", sync: { enabled: true } });
-    const l = plans.get(who);
-    return l ? Response.json(l) : Response.json({ error: "no_account" }, { status: 404 });
-  }
-  return new Response("not found", { status: 404 });
-}
+const plans = new Map([[OPEN, plan(true)], [NOSYNC, plan(false)], [LISTED, plan(true)], [SMALL, plan(true, 100)], [ROLL, plan(true)], [BADPLAN, { storage_bytes: "lots", sync: { enabled: true } }]]);
 
 /** One deployment: its Worker's own admission bindings, on `dir`'s storage (null: in memory). */
 function deployment(name, bindings, dir = null) {
   return new Miniflare(convertV4MiniflareOptions({
     ...(dir ? { resourcePersistencePath: dir } : {}),
-    workers: [{ ...base, name, bindings: { ...shareBindings, ...bindings }, durableObjects: objects, routes: [`${name}.test/*`], outboundService: cocalc, ratelimits: ratelimits(String(9000 + name.length)) }],
+    workers: [{ ...base, name, bindings: { ...shareBindings, ...bindings }, durableObjects: objects, routes: [`${name}.test/*`], ratelimits: ratelimits(String(9000 + name.length)) }],
   }));
 }
 async function migrate(m, name) {
@@ -71,6 +62,8 @@ async function migrate(m, name) {
   // (the whole share schema, core's and this deployment's migrations in their one order: the session reader needs 0015)
   for (const { path } of shareMigrations())
     for (const q of readFileSync(path, "utf8").replace(/--.*$/gm, "").split(";").map((q) => q.trim()).filter(Boolean)) await db.prepare(q).run();
+  await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+  for (const [a, l] of plans) await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(a, JSON.stringify(l)).run();
 }
 /** The site as one account sees it: its session, and its status, enable, socket and blob calls. */
 function client(m, name) {
@@ -159,13 +152,13 @@ function client(m, name) {
     // (no session: refused before any account is asked)
     const anon = await all.status(null);
     ok(anon.code === 401, "all: a request that isn't signed in is still refused: " + anon.code);
-    // (the plan decides: without sync, unreachable or not a plan, nothing is turned on)
+    // (the plan decides: without sync, no plan or not a plan, nothing is turned on)
     const sn = await all.signIn(NOSYNC);
     const stn = await all.status(sn);
     ok(stn.body?.available === false && stn.body?.reason === "plan_has_no_sync" && (await all.enable(sn)) === 403, "all: a plan without sync: plan_has_no_sync, and enable refused: " + JSON.stringify(stn.body));
     const sp = await all.signIn(NOPLAN);
     const stp = await all.status(sp);
-    ok(stp.body?.available === false && (await all.enable(sp)) !== 200, "all: CoCalc with no plan for the account: not available, enable refused: " + JSON.stringify(stp.body));
+    ok(stp.body?.available === false && (await all.enable(sp)) !== 200, "all: no plan for the account from the plan source: not available, enable refused: " + JSON.stringify(stp.body));
     const sb = await all.signIn(BADPLAN);
     const stb = await all.status(sb);
     ok(stb.body?.available === false && (await all.enable(sb)) !== 200, "all: an answer that isn't a plan: not available, enable refused (fail-closed): " + JSON.stringify(stb.body));

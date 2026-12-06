@@ -5,9 +5,9 @@
 // `--mode dev` deploys the same site to https://dev.sagebrush.space with
 // the share API on (web/share/server.ts): the dev R2 bucket and D1 database,
 // shared files served by web/cloud/files on the configured files host, and sign-in
-// with WorkOS (staging) into Sagebrush-owned accounts, nothing of CoCalc's.  The
+// with WorkOS (staging) into Sagebrush-owned accounts.  The
 // production site has the share API too (sign-in with WorkOS (production) into
-// Sagebrush-owned accounts, nothing of CoCalc's, and sharing): its own R2 bucket
+// Sagebrush-owned accounts, and sharing): its own R2 bucket
 // and D1 database, both named sagebrush-share, and files served on the
 // configured files host.  Its secrets are set on the Worker or come from the
 // deploy's secrets file, never from this repository.
@@ -83,11 +83,10 @@ export default defineConfig({
               // (the site's own origin, for link previews' canonical URLs: share-ux-plan r2 §6.3)
               SITE_ORIGIN: bindings.text("https://dev.sagebrush.space"),
               SHARE_DEV: bindings.text("1"),
-              // (sign-in with WorkOS AuthKit, staging, into Sagebrush-owned accounts: nothing of CoCalc's, no CoCalc
-              // origin, client secret, purge key or plan key, so CoCalc's sign-in, purges, plans, admin check and tiers
-              // are all off here.  The WorkOS client id, issuer and API key and the refresh-token keys are secrets set
-              // on the Worker by hand from the owner's files, never in the deploy's secrets file or this repository:
-              // cf deploy inherits them)
+              // (sign-in with WorkOS AuthKit, staging, into Sagebrush-owned accounts; no purge key or plan key, so the
+              // signed purge and plan calls are off here.  The WorkOS client id, issuer and API key and the refresh-token
+              // keys are secrets set on the Worker by hand from the owner's files, never in the deploy's secrets file or
+              // this repository: cf deploy inherits them)
               AUTH_PROVIDER: bindings.text("workos"),
               AUTH_ENV: bindings.text("dev"),
               AUTH_ORIGIN: bindings.text("https://dev.sagebrush.space"),
@@ -105,7 +104,7 @@ export default defineConfig({
               CF_VERSION_METADATA: bindings.versionMetadata(),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
-              // per account; CoCalc's admin calls, 120 a minute)
+              // per account; the signed admin calls, 120 a minute)
               SYNC_INGRESS_IP: bindings.rateLimit({ namespace: "4108", simple: { limit: 1000000, period: 60 } }),
               SYNC_PREAUTH: bindings.rateLimit({ namespace: "4101", simple: { limit: 60, period: 60 } }),
               SYNC_ACCOUNT_INGRESS: bindings.rateLimit({ namespace: "4109", simple: { limit: 3000, period: 60 } }),
@@ -130,20 +129,18 @@ export default defineConfig({
               GRANT_TAG_KEY: bindings.secret(),
               // remotes (web/remote, b4a): the relay and the account's objects, and the per-IP limit before any D1
               // work, 60 a minute.  Production binds its own (below); test-no-probe-in-prod.mjs checks that DEV's
-              // test-only parts (REMOTE_TIERS, the synthetic account) stay here
+              // test-only parts (the synthetic account) stay here
               REMOTE_RELAY: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "RemoteRelay" }),
               REMOTE_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "RemoteAccount" }),
               REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4106", simple: { limit: 60, period: 60 } }),
               // (b4b: on.  The challenge key derived from SESSION_KEY (server.ts chalKey(): HKDF-SHA-256 under its own
               // label), no secret of its own, so no deploy workflow change; who may enroll: reviewed here, never a
               // secret, as sync's test accounts are.  REMOTE_ACCOUNTS: the end-to-end check's synthetic account, and
-              // the owner's Sagebrush account on DEV (the id DEV's WorkOS sign-in gave it).  REMOTE_TIERS: any account whose
-              // CoCalc tier is exactly admin (core's authTier()); with WorkOS sign-in (above) no CoCalc tier is an
-              // authority, so it admits nobody here.  Both comma-separated, as web/cloud/remote/server.ts allowed() reads
-              // them; web/cloud/site/test-remote-accounts.mjs checks who may enroll and who may not)
+              // the owner's Sagebrush account on DEV (the id DEV's WorkOS sign-in gave it): comma-separated, as
+              // web/cloud/remote/server.ts allowed() reads it; web/cloud/site/test-remote-accounts.mjs checks who may
+              // enroll and who may not)
               REMOTE_CHAL_DERIVE: bindings.text("session-hkdf-v1"),
               REMOTE_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
-              REMOTE_TIERS: bindings.text("admin"),
               // (who may see /admin (src/admin/server.ts isAdmin): this deployment's own list of Sagebrush account ids,
               // reviewed here, never a secret; no call to any other service.  The owner's account on DEV, as above.
               // Production binds none yet, so its /admin admits nobody until its own list is added here)
@@ -167,12 +164,10 @@ export default defineConfig({
               SHARE_BUCKET: bindings.r2({ name: "sagebrush-share" }),
               FILES_ORIGIN: bindings.text(filesOrigin("prod")),
               SITE_ORIGIN: bindings.text("https://sagebrush.space"),
-              // (sign-in with WorkOS AuthKit, production, into Sagebrush-owned accounts, as DEV's: nothing of CoCalc's,
-              // no CoCalc origin, client secret, purge key or plan key, so CoCalc's sign-in, purges, plans, admin check
-              // and tiers are all off here.  The WorkOS client id, issuer and API key and the refresh-token keys are
-              // secrets set on the Worker by hand from the owner's files, never in the deploy's secrets file or this
-              // repository: cf deploy inherits them.  Removing the CoCalc secrets here doesn't remove the ones stored
-              // on the Worker: they are deleted there by hand, with this change's deploy)
+              // (sign-in with WorkOS AuthKit, production, into Sagebrush-owned accounts, as DEV's; no purge key or plan
+              // key, so the signed purge and plan calls are off here.  The WorkOS client id, issuer and API key and the
+              // refresh-token keys are secrets set on the Worker by hand from the owner's files, never in the deploy's
+              // secrets file or this repository: cf deploy inherits them)
               AUTH_PROVIDER: bindings.text("workos"),
               AUTH_ENV: bindings.text("prod"),
               AUTH_ORIGIN: bindings.text("https://sagebrush.space"),
@@ -189,7 +184,7 @@ export default defineConfig({
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncDoc" }),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
-              // per account; CoCalc's admin calls, 120 a minute; namespaces of their own, never DEV's)
+              // per account; the signed admin calls, 120 a minute; namespaces of their own, never DEV's)
               SYNC_INGRESS_IP: bindings.rateLimit({ namespace: "4207", simple: { limit: 1000000, period: 60 } }),
               SYNC_PREAUTH: bindings.rateLimit({ namespace: "4201", simple: { limit: 60, period: 60 } }),
               SYNC_ACCOUNT_INGRESS: bindings.rateLimit({ namespace: "4208", simple: { limit: 3000, period: 60 } }),

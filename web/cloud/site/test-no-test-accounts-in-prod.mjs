@@ -43,9 +43,10 @@ if (process.argv[2] === "--serve") {
   process.exit(0);
 }
 if (process.argv[2] === "--serve-bound") {
-  // The production bundle with ALL of sync's bindings (runs d1-d4 below), and
-  // a fake CoCalc as the plan source (production binds none under WorkOS sign-in: the gate tested here is the allow-list's): D1 with the share migrations, R2, both object classes, both rate limits, the secrets, a
-  // fake CoCalc with plans for REAL and T.  Sessions are D1 rows, as a sign-in leaves them.  Whether an account object
+  // The production bundle with ALL of sync's bindings (runs d1-d4 below), with production's sign-in (WorkOS) and its
+  // plan source, the interim list (the gate tested in d1-d4 is the allow-list's: REAL's and T's addresses are listed, so
+  // each has a plan once admitted): D1 with the share migrations, R2, both object classes, both rate limits, the
+  // secrets.  Sessions are D1 rows, as a sign-in leaves them.  Whether an account object
   // was ever made for an id is observed, not inferred: its SQLite file in the persisted storage (named by the object's
   // id), beside D1's sync_accounts row.  Prints each answer as JSON, for the checks below.
   const require = createRequire(join(here, "package.json"));
@@ -54,28 +55,20 @@ if (process.argv[2] === "--serve-bound") {
   const O = "https://sagebrush.space", REAL = "7e7e7e7e-0001-4e7e-8e7e-7e7e7e7e7e01", T = ID, OTHER = "7e7e7e7e-0002-4e7e-8e7e-7e7e7e7e7e02";
   const script = readFileSync(process.argv[3], "utf8");
   const hex = (b) => createHash("sha256").update(b).digest("hex");
-  const plan = { storage_bytes: 16 << 20, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 20, doc_fence_rows: 8 } };
-  const cocalc = (req) => {
-    const u = new URL(req.url);
-    if (u.pathname !== "/api/v2/sagebrush/limits") return new Response("not found", { status: 404 });
-    return [REAL, T].includes(u.searchParams.get("account_id")) ? Response.json(plan) : Response.json({ error: "no_account" }, { status: 404 });
-  };
   const files = (d) => { try { return readdirSync(d, { recursive: true }).map(String); } catch { return []; } };
   const out = {};
-  // (opts.workos: production's sign-in as after the switch: WorkOS sessions and identities, nothing of CoCalc's bound,
-  // so the interim list is the only plan source; opts.emails: each id's identity { email, at } (at: seconds ago);
-  // opts.after: more asks once the first ones are done, given the run's tools)
+  // (production's sign-in: WorkOS sessions and identities, so the interim list is the only plan source (and DEV's fixed
+  // plan, with SHARE_DEV 1); opts.emails: each id's identity { email, at } (at: seconds ago); opts.after: more asks once
+  // the first ones are done, given the run's tools)
   const WORKOS = { AUTH_PROVIDER: "workos", AUTH_ENV: "prod", AUTH_ORIGIN: O, WORKOS_CLIENT_ID: "client_01TEST", WORKOS_ISSUER: "https://auth.example.test", WORKOS_API_KEY: "sk_test_x", REFRESH_KEYS: "v1:" + Buffer.alloc(32, 7).toString("base64") };
-  const COCALC = { COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key" };
   const run = async (name, lists, who, opts = {}) => {
     const dir = mkdtempSync(join(tmpdir(), "prod-bound-"));
     const mf = new Miniflare(convertV4MiniflareOptions({ resourcePersistencePath: dir, workers: [{
       name: "prod", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       ratelimits: { SYNC_PREAUTH: { namespace_id: "9201", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "9203", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9204", simple: { limit: 1000000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "9202", simple: { limit: 100000, period: 60 } } },
-      bindings: { SITE_ORIGIN: O, FILES_ORIGIN: "https://files.cocalcusercontent.com", ...(opts.workos ? WORKOS : COCALC), SESSION_KEY: "session-key", SYNC_URL_KEY: "url-key", ...lists },
+      bindings: { SITE_ORIGIN: O, FILES_ORIGIN: "https://files.cocalcusercontent.com", ...WORKOS, SESSION_KEY: "session-key", SYNC_URL_KEY: "url-key", ...lists },
       serviceBindings: { ASSETS: () => new Response("not found", { status: 404 }) },
-      outboundService: cocalc,
       routes: ["sagebrush.space/*"],
     }] }));
     try {
@@ -87,13 +80,11 @@ if (process.argv[2] === "--serve-bound") {
       const session = async (id) => {
         const token = randomBytes(32).toString("base64url");
         await db.prepare("INSERT INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, ?3, ?4, ?4)").bind(id, id + "@test", "t", t).run();
-        if (opts.workos) {
-          // (a WorkOS identity, with the verified address its sign-in stored, and a WorkOS session validated now)
-          const e = opts.emails?.[id] ?? { email: null, at: 0 };
-          const iid = "ident-" + id;
-          await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at, email_obs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)").bind(iid, WORKOS.WORKOS_ISSUER, "user_" + id, id, t, e.email, t - e.at).run();
-          await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?4, ?3)").bind(hex(token), id, t, t + 3000, iid, "session_" + id.slice(0, 8)).run();
-        } else await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires) VALUES (?1, ?2, ?3, ?4)").bind(hex(token), id, t, t + 3600).run();
+        // (a WorkOS identity, with the verified address its sign-in stored, and a WorkOS session validated now)
+        const e = opts.emails?.[id] ?? { email: null, at: 0 };
+        const iid = "ident-" + id;
+        await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at, email_obs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)").bind(iid, WORKOS.WORKOS_ISSUER, "user_" + id, id, t, e.email, t - e.at).run();
+        await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?4, ?3)").bind(hex(token), id, t, t + 3000, iid, "session_" + id.slice(0, 8)).run();
         return "__Host-sb_session=" + token;
       };
       const ask = async (key, path, init = {}) => {
@@ -124,14 +115,18 @@ if (process.argv[2] === "--serve-bound") {
       rmSync(dir, { recursive: true, force: true });
     }
   };
+  // (the d runs' plans: REAL's and T's addresses on the interim list, so whichever is admitted has a plan; the gate under
+  // test is admission)
+  const dEmails = { [REAL]: { email: "real@example.test", at: 60 }, [T]: { email: "t@example.test", at: 60 }, [OTHER]: { email: "other@example.test", at: 60 } };
+  const dList = "real@example.test,t@example.test";
   // (d1) the real list REAL, a stray test list T, no SHARE_DEV: REAL admitted (the control), T refused
-  await run("d1", { SYNC_ACCOUNTS: REAL, SYNC_TEST_ACCOUNTS: T }, [REAL, T]);
+  await run("d1", { SYNC_ACCOUNTS: REAL, SYNC_TEST_ACCOUNTS: T, SYNC_EMAILS: dList }, [REAL, T], { emails: dEmails });
   // (d2) the kill switch: the real list empty, the stray test list T still bound: T and a never-listed id refused
-  await run("d2", { SYNC_ACCOUNTS: "", SYNC_TEST_ACCOUNTS: T }, [T, OTHER]);
+  await run("d2", { SYNC_ACCOUNTS: "", SYNC_TEST_ACCOUNTS: T, SYNC_EMAILS: dList }, [T, OTHER], { emails: dEmails });
   // (d3) the positive control: T in the real list (the same session form as d1's): available
-  await run("d3", { SYNC_ACCOUNTS: T, SYNC_TEST_ACCOUNTS: T }, [T]);
+  await run("d3", { SYNC_ACCOUNTS: T, SYNC_TEST_ACCOUNTS: T, SYNC_EMAILS: dList }, [T], { emails: dEmails });
   // (d4) DEV's positive: SHARE_DEV 1, T in the test list only: available (its fixed plan), as test-sync-guard's run 1
-  await run("d4", { SHARE_DEV: "1", SYNC_TEST_ACCOUNTS: T }, [T]);
+  await run("d4", { SHARE_DEV: "1", SYNC_TEST_ACCOUNTS: T }, [T], { emails: dEmails });
   // (e1-e3) production after the switch: WorkOS sign-in, nothing of CoCalc's, the interim list SYNC_EMAILS (synthetic
   // addresses; spaces and case in the list on purpose).  Who may sync is still SYNC_ACCOUNTS; the plan, the list.
   const [U4, U5, U6] = ["7e7e7e7e-0004-4e7e-8e7e-7e7e7e7e7e04", "7e7e7e7e-0005-4e7e-8e7e-7e7e7e7e7e05", "7e7e7e7e-0006-4e7e-8e7e-7e7e7e7e7e06"];
@@ -144,13 +139,13 @@ if (process.argv[2] === "--serve-bound") {
     [U5]: { email: "listed@example.test", at: 40 * 86400 }, // listed, but not confirmed by WorkOS for 40 days
     [U6]: { email: "listed@example.test.invalid", at: 60 }, // a longer address that merely starts like a listed one
   };
-  await run("e1", { SYNC_ACCOUNTS: [REAL, T, U4, U5, U6].join(","), SYNC_EMAILS: LIST }, [REAL, T, OTHER, U4, U5, U6], { workos: true, emails });
+  await run("e1", { SYNC_ACCOUNTS: [REAL, T, U4, U5, U6].join(","), SYNC_EMAILS: LIST }, [REAL, T, OTHER, U4, U5, U6], { emails });
   // (e2) no exact address, only domain forms: nobody gets the plan
-  await run("e2", { SYNC_ACCOUNTS: REAL, SYNC_EMAILS: "example.test,@example.test,*@example.test" }, [REAL], { workos: true, emails });
+  await run("e2", { SYNC_ACCOUNTS: REAL, SYNC_EMAILS: "example.test,@example.test,*@example.test" }, [REAL], { emails });
   // (e3) a listed account turns sync on; then its address changes, is no longer verified, or leaves the list: the
   // stored plan goes at the next check, though its id is still in SYNC_ACCOUNTS
   const [U7, U8] = ["7e7e7e7e-0007-4e7e-8e7e-7e7e7e7e7e07", "7e7e7e7e-0008-4e7e-8e7e-7e7e7e7e7e08"];
-  await run("e3", { SYNC_ACCOUNTS: [REAL, U7, U8].join(","), SYNC_EMAILS: LIST }, [REAL], { workos: true, emails: { ...emails, [U7]: { email: "second@example.test", at: 60 }, [U8]: { email: "later@example.test", at: 60 } }, after: async ({ ask, sameSite, cookies, db, session }) => {
+  await run("e3", { SYNC_ACCOUNTS: [REAL, U7, U8].join(","), SYNC_EMAILS: LIST }, [REAL], { emails: { ...emails, [U7]: { email: "second@example.test", at: 60 }, [U8]: { email: "later@example.test", at: 60 } }, after: async ({ ask, sameSite, cookies, db, session }) => {
     // (accounts never registered, asked twice in a row, nothing remembered between: U7 listed, then its address leaves
     // the list, or is no longer verified; U8 not listed, then its address is listed)
     const post = (c) => ({ method: "POST", body: "{}", ...sameSite(c, { "content-type": "application/json" }) });
@@ -178,7 +173,7 @@ if (process.argv[2] === "--serve-bound") {
       await ask(`${k} enable`, "/api/sync/v1/enable", { method: "POST", body: "{}", ...sameSite(c, { "content-type": "application/json" }) });
     }
   } });
-  await run("e4", { SYNC_ACCOUNTS: REAL, SYNC_EMAILS: "second@example.test" }, [REAL], { workos: true, emails });
+  await run("e4", { SYNC_ACCOUNTS: REAL, SYNC_EMAILS: "second@example.test" }, [REAL], { emails });
   // (e5) classes (sagebrush#4142): SYNC_ADMIT "all", SYNC_ACCOUNTS and SYNC_EMAILS empty.  REAL's address is on an active
   // class's list (2 GiB per student): the plan, at the class's storage.  T is on no list, U5's listed address is 40 days
   // unconfirmed, and OTHER's address is on a revoked class's list: each is let ask, and none has a plan
@@ -194,7 +189,7 @@ if (process.argv[2] === "--serve-bound") {
       await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, ?2, ?3, 'admin', 'seed')").bind(id, email, t).run();
     }
   };
-  await run("e5", { SYNC_ADMIT: "all", SYNC_ACCOUNTS: "", SYNC_EMAILS: "" }, [REAL, T, U5, OTHER, U4], { workos: true, before: classes, emails: {
+  await run("e5", { SYNC_ADMIT: "all", SYNC_ACCOUNTS: "", SYNC_EMAILS: "" }, [REAL, T, U5, OTHER, U4], { before: classes, emails: {
     [REAL]: { email: "class@example.test", at: 60 }, [T]: { email: "other@example.test", at: 60 }, [U5]: { email: "class@example.test", at: 40 * 86400 }, [OTHER]: { email: "revoked@example.test", at: 60 },
     [U4]: { email: "tiny@example.test", at: 60 },
   }, after: async ({ ask, sameSite, cookies, db }) => {
@@ -267,10 +262,11 @@ for (const { method, path, status, body } of answers)
   const REAL = "7e7e7e7e-0001-4e7e-8e7e-7e7e7e7e7e01", OTHER = "7e7e7e7e-0002-4e7e-8e7e-7e7e7e7e7e02", T = ID;
   const is = (k, status, text) => ok(a[k]?.status === status && (text === undefined || a[k].body.includes(text)), `fully bound: ${k}: ${status}${text ? " " + JSON.stringify(text) : ""} (${a[k]?.status} ${JSON.stringify((a[k]?.body ?? "").slice(0, 100))})`);
   const available = (k) => ok(a[k]?.status === 200 && /"available":true/.test(a[k].body), `fully bound: ${k}: available (${a[k]?.status} ${(a[k]?.body ?? "").slice(0, 120)})`);
+  // (production's wording for a refusal, with the interim list its only plan source: "Sync isn't available yet")
   const refused = (run, id) => {
     is(`${run} ${id} status`, 200, '"reason":"not_allowlisted"');
-    is(`${run} ${id} enable`, 403, "sync isn't enabled for this account");
-    is(`${run} ${id} account`, 403, "sync isn't enabled for this account");
+    is(`${run} ${id} enable`, 403, "Sync isn't available yet");
+    is(`${run} ${id} account`, 403, "Sync isn't available yet");
     ok(a[`${run} ${id} admitted`]?.object === false && a[`${run} ${id} admitted`]?.row === 0, `fully bound, ${run}: ${id} never admitted: no account object, no sync_accounts row (${JSON.stringify(a[`${run} ${id} admitted`])})`);
   };
   for (const run of ["d1", "d2", "d3", "d4"]) {

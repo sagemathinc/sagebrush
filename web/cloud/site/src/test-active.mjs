@@ -1,6 +1,6 @@
 // ci: web-sync.11 order=20 env=TZ=UTC
 // First-party active-user counts, the cloud side (active-users plan r2 §5.2, r3 §E-§G, r4a, r4b §3; the country
-// addendum r1 §3, r2 §5), in Miniflare with a real D1 and a fake cocalc.ai.
+// addendum r1 §3, r2 §5), in Miniflare with a real D1 and the admin page's fake cocalc.ai.
 //   node web/cloud/site/src/test-active.mjs                the cases, then every control
 //   ACTIVE_CONTROL=K-3 node …/test-active.mjs        the cases, then that control only
 //   ACTIVE_CONTROL=none node …/test-active.mjs       the cases only
@@ -56,18 +56,12 @@ function build(subs = []) {
   return { dir, script };
 }
 
-// ---- the fake cocalc.ai: sign-in tokens (by code)
-const fake = { codes: new Map() };
+// ---- the fake cocalc.ai: nothing of it is asked any more (sharing's sign-in here is DEV's /auth/dev, the admin page's
+// admins ADMIN_ACCOUNTS'); any request to it is a 404
+const fake = {};
 // (the admin page's admins: ADMIN_ACCOUNTS, this one account)
 const ADMIN = "ad000000-0000-4000-8000-0000000000a1";
 async function cocalc(req) {
-  const u = new URL(req.url);
-  if (u.pathname === "/api/v2/auth/oauth/token") {
-    const f = new URLSearchParams(await req.text());
-    const a = fake.codes.get(f.get("code"));
-    return a ? Response.json({ account_id: a, email: `${a.slice(0, 8)}@example.com`, email_verified: true, name: "T" }) : Response.json({ error: "invalid_grant" }, { status: 400 });
-  }
-  if (u.pathname === "/api/v2/sagebrush/limits") return Response.json({ error: "no_account" }, { status: 404 });
   return new Response("not found", { status: 404 });
 }
 
@@ -116,17 +110,14 @@ async function devSession(account) {
   const token = sc.split(";")[0].split("=")[1];
   return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account };
 }
-/** a sign-in through /auth/login and /auth/callback (the callback counts the account), from `country` */
-async function signIn(account, country = "US") {
-  const l = await site("/auth/login?return=%2F");
-  const oauth = l.setCookie.find((x) => x.startsWith("__Host-sb_oauth=")).split(";")[0];
-  const state = new URL(l.headers.get("location")).searchParams.get("state");
-  const code = b64url(randomBytes(12)); fake.codes.set(code, account);
-  const cb = await site(`/auth/callback?code=${code}&state=${encodeURIComponent(state)}`, { cookie: oauth, cf: { country } });
-  const sc = cb.setCookie.find((x) => x.startsWith("__Host-sb_session="));
-  if (!sc) throw new Error("sign-in failed: " + cb.status + " " + cb.text.slice(0, 100));
+/** a sign-in through /auth/dev that must succeed (its batch counts a new account; it isn't activity, so it counts no
+ * first_day: only a WorkOS sign-in's callback does, web/cloud/share/test-identity.mjs) */
+async function signIn(account) {
+  const r = await site("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: account }) });
+  const sc = r.setCookie.find((x) => x.startsWith("__Host-sb_session="));
+  if (!sc) throw new Error("sign-in failed: " + r.status + " " + r.text.slice(0, 100));
   const token = sc.split(";")[0].split("=")[1];
-  return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account, status: cb.status };
+  return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account, status: r.status };
 }
 /** an authenticated request (it runs r1h's touch, and so A1/A1C/A2, after the response) */
 const me = (s, country = "US") => site("/api/share/me", { cookie: s.cookie, cf: { country } });
@@ -207,17 +198,19 @@ async function cases() {
     const r = await row(ymd(T0), "account");
     c("T-A3.admin", refused && r?.new_accounts === 1 && r?.first_day === before?.first_day, `refused ${refused}; ${J(before)} then ${J(r)}`); }
 
-  // T-A4: one first sign-in, no other request: new_accounts 1 and first_day 1; a second sign-in that day changes neither
+  // T-A4: one first sign-in, no other request: new_accounts 1 (and no first_day: /auth/dev's sign-in isn't activity); a
+  // second sign-in that day changes neither
   { await wipe(); const a = randomUUID(); await setT(T0); await signIn(a);
     const r1 = await row(ymd(T0), "account"); await signIn(a); const r2 = await row(ymd(T0), "account");
-    c("T-A4", r1?.new_accounts === 1 && r1?.first_day === 1 && r2?.new_accounts === 1 && r2?.first_day === 1, `${J(r1)} then ${J(r2)}`); }
+    c("T-A4", r1?.new_accounts === 1 && (r1?.first_day ?? 0) === 0 && r2?.new_accounts === 1 && (r2?.first_day ?? 0) === 0, `${J(r1)} then ${J(r2)}`); }
 
-  // T-A5: a sign-in then 3 API requests in later hours: first_day 1 overall; a sign-in on a later day with no API use: 1 that day
+  // T-A5: a sign-in then 3 API requests in later hours: first_day 1 overall, new_accounts 1; a sign-in on a later day with
+  // no API use counts nothing that day (it isn't activity, and the account isn't new)
   { await wipe(); const a = randomUUID(); const d0 = Math.floor(T0 / DAY) * DAY; await setT(d0 + 3600); const s = await signIn(a);
     for (const h of [3, 5, 7]) { await setT(d0 + h * 3600); await me(s); } await settle();
     const r1 = await row(ymd(d0), "account");
     await setT(d0 + DAY + 3600); await signIn(a); const r2 = await row(ymd(d0 + DAY), "account");
-    c("T-A5", r1?.first_day === 1 && r1?.new_accounts === 1 && r2?.first_day === 1 && (r2?.new_accounts ?? 0) === 0, `${J(r1)}; next day ${J(r2)}`); }
+    c("T-A5", r1?.first_day === 1 && r1?.new_accounts === 1 && (r2?.first_day ?? 0) === 0 && (r2?.new_accounts ?? 0) === 0, `${J(r1)}; next day ${J(r2)}`); }
   await setT(T0);
 
   // T-B1: admission and grammar, each varying one thing, each its own IP; each counts nothing (but .bom and .ok)
@@ -421,8 +414,8 @@ async function viewCases(T0) {
 // replace]…, the closed FAIL set].  A1 and A1C share A1_FROM (the country twin can't drift from A1's WHERE), so a
 // mutation of it reaches T-C2 too; each set below is derived on that.
 const A1_GUARD = "WHERE a.account_id = ?1 AND a.deleting IS NULL AND (a.last_active IS NULL OR a.last_active < ?8)";
-// (the new-account count in the CoCalc sign-in's batch, the one these cases sign in through; a WorkOS sign-in's batch
-// has the same statement)
+// (the new-account count in /auth/dev's sign-in batch, the one these cases sign in through; a WorkOS sign-in's batch has
+// the same statement)
 const A4_NEW = "only while no account row exists yet)\n      db.prepare(\"INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 ";
 const A1_EXISTS = "\n  AND EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?4)`;";
 const S_AUDIT_TRY = `  try {\n    viewId = Number((await db.prepare(SQL.AUDIT).bind(t, who.id, v.view, target, detail, null, null).first<{ id: number }>())!.id);\n  } catch {\n    return refuse(503, "the view couldn't be recorded, so nothing is shown");\n  }\n`;
@@ -433,12 +426,11 @@ const CONTROLS = [
   ["K-R1", [["V", "  const to = q.get(\"to\") ?? today;\n  if (!valid(to)) return 400;\n  const from = q.get(\"from\") ?? ymd(secs(to) - 89 * DAY);", "  const to = q.get(\"to\") ?? today;\n  const from = q.get(\"from\") ?? ymd(secs(to) - 89 * DAY);\n  if (!valid(to)) return 400;"]], ["T-V1.to.absent"]],
   // (a reviewer's R2 undone: the session read outside the guarded flow)
   ["K-R2", [["A", "  let who: Awaited<ReturnType<typeof sessionOf>> = null;\n  try {\n    who = await sessionOf(req, env);\n", "  const who = await sessionOf(req, env);\n  try {\n"]], ["T-B7"]],
-  ["K-1", [["H", A1_GUARD, "WHERE a.account_id = ?1 AND a.deleting IS NULL AND ?8 IS NOT NULL"]], ["T-A1", "T-A2", "T-A4", "T-A5", "T-C2"]],
+  ["K-1", [["H", A1_GUARD, "WHERE a.account_id = ?1 AND a.deleting IS NULL AND ?8 IS NOT NULL"]], ["T-A1", "T-A2", "T-A5", "T-C2"]],
   ["K-2", [["H", A1_EXISTS, "\n  AND ?2 IS NOT NULL AND ?4 IS NOT NULL`;"]], ["T-A3.self"]],
   ["K-3", [["H", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6),", "SELECT ?5, 'account', 'all', 1, 1,"]], ["T-A1"]],
   ["K-4", [["H", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6), (a.last_active IS NULL OR a.last_active < ?7)", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6), 1"]], ["T-A1"]],
   ["K-5", [["H", A4_NEW + "WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client)", A4_NEW + "WHERE ?2 IS NOT NULL ON CONFLICT (day, population, client)"]], ["T-A4", "T-A5"]],
-  ["K-6", [["H", "  await env.SHARE_DB.batch(activityBatch(env.SHARE_DB, who.account_id, session.hash, touchClock(), country(req))).catch(() => {});\n", ""]], ["T-A4", "T-A5"]],
   ["K-7m", [["A", '  if (req.method !== "POST") return no(405, { allow: "POST" }); // M-method\n', ""]], ["T-B1.method"]],
   ["K-7o", [["A", '  if (!env.SITE_ORIGIN || req.headers.get("origin") !== env.SITE_ORIGIN) return no(403); // M-origin\n', ""]], ["T-B1.origin"]],
   ["K-7s", [["A", '  if (req.headers.get("sec-fetch-site") !== "same-origin") return no(403); // M-site\n', ""]], ["T-B1.site"]],
