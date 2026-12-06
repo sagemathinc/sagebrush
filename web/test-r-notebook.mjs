@@ -223,6 +223,26 @@ try {
   const across2 = await ev("getSelection().toString()");
   ok(/^fore\s+answer = c\(42\)/.test(across) && across1 === across && across2 === across,
     "...and one from the paragraph before into the fence keeps both its ends, both ways: " + J({ across, across1, across2 }));
+  // (a backward selection keeps its direction: inside the fence, and from the paragraph after to the one before)
+  const point = `(el, n) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode()); ) { if (n <= t.length) return [t, n]; n -= t.length; } }`;
+  const offsetIn = `(el, node, off) => { const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); return r.toString().length; }`;
+  const md0 = `sagebrush.notebook.cells()[0].md`;
+  const backInside = `(() => { const code = ${md0}.querySelector("pre.code code"), p = ${point}; getSelection().setBaseAndExtent(...p(code, 6), ...p(code, 1)); return getSelection().toString(); })()`;
+  const readInside = `(() => { const code = ${md0}.querySelector("pre.code code"), s = getSelection(), o = ${offsetIn}; return [s.toString(), code.contains(s.anchorNode) && o(code, s.anchorNode, s.anchorOffset), code.contains(s.focusNode) && o(code, s.focusNode, s.focusOffset)]; })()`;
+  const backOutside = `(() => { const ps = ${md0}.querySelectorAll("p"); getSelection().setBaseAndExtent(ps[1].firstChild, 2, ps[0].firstChild, 2); return getSelection().toString(); })()`;
+  const readOutside = `(() => { const ps = ${md0}.querySelectorAll("p"), s = getSelection(); return [s.toString(), s.anchorNode === ps[1].firstChild && s.anchorOffset, s.focusNode === ps[0].firstChild && s.focusOffset]; })()`;
+  const backs = [];
+  for (const m of ["r", "python"]) {
+    const inside = await ev(backInside);
+    await ev(`(sagebrush.notebook.setMode("${m}"), 1)`);
+    backs.push([inside, await ev(readInside)]);
+    const outside = await ev(backOutside);
+    await ev(`(sagebrush.notebook.setMode("${m === "r" ? "python" : "r"}"), 1)`);
+    backs.push([outside, await ev(readOutside)]);
+    await ev(`(sagebrush.notebook.setMode("${m}"), 1)`);
+  }
+  ok(backs.every(([before, [after, anchor, focus]], i) => after === before && (i % 2 === 0 ? before === "nswer" && anchor === 6 && focus === 1 : anchor === 2 && focus === 2)),
+    "a backward selection keeps its text and direction (anchor after focus) through mode switches: inside the fence, and from the paragraph after to the one before: " + J(backs));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

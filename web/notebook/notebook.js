@@ -2234,16 +2234,14 @@ export function createNotebook(root, opts = {}) {
     const sel = document.getSelection();
     for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
       const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
-      // (each end of a selection touching the fence: inside it, as an offset in its text; outside it, as it is)
-      const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
-      const kept = r && r.intersectsNode(code) ? [fenceSelectionEnd(code, r.startContainer, r.startOffset), fenceSelectionEnd(code, r.endContainer, r.endOffset)] : null;
+      // (a selection with an end inside the fence: that end as an offset in its text, the other as it is, and its
+      // direction kept (anchor and focus); one with both ends outside is left alone)
+      const a = sel?.rangeCount ? [sel.anchorNode, sel.anchorOffset] : null, f = sel?.rangeCount ? [sel.focusNode, sel.focusOffset] : null;
+      const kept = a && (code.contains(a[0]) || code.contains(f[0])) ? [fenceSelectionEnd(code, ...a), fenceSelectionEnd(code, ...f)] : null;
       code.innerHTML = html;
       if (!kept) continue;
-      const nr = document.createRange();
-      nr.setStart(...(typeof kept[0] === "number" ? textPoint(code, kept[0]) : kept[0]));
-      nr.setEnd(...(typeof kept[1] === "number" ? textPoint(code, kept[1]) : kept[1]));
-      sel.removeAllRanges();
-      sel.addRange(nr);
+      const [ka, kf] = kept.map((k) => (typeof k === "number" ? textPoint(code, k) : k));
+      sel.setBaseAndExtent(ka[0], ka[1], kf[0], kf[1]);
     }
   }
   async function renderMd(cell) {
