@@ -512,6 +512,7 @@ try {
         if (five.opAlwaysThrows) throw new TypeError("fetch failed");
         if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
         if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.appearsBetween && !vms.has(five.appearsBetween) && !cancelled) { vms.set(five.appearsBetween, "RUNNING"); return { status: 200, json: { status: "DONE" } }; }
         if (polls < 3 || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
         const done = five.op ?? refusedOp;
         if (done === refusedOp || done.error) vms.delete("pretest-w-preflight-1");
@@ -553,6 +554,10 @@ try {
   //  cleanup undone)
   r = await run({ opThrows: 1 });
   ok(!r.okAll && r.five.includes("waiting on it failed (TypeError)") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `a throw while waiting: FAIL, and the VM is still deleted (${r.five})`);
+  // (Codex on #4927: check 4's insert accepted, its VM appearing just as its operation reads DONE, after an instance read
+  //  said 404: read in that order, cleanup saw "404 and DONE" and sent no DELETE)
+  r = await run({ four: { status: 200, json: { name: "operation-123-abc" } }, appearsBetween: "pretest-w-preflight-0" });
+  ok(r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-0`) && !r.left, "a VM that appears as its operation completes is still deleted (the operation is read before the instance)");
   r = await run({ opAlwaysThrows: true });
   ok(!r.okAll && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && r.left !== undefined, "every operation read throws: the VM is still sent DELETE, and the run fails with the admin line (the insert can't be confirmed settled)");
   r = await run({ op: "never", noVm: true }, 4000);

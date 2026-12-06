@@ -63,11 +63,12 @@ export async function preflight(o) {
   //  sent on every round until then; a call that throws is one more round; false if that never happens within 30)
   async function gone(name, opName) {
     // (the instance and the operation are read separately, so an operation read that keeps failing never keeps the
-    //  DELETE from being sent)
+    //  DELETE from being sent. The operation is read FIRST: once it is DONE no VM can appear, so the instance's 404 read
+    //  after it is final; the other way round, a VM made between the two reads was missed (Codex on #4927))
     const call = async (method, path) => { try { return await api(method, path); } catch { return null; } };
     for (let i = 0; i < 30; i++) {
-      const g = await call("GET", `/zones/${zone}/instances/${name}`);
       const op = opName ? await call("GET", `/zones/${zone}/operations/${opName}`) : undefined;
+      const g = await call("GET", `/zones/${zone}/instances/${name}`);
       const settled = op === undefined || (op?.status === 200 && op.json?.status === "DONE");
       if (g?.status === 404 && settled) return true;
       if (g?.status !== 404 || !settled) await call("DELETE", `/zones/${zone}/instances/${name}`);
