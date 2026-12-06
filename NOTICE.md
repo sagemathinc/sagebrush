@@ -540,6 +540,11 @@ the sixteen `seaborn-v0_8*.mplstyle` files ("Seaborn common parameters",
 "Seaborn deep palette", "Seaborn notebook context" and the like: the
 seaborn styles matplotlib ships, which it renamed `seaborn-v0_8-*` in 3.6).
 
+`lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
+four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its
+error messages. The changes (clause 3 below): rewritten over Sagebrush's limits and autoscaling, `emit=` read from the
+keywords, no 3-D `zmin`/`zmax`. `lib/matplotlib/__init__.py`'s `_v_titleloc` follows matplotlib 3.11.1's
+`rcsetup.ValidateInStrings` for `axes.titlelocation` (the value kept as the location it equals).
 `lib/matplotlib/pyplot.py`'s scatter collection getters (`_scatter_getters`, `_scatter_rows`, `_unfilled`) are
 ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `PathCollection`'s color handling
 (`to_rgba_array`, the colormap call with alpha): the filled markers, the rule that a line-only marker takes the face
