@@ -2215,49 +2215,32 @@ export function createNotebook(root, opts = {}) {
     : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
     : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
-  // (a selection inside a fence is kept across its highlighting: as offsets in its text, put back on the new nodes)
-  function textOffset(el, node, off) {
-    const r = document.createRange();
-    r.setStart(el, 0);
-    r.setEnd(node, off);
-    return r.toString().length;
+  // (a fence a selection touches isn't drawn again while it does: its nodes, and so the selection, stay as they are; it
+  // is drawn in the notebook's language once the selection leaves it)
+  const staleFences = new Set();
+  function fenceSelected(code) {
+    const sel = document.getSelection();
+    // (a caret selects nothing: only a range over some text keeps the fence as it is)
+    for (let i = 0; i < (sel?.rangeCount ?? 0); i++) { const r = sel.getRangeAt(i); if (!r.collapsed && r.intersectsNode(code)) return true; }
+    return false;
   }
-  function textPoint(el, n) {
-    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let t; (t = w.nextNode()); ) { if (n <= t.length) return [t, n]; n -= t.length; }
-    return [el, el.childNodes.length];
-  }
-  function fenceSelectionEnd(el, node, off) {
-    return el.contains(node) ? textOffset(el, node, off) : [node, off];
+  function paintFence(code) {
+    const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
+    code.innerHTML = html;
   }
   function rehighlightFences(root) {
-    const sel = document.getSelection();
     for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
-      const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
-      // (a selection with an end inside the fence: that end as an offset in its text, the other as it is; one range
-      // keeps its direction (anchor and focus), several (Firefox) are each kept; one with no end inside is left alone)
-      const n = sel?.rangeCount ?? 0;
-      const ends = n === 1 ? [[[sel.anchorNode, sel.anchorOffset], [sel.focusNode, sel.focusOffset]]]
-        : Array.from({ length: n }, (_, i) => { const r = sel.getRangeAt(i); return [[r.startContainer, r.startOffset], [r.endContainer, r.endOffset]]; });
-      const touched = ends.some((e) => e.some(([node]) => code.contains(node)));
-      const kept = touched ? ends.map((e) => e.map(([node, off]) => fenceSelectionEnd(code, node, off))) : null;
-      code.innerHTML = html;
-      if (!kept) continue;
-      const back = (k) => (typeof k === "number" ? textPoint(code, k) : k);
-      if (n === 1) {
-        const [ka, kf] = kept[0].map(back);
-        sel.setBaseAndExtent(ka[0], ka[1], kf[0], kf[1]);
-        continue;
-      }
-      sel.removeAllRanges();
-      for (const [s0, s1] of kept) {
-        const r = document.createRange();
-        r.setStart(...back(s0));
-        r.setEnd(...back(s1));
-        sel.addRange(r);
-      }
+      if (fenceSelected(code)) staleFences.add(code);
+      else paintFence(code);
     }
   }
+  const onSelectionChange = () => {
+    for (const code of staleFences) {
+      if (!code.isConnected) staleFences.delete(code);
+      else if (!fenceSelected(code)) { staleFences.delete(code); paintFence(code); }
+    }
+  };
+  document.addEventListener("selectionchange", onSelectionChange);
   async function renderMd(cell) {
     closeBlocks(cell);
     cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
@@ -3338,6 +3321,7 @@ export function createNotebook(root, opts = {}) {
       removeEventListener("beforeunload", onBeforeUnload);
       guarded = false;
       document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("selectionchange", onSelectionChange);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");
