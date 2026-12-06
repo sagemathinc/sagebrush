@@ -40,8 +40,13 @@ class AttributeError(_BuiltinAttributeError):
         return "AttributeError(%r)" % (str(self),)
 
     def __reduce__(self):
-        # (pickled as the builtin it is named for, with the message as shown: a plain AttributeError, as pandas')
-        return (_BuiltinAttributeError, (str(self),), {"name": self.name})
+        # (pickled and copied as the builtin it is named for, with the message as shown: a plain AttributeError, as
+        # pandas'; its instance dict kept (an attribute set on it, its __notes__) and its name, the hint's hooks and
+        # obj not, as the core library's)
+        state = {k: v for k, v in _BuiltinAttributeError.__getstate__(self).items()
+                 if k not in ("_pd_hint", "_hint", "obj", "args")}
+        state["name"] = self.name
+        return (_BuiltinAttributeError, (str(self),), state)
 
 
 NotInSagebrushYet = AttributeError

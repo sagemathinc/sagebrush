@@ -116,3 +116,9 @@ True
 [(True, '_x', True, False, False, None, True, True, '_x', None), (True, '_x', True, False, False, None, True, True, '_x', None), (True, '_x', True, False, False, None, True, True, '_x', None), (True, '_x', True, False, False, None, True, True, '_x', None), (True, '_x', True, False, False, None, True, True, '_x', None)]
 == public-slots
 [(False, False, True, 'no_such_name', None), (False, False, True, 'no_such_name', None), (False, False, True, 'no_such_name', None), (False, False, True, 'no_such_name', None)]
+== kept.pickle
+[(True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True)]
+== kept.copy
+[(True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True)]
+== kept.deepcopy
+[(True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True), (True, {'record': 42}, ['load step failed'], 'review_no_such_name', True)]

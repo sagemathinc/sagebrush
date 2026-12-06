@@ -136,3 +136,23 @@ case("private-builtin", lambda: [private_row(o) for o in (pd, pd.errors, s, df, 
 case("public-slots", lambda: [(lambda e, r: ("name" in e.__dict__, "obj" in e.__dict__, e.obj is o, r.name, r.obj))(
     raised(o, "no_such_name"), __import__("pickle").loads(__import__("pickle").dumps(raised(o, "no_such_name"))))
     for o in (pd, s, df, df.columns)])
+
+# (a hinted error with an attribute set and a note added: both kept through pickle, copy.copy and copy.deepcopy, as
+# pandas'; of pandas.errors, the module and an object)
+def tagged(o):
+    e = raised(o, "review_no_such_name")
+    e.review_tag = {"record": 42}
+    e.add_note("load step failed")
+    return e
+
+
+def kept_row(o, f):
+    r = f(tagged(o))
+    return (type(r) is builtins.AttributeError, getattr(r, "review_tag", None), getattr(r, "__notes__", None),
+            r.name, "not in Sagebrush" in str(r))
+
+
+for how, f in (("pickle", lambda e: __import__("pickle").loads(__import__("pickle").dumps(e))),
+               ("copy", lambda e: __import__("copy").copy(e)),
+               ("deepcopy", lambda e: __import__("copy").deepcopy(e))):
+    case("kept." + how, lambda: [kept_row(o, f) for o in (pd.errors, pd, s, df, df.columns)])
