@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// A line's setters keep the values as given (test/mpl_setter_given_cases.py), against what Matplotlib 3.11.1 printed
+// for the same program (CPython 3.14.10, NumPy 2.5.1): Decimals, Fractions, integers, booleans and None read back as
+// given; processed and drawn as floats (a NaN a gap), the limits held.
+const TEST = __dirname + "/../../test/";
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+const expected = "y Decimal NaN, -Infinity [\"Decimal('NaN')\", \"Decimal('-Infinity')\"]\ny Decimal precise [\"Decimal('0.10000000000000000002')\", \"Decimal('2')\"]\nx Fraction ['Fraction(1, 3)', 'Fraction(2, 3)']\ny ints ['3', '4']\ny bools ['True', 'False']\ny NumPy ints ['3', '4']\ny tuple ['7', '8']\ny None ['None', '2.5']\nx None ['0', 'None']\nset_data Decimal ([\"Decimal('1')\", \"Decimal('2')\"], [\"Decimal('3')\", \"Decimal('4')\"])\ny Decimal processed ['0.5', 'nan']\ny Decimal limits [(-0.05, 1.05), (-0.05, 1.05)]\n";
+
+test("a line's setters keep the values as given, as Matplotlib's getters read them back", () => {
+  assert.equal(run([TEST + "mpl_setter_given_cases.py"]), expected);
+});
+
+test("a line set Decimals is drawn through them as floats, a Decimal NaN a gap as a float NaN is", () => {
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+from decimal import Decimal
+for ys in ([Decimal(1), Decimal("NaN"), Decimal(3), Decimal(4)], [1.0, float("nan"), 3.0, 4.0]):
+    plt.figure()
+    (l,) = plt.plot([0, 1, 2, 3], [0, 0, 0, 0])
+    l.set_ydata(ys)
+    print(re.findall(r'<path d="([^"]*)"[^>]*stroke="#1f77b4"', plt.gcf()._svg()))`]);
+  const [dec, flt] = out.trim().split("\n");
+  assert.equal(dec, flt);
+  assert.equal((dec.match(/M/g) || []).length, 2);
+});
