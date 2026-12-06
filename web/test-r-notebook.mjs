@@ -164,6 +164,8 @@ try {
   ok(rf.length === 3 && rf.every(asR), "...and in an R notebook, an unlabelled fence too: " + J(rf));
   // (a mode switch draws rendered fences again: the unlabelled one in the new language, the labelled ones still as R)
   const rendered = () => ev(`sagebrush.notebook.cells().map((c) => { const code = c.md.querySelector("pre code") ?? c.md.querySelector("pre"); return { text: code?.textContent, b: !!c.md.querySelector("b"), spans: [...(code?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent) }; })`);
+  // (no selection: a fence the selection is in waits for it to leave, below; the browser may have left a caret here)
+  await ev("(getSelection().removeAllRanges(), 1)");
   await ev(`(sagebrush.notebook.setMode("python"), 1)`);
   const toPy = await rendered();
   ok(!asR(toPy[0]) && !toPy[0].spans.includes("hf c") && !toPy[0].spans.includes("hn 1L") && toPy[0].text?.replace(/\n$/, "") === fenceSrc && !toPy[0].b && asR(toPy[1]) && asR(toPy[2]),
@@ -225,17 +227,20 @@ try {
   const left2 = await ev(fenceState);
   ok(node0 === 1 && picked.startsWith("answer = c(42)") && kept1[0] === picked && !kept1[1] && sameNode && left1[0] === "" && left1[1] && kept2[0] === picked && kept2[1] && left2[0] === "" && !left2[1],
     "a selected unlabelled fence keeps its selection and nodes through a mode switch, and is drawn in the new language once the selection leaves it (Python to R and back): " + J({ picked, kept1, sameNode, left1, kept2, left2 }));
-  // (a caret inside the fence: the fence is drawn in the new language and the caret is put back at its place in the text)
-  const caretAt3 = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"); const w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT); const t = w.nextNode(); getSelection().collapse(t, 3); return [t.textContent, getSelection().anchorOffset]; })()`;
-  const caretNow = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"), s = getSelection(); if (!code.contains(s.anchorNode)) return [s.isCollapsed, false]; const r = document.createRange(); r.setStart(code, 0); r.setEnd(s.anchorNode, s.anchorOffset); return [s.isCollapsed, true, r.toString().length, !!code.querySelector(".hf")]; })()`;
+  // (a caret inside the fence: the fence waits, the caret keeps its node and offset; it is drawn once the caret leaves)
+  const caretAt3 = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"); const t = document.createTreeWalker(code, NodeFilter.SHOW_TEXT).nextNode(); t.__caret = 1; getSelection().collapse(t, 3); return !!code.querySelector(".hf"); })()`;
+  const caretNow = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"), s = getSelection(); return [s.isCollapsed, s.anchorNode?.__caret === 1, s.anchorOffset, !!code.querySelector(".hf")]; })()`;
   const carets = [];
   for (const m of ["r", "python"]) {
-    const set = await ev(caretAt3);
+    const hfBefore = await ev(caretAt3);
     await ev(`(sagebrush.notebook.setMode("${m}"), 1)`);
-    carets.push([set, await ev(caretNow)]);
+    const now = await ev(caretNow);
+    await ev("(getSelection().removeAllRanges(), 1)");
+    await sleep(200);
+    carets.push([hfBefore, now, await ev(`!!sagebrush.notebook.cells()[0].md.querySelector("pre.code code .hf")`)]);
   }
-  await ev("(getSelection().removeAllRanges(), 1)");
-  ok(carets.every(([, now], i) => now[0] && now[1] && now[2] === 3 && now[3] === (i === 0)), "a caret inside an unlabelled fence keeps its place in the text through a mode switch, and the fence is drawn in the new language, both ways: " + J(carets));
+  ok(carets.every(([hfBefore, now, hfAfter], i) => now[0] && now[1] && now[2] === 3 && now[3] === hfBefore && hfAfter === (i === 0)),
+    "a caret inside an unlabelled fence keeps its node and offset through a mode switch; the fence is drawn in the new language once the caret leaves, both ways: " + J(carets));
   // (and a selection from the paragraph before into the fence keeps both ends)
   await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "s2", type: "markdown", code: "before\n\n```\nanswer = c(42)\n```\n\nafter" }] })}), 1)`);
   await until(allRendered, 15000);
