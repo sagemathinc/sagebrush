@@ -4498,6 +4498,9 @@ class ContourSet:
         return (self.levels[0], self.levels[-1])
 
 
+_CB_XLABEL_RAISE = 5  # (px: a horizontal colorbar's label raised to matplotlib's place)
+
+
 class Colorbar:
     """A colorbar in its own axes (cax), ticks and a label on the right: a contour
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
@@ -4536,8 +4539,9 @@ class Colorbar:
                           Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]
         self.vmin, self.vmax = lo, hi
         if across:
+            # (its label where matplotlib's is, 5 px nearer the strip than an Axes' x label is drawn here, #4881)
             cax._opts.update({"xmin": lo, "xmax": hi, "ymin": 0.0, "ymax": 1.0, "margins": 0, "yticks": [],
-                              "_colorbar": True})
+                              "_colorbar": True, "xlabel_pad": -_CB_XLABEL_RAISE})
         else:
             cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
                               "yaxis_side": "right", "_colorbar": True})
@@ -4551,7 +4555,7 @@ class Colorbar:
         if labelpad is not None:
             # (an x label's pad beyond matplotlib's default 4 points, which its place already holds)
             pad = float(labelpad) - (4 if self._long() == "x" else 0)
-            self.ax._opts[self._long() + "label_pad"] = pad * PT
+            self.ax._opts[self._long() + "label_pad"] = pad * PT - (_CB_XLABEL_RAISE if self._long() == "x" else 0)
 
     def set_ticks(self, ticks, labels=None, **kw):
         getattr(self.ax, "set_%sticks" % self._long())(ticks, labels)
@@ -4572,10 +4576,6 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     if not (hasattr(mappable, "levels") and hasattr(mappable, "_band")) and not hasattr(mappable, "get_clim"):
         raise TypeError("colorbar() needs a mappable (an image, a contour set, a scatter colored by values, "
                         "a ScalarMappable), not %s" % type(mappable).__name__)
-    if kw.get("location") == "top":
-        # (the strip above its Axes, its ticks and label above it: not drawn by Sagebrush yet, rather than drawn wrong)
-        raise NotImplementedError("colorbar(location='top') is not supported by Sagebrush's matplotlib yet; "
-                                  "location='bottom' (orientation='horizontal') is")
     # (the current Axes kept current, as matplotlib's Figure.colorbar restores it with sca)
     current = fig.gca() if fig.axes else None
     if cax is None and ax is None and getattr(mappable, "_ax", None) is not None:
@@ -4596,7 +4596,10 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             room = fh * (g["fraction"] + g["pad"])
             parent._rect = (fx, fy if g["location"] == "bottom" else fy + room, fw, fh - room)
             cax = Axes(fig, (fx, fy + fh - fh * g["fraction"] if g["location"] == "bottom" else fy, fw, fh * g["fraction"]))
-            cax._cb_exact = True
+            # (both drawn where matplotlib's geometry puts them; above, the colorbar's ticks and label above it)
+            cax._cb_exact = parent._cb_exact = True
+            if g["location"] == "top":
+                cax._opts["xaxis_side"] = "top"
         else:
             parent._rect = (fx, fy, fw * 0.82, fh)
             cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
