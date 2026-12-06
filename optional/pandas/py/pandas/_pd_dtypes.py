@@ -32,7 +32,7 @@ FLOATS = ("float64", "float32")
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
 
 
-# (pandas.StringDtype's default na_value, pd.NA, which the subset doesn't have)
+# (pandas.StringDtype's default na_value, pd.NA, which the subset doesn't have: the str dtype's NaN stands in)
 _NA_DEFAULT = object()
 
 
@@ -47,17 +47,17 @@ class StringDtype(object):
 
     def __new__(cls, storage=None, na_value=_NA_DEFAULT):
         # (pandas.StringDtype(storage=None, na_value=pd.NA): only the str dtype, na_value=np.nan with Python storage,
-        # is in the subset; pyarrow storage and the nullable 'string' dtype (pd.NA) are refused)
+        # is in the subset; pyarrow storage is refused. With no na_value, the str dtype too, as before this class
+        # was public (and as a pickle written then loads): known.json's value_divergences)
         if storage is not None and not isinstance(storage, str):
             raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
-        if storage in ("pyarrow", "pyarrow_numpy"):
+        if storage == "pyarrow":
             raise NotImplementedError("pandas.StringDtype with storage='pyarrow' is not in Sagebrush's pandas 0.x "
                                       "subset (there is no pyarrow here)")
         if storage not in (None, "python"):
             raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
         if na_value is _NA_DEFAULT:
-            raise NotImplementedError("pandas.StringDtype with na_value=pd.NA (the 'string' dtype) is not in "
-                                      "Sagebrush's pandas 0.x subset: give na_value=np.nan, the str dtype")
+            return object.__new__(cls)
         if not (isinstance(na_value, float) and na_value != na_value):
             raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
         return object.__new__(cls)

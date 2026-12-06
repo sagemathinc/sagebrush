@@ -341,3 +341,5 @@ True
 !! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
 == str-dtype-bad-na
 !! ValueError: 'na_value' must be np.nan or pd.NA, got 0
+== str-dtype-no-args
+(['x'], True)

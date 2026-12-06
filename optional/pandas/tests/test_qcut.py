@@ -172,3 +172,7 @@ case("str-dtype-constructor", lambda: (pd.StringDtype(na_value=np.nan) == pd.Ser
                                        pd.StringDtype("python", np.nan) == "str", type(pd.Series(["x"]).dtype) is pd.StringDtype))
 case("str-dtype-bad-storage", lambda: pd.StringDtype("disk", np.nan))
 case("str-dtype-bad-na", lambda: pd.StringDtype(na_value=0))
+# (the dtype's class called with no arguments, and a subclass of it with an ABC mixin: usable as a Series' dtype)
+case("str-dtype-no-args", lambda: (lambda T: (pd.Series(["x"], dtype=T()).tolist(),
+                                              isinstance(type("Mixed", (T, __import__("abc").ABC), {})(), T)))(
+    type(pd.Series(["x"]).dtype)))

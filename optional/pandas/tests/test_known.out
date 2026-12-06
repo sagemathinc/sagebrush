@@ -23,7 +23,7 @@ True
 == value-unique
 True
 == value-cases
-['blocks.added-nan-col', 'blocks.added-f32-std']
+['blocks.added-nan-col', 'blocks.added-f32-std', 'str-dtype.no-na-value']
 == value-cases-pinned
 []
 == sagebrush-only
