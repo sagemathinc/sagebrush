@@ -832,8 +832,9 @@ function ownMissing(m: any): any {
 // only when it is shown, from its name and hook: a miss that hasattr() catches
 // costs no more than a plain one)
 function raiseMissing(msg: string, h: any, name: string): never {
-  if (h === undefined || name.startsWith("_")) raise(T.AttributeError, msg);
-  const e = newException(getattr(h, "error", T.AttributeError), [msg]);
+  // (a private name, or a package's submodule not imported yet: CPython's plain AttributeError)
+  if (h === undefined || name.startsWith("_") || h.$submodules?.includes(name)) raise(T.AttributeError, msg);
+  const e = newException(h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
   e.name = name;
   e._hint = h;
   if (handledExceptions.length !== 0) setContext(e);

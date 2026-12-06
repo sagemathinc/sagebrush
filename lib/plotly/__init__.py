@@ -14,5 +14,12 @@ __version__ = "7.1.0"
 
 __all__ = ["express", "colors"]
 
+from _not_yet import missing as _missing
+
+
+def __getattr__(name):
+    # (plotly's own message, its name quoted as repr() does; a public name says it is not in Sagebrush yet)
+    raise _missing("module 'plotly' has no attribute %r" % (name,), name, __name__)
+
 
 __import__("_not_yet").install(__name__, "express", "colors")

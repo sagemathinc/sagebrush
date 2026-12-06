@@ -4,7 +4,7 @@ simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
 PPoly), scipy.optimize (minimize, minimize_scalar), scipy.special and
 scipy.stats' distributions.  (Under CPython, use SciPy itself.)"""
 __version__ = "0.0.sagebrush"
-from _not_yet import AttributeError as _NotInSagebrushYet
+from _not_yet import missing as _missing
 
 _SUBMODULES = ("integrate", "interpolate", "io", "optimize", "special", "stats")
 
@@ -15,7 +15,7 @@ def __getattr__(name):
         __import__("scipy." + name)
         return globals()[name]
     msg = "module 'scipy' has no attribute %r" % name
-    raise AttributeError(msg) if name.startswith("_") else _NotInSagebrushYet(msg, name, __name__)
+    raise _missing(msg, name, __name__)
 
 
 def __dir__():

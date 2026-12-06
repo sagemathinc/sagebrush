@@ -221,7 +221,8 @@ class Index(object):
         from ._pd_names import INDEX
         if not name.startswith("_") and name in INDEX:
             raise unsupported_name("%s.%s" % (type(self).__name__, name))
-        if name.startswith("_"):
+        # (a private name, or a user's subclass: the plain AttributeError, as pandas')
+        if name.startswith("_") or type(self).__module__ != __name__:
             raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
         e = NotInSagebrushYet("'%s' object has no attribute '%s'" % (type(self).__name__, name))

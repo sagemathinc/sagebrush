@@ -2,7 +2,7 @@
 renderer in _graphics.  Figures display inline in the notebook and save as
 SVG; see matplotlib.pyplot for what is supported."""
 
-from _not_yet import AttributeError as _NotInSagebrushYet
+from _not_yet import missing as _missing
 import re as _re
 
 __version__ = "3.10.0+sagebrush"
@@ -386,7 +386,7 @@ def __getattr__(name):
         from matplotlib.cm import _colormaps
         return _colormaps
     msg = "module 'matplotlib' has no attribute %r" % name
-    raise AttributeError(msg) if name.startswith("_") else _NotInSagebrushYet(msg, name, __name__)
+    raise _missing(msg, name, __name__)
 
 
 __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")

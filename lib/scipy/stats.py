@@ -13,7 +13,7 @@ the other: a cdf of 1e-300 or an sf of 1e-300 keeps its digits.  Where
 Sagebrush computes no value (levy_stable, the fit methods, ...) it raises
 NotImplementedError, never a guess."""
 
-from _not_yet import AttributeError as _NotInSagebrushYet
+from _not_yet import missing as _missing
 import math as _math
 
 import numpy as np
@@ -1498,7 +1498,7 @@ def __getattr__(name):
         import _scipy_stats_py
         return getattr(_scipy_stats_py, name)
     msg = "module 'scipy.stats' has no attribute %r" % (name,)
-    raise AttributeError(msg) if name.startswith("_") else _NotInSagebrushYet(msg, name, __name__)
+    raise _missing(msg, name, __name__)
 
 
 

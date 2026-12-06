@@ -15,7 +15,7 @@ import itertools as _itertools
 import _numpy as _np
 from _numpy import ndarray, dtype
 from _pyjs_types import stands_for_c as _stands_for_c
-from _not_yet import AttributeError as _NotInSagebrushYet
+from _not_yet import missing as _missing
 from numpy import exceptions  # noqa: E402
 from numpy.exceptions import AxisError as _AxisError
 _dtype_of = dtype  # (the class, where a parameter is named dtype)
@@ -5989,7 +5989,7 @@ def __getattr__(name):
         import numpy.polynomial
         return numpy.polynomial
     msg = f"module 'numpy' has no attribute {name!r}"
-    raise AttributeError(msg) if name.startswith("_") else _NotInSagebrushYet(msg, name, __name__)
+    raise _missing(msg, name, __name__)
 
 
 def __dir__():

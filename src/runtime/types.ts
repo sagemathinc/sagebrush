@@ -1219,6 +1219,13 @@ const notYetStr = method(NotYetError, "__str__", (self: any) => {
   return typeof r === "string" ? s + r : s;
 });
 method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(self))})`);
+// (pickled as the builtin it is named for, with the message as shown and its name: it unpickles as a plain
+// AttributeError, as CPython's error for the same miss does)
+method(NotYetError, "__reduce__", (self: any) => {
+  const state = new PyDict();
+  dictSet(state, "name", self.name ?? null);
+  return tuple([AttributeError, tuple([notYetStr(self)]), state]);
+});
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and

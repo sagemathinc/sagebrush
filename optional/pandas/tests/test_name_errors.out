@@ -102,3 +102,7 @@ True
 ('AttributeError', "module 'pandas.errors' has no attribute '_no_such_name'")
 == module.from-import-not-yet
 ('ImportError', "cannot import name 'no_such_name' from 'pandas': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)")
+== subclass.missing
+(True, False)
+== pickle
+[(True, True, 'no_such_name'), (True, True, 'no_such_name'), (True, True, 'no_such_name'), (True, True, 'no_such_name')]

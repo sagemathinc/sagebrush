@@ -26,7 +26,7 @@ from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, 
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
-from _not_yet import hint as _hint, AttributeError as _NotInSagebrushYet
+from _not_yet import hint as _hint, missing as _missing
 
 PT = 100 / 72  # pixels per point at 100 dpi
 
@@ -3599,7 +3599,7 @@ def __getattr__(name):
         from matplotlib.cm import _colormaps
         return _colormaps
     msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
-    raise AttributeError(msg) if name.startswith("_") else _NotInSagebrushYet(msg, name, __name__)
+    raise _missing(msg, name, __name__)
 
 
 __import__("_not_yet").install(__name__)

@@ -38,6 +38,10 @@ class AttributeError(_BuiltinAttributeError):
     def __repr__(self):
         return "AttributeError(%r)" % (str(self),)
 
+    def __reduce__(self):
+        # (pickled as the builtin it is named for, with the message as shown: a plain AttributeError, as pandas')
+        return (_BuiltinAttributeError, (str(self),), {"name": self.name})
+
 
 NotInSagebrushYet = AttributeError
 

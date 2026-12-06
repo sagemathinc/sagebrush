@@ -125,12 +125,39 @@ for m, sub in ((matplotlib, "animation"), (plotly, "express"), (sympy, "abc")):
         getattr(m, sub)
         print("found", sub)
     except AttributeError as e:
-        print(type(e) is builtins.AttributeError or "not in Sagebrush" not in str(e), e)
+        print(type(e) is builtins.AttributeError, e)
+for name in ("_can't", "can't"):
+    try:
+        getattr(plotly, name)
+    except AttributeError as e:
+        print(type(e) is builtins.AttributeError, e)
 import matplotlib.animation
 print(matplotlib.animation.__name__)
 `);
   assert.equal(out, ["True module 'matplotlib' has no attribute 'animation'", "True module 'plotly' has no attribute 'express'",
-    "True module 'sympy' has no attribute 'abc'", "matplotlib.animation", ""].join("\n"));
+    "True module 'sympy' has no attribute 'abc'", `True module 'plotly' has no attribute "_can't"`,
+    `False module 'plotly' has no attribute "can't": plotly.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
+    "matplotlib.animation", ""].join("\n"));
+});
+
+test("the errors pickle as CPython's: a plain AttributeError with the message shown and its name; the ImportError as itself", () => {
+  const out = run(`
+import builtins, pickle
+import numpy as np
+import matplotlib.pyplot as plt
+for f in (lambda: np.sagebrush_no_such_name, lambda: np.zeros(2).sagebrush_no_such_name, lambda: plt.gca().sagebrush_no_such_name):
+    try:
+        f()
+    except AttributeError as e:
+        r = pickle.loads(pickle.dumps(e))
+        print(type(r) is builtins.AttributeError, r.args == (str(e),), r.name)
+try:
+    from numpy import sagebrush_no_such_name
+except ImportError as e:
+    r = pickle.loads(pickle.dumps(e))
+    print(type(r) is ImportError, str(r) == str(e), r.name)
+`);
+  assert.equal(out, ["True True sagebrush_no_such_name", "True True sagebrush_no_such_name", "True True sagebrush_no_such_name", "True True numpy", ""].join("\n"));
 });
 
 test("the classes: a missing public method says it is not in Sagebrush yet; private names, duck typing and a user's subclass as CPython's", () => {

@@ -74,3 +74,15 @@ for what, obj in (("Series", s), ("DataFrame", df), ("Index", df.columns), ("mod
     case(what + ".not-yet", lambda: (isinstance(raised(obj, "no_such_name"), AttributeError), str(raised(obj, "no_such_name"))))
     case(what + ".private", lambda: (type(raised(obj, "_no_such_name")).__name__, str(raised(obj, "_no_such_name"))))
 case("module.from-import-not-yet", lambda: (type(from_import_missing()).__name__, str(from_import_missing())))
+
+# (a user's subclass: the builtin AttributeError, no hint, as pandas'; a hinted error pickles as the builtin with its
+# message, as pandas')
+class MyFrame(pd.DataFrame):
+    pass
+
+
+case("subclass.missing", lambda: (type(raised(MyFrame({"a": [1]}), "no_such_name")) is builtins.AttributeError,
+                                  "not in Sagebrush" in str(raised(MyFrame({"a": [1]}), "no_such_name"))))
+case("pickle", lambda: [(lambda e, r: (type(r) is builtins.AttributeError, str(r) == str(e), r.name))(
+    raised(obj, "no_such_name"), __import__("pickle").loads(__import__("pickle").dumps(raised(obj, "no_such_name"))))
+    for obj in (s, df, df.columns, pd)])

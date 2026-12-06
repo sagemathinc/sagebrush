@@ -700,7 +700,8 @@ class Series(object):
         from ._pd_names import SERIES
         if name in SERIES:
             raise unsupported_name("Series.%s" % name)
-        if name.startswith("_"):
+        # (a private name, or a user's subclass: the plain AttributeError, as pandas')
+        if name.startswith("_") or type(self).__module__ != __name__:
             raise AttributeError("'Series' object has no attribute '%s'" % name)
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
         e = NotInSagebrushYet("'Series' object has no attribute '%s'" % name)
