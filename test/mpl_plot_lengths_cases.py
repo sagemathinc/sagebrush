@@ -89,3 +89,5 @@ print("next color, None group first", next_color(lambda ax: ax.plot(None, "-", [
 print("next color, None after a pair", next_color(lambda ax: ax.plot([1, 2], [3, 4], None, "-")))
 case("None group", lambda ax: ax.plot(None, "-", [0, 1, 2], [0, 1]))
 case("None y in a pair", lambda ax: ax.plot([1], None, [0, 1, 2], [0, 1]))
+print("next color, color=None over a format color", next_color(lambda ax: ax.plot([1, 2], [3, 4], "r", None, "-", color=None)))
+print("next color, c=None over a format color", next_color(lambda ax: ax.plot([1, 2], [3, 4], "r", [0, 1, 2], [0, 1], c=None)))

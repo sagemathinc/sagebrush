@@ -1247,9 +1247,11 @@ class Axes:
         def refused(k, message):
             # (matplotlib makes the earlier groups' lines, unadded, before this group's error: each one that would
             # take the cycle's color has taken it)
+            # (a color= or c= keyword decides, None too, over a format's color, as matplotlib's)
+            keyed = "color" in kw or "c" in kw
             explicit = kw.get("color", kw.get("c")) is not None
             for x0, y0, fmt0 in groups[:k]:
-                if not explicit and _parse_fmt(fmt0)[0] is None:
+                if not explicit and (keyed or _parse_fmt(fmt0)[0] is None):
                     s0 = _first_dim_shape(y0)
                     self._ci += s0[1] if len(s0) > 1 else 1
             raise ValueError(message)
