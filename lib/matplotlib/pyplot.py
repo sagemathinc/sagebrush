@@ -2938,9 +2938,10 @@ class Axes:
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
         # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
-        art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
         if live is not None:
+            # (its norm, im.norm, the one get_clim reads: a norm assigned later, its bounds)
             art.norm = live
+        art.get_clim = (lambda: (art.norm.vmin, art.norm.vmax)) if live is not None else (lambda: art._clim)
         art.get_cmap = lambda: _cmap_object(art.cmap)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
@@ -5035,8 +5036,12 @@ class Colorbar:
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
     a scatter colored by values, a ScalarMappable)."""
 
-    def __init__(self, mappable, cax):
+    def __init__(self, mappable, cax, plain=False):
         self.mappable, self.ax = mappable, cax
+        from matplotlib.colors import LogNorm
+        # (a log norm's colorbar, unless boundaries or values given (their own scale): its long axis log, as
+        # matplotlib's)
+        log = not plain and isinstance(getattr(mappable, "norm", None), LogNorm)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
             L = mappable.levels
             rects = [(0.0, L[i], 1.0, L[i + 1] - L[i]) for i in builtin_range(len(L) - 1)]
@@ -5045,6 +5050,10 @@ class Colorbar:
         else:
             import numpy as np
             lo, hi = mappable.get_clim()
+            if log and not (lo is not None and hi is not None and 0 < lo < float("inf") and 0 < hi < float("inf")):
+                # (bounds a log scale can't take, as an autoscaled LogNorm of no positive value leaves them:
+                # matplotlib's error)
+                raise ValueError("Invalid vmin or vmax")
             if lo is None or hi is None:
                 # (an unscaled norm, as a ScalarMappable's without set_array: matplotlib's colorbar makes it 0 to 1)
                 lo, hi = 0.0, 1.0
@@ -5052,7 +5061,8 @@ class Colorbar:
                     mappable.set_clim(lo, hi)
             lo, hi = float(lo), float(hi)
             if not hi > lo:
-                lo, hi = lo - 0.5, hi + 0.5
+                # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
+                lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
             # (256 rows of the colormap, the highest value at the top)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((256, 1, 4), dtype=np.uint8)
@@ -5063,10 +5073,11 @@ class Colorbar:
         self.vmin, self.vmax = lo, hi
         cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
                           "yaxis_side": "right", "_colorbar": True})
-        from matplotlib.colors import LogNorm
-        if isinstance(getattr(mappable, "norm", None), LogNorm):
-            # (a log norm's colorbar: its long axis log, decades ticked, as matplotlib's)
+        if log:
             cax.set_yscale("log")
+        elif cax.get_yscale() != "linear":
+            # (a colorbar axes reused, its earlier bar's log scale not kept: linear, as matplotlib's)
+            cax.set_yscale("linear")
 
     def set_label(self, label="", labelpad=None, **kw):
         self.ax._opts["ylabel"] = str(label)
@@ -5116,7 +5127,7 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
         fig.axes.append(cax)
-    cb = Colorbar(mappable, cax)
+    cb = Colorbar(mappable, cax, plain=kw.get("boundaries") is not None or kw.get("values") is not None)
     if kw.get("label"):
         cb.set_label(kw["label"])
     if current is not None:
