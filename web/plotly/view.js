@@ -2,6 +2,11 @@
 // Vendor provenance and license: vendor/plotly/README.md and LICENSE.
 import "../vendor/plotly/plotly-sagebrush.min.js";
 import { figureJSON } from "./figure.mjs";
+import plotlyLicense from "../vendor/plotly/LICENSE" with { type: "text" };
+import dependencyNotices from "../vendor/plotly/THIRD-PARTY-NOTICES.txt" with { type: "text" };
+
+// Self-contained exports carry the exact notices with their optional renderer.
+export const licenses = Object.freeze({ plotly: plotlyLicense, dependencies: dependencyNotices });
 
 const Plotly = globalThis.Plotly;
 if (!Plotly?.react || !Plotly?.toImage || !Plotly?.purge) throw new Error("The bundled Plotly renderer is unavailable");

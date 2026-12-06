@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -9,6 +9,94 @@ import { pathToFileURL } from "node:url";
 // rows, emitted as Plotly figure JSON. The traces' names, colors and points and the axis and legend titles below
 // are what plotly 7.1 gives for the same calls.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+
+test("terminal show with --figures retains the existing SVG fallback", () => {
+  const prefix = join(__dirname, "../../.plotly-terminal-fixture-"), own = mkdtempSync(prefix);
+  try {
+    const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--figures", own, "-c", `
+import plotly.express as px
+px.line_3d(x=[0,1], y=[0,1], z=[0,1]).show()
+px.line_3d(x=[0,None,float("nan"),3,4], y=[0,1,2,3,4], z=[0,1,2,3,4]).show()
+f = px.line_3d(x=[0,1], y=[0,1], z=[0,1])
+f.data[0].x = [3,4]
+f.show()
+`], { encoding: "utf8", timeout: 60000 });
+    assert.equal((out.match(/^Saved /gm) ?? []).length, 3, out);
+    assert.deepEqual(readdirSync(own).filter(name => name.endsWith(".svg")).sort(), ["figure-1.svg", "figure-2.svg", "figure-3.svg"]);
+    for (let n = 1; n <= 3; n++) {
+      const svg = readFileSync(join(own, `figure-${n}.svg`), "utf8");
+      assert.match(svg, /^<svg /);
+      assert.match(svg.toLowerCase(), /#636efa/);
+    }
+    assert.match(readFileSync(join(own, "figure-3.svg"), "utf8"), /x from 3 to 4/);
+  } finally {
+    assert.ok(own.startsWith(prefix) && own.length > prefix.length);
+    rmSync(own, { recursive: true, force: true });
+  }
+});
+
+test("mixed missing coordinates emit strict JSON nulls without losing the remaining segment", () => {
+  // Node's parser rejects the bare NaN/Infinity literals accepted by Python's
+  // default json.loads. Parse the actual public MIME string here.
+  const figures = py(`
+import plotly.express as px
+for missing in (None, float("nan"), float("inf"), float("-inf")):
+    f = px.line_3d(x=[0, None, missing, 3, 4], y=[0,1,2,3,4], z=[0,1,2,3,4])
+    print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+`).trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(figures.length, 4);
+  for (const figure of figures) {
+    assert.deepEqual(figure.data[0].x, [0, null, null, 3, 4]);
+    assert.equal(figure.data[0].type, "scatter3d");
+    assert.equal(figure.data[0].mode, "lines");
+    // The existing finite coordinates retain their binary representation.
+    assert.deepEqual(figure.data[0].y, { dtype: "i1", bdata: "AAECAwQ=" });
+    assert.deepEqual(figure.data[0].z, figure.data[0].y);
+  }
+});
+
+test("public coordinate reassignment wins over cached encoding and retains untouched axes", () => {
+  const figures = py(`
+import numpy as np
+import plotly.express as px
+a = np.array([0,1], dtype="float32")
+f = px.line_3d(x=a, y=a, z=a)
+print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+f.data[0].x = [3,4]
+f.data[0].z = np.array([-1,2], dtype="float32")
+print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+f.data[0].y = (5,6)
+print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+`).trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(figures.length, 4);
+  const [before, assigned, reassigned, repeated] = figures.map(f => f.data[0]);
+  assert.deepEqual(before.x, { dtype: "f4", bdata: "AAAAAAAAgD8=" });
+  assert.deepEqual(assigned.x, [3, 4]);
+  assert.deepEqual(assigned.y, before.y);
+  assert.deepEqual(assigned.z, { dtype: "f4", bdata: "AACAvwAAAEA=" });
+  assert.deepEqual(reassigned.x, [3, 4]);
+  assert.deepEqual(reassigned.y, [5, 6]);
+  assert.deepEqual(reassigned.z, assigned.z);
+  assert.deepEqual(repeated, reassigned);
+});
+
+test("in-place public coordinate edits are reflected in each emitted figure", () => {
+  const figures = py(`
+import plotly.express as px
+f = px.line_3d(x=[0,1], y=[0,1], z=[0,1])
+f.data[0].x[0] = -0.0
+f.data[0].x[1] = 4
+print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+f.data[0].x[0] = None
+print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+`).trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(figures.length, 2);
+  assert.ok(Object.is(figures[0].data[0].x[0], -0));
+  assert.equal(figures[0].data[0].x[1], 4);
+  assert.deepEqual(figures[1].data[0].x, [null, 4]);
+  assert.deepEqual(figures[1].data[0].y, figures[0].data[0].y);
+});
 
 test("color groups use positions in a filtered DataFrame and serialize int64 columns", async () => {
   const repo = join(__dirname, "../.."), prefix = join(repo, ".plotly-pandas-fixture-");

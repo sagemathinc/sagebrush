@@ -82,6 +82,14 @@ campaign: try {
   const cumulativeAccounting = accountResponses(server.requests, b.events, new URL(server.url).origin, await b.resourceTimings(), await b.bodyBindings());
   save("plotly-cold-first-use.json", { boundaries:boundaries(server.requests,plotlyFirstOutput,performance.now()), cumulative_accounting: cumulativeAccounting, requests: first, cdp_events: b.events.slice(beforeEvents) });
   if (process.argv.includes("--export-only")) break campaign;
+  for (const count of [3, 0, null]) {
+    const doc = { mode: "python", cells: [{ id: "loaded-count", code: "", n: "9", outputs: [{ output_type: "execute_result", execution_count: count, data: { [MIME]: { data:[{type:"scatter",x:[0,1,2],y:[1,3,2]}] }, "image/png":twoD.png }, metadata:{loaded:"retained"} }] }] };
+    await b.eval(`sagebrush.notebook.load(${JSON.stringify(doc)});true`);
+    check(await b.eval(`sagebrush.notebook.snapshot().cells[0].outputs[0].execution_count === ${JSON.stringify(count)}`), `loaded output count ${count} is preserved immediately`);
+    await waitFigure();
+    check(await b.eval(`(() => { const o=sagebrush.notebook.snapshot().cells[0].outputs[0];return o.execution_count === ${JSON.stringify(count)} && o.output_type === "execute_result" && o.metadata.loaded === "retained" && !!o.data["image/png"]; })()`), `loaded output count ${count} and metadata survive PNG capture`);
+  }
+  if (!process.argv.includes("--saved-output-controls")) {
   const chargedBeforeSecond = server.requests.filter((r) => PLOTLY_REQUEST.test(r.path)).length;
   await b.eval('sagebrush.notebook.root.querySelector("sb-plotly-output").update({data:[{type:"scatter",x:[1,2],y:[7,9]}],layout:{title:{text:"Updated"}}}).then(() => true)', 120_000);
   check(await b.eval('sagebrush.notebook.root.querySelector(".sb-plotly-live").data[0].y.join(",") === "7,9"'), "repeated update uses real Plotly.react");
@@ -150,6 +158,27 @@ campaign: try {
   const facade = await waitFigure();
   check(facade.traces?.[0] === "scatter3d" && !!facade.png, "existing public line_3d reaches real Plotly renderer");
 
+  for (const row of [
+    { name: "mixed missing coordinates", code: 'import plotly.express as px\nf = px.line_3d(x=[0,None,float("nan"),3,4], y=[0,1,2,3,4], z=[0,1,2,3,4])\nf', x: [0,null,null,3,4] },
+    { name: "reassigned public coordinates", code: 'import plotly.express as px\nf = px.line_3d(x=[0,1], y=[0,1], z=[0,1])\nf.data[0].x = [3,4]\nf', x: [3,4] },
+  ]) {
+    const doc = { mode: "python", cells: [{ id: "coordinate-repair", code: row.code, outputs: [] }] };
+    await b.eval(`sagebrush.notebook.load(${JSON.stringify(doc)}); sagebrush.notebook.runAll().then(() => true)`, 120_000);
+    const emitted = await b.eval(`sagebrush.notebook.snapshot().cells[0].outputs.some(o => !!o.data?.[${JSON.stringify(MIME)}])`);
+    check(emitted, `${row.name} emits public Plotly MIME`);
+    if (!emitted) throw new Error(`${row.name} did not emit figure JSON`);
+    await waitFigure();
+    // Avoid looking along the line itself; require actual colored segment
+    // pixels after an off-axis camera and a new export of the current view.
+    await b.eval('Plotly.relayout(sagebrush.notebook.root.querySelector(".sb-plotly-live"), {"scene.camera.eye":{x:1.8,y:0.6,z:0.4}}).then(() => true)', 120_000);
+    const rendered = await waitFigure();
+    const coordinates = await b.eval('(() => { const el=sagebrush.notebook.root.querySelector("sb-plotly-output"), p=el.querySelector(".sb-plotly-live"); return {validated:el.figure.data[0].x,live:Array.from(p.data[0].x),range:p._fullLayout.scene.xaxis.range,saved:sagebrush.notebook.snapshot().cells[0].outputs[0].data["application/vnd.plotly.v1+json"].data[0].x}; })()');
+    check([coordinates.validated, coordinates.live, coordinates.saved].every(x => JSON.stringify(x) === JSON.stringify(row.x)), `${row.name} reaches the live plot and saved JSON with the intended values`, coordinates);
+    check(!rendered.error && !!rendered.png && rendered.pixels.colored > 10 && coordinates.range[0] <= 3 && coordinates.range[1] >= 4, `${row.name} renders the remaining segment and exports actual color pixels`, { pixels:rendered.pixels,range:coordinates.range });
+    if (rendered.png) writeFileSync(join(out, row.name.replaceAll(" ", "-") + ".png"), Buffer.from(rendered.png, "base64"));
+  }
+
+  }
   const beforeOffline = server.requests.length;
   server.setOffline(true);
   await b.send("Page.reload", { ignoreCache: false });
@@ -182,6 +211,20 @@ campaign: try {
   const outgoing = b.events.filter((e) => e.method === "Network.requestWillBeSent" && /^https?:/.test(e.params.request.url)).map((e) => e.params.request.url);
   check(outgoing.every((url) => new URL(url).origin === new URL(server.url).origin), "no renderer, fallback or CDN request leaves the local origin", outgoing.filter((url) => new URL(url).origin !== new URL(server.url).origin));
   save("plotly-offline-uncached-negative.json", { expected_refusal: refusal, requests: server.requests.slice(beforeUncached), cdp_events: b.events.slice() });
+
+  const savedDoc = { mode:"python",cells:[{id:"saved-offline",code:"",n:"9",outputs:[{output_type:"execute_result",execution_count:3,data:{[MIME]:{data:[{type:"scatter",x:[0,1,2],y:[1,3,2]}]},"image/png":twoD.png},metadata:{saved:"retained"}}]}] };
+  await b.eval(`sagebrush.notebook.load(${JSON.stringify(savedDoc)});true`);
+  const savedRefusal = await b.eval('sagebrush.notebook.root.querySelector("sb-plotly-output").ready.then(()=>({unexpectedSuccess:true}),e=>({error:String(e)}))',120_000);
+  check(!!savedRefusal.error && !savedRefusal.unexpectedSuccess,"saved PNG does not conceal an uncached offline renderer refusal",savedRefusal);
+  const prepared = await b.eval('sagebrush.notebook.imagesReady().then(()=>true,()=>false)',120_000);
+  const fallback = await b.eval('(async()=>{const el=sagebrush.notebook.root.querySelector("sb-plotly-output"),i=el.querySelector("img");if(!i)return null;await i.decode();return {visible:getComputedStyle(i).display!=="none"&&i.naturalWidth>0&&i.naturalHeight>0,src:i.src,output:sagebrush.notebook.snapshot().cells[0].outputs[0],error:el.dataset.error};})()');
+  check(prepared && fallback?.visible && fallback.src === "data:image/png;base64,"+twoD.png && fallback.output.execution_count===3 && fallback.error==="true","uncached offline output displays its saved PNG, retains count and allows export preparation",{prepared,visible:fallback?.visible,count:fallback?.output.execution_count});
+  await b.eval('window.offlineExport=null;window.offlineClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith(".ipynb"))fetch(this.href).then(r=>r.json()).then(d=>window.offlineExport=d);else offlineClick.call(this);};document.querySelector("[data-dl=ipynb]").click();true');
+  await b.until('!!window.offlineExport',15_000);
+  check(await b.eval(`(() => {const o=offlineExport.cells[0].outputs[0];return o.execution_count===3 && o.metadata.saved==="retained" && o.data["image/png"]===${JSON.stringify(twoD.png)} && !!o.data[${JSON.stringify(MIME)}];})()`),"actual offline notebook download retains saved PNG, figure JSON, metadata and output count");
+  await b.eval('HTMLAnchorElement.prototype.click=offlineClick;true');
+  await b.eval('sagebrush.notebook.root.querySelector("sb-plotly-output").update({data:[{type:"scatter",x:[7,8],y:[1,2]}]}).catch(()=>{}).then(()=>true)',120_000);
+  check(await b.eval('sagebrush.notebook.imagesReady().then(()=>false,()=>true)',120_000),"editing an offline figure cannot reuse an image of the previous figure");
 
 } catch (e) {
   check(false, "browser campaign completed", e?.stack ?? String(e));

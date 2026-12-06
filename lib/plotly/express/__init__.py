@@ -17,12 +17,22 @@ class _Trace:
     type = "scatter3d"
     mode = "lines"
 
+    def __setattr__(self, name, value):
+        # Public coordinate assignments must override the construction-time
+        # encoding, without losing the untouched axes' original dtype metadata.
+        if name in ("x", "y", "z"):
+            cached = getattr(self, "_json_coords", None)
+            if cached is not None:
+                cached[("x", "y", "z").index(name)] = None
+        object.__setattr__(self, name, value)
+
     def __init__(self, x, y, z, name, color, json_coords=None):
         self.x, self.y, self.z = x, y, z
         self.name = name
         self.line = _Line(color)
         self.showlegend = bool(name)
-        self._json_coords = json_coords
+        self._json_coords = list(json_coords) if json_coords is not None else [None, None, None]
+        self._json_snapshot = tuple(repr(v) for v in (x, y, z))
 
     def __repr__(self):
         return "Scatter3d(name=%r, %d points)" % (self.name, len(self.x))
@@ -51,10 +61,20 @@ class Figure:
         """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""
         import math
         def coords(values):
+            if hasattr(values, "tolist"):
+                values = values.tolist()
             return [v if v is None or math.isfinite(v) else None for v in values]
         data = []
         for t in self.data:
-            x, y, z = t._json_coords or (coords(t.x), coords(t.y), coords(t.z))
+            encoded = []
+            for i, values in enumerate((t.x, t.y, t.z)):
+                # In-place edits to the facade's public lists count too. repr
+                # distinguishes signed zero and integer/float substitutions.
+                if t._json_coords[i] is not None and repr(values) != t._json_snapshot[i]:
+                    t._json_coords[i] = None
+                encoded.append(t._json_coords[i] if t._json_coords[i] is not None else
+                               _json_column(values) if hasattr(values, "dtype") else coords(values))
+            x, y, z = encoded
             hover = ["%s=%%{%s}" % (name, key) for name, key in zip(self._axis_titles, ("x", "y", "z"))]
             if self._legend_title is not None:
                 hover.insert(0, "%s=%s" % (self._legend_title, t.name))
@@ -76,15 +96,39 @@ class Figure:
         import builtins
         display = getattr(builtins, "__pyjs_display__", None)
         if display is not None:
-            display(self)
+            if display(self) is False:
+                self._scene().show()
             return
         from _graphics import host_display
         if not host_display(self):
-            print(repr(self))
+            self._scene().show()
+
+    def _scene(self):
+        """The existing SVG fallback for a host that cannot display Plotly JSON."""
+        import math
+        from sage_plot3d import Graphics3d, Lines, Text3
+        prims, every = [], []
+        for t in self.data:
+            pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
+                   for p in zip(t.x, t.y, t.z)]
+            prims.append(Lines(pts, color=t.line.color, thickness=_WIDTH, legend_label=t.name or None))
+            every.extend(p for p in pts if p is not None)
+        if not every:
+            return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title)
+        lo = [min(p[k] for p in every) for k in range(3)]
+        hi = [max(p[k] for p in every) for k in range(3)]
+        span = [(b - a) or 1.0 for a, b in zip(lo, hi)]
+        named = [t for t in self.data if t.name]
+        if len(self.data) > 1 and named:
+            for i, t in enumerate(named):
+                prims.append(Text3(t.name, (lo[0], hi[1], hi[2] - i * 0.08 * span[2]), color=t.line.color))
+        m = max(span)
+        return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title,
+                          aspect_ratio=[m / span[0], m / span[1], m / span[2]])
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         import json
-        out = {"application/vnd.plotly.v1+json": json.dumps(self._figure()), "text/plain": repr(self)}
+        out = {"application/vnd.plotly.v1+json": json.dumps(self._figure(), allow_nan=False), "text/plain": repr(self)}
         return {k: v for k, v in out.items()
                 if (include is None or k in include) and (exclude is None or k not in exclude)}
 
@@ -142,9 +186,13 @@ def _json_column(values, dtype=None):
     the renderer migration. Unsupported binary dtypes use ordinary JSON arrays.
     """
     import base64
+    import math
     import struct
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
     values = values.tolist() if hasattr(values, "tolist") else list(values)
+    # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
+    # including a column that mixes None with a non-finite floating-point value.
+    values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
     if not values or any(v is None or isinstance(v, bool) for v in values):
         return values
     if dtype in ("float32", "float64"):
