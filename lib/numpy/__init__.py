@@ -255,26 +255,26 @@ def _fin(v):
     return _fle(_fabs(v), _FMAX)
 
 
-def _f64_fast(op, rop):
+def _f64_fast(op, rop, _cls=float64):
     fwd = getattr(_F, op)
     slow, rslow = float64.__dict__[op], float64.__dict__[rop]
 
     def f(self, other):
         t = type(other)
-        if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
-                type(self) is float64 and _fin(self) and (t is int or _fin(other)):
+        if (t is _cls or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                type(self) is _cls and _fin(self) and (t is int or _fin(other)):
             v = fwd(self, other)
             if -_FMAX <= v <= _FMAX:
-                return _f64new(float64, v)
+                return _f64new(_cls, v)
         return slow(self, other)
 
     def r(self, other):
         t = type(other)
-        if type(self) is float64 and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+        if type(self) is _cls and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
                 _fin(self) and (t is int or _fin(other)):
             v = fwd(_F(other), self)
             if -_FMAX <= v <= _FMAX:
-                return _f64new(float64, v)
+                return _f64new(_cls, v)
         return rslow(self, other)
     f.__name__, r.__name__ = op, rop
     return f, r
@@ -286,27 +286,27 @@ for _op in ("add", "sub", "mul"):
     setattr(float64, "__r%s__" % _op, _rv)
 
 
-def _f64_truediv_fast():
+def _f64_truediv_fast(_cls=float64):
     slow, rslow = float64.__dict__["__truediv__"], float64.__dict__["__rtruediv__"]
     div = _F.__truediv__
 
     def f(self, other):
         t = type(other)
-        if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
-                (other != 0 if t is int else _F.__ne__(other, 0.0) and _fin(other)) and type(self) is float64 and \
+        if (t is _cls or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                (other != 0 if t is int else _F.__ne__(other, 0.0) and _fin(other)) and type(self) is _cls and \
                 _fin(self):
             v = div(self, other)
             if -_FMAX <= v <= _FMAX:
-                return _f64new(float64, v)
+                return _f64new(_cls, v)
         return slow(self, other)
 
     def r(self, other):
         t = type(other)
-        if type(self) is float64 and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+        if type(self) is _cls and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
                 _F.__ne__(self, 0.0) and _fin(self) and (t is int or _fin(other)):
             v = div(_F(other), self)
             if -_FMAX <= v <= _FMAX:
-                return _f64new(float64, v)
+                return _f64new(_cls, v)
         return rslow(self, other)
     f.__name__, r.__name__ = "__truediv__", "__rtruediv__"
     return f, r
@@ -315,13 +315,13 @@ def _f64_truediv_fast():
 float64.__truediv__, float64.__rtruediv__ = _f64_truediv_fast()
 
 
-def _f64_cmp_fast(op):
+def _f64_cmp_fast(op, _cls=float64):
     fwd = getattr(_F, op)
     slow = float64.__dict__[op]
 
     def f(self, other):
         t = type(other)
-        if type(self) is float64 and (t is float64 or t is _F or
+        if type(self) is _cls and (t is _cls or t is _F or
                                       (t is int and -9007199254740992 <= other <= 9007199254740992)):
             return True_ if fwd(self, other) else False_
         return slow(self, other)
@@ -334,10 +334,10 @@ for _op in ("__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"):
 float64.__hash__ = float.__hash__
 
 
-def _f64_unop(fast, slow):
+def _f64_unop(fast, slow, _cls=float64):
     def f(self):
         # (a NaN keeps the ufunc's path: its sign bit as NumPy sets it)
-        return _f64new(float64, fast(self)) if type(self) is float64 and _F.__eq__(self, self) else slow(self)
+        return _f64new(_cls, fast(self)) if type(self) is _cls and _F.__eq__(self, self) else slow(self)
     f.__name__ = slow.__name__
     return f
 

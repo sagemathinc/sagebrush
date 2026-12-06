@@ -27,3 +27,10 @@ print(repr(np.exp(4.0, casting=Safe("safe"))))
 # (a float64 method on another scalar class takes master's path)
 np.int8.__radd__ = np.float64.__radd__
 print(repr(2.0 + np.int8(1)))
+# (np.float64 rebound in the module: the fast methods keep their own class)
+_add = np.float64.__add__
+_f64 = np.float64
+np.float64 = np.float32
+np.float32.__add__ = _add
+print(float(np.float32(16777216.0) + 1.0))
+np.float64 = _f64
