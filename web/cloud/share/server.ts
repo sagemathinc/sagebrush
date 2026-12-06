@@ -1792,12 +1792,16 @@ async function deleteCollection(env: ShareEnv, who: Who, cid: string): Promise<{
  */
 function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
   return [
-    db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?2, 'purge', 'revoke', NULL FROM grants WHERE account_id = ?1 AND revoked_at IS NULL").bind(account, t),
+    // (a class the account holds (0020) isn't revoked: its students keep it to its end; its holder becomes the hash)
+    db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?2, 'purge', 'revoke', NULL FROM grants WHERE account_id = ?1 AND revoked_at IS NULL AND id NOT IN (SELECT grant_id FROM grant_classes)").bind(account, t),
     db.prepare("UPDATE grant_audit SET detail = 'removed' WHERE detail IS NOT NULL AND grant_id IN (SELECT id FROM grants WHERE account_id = ?1)").bind(account),
     db.prepare("UPDATE grant_audit SET actor = ?2 WHERE actor = ?1").bind(account, h),
     db.prepare(`UPDATE grants SET revoked_at = COALESCE(revoked_at, ?3), revoked_by = COALESCE(revoked_by, 'purge'), revoke_reason = 'removed',
       note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, account_id = ?2,
-      source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1`).bind(account, h, t),
+      source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)`).bind(account, h, t),
+    // (a class it holds: only its holder anonymized and its request id replaced; its title is the course's name, never
+    // the person's, and it stays active for its students)
+    db.prepare(`UPDATE grants SET account_id = ?2, source_ref = 'purged:' || id, request_hash = NULL WHERE account_id = ?1 AND id IN (SELECT grant_id FROM grant_classes)`).bind(account, h),
     db.prepare("UPDATE grants SET created_by = ?2 WHERE created_by = ?1").bind(account, h),
     db.prepare("UPDATE grants SET revoked_by = ?2 WHERE revoked_by = ?1").bind(account, h),
     db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1").bind(account),
@@ -2034,11 +2038,15 @@ export async function scheduled(env: ShareEnv): Promise<void> {
   // (classes, 0020: a class's list keeps its addresses until CLASS_RETENTION_S after the class ended, by its window or
   // its revocation; then each becomes 'removed', with one event row per class.  The rows stay, as the record that a
   // student was listed and when)
-  const ended = `SELECT g.id FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE COALESCE(MIN(g.revoked_at, g.valid_until), g.valid_until) < ?1 AND EXISTS (SELECT 1 FROM grant_emails e WHERE e.grant_id = g.id AND e.email <> 'removed') LIMIT 50`;
-  await db.batch([
-    db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT id, ?2, 'retention', 'retention', NULL FROM (${ended})`).bind(t - CLASS_RETENTION_S, t),
-    db.prepare(`UPDATE grant_emails SET email = 'removed', removed_at = COALESCE(removed_at, ?2), removed_by = COALESCE(removed_by, 'retention') WHERE email <> 'removed' AND grant_id IN (${ended})`).bind(t - CLASS_RETENTION_S, t),
-  ]).catch(() => {});
+  // (due at exactly CLASS_RETENTION_S after the end; 50 classes a batch, until none is left or 40 batches have run)
+  const ended = `SELECT g.id FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE COALESCE(MIN(g.revoked_at, g.valid_until), g.valid_until) <= ?1 AND EXISTS (SELECT 1 FROM grant_emails e WHERE e.grant_id = g.id AND e.email <> 'removed') LIMIT 50`;
+  for (let i = 0; i < 40; i++) {
+    const r = await db.batch([
+      db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT id, ?2, 'retention', 'retention', NULL FROM (${ended})`).bind(t - CLASS_RETENTION_S, t),
+      db.prepare(`UPDATE grant_emails SET email = 'removed', removed_at = COALESCE(removed_at, ?2), removed_by = COALESCE(removed_by, 'retention') WHERE email <> 'removed' AND grant_id IN (${ended})`).bind(t - CLASS_RETENTION_S, t),
+    ]).catch(() => null);
+    if (!r || Number((r[0] as { meta?: { changes?: number } })?.meta?.changes ?? 0) < 50) break;
+  }
   await drain(env, 500);
   await reconcile(env);
   if (workosMode(env)) {

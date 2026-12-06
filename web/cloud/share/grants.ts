@@ -45,11 +45,16 @@ export function adminSet(raw: string | undefined): { admins: ReadonlySet<string>
 export const ACTIVE = (t: string) => `g.revoked_at IS NULL AND g.valid_from <= ${t} AND ${t} < g.valid_until`;
 
 /**
- * SQL: class grant g lists one of account ?a's addresses: an active row of its list equal to a WorkOS-verified address
- * of one of the account's identities, confirmed after ?f (seconds).  Exact equality only (both sides are stored
- * lowercased); never a domain or a pattern.
+ * SQL, a FROM clause: the active classes (g, c) that list one of account ?a's addresses: an active row of a class's list
+ * equal to a WorkOS-verified address of one of the account's identities, confirmed after ?f (seconds), the class
+ * active at ?t.  Exact equality only (both sides are stored lowercased); never a domain or a pattern.  It starts from
+ * the account's own identities (identities_account) and their addresses (grant_emails_email), so its cost is the
+ * account's rows, never the number of grants or classes (Codex #4634 r1 item 1).  A class listing two of its addresses
+ * appears twice: count DISTINCT g.id.
  */
-export const LISTED = (a: string, f: string) => `EXISTS (SELECT 1 FROM grant_emails e JOIN identities i ON i.email = e.email WHERE e.grant_id = g.id AND e.removed_at IS NULL AND i.account_id = ${a} AND i.email IS NOT NULL AND i.email_at > ${f})`;
+export const CLASSES_OF = (a: string, f: string, t: string) => `FROM identities i JOIN grant_emails e ON e.email = i.email AND e.removed_at IS NULL
+  JOIN grants g ON g.id = e.grant_id JOIN grant_classes c ON c.grant_id = g.id
+  WHERE i.account_id = ${a} AND i.email IS NOT NULL AND i.email_at > ${f} AND ${ACTIVE(t)}`;
 
 /**
  * What the account's grants active at t give: the largest storage (never a sum) and whether any gives private links,
@@ -60,8 +65,8 @@ export const LISTED = (a: string, f: string) => `EXISTS (SELECT 1 FROM grant_ema
  */
 export async function grantTotals(db: D1, account: string, t: number): Promise<{ count: number; storage_bytes: number | null; private_links: boolean; remote: boolean; gpu: boolean }> {
   const r = await db.prepare(`SELECT COUNT(*) AS n, MAX(g.storage_bytes) AS s, MAX(g.private_links) AS p, MAX(g.remote) AS r, MAX(g.gpu) AS q,
-    (SELECT COUNT(*) FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE ${ACTIVE("?2")} AND ${LISTED("?1", "?3")}) AS cn,
-    (SELECT MAX(c.storage_bytes) FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE ${ACTIVE("?2")} AND ${LISTED("?1", "?3")}) AS cs
+    (SELECT COUNT(DISTINCT g.id) ${CLASSES_OF("?1", "?3", "?2")}) AS cn,
+    (SELECT MAX(c.storage_bytes) ${CLASSES_OF("?1", "?3", "?2")}) AS cs
     FROM grants g WHERE g.account_id = ?1 AND ${ACTIVE("?2")} AND NOT EXISTS (SELECT 1 FROM grant_classes c WHERE c.grant_id = g.id)`).bind(account, t, t - CLASS_EMAIL_FRESH_S)
     .first<{ n: number; s: number | null; p: number | null; r: number | null; q: number | null; cn: number; cs: number | null }>();
   if (!r || !Number.isSafeInteger(r.n) || !Number.isSafeInteger(r.cn)) throw new Error("grants unreadable");

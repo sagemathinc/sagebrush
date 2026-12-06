@@ -8,7 +8,9 @@
 //
 //   node web/cloud/share/test-classes.mjs
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { migrations } from "./migrations.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 import { dirname, join } from "node:path";
@@ -31,6 +33,13 @@ const STALE = "c4c4c4c4-c4c4-4c4c-8c4c-c4c4c4c4c4c4", NOBODY = "c5c5c5c5-c5c5-4c
 const GiB = 1024 ** 3, FREE = 256 * 1024 * 1024, DAY = 86400;
 const nowS = () => Math.floor(Date.now() / 1000);
 const sha = (s) => createHash("sha256").update(s).digest("hex");
+
+// (classes.ts and grants.ts themselves, for the rows that call a route directly with a hook just before its write)
+const tmp = mkdtempSync(join(tmpdir(), "classes-"));
+writeFileSync(join(tmp, "classes.mjs"), execFileSync("bun", ["build", join(here, "classes.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
+writeFileSync(join(tmp, "grants.mjs"), execFileSync("bun", ["build", join(here, "grants.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
+const K = await import(pathToFileURL(join(tmp, "classes.mjs")).href), G = await import(pathToFileURL(join(tmp, "grants.mjs")).href);
+rmSync(tmp, { recursive: true, force: true });
 
 const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const base = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: "client_01TESTCLIENT", WORKOS_ISSUER: "https://api.workos.test/user_management/client_01TESTCLIENT", WORKOS_API_KEY: "sk_test_x",
@@ -144,7 +153,7 @@ let cls;
   ok((await post(path, admin, {})).status === 400, "E5 an empty edit: 400");
   ok((await post(path, admin, { add: Array.from({ length: 1001 }, (_, i) => `u${i}@uni.test`) })).status === 400, "E5 more than 1000 at once: 400");
   ok((await post(path, admin, { add: "ada@uni.test" })).status === 400, "E5 not a list: 400");
-  const big = JSON.stringify({ add: Array.from({ length: 1000 }, (_, i) => `student-number-${i}@a-long-university-name.test`) });
+  const big = JSON.stringify({ add: Array.from({ length: 1000 }, (_, i) => `student-number-${i}@a-long-school-domain-name.test`) });
   ok(big.length > 4096 && big.length < 65536 && (await post(path, admin, big)).status === 409, "E6 a 1000-address body past the grant routes' 4 KiB is read (and refused for the seats)");
   ok((await post(path, admin, JSON.stringify({ add: ["a".repeat(70000) + "@x.test"] }))).status === 413, "E6 past 64 KiB: 413");
   ok((await rows("SELECT action, detail FROM grant_class_events WHERE grant_id = ?1 AND action = 'emails'", cls.id)).length === 3, "E7 one event per edit that changed something, none for the rest");
@@ -176,7 +185,7 @@ let cls;
   r = await post(path, admin, { storage_bytes: GiB });
   ok(r.status === 409 && (await one("SELECT storage_bytes FROM grant_classes WHERE grant_id = ?1", cls.id))?.storage_bytes === 2 * GiB, `S2 lowered: 409, unchanged (${r.status})`);
   ok((await post(path, admin, { storage_bytes: 2 * GiB })).status === 200, "S2 the same value: 200, nothing written");
-  ok((await rows("SELECT detail FROM grant_class_events WHERE grant_id = ?1 AND action = 'storage'", cls.id)).map((x) => x.detail).join() === `${GiB} -> ${2 * GiB}`, "S3 one storage event");
+  { const ev = (await rows("SELECT detail FROM grant_class_events WHERE grant_id = ?1 AND action = 'storage'", cls.id)).map((x) => x.detail).join(); ok(ev === `${GiB} -> ${2 * GiB}`, "S3 one storage event", ev); }
 }
 
 // ---- I: instructors and TAs
@@ -235,6 +244,143 @@ let cls;
   ok((await rows("SELECT 1 FROM grant_emails WHERE email LIKE 'grace@%'")).length === 0, "P1 its address is nowhere in any list");
   ok((await rows("SELECT 1 FROM grant_instructors WHERE account_id = ?1", S2)).length === 0 && (await rows("SELECT 1 FROM grant_instructors WHERE grant_id = ?1 AND removed_by = 'purge'", b.class.id)).length === 1,
     "P2 its instructor row is removed and no longer names it");
+}
+
+// ---- H: the holder's purge leaves its classes to their students
+{
+  const a = await sessionFor(ADMIN3);
+  const HOLDER = "c6c6c6c6-c6c6-4c6c-8c6c-c6c6c6c6c6c6", KID = "c7c7c7c7-c7c7-4c7c-8c7c-c7c7c7c7c7c7";
+  for (const x of [HOLDER, KID]) await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(x).run();
+  await identity(KID, "kid@uni.test");
+  const c = (await body(await post("/api/admin/classes", a, { request_id: reqId(), holder: HOLDER, title: "Kept", seats: 2, term_ends_at: term }))).class;
+  await post(`/api/admin/classes/${c.id}/emails`, a, { add: ["kid@uni.test"] });
+  ok((await limitsOf(await sessionFor(KID)))?.storage_bytes === GiB, "H1 control: listed, 1 GiB");
+  const r = await post("/api/share/delete-everything", await sessionFor(HOLDER), { confirm: "delete" });
+  ok(r.status < 300, `H1 the holder deletes everything (${r.status})`);
+  const g = await one("SELECT account_id, revoked_at, note, source_ref FROM grants WHERE id = ?1", c.id);
+  ok(g?.revoked_at === null && g.account_id !== HOLDER && g.note === "Kept" && g.source_ref === `purged:${c.id}`, "H1 the class isn't revoked; its holder is anonymized, its title kept", g);
+  ok((await limitsOf(await sessionFor(KID)))?.storage_bytes === GiB, "H1 its student keeps the class storage");
+  ok((await rows("SELECT 1 FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke'", c.id)).length === 0, "H1 no revoke audit row for it");
+}
+
+// ---- X: Codex #4634 round 1, each item's row
+{
+  const ADMINX = ADMIN2;
+  const live = await sessionFor(ADMINX);
+  const h = sha(live.slice(live.indexOf("=") + 1));
+  const deps = (beforeWrite) => ({ session: async () => ({ kind: "ok", id: ADMINX, session: h, reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite });
+  const call = (path, b, before) => K.handleClassesAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(JSON.stringify(b))) }, body: JSON.stringify(b) }), new URL(SITE + path), db, ADMINX, deps(before));
+  const make = async (over = {}) => (await body(await call("/api/admin/classes", { request_id: reqId(), holder: PROF, title: "X", seats: 2, term_ends_at: term, ...over }))).class;
+  const listOf = async (id) => (await rows("SELECT email FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL ORDER BY email", id)).map((x) => x.email).join();
+  const events = async (id) => (await rows("SELECT action, detail FROM grant_class_events WHERE grant_id = ?1 ORDER BY id", id)).map((x) => `${x.action}:${x.detail}`);
+
+  // (1) the read's cost doesn't grow with unrelated grants
+  const meta = [];
+  const metered = { prepare: (sql) => ({ bind: (...a) => ({ first: async () => { const r = await db.prepare(sql).bind(...a).all(); meta.push(r.meta); return r.results[0] ?? null; } }) }) };
+  await G.grantTotals(metered, S1, nowS());
+  const before = meta.pop()?.rows_read;
+  for (let i = 0; i < 400; i++) await db.prepare("INSERT INTO grants (id, account_id, storage_bytes, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, 1, ?4, ?3, 'admin', ?1, 1, 'x')")
+    .bind(String(i).padStart(26, "q").replace(/[0-9]/g, (d) => "abcdefghij"[d]), TA, nowS() + DAY, nowS() - 60).run();
+  await G.grantTotals(metered, S1, nowS());
+  const after = meta.pop()?.rows_read;
+  ok(Number.isSafeInteger(before) && after - before < 20, `X1 an account's limits read doesn't scan unrelated grants (rows read ${before} -> ${after} with 400 more grants)`);
+
+  // (2) a swap that would pass the seats when it reaches D1: 409, nothing changed
+  let c = await make();
+  await call(`/api/admin/classes/${c.id}/emails`, { add: ["one@uni.test"] });
+  let r = await call(`/api/admin/classes/${c.id}/emails`, { remove: ["one@uni.test"], add: ["two@uni.test", "three@uni.test"] },
+    async () => { await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) VALUES (?1, 'filler@uni.test', 1, 'x')").bind(c.id).run(); });
+  ok(r.status === 409 && (await listOf(c.id)) === "filler@uni.test,one@uni.test", `X2 a concurrent fill makes the swap pass the seats: 409, both addresses stay (${r.status}, ${await listOf(c.id)})`);
+
+  // (3) the class's window ends while edits are in flight: three 409s, nothing changed
+  c = await make();
+  const expire = async () => { await db.prepare("UPDATE grants SET valid_from = ?2, valid_until = ?3 WHERE id = ?1").bind(c.id, nowS() - 60, nowS() - 1).run(); };
+  const restore = async () => db.prepare("UPDATE grants SET valid_until = ?2 WHERE id = ?1").bind(c.id, term + 30 * DAY).run();
+  const s3 = [];
+  for (const [part, b] of [["emails", { add: ["late@uni.test"] }], ["instructors", { add: [{ account_id: TA }] }], ["storage", { storage_bytes: 2 * GiB }]]) {
+    await restore();
+    s3.push((await call(`/api/admin/classes/${c.id}/${part}`, b, expire)).status);
+  }
+  await restore();
+  const st = await one("SELECT storage_bytes FROM grant_classes WHERE grant_id = ?1", c.id);
+  ok(s3.join() === "409,409,409" && (await listOf(c.id)) === "" && (await rows("SELECT 1 FROM grant_instructors WHERE grant_id = ?1", c.id)).length === 0 && st.storage_bytes === GiB,
+    `X3 edits reaching D1 after the window ends: 409 each, nothing changed (${s3})`);
+
+  // (4) the class is revoked while edits are in flight: three 409s
+  const s4 = [];
+  for (const [part, b] of [["emails", { add: ["late@uni.test"] }], ["instructors", { add: [{ account_id: TA }] }], ["storage", { storage_bytes: 2 * GiB }]]) {
+    c = await make();
+    s4.push((await call(`/api/admin/classes/${c.id}/${part}`, b, async () => { await db.prepare("UPDATE grants SET revoked_at = 1, revoked_by = 'x' WHERE id = ?1").bind(c.id).run(); })).status);
+  }
+  ok(s4.join() === "409,409,409", `X4 edits reaching D1 after a revocation: 409 each (${s4})`);
+
+  // (5) the event can't be written: the edit isn't either, and its retry writes both
+  c = await make();
+  const breakEvents = async () => { await db.prepare("ALTER TABLE grant_class_events RENAME TO grant_class_events_off").run(); };
+  r = await call(`/api/admin/classes/${c.id}/emails`, { add: ["atomic@uni.test"] }, breakEvents);
+  await db.prepare("ALTER TABLE grant_class_events_off RENAME TO grant_class_events").run();
+  ok(r.status === 503 && (await listOf(c.id)) === "", `X5 an event that can't be written: 503 and no address (${r.status})`);
+  r = await call(`/api/admin/classes/${c.id}/emails`, { add: ["atomic@uni.test"] });
+  ok(r.status === 200 && (await listOf(c.id)) === "atomic@uni.test" && (await events(c.id)).join() === "emails:added 1, removed 0", "X5 its retry writes the address and its event", await events(c.id));
+  r = await call(`/api/admin/classes/${c.id}/instructors`, { add: [{ account_id: TA }] }, breakEvents);
+  await db.prepare("ALTER TABLE grant_class_events_off RENAME TO grant_class_events").run();
+  ok(r.status === 503 && (await rows("SELECT 1 FROM grant_instructors WHERE grant_id = ?1", c.id)).length === 0, `X5 an instructor edit whose event can't be written: 503, no row (${r.status})`);
+
+  // (6) storage raised concurrently: the event names the value replaced; a request below the value at the write: 409
+  c = await make();
+  r = await call(`/api/admin/classes/${c.id}/storage`, { storage_bytes: 3 * GiB }, async () => { await db.prepare("UPDATE grant_classes SET storage_bytes = ?2 WHERE grant_id = ?1").bind(c.id, 2 * GiB).run(); });
+  ok(r.status === 200 && (await events(c.id)).join() === `storage:${2 * GiB} -> ${3 * GiB}`, "X6 the event records the value the write replaced", await events(c.id));
+  r = await call(`/api/admin/classes/${c.id}/storage`, { storage_bytes: 4 * GiB }, async () => { await db.prepare("UPDATE grant_classes SET storage_bytes = ?2 WHERE grant_id = ?1").bind(c.id, 5 * GiB).run(); });
+  ok(r.status === 409 && (await body(r))?.storage_bytes === 5 * GiB, `X6 a raise below the storage at the write: 409 (${r.status})`);
+
+  // (7) re-roling a disabled instructor keeps its role
+  c = await make();
+  await call(`/api/admin/classes/${c.id}/instructors`, { add: [{ account_id: TA, role: "instructor" }] });
+  await db.prepare("UPDATE accounts SET disabled = 1 WHERE account_id = ?1").bind(TA).run();
+  await call(`/api/admin/classes/${c.id}/instructors`, { add: [{ account_id: TA, role: "ta" }] });
+  await db.prepare("UPDATE accounts SET disabled = NULL WHERE account_id = ?1").bind(TA).run();
+  ok((await rows("SELECT role FROM grant_instructors WHERE grant_id = ?1 AND removed_at IS NULL", c.id)).map((x) => x.role).join() === "instructor", "X7 a disabled instructor re-roled keeps its instructor role");
+
+  // (9) addresses: dot-atoms only
+  c = await make({ seats: 10 });
+  r = await call(`/api/admin/classes/${c.id}/emails`, { add: ["valid@uni.test", "a..b@uni.test", ".@uni.test", ".lead@uni.test", "trail.@uni.test", "x@uni..test", "x@-uni.test"] });
+  ok(r.status === 400 && (await body(r))?.refused?.map((x) => x.line).join() === "2,3,4,5,6,7" && (await listOf(c.id)) === "", `X9 doubled, leading and trailing dots, a bad domain: refused by line (${r.status})`);
+  ok((await call(`/api/admin/classes/${c.id}/emails`, { add: ["o'neil@uni.test", "first.last+tag@sub.uni.test"] })).status === 200, "X9 an apostrophe, a dot and a plus in the local part are valid");
+
+  // (10) the 1000-address cap counts adds and removes together
+  r = await call(`/api/admin/classes/${c.id}/emails`, { add: Array.from({ length: 501 }, (_, i) => `a${i}@uni.test`), remove: Array.from({ length: 500 }, (_, i) => `r${i}@uni.test`) });
+  ok(r.status === 400, `X10 501 additions and 500 removals: 400 (${r.status})`);
+
+  // (backlog) an upcoming class can be set up; a term past 2100 is refused
+  c = await make({ valid_from: nowS() + 10 * DAY });
+  ok((await call(`/api/admin/classes/${c.id}/emails`, { add: ["early@uni.test"] })).status === 200, "B1 an upcoming class's list can be set up before it starts");
+  ok((await call("/api/admin/classes", { request_id: reqId(), holder: PROF, title: "X", seats: 2, term_ends_at: 9007199254740991, valid_from: 9007199254654591 })).status === 400, "B2 a term end past 2100: 400");
+
+  // (11) retention: due at exactly 90 days, and every due class in one sweep
+  const due = nowS() - 90 * DAY, ids = [];
+  // (written straight into D1, past the admin rate: 51 ended well before the cutoff, the last exactly at it)
+  for (let i = 0; i < 52; i++) {
+    const k = ("ret" + String(i).padStart(23, "a")).replace(/[0-9]/g, (d) => "bcdefghijk"[d]);
+    await db.batch([
+      db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, 5, ?3, ?4, 'admin', ?1, 1, 'x')").bind(k, PROF, due - 200 * DAY, i === 51 ? due : due - DAY),
+      db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, created_at) VALUES (?1, 1, 1)").bind(k),
+      db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) VALUES (?1, ?2, 1, 'x')").bind(k, `r${i}@uni.test`),
+    ]);
+    ids.push(k);
+  }
+  await fetchAt("/__scheduled", { method: "POST" });
+  const left = (await rows(`SELECT COUNT(*) AS n FROM grant_emails WHERE email <> 'removed' AND grant_id IN (${ids.map(() => "?").join(",")})`, ...ids))[0].n;
+  ok(left === 0, `X11 one sweep clears all 52 due classes, the one at the 90-day cutoff included (${left} left)`);
+  // (the other side: a class that ended 89 days ago keeps its list; the cutoff itself, <=, isn't pinned to the second
+  // here, since the sweep reads its own clock)
+  const young = "youngclassaaaaaaaaaaaaaaaa";
+  await db.batch([
+    db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, 5, ?3, ?4, 'admin', ?1, 1, 'x')").bind(young, PROF, nowS() - 200 * DAY, nowS() - 89 * DAY),
+    db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, created_at) VALUES (?1, 1, 1)").bind(young),
+    db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) VALUES (?1, 'young@uni.test', 1, 'x')").bind(young),
+  ]);
+  await fetchAt("/__scheduled", { method: "POST" });
+  ok((await listOf(young)) === "young@uni.test", "X11 a class that ended 89 days ago keeps its list");
 }
 
 await mf.dispose();

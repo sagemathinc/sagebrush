@@ -14,9 +14,15 @@
 // Ending a class early is its grant's revocation (POST /api/admin/grants/<id>/revoke).  A class's grant ends 30 days
 // after its term (CLASS_GRACE_S), so students can still fetch their work after grades are in; its list's addresses are
 // replaced with 'removed' 90 days after it ends (server.ts scheduled, CLASS_RETENTION_S).
+//
+// Every edit is one D1 batch, all or nothing (Codex #4634 r1): its first statement aborts the batch unless, at the
+// write (D1's own clock, unixepoch()), the class is still open (not revoked, its window not over) and the admin's
+// session still live; the edit's rows; its event row; and for the list, a last statement that aborts the batch if the
+// class would list more addresses than its seats.  An aborted batch writes nothing, and the answer says why, from a
+// fresh read: 409 for an ended class, the seats or a lower storage, 401 for an ended session.
 import type { D1 } from "./server.ts";
 import {
-  ACCOUNT, ACTIVE, ACTOR_LIVE, ADMIN_BODY_MAX, CLASS_EMAIL_FRESH_S, GRANT_ID, GRANT_STORAGE_MAX, GRANT_WINDOW_MAX_S, REQUEST_ID,
+  ACCOUNT, ACTOR_LIVE, ADMIN_BODY_MAX, CLASS_EMAIL_FRESH_S, GRANT_ID, GRANT_STORAGE_MAX, GRANT_WINDOW_MAX_S, REQUEST_ID,
   actorLive, adminGate, json, jsonBody, newGrantId, rateHit, signedOut, type Actor, type AdminDeps,
 } from "./grants.ts";
 
@@ -28,21 +34,35 @@ export const CLASS_RETENTION_S = 90 * 86400;
 export const CLASS_STORAGE_DEFAULT = 1024 ** 3;
 /** a list edit's body: room for 1000 addresses */
 export const CLASS_BODY_MAX = 65536;
-/** the most addresses one edit may add or remove, and the most instructors one edit may change */
+/** the most addresses one edit may add and remove in all, and the most instructors one edit may change */
 export const CLASS_EDIT_MAX = 1000;
 export const INSTRUCTOR_EDIT_MAX = 50;
+/** the latest term end a class may have (2100-01-01): its window's end stays a safe integer */
+export const TERM_END_MAX = 4102444800;
 
-/** One address as a list keeps it: trimmed and lowercased, then a plain address (no spaces, separators, quotes or
- * brackets; one @ with a dot after it), at most 254 characters.  null for anything else. */
+// (RFC 5322's dot-atom, lowercased: atext runs separated by single dots, so no leading, trailing or doubled dot; a
+// domain of at least two DNS labels.  No quoted local parts, comments or address literals: a school's address is none
+// of those)
+const ATEXT = "[a-z0-9!#$%&'*+/=?^_`{|}~-]";
+const EMAIL = new RegExp(`^${ATEXT}+(?:\\.${ATEXT}+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`);
+
+/** One address as a list keeps it: trimmed and lowercased, then a plain address (a dot-atom local part of at most 64
+ * characters, @, a domain of DNS labels), at most 254 characters.  null for anything else. */
 export function normalizeEmail(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const e = v.trim().toLowerCase();
-  if (e.length < 3 || e.length > 254) return null;
-  return /^[^\s@,;<>"'()[\]\\]+@[^\s@,;<>"'()[\]\\]+\.[^\s@,;<>"'()[\]\\]+$/.test(e) ? e : null;
+  if (e.length < 3 || e.length > 254 || e.indexOf("@") > 64) return null;
+  return EMAIL.test(e) ? e : null;
 }
 
 const CLASS_COLS = "g.id, g.account_id AS holder, g.note AS title, g.seats, g.valid_from, g.valid_until, g.created_at, g.created_by, g.revoked_at, g.revoked_by, g.revoke_reason, c.term_ends_at, c.storage_bytes";
 const changes = (r: unknown) => Number((r as { meta?: { changes?: number } })?.meta?.changes ?? 0);
+/** SQL: class ?1 can still be edited, at D1's own clock: not revoked, its window not over (an upcoming class can be set up) */
+const OPEN_NOW = "EXISTS (SELECT 1 FROM grants g WHERE g.id = ?1 AND g.revoked_at IS NULL AND unixepoch() < g.valid_until)";
+/** A statement that aborts its batch when `cond` is false: its insert breaks grant_class_events' CHECK on action (a
+ * value outside its closed set), so D1 rolls the whole batch back.  When `cond` holds it inserts nothing. */
+const abortUnless = (db: D1, cond: string, ...binds: unknown[]) =>
+  db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT 'abort', 0, 'abort', 'abort', NULL WHERE NOT (${cond})`).bind(...binds);
 
 /** The class routes (/api/admin/classes...), or null for any other path. `adminsRaw`: SAGEBRUSH_ADMINS. */
 export async function handleClassesAdmin(req: Request, url: URL, db: D1, adminsRaw: string | undefined, deps: AdminDeps): Promise<Response | null> {
@@ -92,20 +112,20 @@ async function createClass(db: D1, actor: Actor, b: Record<string, unknown>, t: 
   if (typeof b.holder !== "string" || !ACCOUNT.test(b.holder)) return bad("holder: an account id (the instructor, or the admin making it)");
   if (!(typeof b.title === "string" && b.title.trim().length >= 1 && b.title.length <= 500)) return bad("title: the course's name, 1 to 500 characters, and no personal data");
   if (!(Number.isSafeInteger(b.seats) && (b.seats as number) >= 1 && (b.seats as number) <= 1000)) return bad("seats: the most students it may list, 1 to 1000");
-  if (!(Number.isSafeInteger(b.term_ends_at) && (b.term_ends_at as number) >= 0)) return bad("term_ends_at: the term's last day, whole seconds");
+  if (!(Number.isSafeInteger(b.term_ends_at) && (b.term_ends_at as number) >= 0 && (b.term_ends_at as number) <= TERM_END_MAX)) return bad("term_ends_at: the term's last day, whole seconds, before 2100");
   const storage = b.storage_bytes ?? CLASS_STORAGE_DEFAULT;
   if (!(Number.isSafeInteger(storage) && (storage as number) >= 0 && (storage as number) <= GRANT_STORAGE_MAX)) return bad(`storage_bytes: per student, a whole number, 0 to ${GRANT_STORAGE_MAX}`);
   if (b.valid_from !== undefined && b.valid_from !== null && !(Number.isSafeInteger(b.valid_from) && (b.valid_from as number) >= 0)) return bad("valid_from: whole seconds");
   const until = (b.term_ends_at as number) + CLASS_GRACE_S;
   const hash = await deps.sha256Hex(JSON.stringify(["class", b.holder, b.title, b.seats, b.term_ends_at, storage, b.valid_from ?? null]));
+  // (one read decides a retry: the grant under this request_id and its class row, written in one batch, so never seen apart)
   const prior = async () => {
-    const r = await db.prepare(`SELECT ${CLASS_COLS}, g.request_hash FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE g.source = 'admin' AND g.source_ref = ?1`).bind(b.request_id).first<Record<string, unknown>>();
-    if (r) {
-      const { request_hash, ...cls } = r;
-      return request_hash === hash ? json(200, { class: cls, retried: true }) : json(409, { error: "this request_id was used for another class" });
-    }
-    // (the request_id names a plain grant: never a class's retry)
-    return (await db.prepare("SELECT 1 AS x FROM grants WHERE source = 'admin' AND source_ref = ?1").bind(b.request_id).first()) ? json(409, { error: "this request_id was used for another grant" }) : null;
+    const r = await db.prepare(`SELECT ${CLASS_COLS}, g.request_hash, c.grant_id AS class_id FROM grants g LEFT JOIN grant_classes c ON c.grant_id = g.id WHERE g.source = 'admin' AND g.source_ref = ?1`)
+      .bind(b.request_id).first<Record<string, unknown>>();
+    if (!r) return null;
+    if (r.class_id === null) return json(409, { error: "this request_id was used for another grant" });
+    const { request_hash, class_id: _c, ...cls } = r;
+    return request_hash === hash ? json(200, { class: cls, retried: true }) : json(409, { error: "this request_id was used for another class" });
   };
   const p = await prior();
   if (p) return p;
@@ -134,20 +154,32 @@ async function createClass(db: D1, actor: Actor, b: Record<string, unknown>, t: 
   return (await actorLive(db, actor)) ? json(404, { error: "no such account, or it can't hold a class" }) : signedOut();
 }
 
-/** The class `id` if it exists and is active at t (an edit's precondition), else the refusal. */
-async function activeClass(db: D1, id: string, t: number): Promise<{ seats: number; storage_bytes: number } | Response> {
-  const c = await db.prepare(`SELECT g.seats, c.storage_bytes, (${ACTIVE("?2")}) AS live FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE g.id = ?1`).bind(id, t)
-    .first<{ seats: number; storage_bytes: number; live: number }>();
+type Open = { seats: number; storage_bytes: number; listed: number; max_email: number; max_instructor: number };
+/** The class `id` if it exists and can still be edited at t (an edit's precondition, checked again by the write itself
+ * at D1's clock), with what an edit's batch needs; else the refusal. */
+async function openClass(db: D1, id: string, t: number): Promise<Open | Response> {
+  const c = await db.prepare(`SELECT g.seats, c.storage_bytes, (g.revoked_at IS NULL AND ?2 < g.valid_until) AS open,
+    (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL) AS listed,
+    (SELECT COALESCE(MAX(id), 0) FROM grant_emails) AS max_email, (SELECT COALESCE(MAX(id), 0) FROM grant_instructors) AS max_instructor
+    FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE g.id = ?1`).bind(id, t).first<Open & { open: number }>();
   if (!c) return json(404, { error: "no such class" });
-  if (c.live !== 1) return json(409, { error: "this class has ended (or was revoked): its list can't change" });
-  return { seats: c.seats, storage_bytes: c.storage_bytes };
+  if (c.open !== 1) return json(409, { error: "this class has ended (or was revoked): it can't change" });
+  return c;
+}
+
+/** Why an edit's batch aborted, from a fresh read: the class ended, the session ended, or the caller's own reason. */
+async function aborted(db: D1, actor: Actor, id: string, own: () => Promise<Response | null>): Promise<Response> {
+  const open = await db.prepare(`SELECT 1 AS x WHERE ${OPEN_NOW}`).bind(id).first().catch(() => undefined);
+  if (open === undefined) return json(503, { error: "the change couldn't be written; try again" });
+  if (!open) return json(409, { error: "this class has ended (or was revoked): it can't change" });
+  if (!(await actorLive(db, actor))) return signedOut();
+  return (await own()) ?? json(503, { error: "the change couldn't be written; try again" });
 }
 
 /** A list of addresses from a request field: each normalized, or the lines refused (index and why). */
 function addresses(v: unknown, field: string): { ok: string[] } | { refused: { field: string; line: number; why: string }[] } | { bad: string } {
   if (v === undefined || v === null) return { ok: [] };
   if (!Array.isArray(v)) return { bad: `${field}: a list of addresses` };
-  if (v.length > CLASS_EDIT_MAX) return { bad: `${field}: at most ${CLASS_EDIT_MAX} addresses` };
   const refused: { field: string; line: number; why: string }[] = [], ok = new Set<string>();
   v.forEach((x, i) => {
     const e = normalizeEmail(x);
@@ -157,12 +189,14 @@ function addresses(v: unknown, field: string): { ok: string[] } | { refused: { f
   return refused.length ? { refused } : { ok: [...ok] };
 }
 
-/** Add and remove students' addresses.  Any malformed address refuses the whole edit (nothing changes); adding one
- * already listed, or removing one not listed, changes nothing, so a retry is safe.  An edit that would list more than
- * the class's seats is refused; each insert also checks the seats left, so concurrent edits never pass them. */
+/** Add and remove students' addresses, all or nothing.  Any malformed address refuses the whole edit; adding one
+ * already listed, or removing one not listed, changes nothing, so a retry is safe; an edit that would list more than
+ * the class's seats, judged at the write, changes nothing and is 409. */
 async function editEmails(db: D1, actor: Actor, id: string, b: Record<string, unknown>, t: number, deps: AdminDeps): Promise<Response> {
   const extra = Object.keys(b).find((k) => k !== "add" && k !== "remove");
   if (extra !== undefined) return json(400, { error: `unknown field: ${extra.slice(0, 40)}` });
+  const n = (Array.isArray(b.add) ? b.add.length : 0) + (Array.isArray(b.remove) ? b.remove.length : 0);
+  if (n > CLASS_EDIT_MAX) return json(400, { error: `add and remove: at most ${CLASS_EDIT_MAX} addresses in all` });
   const add = addresses(b.add, "add"), remove = addresses(b.remove, "remove");
   for (const x of [add, remove]) if ("bad" in x) return json(400, { error: x.bad });
   const refused = [...("refused" in add ? add.refused : []), ...("refused" in remove ? remove.refused : [])];
@@ -170,33 +204,44 @@ async function editEmails(db: D1, actor: Actor, id: string, b: Record<string, un
   const adds = (add as { ok: string[] }).ok, removes = new Set((remove as { ok: string[] }).ok);
   if (adds.some((e) => removes.has(e))) return json(400, { error: "an address can't be both added and removed in one edit" });
   if (adds.length === 0 && removes.size === 0) return json(400, { error: "add or remove at least one address" });
-  const c = await activeClass(db, id, t);
+  const c = await openClass(db, id, t);
   if (c instanceof Response) return c;
-  // (the seats, before any write: listed now, minus the removals that are listed, plus the additions that aren't)
+  // (the seats, before any write, as a quick answer: the write judges them again)
   const listed = new Set((await db.prepare("SELECT email FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL").bind(id).all<{ email: string }>()).results.map((r) => r.email));
-  const after = listed.size - [...removes].filter((e) => listed.has(e)).length + adds.filter((e) => !listed.has(e)).length;
-  if (after > c.seats) return json(409, { error: `this would list ${after} students; the class has ${c.seats} seats`, seats: c.seats, listed: listed.size });
+  const seatsAfter = (l: Set<string>) => l.size - [...removes].filter((e) => l.has(e)).length + adds.filter((e) => !l.has(e)).length;
+  const seatsRefusal = (after: number, now: number) => json(409, { error: `this would list ${after} students; the class has ${c.seats} seats; nothing was changed`, seats: c.seats, listed: now });
+  if (seatsAfter(listed) > c.seats) return seatsRefusal(seatsAfter(listed), listed.size);
   const limited = await rateHit(db, actor, t);
   if (limited) return limited;
   if (deps.beforeWrite) await deps.beforeWrite();
-  const live = `${ACTOR_LIVE("?4", "?3")} AND EXISTS (SELECT 1 FROM grants g WHERE g.id = ?1 AND ${ACTIVE("?5")})`;
   const stmts = [
+    abortUnless(db, `${OPEN_NOW} AND ${ACTOR_LIVE("?2", "?3")}`, id, actor.session, actor.id),
     // (removals first, so an edit that swaps addresses at a full class fits)
-    ...[...removes].map((e) => db.prepare(`UPDATE grant_emails SET removed_at = ?5, removed_by = ?3 WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL AND ${live}`).bind(id, e, actor.id, actor.session, t)),
-    ...adds.map((e) => db.prepare(`INSERT INTO grant_emails (grant_id, email, added_at, added_by) SELECT ?1, ?2, ?5, ?3
-      WHERE NOT EXISTS (SELECT 1 FROM grant_emails WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL)
-      AND (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL) < (SELECT seats FROM grants WHERE id = ?1) AND ${live}`).bind(id, e, actor.id, actor.session, t)),
+    ...[...removes].map((e) => db.prepare("UPDATE grant_emails SET removed_at = ?3, removed_by = ?4 WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL").bind(id, e, t, actor.id)),
+    ...adds.map((e) => db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM grant_emails WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL)").bind(id, e, t, actor.id)),
+    abortUnless(db, "(SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL) <= (SELECT seats FROM grants WHERE id = ?1)", id),
+    // (the event, in the same batch: added counts the rows this batch inserted (ids past the read's maximum), removed the
+    // rows it ended (this request's time and admin))
+    db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'emails', 'added ' || a || ', removed ' || r FROM
+      (SELECT (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND id > ?4 AND added_at = ?2 AND added_by = ?3) AS a, (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at = ?2 AND removed_by = ?3) AS r) WHERE a + r > 0`)
+      .bind(id, t, actor.id, c.max_email),
   ];
-  const res = await db.batch(stmts);
-  const removed = res.slice(0, removes.size).reduce((n, r) => n + changes(r), 0), added = res.slice(removes.size).reduce((n, r) => n + changes(r), 0);
-  if (added + removed > 0) await db.prepare("INSERT INTO grant_class_events (grant_id, at, actor, action, detail) VALUES (?1, ?2, ?3, 'emails', ?4)").bind(id, t, actor.id, `added ${added}, removed ${removed}`).run();
-  else if (!(await actorLive(db, actor))) return signedOut();
-  const n = await db.prepare("SELECT COUNT(*) AS n FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL").bind(id).first<{ n: number }>();
-  return json(200, { listed: n?.n ?? null, added, removed });
+  let res: unknown[];
+  try {
+    res = await db.batch(stmts);
+  } catch {
+    return aborted(db, actor, id, async () => {
+      const l = new Set((await db.prepare("SELECT email FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL").bind(id).all<{ email: string }>()).results.map((r) => r.email));
+      return seatsAfter(l) > c.seats ? seatsRefusal(seatsAfter(l), l.size) : null;
+    });
+  }
+  const removed = res.slice(1, 1 + removes.size).reduce((k: number, r) => k + changes(r), 0), added = res.slice(1 + removes.size, 1 + removes.size + adds.length).reduce((k: number, r) => k + changes(r), 0);
+  const k = await db.prepare("SELECT COUNT(*) AS n FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL").bind(id).first<{ n: number }>();
+  return json(200, { listed: k?.n ?? null, added, removed });
 }
 
-/** Add, re-role or remove instructors and TAs (accounts by id).  An account that doesn't exist, is being deleted or is
- * disabled is not added; a changed role is the old row's removal and a new row. */
+/** Add, re-role or remove instructors and TAs (accounts by id), all or nothing.  An account that doesn't exist, is being
+ * deleted or is disabled is not added, and keeps the role it has; a changed role is the old row's removal and a new row. */
 async function editInstructors(db: D1, actor: Actor, id: string, b: Record<string, unknown>, t: number, deps: AdminDeps): Promise<Response> {
   const extra = Object.keys(b).find((k) => k !== "add" && k !== "remove");
   if (extra !== undefined) return json(400, { error: `unknown field: ${extra.slice(0, 40)}` });
@@ -213,48 +258,64 @@ async function editInstructors(db: D1, actor: Actor, id: string, b: Record<strin
   if (remove.some((r) => typeof r !== "string" || !ACCOUNT.test(r))) return json(400, { error: "remove: account ids" });
   if (new Set([...adds.map((a) => a.account_id), ...remove]).size !== adds.length + remove.length) return json(400, { error: "each account at most once per edit" });
   if (adds.length + remove.length === 0) return json(400, { error: "add or remove at least one account" });
-  const c = await activeClass(db, id, t);
+  const c = await openClass(db, id, t);
   if (c instanceof Response) return c;
   const limited = await rateHit(db, actor, t);
   if (limited) return limited;
   if (deps.beforeWrite) await deps.beforeWrite();
-  const live = `${ACTOR_LIVE("?4", "?3")} AND EXISTS (SELECT 1 FROM grants g WHERE g.id = ?1 AND ${ACTIVE("?5")})`;
+  const eligible = "EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2 AND deleting IS NULL AND disabled IS NULL)";
   const stmts = [
-    ...remove.map((a) => db.prepare(`UPDATE grant_instructors SET removed_at = ?5, removed_by = ?3 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL AND ${live}`).bind(id, a, actor.id, actor.session, t)),
-    // (an added account already listed in another role: its old row is removed first, in the same batch)
+    abortUnless(db, `${OPEN_NOW} AND ${ACTOR_LIVE("?2", "?3")}`, id, actor.session, actor.id),
+    ...remove.map((a) => db.prepare("UPDATE grant_instructors SET removed_at = ?3, removed_by = ?4 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL").bind(id, a, t, actor.id)),
+    // (an added account already listed in another role: its old row is removed first, in the same batch, and only when
+    // the new row can be added: an account that can't hold a role keeps the one it has)
     ...adds.flatMap((a) => [
-      db.prepare(`UPDATE grant_instructors SET removed_at = ?5, removed_by = ?3 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL AND role <> ?6 AND ${live}`).bind(id, a.account_id, actor.id, actor.session, t, a.role),
-      db.prepare(`INSERT INTO grant_instructors (grant_id, account_id, role, added_at, added_by) SELECT ?1, ?2, ?6, ?5, ?3
-        WHERE NOT EXISTS (SELECT 1 FROM grant_instructors WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL)
-        AND EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2 AND deleting IS NULL AND disabled IS NULL) AND ${live}`).bind(id, a.account_id, actor.id, actor.session, t, a.role),
+      db.prepare(`UPDATE grant_instructors SET removed_at = ?3, removed_by = ?4 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL AND role <> ?5 AND ${eligible}`).bind(id, a.account_id, t, actor.id, a.role),
+      db.prepare(`INSERT INTO grant_instructors (grant_id, account_id, role, added_at, added_by) SELECT ?1, ?2, ?5, ?3, ?4
+        WHERE NOT EXISTS (SELECT 1 FROM grant_instructors WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL) AND ${eligible}`).bind(id, a.account_id, t, actor.id, a.role),
     ]),
+    db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'instructors', 'added ' || a || ', removed ' || r FROM
+      (SELECT (SELECT COUNT(*) FROM grant_instructors WHERE grant_id = ?1 AND id > ?4 AND added_at = ?2 AND added_by = ?3) AS a, (SELECT COUNT(*) FROM grant_instructors WHERE grant_id = ?1 AND removed_at = ?2 AND removed_by = ?3) AS r) WHERE a + r > 0`)
+      .bind(id, t, actor.id, c.max_instructor),
   ];
-  const res = await db.batch(stmts);
-  const n = res.reduce((k, r) => k + changes(r), 0);
-  if (n > 0) await db.prepare("INSERT INTO grant_class_events (grant_id, at, actor, action, detail) VALUES (?1, ?2, ?3, 'instructors', ?4)").bind(id, t, actor.id, `${n} row changes`).run();
-  else if (!(await actorLive(db, actor))) return signedOut();
+  try {
+    await db.batch(stmts);
+  } catch {
+    return aborted(db, actor, id, async () => null);
+  }
   const instructors = (await db.prepare("SELECT account_id, role, added_at FROM grant_instructors WHERE grant_id = ?1 AND removed_at IS NULL ORDER BY added_at, id").bind(id).all()).results;
   return json(200, { instructors });
 }
 
-/** Raise a class's storage per student (never lower it: William, Dec 5 2026, "maybe it can only be raised"). */
+/** Raise a class's storage per student (never lower it: William, Dec 5 2026, "maybe it can only be raised"), all or
+ * nothing: a request below the storage at the write is 409, and the event records the value the write replaced. */
 async function raiseStorage(db: D1, actor: Actor, id: string, b: Record<string, unknown>, t: number, deps: AdminDeps): Promise<Response> {
   const extra = Object.keys(b).find((k) => k !== "storage_bytes");
   if (extra !== undefined) return json(400, { error: `unknown field: ${extra.slice(0, 40)}` });
   const s = b.storage_bytes;
   if (!(Number.isSafeInteger(s) && (s as number) >= 0 && (s as number) <= GRANT_STORAGE_MAX)) return json(400, { error: `storage_bytes: a whole number, 0 to ${GRANT_STORAGE_MAX}` });
-  const c = await activeClass(db, id, t);
+  const c = await openClass(db, id, t);
   if (c instanceof Response) return c;
-  if ((s as number) < c.storage_bytes) return json(409, { error: "a class's storage can only be raised", storage_bytes: c.storage_bytes });
+  const lower = (now: number) => json(409, { error: "a class's storage can only be raised", storage_bytes: now });
+  if ((s as number) < c.storage_bytes) return lower(c.storage_bytes);
   if ((s as number) > c.storage_bytes) {
     const limited = await rateHit(db, actor, t);
     if (limited) return limited;
     if (deps.beforeWrite) await deps.beforeWrite();
-    const res = await db.batch([
-      db.prepare(`UPDATE grant_classes SET storage_bytes = ?2 WHERE grant_id = ?1 AND storage_bytes < ?2 AND ${ACTOR_LIVE("?4", "?3")} AND EXISTS (SELECT 1 FROM grants g WHERE g.id = ?1 AND ${ACTIVE("?5")})`).bind(id, s, actor.id, actor.session, t),
-      db.prepare("INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'storage', ?4 WHERE changes() = 1").bind(id, t, actor.id, `${c.storage_bytes} -> ${s}`),
-    ]);
-    if (changes(res[0]) !== 1 && !(await actorLive(db, actor))) return signedOut();
+    try {
+      await db.batch([
+        abortUnless(db, `${OPEN_NOW} AND ${ACTOR_LIVE("?2", "?3")}`, id, actor.session, actor.id),
+        abortUnless(db, "(SELECT storage_bytes FROM grant_classes WHERE grant_id = ?1) <= ?2", id, s),
+        // (the event before the update, so its detail is the value the update replaces, read inside this batch)
+        db.prepare("INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'storage', storage_bytes || ' -> ' || CAST(?4 AS INTEGER) FROM grant_classes WHERE grant_id = ?1 AND storage_bytes < ?4").bind(id, t, actor.id, s),
+        db.prepare("UPDATE grant_classes SET storage_bytes = ?2 WHERE grant_id = ?1 AND storage_bytes < ?2").bind(id, s),
+      ]);
+    } catch {
+      return aborted(db, actor, id, async () => {
+        const now = await db.prepare("SELECT storage_bytes FROM grant_classes WHERE grant_id = ?1").bind(id).first<{ storage_bytes: number }>();
+        return now && now.storage_bytes > (s as number) ? lower(now.storage_bytes) : null;
+      });
+    }
   }
   const row = await db.prepare(`SELECT ${CLASS_COLS} FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE g.id = ?1`).bind(id).first();
   return json(200, { class: row });
