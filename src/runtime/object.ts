@@ -1304,6 +1304,10 @@ export function builtinKind(o: any): number {
 const KIND_TYPE: Record<number, string> = { [BK_STR]: "str", [BK_LIST]: "list", [BK_TUPLE]: "tuple", [BK_INT]: "int", [BK_FLOAT]: "float" };
 
 const CALL_WAYS = 4;
+// own-dict function calls that missed their site's cache (test/isinstance-fast.test.ts)
+let callMisses = 0;
+/** obj.f(...) calls of a function in obj's own dict that took the slow path so far */
+export const ownCallMisses = (): number => callMisses;
 function callMethodMiss(o: any, name: string, args: any[], S: any): any {
   if (isType(o)) {
     // Methods looked up on a class (functions, staticmethods, classmethods)
@@ -1323,6 +1327,23 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
       if (typeof d === "function" && d.$pyfn === true && d.$static !== true) {
         fillCallSite(S, cls, d);
         return d(o, ...args);
+      }
+    } else if (!cls.$customGet && cls.$ctor !== null && cls.$jsBase === null && (cls as any).$noDict !== true && args.length < BIG_CALL) {
+      // A function in the object's own dict, a module's above all (mod.func(...)): getattr gives it whenever the
+      // class has no data descriptor of the name, so the site keeps the class and its version and calls what the
+      // object holds then; rebinding or deleting the name, assigning __class__ (another class) or a change to the
+      // class (a version bump: a descriptor added, __getattribute__ defined) is seen there.  A PEP 562
+      // __getattr__ answers only names the module lacks, which never take this path.  Only where the class has no
+      // object of the name (nothing, or a function: never a data descriptor): a descriptor instance's type can
+      // gain __set__/__delete__, or the descriptor another __class__, with no bump of this class's version, so an
+      // instance attribute shadowing one takes getattr each time.
+      callMisses++;
+      const f = o[name];
+      const d = lookupType(cls, name);
+      if (typeof f === "function" && (d === null || typeof d !== "object") && ownAttr(o, name) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+        S.oc = cls;
+        S.ov = cls.$ver;
+        return f(...args);
       }
     }
   } else {
@@ -1399,7 +1420,8 @@ export function siteSet(name: string): (o: any, v: any) => void {
 }
 
 export function siteCall(name: string, n: number): (o: any, ...args: any[]) => any {
-  const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null };
+  // (oc, ov: the class, and its version, of objects whose own dict holds the function called, a module's)
+  const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null, oc: null, ov: -1 };
   for (let i = 0; i < CALL_WAYS; i++) {
     S["c" + i] = null;
     S["v" + i] = -1;
@@ -1412,8 +1434,11 @@ export function siteCall(name: string, n: number): (o: any, ...args: any[]) => a
   return new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
   if (o != null) {
     const k = o.$cls;
-    if (k !== undefined && (o[${p}] === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p})))) {
+    if (k !== undefined) {
+      const f = o[${p}];
+      if (f === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p}))) {
 ${ways}
+      } else if (k === S.oc && k.$ver === S.ov && typeof f === "function"${hardened ? ` && hasOwn.call(o, ${p})` : ""}) return f(${ps});
     }
   }
   if (o === S.tc && o.$ver === S.tv) return S.tf(${ps});

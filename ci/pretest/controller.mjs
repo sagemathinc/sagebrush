@@ -362,7 +362,16 @@ export async function wire(a, { vmModule = null, fetch: f = fetch } = {}) {
   return { vm, post, check };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain() && process.argv.length <= 2) {
   // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
   //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
   //  wait on each other and node exits 13)
@@ -370,7 +379,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
     console.error(`controller: ${e.message}`);
     process.exit(1);
   });
-} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+} else if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));
