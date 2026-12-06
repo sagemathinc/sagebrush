@@ -1480,7 +1480,7 @@ async def test_real_kernel_traceback_at_the_retention_bound_replays():
     # (the base's own bound: a traceback just within the run's 4 MiB replays from cursor 0 with its kinds as without)
     s, c, gw, p = await real()
     try:
-        p.frame("g.run", {"b": "b1"}, run_body("r1", code="raise ValueError('\\U0001F600' * 1039500)"))
+        p.frame("g.run", {"b": "b1"}, run_body("r1", code="raise ValueError('\\U0001F600' * 1045990)"))  # (base: 200, all kept)
         await until(lambda: gw.binding.runs["r1"].outcome, 180)
         rid = p.frame("g.events", {"b": "b1", "r": "r1", "after": 0})
         await until(lambda: p.answers(rid), 60)

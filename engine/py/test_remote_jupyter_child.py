@@ -139,10 +139,12 @@ def test_error_and_value_marked():
     k.run("1/0")
     ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
     assert ms and ms[0]["mark"] > first, ms  # (two errors: two outputs)
-    # (each tagged line within OUT_PIECE bytes, its tag counted; the evalue in the first piece only, "" in the rest)
-    k.run("raise ValueError('\\U0001F600' * 4096)")
+    # (a tagged traceback cut as an untagged one is, OUT_PIECE characters a piece; the evalue in the first piece only)
+    k.run("raise ValueError('\\U0001F600' * 70000)")
     ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
-    assert max(len(json.dumps(m)) + 1 for m in ms) <= 64 * 1024, max(len(json.dumps(m)) + 1 for m in ms)
+    text = "".join(m["out"] for m in ms)
+    assert [len(m["out"]) for m in ms] == [len(text[i:i + 64 * 1024]) for i in range(0, len(text), 64 * 1024)], [len(m["out"]) for m in ms]
+    assert len(ms) > 1 and ms[0]["exception"]["evalue"] == "\U0001F600" * 4096
     assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:]), len(ms)
     assert len({m["mark"] for m in ms}) == 1
 

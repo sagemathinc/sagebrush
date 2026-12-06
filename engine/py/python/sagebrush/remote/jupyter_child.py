@@ -17,7 +17,7 @@ What it maps (Jupyter's iopub, for the run's own request only):
     execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
                                                evalue}, mark} (child.py's tag: the ename and evalue in the first
-                                               piece, "" in the rest; each line at most OUT_PIECE bytes), then
+                                               piece, "" in the rest; the pieces as untagged ones), then
                                                {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
@@ -277,26 +277,11 @@ class JupyterKernel:
         self.send(msg)
 
     def _out(self, text, stream, rid, tag=None, rest=None):
-        if not tag:
-            for i in range(0, len(text), OUT_PIECE):
-                self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid})
-            return
-        # (tagged: each piece's whole line, its tag with it, at most OUT_PIECE bytes, as session._Capture's; the
-        #  first piece with tag, the rest with rest)
-        i = 0
-        while i < len(text) or i == 0:
-            t = tag if i == 0 else (rest or tag)
-            k = min(len(text) - i, OUT_PIECE)
-            while True:
-                msg = {"out": text[i:i + k], "stream": stream, "id": rid, **t}
-                size = len(json.dumps(msg)) + 1  # (ASCII: escaped)
-                if size <= OUT_PIECE or k <= 1:
-                    break
-                k = max(1, min(k - 1, k * (OUT_PIECE - 64) // size))
-            self.send(msg)
-            i += k
-            if i >= len(text):
-                break
+        # (tagged or not, the same pieces, so what a gateway retains of them is the same; a tag rides on top of each
+        #  line, the first piece's with the ename and evalue, the rest's with rest, a few bytes)
+        for i in range(0, len(text), OUT_PIECE):
+            t = (tag if i == 0 else (rest or tag)) or {}
+            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid, **t})
 
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""

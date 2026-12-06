@@ -345,7 +345,10 @@ class _Capture:
     "mark": n}): it is sent in messages of its own, each with the tag, so the
     page keeps it as Jupyter's error or execute_result; a tag's "rest", when
     given, is what the chunks after its first say instead (an error's evalue
-    in its first chunk only)."""
+    in its first chunk only).  Tagged text is cut where the same text untagged
+    would be (WIRE_MAX without the tag), so its chunks, and what a gateway
+    retains of them, are the same as before tags; the tag rides on top of each
+    line (one ename and evalue on the first, a few bytes on the rest)."""
 
     def __init__(self, sender, rid=None):
         self.sender, self.rid = sender, rid  # (rid: the request's id, echoed in every chunk)
@@ -402,7 +405,7 @@ class _Capture:
         return {"out": text, "stream": stream, "id": self.rid, **{k: v for k, v in tag.items() if k != "rest"}}
 
     def _piece(self, stream, text, tag=None):
-        """The longest prefix of text whose message fits WIRE_MAX bytes."""
+        """The longest prefix of text whose message fits WIRE_MAX bytes (with tag, when sizing one with it)."""
         k = min(len(text), WIRE_MAX)
         while True:
             size = len(self.sender.dumps(self._message(stream, text[:k], tag))) + 1  # (ASCII: escaped)
@@ -420,7 +423,7 @@ class _Capture:
             seg = self.buf[0]
             stream, text, tag = seg[0], "".join(seg[1]), seg[2]
             seg[1] = [text]
-            k = self._piece(stream, text, tag)
+            k = self._piece(stream, text)  # (cut as untagged: the same chunks as without the tag)
             piece = text[:k]
 
             def committed(seg=seg, text=text, k=k, piece=piece, tag=tag):

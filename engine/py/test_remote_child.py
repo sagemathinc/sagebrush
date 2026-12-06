@@ -107,6 +107,41 @@ def test_values_output_errors():
     assert out == "10\n", out
 
 
+def untagged_line(m):
+    # (a chunk's line as it would be without its tag: what WIRE_MAX bounds, the tag riding on top)
+    return len(json.dumps({k: v for k, v in m.items() if k not in ("exception", "result", "mark")})) + 1
+
+
+def test_capture_cuts_tagged_text_as_untagged():
+    # (tagged text is cut where the same text untagged is, so a gateway retains the same chunks as before tags;
+    #  astral characters, which escape to 12 bytes each, and a 4096-point evalue in the first chunk's tag)
+    import threading
+    from sagebrush import session as S
+
+    class Sender:
+        def __init__(self):
+            self.lock, self.dumps, self.sent = threading.RLock(), json.dumps, []
+
+        def send(self, msg, committed=None):
+            self.sent.append(msg)
+            if committed:
+                committed()
+
+    text = "Traceback (most recent call last):\n" + "\U0001F600" * 1045990 + "x" * 70000 + "\n"
+    cuts = []
+    for tag in (None, {"exception": {"ename": "ValueError", "evalue": "\U0001F600" * 4096}, "mark": 1,
+                       "rest": {"exception": {"ename": "", "evalue": ""}, "mark": 1}}):
+        s = Sender()
+        c = S._Capture(s, "r")
+        c.write(text, "stderr", tag)
+        c.flush()
+        assert "".join(m["out"] for m in s.sent) == text
+        cuts.append([len(m["out"]) for m in s.sent])
+        if tag:
+            assert s.sent[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"]["evalue"] == "" for m in s.sent[1:])
+    assert cuts[0] == cuts[1], (len(cuts[0]), len(cuts[1]))
+
+
 def test_error_and_value_marked():
     # (the run's error and its value are said apart, as src/notebook-session.ts's tagged: each chunk of a traceback
     #  carries exception {ename, evalue} and one mark; a value's text carries result and its own mark; printed text,
@@ -135,10 +170,10 @@ def test_error_and_value_marked():
     assert len(ms) > 2 and len({m["mark"] for m in ms}) == 1, len(ms)
     assert ms[0]["exception"] == {"ename": "ValueError", "evalue": "x" * 4096}, ms[0]["exception"]
     assert all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:])  # (ename and evalue in the first only)
-    assert max(len(json.dumps(m)) for m in ms) <= 64 * 1024, max(len(json.dumps(m)) for m in ms)
+    assert max(untagged_line(m) for m in ms) <= 64 * 1024, max(untagged_line(m) for m in ms)  # (cut as untagged)
     k.run("raise ValueError('\\U0001F600' * 4096)")  # (the clip counts code points: all 4096, none cut in two)
     ms = msgs("r%d" % k.n)
-    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and max(len(json.dumps(m)) for m in ms) <= 64 * 1024
+    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and max(untagged_line(m) for m in ms) <= 64 * 1024
     # (an error whose str() raises: traceback's own text for it, str() run once, as the traceback shows it)
     k.run("calls = []\nclass E(Exception):\n    def __str__(self):\n        calls.append(1)\n        raise RuntimeError\nraise E()")
     ms = msgs("r%d" % k.n)
