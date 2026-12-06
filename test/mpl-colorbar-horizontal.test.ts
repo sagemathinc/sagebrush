@@ -100,3 +100,40 @@ for pad in (None, 35):
     plt.close(fig)`]);
   assert.equal(out, "None True\n35 True\n");
 });
+
+test("an image with a colorbar below or above it is painted in Matplotlib's box, the strip too (wide, square-ish, tall)", () => {
+  // (Matplotlib 3.11.1's ax.get_window_extent() and cb.ax.get_window_extent(), rounded, as x, y from the top, width,
+  // height in a 640x480 figure)
+  const expected = `(1, 8) bottom [80, 254, 496, 62] [80, 372, 496, 25]
+(1, 8) top [80, 132, 496, 62] [80, 88, 496, 25]
+(2, 3) bottom [134, 58, 388, 259] [80, 372, 496, 25]
+(2, 3) top [106, 132, 444, 296] [80, 88, 496, 25]
+(4, 2) bottom [263, 58, 129, 259] [80, 372, 496, 25]
+(4, 2) top [254, 132, 148, 296] [80, 88, 496, 25]
+(8, 1) bottom [312, 58, 32, 259] [80, 372, 496, 25]
+(8, 1) top [310, 132, 37, 296] [80, 88, 496, 25]
+`;
+  const out = run(["-c", `import matplotlib.pyplot as plt, numpy as np, re
+for shape in [(1, 8), (2, 3), (4, 2), (8, 1)]:
+    for loc in ("bottom", "top"):
+        fig, ax = plt.subplots()
+        cb = fig.colorbar(ax.imshow(np.arange(np.prod(shape)).reshape(shape)), location=loc)
+        print(shape, loc, *[[round(float(v)) for v in re.findall(r'(?:x|y|width|height)="([^"]*)"', m)[:4]] for m in re.findall(r"<image[^>]*>", fig._svg())])
+        plt.close(fig)`]);
+  assert.equal(out, expected);
+});
+
+test("a colorbar's offset text (1e-8) is drawn above a top strip's tick labels and below a bottom one's, as Matplotlib's", () => {
+  // (Matplotlib's offset text box: 46.6 to 60.5 px from the top above a top strip, its tick labels' 64.6 to 78.5, the
+  // strip's top 88.2; 424.3 to 438.2 below a bottom strip; right-aligned at the strip's right end, 576)
+  const out = run(["-c", `import matplotlib.pyplot as plt, numpy as np, re
+for loc in ("top", "bottom"):
+    fig, ax = plt.subplots()
+    cb = fig.colorbar(ax.imshow(np.arange(6).reshape(2, 3) * 1e-8), location=loc)
+    svg = fig._svg()
+    x, y = [float(v) for v in re.findall(r'<text x="([^"]*)" y="([^"]*)" text-anchor="end">1e\\u22128</text>', svg)[0]]
+    ticks = [float(t) for t in re.findall(r'<text x="[^"]*" y="([^"]*)" text-anchor="middle">[0-5]</text>', svg)]
+    print(loc, x, 58 < y < 63 if loc == "top" else 424 < y < 441, y < min(ticks) - 10 if loc == "top" else y > 400)
+    plt.close(fig)`]);
+  assert.equal(out, "top 576.0 True True\nbottom 576.0 True True\n");
+});

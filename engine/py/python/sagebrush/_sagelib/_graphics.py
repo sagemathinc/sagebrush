@@ -2588,11 +2588,13 @@ class Panel:
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(lx), _fmt(p[1])) if mrot else ""
                         ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle"%s>%s</text>' % (
                             _fmt(lx), _fmt(p[1]), rot, lab))
-        # (matplotlib's offset texts: x at the right end below the tick labels, y above the axis's top)
+        # (matplotlib's offset texts: x at the right end below the tick labels, or above them when the x axis
+        # is on top, as a top colorbar's; y above the axis's top)
         offs = getattr(self, "_offset_text", {})
         if offs.get("x") and o.get("xtick_labels") is not False:
+            oy = P.top - ts * 1.9 if o.get("xaxis_side") == "top" else P.top + P.h + ts * 2.9
             labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
-                _fmt(P.left + P.w), _fmt(P.top + P.h + ts * 2.9), offs["x"]))
+                _fmt(P.left + P.w), _fmt(oy), offs["x"]))
         # (ticks on the right, as a colorbar's: the y one above the axis's top right, right-aligned there, as
         # matplotlib's offset text position 'right')
         if offs.get("y") and o.get("ytick_labels") is not False:

@@ -3812,6 +3812,13 @@ class Figure:
                 bb = position(ax, original=True)
                 p.options["exact"] = True
                 return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
+        if getattr(ax, "_cb_box", False):
+            # (an Axes a colorbar below or above took room from: its box as matplotlib's geometry leaves it, after its
+            # aspect, at the colorbar's panchor)
+            from matplotlib._axes_geometry import position
+            bb = position(ax)
+            p.options["exact"] = True
+            return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
         return p, ax._draw_rect()
 
     def _frame(self):
@@ -4498,7 +4505,7 @@ class ContourSet:
         return (self.levels[0], self.levels[-1])
 
 
-_CB_XLABEL_RAISE = 5  # (px: a horizontal colorbar's label raised to matplotlib's place)
+_CB_XLABEL_SHIFT = 2  # (px: a colorbar below its Axes, its label moved away from the strip to matplotlib's place)
 
 
 class Colorbar:
@@ -4539,9 +4546,11 @@ class Colorbar:
                           Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]
         self.vmin, self.vmax = lo, hi
         if across:
-            # (its label where matplotlib's is, 5 px nearer the strip than an Axes' x label is drawn here, #4881)
+            # (its label where matplotlib's is: below the strip 2 px further than an Axes' x label is drawn here, above
+            # it where an x label above is drawn, #4881)
+            self._label_shift = 0 if cax._opts.get("xaxis_side") == "top" else _CB_XLABEL_SHIFT
             cax._opts.update({"xmin": lo, "xmax": hi, "ymin": 0.0, "ymax": 1.0, "margins": 0, "yticks": [],
-                              "_colorbar": True, "xlabel_pad": -_CB_XLABEL_RAISE})
+                              "_colorbar": True, "xlabel_pad": self._label_shift})
         else:
             cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
                               "yaxis_side": "right", "_colorbar": True})
@@ -4555,7 +4564,7 @@ class Colorbar:
         if labelpad is not None:
             # (an x label's pad beyond matplotlib's default 4 points, which its place already holds)
             pad = float(labelpad) - (4 if self._long() == "x" else 0)
-            self.ax._opts[self._long() + "label_pad"] = pad * PT - (_CB_XLABEL_RAISE if self._long() == "x" else 0)
+            self.ax._opts[self._long() + "label_pad"] = pad * PT + (self._label_shift if self._long() == "x" else 0)
 
     def set_ticks(self, ticks, labels=None, **kw):
         getattr(self.ax, "set_%sticks" % self._long())(ticks, labels)
@@ -4596,19 +4605,23 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             room = fh * (g["fraction"] + g["pad"])
             parent._rect = (fx, fy if g["location"] == "bottom" else fy + room, fw, fh - room)
             cax = Axes(fig, (fx, fy + fh - fh * g["fraction"] if g["location"] == "bottom" else fy, fw, fh * g["fraction"]))
-            # (both drawn where matplotlib's geometry puts them; above, the colorbar's ticks and label above it)
-            cax._cb_exact = parent._cb_exact = True
+            # (the colorbar drawn where matplotlib's geometry puts it; above, its ticks and label above it)
+            cax._cb_exact = True
             if g["location"] == "top":
                 cax._opts["xaxis_side"] = "top"
         else:
             parent._rect = (fx, fy, fw * 0.82, fh)
             cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
-        cax._opts["exact"] = parent._opts.get("exact", False)
+        # (a horizontal one's panel exactly its box, as a 3-D Axes' colorbar's)
+        cax._opts["exact"] = parent._opts.get("exact", False) or getattr(cax, "_cb_exact", False)
         if getattr(parent, "name", None) == "3d":
             # (a 3-D Axes is placed as matplotlib places it: its colorbar too)
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if g["location"] in ("bottom", "top"):
+            # (the Axes drawn in the box matplotlib's geometry leaves it: _placed)
+            parent._cb_box = True
         fig.axes.append(cax)
     orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
     cb = Colorbar(mappable, cax, orientation)
