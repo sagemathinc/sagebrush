@@ -17,6 +17,7 @@
 	"include": [
 		"src",
 		"keys.ts",
+		"allow.ts",
 		"cloudflare.config.ts",
 		".cloudflare/types"
 	]

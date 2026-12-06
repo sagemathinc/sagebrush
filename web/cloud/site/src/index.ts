@@ -1,5 +1,4 @@
 import { env } from "cloudflare:workers";
-import { handleAtlas } from "../../../atlas/server.ts";
 import { handleShare, scheduled, type ShareEnv } from "../../share/server.ts";
 import { handleEngines, handleLibChunk, handlePkg, type EnginesEnv } from "../../../engines.ts";
 import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
@@ -18,17 +17,24 @@ import { handleActive, type ActiveEnv } from "./active.ts";
 import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
+import { publicSignedWriteRefusal } from "../../share/signer.ts";
+// (the signer origin's entrypoint (signer-session-gate-d1.md): a named WorkerEntrypoint that only the keys Worker's
+// SITE service binding reaches, kept with the route table it enforces in web/cloud/keys; ./prod.ts and ./dev.ts export
+// it from here. The default fetch below never makes its signer context: no request to it reaches SignerGate)
+export { SignerGate } from "../../keys/signer-gate.ts";
 
-// Static assets are served before this runs.  The atlas's pages are
-// rendered here from its static data (web/atlas), and kept in the edge
-// cache for as long as their Cache-Control allows (KaTeX makes a large
-// page cost tens of milliseconds to render), under a key with the build's
-// id (web/build.ts writes it), so that a deploy is seen at once.  The share
+// Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
+// the site's own publishing; web/atlas stays in the tree).  The share
 // API (/auth/, /api/share/, /api/admin/) is web/share/server.ts, on where
 // its bindings are (the dev site for now).  The admin page (/admin, ./admin/server.ts) answers first.  Anything
 // else is a 404 page.
 export default {
   async fetch(request, _env, ctx) {
+    // (the signed fleet writes are the signer origin's alone (signer-session-gate-d1.md §3): on this public fetch they
+    // are 403 signer_required first, before any body, session, rate limit or handler; the fleet's own gate is the second
+    // line)
+    const signedWrite = publicSignedWriteRefusal(request);
+    if (signedWrite) return signedWrite;
     const url = new URL(request.url);
     // (which build this is, for the stamp the site's pages show: core's web/version.ts, from BUILD and the RELEASE line
     // build-release.sh appends; first, before the admin page and every other route)
@@ -67,23 +73,6 @@ export default {
     // from the reader's browser (web/gh/source.ts); this Worker never fetches GitHub
     const gh = handleGhPage(request, url, env as any);
     if (gh) return gh;
-    if (url.pathname === "/atlas" || url.pathname.startsWith("/atlas/")) {
-      const cache = caches.default;
-      // JSON and HTML differ by Accept for the same URL
-      const k = new URL(url);
-      k.searchParams.set("__build", BUILD);
-      if (/application\/json/.test(request.headers.get("accept") ?? "")) k.searchParams.set("__accept", "json");
-      const key = new Request(k.toString(), { method: "GET" });
-      if (request.method === "GET") {
-        const hit = await cache.match(key);
-        if (hit) return hit;
-      }
-      const r = await handleAtlas(request, (path) => env.ASSETS.fetch(new URL(path, url)));
-      if (r) {
-        if (request.method === "GET" && r.status === 200 && /public/.test(r.headers.get("cache-control") ?? "")) ctx.waitUntil(cache.put(key, r.clone()));
-        return r;
-      }
-    }
     return env.ASSETS.fetch(request);
   },
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune

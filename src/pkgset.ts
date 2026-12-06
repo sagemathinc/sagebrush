@@ -21,7 +21,7 @@ import { expandLineMap } from "./linemap";
 
 /** The Core API contract (§6): the major version, and the feature level, which rises with every addition. */
 export const CORE_API = 1;
-export const CORE_API_LEVEL = 101;
+export const CORE_API_LEVEL = 106;
 
 const KiB = 1024, MiB = 1024 * KiB;
 /** Hard limits of set format v1 (§3.4), the same in every host and in the publisher. */
@@ -662,6 +662,7 @@ export const GRADER_BUDGET = Object.freeze({ cpuMs: 4000, mb: 72, prodFactor: 1.
 // allowance is armed, at import (src/compile.ts mountOptional).
 const GRADING_EXCLUDED: ReadonlyMap<string, string> = new Map([
   ["@sagebrush/pandas", "not admitted for grading yet: its memory and timing gates are still to be measured"],
+  ["@sagebrush/sklearn", "not admitted for grading yet: its memory and timing gates are still to be measured"],
 ]);
 /** Why package `id` (name@version) may not run in a grading context, or null if it may. */
 export function gradingExcluded(id: string): string | null {

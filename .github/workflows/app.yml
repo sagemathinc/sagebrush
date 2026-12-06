@@ -8,6 +8,12 @@ name: app
 
 permissions:
   contents: read
+# (batch 2b: wasm-changes, wasm-modules, page and app-ci, the merge queue's light app jobs, run on the pool in a merge
+#  group when the repository variable SB_CI_RUNNER_APP holds its label, per scripts/ci-runner-jobs.json's workflows
+#  entry; every other event, and every other job, stays on GitHub's runners. A variable of its own, set only once the
+#  runner image whose hook admits app.yml (policy v2) is live: the image before it refuses app.yml's jobs. And this
+#  repository's own pull requests run the same four jobs on the PR pool under SB_CI_RUNNER_PR, as ci.yml's do; a
+#  fork's head repository isn't this one, so a fork's stay on GitHub's runners (the coordinator, Dec 4 2026))
 
 on:
   push:
@@ -19,6 +25,9 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
+  # (nightly: the desktop builds of master, which the merge queue no longer runs)
+  schedule:
+    - cron: "41 10 * * *"
   workflow_dispatch:
     inputs:
       sign:
@@ -27,7 +36,8 @@ on:
         default: false
 
 concurrency:
-  group: app-${{ github.event.pull_request.number || github.ref }}
+  # (a push to a track/* branch gets a group of its own, as in ci.yml: one pending run per group would cancel the rest)
+  group: app-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 jobs:
@@ -39,7 +49,7 @@ jobs:
   # publishing credential.
   wasm-changes:
     if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       wasm_build: ${{ steps.paths.outputs.wasm_build }}
@@ -64,17 +74,22 @@ jobs:
   wasm-modules:
     needs: wasm-changes
     if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/')) && needs.wasm-changes.outputs.wasm_build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # (pinned to the repo's toolchain, as ci.yml's pool jobs are: the pool's runner image carries only 1.99.1 and a
+      #  read-only toolchain directory, so "stable" would fail to install there, Codex on #3635)
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
           save-if: ${{ github.event_name != 'merge_group' }}
+          # (no cached cargo binaries, as the pool's other jobs: a pool job restores nothing executable)
+          cache-bin: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -96,7 +111,7 @@ jobs:
     # (after them when they run, without them when they're skipped; never when either failed.  And not on a light pull
     # request that doesn't change the app, app_build: then app-ci passes the skipped build, its merge group builds it)
     if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && contains(fromJSON('["success", "skipped"]'), needs.wasm-changes.result) && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.wasm-changes.outputs.app_build != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -133,7 +148,11 @@ jobs:
 
   app:
     # (explicitly on page's result: a job after a skipped one, wasm-modules when nothing changed it, is otherwise skipped too)
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && needs.page.result == 'success' }}
+    # (not in the merge queue: up to 12 groups each wanted a macos-latest build against the account's few macOS slots,
+    #  and the queue waited on them. The desktop builds run on pull requests that change the app, on every push to master
+    #  that does, and nightly; a master failure is fixed forward. The native engine's addon builds are elsewhere and
+    #  unaffected. @sagebrush's ruling, Dec 2 2026)
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name != 'merge_group' && needs.page.result == 'success' }}
     needs: page
     strategy:
       fail-fast: false
@@ -147,7 +166,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: ./.github/actions/download-artifact-retry
         with:
           name: app-page
           path: app/dist
@@ -253,9 +272,19 @@ jobs:
           [ "$(grep -c -E '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' /tmp/appimage-tools-after.sha256)" = 3 ] && [ "$(wc -l < /tmp/appimage-tools-after.sha256)" = 3 ] || { echo "FAIL: the expected-after list is not three well-formed lines"; exit 1; }
       # (the engine the app ships on macOS and Linux, before its build and its tests: app/engine/bundle.mjs, Node
       # pinned by its SHA-256 for each; their configurations name these files, so the crate doesn't build without them)
+      # (the native engine, engine/node built for this platform, bundled with it: the app's engine loads it instead
+      # of WebAssembly, after checking its SHA-256, which build.rs compiles in)
+      - name: the native engine the app ships
+        if: runner.os != 'Windows'
+        working-directory: engine
+        run: cargo build --release --locked -p sagebrush-node
       - name: the engine the app ships
         if: runner.os != 'Windows'
-        run: node app/engine/bundle.mjs
+        shell: bash
+        run: |
+          addon=engine/target/release/libsagebrush_node.dylib
+          [ -f "$addon" ] || addon=engine/target/release/libsagebrush_node.so
+          node app/engine/bundle.mjs --native-addon "$addon"
       # (the app's own Rust tests: the engine bridge's bounded queues, its window and its stop; on Linux, which has
       # the WebKitGTK libraries the crate links against, and on macOS after the engine is bundled)
       - name: the app's Rust tests
@@ -341,9 +370,9 @@ jobs:
   app-ci:
     if: always() && github.repository == 'sagemathinc/sagebrush'
     needs: [wasm-changes, wasm-modules, page, app]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     steps:
-      - name: require the page and every desktop platform to pass
+      - name: require the page, and every desktop platform outside the merge queue, to pass
         env:
           PAGE: ${{ needs.page.result }}
           APP: ${{ needs.app.result }}
@@ -353,10 +382,14 @@ jobs:
           APP_BUILD: ${{ needs.wasm-changes.outputs.app_build }}
         run: |
           # (a light pull request that changes no app file skips the build, scripts/ci-paths.mjs app_build: only then,
-          # and only both of its jobs, may be skipped)
+          # and only both of its jobs, may be skipped. In the merge queue the page is built and the desktop builds are
+          # not: they run on master's push and nightly)
           if [ "$EVENT" = pull_request ] && [ "$APP_BUILD" = false ] && [ "$WASM_CHANGES" = success ]; then
             [ "$PAGE" = skipped ] && [ "$APP" = skipped ] || exit 1
-            echo "app build: not run on this pull request (PR CI light, no app/ change); its merge group builds it"
+            echo "app build: not run on this pull request (PR CI light, no app/ change); master's push and the nightly build it"
+          elif [ "$EVENT" = merge_group ]; then
+            [ "$PAGE" = success ] && [ "$APP" = skipped ] || exit 1
+            echo "app build: not run in the merge queue; master's push and the nightly build it"
           else
             [ "$PAGE" = success ] && [ "$APP" = success ] || exit 1
           fi
@@ -394,6 +427,10 @@ jobs:
       # commands after the import and requires CARGO_NET_OFFLINE on the tauri and cargo steps after it.
       - name: the engine the Mac app ships
         run: node app/engine/bundle.mjs
+      # (the native engine, built here before any credential is written; it is signed and bundled after the import)
+      - name: The native engine the Mac app ships
+        working-directory: engine
+        run: cargo build --release --locked -p sagebrush-node
       - name: the app's Rust dependencies
         working-directory: app/src-tauri
         run: cargo fetch --locked
@@ -459,6 +496,19 @@ jobs:
           team=$(printf '%s' "$SIGN_ID" | sed -nE 's/^Developer ID Application: .+ \(([A-Z0-9]{10})\)$/\1/p')
           [ -n "$team" ] || { echo "FAIL: the signing identity's name ends in no Team ID" >&2; exit 1; }
           echo "SAGEBRUSH_MACOS_TEAM_ID=$team" >> "$GITHUB_ENV"
+      # The native engine, signed with the app's identity (hardened runtime, a secure timestamp) BEFORE it is bundled:
+      # build.rs pins the SHA-256 of the signed file, and the engine's loader refuses any other bytes. Tauri seals the
+      # app without re-signing it (checked after the build)
+      - name: Sign and bundle the native engine
+        shell: bash
+        env:
+          SIGN_ID: ${{ secrets.SAGEBRUSH_MACOS_SIGN_ID }}
+        run: |
+          addon=engine/target/release/libsagebrush_node.dylib
+          codesign --force --sign "$SIGN_ID" --options runtime --timestamp "$addon"
+          codesign --verify --strict "$addon"
+          install -m 0755 "$addon" app/src-tauri/engine/sagebrush-engine.node
+          shasum -a 256 app/src-tauri/engine/sagebrush-engine.node
       # Tauri signs the app (hardened runtime, a secure timestamp), notarizes it with the API key and tries to staple it
       # (tauri-bundler's macOS signing: APPLE_SIGNING_IDENTITY, APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_PATH).
       # The app only: the disk image is made below, from the app once its ticket is stapled
@@ -477,6 +527,14 @@ jobs:
           [ -n "$team" ] || { echo "The signing identity doesn't end in a team id" >&2; exit 1; }
           echo "SAGEBRUSH_TEAM_ID=$team" >> "$GITHUB_ENV"
           SAGEBRUSH_SIGNED_BUILD=1 SAGEBRUSH_TEAM_ID="$team" APPLE_API_KEY_PATH="$SAGEBRUSH_NOTARY_KEY" tauri build --ci --bundles app -- --locked
+      # (the native engine in the built app is the file signed above, byte for byte, its signature intact: what
+      # build.rs pinned)
+      - name: The bundled native engine is the signed one
+        shell: bash
+        run: |
+          inside=app/src-tauri/target/release/bundle/macos/Sagebrush.app/Contents/Resources/engine/sagebrush-engine.node
+          cmp app/src-tauri/engine/sagebrush-engine.node "$inside"
+          codesign --verify --strict "$inside"
       # (the engine's Node runs V8, which needs the JIT entitlements in the signature Tauri gave it, each the boolean
       # true: a key that is false or absent fails.  Checked after the Tauri build and before the separate DMG
       # notarization step and the app's self-test, so a mis-signed engine fails there and says why;

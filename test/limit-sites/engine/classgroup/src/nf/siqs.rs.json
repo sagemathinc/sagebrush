@@ -1,0 +1,117 @@
+{
+ "engine/classgroup/src/nf/siqs.rs ::  :: const A_MAX: usize = 1 << 14; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's cap on the values of a per run (a 250-bit n needs about 800), so that the set of those used is in memory_bound: past it the sieve gives up and ECM goes on; nothing is refused"
+ },
+ "engine/classgroup/src/nf/siqs.rs ::  :: const A_PRIME_MAX: f64 = 4000.0; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs ::  :: const PARTIALS_MAX: usize = 8; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve keeps at most this many partial relations per relation wanted, so that its memory has a bound (siqs::memory_bound); further ones are dropped, which can only slow the sieve: nothing is refused"
+ },
+ "engine/classgroup/src/nf/siqs.rs ::  :: pub const MAX_BITS: u64 = 250; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's range (siqs::MIN_BITS to MAX_BITS): routing only; a composite outside it goes to ECM, and nothing is refused"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: dependencies :: let mut col_of = vec![usize::MAX; ncols]; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: fixed_bytes :: let per_candidate = 6 * big_bytes(limbs) as usize + 4 * 6 * max_cols(bits, s, m); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: fixed_bytes :: let slots = want * std::mem::size_of::<Rel>() + table_bytes(PARTIALS_MAX * want, std::mem::size_of::<(u64, (BigInt, Vec<u32>))>()) as usize; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: max_cols :: fn max_cols(bits: u64, s: usize, m: usize) -> usize { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: memory_bound_with :: let qcap = (2.0 * size as f64).min(A_PRIME_MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: new :: fb.plim.push(u64::MAX / p); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: new :: let cap = size.max(1); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: new :: let mut fb = Fb { p: Vec::with_capacity(cap), t: Vec::with_capacity(cap), logp: Vec::with_capacity(cap), pinv: Vec::with_capacity(cap), plim: Vec::with_capacity(cap) }; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: if !chosen || used.len() > A_MAX { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's cap on the values of a per run (a 250-bit n needs about 800), so that the set of those used is in memory_bound: past it the sieve gives up and ECM goes on; nothing is refused"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: if partials.len() < PARTIALS_MAX * want { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve keeps at most this many partial relations per relation wanted, so that its memory has a bound (siqs::memory_bound); further ones are dropped, which can only slow the sieve: nothing is refused"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: let log_gmax = (m as f64).log2() + 0.5 * log_kn - 0.5; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: let lp_max = pmax * par.lp_mult.clamp(1, pmax); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: let mut partials: HashMap<u64, (BigInt, Vec<u32>)> = HashMap::with_capacity(PARTIALS_MAX * want); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: let pmax = *fb.p.last().unwrap() as u64; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: let qcap = (pmax as f64 / 2.0).min(A_PRIME_MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: let thresh = (log_gmax - (lp_max as f64).log2() - par.slack as f64).clamp(10.0, 127.0) as u8; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sieve :: } else if let Some(l) = v.to_u64().filter(|&l| l <= lp_max) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: table_bytes :: fn table_bytes(cap: usize, item: usize) -> u64 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: table_bytes :: let buckets = if cap < 4 { 4 } else if cap < 8 { 8 } else { (cap * 8 / 7).next_power_of_two() }; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ }
+}

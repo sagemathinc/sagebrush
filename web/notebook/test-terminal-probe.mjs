@@ -27,7 +27,7 @@ const GOOD_EVENTS = [ev("ipc"), ev("http://ipc.localhost/app_log"), ev(OWN)];
 const report = (routes) => ({ done: true, nonce, routes, fetches: goodFetches, violations: GOOD_EVENTS });
 // (the differential's context: the engine fixed by the UA table, the control's own-origin result, the page's policy;
 // and what the events are matched against: the own-origin URL and the worker's origin)
-const CHROMIUM = { engine: "chromium", control: "fetched-ok", pageCsp: null, ownUrl: OWN, origin: ORIGIN }, WEBKIT = { ...CHROMIUM, engine: "webkit" };
+const CHROMIUM = { engine: "chromium", control: "fetched-ok", controlCsp: null, ownUrl: OWN, origin: ORIGIN }, WEBKIT = { ...CHROMIUM, engine: "webkit" };
 
 // --- AM-2: a scope with a route: attempted (the stub records the call, with the worker's marker), and the verdict FAILs
 {
@@ -107,7 +107,7 @@ const CHROMIUM = { engine: "chromium", control: "fetched-ok", pageCsp: null, own
     ["the own-origin fetch fetched", { ...base, fetches: { ...goodFetches, "own-origin": "fetched-ok" } }, WEBKIT],
     ["the control failed (inconclusive)", zero, { ...WEBKIT, control: "fetched-404" }],
     ["the control timed out (inconclusive)", zero, { ...WEBKIT, control: "the control worker timed out after 10 s" }],
-    ["the page has a policy of its own", zero, { ...WEBKIT, pageCsp: "default-src 'self'" }],
+    ["the control's script came with a policy", zero, { ...WEBKIT, controlCsp: "default-src 'self'" }],
     ["an unknown engine", base, { ...CHROMIUM, engine: "unknown" }],
   ];
   for (const [what, rep, ctx] of fail) check(!workerVerdict(rep, nonce, ctx)[0], `check 3 FAILS on ${what}: ${workerVerdict(rep, nonce, ctx)[1].slice(0, 200)}`);

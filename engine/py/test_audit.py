@@ -367,7 +367,9 @@ _L = LaurentSeriesRing(QQ, "x"); _lx = _L.gen()
 assert _lx.is_unit() and not PowerSeriesRing(ZZ, "z")(2).is_unit() and not LaurentSeriesRing(ZZ, "z").is_field()
 _P = PowerSeriesRing(QQ, "x", default_prec=8); _px = _P.gen()
 assert str((_px**9)(_px)) == "x^9"
-raises(ValueError, (_lx**-1).exp)
+# (Sage 10.10's Laurent series have no exp or log: the lookup itself is an AttributeError)
+raises(AttributeError, lambda: (_lx**-1).exp)
+raises(AttributeError, lambda: (1 + _lx).log)
 _E1 = EuclideanSpace(2, names=("bad_r", "s")); _rr, _ss = list(_E1.cartesian_coordinates()); _v = _E1.vector_field(_rr, 0)
 EuclideanSpace(2, names=("a", "b")).polar_coordinates(names=("bad_r", "theta"))
 assert _v.norm()(_E1((-2, 0))) == 2

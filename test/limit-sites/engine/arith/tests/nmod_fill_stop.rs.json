@@ -1,0 +1,12 @@
+{
+ "engine/arith/tests/nmod_fill_stop.rs :: a_stop_in_the_zero_fill_charges_the_runs_done :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: an accounting meter with no bound, for the zero fill's Move under a Stop; refuses nothing itself"
+ },
+ "engine/arith/tests/nmod_fill_stop.rs :: a_stop_in_the_zero_fill_charges_the_runs_done :: let mut whole = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: an accounting meter with no bound, for the zero fill's Move under a Stop; refuses nothing itself"
+ }
+}

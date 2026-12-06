@@ -1,0 +1,37 @@
+{
+  "about": "make test's tiers (scripts/test.mjs). `make test` runs every Linux job of ci.yml except full_only; `make test-full` runs them all. minutes: each job's measured time on one lane of a 32-vCPU VM (the night run's master control, Dec 4 2026), which packs the lanes; a job not listed weighs its ci.yml timeout. Moving a job between tiers, or deleting a test, is a line in ci/test-ledger.md. linux_only: jobs that read Linux's /proc, so they don't run on macOS (CI runs them on Linux).",
+  "full_only": [
+    "web-browser",
+    "language-node"
+  ],
+  "minutes": {
+    "web-browser": 43.9,
+    "language-node": 30.6,
+    "engine-native": 10.0,
+    "engine-cpython": 10.0,
+    "node-tests": 13.8,
+    "web-artifacts": 12.6,
+    "modes": 12.1,
+    "web-sync-ops": 10.0,
+    "interrupt-matrix": 9.8,
+    "web-sync": 7.0,
+    "web-runner": 5.5,
+    "engine-rust": 4.9,
+    "web-runner-sync": 4.6,
+    "conformance": 4.0,
+    "engine-modes": 3.9,
+    "checks": 3.6,
+    "mpmath-suite": 3.3,
+    "web-lookalike": 1.3,
+    "sprig": 1.1,
+    "web-export": 0.9,
+    "census": 0.6,
+    "engine-unsafe-sweep": 0.6,
+    "engine-clippy": 0.2,
+    "changes": 0.1,
+    "examples": 0.1
+  },
+  "linux_only": [
+    "interrupt-matrix"
+  ]
+}

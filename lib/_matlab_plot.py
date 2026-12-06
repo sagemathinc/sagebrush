@@ -3383,6 +3383,8 @@ def render(fig):
             max_ = mfig.add_subplot(1, 1, 1)
         # (MATLAB's text: TeX markup, not the shim's $...$ math)
         max_._opts["markup"] = _mtex.MARKUP
+        # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
+        max_._opts["log_autoscale"] = "domain"
         if ax.is3d():
             _draw_axes3d(ax, max_, mfig, _MCmap(ax.get_prop("Colormap")), _vec(ax.get_prop("CLim")))
         else:

@@ -1,0 +1,425 @@
+#!/usr/bin/env node
+// ci: checks.6 order=38
+// `make test`'s own checks (scripts/test.mjs, scripts/bootstrap.sh, ci/toolchain.env, ci/test-tiers.json): the
+// arguments, the tier's plan, the per-job statuses, the working-tree snapshot (a scratch repository), and that the
+// toolchain pins agree with ci.yml's. No toolchain is installed and no job is run.
+//   node scripts/test-make-test.mjs
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as T from "./test.mjs";
+
+const ROOT = new URL("..", import.meta.url).pathname;
+let failed = 0;
+const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
+const throws = (f) => { try { f(); return false; } catch { return true; } };
+
+// ---- the arguments
+const d = T.parseArgs([], 32);
+ok(d.tier === "fast" && d.lanes === 10 && d.retry && !d.keep && d.only === null, "defaults: the fast tier, one lane per 3 CPUs (10 on 32), retries on");
+ok(T.parseArgs([], 2).lanes === 1 && T.parseArgs([], 64).lanes === 12, "lanes: at least 1, at most 12 by default");
+ok(T.KEEP.includes("node_modules") && T.KEEP.includes("/engine/target") && T.KEEP.every((k) => !/dist|build|cli/.test(k)), "a job's fresh checkout keeps only the dependency and build caches, never a generated output");
+const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry", "--keep"], 32);
+ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry && f.keep, "every argument read");
+ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names where the jobs' TMPDIRs go");
+{
+  // (the work directory owns every lane: never the shared temp by default; a link, or a directory others can write, is
+  //  refused or made private)
+  const w = mkdtempSync(join(tmpdir(), "make-test-work-"));
+  try {
+    const made = T.ownWorkDir(join(w, "a", "work"));
+    ok((statSync(made).mode & 0o777) === 0o700, "the work directory is made 0700");
+    mkdirSync(join(w, "open"), { mode: 0o777 });
+    chmodSync(join(w, "open"), 0o777);
+    T.ownWorkDir(join(w, "open"));
+    ok((statSync(join(w, "open")).mode & 0o777) === 0o700, "a work directory of this account's that others could write is made 0700 before use");
+    symlinkSync(join(w, "a"), join(w, "link"));
+    ok(throws(() => T.ownWorkDir(join(w, "link"))), "a work directory that is a link is refused");
+    const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+    ok(!/a\.work \?\?= join\(tmpdir\(\)/.test(src) && /a\.work \?\?= join\(process\.env\.XDG_CACHE_HOME \|\| join\(homedir\(\), "\.cache"\)/.test(src) && /ownWorkDir\(a\.work\)/.test(src),
+      "the default work directory is under the account's own cache, never the shared temp, and it's checked before use");
+  } finally {
+    rmSync(w, { recursive: true, force: true });
+  }
+}
+{
+  const e = T.withoutCaseFilters({ ONLY: "web-export", ONLY_TABS: "1", SKIP: "a", REPEAT: "3", ONLY_X: "kept", PATH: "/bin" });
+  ok(Object.keys(e).join() === "ONLY_X,PATH", "a shell's test case filters (ONLY, ONLY_TABS, SKIP, REPEAT) never reach a job; other variables do");
+  const read = spawnSync("git", ["grep", "-lE", `process\\.env\\.(${T.CASE_FILTERS.join("|")})\\b`, "--", "web", "test"], { cwd: ROOT, encoding: "utf8" }).stdout;
+  ok(read.includes("web/workspace/test-workspace-sync-old.mjs"), "the filters scrubbed are ones the tests read");
+  ok(!/\.\.\.process\.env, TMPDIR: tmp/.test(readFileSync(join(ROOT, "scripts/test.mjs"), "utf8")) && /\.\.\.withoutCaseFilters\(process\.env\), TMPDIR: tmp/.test(readFileSync(join(ROOT, "scripts/test.mjs"), "utf8")), "a lane's job env is built without them");
+}
+{
+  // (one run at a time per work directory: a second would clean the first's live lanes)
+  const w = mkdtempSync(join(tmpdir(), "make-test-lock-"));
+  try {
+    const release = T.lockWork(w, process.pid);
+    ok(throws(() => T.lockWork(w, process.pid + 1)), "a second run in a work directory a live run holds is refused");
+    release();
+    const again = T.lockWork(w, 4242);
+    ok(existsSync(join(w, "lock")), "once the first releases it, the lock is taken again");
+    again();
+    // (a dead run's lock: its pid is gone, so it's taken over)
+    const dead = spawnSync(process.execPath, ["-e", "console.log(process.pid)"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(join(w, "lock"), `${dead}\n`);
+    const over = T.lockWork(w, process.pid);
+    ok(readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid), "a lock whose run is gone is taken over");
+    over();
+    ok(!existsSync(join(w, "lock")), "release removes the lock");
+    // (two runs that both find the lock stale: the one that pauses after reading it finds the other's live lock when it
+    //  resumes, and is refused; the other keeps its lock)
+    writeFileSync(join(w, "lock"), `${dead}\n`);
+    let slow = null;
+    ok(throws(() => T.lockWork(w, 5001, { onStale: () => { slow = T.lockWork(w, process.pid); } })) && readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid) && !existsSync(join(w, "lock.takeover")),
+      "a run that read the lock as stale, then lost the takeover to another, is refused and leaves the other's lock alone");
+    slow();
+    // (release removes only the lock it holds)
+    const mine = T.lockWork(w, 4243);
+    writeFileSync(join(w, "lock"), `${process.pid}\n`);
+    mine();
+    ok(readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid), "release leaves a lock another run holds");
+    rmSync(join(w, "lock"));
+    // (a holder this account can't signal (EPERM, another user's process: pid 1 here) is alive, never taken over)
+    writeFileSync(join(w, "lock"), "1\n");
+    ok(throws(() => T.lockWork(w, process.pid)) && readFileSync(join(w, "lock"), "utf8").trim() === "1", "a holder that can't be signalled (EPERM) counts as alive");
+    rmSync(join(w, "lock"));
+    // (a takeover file left behind: refused, saying which file to remove)
+    writeFileSync(join(w, "lock"), `${dead}\n`);
+    writeFileSync(join(w, "lock.takeover"), "9\n");
+    let msg = "";
+    try { T.lockWork(w, process.pid); } catch (e) { msg = e.message; }
+    ok(/lock\.takeover/.test(msg), "a takeover in progress (or left by a dead run) is refused, naming its file");
+    rmSync(join(w, "lock.takeover"));
+    rmSync(join(w, "lock"));
+    // (a lock read before its pid is in it, or one that isn't a pid: never taken for a dead run's)
+    writeFileSync(join(w, "lock"), "");
+    ok(throws(() => T.lockWork(w, process.pid)) && readFileSync(join(w, "lock"), "utf8") === "", "an empty lock (a run between creating it and writing its pid) is held, never taken over");
+    writeFileSync(join(w, "lock"), "garbage\n");
+    ok(throws(() => T.lockWork(w, process.pid)), "a lock that isn't a pid is never taken over");
+    rmSync(join(w, "lock"));
+    const whole = T.lockWork(w, process.pid);
+    ok(readFileSync(join(w, "lock"), "utf8") === `${process.pid}\n` && readdirSync(w).every((n) => !n.endsWith(".tmp")), "a lock appears with its pid already in it, and leaves no temporary file");
+    whole();
+    const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+    ok(/ownWorkDir\(a\.work\);\n  const release = lockWork\(a\.work\);\n  try \{\n    return await run\(a, now, t0\);\n  \} finally \{\n    release\(\);/.test(src), "main takes the lock before anything in the work directory, and releases it at the end");
+  } finally {
+    rmSync(w, { recursive: true, force: true });
+  }
+}
+{
+  // (a job passes only when its run ended whole: an interrupted matrix with its first shard passed is a failure)
+  const pass = { failed: false, interrupted: null, unresolved: null, jobs: [{ name: "web-sync", ok: true, seconds: 60 }] };
+  ok(T.jobRows("web-sync", pass, 0).every((r) => r.ok) && T.jobRows("web-sync", pass, 0).length === 1, "a whole run's passing rows pass");
+  const cut = { failed: true, interrupted: "SIGTERM", unresolved: null, jobs: [{ name: "web-sync", ok: true, seconds: 60 }] };
+  ok(T.jobRows("web-sync", cut, 1).some((r) => !r.ok), "shard 1 passed, shard 2 interrupted (SIGTERM): the job fails");
+  ok(T.jobRows("web-sync", { ...pass, interrupted: "SIGTERM" }, 0).some((r) => !r.ok), "interrupted, even with exit 0: fails");
+  ok(T.jobRows("web-sync", { ...pass, unresolved: "1 left" }, 0).some((r) => !r.ok), "processes left behind: fails");
+  ok(T.jobRows("web-sync", { ...pass, failed: true }, 0).some((r) => !r.ok) && T.jobRows("web-sync", pass, "SIGKILL").some((r) => !r.ok) && T.jobRows("web-sync", { ...pass, failed: undefined }, 0).some((r) => !r.ok),
+    "ci-local's own failed flag (true, or absent), or a killed ci-local: fails");
+  ok(T.jobRows("web-sync", null, 1).length === 0 && T.jobRows("web-sync", { jobs: [] }, 1).length === 0, "no report, or no rows: nothing (the job is missing, so the run fails)");
+  ok(T.jobRows("web-sync", { ...cut, jobs: [{ name: "web-sync", ok: false, seconds: 5 }] }, 1).length === 1, "a run that already has a failed row gets no extra one");
+}
+{
+  // (the full tier is ci-local's --long, for the plan and for each job's run; the fast one never is)
+  ok(T.listArgs("full").includes("--long") && !T.listArgs("fast").includes("--long"), "the full tier's plan is ci-local --list-json --long");
+  ok(T.jobArgs("full", "web-sync", "/r.json").includes("--long") && !T.jobArgs("fast", "web-sync", "/r.json").includes("--long"), "and each of its jobs runs with --long (the long tier's matrix values)");
+  const longPlan = spawnSync("python3", T.listArgs("full"), { cwd: ROOT, encoding: "utf8" });
+  const shortPlan = spawnSync("python3", T.listArgs("fast"), { cwd: ROOT, encoding: "utf8" });
+  const names = (r) => JSON.parse(r.stdout).jobs.map((j) => j.name);
+  ok(names(longPlan).includes("export-controls") && names(longPlan).includes("lookalike-controls") && !names(shortPlan).includes("export-controls"),
+    "this repository's full plan has the long tier's own jobs; the fast one doesn't");
+  const runs = (r, n) => JSON.parse(r.stdout).jobs.find((j) => j.name === n)?.runs;
+  ok(runs(longPlan, "web-sync") > runs(shortPlan, "web-sync") || runs(longPlan, "mpmath-suite") > runs(shortPlan, "mpmath-suite"), "and the long tier's matrix values (more web-sync or mpmath-suite runs)");
+}
+{
+  // (per-combination units: a matrix job split, spread across lanes, and folded back into the job's status)
+  const jobs = [{ name: "web-sync", runs: 4, timeout_minutes: 40 }, { name: "checks", runs: 1, timeout_minutes: 6 }];
+  const u = T.splitUnits(jobs, true);
+  ok(u.map((j) => j.name).join() === "web-sync#0,web-sync#1,web-sync#2,web-sync#3,checks" && u[0].timeout_minutes === 40 && u[0].runs === 1 && u[4].timeout_minutes === 6,
+    "a job of 4 combinations is 4 units, each weighing the job's per-run minutes (as the whole job weighed runs times them); a job of one run stays whole");
+  ok(JSON.stringify(T.unitRows("web-sync#2", [{ name: "web-sync", ok: false, seconds: 3 }])) === '[{"name":"web-sync#2","ok":false,"seconds":3}]' && T.unitRows("checks", [{ name: "checks", ok: true, seconds: 1 }])[0].name === "checks",
+    "a unit's report rows take the unit's name; a whole job's keep theirs");
+  const sum = T.summary({ tier: "fast", outcome: "fail", minutes: 9, lanes: 3, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs: { "web-sync": { status: "fail", seconds: 60 } }, units: { "web-sync#0": { status: "pass", seconds: 30 }, "web-sync#1": { status: "fail", seconds: 30 } }, left: [], tails: {}, logs: {} });
+  ok(/fail\s+web-sync#1/.test(sum) && !/web-sync#0/.test(sum), "the summary names a split job's units that didn't pass, and only those");
+  ok(T.splitUnits(jobs, false) === jobs, "a ci-local without units: the jobs as they are");
+  const lanes = T.planUnits(u, 3);
+  ok(lanes.length === 3 && lanes.flatMap((l) => l.jobs).sort().join() === u.map((j) => j.name).sort().join() && lanes.filter((l) => l.jobs.some((n) => n.startsWith("web-sync#"))).length >= 2,
+    `the units are packed across the lanes under their own names, web-sync's spread over more than one (${JSON.stringify(lanes.map((l) => l.jobs))})`);
+  const st = { "web-sync#0": { status: "pass", seconds: 60 }, "web-sync#1": { status: "flaky", seconds: 60 }, "web-sync#2": { status: "pass", seconds: 60 }, checks: { status: "pass", seconds: 30 },
+    "m#0": { status: "flaky", seconds: 1 }, "m#1": { status: "missing", seconds: 0 }, "n#0": { status: "missing", seconds: 0 }, "n#1": { status: "fail", seconds: 2 } };
+  const j = T.byJob(st);
+  ok(j["web-sync"].status === "flaky" && j["web-sync"].seconds === 180 && j.checks.status === "pass" && j.m.status === "missing" && j.n.status === "fail" && j.n.seconds === 2,
+    "a job's status is its worst unit's (fail, then missing, then flaky), its seconds their sum");
+  ok(T.baseOf("web-sync#3") === "web-sync" && T.baseOf("checks") === "checks", "a unit's job is the name before its #");
+  const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+  ok(/slot\(\(\) => lane\(a, i, s\.jobs, snap\.commit, port\(\)\)\)\.then\(\(x\) => \{\n    if \(a\.retry\) for \(const n of s\.jobs\) if \(statuses\(\[x\], \[n\]\)\[n\]\.status !== "pass"\)/.test(src) && /for \(const \[n, y\] of again\) if \(st\[n\]\.status !== "pass" && statuses\(\[y\], \[n\]\)\[n\]\.status === "pass"\) st\[n\]\.status = "flaky"/.test(src),
+    "a job or unit that didn't pass (failed, or missing: an interrupted combination) is retried as soon as its lane ends; not passed, then passed, is flaky");
+  {
+    // (the retries' limiter: at most n at once, each started when a slot frees, every result delivered)
+    const slot = T.limiter(2);
+    let live = 0, peak = 0;
+    const task = (v) => () => new Promise((r) => { live++; peak = Math.max(peak, live); setTimeout(() => { live--; r(v); }, 20); });
+    const got = await Promise.all([1, 2, 3, 4, 5].map((v) => slot(task(v))));
+    ok(got.join() === "1,2,3,4,5" && peak === 2, `at most 2 retries at once, every one run (peak ${peak}, ${got.join()})`);
+    ok(/slot\(\(\) => lane\(a, `again\$\{\+\+tries\}-/.test(src) && /slot\(\(\) => lane\(a, i, s\.jobs/.test(src) && /const slot = limiter\(a\.lanes\)/.test(src), "the lanes and the retries share one limiter of --lanes: never more than --lanes jobs at once");
+    ok(/const p = slot\([^\n]*\n[^\n]*\n\s*p\.catch\(\(\) => \{\}\);\n\s*retries\.push\(p\);/.test(src), "a retry's setup error is held for the run (await Promise.all(retries)), never an unhandled rejection");
+  }
+  ok(/again\$\{\+\+tries\}-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
+    "a unit's retry lane is numbered (sample#0 and a job sample-0 never share one) and named so the cleanup finds it; its venv and its failure tail go by its job");
+  ok(/if \(baseOf\(job\) === "engine-wasm"\) step\("the pinned engine/.test(src), "an engine-wasm unit builds over the pinned engine, as the whole job does");
+  ok(/const ar = planTree\(ROOT, snap\.commit, planDir/.test(src) && /spawnSync\("python3", listArgs\(a\.tier\), \{ cwd: planDir/.test(src) && src.indexOf("const snap = snapshot(ROOT);") < src.indexOf("const planDir"),
+    "the plan is the snapshot's own (ci-local run in the snapshot's tree): an edit after the snapshot never changes the units");
+  {
+    // (the plan's tree is every tracked file of the commit, export-ignore'd ones included; the repository's own index
+    //  and work tree untouched)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-")), out = mkdtempSync(join(tmpdir(), "plantree-out-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q"); mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "jobs: {}\n"); writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore\n");
+    g("add", "-A"); g("commit", "-qm", "c");
+    const commit = g("rev-parse", "HEAD").stdout.trim();
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "edited after\n");
+    // (and, after the commit, a smudge filter set on the workflow in the work tree: a checkout would run it)
+    writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore filter=drop\n");
+    g("config", "filter.drop.smudge", "sed s/jobs/gone/"); g("config", "filter.drop.required", "true");
+    const r = T.planTree(repo, commit, out);
+    const wf = join(out, ".github", "workflows", "ci.yml");
+    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.split("\n").filter(Boolean).map((l) => l.trim()).sort().join() === "M .gitattributes,M .github/workflows/ci.yml",
+      "planTree writes the commit's tree as committed: an export-ignore'd workflow included, no filter the work tree set after it run; the repository untouched");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
+  }
+  {
+    // (paths kept as their bytes: two names differing in a non-UTF-8 byte stay two files, and a link to one reads it;
+    //  an executable stays executable)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-b-")), out = mkdtempSync(join(tmpdir(), "plantree-bo-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q");
+    const fe = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xfe])]), ff = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xff])]);
+    writeFileSync(fe, "first\n"); writeFileSync(ff, "second\n"); symlinkSync(Buffer.from([0x61, 0xfe]), join(repo, "link"));
+    writeFileSync(join(repo, "run.sh"), "#!/bin/sh\n"); chmodSync(join(repo, "run.sh"), 0o755);
+    g("add", "-A"); g("commit", "-qm", "c");
+    const r = T.planTree(repo, g("rev-parse", "HEAD").stdout.trim(), out);
+    ok(r.status === 0 && readFileSync(join(out, "link"), "utf8") === "first\n" && readFileSync(Buffer.concat([Buffer.from(out + "/a"), Buffer.from([0xff])]), "utf8") === "second\n" && (statSync(join(out, "run.sh")).mode & 0o111) !== 0,
+      "planTree keeps paths as bytes (a\\xfe and a\\xff two files, the link reads the first) and the exec bit");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
+  }
+  {
+    // (a job named like an Object property; seconds summed, then rounded once)
+    const st = T.statuses([{ jobs: [{ name: "constructor#0", ok: true, seconds: 2 }, { name: "constructor#1", ok: true, seconds: 1 }] }], ["constructor#0", "constructor#1"]);
+    const jobs = T.rounded(T.byJob(st));
+    ok(jobs.constructor?.status === "pass" && jobs.constructor.seconds === 3 && Object.keys(jobs).join() === "constructor" && /pass\s+0\.1 min\s+constructor/.test(T.summary({ tier: "fast", outcome: "pass", minutes: 1, lanes: 1, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs, units: T.rounded(st), left: [], tails: {}, logs: {} })),
+      "a job named constructor: its status and seconds, and the summary");
+    const five = T.statuses([{ jobs: [0, 1, 2, 3, 4].map((i) => ({ name: `s#${i}`, ok: true, seconds: 0.29 })) }], [0, 1, 2, 3, 4].map((i) => `s#${i}`));
+    ok(T.rounded(T.byJob(five)).s.seconds === 1, `a job's seconds are its units' summed, then rounded (5 x 0.29 s -> ${T.rounded(T.byJob(five)).s.seconds})`);
+    const pu = T.planUnits(T.splitUnits([{ name: "sample", runs: 2, timeout_minutes: 8 }], true), 2);
+    ok(pu.every((l) => !l.runs || Object.keys(l.runs).every((k) => l.jobs.includes(k))), `a lane's runs are keyed by its units' names (${JSON.stringify(pu.map((l) => l.runs))})`);
+  }
+  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(jobs, a\.lanes\)/.test(src) && /jobs: rounded\(byJob\(st\)\), units: rounded\(st\)/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
+    "the run splits the plan into units when ci-local takes them, packs them, names their rows, and folds them into the report");
+}
+for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
+  ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
+
+// ---- the tier's plan
+const plan = { jobs: [
+  { name: "checks", runs: 1, timeout_minutes: 30 }, { name: "web-browser", runs: 1, timeout_minutes: 60 },
+  { name: "engine-wasm", runs: 1, timeout_minutes: 20 }, { name: "examples-census", runs: 1, timeout_minutes: 10 },
+  { name: "node-tests", runs: 2, timeout_minutes: 40 },
+] };
+const tiers = { full_only: ["web-browser"], minutes: { checks: 3.6, "node-tests": 13.8 } };
+const fast = T.tierPlan(plan, tiers, { tier: "fast", only: null, engine: "pinned" });
+ok(fast.jobs.map((j) => j.name).join() === "checks,node-tests", `fast, pinned engine: no full_only job, no engine-wasm, no job that can't run alone (${fast.jobs.map((j) => j.name)})`);
+ok(fast.left.join() === "web-browser,engine-wasm,examples-census", "the jobs left out are named");
+ok(fast.jobs[0].timeout_minutes === 3.6 && fast.jobs[1].timeout_minutes === 13.8, "measured minutes weigh the lanes");
+const full = T.tierPlan(plan, tiers, { tier: "full", only: null, engine: "rebuilt" });
+ok(full.jobs.map((j) => j.name).join() === "checks,web-browser,engine-wasm,node-tests", "full, engine rebuilt: every job, engine-wasm included");
+ok(T.tierPlan(plan, tiers, { tier: "full", only: null, engine: "pinned", elsewhere: ["checks"] }).jobs.every((j) => j.name !== "checks"), "a job of another platform's runner isn't planned");
+const labels = { "engine-nd-neon": "macos-15", "windows-smoke": "windows-latest" };
+ok(T.otherPlatform(labels, "linux").join() === "engine-nd-neon,windows-smoke" && T.otherPlatform(labels, "darwin").join() === "windows-smoke", "macos-* jobs run only on macOS, windows-* never");
+ok(T.tierPlan(plan, tiers, { tier: "fast", only: ["web-browser"], engine: "pinned" }).jobs.map((j) => j.name).join() === "web-browser", "--only picks a job of any tier");
+
+// ---- per-job statuses: a failed run fails its job, a job with no run is missing
+const st = T.statuses([{ jobs: [{ name: "a", ok: true, seconds: 5 }, { name: "b", ok: true, seconds: 1 }, { name: "b", ok: false, seconds: 2 }] }, { jobs: [] }], ["a", "b", "c"]);
+ok(st.a.status === "pass" && st.b.status === "fail" && st.b.seconds === 3 && st.c.status === "missing", "pass, fail (one matrix run failed), missing");
+ok(T.statuses([null], ["a"]).a.status === "missing", "a lane with no result: its jobs are missing");
+
+// ---- the snapshot: the working tree as a commit, your index untouched
+const dir = mkdtempSync(join(tmpdir(), "make-test-"));
+try {
+  const g = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@invalid" } });
+  g("init", "-q"); writeFileSync(join(dir, "a.txt"), "1\n"); writeFileSync(join(dir, ".gitignore"), "ignored.txt\n");
+  g("add", "."); g("commit", "-q", "-m", "one");
+  const head = g("rev-parse", "HEAD").stdout.trim();
+  const clean = T.snapshot(dir);
+  ok(clean.commit === head && !clean.dirty, "a clean tree: HEAD itself");
+  writeFileSync(join(dir, "a.txt"), "2\n"); writeFileSync(join(dir, "new.txt"), "n\n"); writeFileSync(join(dir, "ignored.txt"), "i\n");
+  g("add", "a.txt");
+  const indexBefore = g("diff", "--cached", "--name-only").stdout;
+  const s = T.snapshot(dir);
+  ok(s.dirty && s.commit !== head && g("rev-parse", `${s.commit}^`).stdout.trim() === head, "a changed tree: a new commit whose parent is HEAD");
+  ok(g("show", `${s.commit}:a.txt`).stdout === "2\n" && g("show", `${s.commit}:new.txt`).stdout === "n\n", "changed and untracked files are in it");
+  ok(g("cat-file", "-e", `${s.commit}:ignored.txt`).status !== 0, "ignored files are not");
+  ok(g("diff", "--cached", "--name-only").stdout === indexBefore && g("status", "--porcelain").stdout.includes("?? new.txt"), "your index and working tree are untouched");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- the pins agree with ci.yml, engine/rust-toolchain.toml and the bake
+const pins = Object.fromEntries(readFileSync(join(ROOT, "ci/toolchain.env"), "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split("=")));
+const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+ok(ci.includes(`node-version: "${pins.NODE_VERSION}"`), `node ${pins.NODE_VERSION} is ci.yml's`);
+ok(ci.includes(`bun-version: "${pins.BUN_VERSION}"`), `bun ${pins.BUN_VERSION} is ci.yml's`);
+ok(ci.includes(`python-version: "${pins.PYTHON_VERSION}"`), `python ${pins.PYTHON_VERSION} is ci.yml's`);
+ok(ci.includes(`PLAYWRIGHT_VERSION: "${pins.PLAYWRIGHT_VERSION}"`), `playwright ${pins.PLAYWRIGHT_VERSION} is ci.yml's`);
+ok(ci.includes(`toolchain: "${pins.RUST_TOOLCHAIN}"`) && readFileSync(join(ROOT, "engine/rust-toolchain.toml"), "utf8").includes(`channel = "${pins.RUST_TOOLCHAIN}"`), `rust ${pins.RUST_TOOLCHAIN} is ci.yml's and engine/rust-toolchain.toml's`);
+ok(/^version: 11$/m.test(ci.replace(/^ +/gm, "")) && pins.PNPM_VERSION.startsWith("11."), `pnpm ${pins.PNPM_VERSION} is in ci.yml's major (11)`);
+const tierFile = JSON.parse(readFileSync(join(ROOT, "ci/test-tiers.json"), "utf8"));
+const ledger = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
+ok(tierFile.full_only.every((n) => ledger.includes(`job \`${n}\``)), "every full_only job has its line in ci/test-ledger.md");
+
+// ---- ci-local's macOS mode (no subreaper): a step's leftover, orphaned to init as on macOS, is still found by its
+// step's process group and ended at the job's end (run here on Linux with that mode forced)
+const weak = spawnSync("python3", ["-I", "-c", `
+import importlib.util, os, sys, time
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+cl.WEAK = True
+code, _ = cl.run_step("sleep 300 > /dev/null 2>&1 & echo $! > " + sys.argv[2], "/", dict(os.environ), 30)
+left = int(open(sys.argv[2]).read())
+time.sleep(0.3)
+seen = left in cl.descendants()
+found, still = cl.end_descendants(grace=2)
+time.sleep(0.2)
+alive = os.path.exists(f"/proc/{left}") and open(f"/proc/{left}/stat").read().split(") ")[1][0] != "Z"
+print(code, seen, found >= 1, still == [], alive, len(cl.STEP_GROUPS))
+`, join(ROOT, "scripts/ci-local.py"), join(tmpdir(), `make-test-weak-${process.pid}`)], { encoding: "utf8" });
+ok(weak.stdout.trim() === "0 True True True False 1", `macOS mode: an orphaned leftover is found by its step's group and ended (${weak.stdout.trim()} ${weak.stderr.trim().split("\n").pop()})`);
+rmSync(join(tmpdir(), `make-test-weak-${process.pid}`), { force: true });
+
+// ---- ci-local's steps start as on CI: SIGINT and SIGQUIT at their defaults (this run's SIGINT ignored, as under
+// `make test &`), umask 022; and a lane's port replaces ci.yml's fixed 8765, only as a whole number
+const asci = spawnSync("python3", ["-I", "-c", `
+import importlib.util, os, signal, sys
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+signal.signal(signal.SIGINT, signal.SIG_IGN); os.umask(0o002)
+out = sys.argv[2]
+code, _ = cl.run_step("umask > " + out + "; awk '/^SigIgn/ {print $2}' /proc/self/status >> " + out, "/", dict(os.environ), 30)
+um, ign = open(out).read().split()
+os.environ["CI_LOCAL_PORT"] = "20001"
+p = cl.lane_port("python3 web/serve.py 8765 & node scripts/wait-for-port.mjs 8765; SB_URL=http://127.0.0.1:8765/ x18765 87650")
+os.environ["CI_LOCAL_PORT"] = "bad"
+q = cl.lane_port("8765")
+print(code, um, int(ign, 16) & 0b110 == 0, p, q, sep="|")
+`, join(ROOT, "scripts/ci-local.py"), join(tmpdir(), `make-test-asci-${process.pid}`)], { encoding: "utf8" });
+const [code, um, sigs, ported, bad] = asci.stdout.trim().split("|");
+ok(code === "0" && um === "0022" && sigs === "True", `a step starts with umask 022 and SIGINT/SIGQUIT not ignored, whatever ci-local inherited (${asci.stdout.trim()} ${asci.stderr.trim().split("\n").pop()})`);
+ok(ported === "python3 web/serve.py 20001 & node scripts/wait-for-port.mjs 20001; SB_URL=http://127.0.0.1:20001/ x18765 87650" && bad === "8765", "the lane's port replaces 8765 as a whole number only; a malformed CI_LOCAL_PORT changes nothing");
+rmSync(join(tmpdir(), `make-test-asci-${process.pid}`), { force: true });
+// (a suite header's own env=SB_URL=...:8765 gets the lane's port too: scripts/web-tests.mjs, interrupt-matrix's header)
+const wtPlan = (port) => spawnSync("node", [join(ROOT, "scripts/web-tests.mjs"), "plan", "interrupt-matrix"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, CI_LOCAL_PORT: port } }).stdout;
+ok(wtPlan("20123").includes("SB_URL=http://127.0.0.1:20123/") && wtPlan("").includes("SB_URL=http://127.0.0.1:8765/"), "web-tests.mjs: a header's SB_URL takes the lane's port, and CI's 8765 without one");
+
+// ---- a step's if:, as GitHub decides at its turn: the evaluator over what this run knows, the status functions, an
+// implicit success() without one; a context only CI has skips, named
+const cond = spawnSync("python3", ["-I", "-c", `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+cl._CHANGES[cl.LONG] = {"web": "true", "engine": "false"}
+ctx = {"matrix": {"g": "a"}, "temp": "/t", "sha": "0" * 40, "steps": {"s": {"x": "1"}}}
+rows = [("", False), ("", True), ("always()", True), ("failure()", True), ("failure()", False), ("success()", True),
+        ("cancelled()", False), ("needs.changes.outputs.web == 'true'", False), ("needs.changes.outputs.engine == 'true'", False),
+        ("needs.changes.outputs.web == 'true'", True), ("always() && needs.changes.outputs.web == 'true'", True),
+        ("steps.s.outputs.x == '1'", False), ("matrix.g != 'a'", False), ("github.event_name == 'local'", False),
+        ("vars.SB_CI_RUNNER != ''", False), ("always() && needs.other.result == 'success'", False),
+        ("\${{ !cancelled() && matrix.g == 'a' }}", True)]
+print(json.dumps([list(cl.step_condition({"if": c}, ctx, f)) for c, f in rows]))
+`, join(ROOT, "scripts/ci-local.py")], { encoding: "utf8" });
+let got = null;
+try { got = JSON.parse(cond.stdout); } catch { /* (below) */ }
+const want = [[true, ""], [false, ""], [true, ""], [true, ""], [false, "its if: is false here (failure())"], [false, "its if: is false here (success())"],
+  [false, "its if: is false here (cancelled())"], [true, ""], [false, "its if: is false here (needs.changes.outputs.engine == 'true')"],
+  [false, ""], [true, ""], [true, ""], [false, "its if: is false here (matrix.g != 'a')"], [true, ""],
+  [false, "a CI-only condition: vars.SB_CI_RUNNER != ''"], [false, "a CI-only condition: always() && needs.other.result == 'success'"], [true, ""]];
+ok(JSON.stringify(got) === JSON.stringify(want), `a step's if: evaluated as on GitHub (${cond.stdout.trim().slice(0, 300) || cond.stderr.trim().split("\n").pop()})`);
+
+// ---- GitHub's shells on Linux: none named is bash -e (no pipefail), `shell: bash` (step, job or workflow defaults) is
+// bash --noprofile --norc -eo pipefail
+const sh = spawnSync("python3", ["-I", "-c", `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+r = [cl.step_shell({}, {}, {}), cl.step_shell({"shell": "bash"}, {}, {}), cl.step_shell({}, {"defaults": {"run": {"shell": "bash"}}}, {}),
+     cl.step_shell({}, {}, {"defaults": {"run": {"shell": "bash"}}})]
+try:
+    cl.step_shell({"shell": "pwsh"}, {}, {}); r.append("accepted")
+except cl.Unsupported:
+    r.append("refused")
+code, _ = cl.run_step("false | true", "/", {}, 10, shell=cl.step_shell({}, {}, {}))
+r.append(code)
+print(json.dumps(r))
+`, join(ROOT, "scripts/ci-local.py")], { encoding: "utf8" });
+const shr = JSON.parse(sh.stdout.trim().split("\n").pop() || "null");
+const pf = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"];
+ok(JSON.stringify(shr) === JSON.stringify([["bash", "-e", "-c"], pf, pf, pf, "refused", 0]), `steps get GitHub's shells; without one, a pipe's early failure doesn't fail the step (${sh.stdout.trim()} ${sh.stderr.trim().split("\n").pop()})`);
+
+// ---- bootstrap.sh: --env and --check run without installing anything, and a bad argument is refused
+const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SYSTEM_CHECK: "warn", ...env } });
+const empty = mkdtempSync(join(tmpdir(), "make-test-tools-"));
+try {
+  ok(bs(["--env"], { SAGEBRUSH_TOOLS: empty }).stdout.trim() === join(empty, "env.sh"), "--env names $SAGEBRUSH_TOOLS/env.sh");
+  const c = bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
+  ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chrome/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
+  ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
+  ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+  // (CI's CPython build by the host's glibc: Debian 12's 2.36 takes 22.04's, which needs 2.35; 2.39 and newer 24.04's)
+  const pick = (g) => bs(["--python-build", g]).stdout.trim();
+  ok(pick("2.36") === "22.04" && pick("2.35") === "22.04" && pick("2.39") === "24.04" && pick("2.43") === "24.04" && pick("2.34") === "" && pick("x") === "", "CI's CPython build is chosen by the host's glibc; too old a glibc falls back to uv's");
+  // (CI's CPython has a shared libpython: its library path is set as soon as it's unpacked, before anything runs it or
+  //  the venv made from it, and from the start when it already is)
+  const bsText = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");
+  const unpack = bsText.indexOf('tar -xzf "$f" -C "$T/python-ci"'), set = bsText.indexOf("ci_python_lib\n", unpack);
+  const firstRun = bsText.indexOf('--python "$T/python-ci/bin/python3"');
+  ok(unpack > 0 && set > unpack && set < firstRun && /\[ ! -d "\$T\/python-ci\/lib" \] \|\| ci_python_lib/.test(bsText), "bootstrap sets LD_LIBRARY_PATH for CI's CPython before its first run, and at the start when it's already unpacked");
+  // (every download is checked against its own pin in ci/toolchain.env, for each of the four platforms, not only against
+  //  a sums file fetched live from the same origin; maturin is pinned)
+  const envText = readFileSync(join(ROOT, "ci/toolchain.env"), "utf8");
+  const fetches = [...bsText.matchAll(/^\s*fetch "[^\n]*$/gm)].map((m) => m[0]);
+  const pinVar = (l) => (/"([A-Z]+_SHA256_)\$\(echo "\$([A-Z_]+)" \| tr - _\)"\s*$/.exec(l) ?? []).slice(1);
+  const plat = { NODE_OS: ["linux_x64", "linux_arm64", "darwin_arm64", "darwin_x64"], BUN_OS: ["linux_x64", "linux_aarch64", "darwin_aarch64", "darwin_x64"],
+    TRIPLE: ["x86_64_unknown_linux_gnu", "aarch64_unknown_linux_gnu", "aarch64_apple_darwin", "x86_64_apple_darwin"] };
+  const missing = fetches.flatMap((l) => { const [pre, v] = pinVar(l); return !pre ? [l.trim().slice(0, 60)] : plat[v].filter((p) => !new RegExp(`^${pre}${p}=[0-9a-f]{64}$`, "m").test(envText)).map((p) => pre + p); });
+  ok(fetches.length >= 5 && missing.length === 0, `every download bootstrap fetches has a sha256 pin for each platform in ci/toolchain.env (${fetches.length} fetches; missing: ${missing.join(" ") || "none"})`);
+  ok(/local pin=\$\{!4:-\}/.test(bsText) && /\[ "\$\(sha256 "\$3"\)" = "\$pin" \]/.test(bsText), "fetch checks the download against its pin, before the origin's sums file");
+  ok(/"maturin==\$MATURIN_VERSION"/.test(bsText) && /^MATURIN_VERSION=[0-9.]+$/m.test(envText) && /rustup\/archive\/\$RUSTUP_VERSION\//.test(bsText), "maturin and rustup-init are pinned to a version");
+  // (macOS: actions/python-versions' asset there is an installer (.pkg + setup.sh) with no bin/ to unpack: uv's CPython)
+  const pyCase = bsText.slice(bsText.indexOf("    python)"), bsText.indexOf("    rust)"));
+  ok(!/CI_PYTHON_SHA256_darwin/.test(readFileSync(join(ROOT, "ci/toolchain.env"), "utf8")) && /want=\n\s+if \[ "\$os" = Linux \]; then[\s\S]*?want=\$\{!var:-\}\n\s+fi/.test(pyCase),
+    "CI's CPython build is taken on Linux only; macOS gets uv's (its CI asset is an installer, not a tree)");
+  // (env.sh with spaces in every path, as macOS's browser path has: every tool already at its pin, so nothing installs)
+  const spaced = join(empty, "my tools");
+  const chrome = join(spaced, "chrome", "chrome-linux64", "chrome");
+  mkdirSync(join(chrome, ".."), { recursive: true });
+  writeFileSync(chrome, "#!/bin/sh\n", { mode: 0o755 });
+  const sum = createHash("sha256").update(readFileSync(join(ROOT, ".github/requirements-ci.txt"))).digest("hex");
+  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION + "+rpath", rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: `${sum}+maturin-${pins.MATURIN_VERSION}`, chrome: process.arch === "x64" && process.platform === "linux" ? "google-chrome-stable" : "cft-" + pins.CHROME_VERSION };
+  for (const [k, v] of Object.entries(at)) writeFileSync(join(spaced, `.stamp-${k}`), v + "\n");
+  const r = bs([], { SAGEBRUSH_TOOLS: spaced, SAGEBRUSH_NEED_GB: "0" });
+  const env = spawnSync("bash", ["-c", 'set -u; . "$1" && printf "%s\\n%s\\n%s" "$SAGEBRUSH_TOOLS" "$CHROME" "${PATH%%:*}"', "-", join(spaced, "env.sh")], { encoding: "utf8" });
+  const shim = spawnSync("bash", ["-c", '. "$1" && command -v google-chrome && cat "$(command -v google-chrome)"', "-", join(spaced, "env.sh")], { encoding: "utf8" });
+  ok(shim.status === 0 && shim.stdout.startsWith(join(spaced, "bin", "google-chrome")) && shim.stdout.includes("exec "), "google-chrome on PATH is the tools' Chromium (ci.yml's browser jobs name it)");
+  const ran = spawnSync(join(spaced, "bin", "google-chrome"), ["--version"], { encoding: "utf8" });
+  ok(ran.status === 0, `the google-chrome shim runs the Chromium at a path with spaces (${ran.stderr.trim()})`);
+  // (env.sh exports no name the tree reads for something else: each exported name is the tools' own, a tool's, or one
+  //  the tree reads for exactly this; SAGEBRUSH_PYTHON, "a Python with sagebrush" to run_calculus.py, never)
+  const names = [...readFileSync(join(spaced, "env.sh"), "utf8").matchAll(/^export ([A-Za-z_][A-Za-z0-9_]*)=/gm)].map((m) => m[1]);
+  const MEANT = ["PATH", "LD_LIBRARY_PATH", "VIRTUAL_ENV", "CHROME", "SAGEBRUSH_WASM_CACHE"];
+  const ours = (n) => /^SAGEBRUSH_TOOLS/.test(n);
+  const readers = names.filter((n) => !MEANT.includes(n) && !ours(n)).filter((n) => spawnSync("git", ["grep", "-l", "-E", `(env(iron)?(\\.get\\(|\\[)|env\\.)["']?${n}\\b`, "--", ":!scripts/bootstrap.sh", ":!scripts/test.mjs", ":!scripts/test-make-test.mjs"], { cwd: ROOT, encoding: "utf8" }).stdout.trim() && !/^(RUSTUP_HOME|CARGO_HOME|PNPM_HOME|NPM_CONFIG_|npm_config_|UV_|PLAYWRIGHT_BROWSERS_PATH)/.test(n));
+  ok(!names.includes("SAGEBRUSH_PYTHON") && readers.length === 0, `env.sh exports no name the tree reads for something else (${readers.join(", ") || "none"}; ${names.join(" ")})`);
+  ok(r.status === 0 && env.status === 0 && env.stdout === `${spaced}\n${chrome}\n${join(spaced, "py/bin")}`, `env.sh with spaces in its paths sources and reads back exactly (${env.stderr.trim() || r.stderr.trim().split("\n").pop()})`);
+} finally {
+  rmSync(empty, { recursive: true, force: true });
+}
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

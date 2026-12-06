@@ -1,0 +1,1986 @@
+{
+  "format": 1,
+  "validated_base": "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5",
+  "cases": {
+    "SK191-standard-scaler-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-000",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-001",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-002",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-003",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-004",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-005",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-006",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-007",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-008",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-009",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-010",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-011",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-012": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-012",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-013": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-013",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-014": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-014",
+        "warnings": []
+      }
+    },
+    "SK191-standard-scaler-015": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-standard-scaler-015",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-000",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-001",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-002",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-003",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-004",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-005",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-006",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-007",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-008",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-009",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-010",
+        "warnings": []
+      }
+    },
+    "SK191-minmax-scaler-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-minmax-scaler-011",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-000",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-001",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-002",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-003",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-004",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-005",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-006",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-007",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-008",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-009",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-010",
+        "warnings": []
+      }
+    },
+    "SK191-onehot-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-onehot-011",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-000",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-001",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-002",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-003",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-004",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-005",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-006",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-007",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-008",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-009",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-010",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-011",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-012": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-012",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-013": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-013",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-014": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-014",
+        "warnings": []
+      }
+    },
+    "SK191-polynomial-015": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-polynomial-015",
+        "warnings": []
+      }
+    },
+    "SK191-classification-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-000",
+        "warnings": []
+      }
+    },
+    "SK191-classification-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-001",
+        "warnings": []
+      }
+    },
+    "SK191-classification-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-002",
+        "warnings": []
+      }
+    },
+    "SK191-classification-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-003",
+        "warnings": []
+      }
+    },
+    "SK191-classification-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-004",
+        "warnings": []
+      }
+    },
+    "SK191-classification-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-005",
+        "warnings": []
+      }
+    },
+    "SK191-classification-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-006",
+        "warnings": []
+      }
+    },
+    "SK191-classification-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-007",
+        "warnings": []
+      }
+    },
+    "SK191-classification-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-008",
+        "warnings": []
+      }
+    },
+    "SK191-classification-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-009",
+        "warnings": []
+      }
+    },
+    "SK191-classification-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-010",
+        "warnings": []
+      }
+    },
+    "SK191-classification-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-011",
+        "warnings": []
+      }
+    },
+    "SK191-classification-012": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-012",
+        "warnings": []
+      }
+    },
+    "SK191-classification-013": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-013",
+        "warnings": []
+      }
+    },
+    "SK191-classification-014": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-014",
+        "warnings": []
+      }
+    },
+    "SK191-classification-015": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-015",
+        "warnings": []
+      }
+    },
+    "SK191-classification-016": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-016",
+        "warnings": []
+      }
+    },
+    "SK191-classification-017": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-017",
+        "warnings": []
+      }
+    },
+    "SK191-classification-018": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-018",
+        "warnings": []
+      }
+    },
+    "SK191-classification-019": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-019",
+        "warnings": []
+      }
+    },
+    "SK191-classification-020": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-020",
+        "warnings": []
+      }
+    },
+    "SK191-classification-021": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-021",
+        "warnings": []
+      }
+    },
+    "SK191-classification-022": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-022",
+        "warnings": []
+      }
+    },
+    "SK191-classification-023": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-023",
+        "warnings": []
+      }
+    },
+    "SK191-classification-024": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-024",
+        "warnings": []
+      }
+    },
+    "SK191-classification-025": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-025",
+        "warnings": []
+      }
+    },
+    "SK191-classification-026": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-026",
+        "warnings": []
+      }
+    },
+    "SK191-classification-027": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-027",
+        "warnings": []
+      }
+    },
+    "SK191-classification-028": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-028",
+        "warnings": []
+      }
+    },
+    "SK191-classification-029": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-029",
+        "warnings": []
+      }
+    },
+    "SK191-classification-030": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-030",
+        "warnings": []
+      }
+    },
+    "SK191-classification-031": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-031",
+        "warnings": []
+      }
+    },
+    "SK191-classification-032": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-032",
+        "warnings": []
+      }
+    },
+    "SK191-classification-033": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-033",
+        "warnings": []
+      }
+    },
+    "SK191-classification-034": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-034",
+        "warnings": []
+      }
+    },
+    "SK191-classification-035": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-035",
+        "warnings": []
+      }
+    },
+    "SK191-classification-036": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-036",
+        "warnings": []
+      }
+    },
+    "SK191-classification-037": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-037",
+        "warnings": []
+      }
+    },
+    "SK191-classification-038": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-038",
+        "warnings": []
+      }
+    },
+    "SK191-classification-039": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-classification-039",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-000",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-001",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-002",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-003",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-004",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-005",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-006",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-007",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-008",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-009",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-010",
+        "warnings": []
+      }
+    },
+    "SK191-confusion-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-confusion-011",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-000",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-001",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-002",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-003",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-004",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-005",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-006",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-007",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-008",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-009",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-010",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-011",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-012": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-012",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-013": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-013",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-014": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-014",
+        "warnings": []
+      }
+    },
+    "SK191-regression-metric-015": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-regression-metric-015",
+        "warnings": []
+      }
+    },
+    "SK191-split-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-000",
+        "warnings": []
+      }
+    },
+    "SK191-split-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-001",
+        "warnings": []
+      }
+    },
+    "SK191-split-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-002",
+        "warnings": []
+      }
+    },
+    "SK191-split-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-003",
+        "warnings": []
+      }
+    },
+    "SK191-split-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-004",
+        "warnings": []
+      }
+    },
+    "SK191-split-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-005",
+        "warnings": []
+      }
+    },
+    "SK191-split-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-006",
+        "warnings": []
+      }
+    },
+    "SK191-split-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-007",
+        "warnings": []
+      }
+    },
+    "SK191-split-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-008",
+        "warnings": []
+      }
+    },
+    "SK191-split-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-009",
+        "warnings": []
+      }
+    },
+    "SK191-split-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-010",
+        "warnings": []
+      }
+    },
+    "SK191-split-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-011",
+        "warnings": []
+      }
+    },
+    "SK191-split-012": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-012",
+        "warnings": []
+      }
+    },
+    "SK191-split-013": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-013",
+        "warnings": []
+      }
+    },
+    "SK191-split-014": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-014",
+        "warnings": []
+      }
+    },
+    "SK191-split-015": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-015",
+        "warnings": []
+      }
+    },
+    "SK191-split-016": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-split-016",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-000",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-001",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-002",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-003",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-004",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-005",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-006": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-006",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-007": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-007",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-008": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-008",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-009": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-009",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-010": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-010",
+        "warnings": []
+      }
+    },
+    "SK191-linear-regression-011": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-linear-regression-011",
+        "warnings": []
+      }
+    },
+    "SK191-ridge-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-ridge-000",
+        "warnings": []
+      }
+    },
+    "SK191-ridge-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-ridge-001",
+        "warnings": []
+      }
+    },
+    "SK191-ridge-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-ridge-002",
+        "warnings": []
+      }
+    },
+    "SK191-ridge-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-ridge-003",
+        "warnings": []
+      }
+    },
+    "SK191-ridge-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-ridge-004",
+        "warnings": []
+      }
+    },
+    "SK191-ridge-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-ridge-005",
+        "warnings": []
+      }
+    },
+    "SK191-kmeans-000": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-kmeans-000",
+        "warnings": []
+      }
+    },
+    "SK191-kmeans-001": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-kmeans-001",
+        "warnings": []
+      }
+    },
+    "SK191-kmeans-002": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-kmeans-002",
+        "warnings": []
+      }
+    },
+    "SK191-kmeans-003": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-kmeans-003",
+        "warnings": []
+      }
+    },
+    "SK191-kmeans-004": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-kmeans-004",
+        "warnings": []
+      }
+    },
+    "SK191-kmeans-005": {
+      "reason": "Known absent public sklearn package at the recorded base; reference golden retained.",
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'sklearn'",
+          "phase": "setup"
+        },
+        "id": "SK191-kmeans-005",
+        "warnings": []
+      }
+    }
+  }
+}

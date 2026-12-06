@@ -121,7 +121,7 @@ export function targetsOf(file) {
 
 export function command(run) {
   return [
-    ...run.env,
+    ...run.env.map(lanePort),
     run.runner,
     ...(run.test ? ["--test"] : []),
     run.file,
@@ -211,8 +211,12 @@ export function check(all, workflows) {
 // suite has its own temporary site, Chromium profile and DevTools port
 // (0, as CDP_PORT is unset), so concurrent suites share only the step's
 // read-only site server. web-browser/latex runs test-latex-page in two
-// parts at once (LATEX_PAGE_PART).
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2 };
+// parts at once (LATEX_PAGE_PART). web-runner-sync.1 runs test-doc-sync in two parts at once
+// (DOC_SYNC_PART): one at a time it took the whole job, about 8 minutes. web-sync.1 and web-sync.2 (core's and
+// pwa's long lists of independent suites, each with its own Miniflare or
+// reference server, port 0 and temporary profiles) run three at a time: one
+// at a time they took 9.4 and 6.8 minutes, the longest of their shards.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;
@@ -223,11 +227,18 @@ export function shard(runs, spec) {
   return runs.filter((_, i) => i % n === k - 1);
 }
 
+// (a header's env=K=V names CI's fixed port 8765 for some suites; under make test each lane has its own,
+// CI_LOCAL_PORT, which scripts/ci-local.py puts in place of 8765 in the steps, and here in a header's values)
+function lanePort(v) {
+  const port = process.env.CI_LOCAL_PORT ?? "";
+  return /^[1-9][0-9]{3,4}$/.test(port) ? v.replace(/(?<![0-9])8765(?![0-9])/g, port) : v;
+}
+
 function runEnv(r) {
   return {
     ...process.env,
     ...Object.fromEntries(
-      r.env.map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]),
+      r.env.map((e) => [e.slice(0, e.indexOf("=")), lanePort(e.slice(e.indexOf("=") + 1))]),
     ),
   };
 }
@@ -370,15 +381,7 @@ function main(argv) {
     let ran = 0;
     for (const r of runs) {
       console.log(`START ${r.target}: ${command(r)}`);
-      const env = {
-        ...process.env,
-        ...Object.fromEntries(
-          r.env.map((e) => [
-            e.slice(0, e.indexOf("=")),
-            e.slice(e.indexOf("=") + 1),
-          ]),
-        ),
-      };
+      const env = runEnv(r);
       const res = spawnSync(
         r.runner,
         [...(r.test ? ["--test"] : []), r.file, ...r.args],

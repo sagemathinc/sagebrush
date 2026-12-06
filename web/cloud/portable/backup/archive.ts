@@ -187,7 +187,10 @@ export function openRecord(text: string, macKey: Uint8Array): BackupRecord {
   if (keys !== "bytes,created,drill,id,mac,sha256,source,v") throw new BackupError("COMPLETE.json has unexpected fields");
   if (Object.keys(r.source ?? {}).sort().join(",") !== "assets_n,cloud,core,migrations") throw new BackupError("COMPLETE.json's source has unexpected fields");
   const want = hmac(macKey, macInput(rest));
-  const got = typeof mac === "string" && /^[A-Za-z0-9_-]{43}$/.test(mac) ? Buffer.from(mac, "base64url") : Buffer.alloc(0);
+  // (only the one spelling sealRecord writes: the decoder ignores the last character's 2 unused bits, so 4 spellings
+  // would otherwise give the same bytes)
+  const decoded = typeof mac === "string" && /^[A-Za-z0-9_-]{43}$/.test(mac) ? Buffer.from(mac, "base64url") : Buffer.alloc(0);
+  const got = b64u(decoded) === mac ? decoded : Buffer.alloc(0);
   if (got.length !== want.length || !timingSafeEqual(got, want)) throw new BackupError("this backup's record isn't authenticated by this key: it was made for another site, or changed");
   return r;
 }

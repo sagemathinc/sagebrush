@@ -1,0 +1,25 @@
+# What changes a deploy of the hosted service, or binds it: William reviews it (the ruleset on master requires a code
+# owner's review, from his own account, with no bypass).  This file itself is listed, so its scope only changes with
+# his review too.  Every script a step holding a deploy secret runs, with its imports, is listed
+# (web/cloud/deploy/check-workflow.mjs checks it), and so are the two lockfiles the deploy jobs install the cf CLI
+# from.  (Only the cloud's own workflows: cloud-guard.yml refuses any other workflow that names a deploy environment
+# or secret.  The repository's other lockfiles and the migrations aren't listed: they change daily, and pre-launch D1
+# migrations need no per-file review; the deploy's drift gate still stops on both for a person.)
+/.github/CODEOWNERS                    @williamstein
+/.github/workflows/cloud-*.yml         @williamstein
+/web/cloud/deploy/                     @williamstein
+/web/cloud/auto-dev/                   @williamstein
+/web/cloud/keys/**                     @williamstein
+/web/cloud/share/signer.ts             @williamstein
+/web/cloud/site/src/index.ts           @williamstein
+/web/cloud/site/src/prod.ts            @williamstein
+/web/cloud/site/src/dev.ts             @williamstein
+/scripts/test-session-lookup-census.mjs  @williamstein
+/scripts/test-signer-gate-census.mjs    @williamstein
+/web/cloud/*/cloudflare.config.ts      @williamstein
+/web/cloud/sync/releases.json          @williamstein
+/web/cloud/sync/dev-dbsize-probe.mjs   @williamstein
+/web/cloud/sync/dev-purge-canary.mjs   @williamstein
+/web/cloud/sync/size-fixture.mts       @williamstein
+/web/cloud/site/package-lock.json      @williamstein
+/web/cloud/files/package-lock.json     @williamstein

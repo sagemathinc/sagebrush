@@ -31,7 +31,34 @@ function literal(sw, name) {
 // tree is built from, not with its code, are zeroed after each is authenticated: VERSION (16 hex) and the DIGESTS
 // sha256 of docs-index-python.json (its source links name the commit) and of offline-inventory.json (its transfer
 // estimate compresses that index).  Anything missing, repeated, malformed or not matching its dist file fails closed.
-export const NORMALIZED = "rule-A-1/V3: VERSION + DIGESTS sha256 of docs-index-python.json, offline-inventory.json zeroed";
+// Then (Rule A-2, Dec 5: the same code measures the same on any machine) every content hash the build writes into the
+// SHELL, LAZY and DIGESTS literals is zeroed too, and a header's 'sha256-...' source.  The policy (@sagebrush's ruling,
+// Dec 5): every standalone run of exactly 16 or 64 lowercase hex digits inside these manifest literals is treated as a
+// hash and zeroed (each DIGESTS sha256, a name's ?h=, a lib chunk's .src./.pre. name, the tz data's <sha>.tzif and
+// index-<sha>.json, any name form to come, and a name that merely looks like one).  They move with the bytes a
+// toolchain or a rebuilt engine emits (a few gzip bytes either way), not with sw.js's code.  A name's length still
+// counts, and so do sizes and headers.  Only the JSON literal after `const NAME = ` is read, up to its own closing
+// bracket: code outside the literals is never touched.
+export const NORMALIZED = "rule-A-2/V4.1: VERSION + DIGESTS sha256 of docs-index-python.json, offline-inventory.json zeroed; every 16- or 64-hex run and CSP sha256 source in the SHELL, LAZY and DIGESTS literals zeroed";
+/** the content hashes of Rule A-2, each (prefix)(hash) */
+export const HASHES = [/((?<![0-9A-Za-z]))([0-9a-f]{64}|[0-9a-f]{16})(?![0-9A-Za-z])/g, /('sha256-)([A-Za-z0-9+/]{43})(?==')/g];
+export const HASHED_LINES = ["SHELL", "LAZY", "DIGESTS"];
+/** the end (exclusive) of the JSON array or object that starts at s[i], or -1: brackets counted outside strings */
+export function literalEnd(s, i) {
+  if (s[i] !== "[" && s[i] !== "{") return -1;
+  let depth = 0, str = false;
+  for (let k = i; k < s.length; k++) {
+    const c = s[k];
+    if (str) {
+      if (c === "\\") k++;
+      else if (c === '"') str = false;
+    } else if (c === '"') str = true;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") { if (--depth === 0) return k + 1; }
+    else if (c === "\n") return -1;
+  }
+  return -1;
+}
 // (the span topology is pinned per ceiling record, never inferred, daybreak3: the merge base predates
 // offline-inventory.json, so its record names the legacy topology, where the inventory's file and DIGESTS entry must
 // both be absent; the head's names the inventory topology, where both must be present, exact-once and authenticated)
@@ -77,9 +104,22 @@ export function normalizeSw(swBytes, read, topology = "inventory-3span", authVer
     // (the match ends with the hash's closing quote: the span is the 64 bytes before it)
     spans.push([at(m.index + m[0].length - 65), 64]);
   }
+  if (spans.reduce((t, [, n]) => t + n, 0) !== 16 + 64 * files.length) throw new Error("normalization touched other than its spans' bytes");
+  // (Rule A-2: inside its three lines only, so no byte of code is ever zeroed; the two authenticated digests above are
+  //  among them, zeroed once)
+  const lines = [];
+  for (const name of HASHED_LINES) {
+    const l = one(new RegExp(`^const ${name} = `, "gm"), `${name} lines`);
+    const start = l.index + l[0].length, end = literalEnd(sw, start);
+    if (end < 0 || sw[end] !== ";") throw new Error(`sw.js: ${name} is not a one-line JSON literal followed by ;`);
+    const lit = sw.slice(start, end);
+    try { JSON.parse(lit); } catch { throw new Error(`sw.js: ${name}'s literal is not JSON`); }
+    lines.push([at(start), at(end)]);
+    for (const re of HASHES) for (const m of lit.matchAll(re)) spans.push([at(start + m.index + m[1].length), Buffer.byteLength(m[2])]);
+  }
   const out = Buffer.from(swBytes);
   for (const [i, n] of spans) out.fill(0x30, i, i + n);
-  if (spans.reduce((t, [, n]) => t + n, 0) !== 16 + 64 * files.length) throw new Error("normalization touched other than its spans' bytes");
+  if (spans.slice(1).some(([i, n]) => !lines.some(([a, b]) => i >= a && i + n <= b))) throw new Error("normalization touched other than its spans' bytes");
   return out;
 }
 
@@ -140,7 +180,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const ceilings = readCeilings();
   assertRuntime(ceilings);
   const topo = TOPOLOGIES[ceilings.topology];
-  console.log(`(${METHOD}; node ${process.version}, zlib ${process.versions.zlib}; base ${ceilings.base.slice(0, 8)}; normalized: topology ${ceilings.topology}, ${1 + topo.files.length} spans, ${16 + 64 * topo.files.length} bytes; the base's ${ceilings.baseTopology})`);
+  console.log(`(${METHOD}; node ${process.version}, zlib ${process.versions.zlib}; base ${ceilings.base.slice(0, 8)}; normalized: topology ${ceilings.topology}, ${1 + topo.files.length} spans, ${16 + 64 * topo.files.length} bytes, and the content hashes in ${HASHED_LINES.join(", ")}; the base's ${ceilings.baseTopology})`);
   const rows = measure(dist, ceilings);
   let over = 0;
   for (const r of rows) {

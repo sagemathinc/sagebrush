@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { devtoolsPort } from "../../web/test-port.mjs";
+import { startChrome } from "../../web/test-port.mjs";
 import { fidelity } from "./fidelity.mjs";
 
 const here = new URL(".", import.meta.url).pathname, root = join(here, "..", "..");
@@ -168,9 +168,15 @@ async function serve() {
 async function browser(d, src, i) {
   const base = await serve();
   const profile = mkdtempSync(join(tmpdir(), "sb-latex-bench-chrome-"));
-  const chrome = spawn(CHROME, ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1400,900", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  // (each attempt's Chrome in a process group of its own, detached: the end kills those groups, ours alone, helpers too)
+  const groups = [];
   try {
-    const port = await devtoolsPort(profile, 60_000, { child: chrome });
+    // (a Chrome that doesn't say its DevTools port within 20 s is killed and started once more: startChrome)
+    const { port } = await startChrome(profile, () => {
+      const c = spawn(CHROME, ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1400,900", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+      if (c.pid) groups.push(c.pid);
+      return c;
+    }, 20_000);
     let targets;
     for (let k = 0; k < 300 && !targets; k++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(100); } }
     const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
@@ -240,7 +246,7 @@ async function browser(d, src, i) {
     step("close"); await send("Browser.close").catch(() => {});
     return { first_ms: first.paint, ...(first.partial !== null ? { partial_ms: first.partial } : {}), mount_to_paint_ms: first.paint - first.mount, read_ms: first.read, edit_ms: edit, ...(d.run ? { run_ms, run_status } : {}), status: status.slice(0, 200), errors };
   } finally {
-    chrome.kill();
+    for (const g of groups) try { process.kill(-g, "SIGKILL"); } catch {}
     await sleep(200);
     rmSync(profile, { recursive: true, force: true });
   }

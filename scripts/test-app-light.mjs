@@ -49,8 +49,11 @@ assert.match(block("wasm-changes"), /\n      app_build: \$\{\{ steps\.paths\.out
 assert.match(block("wasm-changes"), /\n        run: CI_PR_LIGHT="\$\(head -n 1 \.github\/pr-ci-light 2>\/dev\/null \| tr -d ' \\t\\r'\)" node scripts\/ci-paths\.mjs >> "\$GITHUB_OUTPUT"\n/);
 assert.match(block("page"), /\n    if: .*&& needs\.wasm-changes\.outputs\.app_build != 'false' \}\}\n/);
 assert.match(block("app"), /needs\.page\.result == 'success'/);
+// (the desktop builds never run in the merge queue: master's push and the nightly build them, @sagebrush Dec 2 2026)
+assert.match(block("app"), /\n    if: \$\{\{ !cancelled\(\) && github\.repository == 'sagemathinc\/sagebrush' && github\.event_name != 'merge_group' && needs\.page\.result == 'success' \}\}\n/);
+assert.match(yml, /\n  schedule:\n    - cron: "41 10 \* \* \*"\n/);
 assert.match(block("app-ci"), /\n          APP_BUILD: \$\{\{ needs\.wasm-changes\.outputs\.app_build \}\}\n/);
-n += 5;
+n += 7;
 
 // 3. app-ci's own shell, per case: [event, app_build, wasm-changes, page, app, wasm-modules] -> passes?
 const script = /\n        run: \|\n((?:          .*\n|\n)+)/.exec(block("app-ci"))[1].replace(/^          /gm, "");
@@ -66,7 +69,12 @@ const CASES = [
   [["pull_request", "false", "failure", "skipped", "skipped", "skipped"], false, "wasm-changes failed"],
   [["pull_request", "false", "success", "skipped", "skipped", "failure"], false, "wasm-modules failed"],
   [["merge_group", "false", "success", "skipped", "skipped", "skipped"], false, "a merge group never skips"],
-  [["merge_group", "true", "success", "success", "success", "success"], true, "merge group, green"],
+  [["merge_group", "true", "success", "success", "skipped", "success"], true, "merge group: the page built, the desktop builds skipped"],
+  [["merge_group", "true", "success", "success", "success", "success"], false, "merge group where the desktop builds ran: the app job's if was lost"],
+  [["merge_group", "true", "success", "skipped", "skipped", "success"], false, "merge group without the page"],
+  [["merge_group", "true", "success", "failure", "skipped", "success"], false, "merge group, the page failed"],
+  [["schedule", "", "skipped", "success", "success", "skipped"], true, "nightly, green"],
+  [["schedule", "", "skipped", "success", "skipped", "skipped"], false, "nightly without the desktop builds"],
   [["push", "", "skipped", "success", "success", "skipped"], true, "master push, green"],
   [["push", "", "skipped", "skipped", "skipped", "skipped"], false, "a push never skips"],
 ];

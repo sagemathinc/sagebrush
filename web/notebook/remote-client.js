@@ -331,7 +331,12 @@ export class RemoteClient {
    * StreamError if the stream breaks, is aborted, or an event is over its
    * cap (refused before it is decoded); GatewayError if it is refused.
    */
-  async *events(path, after, signal) {
+  /** A shared session's watch (g.watch): its snapshot or replay, then its entries, as `events` streams a run's. */
+  watch(binding, after, signal) {
+    return this.events(`/bindings/${binding}/watch`, after, signal, { full: true });
+  }
+
+  async *events(path, after, signal, { full = false } = {}) {
     // (the abort is watched from the first moment: one that happens while
     // waiting for the response's headers cancels that wait too)
     if (signal?.aborted) throw new StreamError("aborted", { aborted: true });
@@ -345,7 +350,7 @@ export class RemoteClient {
     try {
       let res;
       try {
-        res = await this.send("GET", `${path}/events`, undefined, { accept: "text/event-stream", signal, query: `?after=${cursor}` });
+        res = await this.send("GET", full ? path : `${path}/events`, undefined, { accept: "text/event-stream", signal, query: `?after=${cursor}` });
       } catch (e) {
         if (signal?.aborted) throw new StreamError("aborted", { aborted: true });
         throw new StreamError(`the event stream could not be opened: ${String(e?.message ?? e).slice(0, 200)}`);
