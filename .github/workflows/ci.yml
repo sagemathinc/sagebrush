@@ -1525,6 +1525,8 @@ jobs:
           CHROME: google-chrome
           # (not GROUPS: that is a Bash special name, the user's group ids; avoided, though the environment does set it)
           WEB_GROUPS: ${{ matrix.groups }}
+          # (board-a's first-paint gate: on in the nightly run only, where the runner isn't loaded by a merge group, #4611)
+          BOARD_PAINT_GATE: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
@@ -1579,9 +1581,7 @@ jobs:
               node scripts/web-tests.mjs run web-browser/terminal.4
               ;;
             board-a)
-              # (first paint gated only in the nightly run, where the runner isn't shared with a merge group's load:
-              # reported in the others, #4611)
-              BOARD_PAINT_GATE=${{ github.event_name == 'schedule' && '1' || '0' }} node web/board/bench.mjs
+              node web/board/bench.mjs
               node scripts/web-tests.mjs run web-browser/board-a
               ;;
             board-b)
