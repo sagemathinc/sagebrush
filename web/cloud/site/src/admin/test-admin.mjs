@@ -69,10 +69,10 @@ const L_TEST = "f0000000-0000-4000-8000-0000000000e1", L_SYNC = "f0000000-0000-4
 const LISTS = { SYNC_TEST_ACCOUNTS: `${L_TEST}, f0000000-0000-4000-8000-0000000000ef`, SYNC_ACCOUNTS: L_SYNC, REMOTE_ACCOUNTS: `${L_REMOTE},${L_TEST}`, RELAY_EMAIL_DOMAIN: "relay.example" };
 
 // ---- one run: a fresh Miniflare with the built script, the migrations applied to SHARE_DB and to an empty EMPTY_DB
-async function start(script) {
+async function start(script, { admins = ADMIN_ACCOUNTS, unset = false } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB", "EMPTY_DB"], r2Buckets: ["SHARE_BUCKET"],
-      bindings: { SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ADMIN_ACCOUNTS, ...LISTS } }],
+      bindings: { SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ...(unset ? {} : { ADMIN_ACCOUNTS: admins }), ...LISTS } }],
   }));
   const db = await mf.getD1Database("SHARE_DB"), empty = await mf.getD1Database("EMPTY_DB");
   for (const { path: m } of shareMigrations())
@@ -469,11 +469,29 @@ async function T9() {
   c("log-bad", (await site("/admin/log?account=nope", { cookie: u.cookie })).status === 400 && (await site("/admin/log?page=-1", { cookie: u.cookie })).status === 400, "a bad log query");
 }
 
-const GROUPS = { T1, T2, T3, T4, T5, T6, T7, T9 };
+// ---- T10: no list, or an empty one (production binds none yet): nobody is an admin, the refusal recorded
+async function T10() {
+  const saved = R;
+  try {
+    for (const [id, admins] of [["unset", undefined], ["empty", ""]]) {
+      const { mf, db, empty } = await start(R.script, admins === undefined ? { unset: true } : { admins });
+      R = { ...saved, mf, db, empty };
+      try {
+        await setT(T0);
+        const u = await realSignIn(POOL[0]);
+        const r = await site("/admin", { cookie: u.cookie });
+        const d = await R.db.prepare("SELECT detail FROM admin_views WHERE admin_id = ?1 AND view = 'denied'").bind(POOL[0]).first();
+        c(id, r.status === 403 && !admitted(r) && d?.detail === "not-admin", `ADMIN_ACCOUNTS ${admins === undefined ? "unset" : "empty"}: ${r.status} ${JSON.stringify(d)}`);
+      } finally { await mf.dispose(); }
+    }
+  } finally { R = saved; }
+}
+
+const GROUPS = { T1, T2, T3, T4, T5, T6, T7, T9, T10 };
 async function run(subs, groups) {
   const b = build(subs);
   const { mf, db, empty } = await start(b.script);
-  R = { mf, db, empty, dir: b.dir };
+  R = { mf, db, empty, dir: b.dir, script: b.script };
   results.clear(); responses.length = 0;
   T0 = Math.floor(Date.now() / 1000);
   for (const g of groups) {
@@ -507,6 +525,8 @@ const MUTANTS = {
   C4b: [["T1"], [["S", "who.kind !== adminKind(env) || ", ""]], ["T1.dev-session"]],
   C4c: [["T1"], [["S", 'localMode(env) ? "local" : "legacy"', 'localMode(env) ? "local" : "dev"']], ["T1.ok", "T1.trimmed", "T1.dev-session", "T1.no-handoff"]],
   C10: [["T1"], [["S", 'await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});', ""]], ["T1.notlisted", "T1.dev-session"]],
+  C18: [["T10"], [["S", '(env.ADMIN_ACCOUNTS ?? "")', "(env.ADMIN_ACCOUNTS ?? id)"]], ["T10.unset"]],
+  C19: [["T10"], [["S", '(env.ADMIN_ACCOUNTS ?? "")', '(env.ADMIN_ACCOUNTS || id)']], ["T10.unset", "T10.empty"]],
   C17: [["T5"], [["S", "await db.prepare(SQL.DENIED)", "await db.prepare(\"INSERT INTO admin_views (at, admin_id, view, detail) VALUES (?1, ?2, 'denied', ?3)\")"]], ["T5.source"]],
   // (the account browser, admin-account-browse r2)
   C39: [["T9"], [["S", `    } catch {\n      return refuse(503, "the accounts shown couldn't be recorded, so nothing is shown");\n    }\n`, "    } catch {\n    }\n"]], ["T9.targets-fail"]],
