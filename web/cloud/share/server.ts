@@ -58,6 +58,7 @@
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { grantTotals, handleGrantsAdmin } from "./grants.ts";
+import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeMirror, mirrorGone } from "../mirror/server.ts";
 import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
 import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
@@ -1800,6 +1801,16 @@ function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
     db.prepare("UPDATE grants SET created_by = ?2 WHERE created_by = ?1").bind(account, h),
     db.prepare("UPDATE grants SET revoked_by = ?2 WHERE revoked_by = ?1").bind(account, h),
     db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1").bind(account),
+    // (classes, 0020: the account's addresses leave every class list, each replaced with 'removed', while its identities
+    // still name them (this batch runs before they go); it leaves every class it teaches, its id becoming its hash; and
+    // where it edited a class as an admin, its id becomes its hash too)
+    db.prepare("UPDATE grant_emails SET email = 'removed', removed_at = COALESCE(removed_at, ?2), removed_by = COALESCE(removed_by, 'purge') WHERE email IN (SELECT email FROM identities WHERE account_id = ?1 AND email IS NOT NULL)").bind(account, t),
+    db.prepare("UPDATE grant_instructors SET removed_at = COALESCE(removed_at, ?3), removed_by = COALESCE(removed_by, 'purge'), account_id = ?2 WHERE account_id = ?1").bind(account, h, t),
+    db.prepare("UPDATE grant_emails SET added_by = ?2 WHERE added_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_emails SET removed_by = ?2 WHERE removed_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_instructors SET added_by = ?2 WHERE added_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_instructors SET removed_by = ?2 WHERE removed_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_class_events SET actor = ?2 WHERE actor = ?1").bind(account, h),
   ];
 }
 
@@ -2020,6 +2031,14 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     db.prepare(`INSERT OR IGNORE INTO r2_deletes (key, created) SELECT key, ?2 FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY, t),
     db.prepare(`DELETE FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY),
   ]);
+  // (classes, 0020: a class's list keeps its addresses until CLASS_RETENTION_S after the class ended, by its window or
+  // its revocation; then each becomes 'removed', with one event row per class.  The rows stay, as the record that a
+  // student was listed and when)
+  const ended = `SELECT g.id FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE COALESCE(MIN(g.revoked_at, g.valid_until), g.valid_until) < ?1 AND EXISTS (SELECT 1 FROM grant_emails e WHERE e.grant_id = g.id AND e.email <> 'removed') LIMIT 50`;
+  await db.batch([
+    db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT id, ?2, 'retention', 'retention', NULL FROM (${ended})`).bind(t - CLASS_RETENTION_S, t),
+    db.prepare(`UPDATE grant_emails SET email = 'removed', removed_at = COALESCE(removed_at, ?2), removed_by = COALESCE(removed_by, 'retention') WHERE email <> 'removed' AND grant_id IN (${ended})`).bind(t - CLASS_RETENTION_S, t),
+  ]).catch(() => {});
   await drain(env, 500);
   await reconcile(env);
   if (workosMode(env)) {
@@ -2173,17 +2192,20 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     if (p === "/auth/login" && m === "GET") return workosLogin(req, env);
     if (p === "/auth/callback" && m === "GET") return workosCallback(req, env, ctx);
     // (the grant routes, Sagebrush's own admins: same-origin for a write, then grants.ts's checks in order)
-    if (p === "/api/admin/grants" || p.startsWith("/api/admin/grants/")) {
+    // (and the class routes, classes.ts, behind the same checks)
+    const grantRoute = p === "/api/admin/grants" || p.startsWith("/api/admin/grants/");
+    if (grantRoute || p === "/api/admin/classes" || p.startsWith("/api/admin/classes/")) {
       // (same-origin is grants.ts's check, after the route and the session, as its order says)
-      const g = await handleGrantsAdmin(req, url, env.SHARE_DB, env.SAGEBRUSH_ADMINS, {
-        session: async (q) => {
+      const deps = {
+        session: async (q: Request) => {
           const r = await sessionResult(q, env, ctx);
-          return r.kind === "ok" ? { kind: "ok", id: r.id, session: r.session, reauthMs: r.reauthMs } : r;
+          return r.kind === "ok" ? { kind: "ok" as const, id: r.id, session: r.session, reauthMs: r.reauthMs } : r;
         },
         now: () => Date.now(),
         sha256Hex,
         sameSite,
-      });
+      };
+      const g = await (grantRoute ? handleGrantsAdmin : handleClassesAdmin)(req, url, env.SHARE_DB, env.SAGEBRUSH_ADMINS, deps);
       if (g) return g;
     }
     if (p.startsWith("/api/admin/")) return err(404, "not found");

@@ -1,0 +1,242 @@
+// ci: web-sync.1 order=18
+// Classes (web/cloud/share/classes.ts, migration 0020; sagebrush#4142) with WorkOS sign-in, in Miniflare with a real D1:
+// a class made, retried and refused; its list edited (malformed lines refuse the whole edit, the seats bound it, a
+// retry changes nothing); a listed student's limits (its fresh verified address, exactly; never its holder's); its
+// storage raised and never lowered; its instructors; its end (removal, revocation, the window); the purge and the
+// 90-day retention; and the admin checks shared with the grant routes.  Sessions are /auth/dev's (DEV), whose
+// reauth_ms the rows move in D1 directly; identities and their verified addresses are written straight into D1.
+//
+//   node web/cloud/share/test-classes.mjs
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { migrations } from "./migrations.mjs";
+import { dispatch } from "../../miniflare-dispatch.mjs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(join(here, "../../site/package.json"));
+const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+
+let failures = 0, count = 0;
+const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 400)); } };
+
+const SITE = "https://sagebrush.test";
+const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ADMIN2 = "abababab-abab-4bab-8bab-abababababab", ADMIN3 = "acacacac-acac-4cac-8cac-acacacacacac";
+const PROF = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", TA = "b0b0b0b0-b0b0-4b0b-8b0b-b0b0b0b0b0b0";
+const S1 = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1", S2 = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2", S3 = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3";
+const STALE = "c4c4c4c4-c4c4-4c4c-8c4c-c4c4c4c4c4c4", NOBODY = "c5c5c5c5-c5c5-4c5c-8c5c-c5c5c5c5c5c5", GONE = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const GiB = 1024 ** 3, FREE = 256 * 1024 * 1024, DAY = 86400;
+const nowS = () => Math.floor(Date.now() / 1000);
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+
+const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+const base = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: "client_01TESTCLIENT", WORKOS_ISSUER: "https://api.workos.test/user_management/client_01TESTCLIENT", WORKOS_API_KEY: "sk_test_x",
+  REFRESH_KEYS: `v1:${Buffer.alloc(32, 7).toString("base64")}`, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SAGEBRUSH_ADMINS: [ADMIN, ADMIN2, ADMIN3].join(",") };
+const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: base, outboundService: () => new Response("no", { status: 599 }) }] }));
+const db = await mf.getD1Database("SHARE_DB");
+for (const { path } of migrations())
+  for (const s of readFileSync(path, "utf8").replace(/--.*$/gm, "").split(";").map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
+
+const fetchAt = (path, init = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...init });
+const cookieOf = (r) => (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
+/** a DEV session for the account, re-authenticated `ago` ms ago (null: never) */
+async function sessionFor(account, ago = 1000) {
+  const r = await fetchAt("/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: account }) });
+  const c = cookieOf(r);
+  await db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(sha(c.slice(c.indexOf("=") + 1)), ago === null ? null : Date.now() - ago).run();
+  return c;
+}
+const post = (path, cookie, body, headers = {}) => fetchAt(path, { method: "POST", headers: { "content-type": "application/json", origin: SITE, ...(cookie ? { cookie } : {}), ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+const get = (path, cookie) => fetchAt(path, { headers: cookie ? { cookie } : {} });
+const body = async (r) => { try { return await r.json(); } catch { return null; } };
+const limitsOf = async (cookie) => (await body(await get("/api/share/me", cookie)))?.limits;
+let rq = 0;
+const reqId = () => `class-${++rq}-${Date.now().toString(36)}`;
+/** an identity of the account with a verified address, confirmed `ago` seconds ago */
+let ident = 0;
+const identity = (account, email, ago = 60) => db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, last_used, email, email_at, email_obs) VALUES (?1, 'https://api.workos.test', ?2, ?3, 1, 1, ?4, ?5, 1)")
+  .bind(`ident-${++ident}`, `user_${ident}`, account, email, nowS() - ago).run();
+const rows = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results;
+const one = async (sql, ...a) => db.prepare(sql).bind(...a).first();
+
+for (const a of [PROF, TA, S1, S2, S3, STALE, NOBODY, GONE]) await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(a).run();
+await db.prepare("UPDATE accounts SET deleting = 1 WHERE account_id = ?1").bind(GONE).run();
+await identity(S1, "ada@uni.test");
+await identity(S2, "grace@uni.test");
+await identity(S3, "s3@uni.test");
+await identity(STALE, "stale@uni.test", 32 * DAY);
+const admin = await sessionFor(ADMIN);
+const term = nowS() + 60 * DAY;
+
+// ---- C: making a class
+let cls;
+{
+  const rid = reqId();
+  const make = { request_id: rid, holder: PROF, title: "Math 101, winter", seats: 3, term_ends_at: term };
+  const r = await post("/api/admin/classes", admin, make);
+  const b = await body(r);
+  cls = b?.class;
+  ok(r.status === 201 && cls?.seats === 3 && cls.term_ends_at === term && cls.valid_until === term + 30 * DAY && cls.storage_bytes === GiB && cls.holder === PROF && cls.title === "Math 101, winter",
+    `C1 a class: 201, its window the term plus 30 days, 1 GiB per student by default (${r.status})`, b);
+  const g = await one("SELECT storage_bytes, seats, source, note FROM grants WHERE id = ?1", cls.id);
+  ok(g?.storage_bytes === null && g.seats === 3 && g.source === "admin", "C1 its grant gives seats and nothing else to the holder", g);
+  ok((await one("SELECT COUNT(*) AS n FROM grant_audit WHERE grant_id = ?1 AND action = 'create'", cls.id))?.n === 1, "C1 one create audit row");
+  const again = await post("/api/admin/classes", admin, make);
+  ok(again.status === 200 && (await body(again))?.class?.id === cls.id, `C2 an exact retry: the same class (${again.status})`);
+  ok((await post("/api/admin/classes", admin, { ...make, seats: 4 })).status === 409, "C2 the same request_id with another body: 409");
+  const plain = reqId();
+  await post("/api/admin/grants", admin, { request_id: plain, account_id: PROF, storage_bytes: GiB, valid_until: nowS() + DAY });
+  ok((await post("/api/admin/classes", admin, { ...make, request_id: plain })).status === 409, "C2 a request_id a plain grant used: 409, never a class's retry");
+  const before = await one("SELECT (SELECT COUNT(*) FROM grants) g, (SELECT COUNT(*) FROM grant_classes) c");
+  for (const [what, b2] of [
+    ["no title", { ...make, request_id: reqId(), title: "  " }], ["no seats", { ...make, request_id: reqId(), seats: 0 }], ["1001 seats", { ...make, request_id: reqId(), seats: 1001 }],
+    ["a term long over", { ...make, request_id: reqId(), term_ends_at: nowS() - 31 * DAY }], ["a window past 2 years", { ...make, request_id: reqId(), term_ends_at: nowS() + 800 * DAY }],
+    ["a fractional term", { ...make, request_id: reqId(), term_ends_at: term + 0.5 }], ["an unknown field", { ...make, request_id: reqId(), gpu: true }],
+    ["storage past 1 TiB", { ...make, request_id: reqId(), storage_bytes: 2 ** 41 }], ["a holder that isn't an id", { ...make, request_id: reqId(), holder: "prof" }],
+  ]) ok((await post("/api/admin/classes", admin, b2)).status === 400, `C3 refused: ${what}`);
+  ok((await post("/api/admin/classes", admin, { ...make, request_id: reqId(), holder: GONE })).status === 404, "C3 a holder being deleted: 404");
+  const after = await one("SELECT (SELECT COUNT(*) FROM grants) g, (SELECT COUNT(*) FROM grant_classes) c");
+  ok(after.g === before.g && after.c === before.c, "C3 every refusal wrote nothing", { before, after });
+  ok((await limitsOf(await sessionFor(PROF)))?.storage_bytes === GiB, "C4 the holder's limits are its own grant's, never the class's (its plain 1 GiB grant)");
+  // (a holder with no grant of its own: still the free plan, and not even a grant tier)
+  ok((await post("/api/admin/classes", admin, { ...make, request_id: reqId(), holder: TA })).status === 201, "C4 a class held by an account with no grants");
+  const t4 = await limitsOf(await sessionFor(TA));
+  ok(t4?.tier === "free" && t4.storage_bytes === FREE, "C4 holding a class gives its holder nothing: the free plan, its tier free", t4);
+}
+
+// ---- A: the admin checks, shared with the grant routes (grants.ts adminGate)
+{
+  const path = `/api/admin/classes/${cls.id}/emails`, edit = { add: ["x@uni.test"] };
+  ok((await post(path, null, edit)).status === 401, "A1 no session: 401");
+  ok((await post(path, await sessionFor(S1), edit)).status === 403, "A1 not an admin: 403");
+  ok((await post(path, await sessionFor(ADMIN2, 10 * 60_000), edit)).status === 403, "A1 an admin whose re-authentication is stale: 403");
+  ok((await post(path, admin, edit, { origin: "https://evil.test" })).status === 403, "A1 another origin: 403");
+  ok((await get(`/api/admin/classes/${cls.id}`, await sessionFor(S2))).status === 403, "A1 a read, not an admin: 403");
+  ok((await rows("SELECT 1 FROM grant_emails WHERE grant_id = ?1", cls.id)).length === 0, "A1 nothing was listed");
+  ok((await fetchAt("/api/admin/classes", { method: "DELETE", headers: { cookie: admin } })).status === 405, "A2 another method: 405");
+  ok((await get("/api/admin/classes", admin)).status === 405, "A2 GET without an id: 405");
+  ok((await post(`/api/admin/classes/${"a".repeat(26)}/emails`, admin, edit)).status === 404, "A2 no such class: 404");
+  ok((await post(`/api/admin/classes/${cls.id}/other`, admin, edit)).status === 404, "A2 another part: the router's 404");
+}
+
+// ---- E: editing the list
+{
+  const path = `/api/admin/classes/${cls.id}/emails`;
+  let r = await post(path, admin, { add: ["ada@uni.test", "not an address", "@uni.test", "grace@uni.test", "uni.test"] });
+  let b = await body(r);
+  ok(r.status === 400 && b?.refused?.map((x) => x.line).join() === "2,3,5", `E1 malformed lines refuse the whole edit, by line (${r.status})`, b);
+  ok((await rows("SELECT 1 FROM grant_emails WHERE grant_id = ?1", cls.id)).length === 0, "E1 nothing was listed");
+  r = await post(path, admin, { add: ["  Ada@Uni.TEST ", "grace@uni.test", "grace@uni.test"] });
+  b = await body(r);
+  ok(r.status === 200 && b?.listed === 2 && b.added === 2, `E2 added, trimmed and lowercased, duplicates once (${r.status})`, b);
+  ok((await rows("SELECT email FROM grant_emails WHERE grant_id = ?1 ORDER BY email", cls.id)).map((x) => x.email).join() === "ada@uni.test,grace@uni.test", "E2 the rows");
+  b = await body(await post(path, admin, { add: ["ada@uni.test"], remove: ["nobody@uni.test"] }));
+  ok(b?.added === 0 && b.removed === 0 && b.listed === 2, "E3 adding one listed and removing one not listed change nothing (a retry is safe)", b);
+  r = await post(path, admin, { add: ["s3@uni.test", "x1@uni.test"] });
+  ok(r.status === 409 && (await rows("SELECT 1 FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL", cls.id)).length === 2, `E4 past the seats (2 + 2 > 3): 409, nothing listed (${r.status})`);
+  ok((await post(path, admin, { add: ["s3@uni.test"] })).status === 200, "E4 to the seats exactly: fine");
+  b = await body(await post(path, admin, { add: ["x2@uni.test"], remove: ["grace@uni.test"] }));
+  ok(b?.added === 1 && b.removed === 1 && b.listed === 3, "E4 a swap at a full class fits (removals first)", b);
+  ok((await post(path, admin, { add: ["a@uni.test"], remove: ["a@uni.test"] })).status === 400, "E5 one address both added and removed: 400");
+  ok((await post(path, admin, {})).status === 400, "E5 an empty edit: 400");
+  ok((await post(path, admin, { add: Array.from({ length: 1001 }, (_, i) => `u${i}@uni.test`) })).status === 400, "E5 more than 1000 at once: 400");
+  ok((await post(path, admin, { add: "ada@uni.test" })).status === 400, "E5 not a list: 400");
+  const big = JSON.stringify({ add: Array.from({ length: 1000 }, (_, i) => `student-number-${i}@a-long-university-name.test`) });
+  ok(big.length > 4096 && big.length < 65536 && (await post(path, admin, big)).status === 409, "E6 a 1000-address body past the grant routes' 4 KiB is read (and refused for the seats)");
+  ok((await post(path, admin, JSON.stringify({ add: ["a".repeat(70000) + "@x.test"] }))).status === 413, "E6 past 64 KiB: 413");
+  ok((await rows("SELECT action, detail FROM grant_class_events WHERE grant_id = ?1 AND action = 'emails'", cls.id)).length === 3, "E7 one event per edit that changed something, none for the rest");
+  ok(!(await rows("SELECT detail FROM grant_class_events WHERE grant_id = ?1", cls.id)).some((x) => (x.detail ?? "").includes("@")), "E7 no address in any event");
+  // (back to: ada, s3, x2)
+}
+
+// ---- L: a listed student's limits
+{
+  ok((await limitsOf(await sessionFor(S1)))?.storage_bytes === GiB, "L1 a listed student (its verified address, written in another case): the class's 1 GiB");
+  ok((await limitsOf(await sessionFor(S2)))?.storage_bytes === FREE, "L1 a removed address: the free plan");
+  ok((await limitsOf(await sessionFor(S3)))?.storage_bytes === GiB, "L1 another listed student: 1 GiB");
+  await post(`/api/admin/classes/${cls.id}/emails`, admin, { remove: ["x2@uni.test"], add: ["stale@uni.test"] });
+  ok((await limitsOf(await sessionFor(STALE)))?.storage_bytes === FREE, "L2 an address confirmed 32 days ago doesn't count");
+  await db.prepare("UPDATE identities SET email_at = ?2 WHERE account_id = ?1").bind(STALE, nowS() - 60).run();
+  ok((await limitsOf(await sessionFor(STALE)))?.storage_bytes === GiB, "L2 control: confirmed again, it counts");
+  await identity(NOBODY, "ada@uni.test.evil");
+  ok((await limitsOf(await sessionFor(NOBODY)))?.storage_bytes === FREE, "L3 an address that only contains a listed one: never");
+  await db.prepare("UPDATE identities SET email = 'ADA@uni.test' WHERE account_id = ?1").bind(NOBODY).run();
+  ok((await limitsOf(await sessionFor(NOBODY)))?.storage_bytes === FREE, "L3 a stored address not lowercased (never written so) doesn't match");
+}
+
+// ---- S: storage per student, raised only
+{
+  const path = `/api/admin/classes/${cls.id}/storage`;
+  let r = await post(path, admin, { storage_bytes: 2 * GiB });
+  ok(r.status === 200 && (await body(r))?.class?.storage_bytes === 2 * GiB, `S1 raised to 2 GiB (${r.status})`);
+  ok((await limitsOf(await sessionFor(S1)))?.storage_bytes === 2 * GiB, "S1 the student sees it at its next request");
+  r = await post(path, admin, { storage_bytes: GiB });
+  ok(r.status === 409 && (await one("SELECT storage_bytes FROM grant_classes WHERE grant_id = ?1", cls.id))?.storage_bytes === 2 * GiB, `S2 lowered: 409, unchanged (${r.status})`);
+  ok((await post(path, admin, { storage_bytes: 2 * GiB })).status === 200, "S2 the same value: 200, nothing written");
+  ok((await rows("SELECT detail FROM grant_class_events WHERE grant_id = ?1 AND action = 'storage'", cls.id)).map((x) => x.detail).join() === `${GiB} -> ${2 * GiB}`, "S3 one storage event");
+}
+
+// ---- I: instructors and TAs
+{
+  const path = `/api/admin/classes/${cls.id}/instructors`;
+  let b = await body(await post(path, admin, { add: [{ account_id: PROF }, { account_id: TA, role: "ta" }, { account_id: GONE }] }));
+  ok(b?.instructors?.map((x) => `${x.account_id === PROF ? "prof" : "ta"}:${x.role}`).join() === "prof:instructor,ta:ta", "I1 an instructor and a TA; an account being deleted isn't added", b);
+  b = await body(await post(path, admin, { add: [{ account_id: TA, role: "instructor" }] }));
+  ok(b?.instructors?.find((x) => x.account_id === TA)?.role === "instructor" && (await rows("SELECT 1 FROM grant_instructors WHERE account_id = ?1", TA)).length === 2, "I2 a changed role: the old row removed, a new row", b);
+  b = await body(await post(path, admin, { remove: [TA] }));
+  ok(b?.instructors?.length === 1, "I3 removed", b);
+  ok((await post(path, admin, { add: [{ account_id: PROF, role: "owner" }] })).status === 400, "I4 a role outside instructor and ta: 400");
+  ok((await post(path, admin, { add: [{ account_id: PROF }], remove: [PROF] })).status === 400, "I4 one account twice: 400");
+  const g = await body(await get(`/api/admin/classes/${cls.id}`, admin));
+  ok(g?.students?.map((x) => `${x.email}:${x.signed_in}`).join() === "ada@uni.test:true,s3@uni.test:true,stale@uni.test:true" && !JSON.stringify(g.students).includes(S1),
+    "I5 the read: each student's address and whether it has signed in, never an account id", g?.students);
+}
+
+// ---- N: a class ends
+{
+  const path = `/api/admin/classes/${cls.id}/emails`;
+  await post(path, admin, { remove: ["s3@uni.test"] });
+  ok((await limitsOf(await sessionFor(S3)))?.storage_bytes === FREE, "N1 an address removed: the free plan at the next request");
+  const r = await post(`/api/admin/grants/${cls.id}/revoke`, admin, { reason: "end of term" });
+  ok(r.status === 200, `N2 "end the course" is the grant's revocation (${r.status})`);
+  ok((await limitsOf(await sessionFor(S1)))?.storage_bytes === FREE, "N2 a revoked class gives nothing");
+  ok((await post(path, admin, { add: ["new@uni.test"] })).status === 409, "N2 a revoked class's list can't change");
+  ok((await post(`/api/admin/classes/${cls.id}/storage`, admin, { storage_bytes: 3 * GiB })).status === 409, "N2 nor its storage");
+  // (a class whose window passed: made, then moved back in D1)
+  const b = await body(await post("/api/admin/classes", await sessionFor(ADMIN3), { request_id: reqId(), holder: PROF, title: "Old", seats: 2, term_ends_at: term }));
+  await post(`/api/admin/classes/${b.class.id}/emails`, await sessionFor(ADMIN3), { add: ["ada@uni.test"] });
+  ok((await limitsOf(await sessionFor(S1)))?.storage_bytes === GiB, "N3 control: listed in another class, 1 GiB");
+  await db.prepare("UPDATE grants SET valid_from = ?2, valid_until = ?3 WHERE id = ?1").bind(b.class.id, nowS() - 200 * DAY, nowS() - 100 * DAY).run();
+  ok((await limitsOf(await sessionFor(S1)))?.storage_bytes === FREE, "N3 a class whose window passed gives nothing");
+  // (retention: the old class ended 100 days ago, the revoked one 10 days ago, well inside its 90)
+  await db.prepare("UPDATE grants SET revoked_at = ?2 WHERE id = ?1").bind(cls.id, nowS() - 10 * DAY).run();
+  await fetchAt("/__scheduled", { method: "POST" });
+  ok((await rows("SELECT email FROM grant_emails WHERE grant_id = ?1", b.class.id)).every((x) => x.email === "removed"), "R1 90 days after a class ended, its addresses become 'removed'");
+  ok((await rows("SELECT 1 FROM grant_class_events WHERE grant_id = ?1 AND action = 'retention'", b.class.id)).length === 1, "R1 with one retention event");
+  ok((await rows("SELECT email FROM grant_emails WHERE grant_id = ?1 AND email <> 'removed'", cls.id)).length > 0, "R1 a class that ended 10 days ago keeps its list");
+  await fetchAt("/__scheduled", { method: "POST" });
+  ok((await rows("SELECT 1 FROM grant_class_events WHERE grant_id = ?1 AND action = 'retention'", b.class.id)).length === 1, "R1 a second run adds nothing");
+}
+
+// ---- P: the purge
+{
+  const a = await sessionFor(ADMIN3);
+  const b = await body(await post("/api/admin/classes", a, { request_id: reqId(), holder: PROF, title: "Purge", seats: 5, term_ends_at: term }));
+  await post(`/api/admin/classes/${b.class.id}/emails`, a, { add: ["grace@uni.test", "other@uni.test"] });
+  await post(`/api/admin/classes/${b.class.id}/instructors`, a, { add: [{ account_id: S2, role: "ta" }] });
+  const s = await sessionFor(S2);
+  const r = await post("/api/share/delete-everything", s, { confirm: "delete" });
+  ok(r.status < 300, `P1 the student deletes everything (${r.status})`);
+  const left = await rows("SELECT email, removed_by FROM grant_emails WHERE grant_id = ?1 ORDER BY id", b.class.id);
+  ok(left[0]?.email === "removed" && left[0].removed_by === "purge" && left[1]?.email === "other@uni.test", "P1 its address leaves the list ('removed'); the others stay", left);
+  ok((await rows("SELECT 1 FROM grant_emails WHERE email LIKE 'grace@%'")).length === 0, "P1 its address is nowhere in any list");
+  ok((await rows("SELECT 1 FROM grant_instructors WHERE account_id = ?1", S2)).length === 0 && (await rows("SELECT 1 FROM grant_instructors WHERE grant_id = ?1 AND removed_by = 'purge'", b.class.id)).length === 1,
+    "P2 its instructor row is removed and no longer names it");
+}
+
+await mf.dispose();
+console.log(failures ? `${failures} of ${count} class checks failed` : `${count}/${count} class checks passed`);
+process.exit(failures ? 1 : 0);
