@@ -414,6 +414,44 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### seaborn (BSD 3-Clause)
+
+`lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
+has: its histogram bins (`seaborn/_stats/counting.py`), its KDE settings
+(`seaborn/_statistics.py`), its categorical plots' widths, jitter and
+violin scaling and its swarm placement (`seaborn/categorical.py`), and its
+"deep" palette (`seaborn/palettes.py`).
+
+```
+Copyright (c) 2012-2023, Michael L. Waskom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the project nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### xsf (BSD 3-Clause, SciPy's special-function library)
 
 `lib/scipy/special.py` ports two functions of xsf
@@ -511,6 +549,18 @@ Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
 matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
 `lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
 `font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
+
+`lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
+four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its
+error messages. The changes (clause 3 below): rewritten over Sagebrush's limits and autoscaling, `emit=` read from the
+keywords, no 3-D `zmin`/`zmax`. `lib/matplotlib/__init__.py`'s `_v_titleloc` follows matplotlib 3.11.1's
+`rcsetup.ValidateInStrings` for `axes.titlelocation` (the value kept as the location it equals).
+`lib/matplotlib/pyplot.py`'s scatter collection getters (`_scatter_getters`, `_scatter_rows`, `_unfilled`) are
+ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `PathCollection`'s color handling
+(`to_rgba_array`, the colormap call with alpha): the filled markers, the rule that a line-only marker takes the face
+color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
+point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
+(a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 
