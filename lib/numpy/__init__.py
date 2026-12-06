@@ -5997,19 +5997,23 @@ class poly1d:
 
 
 def __getattr__(name):
-    # (numpy.polynomial imported when it is first used, as NumPy imports it)
+    # (numpy.polynomial and numpy.dtypes imported when first used: np.dtypes.Float64DType after only `import numpy`,
+    # as NumPy 2.5.1's)
     if name == "polynomial":
         import numpy.polynomial
         return numpy.polynomial
+    if name == "dtypes":
+        import numpy.dtypes
+        return numpy.dtypes
     raise AttributeError(f"module 'numpy' has no attribute {name!r}")
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial"})
+    return list(set(globals()) | {"polynomial", "dtypes"})
 
 
-# (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
+# (so that `from numpy import *` gives polynomial and dtypes too, as NumPy's does: the public names, and the lazy ones)
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes"]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),

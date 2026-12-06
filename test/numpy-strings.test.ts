@@ -63,6 +63,12 @@ test("a dtype's class pickles by reference, from numpy.dtypes, as NumPy's", () =
   ]);
 });
 
+// numpy.dtypes is an attribute of numpy after only `import numpy`, as NumPy 2.5.1's (python3 -I): a fresh process
+test("np.dtypes is reachable after only `import numpy as np`", () => {
+  const got = run("import numpy as np\nprint(np.dtypes.Float64DType is type(np.dtype('f8')))");
+  assert.deepEqual(got, ["True"]);
+});
+
 // A noncontiguous array's .flat is a copy, read-only, so a write raises instead of being lost
 // (NumPy writes through its flatiter; grader's U30)
 test("a write to a noncontiguous string array's flat raises, the array unchanged", () => {
