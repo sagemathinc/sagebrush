@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import * as C from "../ci/pretest/controller.mjs";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { clean, gcpWhy, pretestVm, safeWord } from "../ci/pretest/vm.mjs";
+import { clean, gcpWhy, ownImage, pretestVm, safeWord } from "../ci/pretest/vm.mjs";
+import { opWhy, preflight } from "../ci/pretest/preflight.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const workerPath = join(root, "ci", "pretest", "worker-run.mjs");
@@ -481,7 +482,126 @@ try {
   ok(!odd.includes("token") && !odd.includes("IMG") && !odd.includes("projects/"), `a path with a query or capitals is left out (${odd})`);
   ok(clean("a\nb\tc\u0000d\u00e9") === "a b cd" && clean("abcd", 2).length <= 2 && clean({ toString: 0 }) === "" && clean("y".repeat(300)).length === 200, "clean (the controller's own words): printable only, clipped");
   const pf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/preflight.mjs"), "utf8");
-  ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 3 && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf) && /safeWord\(String\(r\.json\?\.error\?\.errors/.test(pf), "the preflight prints the allowlisted refusal on FAIL and its two INFO refusals, never on a PASS, and its reason only as a word");
+  ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 4 && /operation: HTTP \$\{r\.status\}\$\{said\(r\)\}/.test(pf) && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf) && /safeWord\(String\(r\.json\?\.error\?\.errors/.test(pf), "the preflight prints the allowlisted refusal on FAIL, on an unreadable operation and on its two INFO refusals, never on a PASS, and its reason only as a word");
+}
+
+// ---- the preflight's check 5 waits for GCP's refusal (Dec 6: an insert from debian-cloud is ACCEPTED (200) and refused
+// in its operation by compute.trustedImageProjects; the old check deleted at once, cancelling every insert unrefused)
+{
+  const P = "projects/sagebrush-pretest", Z = "us-central1-a", TRUSTED = "constraints/compute.trustedImageProjects";
+  const refusedOp = { status: "DONE", error: { errors: [{ code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated for project sagebrush-pretest. Use of images from project debian-cloud is prohibited.` }] } };
+  // (a fake Compute API: checks 1-3 and 4 refused as designed; check 5 as `five` says; every call recorded)
+  const fake = (five = {}) => {
+    const calls = [], vms = new Map();
+    let polls = 0, cancelled = false;
+    const api = async (method, path) => {
+      calls.push(`${method} ${path}`);
+      const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
+      if (method === "POST" && path === `/zones/${Z}/instances`) {
+        if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.insert) return five.insert;
+        if (!five.noVm) vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
+        return { status: 200, json: { name: "operation-123-abc", status: "RUNNING" } };
+      }
+      if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
+      if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
+      if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
+      if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
+        polls++;
+        if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
+        if (five.opAlwaysThrows) throw new TypeError("fetch failed");
+        if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
+        if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.appearsBetween && !vms.has(five.appearsBetween) && !cancelled) { vms.set(five.appearsBetween, "RUNNING"); return { status: 200, json: { status: "DONE" } }; }
+        if (polls < 3 || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
+        const done = five.op ?? refusedOp;
+        if (done === refusedOp || done.error) vms.delete("pretest-w-preflight-1");
+        return { status: 200, json: done };
+      }
+      if (method === "GET" && path.startsWith("/regions/")) return { status: 403, json: {} };
+      if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-x", status: "READY" }] } };
+      return { status: 403, json: { error: { errors: [{ reason: "forbidden" }] } } };
+    };
+    return { api, calls };
+  };
+  const run = async (five, waitMs = 20_000) => {
+    const out = [], f = fake(five);
+    // (a fake clock: sleeps advance it, and an operation read takes five.lag ms of it)
+    let t = 0;
+    const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
+    const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
+    return { okAll, out, calls: f.calls, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
+  };
+  let r = await run({});
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`) && !r.left, `refused in its operation, the constraint named: PASS (${r.five})`);
+  ok(r.calls.indexOf(`GET /zones/${Z}/operations/operation-123-abc`) < r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) || !r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`), "the check waits for the operation before it deletes anything");
+  ok(!r.five.includes("prohibited") && !r.five.includes("debian-cloud is"), "the operation's free text is never printed, only its code and the constraint's name");
+  r = await run({ op: { status: "DONE" } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("the insert succeeded") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `the insert went through: FAIL, and the VM is deleted (${r.five})`);
+  r = await run({ vmStatus: "RUNNING" });
+  ok(!r.okAll && r.five.includes("the VM is RUNNING") && !r.left, `a VM that boots: FAIL at once (${r.five})`);
+  r = await run({ disk: { status: 200, json: { sourceImage: "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201" } } });
+  ok(!r.okAll && r.five.includes("its boot disk exists, not from this project's images"), `a boot disk from the foreign image: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
+  ok(!r.okAll && r.five.includes("for another reason: ZONE_RESOURCE_POOL_EXHAUSTED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
+  r = await run({ op403: true });
+  ok(!r.okAll && r.five.includes("the insert's operation: HTTP 403") && r.five.includes("compute.zoneOperations.get"), `an unreadable operation: FAIL, naming the missing right (${r.five})`);
+  r = await run({ op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `no answer in time: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE" }, stuck: true });
+  ok(!r.okAll && r.left === "  !! pretest-w-preflight-1 may still exist in us-central1-a: an admin must check and delete it", "a VM that won't go away is reported for an admin");
+  // (Codex on #4927: a throw while waiting, and an insert still pending at the timeout with no VM yet, both left the
+  //  cleanup undone)
+  r = await run({ opThrows: 1 });
+  ok(!r.okAll && r.five.includes("waiting on it failed (TypeError)") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `a throw while waiting: FAIL, and the VM is still deleted (${r.five})`);
+  // (Codex on #4927: check 4's insert accepted, its VM appearing just as its operation reads DONE, after an instance read
+  //  said 404: read in that order, cleanup saw "404 and DONE" and sent no DELETE)
+  r = await run({ four: { status: 200, json: { name: "operation-123-abc" } }, appearsBetween: "pretest-w-preflight-0" });
+  ok(r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-0`) && !r.left, "a VM that appears as its operation completes is still deleted (the operation is read before the instance)");
+  r = await run({ opAlwaysThrows: true });
+  ok(!r.okAll && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && r.left !== undefined, "every operation read throws: the VM is still sent DELETE, and the run fails with the admin line (the insert can't be confirmed settled)");
+  r = await run({ op: "never", noVm: true }, 4000);
+  const del = r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`);
+  ok(!r.okAll && r.five.includes("no answer within 4 s") && del > 0 && r.calls.slice(del).some((c) => c === `GET /zones/${Z}/operations/operation-123-abc`) && !r.left, "an insert still pending at the timeout, no VM yet: a DELETE is sent and the insert's operation is followed to DONE before it counts as gone");
+  r = await run({ insert: { status: 412, json: { error: { message: `Constraint ${TRUSTED} violated`, errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes("HTTP 412"), `a refusal at once (412) still passes (${r.five})`);
+  r = await run({ four: { status: 200, json: { name: "operation-4" } } });
+  ok(!r.okAll && /^FAIL 4\. .*accepted, where IAM should have refused it/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 accepted at all: FAIL (IAM must refuse it at once)");
+  r = await run({ insert: { status: 400, json: { error: { message: "Invalid value for field", errors: [{ reason: "invalid" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 that doesn't name the constraint proves nothing");
+  // (Codex on #4927, items 3-5 and its backlog: only the refusal a check is about passes it; the deadline counts request
+  //  time; the constraint is found in any of an operation's errors; a failed operation with no errors list says so)
+  r = await run({ insert: { status: 400, json: { error: { message: "Constraint constraints/compute.requireShieldedVm violated for project sagebrush-pretest", errors: [{ reason: "badRequest" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 naming another constraint: FAIL");
+  r = await run({ insert: { status: 412, json: { error: { message: "Constraint constraints/gcp.resourceLocations violated", errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 412 naming another constraint: FAIL");
+  r = await run({ insert: { status: 403, json: { error: { message: "Required 'compute.images.useReadOnly' permission for 'projects/debian-cloud/global/images/debian-12'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "check 5 refused by IAM, not the policy: FAIL");
+  const four = (message) => ({ four: { status: 403, json: { error: { message, errors: [{ reason: "forbidden" }] } } } });
+  r = await run(four("Required 'compute.instances.create' permission to create instance from the specified image."));
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused for another permission: FAIL");
+  r = await run(four(`Required 'compute.images.getFromFamily' permission for '${P}/global/images/family/pretest-base'`));
+  ok(r.okAll && /^PASS 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on the family lookup (getFromFamily): PASS");
+  r = await run({ lag: 80 }, 20);
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && /refused only after|no answer within/.test(r.five), `a refusal that comes after the deadline, counting request time: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
+  ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
+  r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });
+  ok(!r.okAll && r.five.includes("its operation failed for another reason: HTTP 403"), `a failed operation with no errors list isn't "succeeded" (${r.five})`);
+  const w = opWhy({ error: { errors: [{ code: "CONDITION_NOT_MET", message: `${TRUSTED} Bearer ya29.secret` }, { code: "bad code!" }] } });
+  ok(w.named && w.text === `CONDITION_NOT_MET [omitted]; ${TRUSTED}` && !w.text.includes("ya29"), `opWhy: codes as words, the constraint as a fixed name, nothing else (${w.text})`);
+  ok(opWhy(undefined).text === "" && !opWhy({ error: { errors: "x" } }).named, "opWhy of no operation or a malformed one: nothing");
+}
+
+// ---- a worker's boot image is one of this project's pretest-img-* images, checked before any insert (sec2, Dec 6)
+{
+  ok(ownImage("global/images/pretest-img-20261206-d76abe41") && ownImage("global/images/pretest-img--x") && ownImage(`global/images/pretest-img-${"x".repeat(51)}`), "this project's pretest-img-* images, any name Compute allows (pretest-img--x, 63 characters): allowed");
+  ok(!ownImage(`global/images/pretest-img-${"x".repeat(52)}`), "a 64-character name (past Compute's limit): refused");
+  for (const bad of ["projects/debian-cloud/global/images/family/debian-12", "global/images/family/pretest-img", "global/images/pretest-base-20261204", "projects/sagebrush-pretest/global/images/pretest-img-x", "global/images/pretest-img-x/../../debian", "global/images/pretest-img-", "global/images/pretest-img-X", "https://compute.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12", undefined, ""])
+    ok(!ownImage(bad), `refused: ${bad}`);
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/vm.mjs"), "utf8");
+  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body)');
+  ok(at > 0 && post > at, "create checks the very sourceImage it sends, before the insert");
 }
 
 // ---- a VM refusal's own words reach the controller's log, never the line (Codex on #4644: the service dropped them)
