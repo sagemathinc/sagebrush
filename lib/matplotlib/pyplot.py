@@ -797,6 +797,17 @@ def _rgba_list(c):
     return [_to_rgba(v if isinstance(v, str) else tuple(v)) for v in c]
 
 
+def _css_own_alpha(v):
+    """a color scatter's c= gives a point, as drawn: with its own alpha when it has one below 1 (an RGBA tuple, a
+    "#rrggbbaa" string), as matplotlib's facecolors keep it"""
+    css = to_color(_to_rgba(v) if isinstance(v, str) else v)
+    a = _to_rgba(v)[3] if isinstance(v, str) else float(v[3]) if isinstance(v, (tuple, list)) and len(v) == 4 else 1.0
+    if not 0 <= a < 1 or not css.startswith("#") or len(css) != 7:
+        return css
+    return "rgba(%d, %d, %d, %s)" % (int(css[1:3], 16), int(css[3:5], 16), int(css[5:7], 16),
+                                     ("%.6f" % a).rstrip("0").rstrip(".") or "0")
+
+
 def _mapped_css(t, cmap, alpha=None):
     """the CSS colors of normalized values t through a colormap object, as drawn: 'none' (no fill) for the
     transparent "bad" color (a value the norm masked, or a map of no colors); alpha, if given, replacing each color's
@@ -2108,8 +2119,7 @@ class Axes:
                     alpha = None
                 clim = (nrm.vmin, nrm.vmax)
             else:
-                colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
-                          for v in carr]
+                colors = ["none" if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)
