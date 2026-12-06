@@ -157,6 +157,27 @@ for m, n in ((sympy, "abc"), (matplotlib, "animation"), (plotly, "express"), (sy
     "_nope True True True None", "sagebrush_no_such_name True True True None", "sagebrush_no_such_name True True True None", ""].join("\n"));
 });
 
+test("a miss's name and obj are AttributeError's slots, never its instance dict, as CPython's", () => {
+  // (as CPython 3.14 with SymPy and NumPy: popping obj or name from __dict__ finds nothing and leaves them; a plain
+  // AttributeError's name and obj are None until set, and pickle with name kept and obj not)
+  const out = run(`
+import pickle
+import sympy, numpy
+for m, n in ((sympy, "abc"), (numpy, "_nope"), (numpy, "sagebrush_no_such_name")):
+    try:
+        getattr(m, n)
+    except AttributeError as e:
+        print(n, e.__dict__.pop("obj", None), e.__dict__.pop("name", None), e.obj is m, e.name)
+e = AttributeError("m")
+print(e.name, e.obj)
+e.name, e.obj, e.foo = "n", [1], 3
+r = pickle.loads(pickle.dumps(e))
+print("name" in e.__dict__, "obj" in e.__dict__, r.args, r.name, r.obj, r.foo)
+`);
+  assert.equal(out, ["abc None None True abc", "_nope None None True _nope", "sagebrush_no_such_name None None True sagebrush_no_such_name",
+    "None None", "False False ('m',) n None 3", ""].join("\n"));
+});
+
 test("the builtin AttributeError as before: a miss's error re-initialised, a subclass's own `name` and an instance's, pickled; a module __getattr__'s error keeps the name and obj it set", () => {
   // (as CPython 3.14: the facade sets name and obj on its own misses only, never on an error user code raises)
   const out = run(`

@@ -121,3 +121,18 @@ class ReviewRange(pd.RangeIndex, metaclass=_ReviewMeta):
 
 
 case("subclass.metaclass-name", lambda: (lambda e: (type(e).__name__, str(e), e.name))(raised(ReviewRange(0, 3), "no_such_name")))
+
+# (a private name of the module or an object: exactly the builtin AttributeError, name and obj out of the instance
+# dict, pickled as pandas' with name kept and obj not (a Series or ndarray obj would not unpickle), as pandas 3.1.1's)
+def private_row(o):
+    e = raised(o, "_x")
+    r = __import__("pickle").loads(__import__("pickle").dumps(e))
+    return (type(e) is builtins.AttributeError, e.name, e.obj is o, "name" in e.__dict__, "obj" in e.__dict__,
+            e.__dict__.pop("obj", None), type(r) is builtins.AttributeError, r.args == e.args, r.name, r.obj)
+
+
+case("private-builtin", lambda: [private_row(o) for o in (pd, pd.errors, s, df, df.columns)])
+# (a public name's hinted error: name and obj out of the instance dict too, pickled without obj)
+case("public-slots", lambda: [(lambda e, r: ("name" in e.__dict__, "obj" in e.__dict__, e.obj is o, r.name, r.obj))(
+    raised(o, "no_such_name"), __import__("pickle").loads(__import__("pickle").dumps(raised(o, "no_such_name"))))
+    for o in (pd, s, df, df.columns)])

@@ -26,7 +26,8 @@ class AttributeError(_BuiltinAttributeError):
     core library's, which the runtime adds to `from pandas import name`'s ImportError too). Named as the builtin, so
     that a traceback reads as CPython's; the hint is made only when it is shown, so hasattr() costs no more."""
     __module__ = "builtins"
-    name = _pd_hint = _hint = None
+    # (name and obj: the builtin's slots, out of the instance dict, as CPython's)
+    _pd_hint = _hint = None
 
     def __str__(self):
         # (_pd_hint: missing()'s; _hint: the runtime's, from __sagebrush_missing__)
@@ -47,8 +48,8 @@ NotInSagebrushYet = AttributeError
 
 
 def context(e, name, obj):
-    """the error e of a miss, with its name and obj set after it is made, as CPython's (NotInSagebrushYet pickles by its
-    __reduce__: name kept, obj not)"""
+    """the error e of a miss, with its name and obj set after it is made, in the builtin's slots, as CPython's (pickled
+    with name kept and obj not)"""
     e.name = name
     e.obj = obj
     return e
@@ -66,9 +67,9 @@ def hint(what):
 def missing(message, h, name, obj=None):
     """the AttributeError for `name`, missing from `obj`: CPython's `message`, name and obj, and for a public name the
     hint that h, a hook or a class's name, gives when shown"""
-    e = context(NotInSagebrushYet(message), name, obj)
-    # (a private name: the message alone, no hint; pickled as the builtin, name kept and obj not, as CPython's)
+    # (a private name: exactly the builtin AttributeError, the message alone, as pandas')
     if name.startswith("_"):
-        return e
+        return context(_BuiltinAttributeError(message), name, obj)
+    e = context(NotInSagebrushYet(message), name, obj)
     e._pd_hint = h
     return e

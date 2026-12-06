@@ -860,11 +860,11 @@ function descrMisses(d: any, o: any): boolean {
   return p !== undefined && p(d, o);
 }
 
-// (a miss's name and obj, set on its error as CPython's: name in the instance dict, so pickled; obj an attribute
-// kept out of the instance dict, so of the pickled state, as CPython's AttributeError_getstate keeps only name)
+// (a miss's name and obj, set on its error as CPython's: in AttributeError's name and obj slots (types.ts), never
+// the instance dict; pickled, name kept and obj not, as CPython's AttributeError_getstate)
 export function missingNameObj(e: any, name: any, obj: any): any {
-  e.name = name;
-  Object.defineProperty(e, "obj", { value: obj, writable: true, enumerable: false, configurable: true });
+  Object.defineProperty(e, "$attr_name", { value: name, writable: true, enumerable: false, configurable: true });
+  Object.defineProperty(e, "$attr_obj", { value: obj, writable: true, enumerable: false, configurable: true });
   return e;
 }
 

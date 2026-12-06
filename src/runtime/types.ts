@@ -1208,6 +1208,30 @@ exc("KeyError", LookupError, (c) => {
 });
 exc("AssertionError", Exception);
 const AttributeError = exc("AttributeError", Exception);
+// (CPython's name and obj members: slots kept out of the instance dict, None until set; pickled as CPython's
+// AttributeError_reduce, (type, args, state) with state the instance dict, name and args, never obj, restored by
+// setattr as BaseException's __setstate__)
+for (const k of ["name", "obj"]) {
+  const slot = "$attr_" + k;
+  getset(AttributeError, k, (o: any) => o[slot] ?? null, (o: any, v: any) => void setAttrSlot(o, slot, v), (o: any) => void delete o[slot]);
+}
+function setAttrSlot(o: any, slot: string, v: any): void {
+  Object.defineProperty(o, slot, { value: v, writable: true, enumerable: false, configurable: true });
+}
+method(AttributeError, "__reduce__", (self: any) => {
+  const state = new PyDict();
+  for (const k of attrNames(self)) if (k !== "args") dictSet(state, k, self[k]);
+  if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
+  dictSet(state, "args", self.args ?? tuple([]));
+  return tuple([typeOf(self), self.args ?? tuple([]), state]);
+});
+method(AttributeError, "__setstate__", (self: any, state: any) => {
+  if (state !== null) {
+    if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    for (const k of O.toArray(state)) setattr(self, k, dictGet(state, k));
+  }
+  return null;
+});
 // The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
 // have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint
 // of its hook, _hint (where to search for what Sagebrush has), made only when it is shown: a miss that hasattr()
@@ -1217,7 +1241,7 @@ export const NotYetError = objectType("AttributeError", [AttributeError], new Ma
 const notYetStr = method(NotYetError, "__str__", (self: any) => {
   const s = BaseException.$dict.get("__str__")(self);
   const h = self._hint;
-  const r = h === undefined || h === null ? "" : callObj(h, [self.name]);
+  const r = h === undefined || h === null ? "" : callObj(h, [self.$attr_name ?? null]);
   return typeof r === "string" ? s + r : s;
 });
 method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(self))})`);
@@ -1225,7 +1249,7 @@ method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(
 // AttributeError, as CPython's error for the same miss does)
 method(NotYetError, "__reduce__", (self: any) => {
   const state = new PyDict();
-  dictSet(state, "name", self.name ?? null);
+  dictSet(state, "name", self.$attr_name ?? null);
   return tuple([AttributeError, tuple([notYetStr(self)]), state]);
 });
 exc("BufferError", Exception);
