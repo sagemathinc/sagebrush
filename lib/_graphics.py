@@ -1788,11 +1788,13 @@ def _mpl_set_lim(lo, hi):
 _MPL_STEPS = (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20)
 
 
-def mpl_ticks(vmin, vmax, nbins):
+def mpl_ticks(vmin, vmax, nbins, three_d=False):
     """The ticks matplotlib's AutoLocator puts on an axis from vmin to vmax
     with room for `nbins` intervals (MaxNLocator.tick_values with at least
     two ticks in range; ported from matplotlib.ticker, NOTICE.md), including
-    the ticks just outside the range, as its get_xticks() lists them."""
+    the ticks just outside the range, as its get_xticks() lists them.  three_d:
+    an axis of a 3-D Axes, whose raw step matplotlib takes 23/24 of (ported from
+    Matplotlib 3.11.1's tick locator, matplotlib License, PSF-based)."""
     vmin, vmax = _mpl_nonsingular(min(vmin, vmax), max(vmin, vmax), 1e-13, 1e-14)
     dv = vmax - vmin
     if not math.isfinite(dv):  # (a span past the doubles: matplotlib's numpy.arange fails)
@@ -1803,6 +1805,8 @@ def mpl_ticks(vmin, vmax, nbins):
     _vmin, _vmax = vmin - offset, vmax - offset
     steps = [s * scale for s in _MPL_STEPS]
     raw = (_vmax - _vmin) / nbins
+    if three_d:
+        raw = raw * 23 / 24
     large = [i for i, s in enumerate(steps) if s >= raw]
     istep = large[0] if large else len(steps) - 1
     if offset:  # (more slop when the offset is large for the step)
@@ -2726,8 +2730,10 @@ class Panel:
         parts.append(", ".join(shown) if shown else "empty")
         xl = (" (%s)" % plain(o["xlabel"])) if o.get("xlabel") else ""
         yl = (" (%s)" % plain(o["ylabel"])) if o.get("ylabel") else ""
-        parts.append("x%s from %s to %s%s, y%s from %s to %s%s" % (
-            xl, _short(xlo), _short(xhi), " log scale" if xlog else "", yl, _short(ylo), _short(yhi), " log scale" if ylog else ""))
+        # (not a 3-D Axes' 2-D view, which its scene describes with its own ranges: plot_ranges False)
+        if o.get("plot_ranges", True):
+            parts.append("x%s from %s to %s%s, y%s from %s to %s%s" % (
+                xl, _short(xlo), _short(xhi), " log scale" if xlog else "", yl, _short(ylo), _short(yhi), " log scale" if ylog else ""))
         return "; ".join(parts)
 
 
