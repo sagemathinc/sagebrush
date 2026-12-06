@@ -112,8 +112,14 @@ def coll(p):
     cols = o.get("colors") or [o.get("color")]
     sizes = [(2 * r / PT) ** 2 for r in o["sizes"]] if o.get("sizes") else [(2 * o.get("size", 3.5) / PT) ** 2]
     ew = o.get("linewidth")  # (the markers' edge width in points, as scatter's linewidths)
-    return {"offsets": [[x, y] for x, y in zip(p.xs, p.ys)], "face": [_rgba(c) for c in cols],
-            "edge": [_rgba(o["edgecolor"])] if o.get("edgecolor") else [], "sizes": sizes,
+    # (alpha= replaces each color's alpha, the edges' too, as matplotlib's collection; a marker of lines with no edge
+    # color given is drawn in its face colors, matplotlib's edgecolors "face")
+    a = o.get("alpha")
+    with_alpha = lambda c: _rgba(c)[:3] + [float(a)] if a is not None else _rgba(c)
+    face = [with_alpha(c) for c in cols]
+    from matplotlib.pyplot import _unfilled
+    edge = [with_alpha(o["edgecolor"])] if o.get("edgecolor") else face if _unfilled(o.get("marker", "o")) else []
+    return {"offsets": [[x, y] for x, y in zip(p.xs, p.ys)], "face": face, "edge": edge, "sizes": sizes,
             "lw": [ew] if ew is not None else []}
 def frame(ax):
     return {"xlim": [float(v) for v in ax.get_xlim()], "ylim": [float(v) for v in ax.get_ylim()],
@@ -191,6 +197,63 @@ out = scat(ax)
 d = TIPS.copy(); d.loc[3, "tip"] = np.nan
 ax = sns.scatterplot(data=d, x="bill", y="tip", hue="sex", palette="muted")
 out = scat(ax)
+'''),
+    ('scatter-hue-order-subset', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="day", hue_order=["Sun", "Thu"])
+out = scat(ax)
+'''),
+    ('scatter-hue-order-subset-alpha', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="day", hue_order=["Sun", "Thu", "Mon"], alpha=0.5, legend=False)
+out = scat(ax)
+'''),
+    ('scatter-x-marker-alpha', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", marker="x", alpha=0.5, color="green")
+out = scat(ax)
+'''),
+    ('scatter-plus-marker-hue', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="sex", marker="+")
+out = scat(ax)
+'''),
+    ('scatter-hue-set2', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="day", palette="Set2")
+out = scat(ax)
+'''),
+    ('scatter-num-brief-viridis', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="tip", palette="viridis")
+out = scat(ax)
+'''),
+    ('scatter-num-full', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="bill", legend="full")
+out = scat(ax)
+'''),
+    ('scatter-num-brief-int', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="size", legend="brief")
+out = scat(ax)
+'''),
+    ('scatter-num-brief-negative-norm', r'''
+d = pd.DataFrame({"x": np.arange(9.0), "y": np.arange(9.0) ** 2, "v": [-3, -2, -1, 0, 1, 2, 3, 4, 5]})
+ax = sns.scatterplot(data=d, x="x", y="y", hue="v", hue_norm=(-5, 5))
+out = scat(ax)
+'''),
+    ('palettes', r'''
+out = {}
+for a in [("Set2", 3), ("Set2",), ("Paired", 2), ("Set3", 14), ("tab20c", 4), ("Set2_r", 3), ("viridis", 5),
+          ("Blues_r",), ("viridis_d", 4), ("Set2_d", 3), ("rocket", 3), ("rocket_r", 5), ("icefire", 4),
+          ("icefire_r",), ("hls",), ("hls", 4), ("hls", 3, 0.5), ("ch:s=.25,rot=-.25", 3), ("ch:.25,-.25_r", 4),
+          ("ch:",), ("blend:red,blue", 3), ("blend:#7AB,#EDA,0.2", 6), ("deep6",), ("colorblind6", 8),
+          ("nope",), ("jet",), ("foo_d",)]:
+    try:
+        out[repr(a)] = [[float(v) for v in c] for c in sns.color_palette(*a)]
+    except ValueError as e:
+        out[repr(a)] = "ValueError: %s" % e
+'''),
+    ('bar-hue-order-subset', r'''
+ax = sns.barplot(data=TIPS, x="sex", y="tip", hue="day", hue_order=["Sun", "Thu"], errorbar=None)
+out = bars(ax)
+'''),
+    ('bar-hue-palette-set2', r'''
+ax = sns.barplot(data=TIPS, x="day", y="tip", hue="sex", palette="Set2", order=["Sun", "Fri"], errorbar=None)
+out = bars(ax)
 '''),
     ('bar-mean-ci-seed', r'''
 ax = sns.barplot(data=TIPS, x="day", y="tip", seed=0)
