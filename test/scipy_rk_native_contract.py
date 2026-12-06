@@ -1,0 +1,44 @@
+# The native Runge-Kutta arithmetic's contract (_numpy._rk_*, used by lib/scipy/integrate.py):
+# its results on direct calls, its fallbacks (None: the caller's Python loop computes it), that a
+# step overwrites every stage row of K, and that the Butcher tables stay as registered.
+import copy
+import math
+import _numpy as N
+import scipy.integrate as I
+from scipy.integrate import solve_ivp
+
+K = [[0.5, 1.5], [0.25, -1.0], [2.0, 3.0]]
+assert N._rk_stage([1.0, 2.0], K, [(0, 0.2), (1, 0.3)], 0.1) == [1.0 + (0.5 * 0.2 + 0.25 * 0.3) * 0.1, 2.0 + (1.5 * 0.2 + -1.0 * 0.3) * 0.1]
+assert N._rk_bcomb([1.0, 2.0], K, [0.1, 0.0, 0.9], 0.1) == [1.0 + 0.1 * (0.5 * 0.1 + 0.25 * 0.0 + 2.0 * 0.9), 2.0 + 0.1 * (1.5 * 0.1 + -1.0 * 0.0 + 3.0 * 0.9)]
+e0 = abs((0.5 * 0.1 + 2.0 * -0.2) * 0.1 / 1.5)
+e1 = abs((1.5 * 0.1 + 3.0 * -0.2) * 0.1 / 2.5)
+assert N._rk_error_norm(K, [0.1, 0.0, -0.2], None, None, 0.1, [1.5, 2.5]) == math.sqrt((0.0 + e0 * e0 + e1 * e1) / 2)
+assert N._rk_scale([1e-6, 1e-6], [1e-3, 1e-3], [1.0, -2.0], [1.5, 2.5]) == [1e-6 + 1.5 * 1e-3, 1e-6 + 2.5 * 1e-3]
+assert N._rk_error_norm(K, [0.1], None, None, 0.1, []) == 0.0
+# the fallbacks: an int, a bigint, a NaN, an inf, a complex, a tuple for a list, an overflowing result
+for y in ([1, 2.0], [2 ** 70, 2.0], [float("nan"), 2.0], [math.inf, 2.0], [1j, 2.0], (1.0, 2.0)):
+    assert N._rk_stage(y, K, [(0, 0.2)], 0.1) is None, y
+assert N._rk_stage([1e308, 2.0], [[1e308, 1.0]], [(0, 10.0)], 10.0) is None
+assert N._rk_stage([1.0, 2.0], [[1, 2]], [(0, 0.2)], 0.1) is None
+assert N._rk_bcomb([1.0, 2.0], K, [0.1, 0.0], math.nan) is None
+# -0.0 and integral floats come back as floats with their signs
+r = N._rk_stage([-0.0, 3.0], [[0.0, 1.0]], [(0, 0.0)], 0.5)
+assert math.copysign(1.0, r[0]) == 1.0 and type(r[1]) is float and r[1] == 3.0
+
+# a step overwrites every stage row: no NaN sentinel survives
+for tab in (I._RK23, I._RK45, I._DOP853):
+    n = 3
+    K = [[math.nan] * n for _ in range(len(tab["C"]) + 1 + len(tab.get("C_EXTRA", ())))]
+    f = lambda t, y: [y[1], -y[0], 0.5 * y[2]]
+    y0 = [1.0, 0.0, 2.0]
+    I._rk_step(f, 0.0, y0, f(0.0, y0), 0.01, tab, K)
+    for k in range(len(tab["C"]) + 1):
+        assert not any(v != v for v in K[k]), (tab["order"], k)
+
+# the tables stay as registered: same objects, same contents, after solves through every path
+snap = {name: (id(getattr(I, name)), copy.deepcopy(getattr(I, name))) for name in ("_RK23", "_RK45", "_DOP853")}
+for method in ("RK23", "RK45", "DOP853"):
+    solve_ivp(lambda t, y: [y[1], -y[0]], (0, 2), [1.0, 0.0], method=method, dense_output=True)
+for name, (ident, contents) in snap.items():
+    assert id(getattr(I, name)) == ident and getattr(I, name) == contents, name
+print("rk native contract: ok")
