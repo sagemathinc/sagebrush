@@ -11,7 +11,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as C from "../ci/pretest/controller.mjs";
-import { gcpWhy } from "../ci/pretest/vm.mjs";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { clean, gcpWhy, pretestVm } from "../ci/pretest/vm.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const workerPath = join(root, "ci", "pretest", "worker-run.mjs");
@@ -470,10 +472,83 @@ try {
   const long = "x ".repeat(88) + "AIzaSyKEYKEYKEYKEYKEYKEYKEYKEYKEYKEYKEYKEYKEY end";
   const clipped = gcpWhy(said(long));
   ok(clipped.length <= 200 && !/AIza|KEY/.test(clipped), `a key at the clip's edge leaves nothing of itself, as it is redacted before the clip (${clipped.length} chars)`);
-  ok(gcpWhy(said("a\nb\tc\u0000d\u00e9")) === "a?b?c?d?", "non-printables in the message are replaced");
+  ok(gcpWhy(said("a\nb\tc\u0000d\u00e9")) === "a b cd", "line breaks and tabs become spaces; other non-printables are removed (before the token rules)");
+  // (Codex on #4644: tokens in other shapes)
+  const shapes = {
+    "an unsigned JWT whose JSON begins with a space": "jwt eyAiYWxnIjogIm5vbmUiIH0.eyAic3ViIjogIngiIH0.",
+    "a five-part encrypted JWT": "jwe eyJhbGciOiJSU0EtT0FFUCJ9.a2V5.aXY.Y2lwaGVy.dGFn",
+    "a standard Base64 key with a slash": "key " + Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => (i === 15 ? 252 : 0))).toString("base64"),
+    "a Bearer value after a colon": "Bearer: xyz123abc",
+    "an OAuth token split by a zero-width space": "token ya29.abc\u200bdefSECRET",
+  };
+  for (const [what, text] of Object.entries(shapes)) {
+    const out = gcpWhy(said(text));
+    const tail = text.split(/[\s:]+/).pop().replace(/\u200b/g, "");
+    ok(out.includes("[redacted]") && !out.includes(tail.slice(-6)) && !/SECRET|xyz123/.test(out), `${what}: redacted (${out})`);
+  }
+  ok(gcpWhy({ json: { error: { message: { toString: 0 } } } }) === "" && clean("abcd", 2).length <= 2 && clean("abcd", 0) === "", "a message that can't be made a string: nothing; a tiny limit is kept");
+  ok(gcpWhy(said(real.replace("'projects/sagebrush-pretest'", "'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-run-12-0'"))).includes("instances/pretest-w-run-12-0"), "a resource path (hyphenated, with slashes) is kept, not taken for a key");
   ok(gcpWhy(said("y".repeat(10) + " " + "z ".repeat(300))).length === 200, "a long message is clipped to 200 characters");
   const pf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/preflight.mjs"), "utf8");
   ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 3 && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf), "the preflight prints GCP's message on its FAIL lines and its two INFO refusals, never on a PASS");
+}
+
+// ---- a VM refusal's own words reach the controller's log, never the line (Codex on #4644: the service dropped them)
+{
+  const words = "list images: 403: Required 'compute.images.list' permission for 'projects/sagebrush-pretest'";
+  const refuse = (code) => fakeVm({ create: () => { throw Object.assign(new Error(words), { code }); } });
+  const r = await C.runShard(refuse("image"), base);
+  ok(r.final.outcome === "infra" && r.final.detail === words, "a refused create keeps its error's words on the attempt (sanitized)");
+  const line = await C.measurePr(refuse("image"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(C.detailsOf(line).includes(words) && !JSON.stringify(line).includes("compute.images.list"), "the measured line carries them for the log only: never serialized (a train's check posts its line)");
+  const lineR = await C.measurePr(refuse("rights"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(lineR.outcome === "rights" && C.detailsOf(lineR)[0] === words, "a refusal of rights carries GCP's words too");
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/controller.mjs"), "utf8");
+  ok(/for \(const d of detailsOf\(line\)\) log\(`PR \$\{pr\}: \$\{d\}`\)/.test(src) && /should have \(PR \$\{pr\}\): stopped\$\{detailsOf\(line\)\.length/.test(src) && /l\.slice\(0, 600\)/.test(src), "main logs each attempt's words and puts the first in a rights stop; preflight lines keep 600 characters");
+}
+
+// ---- vm.mjs's refusals carry GCP's words, redacted (Codex on #4644): images list, insert 409, quota and 503
+{
+  const d5 = mkdtempSync(join(tmpdir(), "pretest-vmwords-"));
+  const keygen = (cmd, args) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.kill = () => {};
+    setImmediate(() => {
+      const f = args[args.indexOf("-f") + 1];
+      writeFileSync(f, "private"); writeFileSync(f + ".pub", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA pretest\n");
+      child.stdout.end();
+      child.emit("close", 0);
+    });
+    return child;
+  };
+  const TOKEN = "ya29.LEAKLEAKLEAKLEAKLEAK";
+  const vmWith = (insert, images = null) => {
+    const logs = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return images ?? { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: [] } };
+      if (method === "POST" && path.endsWith("/instances")) return insert();
+      if (method === "DELETE") return { status: 404, json: {} };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: keygen, sleep: async () => {}, tmp: join(d5, "k"), ledger: join(d5, `l${Math.random()}.jsonl`), log: (o) => logs.push(o), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    return { vm, logs };
+  };
+  const refusal = (status, message, reason = "forbidden") => ({ status, json: { error: { code: status, message: `${message} (token ${TOKEN})`, errors: [{ reason }] } } });
+  const why = async (vm) => { try { await vm.create({ run: "7-x", shard: "0" }); return "created"; } catch (e) { return e.message; } }; // (a VmError's message begins with its code)
+  try {
+    const img = await why(vmWith(() => refusal(500, "x"), refusal(403, "Required 'compute.images.list' permission")).vm);
+    ok(/^image: list images: 403: Required 'compute\.images\.list' permission/.test(img) && !img.includes("LEAK"), `the images list's refusal names the permission, its token redacted (${img})`);
+    const exists = await why(vmWith(() => refusal(409, "The resource 'projects/p/zones/us-central1-a/instances/pretest-w-7-x-0' already exists", "alreadyExists")).vm);
+    ok(/^exists: .* already exists: The resource 'projects\/p\/zones\/us-central1-a\/instances\/pretest-w-7-x-0' already exists/.test(exists) && !exists.includes("LEAK"), `an insert 409 keeps GCP's words (${exists})`);
+    const q = vmWith(() => refusal(503, "The zone does not have enough resources available", "resourceNotReady"));
+    const cap = await why(q.vm);
+    ok(/^capacity: no zone had spot capacity for any type \(last: 503 resourceNotReady: The zone does not have enough resources available/.test(cap) && !cap.includes("LEAK"), `a 503 that ends the zones keeps its words in the capacity error (${cap})`);
+    ok(q.logs.some((l) => l.vm === "insert_refused" && /not have enough resources/.test(l.message ?? "") && !String(l.message).includes("LEAK")), "...and in the insert_refused log record");
+    const quota = await why(vmWith(() => refusal(403, "Quota 'CPUS' exceeded. Limit: 8.0 in region us-central1", "quotaExceeded")).vm);
+    ok(/last: 403 quotaExceeded: Quota 'CPUS' exceeded\. Limit: 8\.0/.test(quota), `a quota refusal keeps the limit it names (${quota})`);
+  } finally { rmSync(d5, { recursive: true, force: true }); }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

@@ -48,17 +48,25 @@ const HOSTKEY = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
 const SSH_USER = "pretest";
 const GONE = new Set(["STOPPING", "STOPPED", "TERMINATED", "SUSPENDING", "SUSPENDED"]);
 
-// GCP's own words on a refusal (error.message: the permission and the resource it names, which a reason alone doesn't),
-// for a log line: anything token-shaped redacted first (a bearer value, an OAuth access token, a JWT, a GitHub token, a
-// long unbroken key-like run), then non-printables replaced and the whole clipped to `max`, so a clipped token's prefix
-// can't get through either
-const TOKENISH = [/\bBearer\s+\S+/gi, /\bya29\.[\w.-]+/g, /\beyJ[\w-]*\.[\w-]*(?:\.[\w-]*)?/g, /\b(?:gh[pousr]_|github_pat_)\w+/g, /[A-Za-z0-9+_=-]{40,}/g];
-export function gcpWhy(r, max = 200) {
-  let m = String(r?.json?.error?.message ?? "");
+// Text for a log line (GCP's words on a refusal, or an error made from them): line breaks and tabs become spaces and
+// every other non-printable is removed first, so nothing can split a token past its rule; then anything token-shaped is
+// redacted (a bearer value, an OAuth access token, a JWT of 2 to 5 parts, a GitHub token, a long key-like run, a
+// standard Base64 key); then the whole is clipped to `max`, so a clipped token's prefix can't get through either
+const TOKENISH = [
+  /\bBearer\b[\s:=]+\S+/gi, /\bya29\.[\w.-]+/g, /\bey[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]*){1,4}/g,
+  /\b(?:gh[pousr]_|github_pat_)\w+/g, /[A-Za-z0-9+_=-]{40,}/g, /[A-Za-z0-9+\/]{40,}={0,2}/g,
+];
+export function clean(text, max = 200) {
+  let m;
+  try { m = String(text ?? ""); } catch { return ""; }
+  m = m.replace(/[\t\n\r\f\v]/g, " ").replace(/[^\x20-\x7e]/g, "");
   for (const re of TOKENISH) m = m.replace(re, "[redacted]");
-  m = m.replace(/[^\x20-\x7e]/g, "?").trim();
-  return m.length > max ? m.slice(0, max - 3) + "..." : m;
+  m = m.trim();
+  if (m.length <= max) return m;
+  return max > 3 ? m.slice(0, max - 3) + "..." : m.slice(0, Math.max(0, max));
 }
+// GCP's own words on a refusal (error.message: the permission and the resource it names, which a reason alone doesn't)
+export const gcpWhy = (r, max = 200) => clean(r?.json?.error?.message, max);
 
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
@@ -249,6 +257,7 @@ export function pretestVm(opts = {}) {
     const image = await newestImage();
     const { dir, pub } = await keyPair(name);
     try {
+      let lastRefusal = "";
       for (const type of o.types) {
         for (const zone of o.zones) {
           const want = { name, type, pub, zone };
@@ -267,14 +276,15 @@ export function pretestVm(opts = {}) {
           const drop = async () => { try { await rawApi("DELETE", `/zones/${zone}/instances/${name}`); } catch { /* (the delete's own failure: maxRunDuration ends it) */ } };
           let r;
           try { r = await api("POST", `/zones/${zone}/instances`, body); } catch (e) { await drop(); throw e; }
-          if (r.status === 409) throw new VmError("exists", `${name} already exists`);
+          if (r.status === 409) throw new VmError("exists", `${name} already exists${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
           if (r.status !== 200) {
             // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of
             //  rights is neither, and stops here: it means the project isn't as the setup script left it)
             const reason = String(r.json?.error?.errors?.[0]?.reason ?? r.json?.error?.status ?? "");
             if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403 ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
             if (r.status === 400) throw new VmError("request", `insert ${name}: 400 ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
-            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: reason.slice(0, 60) });
+            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: reason.slice(0, 60), ...(gcpWhy(r) ? { message: gcpWhy(r) } : {}) });
+            lastRefusal = `${r.status} ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`;
             continue;
           }
           // (no operations right: the instance itself says whether the insert took)
@@ -301,7 +311,7 @@ export function pretestVm(opts = {}) {
           return { name, ready: ready(name) };
         }
       }
-      throw new VmError("capacity", "no zone had spot capacity for any type");
+      throw new VmError("capacity", `no zone had spot capacity for any type${lastRefusal ? ` (last: ${lastRefusal})` : ""}`);
     } catch (e) {
       if (!vms.has(name)) fs.rmSync(dir, { recursive: true, force: true });
       throw e;
