@@ -1,8 +1,27 @@
 # odeint in the runtime: TypeScript output and step loop (spec)
 
-Status: spec for review, **revision 2** (Dec 5, 2026). Steps 3 and 4 of `design/odeint-lsoda.md` section 6.5 (#4280;
+Status: spec for review, **revision 3** (Dec 6, 2026). Steps 3 and 4 of `design/odeint-lsoda.md` section 6.5 (#4280;
 speed tracking #4220). Owner: ode2. Author: Codex. Target: merged by **Dec 18**. The parent spec is "the parent"
-below. Its section numbers are written P3.2, P4.5, and so on, and refer to its revision 4.
+below. Its section numbers are written P3.2, P4.5, and so on, and refer to its revision 4; its revision 5, in progress,
+adopts 2.3's triangular-solve order. `design/odeint-trace.md` revision 2 is "the trace spec".
+
+## Revision 3
+
+Revision 3 answers Codex's HOLD of revision 2 (at 3e694c8f) and makes numeric review's three edits (CLEAR at
+3e694c8f).
+
+| item | what changed | where |
+|---|---|---|
+| Codex 1: the triangular solves | `getrs` uses **successive subtraction**: ascending $k$ in the unit-lower solve, descending $k$ in the upper solve, then the division by the diagonal. Accumulation stays in `getrf` only. `getrs` gets its own bit pins: Codex's probes, where SciPy returns −1 at sizes 3 and 9 and an accumulated dot product returns 0. | 2.3, 3.2 |
+| Codex 2: byte-level comparison | Every comparison is on canonical bytes: `tobytes()` and `struct.pack("<d")`. `view(np.uint64)` raises `TypeError` in Sagebrush. | 3.2 |
+| Codex 2: the cores really ran | Entry counters on `_odeint` and `_lsoda`, asserted per case. An explicitly requested core never falls back on a failed import. | 3.2, 3.3 |
+| Codex 2: operation order beyond literals | An expression-tree mirror check (Python `ast` against the TypeScript compiler API, per anchor block). Each `stoda` attempt's anchor path goes into the step log, and the suite must cover every anchor. | 3.1, 3.2 |
+| Codex 3, numeric edit 1: one trace binding | The trace spec's revision 2 contract: `f instanceof Trace` at entry, `args` from `trace.bindArgs` once per solve, `trace.eval(t, y, args, out)`, validation and replay on `trace.fn`. `_sb_bound`, `RhsSlot` and `BoundRhs` are gone. The traced differential test must observe traced evaluations. | 4, 3.2 |
+| Codex 4: interrupts | Stop is requested **after** builtin entry, from inside an RHS call. The test asserts the poll site that observed it and that the builtin was entered once. Polls are bounded inside `prja`, `getrf` and `getrs`. | 2.6 |
+| Codex 5: scratch | One `scratchBytes(n)` counts every allocation of `solve`, checked against the actual allocations. Revision 2's formula counted 15n linear doubles where its own list has 17n. Admission happens in the shared Python front end, so both cores refuse alike. | 2.3 |
+| numeric edit 2: `math.sqrt` | `msqrt` mirrors Sagebrush's domain check (`ValueError` on a negative argument, NaN passes), or the use carries a `// nn:` note. | 3.1 |
+| numeric edit 3: `max()`/`min()` | `pymax` and `pymin` mirror Python's builtins: the first argument wins ties, and NaN behaves by comparison order. | 3.1 |
+| Codex: schedule | The G1 corpus must exist by Dec 7 for the early start, and the port is reconciled by Dec 9. Codex's independent bridge measurement (1.41 µs) widens F18's step 4 to 0.86-1.4×. | 5.2, 6.4 |
 
 ## Revision 2
 
@@ -56,12 +75,14 @@ medians of 5 runs.
 
 | file | change | lines (est.) |
 |---|---|---|
-| `src/runtime/odeint.ts` (new) | the private builtin module `_odeint` (`init`, `out`, `solve`, `getrf`), the mirrored port | 1,100-1,300 |
+| `src/runtime/odeint.ts` (new) | the private builtin module `_odeint` (`init`, `admit`, `out`, `solve`, `getrf`, `getrs`, `counters`), the mirrored port | 1,150-1,350 |
+| `src/runtime/odetrace.ts` | only if this PR lands before the trace PR: the `Trace` class declaration of section 4, never instantiated here | 10 |
 | `src/runtime/index.ts` | `import "./odeint";`, beside `./numpy_linalg` | 1 |
-| `lib/scipy/integrate.py` | routing (3.3): the call to `_odeint.solve` in place of `_lsoda.odeint_drive` | 30-50 |
-| `lib/scipy/_lsoda.py` | the `out` call in `odeint_drive`'s `itask = 1` path (step 3); the step-log hook if #4280 lacks it | 10-30 |
+| `lib/scipy/integrate.py` | routing (3.3) and admission (2.3): `_odeint.solve` in place of `_lsoda.odeint_drive` | 30-50 |
+| `lib/scipy/_lsoda.py` | the `out` call in `odeint_drive`'s `itask = 1` path (step 3); the entry counter; the step-log hook with anchor paths, if #4280 lacks them | 20-40 |
 | `NOTICE.md` | the SciPy paragraph drafted in P2 also names `src/runtime/odeint.ts` | 1 |
-| `test/odeint-core.test.ts` (new) | 3.2's differential tests, the protocol tests (2.5, 2.6), the lint (3.1) | 400-500 |
+| `scripts/odeint-mirror.mjs`, `scripts/odeint_mirror_ast.py` (new; not shipped) | the expression-tree mirror check of 3.1 | 250-350 |
+| `test/odeint-core.test.ts` (new) | 3.2's differential tests, the protocol tests (2.5, 2.6), the lint (3.1) | 450-550 |
 | `test/odeint-timing.test.ts` | section 5's budgets | +40 |
 | `scipy-tests/test_odeint_lsoda_pycore.py` (new) | the oracle suite on the Python port (6.3) | 10 |
 | `bench/odeint/runtime/` | this spec's probes | — |
@@ -97,7 +118,10 @@ The TS uses the port's layout (P4.4), so indices read the same in `lsoda.c`, `_l
 - **`wm`:** `Float64Array(n*n + 2)`, with `wm[0] = sqrt(uround)` and the matrix column-major from `wm[2]`.
   `ipiv = Int32Array(n)`.
 - **`ewt`:** `Float64Array(n)` holding the **reciprocal** weights, as LSODA inverts them after `ewset`. `savf` and
-  `acor`: `Float64Array(n)` each. The `y` work vector likewise.
+  `acor`: `Float64Array(n)` each. The `y` work vector likewise. These are the port's 17n linear doubles:
+  `yh` 13n, plus `y`, `ewt`, `savf`, `acor`.
+- **The adapter's two vectors** (2.5): the RHS result buffer `fout`, `Float64Array(n)`, and the fresh call copy of
+  `y`, n doubles per call. Only one copy is live at a time, so it is counted once.
 - **The scalar state** is a class `Common`, with the fields of `lsoda_common_struct_t` under the same names as the
   port's state object (`conit`, `crate`, `el`, `elco`, `tesco`, `h`, `hmin`, `hmxi`, `hu`, `rc`, `tn`, `tsw`,
   `pdest`, `pdlast`, `ratio`, `cm1`, `cm2`, `pdnorm`, `nst`, `nfe`, `nje`, `nqu`, `nq`, `l`, `meth`, `miter`,
@@ -106,16 +130,48 @@ The TS uses the port's layout (P4.4), so indices read the same in `lsoda.c`, `_l
     never crosses into Python mid-solve.
   - Named fields keep the TS diffable against the C and the port line by line, and V8 keeps a fixed-shape class's
     fields inline.
-- **The LU:** `getrf`/`getrs` mirror `_getrf`/`_getrs` exactly:
-  - left-looking;
-  - each dot product accumulated, then subtracted;
-  - the pivot column scaled by the reciprocal;
-  - division in the back substitution.
-  There is one path for every $n$. JS has no FMA, so the plain form the port uses is the only form.
-  `_odeint.getrf(a, n)` exposes the TS LU, for the bit-pin test only (3.2).
-- **No module-level mutable state.** Everything above is allocated per `solve` call, so the core is re-entrant
-  (2.6). Scratch is admitted at entry: `admitWork((15n + n² + 2) · 8 + 4n, "odeint")`, as `numpy_linalg.ts` does.
-  Python allocates the result and infodict arrays (`np.empty`, which admits them).
+- **The LU.** `getrf` and `getrs` mirror `_getrf` and `_getrs` exactly. The parent's revision 5 adopts the same
+  order. There is one path for every $n$, and JS has no FMA, so the plain form is the only form.
+  - **`getrf` (factorization):** left-looking. Each dot product is accumulated, then subtracted. The pivot column is
+    scaled by the reciprocal of the pivot.
+  - **`getrs`, the unit-lower solve:** for $i$ ascending, `b[i]` receives `b[i] -= L[i,k] * b[k]` once per $k$, in
+    **ascending** $k$. That is successive subtraction, not an accumulated dot product.
+  - **`getrs`, the upper solve:** for $i$ descending, `b[i] -= U[i,k] * b[k]` in **descending** $k$, **then**
+    `b[i] = b[i] / U[i,i]`. This is the column-oriented order (`b[k]` final, then subtracted from every row above
+    it), which gives each `b[i]` the same sequence of roundings.
+  - The row pivots are applied first, in ascending order, as `dgetrs` does.
+  - **Codex's probes show the order matters.** Take a unit lower $L$ with `L[2,0] = L[2,1] = 1` and
+    `b = [1e16, 1, 1e16]`.
+    - SciPy 1.18.1 returns `x[2] = -1`, at size 3 and at size 9 padded with the identity. Successive subtraction
+      gives $(10^{16} - 10^{16}) - 1 = -1$.
+    - An accumulated dot product gives $10^{16} - \mathrm{fl}(10^{16} + 1) = 0$.
+    - The upper probe likewise separates descending subtraction (−1) from ascending (0).
+  - `_odeint.getrf(a, n)` and `_odeint.getrs(lu, ipiv, b, n)` expose the TS LU for the bit pins only (3.2).
+- **Scratch: counted in full, admitted before anything is allocated.**
+  - One function, `scratchBytes(n, k)`, sits beside the allocations and returns the sum of the `byteLength` of
+    every typed array `solve` allocates. With the list above, that is
+    $8\,(n^2 + 2) + 8 \cdot 17n + 8 \cdot 2n + 8\,(13 + k) + 4n$:
+    - `wm`;
+    - the port's 17n linear doubles;
+    - `fout` and the call copy;
+    - the per-solve `el` (13 doubles) and the trace's bound `args` ($k$ doubles, section 4);
+    - `ipiv`.
+  - Revision 2's `(15n + n² + 2) · 8 + 4n` left out 2n of the port's own 17n. At $n = 23{,}162$ it counted
+    4,294,698,056 bytes, under the browser's 4 GiB work limit (4,294,967,296). The listed arrays alone need
+    4,295,068,648 bytes, over it (Codex's check).
+  - **Admission happens in the shared Python front end**, before routing, for every core:
+    `_odeint.admit(n, k)` calls `admitWork(scratchBytes(n, k), "odeint")`. So the Python port and the TS core raise
+    the same `MemoryError` text, before any allocation and before any RHS call.
+  - `solve` asserts at entry that admission happened for this `n` (a `SystemError` otherwise), then allocates.
+  - **The test:**
+    - in a counting build flag, every allocation goes through `alloc(kind, len)`;
+    - on every fixture, the sum of the recorded `byteLength` values equals `scratchBytes(n, k)`;
+    - at the smallest $n$ whose `scratchBytes` exceeds the host's `ARRAY_LIMITS.bytes` (23,162 under 4 GiB), both
+      cores raise `MemoryError` with 0 allocations and 0 RHS calls.
+  - Python allocates the result and infodict arrays itself (`np.empty`, which admits them) before the call.
+- **No module-level mutable state in a solve.** Everything above is allocated per `solve` call, so the core is
+  re-entrant (2.6). The only module-level values are `init`'s immutable tables and `counters()`'s diagnostic counts
+  (3.2), which nothing in a solve reads.
 
 ### 2.4 Signatures
 
@@ -153,13 +209,14 @@ _odeint.out(yh, nq, tn, h, T, i0, i1, res, snap, info) -> None          (step 3)
   path in Python.
 
 ```
-_odeint.solve(func, args, tfirst, bound, y0, T, itol, rtol, atol, iopt, h0, hmax, hmin, mxstep, mxordn, mxords,
+_odeint.solve(f, args, tfirst, y0, T, itol, rtol, atol, iopt, h0, hmax, hmin, mxstep, mxordn, mxords,
               tcrit, res, info, conv, log) -> (istate, i_done, imxer)                                 (step 4)
 ```
 - It mirrors `odeint_drive`: the same arguments, with arrays passed as float64 ndarrays. The exact list is fixed when
   `_lsoda.py` lands on Dec 9, and it is `odeint_drive`'s, so routing is a one-line switch (3.3).
 - **Inputs:**
-  - `func`, `args`, `tfirst` and `bound` form the RHS slot (section 4);
+  - `f`, `args` and `tfirst` form the RHS slot (section 4). `f` is the user's `func`, or a `Trace` from the trace
+    spec's `_odetrace.wrap`. There is no separate trace argument.
   - `rtol` and `atol` are float64 scalars-as-arrays or vectors per `itol` 1-4;
   - `tcrit` is the float64 array as the wrapper gives it.
 - **What it reproduces:**
@@ -205,7 +262,8 @@ loop, in µs per call. The Python-thunk column is what the Python port pays per 
 - **The call itself:**
   - `Y = new NDArray(F64, Float64Array.from(y), [n], [1])`;
   - `t` as `O.mkfloat(t)`;
-  - `callObj(func, tfirst ? [t, Y, ...args] : [Y, t, ...args])`;
+  - `callObj(fn, tfirst ? [t, Y, ...args] : [Y, t, ...args])`, where `fn` is `func`, or `trace.fn` when `f` is a
+    `Trace` (section 4), and `args` is the Python tuple;
   - `nfe` counted as the port counts it.
 
 **Reading results back.** These fast paths have exactly `_rhs_thunk`'s semantics:
@@ -230,10 +288,50 @@ So every message stays in Python.
     hide core bugs.
   - The core is chosen before the first RHS call and never changes during a solve.
 - **Interrupts.** Compiled Python polls `INTR[0] & 17` only at loop back-edges (`src/emit.ts` `INTR_CHECK`), so an
-  RHS without loops never polls. The TS polls once per `stoda` attempt, and once per 1,024 rows in `out`, through
-  `O.pollInterrupt()` (as `ops.ts`'s `forEach` does). That costs one `Int32Array` read.
-  - Test: the pattern of `interrupt-builtins.test.ts` (the stop request is already there when the program starts), on
-    F1 with `mxstep = 10**9`.
+  RHS without loops never polls. The TS polls through `O.pollInterrupt()` (as `ops.ts`'s `forEach` does), at named
+  **poll sites**. Each costs one `Int32Array` read.
+
+  | site | where |
+  |---|---|
+  | `drive` | once per output in `odeint_drive`'s loop |
+  | `stoda` | once per `stoda` attempt |
+  | `corrector` | before each corrector iteration's RHS call |
+  | `prja` | before each column's RHS call of the finite-difference Jacobian |
+  | `getrf` | once per column $j$ of the factorization |
+  | `getrs` | at entry, and every 64 rows of each triangular sweep |
+  | `out` | every 1,024 rows |
+
+  - **The bound:** between two polls, the core does at most one RHS call plus $O(n^2)$ floating-point work. The
+    longest stretch is one `getrf` column, $n \cdot j$ multiply-adds, under $n^2$. On every path, a Stop is seen
+    within one RHS call and one LU column of being requested.
+  - **When the poll raises,** it records its site name in `counters()` (3.2), a diagnostic that nothing in a solve
+    reads.
+- **The test: Stop requested after the builtin is entered, never before.**
+  - Codex showed why the order matters: with Stop already set before the program starts, Python's own setup can
+    consume the request and raise `KeyboardInterrupt` with **zero** builtin entries, so such a test passes even
+    when the core never polls.
+  - The test file registers a test-only builtin (as `bench/odeint/runtime/driver.cjs` registers its module) that
+    sets the interrupt flag exactly as the notebook's Stop does (`interrupt.ts`).
+  - The RHS calls it at a chosen evaluation, then returns normally. The RHS has no loop, so Python never polls
+    inside it.
+  - The cases, each asserting the `solve` entry count (exactly 1), the raising site, and the number of RHS calls
+    after the request:
+
+    | the request is made in | expected site | RHS calls after the request |
+    |---|---|---|
+    | a BDF corrector call on a step without a Jacobian refresh (F1 after its switch) | `getrs` | 0 |
+    | a non-final Adams corrector call (F7) | `corrector` | 0 |
+
+    The evaluation index for each case is chosen from the step log of a first, uninterrupted run, which is
+    deterministic (G1).
+    | the next-to-last column of a Jacobian (n = 50, a linear stiff system) | `prja` | 0 |
+    | the last column of that Jacobian | `getrf` | 0 |
+
+  - **`out`,** which calls no RHS, gets a timed Stop: 100 ms into one `_odeint.out` call of $10^7$ rows ($n = 1$),
+    with the arrays allocated before the timer starts. The test asserts site `out`. A request that arrived before
+    entry would raise elsewhere and fail the assertion, never pass it.
+  - **The Python port** runs the same RHS-request cases. It must raise `KeyboardInterrupt` at most one RHS evaluation
+    after the request, since it polls at its own loop back-edges.
 - **Re-entrancy.** All state is per call, and an RHS that calls `odeint` itself works. Measured: a nested TS call
   loop inside the RHS (`exc.py`).
 - **Internal errors** (a broken invariant) raise `SystemError("odeint core: …")`, never caught.
@@ -251,10 +349,33 @@ reassociation, and V8 does neither. So identical expression trees give identical
      statement.
    - Each anchor block keeps the same operand order and parenthesization. Python's `a + b + c` is `(a + b) + c` in JS
      too. There is no hoisting that changes rounding.
-   - The lint checks that every ported function has the same anchor sequence in both files, and the same multiset of
-     numeric literals per anchor block.
-2. **Only IEEE-exact operations inline:** `+ - * /`, unary minus, comparisons, `Math.abs` and `Math.sqrt`.
-   Sagebrush's `math.sqrt` and `math.fabs` are these two (`modules.ts`).
+   - **The lint** checks that every ported function has the same anchor sequence in both files, and the same
+     multiset of numeric literals per anchor block. That catches a changed constant, **but not a moved one**:
+     swapping `1.2` and `1.3` between two operands keeps the multiset and changes the result (Codex).
+   - **The expression-tree mirror check** (`scripts/odeint-mirror.mjs`) covers operation order.
+     - It parses `_lsoda.py` with Python's `ast` (`scripts/odeint_mirror_ast.py`, under CPython in the checks job)
+       and `odeint.ts` with the TypeScript compiler API (a repository dependency, already used by
+       `scripts/arraybuffer-sites.mjs`).
+     - Within each anchor block, it compares, statement by statement, the trees of every floating-point assignment,
+       augmented assignment, condition and return:
+       - the operator at each node;
+       - the operand order;
+       - the literals, as exact values;
+       - the leaves, as names.
+     - Names are mapped by a short table: the state prefixes `self.`/`st.` against `S.`; `math.pow` against
+       `mpow`; `_fmax` against `fmax`; `max(` against `pymax(`; `a // b` against `Math.floor(a / b)`; `a / b`
+       against `pdiv(a, b)` or a `// nz:`-noted `/`. Any other difference fails, with both trees printed.
+     - So a moved literal, swapped operands, a regrouping or a hoisted product all fail before any test runs.
+   - **Coverage of the paths:** 3.2's step log carries each attempt's anchor path, and the suite must reach every
+     anchor (below).
+2. **Only IEEE-exact operations inline:** `+ - * /`, unary minus, comparisons and `Math.abs` (Sagebrush's
+   `math.fabs`).
+   - **`math.sqrt` → `msqrt`**, never a bare `Math.sqrt`. Sagebrush's `math.sqrt` (`modules.ts`) raises
+     `ValueError("math domain error")` on a negative argument and lets NaN and −0.0 through, where `Math.sqrt`
+     gives NaN for a negative argument. So `msqrt(x)` raises exactly when `!(x >= 0) && x === x`, then returns
+     `Math.sqrt(x)`.
+   - A use whose argument is provably non-negative may call `Math.sqrt` directly, with a `// nn:` note saying why (for
+     example `Math.sqrt(uround)`). The lint requires one of the two forms.
 3. **Everything else calls the runtime's own implementation:**
    - **`math.pow` → `glibcPow`** (`libm.ts`), with `math.pow`'s domain and range checks;
    - `math.copysign` and `math.nextafter` → the `math` module's functions.
@@ -265,7 +386,17 @@ reassociation, and V8 does neither. So identical expression trees give identical
 
    The lint bans `Math.pow|exp|log|log1p|expm1|hypot|cbrt|max|min|fround`, the `**` operator, `Float32Array` and
    `Math.fma` in `odeint.ts`.
-4. **C's `fmax`/`fmin` NaN rule** is mirrored through the port's `_fmax`/`_fmin` (a NaN argument is ignored).
+4. **Two different max/min rules, each with its own mirror.** The lint bans `Math.max` and `Math.min`, and the
+   mirror check maps each port function to exactly one of these:
+   - **C's `fmax`/`fmin`** (where the port calls `_fmax`/`_fmin`, as in `vmnorm`): a NaN argument is ignored, so
+     `fmax(NaN, x) = x`. TS: `fmax`/`fmin`, written from the port's definitions.
+   - **Python's builtins `max()`/`min()`** (wherever the port calls them on floats): left to right, the first
+     argument wins ties, and a later value replaces the current one only if it compares strictly greater (or
+     smaller). TS: `pymax(a, b, …)` is `r = a; if (b > r) r = b; …`, and `pymin` is the same with `<`.
+     - `pymax(NaN, 1) = NaN`, but `pymax(1, NaN) = 1`.
+     - `pymax(0.0, -0.0) = 0.0`, but `pymax(-0.0, 0.0) = -0.0`.
+     - A Python `int` in either argument is the same JS number, so the arithmetic it feeds is unchanged.
+   - Node tests pin both rules on NaN, ±0.0 and ties, against the port's functions and the builtins.
 5. **Python semantics the JS doesn't have:**
    - `//` becomes `Math.floor(a / b)` (all operands are small integers);
    - a float `/` whose divisor can be zero is written `pdiv(a, b)`, which raises `ZeroDivisionError` as Python does.
@@ -276,17 +407,37 @@ reassociation, and V8 does neither. So identical expression trees give identical
 ### 3.2 The differential test
 
 **The step log.** It is the port's hook (P3.3: "the hook of revision 3 is kept"). Both cores append the same record
-at each `stoda` attempt: `[tn, h, nq, meth, kflag, m, nfe, nje, nst, yh[0..n-1]]`, with C names. The field list
-follows `_lsoda.py`'s hook as merged.
+at each `stoda` attempt: `[tn, h, nq, meth, kflag, m, nfe, nje, nst, yh[0..n-1]]`, with C names, plus the attempt's
+**anchor path**: the labels it passed, in order, as a tuple of ints. The field list follows `_lsoda.py`'s hook as
+merged.
 
-**Three equalities, all bit for bit:**
+**Comparisons are on canonical bytes.**
+- Arrays: `a.tobytes()` of the C-contiguous float64 or int32 array.
+- Floats: `struct.pack("<d", x)`; ints: `struct.pack("<q", i)`.
+- Byte comparison separates −0.0 from +0.0 and NaN payloads from each other, in Sagebrush and CPython alike
+  (measured: `np.array([-0.0]).tobytes()` ends in `\x80` in both; `struct.pack` agrees).
+- `view(np.uint64)` is not used: Sagebrush's `view` takes no dtype argument and raises `TypeError` (measured), and a
+  `==` on floats would equate −0.0 with 0.0.
+
+**Each requested core must have run.**
+- `_odeint.counters()` returns this process's entry counts of `init`, `out`, `solve` and the traced evaluations
+  (section 4), plus the last poll site that raised (2.6). `_lsoda` keeps `_entries`, a count of `odeint_drive`
+  calls.
+- Every differential case reads the counters before and after each side. It asserts:
+  - the `"ts"` side entered `solve` exactly once and `odeint_drive` zero times;
+  - the `"py"` side the reverse;
+  - `"py-tsout"` entered `odeint_drive` once and `out` at least once on every case with a batch.
+- Together with 3.3's strict flag, this means an import fallback can't send both sides through Python and pass.
+- Separately, the suite asserts that `import _odeint` succeeds in Sagebrush and that the default core is `"ts"`.
+
+**Three equalities, all byte for byte:**
 1. **TS against the Python port:**
-   - every log record (`struct.pack("<%dd")`);
-   - `res.view(np.uint64)`;
+   - every log record, including its anchor path;
+   - `res`;
    - every infodict array;
    - `(istate, i_done, imxer)`;
    - the `(i0, i1)` batches;
-   - `message` and the warning text.
+   - `message` and the warning text, as strings.
 2. **TS against G1's committed SciPy reference** (`test/data/odeint-counts.json`, P8.2):
    - `nfe`/`nst`/`nje`/`nqu`/`mused` at every defined slot;
    - `tsw`/`hu`/`tcur`;
@@ -294,8 +445,16 @@ follows `_lsoda.py`'s hook as merged.
 
    `test/odeint-port.test.ts` (P8.1) runs on the default core, so this needs no new file. With
    `_ODEINT_CORE = "py"` it runs a second time, on the port.
-3. **The LU pin:** `_odeint.getrf` on P8.1's fixed 3×3 and 9×9 matrices equals the committed bits, the same bits
-   `_getrf` must give.
+3. **The LU pins, `getrf` and `getrs` separately.**
+   - **`getrf`:** `_odeint.getrf` and `_getrf` give the committed bytes on P8.1's fixed 3×3 and 9×9 matrices.
+   - **`getrs`:** `_odeint.getrs` and `_getrs` on Codex's probes, all at size 3 and at size 9 (padded with the
+     identity):
+     - the unit-lower probe (`L[2,0] = L[2,1] = 1`, `b = [1e16, 1, 1e16]`) must give `x[2] = -1`, as SciPy 1.18.1
+       does;
+     - the upper probe must give −1, which descending subtraction gives and ascending gives as 0;
+     - each probe's expected value comes from SciPy at generation time, through `scipy.linalg.lu_solve` on the same
+       factors.
+   - These pins fail in one place when the order changes, rather than on a chaotic fixture.
 
 **Cases:**
 - every P3.0 fixture, F1-F18 (F8 and F18 on the full tier), each also with `full_output=1`;
@@ -310,6 +469,14 @@ follows `_lsoda.py`'s hook as merged.
   grids (with repeats), random $n \le 12$ and random `tcrit`. 100 on the default tier, 2,000 on the full tier. A
   failure prints the seed and the first differing record with its anchor.
 - **Step 3 alone:** the port with `_intdy_batch` against the port with `_odeint.out`, on the same matrix.
+- **Anchor coverage.** The union of the anchor paths over the default-tier suite must contain every anchor of
+  `_stoda`, `_lsoda`, `_prja`, `_solsy` and the driver. The test lists any anchor never reached.
+  - Rare paths get targeted cases: `mxncf` corrector failures, repeated error-test failures (`kflag` −1 and −2),
+    error weight zero, excess accuracy, `ialth` order changes in both methods, both switch directions, and the
+    `tcrit` stop inside a step.
+  - An anchor that is unreachable from odeint (such as an `itask` the driver never uses) is listed by name in the
+    test, with the reason.
+- **A traced RHS.** Covered in section 4.
 
 ### 3.3 Selecting a core
 
@@ -322,7 +489,10 @@ follows `_lsoda.py`'s hook as merged.
 | `"ts"` | `_odeint.solve` | in TS |
 
 - The default is `"py-tsout"` after commit 1 and `"ts"` after commit 2.
-- If `import _odeint` fails, the core is `"py"`.
+- **Strict when requested:**
+  - only the **default** falls back to `"py"` if `import _odeint` fails (a tool loading `lib/` without the runtime);
+  - a flag **set** to `"ts"` or `"py-tsout"` with `_odeint` missing raises `ImportError`, so it can never quietly run
+    the port.
 - Tests set the flag. It starts with `_`, so it is outside the Core API surface.
 - **Per-feature routing.** `_odeint_route()` sends calls with **`Dfun`** (`jt = 1`) to the Python port in every mode.
   - TS support for `jt = 1` would be about 40 lines (`_jac_thunk`'s call, `col_deriv`'s transpose, the `miter = 1`
@@ -332,29 +502,64 @@ follows `_lsoda.py`'s hook as merged.
 
 ## 4. Step 5 (traced RHS): the RHS slot
 
-Revision 2 adopts `design/odeint-trace.md`'s interface (its section 10) unchanged:
+**One binding contract: the trace spec's revision 2** (its section 10, CLEARed at 9d440033), with its one requested
+amendment adopted. Revision 2's `_sb_bound` lookup, `RhsSlot` and `BoundRhs` are withdrawn.
+- Codex showed they disagreed: a `Trace` with `args = (25,)` evaluates `y = [2.0]` to `[50.0]` on the trace side,
+  while the runtime's `_sb_bound` lookup returned `None` and silently chose the Python callback.
+
+**The object.** `Trace` is a builtin type of the private module `_odetrace`, defined in `src/runtime/odetrace.ts`.
+`lib/scipy/_odetrace.wrap(func, n, args, tfirst, Dfun)` returns one, or returns `func` unchanged when it can't trace.
+The members this core uses:
 
 ```ts
-export interface BoundRhs { readonly n: number; eval(t: number, y: Float64Array, out: Float64Array): 0 | 1 }
-export interface RhsSlot { traced: BoundRhs | null; python: (t: number, y: Float64Array, out: Float64Array) => void }
-export function rhsCall(s: RhsSlot, st: { calls: number; traced: boolean }, t: number, y: Float64Array, out: Float64Array): void
+class Trace {
+  fn: any;                                               // the real func
+  bindArgs(args: any): Float64Array | null;              // once per solve; null: don't trace this solve
+  eval(t: number, y: Float64Array, args: Float64Array, out: Float64Array): 0 | 1;   // 1: deopt, out unspecified
+  check(t: number, y: Float64Array, real: Float64Array): boolean;                  // the bitwise comparison
+}
 ```
 
-- **`python`** is 2.5's adapter: a fresh ndarray, `callObj`, the read-back and `conv`.
-- **`traced`** is `bound`, which Python passes as `getattr(g, "_sb_bound", None)` from `_odetrace.wrap`. With
-  `null`, `rhsCall` is the adapter.
-- **`rhsCall` owns the trace spec's rules:**
-  - the 3 validation calls, bit for bit;
-  - a deopt (`eval` returning 1) goes to `python` for that evaluation and for the rest of the solve;
-  - `nfe` counts logical evaluations, once each.
-- **Every RHS evaluation in the TS core** goes through `rhsCall`: the corrector, `prja`'s finite differences, the
-  initial `f0`.
-- **The order between the two PRs.**
-  - If `src/runtime/odetrace.ts` lands first, `odeint.ts` imports it.
-  - Otherwise `odeint.ts` declares the same three names, and the trace PR moves them.
-  - ode2 owns both specs and keeps the signatures identical.
-- The differential test of 3.2 runs unchanged with a traced `f`, because the trace is also callable from Python (the
-  wrapper `g`). So both cores can be compared with the same traced RHS.
+**The choice, made once, at `solve` entry:**
+1. `f instanceof Trace` is false: the RHS is 2.5's adapter on `f`.
+2. `f instanceof Trace` is true: `argsF = f.bindArgs(args)`, the per-solve Float64Array (the amendment).
+   - `null` (an argument type differs from the trace's specialization, or $|int| > 2^{53}$): the adapter on
+     `f.fn` for the whole solve.
+   - Otherwise the traced RHS, `f.eval(t, y, argsF, fout)`, under the trace spec's rules, implemented once in the
+     core's `rhs(t, y, fout)`:
+     - **validation:** for the first 3 evaluations, the adapter on `f.fn` runs too, and its result is the one used.
+       `check` compares the two bit for bit. A mismatch makes the rest of the solve untraced, and is counted;
+     - **deopt** (`eval` returned 1, which covers both non-finite values and the Python-semantics cases): the adapter
+       on `f.fn` runs **exactly once** for this evaluation (the replay), and the adapter is used for the rest of the
+       solve. A deopt during validation is not a mismatch;
+     - `nfe` counts one per logical evaluation.
+- The adapter always calls the real callable in `tfirst` order, with the Python tuple `args`. `eval`'s order is fixed
+  as `(t, y)`, whatever `tfirst` is.
+- **Every RHS evaluation in the TS core** goes through `rhs`: the initial `f0`, the corrector, and `prja`'s finite
+  differences.
+- The optional exact-Jacobian `jac` slot stays `null`.
+
+**The Python port** uses `trace(t, ylist)` (`Trace.__call__`), behind the same 3-call validation and replay rules, in
+the trace spec's shared helper. Both cores therefore take the same `Trace` and give the same results.
+
+**Observed, not assumed.**
+- `counters()` (3.2) counts the traced evaluations, adapter evaluations, deopts, validation calls and mismatches of
+  each solve. The port's helper keeps the same five counts.
+- **The traced differential test:**
+  - runs 3.2's matrix with `f = _odetrace.wrap(...)` on the RHS forms the trace spec lowers (F1, F7, F9 and F18's
+    RHS among them);
+  - asserts per case that the traced evaluations are more than 0 and the mismatches 0, in both cores, and that the
+    two cores' five counts are equal;
+  - checks byte equality as in 3.2.
+
+  A case that never traced fails, instead of passing as an untraced comparison.
+- **A deopt case** (an RHS reaching `1.0 / y[0]` at `y[0] = 0`) asserts one replay and then adapter-only
+  evaluations, in both cores.
+
+**The order between the two PRs.** `Trace` lives in `src/runtime/odetrace.ts`, which the trace PR owns.
+- If this PR lands first, it adds that file with the class declaration alone: the four members, and no way to
+  construct one. `instanceof` is then always false, and the trace PR fills the class in.
+- ode2 owns both specs and keeps the member signatures identical.
 
 ## 5. Costs and targets
 
@@ -363,7 +568,7 @@ export function rhsCall(s: RhsSlot, st: { calls: number; traced: boolean }, t: n
 | quantity | measured | budget (development host) | CI bound (`odeint-timing.test.ts`, full tier) | Python port's equivalent |
 |---|---|---|---|---|
 | **bridge per RHS call**: the TS adapter, constant RHS, n = 3 | 0.46-0.48 µs (+ B) | **≤ 1 µs** (n ≤ 10) | 2 µs | Python thunk 2.6-2.8 µs (+ B) |
-| **one F18 RHS call, all-in** (adapter + body) | 1.32-1.33 µs (+ B) | ≤ 1.6 µs | 3.2 µs | 4.08-4.15 µs (+ B) |
+| **one F18 RHS call, all-in** (adapter + body) | 1.32-1.33 µs (+ B); Codex's independent harness: 1.41 µs | ≤ 1.6 µs | 3.2 µs | 4.08-4.15 µs (+ B) |
 | **per step**: TS work excluding RHS calls, solve average (n ≤ 5) | mock step 0.20-0.22 µs (q = 5), 0.63 µs (q = 12); 2.0 µs at n = 50 | **≤ 3 µs** | 6 µs | the port's `stoda`: **55-80 µs** (measured, P6.3) |
 | **per output point**: `out`'s Horner (n = 3, q = 5) | 24-35 ns (8,300- and 100,001-point batches; 29-30 ns for 2-point ones) | ≤ 0.1 µs; ≤ 0.15 µs with `full_output` | 0.2 µs | P4.5's batch: 0.8-0.9 µs (0.08-0.09 s per 100,001 points) |
 | **`solve` entry**: from the builtin call to the first RHS call (F17) | — | ≤ 10 µs | 20 µs | within P6.4's 100 µs setup |
@@ -379,7 +584,8 @@ export function rhsCall(s: RhsSlot, st: { calls: number; traced: boolean }, t: n
 - Counts are exactly SciPy's (G1):
   - the F3 loop ($r$ = 10, 23, 24, 25): 2,454 calls, 1,202 steps, 400,004 outputs;
   - F18: 521,029 calls, 255,384 steps, 400,004 outputs.
-- Per call, measured above with B: 4.0-4.2 µs through the Python thunk, 1.3-1.4 µs from the TS loop.
+- Per call, measured above with B: 4.0-4.2 µs through the Python thunk; 1.3-1.41 µs from the TS loop (1.32-1.33
+  here, 1.41 in Codex's independent harness).
 - Per step: 55-80 µs in the Python port (measured), 1-3 µs in TS (the budget).
 - Output:
   - the Python batch costs 0.32-0.36 s per 4 × 100,001 points on F3. On F18 it is about 0.3-0.5 s, since P6.5 puts
@@ -394,7 +600,7 @@ export function rhsCall(s: RhsSlot, st: { calls: number; traced: boolean }, t: n
 | 1. the port (P6.5; F18 measured unbatched: 29.3 s) | | 0.48-0.72 s | 6-9× | | 26-29 s | 24-26× |
 | 2. + #4191 B | 0.066-0.096 + 0.010 + 0.32-0.36 | 0.40-0.47 s | 5.2-6.1× | 14.0-20.4 + 2.1-2.2 + 0.3-0.5 | 16.4-23.1 s | 15-21× |
 | **3. + output in TS** | 0.066-0.096 + 0.010 + 0.012-0.016 | 0.088-0.122 s | **1.1-1.6×** | 14.0-20.4 + 2.1-2.2 + 0.15-0.4 | 16.3-23.0 s | 15-21× |
-| **4. + loop in TS** | 0.0012-0.0036 + 0.0032-0.0034 + 0.010-0.014 | 0.015-0.022 s | **0.19-0.29×** | 0.26-0.77 + 0.68-0.73 + 0.014 | **0.95-1.51 s** | **0.86-1.4×** |
+| **4. + loop in TS** | 0.0012-0.0036 + 0.0032-0.0034 + 0.010-0.014 | 0.015-0.022 s | **0.19-0.29×** | 0.26-0.77 + 0.68-0.735 + 0.014 | **0.95-1.52 s** | **0.86-1.4×** (Codex: 0.86-1.37×) |
 | 5. + traced RHS (about 0.1-0.4 µs per call) | | about 0.012-0.019 s | 0.16-0.25× | 0.26-0.77 + 0.05-0.21 + 0.014 | 0.33-0.99 s | 0.3-0.9× |
 
 **Does F18 reach 2× with steps 3-4 plus B, without tracing? Yes, on this projection: 0.86-1.4× CPython, across the
@@ -461,13 +667,17 @@ whole range.**
 ### 6.3 Tests
 
 - **`test/odeint-core.test.ts` (node):**
-  - 3.2's differential suite, the LU pin and 3.1's lint;
+  - 3.2's differential suite, with byte comparisons, entry counters and anchor coverage;
+  - the `getrf` and `getrs` pins;
+  - 3.1's lint, the expression-tree mirror check, and the `pymax`/`pymin`/`fmax`/`msqrt` pins;
+  - section 4's traced differential test and its deopt case;
+  - 2.3's scratch accounting and the over-limit refusal;
   - the protocol: every return shape of 2.5 gives the same value or the same exception text under both cores;
   - an RHS that stores `y` sees it unchanged afterwards, and an RHS that writes `y` doesn't affect the solve, under
     both cores;
   - an exception at call $k$ leaves exactly $k$ calls and the RHS frame in the traceback;
   - a nested `odeint`;
-  - `KeyboardInterrupt` (2.6);
+  - `KeyboardInterrupt` with Stop requested after entry, at each poll site (2.6);
   - `init` re-entry;
   - `Dfun` routing (3.3).
 - **G1:** `test/odeint-port.test.ts` (P8.1) on the default core, and again with `"py"`.
@@ -485,14 +695,15 @@ One PR, two commits, reviewed together. Commit 1 can merge alone if commit 2 sli
 
 | date | |
 |---|---|
-| Dec 7-8 | Codex starts **commit 2** from the prototype (P4.9), which is already exact. Mirroring is checked against G1's reference from the first day, because G1 doesn't need the Python port. |
-| Dec 9 | #4280 lands. ode2: the merged `_lsoda.py`'s anchors, hook and `odeint_drive` signature; 2.4's signatures fixed to them |
+| **by Dec 7** | ode2 makes sure the **G1 corpus** (`test/data/odeint-counts.json` and its generator, P8.2) exists, from SciPy on the reference host, ahead of the port if need be. The early start depends on it (Codex). |
+| Dec 7-8 | Codex starts **commit 2** from the prototype (P4.9), which is already exact. Mirroring is checked against the G1 corpus from the first day, because G1 doesn't need the Python port. |
+| Dec 9 | #4280 lands. ode2 reconciles the TS with the merged `_lsoda.py` the same day: its anchors, hook and `odeint_drive` signature, with 2.4's signatures fixed to them, and the triangular-solve order of the parent's revision 5 |
 | Dec 9-10 | **commit 1**, step 3 (`init`, `out`, routing): small, and it ships the F3 gain |
 | Dec 10-15 | commit 2 re-synced to `_lsoda.py`; the differential suites; the `Dfun` routing |
 | Dec 16 | review: a fresh Claude reviewer (mirroring against `_lsoda.py` and `lsoda.c`, the lint, 2.5/2.6) and the numeric reviewer (equivalence evidence, budgets); paired runs (P6.3) |
 | Dec 17-18 | fixes; merge by **Dec 18** |
 
-- **The fallback date:** if commit 2 isn't green on Dec 16, commit 1 merges alone on Dec 17.
+- **The fallback date:** if commit 2 misses the Dec 16 review, commit 1 merges alone on Dec 17.
 - Commit 2 then follows in its own PR. In that case F18's 2× is late; F3's isn't.
 
 ## 7. Risks, and what falls back to Python
@@ -500,9 +711,11 @@ One PR, two commits, reviewed together. Commit 1 can merge alone if commit 2 sli
 | risk | effect | mitigation |
 |---|---|---|
 | **Commit 2 slips past Dec 18** | F18's 2× slips with it: with B, step 4 is now F18's critical path, not step 5 | an early start from the prototype (6.4); G1 checks the TS from the first day; commit 1 ships F3's gain regardless |
-| `_lsoda.py` changes after Dec 9 (review fixes) | the mirror drifts | the anchor and literal lint, and the differential suite, flag it at once; changes go to the port first |
-| A rounding mismatch (pow, `//`, a hoisted product, `fmax` with NaN) | the logs diverge, often late in a chaotic solve (F18 $r = 25$) | 3.1's rules and lint; the randomized suite; the first differing record printed with its anchor |
-| The LU order | any other order breaks G1 on F18 $r = 25$ (P4.9) | one mirrored LU and the bit-pin test |
+| `_lsoda.py` changes after Dec 9 (review fixes) | the mirror drifts | the anchor and literal lint, the expression-tree check and the differential suite flag it at once; changes go to the port first |
+| The G1 corpus is late for Dec 7 | the early start has nothing exact to check against | ode2 generates it ahead of the port (6.4); otherwise the start moves to Dec 9 and Dec 18 tightens |
+| A rounding mismatch (pow, `//`, a hoisted or swapped operand, `fmax` versus `max` with NaN, `sqrt` of a negative) | the logs diverge, often late in a chaotic solve (F18 $r = 25$) | 3.1's rules, lint and expression-tree check; anchor coverage; the randomized suite; the first differing record printed with its anchor |
+| The LU order (factorization and the triangular solves) | any other order breaks G1 on F18 $r = 25$ (P4.9); Codex's probes separate the solve orders | one mirrored LU; separate `getrf` and `getrs` pins |
+| A trace that silently isn't used | a "traced" comparison that compares two Python calls | `instanceof Trace` with `bindArgs`, and the traced-evaluation counters asserted (section 4) |
 | The RHS mutates or keeps `y` | silent state corruption with a shared buffer | a fresh copy (2.5), tested |
 | An exception or interrupt mid-solve | a half-written `res` | as the port; no retry; no switch of core |
 | #4191 B's 1.3 µs per call doesn't hold for other RHS shapes (`np.array` returns: 3.3 µs) | F18-like labs written that way project 1.8-2.3× | reported per shape; step 5 is then the margin |
@@ -516,7 +729,7 @@ One PR, two commits, reviewed together. Commit 1 can merge alone if commit 2 sli
   - infodict assembly and `lenrw`/`leniw`;
   - result conversions outside the fast paths (2.5);
   - the RHS itself, until step 5.
-- **The Python port, entirely:** when `_ODEINT_CORE == "py"`, when `_odeint` isn't importable, or for `Dfun` calls
-  (3.3).
+- **The Python port, entirely:** when `_ODEINT_CORE == "py"`, when the flag is left at its default and `_odeint`
+  isn't importable (never when a TS core was requested explicitly), or for `Dfun` calls (3.3).
   - This is decided before the first RHS call.
   - Never after an exception, and never mid-solve.

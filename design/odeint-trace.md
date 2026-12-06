@@ -1,9 +1,22 @@
 # odeint: compiling a Python right-hand side into a register program (spec, step 5 of #4280)
 
-Status: spec for review, **revision 2** (Dec 6, 2026). Owner: ode2. Author: Codex. Target: merged by **Dec 20**, in
-parallel with steps 3-4 (`odeint-runtime-core.md`, "RC" below). Parent: `odeint-lsoda.md` (revision 4), section 10.
-Source read: master c00bbff8. Revision 1's measurements were taken on the CLI of master-now 5147cb7a, on the shared
-16-vCPU host (load average 15-39), best of 5. Prototype scripts: `bench/odeint/trace_*.{py,mjs,cjs}`.
+Status: spec for review, **revision 3** (Dec 6, 2026). Owner: ode2. Author: Codex. **Step 5 is a margin, planned
+after steps 3-4** (`odeint-runtime-core.md`, "RC" below). Parent: `odeint-lsoda.md` (revision 4), section 10. Source
+read: master c00bbff8. Revision 1's measurements were taken on the CLI of master-now 5147cb7a, on the shared 16-vCPU
+host (load average 15-39), best of 5. Prototype scripts: `bench/odeint/trace_*.{py,mjs,cjs}`.
+
+## Revision 3
+
+Revision 3 answers Codex's HOLD at 9d440033. The numeric review cleared revision 2.
+
+| review item | what changed | where |
+|---|---|---|
+| Codex 1: constructors bypass the dtype guard (`np.zeros_like([0])` gives int64; its square wraps) | Every array the trace creates is resolved, dtype and shape, by the runtime's own constructor logic (`_np.resolve_ctor`). Every store into it is resolved as the cast `setitem` performs. **Only 1-D float64 arrays are created symbolically; any other result bails** at the constructor. | 2, 3 |
+| Codex 2: mutable dispatch (a monkeypatched `np.float64.__mul__`; `np.zeros` rebound under `zeros_like`) | A **dispatch fingerprint**, taken when NumPy finishes importing: the version of every class on the dispatch path, plus the identity of every entry in the `numpy`, `_numpy` and `math` namespaces. The classes include `ModuleType`, which Sagebrush lets user code mutate, and #4375's registered `float64` fast-path version. It is checked **before any folding, before every trace and before every reuse**; any difference means no tracing in that solve. | 5a |
+| Codex 3: a raw module lookup selects a shadowed entry (`vars(m)["__dict__"]`) | Module attribute reads keep ordinary precedence. A dunder name bails, and so does any name defined on `type(m)`'s MRO (`__dict__`, `__class__`, any descriptor). Otherwise the instance dict is read, and an absent name bails. | 3 |
+| Codex 4: unbounded symbolic work | A **work budget** (interpreter steps) and an **allocation budget** (symbolic elements), independent of the opcode cap. Lengths of `range` and sequences are checked before unrolling. **Tracing is lazy:** it happens at the first RHS evaluation, so a solve that needs none (`t = [0, 0]`) never traces. | 3, 10 |
+| Codex, prior conditions: the builtins root | It is the namespace the compiled code actually captured (the script's `$B`, recorded by a new hook 4), not `f.__builtins__`, which can differ (Codex's `exec` probe; reproduced here: with custom `__builtins__`, `f.__builtins__ is builtins.__dict__` while the code used the custom mapping) | 4, 5 |
+| coordinator: step 5 is a margin, after steps 3-4 | The status, the schedule and section 12's recommendation are updated. `bindArgs` (the RC amendment) is called at the first evaluation, not at solve entry. | 10, 12, 14 |
 
 ## Revision 2
 
@@ -24,8 +37,9 @@ Source read: master c00bbff8. Revision 1's measurements were taken on the CLI of
    JS calls or per-site caches, and global stores are plain property writes, so no runtime flag can observe them
    (section 4). The tracer **symbolically executes the RHS's syntax tree**, which it gets by re-parsing the source the
    runtime keeps. It accepts a hook-free, allowlisted subset; anything else bails.
-2. **The tracer is Python** (`lib/scipy/_odetrace.py`). It folds constants with Python's own operators, and only on
-   exact numeric types. For each operation on symbolic values, the **runtime's resolver** reports the dtype and
+2. **The tracer is Python** (`lib/scipy/_odetrace.py`). It folds constants with Python's own operators, only on
+   exact numeric types, and only after the dispatch fingerprint (5a) has shown that those operators are still
+   NumPy's and the runtime's own. For each operation on symbolic values, the **runtime's resolver** reports the dtype and
    kernel, and the tracer picks a typed opcode from that.
 3. **The compiled form is a register bytecode run by a TypeScript loop** (`src/runtime/odetrace.ts`). Its opcodes
    call the same functions as the untraced paths.
@@ -119,6 +133,19 @@ Every NumPy warning condition in the table ends in a non-finite value, and secti
 it. Underflow is the one condition with a finite result, and it is `ignore` by default; tracing is refused unless
 `np.geterr()` is the default (section 8). A new opcode can join the table only with its conditions line and a test.
 
+**Arrays created during the trace** are resolved before anything is lowered (revision 3):
+- **Constructors:** `np.array`, `np.asarray`, `np.zeros`, `np.ones`, `np.zeros_like`, and the results of whole-array
+  operations. `_np.resolve_ctor(name, descs, dtype_kw)` runs the constructor's own dtype and shape inference, the
+  code `asarray`, `zeros` and the `*_like` functions run, factored out as `resolve` is.
+- **The rule:** the result must be 1-D float64 with at most 63 elements, or the trace bails. `np.zeros_like([0])`
+  resolves to int64 and bails (Codex's case). `np.zeros_like(y)`, and `np.array([x, z])` with a `Sym` element,
+  resolve to float64.
+- **Folding from `Const` arguments only:** a constructor whose arguments are all `Const` is still resolved first. A
+  non-float64 result may only remain a read-only `Const`, never fresh storage.
+- **Stores** (`a[i] = v` into a fresh `SArr`) are resolved as the cast `setitem` performs
+  (`_np.resolve("cast", …)`). A `Sym` (`F64`, `FLOAT`, or `INT` with `|v| <= 2**53`) and a `Const` int with
+  `|v| <= 2**53` store exactly. Anything else bails.
+
 **Whole-array forms** (`-k*Y`, `Y**2`, `np.exp(Y)`, `Y + Z`) are resolved once as array operations, then expanded
 into one opcode per element. Arrays are limited to 63 elements because the runtime switches exp/log/sin/cos to its
 wasm kernels at 64 (`UNARY_MIN`).
@@ -135,20 +162,34 @@ reassociation, no identity removal, and no FMA.
 3. **Statements:** docstring, `Assign` (to a name, to a tuple or list of names, or to a subscript of a fresh
    container with a constant index), `AugAssign` (same targets), `AnnAssign` with a value, `Return` and `Pass`.
    - `If` and `IfExp` are allowed only when their test folds to a `Const`.
-   - `For` is allowed over a `Const` `range` or a static sequence, unrolled.
-   - Up to 4096 opcodes.
+   - `For` is allowed over a `Const` `range` or a static sequence, unrolled. The length is checked against the
+     budgets **before** any iteration.
+   - **Budgets** (revision 3), each independent of the others. Exceeding any of them bails at once:
+     - 4096 opcodes;
+     - **20,000 interpreter steps** (node visits, including unrolled iterations and inlined calls);
+     - **4096 symbolic elements allocated** in total (`SSeq`/`SArr` items, `Const` containers built by folding,
+       `range` lengths before materializing).
+
+     So the cost of tracing is bounded (a few ms at most), whatever the program. Codex's
+     `for _ in range(10**12): a.append(1.0)` bails on the length check before its first iteration.
 4. **Allowed `Const` types are exact** (`type(x) is T`, never `isinstance`):
    - `int`, `float`, `bool` (control flow only), `np.float64`, `None`;
    - `tuple`, `list` and `dict`, whose keys are all exact `str` or `int`, so no user `__hash__` or `__eq__` runs
      during a lookup;
-   - ndarray (exact type, float64 or int64 dtype, at most 4096 elements);
+   - ndarray (exact type, float64 or int64 dtype, at most 4096 elements), read-only;
    - module objects (exact `ModuleType`);
    - allowlisted callables.
 
    Anything else bails when it is read.
 5. **Hook-free reads:**
-   - **Module attributes** are read only from `m.__dict__`. A name that is absent bails, even if the module defines
-     `__getattr__`, which is never called.
+   - **Module attributes keep ordinary precedence** (revision 3).
+     - A dunder name (`__x__`) bails.
+     - A name found anywhere on `type(m).__mro__` bails. That covers `__dict__`, `__class__` and every descriptor,
+       whether data or non-data. So `m.__dict__["x"]` bails, and the shadow entry of `vars(m)["__dict__"]` is never
+       chosen.
+     - Otherwise the name is read from the instance dict, which is what ordinary lookup gives for an exact
+       `ModuleType` whose class is pristine (5a).
+     - An absent name bails; the module's `__getattr__` is never called.
    - **Subscripts:** an exact list or tuple with an exact int index; an exact dict as above; an ndarray with int or
      tuple-of-int indices, which gives an `np.float64` or `np.int64` `Const`.
    - **Attributes on `SArr`:** `.shape`, `.size`, `.ndim` and `.T` only.
@@ -222,23 +263,65 @@ off.
    - **R6:** `$src` is invisible from Python: `getattr(f, "$src")` raises `AttributeError`, and it appears in
      neither `dir(f)` nor `f.__dict__`. Both are tested (11.4).
    - **R4:** see section 3: bail reasons carry no source text.
+4. **The captured builtins** (revision 3). Under `recordSource`, the script prologue's `const $B =
+   R.builtinsOf($G);` is followed by `R.scriptBuiltins($SRC, $B)`, which stores `$B` on the `R.scripts` entry.
+   `function_ast` returns it as the builtins root. Its cost is one store per script run, and it is emitted only for
+   user code (R2 applies).
 
 The engine review measured the stamp at 9.87 ns per def creation against 9.85 ns without it: within noise.
 
 ## 5. Constants, inputs, caching, re-validation
 
-**Inputs:** `y` and `t` per call. The scalar `args` are bound once per solve by `bindArgs`.
+**Inputs:** `y` and `t` per call. The scalar `args` are bound once per solve by `bindArgs`, at the solve's first
+evaluation (section 10).
+
+### 5a. The dispatch fingerprint (revision 3)
+
+Re-reading the values a trace used is not enough: the **dispatch** the real path would take can change too. In
+Sagebrush, user code can assign to `np.float64.__mul__`, to `ndarray`'s methods, and even to `ModuleType`'s
+attributes (all three probed; NumPy refuses the first, CPython the last). It can also rebind a NumPy function that
+another allowlisted function calls internally, as with `np.zeros` under `zeros_like`. The callee's identity alone
+doesn't show that.
+
+**The fingerprint.** `lib/numpy` records it once, when its import finishes:
+- **class versions** (`$ver`, which the runtime bumps on any change to a class's dict) of every class on the
+  dispatch path: `np.float64`, `np.ndarray`, `np.generic`, `np.number`, `np.floating`, the int scalar classes,
+  `np.ufunc`, and `ModuleType`. Builtin `int`, `float`, `bool`, `list`, `tuple` and `dict` refuse assignment in
+  Sagebrush (probed), so they need no entry.
+- **#4375's fast-path registration:** the `float64` class version that `ops.ts` registered, which must still be
+  current;
+- **namespace identities:** a `(name → identity)` snapshot of the `numpy`, `_numpy` (the builtin module) and `math`
+  module dicts. It includes every name that NumPy's own Python functions call internally.
+
+**The check** is `_odetrace.pristine()`, in TypeScript: it compares the class versions and walks the snapshots,
+about 1,000 entries. Estimated 5-15 µs. It runs before every trace, before any constant folding in that trace, and
+before each reuse of a cached trace (at the solve's first evaluation). **Any difference means no tracing in that
+solve**; the reason is "numpy modified".
+
+This is deliberately coarse: a session that monkeypatches anything in NumPy gives up tracing. In exchange, every
+operator a fold calls, and every function `resolve`/`resolve_ctor` describe, is the import-time one, which is what
+the opcode tables were built against. Codex's two cases bail at the check: the counting `__mul__` bumps
+`np.float64`'s version, and the rebound `np.zeros` changes `numpy`'s namespace.
+
+**Builtins** are not in the fingerprint. The allowlisted ones are recorded per trace instead (below): the session's
+builtins change more often, and a change only matters for the names a trace used.
+
+### 5b. Value paths
 
 **Constants are recorded as access paths and re-read by value.** Every folded read is recorded as a path from a
 root, followed by the value it produced:
-- **roots:** `f.__globals__`; the builtins namespace (when the name is absent from the globals); `f.__defaults__`;
-  a module's `__dict__`;
+- **roots:** `f.__globals__`; **the builtins namespace the compiled code captured**, when the name is absent from
+  the globals; `f.__defaults__`; a module's `__dict__`.
+  - The builtins root is the script's `$B`, recorded by hook 4 (section 4). It is not `f.__builtins__`, which can
+    name a different mapping when the code was run by `exec` with custom `__builtins__`.
+  - The names that compiled code resolves lazily through `$N` (Sage mode's session names) are not handled: a name
+    absent from both the globals and `$B` bails.
 - **steps:** a dict key, a list or tuple index, an ndarray index, `len()` of a container, and iteration over a
   container (which records its length and every item read).
 
 The snapshot is the **exact type and value** at every node of the path: for an object, its identity; for a scalar,
 its type and value (float bits; ints exactly); for a container, its identity and the length that was read.
-Re-validation at the start of each `odeint` call re-walks every path with the same hook-free reads, and compares.
+Re-validation, at each solve's first RHS evaluation (`bindArgs`, section 10), re-walks every path with the same hook-free reads, and compares.
 
 **What this covers:**
 - **in-place changes:** `params["a"] = 3`, `coef[0] = 2`, a mutated mutable default (`def f(y, t, p={"a": 1})`),
@@ -329,7 +412,7 @@ and Sagebrush, a **finite** result. That is why integer loops are never lowered 
 3. **Only float64 loops and Python float semantics are lowered.** By section 2's table, every warning condition of a
    lowered operation produces a non-finite value under the default error state. Any finite-result warning (integer
    wraparound, float-to-int casts) belongs to a loop that isn't lowered.
-4. **The error state:** at trace time and at each `odeint` call, if `np.geterr()` isn't the default, nothing is traced
+4. **The error state:** at trace time and at each solve's first evaluation, if `np.geterr()` isn't the default, nothing is traced
    for that solve. This covers `under=`, the one finite-result float64 warning.
 5. **Warnings filters need no check:** under rules 1-4, every warning-capable evaluation runs in real code.
 
@@ -354,8 +437,17 @@ and Sagebrush, a **finite** result. That is why integer loops are never lowered 
 **`Trace`** (a builtin type of the private module `_odetrace`) is what `lib/scipy/_odetrace.wrap(func, n, args,
 tfirst, Dfun)` returns. If it can't trace, `wrap` returns `func` unchanged.
 - `trace.fn`: the real `func`. RC's Python adapter (its 2.5) calls it, and so do validation and replay.
-- `trace.bindArgs(args) -> Float64Array | None`: called **once per solve**. It returns `None` (do not trace this solve)
-  when an arg's type differs from the specialization or `|int| > 2**53`.
+- `trace.bindArgs(args) -> Float64Array | None`: called **once per solve, at the first RHS evaluation** (revision 3).
+  In order, it:
+  1. runs the `pristine()` check (5a);
+  2. checks the error state;
+  3. re-validates the value paths (5b);
+  4. retraces if needed, lazily, for the first time;
+  5. returns the inputs.
+
+  It returns `None` (do not trace this solve) when any step refuses, when an arg's type differs from the
+  specialization, or when `|int| > 2**53`. **`wrap` itself does no tree work**, so a solve that never evaluates the RHS
+  (`t = [0, 0]`, a single time) never parses, traces or validates (Codex 4).
 - `trace.eval(t: number, y: Float64Array, args: Float64Array, out: Float64Array): 0 | 1`: 1 means deopt, and `out`
   is then unspecified.
 - `trace(t, y)` (Python `__call__`, `tfirst` order as the Python core's `g`): returns a list of `n` floats, or `None`
@@ -365,13 +457,13 @@ tfirst, Dfun)` returns. If it can't trace, `wrap` returns `func` unchanged.
 **RC section 4 alignment.** RC chooses `rhs` at entry: `f instanceof Trace` → `trace.eval(t, y, args, out)`, with
 RC's 3-call validation, its non-finite → "adapter for that evaluation, then adapter for the rest of the solve" rule,
 and `nfe` counted once. This spec asks for **one amendment**: `args` is the Float64Array from `trace.bindArgs`,
-obtained once at solve entry, not the Python tuple. A `None` means RC uses the adapter on `trace.fn` for the whole
+obtained once, **at the first evaluation**, not the Python tuple. A `None` means RC uses the adapter on `trace.fn` for the whole
 solve. RC's "non-finite" is read as "`eval` returned 1", which also covers the Python-semantics deopts. Everything
 else in RC section 4 is adopted as written, including the optional `jac` slot, which stays `null`.
 
-**Python core (works before steps 3-4).** `odeint` validates (re-reading paths, section 5), then routes either
+**Python core (works before steps 3-4).** `odeint` routes either
 `Trace` or `func`:
-- the Python core uses `trace(t, ylist)` behind the same 3-call validation and replay rules (one helper, shared with
+- the Python core calls `bindArgs` at its first evaluation, then uses `trace(t, ylist)` behind the same 3-call validation and replay rules (one helper, shared with
   the test of 11.4);
 - RC's core uses `trace.eval`.
 
@@ -421,6 +513,19 @@ else in RC section 4 is adopted as written, including the optional `jac` slot, w
    - **Engine R6:** `getattr(f, "$src")` raises `AttributeError`, and `$src` is absent from `dir(f)` and
      `f.__dict__`.
    - **Engine R4:** no bail reason contains source text. The test greps the reasons for the function's tokens.
+   - **Codex, revision 2's HOLD:**
+     - `a = np.zeros_like([0]); a[0] = 2**32; return [1.0 + t**30 * a[0]**2]` bails at the constructor (int64), and
+       the solve equals the untraced one, `1.0`;
+     - a counting `np.float64.__mul__` makes `pristine()` fail before any folding, and the counter stays at the
+       untraced path's count;
+     - `np.zeros` rebound to return ones bails (the namespace snapshot), and an RHS using `np.zeros_like(y)[0]`
+       equals the untraced result;
+     - with `m.x = 3.0` and `vars(m)["__dict__"] = {"x": 2.0}`, `m.__dict__["x"]` bails, and the solve equals the
+       untraced one (`[4.0]` at the first evaluation);
+     - `for _ in range(10**12): a.append(1.0)` bails on the length check within 1 ms, and `t = [0, 0]` performs no
+       trace (the `status(f)` counter of trace attempts stays 0);
+     - a function run by `exec` with custom `__builtins__` uses that mapping as its builtins root, and a rebinding of
+       that mapping's `abs` retraces.
    - **Revision 1's bail-out list** (conditionals, `global`, `nonlocal`, `print`, appends, `np.random`, `time`, user
      objects, closures, decorators, `Dfun`, ndarray and bool args, complex `y0`, `@`, `sum`, `while`, non-default
      `errstate`).
@@ -463,9 +568,8 @@ else in RC section 4 is adopted as written, including the optional `jac` slot, w
 
   An RHS with three `np.sin` calls costs about 33 µs per call untraced, against about 1.3 µs traced. **No course
   `odeint` RHS uses these forms today** (section 1). Textbook and student-written RHSs commonly do.
-- **Recommendation to the coordinator:** keep step 5 for Dec 20, but re-label it in the parent's section 6.5 as
-  "margin for F18; required for RHSs with NumPy functions". If steps 3-4 or 5 slip, F18's 2× depends on step 4
-  only.
+- **Planning (the coordinator's ruling):** step 5 is a margin, planned after steps 3-4. F18's 2× depends on step 4
+  only. Step 5 is still the step that makes RHSs with NumPy functions, `np.array` returns or whole-array forms fast.
 
 **Side findings** (unchanged): method calls on a module miss the call-site cache by about 200 ns, and `np.exp` on a
 scalar takes 11 µs (B continues on this).
@@ -481,6 +585,9 @@ scalar takes 11 µs (B continues on this).
     lines), `trace-source.ts` (about 140, with the shared walker), the emitter and compile changes (about 30), and
     the table and `resolve` refactor (about 80, mostly moves).
   - **`mod-scipy`:** about 6-8 KB gzip (the path snapshots add about 80 lines to `_odetrace.py`).
+  - **Revision 3's additions:** `resolve_ctor` (about 40 lines, mostly moved), `pristine()` with its snapshot (about
+    60 in TypeScript, plus about 10 in `lib/numpy` to take it), and the captured-builtins hook (about 10). They add
+    about 1-2 KB gzip to the core estimate, which becomes 6-9 KB.
   - **Unchanged:** the precompiled rows (R2), wasm and the engine.
   - **Growth marker:** a `.growth/<date>-odeint-trace.json` with the measured bytes.
 
@@ -492,14 +599,18 @@ scalar takes 11 µs (B continues on this).
    resolver, the differential test, and per-solve validation.
 3. **The source mapping:** covered by R1-R6, the `co_varnames` check and validation.
 4. **Re-validation cost** grows with the number of paths. It is bounded by the 4096-element cap; the worst case is
-   about 50 µs per `odeint` call.
-5. **Priority:** after #4375 the Lorenz lab's 2× rests on steps 3-4 (section 12). The value of step 5 is margin, and
+   about 50 µs per traced solve, plus `pristine()`'s 5-15 µs. Both are paid only at a solve's first evaluation.
+5. **The fingerprint is coarse.** Any NumPy monkeypatch in a session disables tracing, and so does a library that
+   patches NumPy at import. If that turns out to be common, a per-function dependency list can replace the whole-
+   namespace snapshot later. Correctness doesn't depend on that refinement.
+6. **Priority:** after #4375 the Lorenz lab's 2× rests on steps 3-4 (section 12). The value of step 5 is margin, and
    RHSs B doesn't cover.
-6. **Schedule:**
-   - Dec 7: review of revision 2;
-   - Dec 8-13: implementation (the runtime hooks with R1-R6, `resolve`, the evaluator, the tracer);
-   - Dec 14-16: tests 11.1-11.4;
-   - Dec 17: PR with the size table and paired timings;
-   - Dec 18-20: review and merge.
+7. **Schedule** (the coordinator's ruling: a margin, after steps 3-4):
+   - review of revision 3 now;
+   - implementation starts once RC's PR (steps 3-4, due Dec 18) has merged, so the slot is real rather than
+     modelled;
+   - about 6 working days of implementation and the tests of 11.1-11.4;
+   - a PR with the size table and paired F18 timings, taken against the merged RC core.
 
-   It doesn't depend on steps 3-4, apart from RC adopting the `bindArgs` amendment.
+   No date is promised before RC lands. The design depends on RC only through the slot and the `bindArgs`
+   amendment.
