@@ -1,0 +1,827 @@
+{
+  "SP004-bq-sqrt2": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'brentq' from 'scipy.optimize'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-bq-sqrt2",
+      "warnings": []
+    }
+  },
+  "SP004-bq-reversed": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-reversed",
+      "warnings": []
+    }
+  },
+  "SP004-bq-left-zero": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-left-zero",
+      "warnings": []
+    }
+  },
+  "SP004-bq-right-zero": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-right-zero",
+      "warnings": []
+    }
+  },
+  "SP004-bq-args": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-args",
+      "warnings": []
+    }
+  },
+  "SP004-bq-kwargs-closure": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-kwargs-closure",
+      "warnings": []
+    }
+  },
+  "SP004-bq-full": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-full",
+      "warnings": []
+    }
+  },
+  "SP004-bq-tight": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-tight",
+      "warnings": []
+    }
+  },
+  "SP004-bq-float32": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-float32",
+      "warnings": []
+    }
+  },
+  "SP004-bq-no-sign-change": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-no-sign-change",
+      "warnings": []
+    }
+  },
+  "SP004-bq-bad-xtol": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-bad-xtol",
+      "warnings": []
+    }
+  },
+  "SP004-bq-bad-rtol": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-bad-rtol",
+      "warnings": []
+    }
+  },
+  "SP004-bq-maxiter-disp": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-maxiter-disp",
+      "warnings": []
+    }
+  },
+  "SP004-bq-maxiter-result": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-bq-maxiter-result",
+      "warnings": []
+    }
+  },
+  "SP004-rs-auto": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-auto",
+      "warnings": []
+    }
+  },
+  "SP004-rs-brentq": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-brentq",
+      "warnings": []
+    }
+  },
+  "SP004-rs-bisect": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-bisect",
+      "warnings": []
+    }
+  },
+  "SP004-rs-args": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-args",
+      "warnings": []
+    }
+  },
+  "SP004-rs-newton": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-newton",
+      "warnings": []
+    }
+  },
+  "SP004-rs-secant": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-secant",
+      "warnings": []
+    }
+  },
+  "SP004-rs-packed-derivative": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-packed-derivative",
+      "warnings": []
+    }
+  },
+  "SP004-rs-maxiter": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-maxiter",
+      "warnings": []
+    }
+  },
+  "SP004-rs-missing-bracket": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-missing-bracket",
+      "warnings": []
+    }
+  },
+  "SP004-solve-vector": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-vector",
+      "warnings": []
+    }
+  },
+  "SP004-solve-single": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-single",
+      "warnings": []
+    }
+  },
+  "SP004-solve-matrix-rhs": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-matrix-rhs",
+      "warnings": []
+    }
+  },
+  "SP004-solve-complex": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-complex",
+      "warnings": []
+    }
+  },
+  "SP004-solve-transposed": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-transposed",
+      "warnings": []
+    }
+  },
+  "SP004-solve-upper-pos": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-upper-pos",
+      "warnings": []
+    }
+  },
+  "SP004-solve-lower-pos": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-lower-pos",
+      "warnings": []
+    }
+  },
+  "SP004-solve-singular": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-singular",
+      "warnings": []
+    }
+  },
+  "SP004-solve-nonfinite": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-nonfinite",
+      "warnings": []
+    }
+  },
+  "SP004-solve-shape": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-solve-shape",
+      "warnings": []
+    }
+  },
+  "SP004-inv-single": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-inv-single",
+      "warnings": []
+    }
+  },
+  "SP004-inv-complex": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-inv-complex",
+      "warnings": []
+    }
+  },
+  "SP004-inv-one": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-inv-one",
+      "warnings": []
+    }
+  },
+  "SP004-inv-empty": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-inv-empty",
+      "warnings": []
+    }
+  },
+  "SP004-inv-singular": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-inv-singular",
+      "warnings": []
+    }
+  },
+  "SP004-inv-nonsquare": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-inv-nonsquare",
+      "warnings": []
+    }
+  },
+  "SP004-det-single": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-det-single",
+      "warnings": []
+    }
+  },
+  "SP004-det-complex": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-det-complex",
+      "warnings": []
+    }
+  },
+  "SP004-det-singular": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-det-singular",
+      "warnings": []
+    }
+  },
+  "SP004-det-stack": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-det-stack",
+      "warnings": []
+    }
+  },
+  "SP004-eigvals-direct": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-eigvals-direct",
+      "warnings": []
+    }
+  },
+  "SP004-eig-symmetric": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-eig-symmetric",
+      "warnings": []
+    }
+  },
+  "SP004-eig-conjugate": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-eig-conjugate",
+      "warnings": []
+    }
+  },
+  "SP004-eig-values-only": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-eig-values-only",
+      "warnings": []
+    }
+  },
+  "SP004-eig-both": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-eig-both",
+      "warnings": []
+    }
+  },
+  "SP004-eig-single": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-eig-single",
+      "warnings": []
+    }
+  },
+  "SP004-lstsq-vector": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-lstsq-vector",
+      "warnings": []
+    }
+  },
+  "SP004-lstsq-matrix": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-lstsq-matrix",
+      "warnings": []
+    }
+  },
+  "SP004-lstsq-under": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-lstsq-under",
+      "warnings": []
+    }
+  },
+  "SP004-lstsq-rank-cutoff": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-lstsq-rank-cutoff",
+      "warnings": []
+    }
+  },
+  "SP004-lstsq-gelsy": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-lstsq-gelsy",
+      "warnings": []
+    }
+  },
+  "SP004-lstsq-single": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "cannot import name 'linalg' from 'scipy'",
+        "phase": "setup",
+        "type": "builtins.ImportError"
+      },
+      "id": "SP004-lstsq-single",
+      "warnings": []
+    }
+  }
+}
