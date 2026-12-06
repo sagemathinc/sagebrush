@@ -801,6 +801,36 @@ def diag(v, k=0):
     return diagonal(v, k)
 
 
+def fill_diagonal(a, val, wrap=False):
+    """Fill a's main diagonal in place, repeating flattened values as needed."""
+    # Public contract: https://numpy.org/doc/stable/reference/generated/numpy.fill_diagonal.html
+    # Build logical coordinates, never flatten a: ravel/flat may copy a strided view.
+    # Assignment then uses the existing ndarray dtype, writeability and aliasing checks.
+    if a.ndim < 2:
+        raise ValueError("array must be at least 2-d")
+    if a.ndim > 2 and _builtins.any(n != a.shape[0] for n in a.shape):
+        raise ValueError("All dimensions of input must be of equal length")
+    if not a.flags.writeable:
+        raise ValueError("underlying array is read-only")
+    values = asarray(val, dtype=a.dtype).ravel()
+    if values.size == 0:
+        # An empty value sequence writes nothing, but still checks writeability.
+        idx = arange(0)
+        a[tuple(idx for _ in a.shape)] = values
+        return None
+    if a.ndim == 2 and wrap and a.shape[1] != 0:
+        positions = arange(0, a.size, a.shape[1] + 1)
+        coords = (positions // a.shape[1], positions % a.shape[1])
+        count = positions.size
+    else:
+        count = _builtins.min(a.shape)
+        idx = arange(count)
+        coords = tuple(idx for _ in a.shape)
+    # Advanced indexing snapshots values before writing, including val that aliases a.
+    a[coords] = values[arange(count) % values.size]
+    return None
+
+
 def _c_int_arg(x):
     # (an integer argument read into a C int, as NumPy's argument parsing reads diagonal's offset and axes)
     x = _operator.index(x)
