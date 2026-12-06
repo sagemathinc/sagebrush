@@ -1509,6 +1509,9 @@ class Axes:
                 sx, sy = _first_dim_shape(x), _first_dim_shape(y)
                 if sx[:1] != sy[:1]:
                     refused(k, "x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
+                ncx, ncy = (sx[1] if len(sx) > 1 else 1), (sy[1] if len(sy) > 1 else 1)
+                if ncx > 1 and ncy > 1 and ncx != ncy:
+                    refused(k, "x has %d columns but y has %d columns" % (ncx, ncy))
         # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
         # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -1527,11 +1530,17 @@ class Axes:
         for x, y, fmt in groups:
             # (a None among the coordinates kept, as matplotlib's object array, read back as given and drawn as a gap)
             ys = _list(y, keep_none=True)
-            if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
-                cols = list(zip(*ys))
-                xs0 = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
-                for col in cols:
-                    out.extend(self.plot(xs0, list(col), fmt, **kw))
+            sy = _first_dim_shape(y)
+            sx = _first_dim_shape(x) if x is not None else (len(ys),)
+            if len(sx) > 1 or len(sy) > 1:
+                # (a 2-D x or y: one line per column, a single column used with each of the other's, as matplotlib's
+                # _plot_args; none for an array with no columns)
+                xs0 = _list(x, keep_none=True) if x is not None else list(builtin_range(len(ys)))
+                xcols = [[r[j] for r in xs0] for j in builtin_range(sx[1])] if len(sx) > 1 else [xs0]
+                ycols = [[r[j] for r in ys] for j in builtin_range(sy[1])] if len(sy) > 1 else [ys]
+                if xcols and ycols:
+                    for j in builtin_range(max(len(xcols), len(ycols))):
+                        out.extend(self.plot(xcols[j % len(xcols)], ycols[j % len(ycols)], fmt, **kw))
                 continue
             xs = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
             fc, fm, fl = _parse_fmt(fmt)
@@ -2178,11 +2187,12 @@ class Axes:
     def step(self, x, y, *args, where="pre", **kw):
         xs, ys = _list(x), _list(y)
         sx, sy = _step_expand(xs, ys, where)
-        lines = self.plot(sx, sy, *args, **kw)
         # (the lines read back the data as given, as matplotlib's, whose drawstyle draws the steps; a 2-D x or y one
-        # line per column, each its own column)
+        # line per column, each its own column; plot given a 2-D x's shape only, each line then drawn through its
+        # columns' steps, dates too)
         cols = isinstance(ys[0], (list, tuple)) if ys else False
         xcols = isinstance(xs[0], (list, tuple)) if xs else False
+        lines = self.plot([[0.0] * len(r) for r in sx] if xcols else sx, sy, *args, **kw)
         for j, l in enumerate(lines):
             p = l._prim
             p._step_where = where
