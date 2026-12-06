@@ -29,7 +29,10 @@ export function failuresIn(log) {
     const line = raw.replace(/^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\r$/, "").trimStart();
     let m;
     if ((m = /^FAILED ([\w./-]+): (.+?)(?: \(exit [^)]*\))?(?: after [\d.]+s)?$/.exec(line))) add(`${m[1]}: ${m[2]}`);
-    else if ((m = /^not ok \d+ - (.+)$/.exec(line))) add(m[1]);
+    // (a TAP "# TODO" or "# SKIP" directive marks a row node:test doesn't count as failed)
+    else if ((m = /^not ok \d+ - (.+)$/.exec(line))) {
+      if (!/\s#\s*(TODO|SKIP)\b/i.test(m[1])) add(m[1]);
+    }
     else if ((m = /^✖ (.+?)(?: \([\d.]+m?s\))?$/.exec(line)) && !/^failing tests:?$/.test(m[1])) add(m[1]);
   }
   return out;
@@ -56,14 +59,15 @@ export function report(run, jobs) {
 // The open nightly-red issue's number, or null: every page of the open issues read, whatever their labels (a person may
 // relabel it: a lookup by label made a second issue), the newest first, matched by its exact title.  (`api` returns one page's array: a test's stand-in, or gh.)
 export function findOpen(api, repo) {
-  for (let page = 1; page <= 50; page++) {
+  // (until a short page: the open issues may run past 5,000; the bound only stops a reader that never ends)
+  for (let page = 1; page <= 1000; page++) {
     const items = api(`repos/${repo}/issues?state=open&per_page=100&page=${page}`);
     if (!Array.isArray(items)) throw new Error("nightly-red: the open issues can't be read");
     const hit = items.find((i) => i.title === TITLE && !i.pull_request);
     if (hit) return hit.number;
     if (items.length < 100) return null;
   }
-  throw new Error("nightly-red: more than 5,000 open issues: the lookup stops");
+  throw new Error("nightly-red: more than 100,000 open issues: the lookup stops");
 }
 
 const gh = (args, input) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });

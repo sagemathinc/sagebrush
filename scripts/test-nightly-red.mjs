@@ -54,6 +54,11 @@ const pages = (n, at) => (path) => {
 assert.equal(findOpen(pages(3, 2), "o/r"), 9001, "on page 2");
 assert.equal(findOpen(pages(3, 0), "o/r"), null, "none: every page read, the last short");
 assert.equal(findOpen(() => [{ number: 5, title: TITLE, pull_request: {} }], "o/r"), null, "a pull request of that title isn't it");
+// (TAP rows marked TODO or SKIP aren't failures: 30 indented TODO rows don't use up the names before the real one)
+const todo = Array.from({ length: 30 }, (_, i) => `    not ok ${i + 1} - pending ${i} # TODO later`).concat(["    not ok 31 - genuine failure", "not ok 1 - its suite", "  not ok 2 - skipped one # SKIP no runner"]).join("\n");
+assert.deepEqual(failuresIn(todo), ["genuine failure", "its suite"]);
+// (an issue past page 50 is still found: 50 full pages, then the issue on page 51)
+assert.equal(findOpen(pages(51, 51), "o/r"), 9001, "on page 51");
 // (found whatever its labels: a person relabelled it from backlog to bug, and a lookup by label made a second issue)
 const asked = [];
 assert.equal(findOpen((path) => (asked.push(path), [{ number: 77, title: TITLE, labels: [{ name: "bug" }] }]), "o/r"), 77, "relabelled");
@@ -64,4 +69,4 @@ assert.match(job, /needs: \[ci, windows-smoke, size-base\]/);
 for (const j of ["ci", "windows-smoke", "size-base"]) assert.ok(job.includes(`needs.${j}.result == 'failure'`), `nightly-red runs when ${j} fails`);
 assert.equal(TITLE, "Nightly long tier is red");
 assert.equal(LABEL, "backlog");
-console.log("nightly-red: 40 checks passed");
+console.log("nightly-red: 42 checks passed");
