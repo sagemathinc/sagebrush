@@ -32,3 +32,26 @@ case("after set_ydata", lambda ax: (lambda l: (l.set_ydata([float("-inf"), 2]), 
 case("after set_data", lambda ax: (lambda l: (l.set_data([5, 6], [7, float("nan")]), both(l))[1])(ax.plot([0, 1], [0, 1])[0]))
 case("default unchanged", lambda ax: (lambda l: (vals(l.get_xdata()), vals(l.get_ydata())))(ax.plot([0, 1], [2, 3])[0]))
 case("axhline orig", lambda ax: (lambda l: (vals(l.get_xdata(orig=True)), vals(l.get_ydata(orig=False))))(ax.axhline(0.5)))
+
+
+# orig=False is the processed data: x and y broadcast against each other (a single value repeated), or Matplotlib's
+# broadcast error; orig=True keeps each as set
+def bcast(setter):
+    fig, ax = plt.subplots()
+    (l,) = ax.plot([0, 1, 2], [3, 4, 5])
+    setter(l)
+    out = []
+    for f in (lambda: l.get_xdata(orig=True), lambda: l.get_ydata(orig=True), lambda: l.get_xdata(orig=False),
+              lambda: l.get_ydata(False)):
+        try:
+            out.append(vals(f()))
+        except Exception as e:
+            out.append("%s: %s" % (type(e).__name__, e))
+    plt.close(fig)
+    return out
+
+
+print("orig=False one x", repr(bcast(lambda l: l.set_xdata([7]))))
+print("orig=False one y", repr(bcast(lambda l: l.set_data([1, 2, 3], [9]))))
+print("orig=False lengths 3 and 2", repr(bcast(lambda l: l.set_data([1, 2, 3], [9, 10]))))
+case("orig truth value", lambda ax: ax.plot([0, 1, 2], [3, 4, 5])[0].get_ydata(orig=bool([1])) is not None)

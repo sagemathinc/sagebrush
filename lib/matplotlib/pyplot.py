@@ -195,13 +195,32 @@ class Line2D:
 
     def get_xdata(self, orig=True):
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
-        # the drawn ones skip them. orig=False is matplotlib's data after unit conversion, which here is the same)
-        p = self._prim
-        return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
+        # the drawn ones skip them. orig=False: matplotlib's processed data, x and y as floats broadcast together)
+        if orig:
+            p = self._prim
+            return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
+        return self._processed()[0]
 
     def get_ydata(self, orig=True):
-        p = self._prim
-        return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
+        if orig:
+            p = self._prim
+            return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
+        return self._processed()[1]
+
+    def _processed(self):
+        # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
+        # broadcast error)
+        x = [math.nan if v is None else float(v) for v in self.get_xdata(True)]
+        y = [math.nan if v is None else float(v) for v in self.get_ydata(True)]
+        if len(x) != len(y):
+            if len(x) == 1:
+                x = x * len(y)
+            elif len(y) == 1:
+                y = y * len(x)
+            else:
+                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                                 "arg 0 with shape (%d,) and arg 1 with shape (%d,)." % (len(x), len(y)))
+        return x, y
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]
