@@ -459,6 +459,61 @@ show("h.cb2(1) the method again", lambda: h.cb2(1))
 Holder.cb = property(lambda self: lambda x: ("Holder property", x))
 show("h.cb(1) a property added on the class", lambda: h.cb(1))
 
+print("== an instance's own function over a non-data descriptor that becomes a data descriptor")
+
+
+def make_nondata():
+    class D:
+        def __get__(self, obj, owner):
+            return lambda: "descriptor"
+
+    class C:
+        f = D()
+
+    c = C()
+    c.f = lambda: "own"
+    return D, C, c
+
+
+def call_f(obj):
+    return obj.f()
+
+
+D, C, c = make_nondata()
+show("c.f() own over a non-data descriptor", lambda: tuple(call_f(c) for i in range(3)))
+D.__set__ = lambda self, obj, value: None
+show("c.f() after D gains __set__", lambda: tuple(call_f(c) for i in range(3)))
+D, C, c = make_nondata()
+show("c.f() own again (new D)", lambda: tuple(call_f(c) for i in range(3)))
+D.__delete__ = lambda self, obj: None
+show("c.f() after D gains __delete__", lambda: tuple(call_f(c) for i in range(3)))
+D, C, c = make_nondata()
+
+
+class DataD:
+    def __get__(self, obj, owner):
+        return lambda: "data descriptor"
+
+    def __set__(self, obj, value):
+        pass
+
+
+show("c.f() own again (another new D)", lambda: tuple(call_f(c) for i in range(3)))
+C.__dict__["f"].__class__ = DataD
+show("c.f() after the descriptor's __class__ becomes a data descriptor's", lambda: tuple(call_f(c) for i in range(3)))
+
+
+class WithMethod:
+    def f(self):
+        return "method"
+
+
+w = WithMethod()
+w.f = lambda: "own over a method"
+show("w.f() own over a plain function", lambda: tuple(call_f(w) for i in range(3)))
+del w.f
+show("w.f() the method again", lambda: tuple(call_f(w) for i in range(3)))
+
 
 def loop(m, n):
     s = 0

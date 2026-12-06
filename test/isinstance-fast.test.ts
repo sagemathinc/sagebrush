@@ -195,3 +195,42 @@ def steps():
     ...rows("instance, property added", "Holder property"),
   ]);
 });
+
+test("an own function over a class's plain function keeps its site's cache; over a non-data descriptor, never", () => {
+  const r = run(
+    `
+class D:
+    def __get__(self, obj, owner): return lambda: "descriptor"
+class WithMethod:
+    def f(self): return "method"
+class WithDescriptor:
+    f = D()
+class Bare: pass
+def call(o): return o.f()
+def loop(o, n):
+    return [call(o) for i in range(n)][-1]
+w = WithMethod(); w.f = lambda: "own"
+d = WithDescriptor(); d.f = lambda: "own"
+b = Bare(); b.f = lambda: "own"
+def promote(): D.__set__ = lambda self, obj, value: None
+`,
+    `
+    const n0 = O.ownCallMisses();
+    const method = m.loop(m.w, 1000);
+    const n1 = O.ownCallMisses();
+    const bare = m.loop(m.b, 1000);
+    const n2 = O.ownCallMisses();
+    const before = m.loop(m.d, 10);
+    const n3 = O.ownCallMisses();
+    m.promote();
+    const after = m.loop(m.d, 10);
+    return { method, bare, before, after, methodMisses: n1 - n0, bareMisses: n2 - n1, descriptorMisses: n3 - n2 };
+`,
+  );
+  assert.ok(r.methodMisses <= 1, `an own function over a method missed its site ${r.methodMisses} times`);
+  assert.ok(r.bareMisses <= 1, `an own function missed its site ${r.bareMisses} times`);
+  assert.deepEqual(
+    { method: r.method, bare: r.bare, before: r.before, after: r.after, descriptorMisses: r.descriptorMisses },
+    { method: "own", bare: "own", before: "own", after: "descriptor", descriptorMisses: 10 },
+  );
+});

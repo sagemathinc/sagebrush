@@ -144,6 +144,15 @@ cm.f(9) as GaModule -> ('__getattribute__', 9)
 h.cb2(1) the instance's function, not the method -> ('one', 1)
 h.cb2(1) the method again -> ('method', 1)
 h.cb(1) a property added on the class -> ('Holder property', 1)
+== an instance's own function over a non-data descriptor that becomes a data descriptor
+c.f() own over a non-data descriptor -> ('own', 'own', 'own')
+c.f() after D gains __set__ -> ('descriptor', 'descriptor', 'descriptor')
+c.f() own again (new D) -> ('own', 'own', 'own')
+c.f() after D gains __delete__ -> ('descriptor', 'descriptor', 'descriptor')
+c.f() own again (another new D) -> ('own', 'own', 'own')
+c.f() after the descriptor's __class__ becomes a data descriptor's -> ('data descriptor', 'data descriptor', 'data descriptor')
+w.f() own over a plain function -> ('own over a method', 'own over a method', 'own over a method')
+w.f() the method again -> ('method', 'method', 'method')
 loop(math) -> 661
 loop(fake) -> 100
 loop(math) again -> 661

@@ -1311,11 +1311,14 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
       // class has no data descriptor of the name, so the site keeps the class and its version and calls what the
       // object holds then; rebinding or deleting the name, assigning __class__ (another class) or a change to the
       // class (a version bump: a descriptor added, __getattribute__ defined) is seen there.  A PEP 562
-      // __getattr__ answers only names the module lacks, which never take this path.
+      // __getattr__ answers only names the module lacks, which never take this path.  Only where the class has no
+      // object of the name (nothing, or a function: never a data descriptor): a descriptor instance's type can
+      // gain __set__/__delete__, or the descriptor another __class__, with no bump of this class's version, so an
+      // instance attribute shadowing one takes getattr each time.
       callMisses++;
       const f = o[name];
       const d = lookupType(cls, name);
-      if (typeof f === "function" && (d === undefined || !isDataDescriptor(d)) && ownAttr(o, name) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+      if (typeof f === "function" && (d === null || typeof d !== "object") && ownAttr(o, name) && Object.getPrototypeOf(o) === instanceProto(cls)) {
         S.oc = cls;
         S.ov = cls.$ver;
         return f(...args);
