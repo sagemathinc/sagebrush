@@ -339,7 +339,7 @@ try {
   const okLane = { v: 1, error: null, interrupted: null, unresolved: null, failed: false, jobs: [{ name: "a", ok: true }] };
   ok(O.laneTrouble(okLane) === null && O.laneTrouble({ ...okLane, error: "wasm_fetch" }) === "wasm_fetch" && O.laneTrouble({ ...okLane, interrupted: "SIGTERM" }) === "interrupted" && O.laneTrouble({ ...okLane, unresolved: "1 left" }) === "processes left" && O.laneTrouble({ ...okLane, failed: true }) === "run failed with no job failed" && O.laneTrouble({ ...okLane, failed: true, jobs: [{ name: "a", ok: false }] }) === null && O.laneTrouble({ log: "x", jobs: [] }) === "no result",
     "a lane's result is trusted only when it ran its list to its report: an error, an interruption, a process left, a run that failed with no job failed, or no result at all is trouble");
-  const mainSrc = readFileSync(new URL("../ci/pretest/oneshot.mjs", import.meta.url), "utf8").split("if (import.meta.url")[1];
+  const mainSrc = readFileSync(new URL("../ci/pretest/oneshot.mjs", import.meta.url), "utf8").split("if (isMain())")[1];
   ok(/process\.exitCode = /.test(mainSrc) && !/process\.exit\(r\./.test(mainSrc) && mainSrc.indexOf("sb-result") < mainSrc.indexOf("sb-log"), "the console gets the result line first, and the process ends by itself, so a slow pipe still gets every line");
 
   // each failed job's log tail, for the console
