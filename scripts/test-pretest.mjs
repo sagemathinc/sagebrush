@@ -180,6 +180,13 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     "a preempted shard is retried once on a fresh VM, and both VMs are destroyed");
 }
 {
+  // (F4: a run past its timeout on a live VM is the PR's hang: red and final, its jobs missing, no second VM)
+  const vm = fakeVm({ exec: () => ({ code: null, timedOut: true }) });
+  const r = await C.runShard(vm, base);
+  ok(r.attempts.length === 1 && r.final.outcome === "red" && r.final.why === "timeout" && Object.values(r.final.jobs).length > 0 && Object.values(r.final.jobs).every((s) => s === "missing")
+    && vm.calls.filter((c) => c[0] === "create").length === 1 && vm.live.size === 0, "a timeout on a live VM is red and final: never retried on a second VM");
+}
+{
   const vm = fakeVm({ exec: () => ({ code: null, timedOut: false, infra: true }) });
   const r = await C.runShard(vm, base);
   ok(r.attempts.length === 2 && r.final.outcome === "infra" && vm.live.size === 0, "an infrastructure failure twice is infra, never red, and not retried a third time");
