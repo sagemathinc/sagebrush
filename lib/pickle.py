@@ -1661,6 +1661,16 @@ class _Unpickler:
         kwargs = self.stack.pop()
         args = self.stack.pop()
         cls = self.stack.pop()
+        # CPython's C unpickler hands the kwargs dict to the call as it is
+        # stored, and hashes no key again. `**` on a dict subclass may
+        # consult its __iter__, keys() and __getitem__ (however __iter__ is
+        # defined, a descriptor included), so any dict is passed as an exact
+        # copy of its storage: Sagebrush's dict.copy reads the storage and
+        # reuses each key's stored hash. (CPython's own dict.copy honours a
+        # subclass's __iter__; were Sagebrush's to follow it, this would
+        # need another storage read.)
+        if isinstance(kwargs, dict):
+            kwargs = dict.copy(kwargs)
         obj = cls.__new__(cls, *args, **kwargs)
         self.append(obj)
     dispatch[NEWOBJ_EX[0]] = load_newobj_ex

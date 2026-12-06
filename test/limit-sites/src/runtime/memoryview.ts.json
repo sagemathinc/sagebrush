@@ -1,0 +1,6 @@
+{
+ "src/runtime/memoryview.ts :: byteFormat :: if (shape.length > 1) raise(T.NotImplementedError, \"memoryview.cast: shapes of more than one dimension are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "python"
+ }
+}

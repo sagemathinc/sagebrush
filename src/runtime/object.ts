@@ -372,7 +372,8 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
+    // (a str subclass key from a ** mapping kept as it was: kwMerge's $keys)
+    if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
     else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
   }
@@ -596,9 +597,24 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
   return o;
 }
 
-export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+function checkObjectInit(self: any, excess: boolean): null {
+  if (self === undefined) raise(T.TypeError, "descriptor '__init__' of 'object' object needs an argument");
+  if (excess) {
+    const cls = typeOf(self);
+    const init = dunderOf(lookupType(cls, "__init__"));
+    const nw = tpNew(cls);
+    // (as CPython's object_init: object's own name for an overridden __init__, else the class's)
+    if (init !== objectInit) noArgs(cls, T.object);
+    if (nw === undefined || nw === objectNew) noArgs(cls, cls);
+  }
   return null;
+}
+
+export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+  return checkObjectInit(self, args.length !== 0);
 }, "__init__");
+objectInit.$kw = (pos: any[], names: string[]) => checkObjectInit(pos[0], pos.length > 1 || names.length !== 0);
+objectInit.$kwPos = true;
 export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
@@ -680,7 +696,7 @@ export function putAttr(o: any, name: string, v: any): void {
 // module, never runtime-internal objects.
 // (a class whose __slots__ give its instances none: $noDict, types.ts)
 export function hasInstanceDict(o: any): boolean {
-  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true;
+  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls !== T.object && o.$cls.$ctor !== null && o.$cls.$noDict !== true;
 }
 
 // d, found on t for the instance o.  (None is JS null, which a
@@ -1686,6 +1702,9 @@ export class PyDict {
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
   $nidx: Map<number, any[]> | null = null;
   $hasNum = false;
+  // (the keys deleted since the dict was made, cleared or copied compactly:
+  // CPython's deleted entries, which dict.copy counts, ops.ts's dictCopy)
+  $dead = 0;
   // (what its iterators need, made by the first one, or by a Map shared
   // with something else: until then, no change to the dict counts anything)
   $it: DictMeta | null = null;
@@ -1998,6 +2017,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     d.$orig?.delete(p);
     if (d.$m.delete(p)) {
       d.$nidx = null;
+      d.$dead++;
       return true;
     }
     if (typeof p === "string" || p === null || d.$buckets === null) return false;
@@ -2009,12 +2029,15 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     if (a !== undefined) {
       d.$orig?.delete(a);
       d.$nidx = null;
-      return d.$m.delete(a);
+      const gone = d.$m.delete(a);
+      if (gone) d.$dead++;
+      return gone;
     }
     return false;
   }
   const list = d.$buckets!.get(e.h)!;
   list.splice(list.indexOf(e), 1);
+  d.$dead++;
   return d.$m.delete(e);
 }
 
@@ -2038,6 +2061,7 @@ export function dictClear(d: PyDict) {
   }
   d.$orig = null;
   d.$buckets = null;
+  d.$dead = 0;
 }
 
 // bytes and bytearray share a byte buffer; only bytearray's length changes.

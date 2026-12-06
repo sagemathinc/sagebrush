@@ -624,18 +624,50 @@ export class Emitter {
       return `(${pre.join(", ")}, typeof ${t} === "function" ? ${t}(${args.join(", ")}) : callObj(${t}, [${args.join(", ")}]))`;
     }
     const fn = callee ?? this.ex(f);
-    const pos = this.items(e.args);
-    const names: string[] = [], values: string[] = [], maps: string[] = [];
+    const seen = new Set<string>();
     for (const k of e.keywords) {
-      if (k.arg === null) maps.push(this.ex(k.value));
-      else {
-        if (names.includes(q(k.arg))) this.fail(`keyword argument repeated: ${k.arg}`, e.line);
-        names.push(q(k.arg));
-        values.push(this.ex(k.value));
+      if (k.arg === null) continue;
+      if (seen.has(k.arg)) this.fail(`keyword argument repeated: ${k.arg}`, e.line);
+      seen.add(k.arg);
+    }
+    const hasStar = e.args.some((a) => a.k === "Starred");
+    if (!hasStar && e.keywords.every((k) => k.arg !== null)) {
+      const names = e.keywords.map((k) => q(k.arg!));
+      const values = e.keywords.map((k) => this.ex(k.value));
+      return `callKw(${fn}, ${this.items(e.args)}, [${names.join(", ")}], [${values.join(", ")}])`;
+    }
+
+    const target = this.temp(), args = this.temp();
+    const sole = e.args.length === 1 && e.args[0].k === "Starred" ? e.args[0].value : null;
+    const steps = [`${target} = ${fn}`];
+    if (sole !== null) steps.push(`${args} = ${this.ex(sole)}`);
+    else if (!hasStar) steps.push(`${args} = ${this.items(e.args)}`);
+    else {
+      steps.push(`${args} = []`);
+      for (const a of e.args) {
+        steps.push(a.k === "Starred" ? `starArgs(${target}, ${this.ex(a.value)}, ${args})` : `${args}.push(${this.ex(a)})`);
       }
     }
-    if (maps.length === 0) return `callKw(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}])`;
-    return `callEx(${fn}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}])`;
+
+    const names = this.temp(), values = this.temp();
+    steps.push(`${names} = []`, `${values} = []`);
+    let chunk: string[] = [];
+    const flush = () => {
+      if (chunk.length === 0) return;
+      steps.push(`kwMerge(${names}, ${values}, dictOf(${chunk.join(", ")}), ${target})`);
+      chunk = [];
+    };
+    for (const k of e.keywords) {
+      if (k.arg !== null) chunk.push(q(k.arg), this.ex(k.value));
+      else {
+        flush();
+        steps.push(`kwMerge(${names}, ${values}, ${this.ex(k.value)}, ${target})`);
+      }
+    }
+    flush();
+    if (sole !== null) steps.push(`${args} = starArgs(${target}, ${args})`);
+    steps.push(`kwCheck(${names})`, `callKw(${target}, ${args}, ${names}, ${values})`);
+    return `(${steps.join(", ")})`;
   }
 
   // globals(), locals(), vars(), dir(), eval() and exec() need the caller's
@@ -1492,7 +1524,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "starArgs", "kwMerge", "kwCheck", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",

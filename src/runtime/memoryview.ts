@@ -1,8 +1,9 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, tuple, isinstance, table } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table, sig, unbox } from "./object";
 import * as O from "./ops";
+import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
 import { PyArray, SIZES } from "./array";
 import { builtins } from "./builtins";
@@ -11,6 +12,9 @@ const FORMATS: Record<string, number> = table({ ...SIZES, c: 1, "?": 1, n: 8, N:
 
 export class PyMemoryView {
   released = false;
+  hash: number | undefined;
+  // (a zero-dimensional view, cast with shape []: its one item, no length, indexed by () alone)
+  zeroDim = false;
   constructor(
     public obj: any, // the exporter (bytes, bytearray or array)
     public fmt: string,
@@ -101,10 +105,20 @@ export class PyMemoryView {
   }
 }
 
+// A view like m, another object, its readonly flag given.
+function like(m: PyMemoryView, readonly: boolean): PyMemoryView {
+  const r = new PyMemoryView(m.obj, m.fmt, m.itemsize, m.start, m.n, m.step, readonly);
+  r.zeroDim = m.zeroDim;
+  return r;
+}
+const zeroDimIndex = (): never => raise(T.TypeError, "invalid indexing of 0-dim memory");
+// (k indexes a zero-dimensional view: the empty tuple, or ... for the view itself)
+const zeroDimKey = (k: any): boolean => k === Ellipsis || (Array.isArray(k) && (k as any).$t === true && k.length === 0);
+
 function make(x: any): PyMemoryView {
   if (x instanceof PyMemoryView) {
     x.raw();
-    return new PyMemoryView(x.obj, x.fmt, x.itemsize, x.start, x.n, x.step, x.readonly);
+    return like(x, x.readonly);
   }
   if (x instanceof PyBytes) return new PyMemoryView(x, "B", 1, 0, x.n, 1, !(x instanceof PyByteArray));
   if (x instanceof PyArray) return new PyMemoryView(x, x.tc, x.itemsize, 0, x.n, 1, false);
@@ -121,14 +135,18 @@ function otherItems(o: any): [string, any[]] | undefined {
 
 const MV = Ty.builtinTypeFor("memoryview", PyMemoryView, "builtins", make);
 const M = (name: string, f: any) => Ty.method(MV, name, f);
-M("__len__", (m: PyMemoryView) => (m.raw(), m.n));
+M("__len__", (m: PyMemoryView) => {
+  m.raw();
+  if (m.zeroDim) raise(T.TypeError, "0-dim memory has no length");
+  return m.n;
+});
 M("__getitem__", (m: PyMemoryView, k: any) => {
   m.raw();
+  if (m.zeroDim) return k === Ellipsis ? m : zeroDimKey(k) ? m.get(0) : zeroDimIndex();
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, m.n);
     return new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly);
   }
-  if (k === Ellipsis) return m;
   if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
   let i = Number(O.index(k));
   if (i < 0) i += m.n;
@@ -137,6 +155,11 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
 });
 M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
   if (m.readonly) raise(T.TypeError, "cannot modify read-only memory");
+  if (m.zeroDim) {
+    if (!zeroDimKey(k)) zeroDimIndex();
+    m.set(0, v);
+    return null;
+  }
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, m.n);
     const src = otherItems(v);
@@ -152,12 +175,14 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
   m.set(i, v);
   return null;
 });
-M("__iter__", (m: PyMemoryView) => new O.ListIter(m.items()));
+M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new O.ListIter(m.items())));
 M("__eq__", (m: PyMemoryView, o: any) => {
   if (m === o) return true;
   const b = otherItems(o);
   if (b === undefined) return NotImplemented;
   if (m.released || (o instanceof PyMemoryView && o.released)) return false;
+  // (a zero-dimensional view equals only another: their shapes differ otherwise)
+  if (m.zeroDim !== (o instanceof PyMemoryView && o.zeroDim)) return false;
   // (items unpacked fresh, compared by value alone, as CPython's unpack_cmp: a NaN is never equal)
   return O.seqCmp(m.items(), b[1], "__eq__", false);
 });
@@ -166,33 +191,69 @@ M("__ne__", (m: PyMemoryView, o: any) => {
   return r === NotImplemented ? r : !r;
 });
 M("__hash__", (m: PyMemoryView) => {
+  if (m.hash !== undefined) return m.hash;
+  m.raw();
   if (!m.readonly) raise(T.ValueError, "cannot hash writable memoryview object");
-  return O.hashAny(new PyBytes(m.bytes()));
+  if (m.fmt !== "B" && m.fmt !== "b" && m.fmt !== "c") {
+    raise(T.ValueError, "memoryview: hashing is restricted to formats 'B', 'b' or 'c'");
+  }
+  // A read-only view of a mutable, unhashable exporter is still unhashable
+  // (array.array named as CPython's tp_name has it).
+  if (m.obj instanceof PyArray && typeOf(m.obj) === (T as any).$arrayType) raise(T.TypeError, "unhashable type: 'array.array'");
+  O.hashExact(m.obj);
+  return (m.hash = O.hashAny(new PyBytes(m.bytes())));
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);
 M("__enter__", (m: PyMemoryView) => m);
 M("__exit__", (m: PyMemoryView, ..._a: any[]) => ((m.released = true), null));
 M("release", (m: PyMemoryView) => ((m.released = true), null));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
-M("tolist", (m: PyMemoryView) => m.items());
+M("tolist", (m: PyMemoryView) => (m.zeroDim ? m.get(0) : m.items()));
 M("hex", (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
-M("toreadonly", (m: PyMemoryView) => new PyMemoryView(m.obj, m.fmt, m.itemsize, m.start, m.n, m.step, true));
-M("cast", (m: PyMemoryView, fmt: any, shape: any = null) => {
-  if (typeof fmt !== "string" || !(fmt in FORMATS)) raise(T.ValueError, "memoryview: destination format must be a native single character format prefixed with an optional '@'");
-  if (shape !== null) raise(T.NotImplementedError, "memoryview.cast with shape is not supported");
+M("toreadonly", (m: PyMemoryView) => like(m, true));
+Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {
+  if (!isinstance(fmt, T.str)) raise(T.TypeError, `cast() argument 'format' must be str, not ${typeName(fmt)}`);
+  fmt = unbox(fmt);
+  m.raw();
+  // (CPython's memory_cast, its checks in its order)
   if (!cContiguous(m)) raise(T.TypeError, "memoryview: casts are restricted to C-contiguous views");
+  if (shape !== undefined && !m.zeroDim && m.n === 0) raise(T.TypeError, "memoryview: cannot cast view with zeros in shape or strides");
+  if (shape !== undefined) {
+    if (!Array.isArray(shape)) raise(T.TypeError, "shape must be a list or a tuple");
+    if (shape.length > 64) raise(T.ValueError, "memoryview: number of dimensions must not exceed 64");
+    if (m.zeroDim && shape.length !== 1) raise(T.TypeError, "memoryview: cast must be 1D -> ND or ND -> 1D");
+  }
+  if (!(fmt in FORMATS)) raise(T.ValueError, "memoryview: destination format must be a native single character format prefixed with an optional '@'");
+  const byteFormat = (f: string) => f === "B" || f === "b" || f === "c";
+  if (!byteFormat(m.fmt) && !byteFormat(fmt)) raise(T.TypeError, "memoryview: cannot cast between two non-byte formats");
   const nbytes = m.n * m.itemsize, size = FORMATS[fmt];
   if (nbytes % size !== 0) raise(T.TypeError, "memoryview: length is not a multiple of itemsize");
-  return new PyMemoryView(m.obj, fmt, size, m.start, nbytes / size, 1, m.readonly);
-});
+  const r = new PyMemoryView(m.obj, fmt, size, m.start, nbytes / size, 1, m.readonly);
+  if (shape === undefined) return r;
+  if (shape.length === 0) {
+    if (nbytes !== size) raise(T.TypeError, "memoryview: product(shape) * itemsize != buffer size");
+    r.zeroDim = true;
+    return r;
+  }
+  let product = 1;
+  for (const x of shape) {
+    if (!isinstance(x, T.int)) raise(T.TypeError, "memoryview.cast(): elements of shape must be integers");
+    const dim = Number(ssizeArg(x));
+    if (dim <= 0) raise(T.ValueError, "memoryview.cast(): elements of shape must be integers > 0");
+    product *= dim;
+  }
+  if (product * size !== nbytes) raise(T.TypeError, "memoryview: product(shape) * itemsize != buffer size");
+  if (shape.length > 1) raise(T.NotImplementedError, "memoryview.cast: shapes of more than one dimension are not supported");
+  return r;
+}, sig(["self", "format", "shape"], { posonly: 1 }));
 Ty.getset(MV, "obj", (m: PyMemoryView) => m.obj);
 Ty.getset(MV, "nbytes", (m: PyMemoryView) => m.n * m.itemsize);
 Ty.getset(MV, "readonly", (m: PyMemoryView) => m.readonly);
 Ty.getset(MV, "itemsize", (m: PyMemoryView) => m.itemsize);
 Ty.getset(MV, "format", (m: PyMemoryView) => m.fmt);
-Ty.getset(MV, "ndim", () => 1);
-Ty.getset(MV, "shape", (m: PyMemoryView) => tuple([m.n]));
-Ty.getset(MV, "strides", (m: PyMemoryView) => tuple([m.step * m.itemsize]));
+Ty.getset(MV, "ndim", (m: PyMemoryView) => (m.zeroDim ? 0 : 1));
+Ty.getset(MV, "shape", (m: PyMemoryView) => tuple(m.zeroDim ? [] : [m.n]));
+Ty.getset(MV, "strides", (m: PyMemoryView) => tuple(m.zeroDim ? [] : [m.step * m.itemsize]));
 Ty.getset(MV, "c_contiguous", cContiguous);
 Ty.getset(MV, "f_contiguous", cContiguous);
 Ty.getset(MV, "contiguous", cContiguous);
@@ -213,6 +274,6 @@ O.bufferViewHooks.push((x) => {
 // PyBuffer_IsContiguous: a stride of one item, or a single item whatever its
 // stride; an empty view with another stride is not.  (A hoisted function at
 // the end, so it re-scopes no line above it for test/limit_sites.py.)
-function cContiguous(m: PyMemoryView): boolean {
+export function cContiguous(m: PyMemoryView): boolean {
   return m.step === 1 || m.n === 1;
 }

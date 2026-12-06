@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/operator.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Based on CPython 3.14 Lib/operator.py (PSF License; see cdn/LICENSE-CPython.txt).
 """
 Operator Interface
 
@@ -420,10 +420,15 @@ def ixor(a, b):
 
 
 try:
-    from _operator import *
+    import _operator as _operator_impl
 except ImportError:
     pass
 else:
+    # Populate Sagebrush's wrappers even if _operator was imported first.
+    _populate = getattr(_operator_impl, "_builtins_of_operator", None)
+    if _populate is not None:
+        _populate()
+    from _operator import *
     from _operator import __doc__  # noqa: F401
 
 # All of these "__func__ = func" assignments have to happen after importing

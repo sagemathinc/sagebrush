@@ -7,8 +7,10 @@ import { T, PyBytes, raise, objectType, tuple, typeName, withExport } from "./ob
 import { newBuiltinModule } from "./modules";
 import { ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin } from "./object";
+import { sig, builtin, bindArgs } from "./object";
+import { bufferArg, cIntArg } from "./argconv";
 import * as O from "./ops";
+import { PyMemoryView, cContiguous } from "./memoryview";
 
 let ZlibError: any;
 
@@ -768,7 +770,9 @@ newBuiltinModule("zlib", (m) => {
     m[name] = f;
   };
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
-  fn("compress", (data: any, _level: any = -1, _wbits: any = 15) => new PyBytes(compress(bytesOf(data))));
+  fn("compress", (data: any, level: any = -1, wbits: any = 15) => zlibCompress(data, level, wbits));
+  m.compress.$kw = zlibCompressArgs;
+  m.compress.$kwPos = true;
   // (Sagebrush's: one gzip member and the offset after it, for readers of
   // multi-member files, which zlib.decompress stops after the first of)
   fn("_gzip_member", (data: any, start: any = 0) => {
@@ -906,3 +910,22 @@ newBuiltinModule("binascii", (m) => {
   m.a2b_hex = m.unhexlify;
   fn("crc32", (data: any, start: any = 0) => crc32(bytesOf(data), Number(start)));
 });
+
+const compressSig = sig(["data", "level", "wbits"], { posonly: 1 });
+function zlibCompressArgs(pos: any[], names: string[] = [], values: any[] = []): PyBytes {
+  if (pos.length === 0) raise(T.TypeError, "compress() takes at least 1 positional argument (0 given)");
+  const total = pos.length + names.length;
+  if (total > 3) raise(T.TypeError, `compress() takes at most 3 arguments (${total} given)`);
+  const [data, level, wbits] = bindArgs("compress", compressSig, pos, names, values);
+  return zlibCompress(data, level, wbits);
+}
+function zlibCompress(data: any, level: any = -1, wbits: any = 15): PyBytes {
+  // (a contiguous buffer, as CPython's Py_buffer argument: a strided view is refused, not copied)
+  if (data instanceof PyMemoryView && (data.raw(), !cContiguous(data))) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+  const bytes = bufferArg(data);
+  const l = cIntArg(level), w = cIntArg(wbits);
+  const valid = (w >= 8 && w <= 15) || (w >= -15 && w <= -9) || (w >= 25 && w <= 31);
+  if (l < -1 || l > 9 || !valid) raise(ZlibError, "Bad compression level");
+  if (w !== 15) raise(T.NotImplementedError, "zlib.compress: only wbits=15 is supported");
+  return new PyBytes(compress(bytes));
+}

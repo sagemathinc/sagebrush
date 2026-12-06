@@ -538,6 +538,7 @@ function getattrImpl(o: any, name: any, dflt: any = undefined): any {
 
 function iterImpl(x: any, sentinel: any = undefined): any {
   if (sentinel !== undefined) {
+    if (!callable(x)) raise(T.TypeError, "iter(v, w): v must be callable");
     return new CallableIter(x, sentinel);
   }
   if (x !== null && typeof x === "object" && x[Symbol.toStringTag] === "Generator") return x;
@@ -664,11 +665,27 @@ define("repr", repr, [1, 1]);
 define("ascii", asciiImpl);
 define("abs", absImpl);
 define("sum", sum, [1, 2]);
+const sumSig = sig(["iterable", "start"], { posonly: 1 });
+builtins.sum.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length === 0) raise(T.TypeError, "sum() takes at least 1 positional argument (0 given)");
+  const total = pos.length + names.length;
+  if (total > 2) raise(T.TypeError, `sum() takes at most 2 arguments (${total} given)`);
+  const [it, start] = bindArgs("sum", sumSig, pos, names, values);
+  return sum(it, start);
+};
 define("min", (...a: any[]) => minmax("min", a, null, undefined, false));
 builtins.min.$kw = minmaxKw("min", false);
 define("max", (...a: any[]) => minmax("max", a, null, undefined, true));
 builtins.max.$kw = minmaxKw("max", true);
 define("sorted", sorted, [1, 1]);
+builtins.sorted.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length !== 1) raise(T.TypeError, `sorted expected 1 argument, got ${pos.length}`);
+  // The iterable is consumed before list.sort binds its keyword arguments.
+  const a = Ty.listOf(pos[0]);
+  const [key, reverse] = bindArgs("sort", sig([], { kwonly: ["key", "reverse"] }), [], names, values);
+  Ty.sortList(a, key === undefined ? null : key, reverse === undefined ? false : reverse);
+  return a;
+};
 define("round", roundImpl, [1, 2]);
 builtins.round.$kw = (pos: any[], names: string[], values: any[]) => roundImpl(...(bindArgs("round", sig(["number", "ndigits"]), pos, names, values) as [any, any]));
 // int.__round__ and float.__round__: how a subclass of int or float (numpy's

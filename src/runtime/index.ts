@@ -29,6 +29,7 @@ import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { admitHeap } from "./heap";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -149,29 +150,63 @@ function funcStr(f: any): string {
   return typeof mod === "string" && mod !== "builtins" ? `${mod}.${qual}()` : `${qual}()`;
 }
 
+// A sole *arg is converted at the call, after ** mappings have been merged.
+// Mixed positional pieces extend a list and ask the iterable for its length hint.
+export function starArgs(f: any, x: any, out?: any[]): any[] {
+  if (out === undefined && Array.isArray(x) && Obj.typeOf(x) === T.tuple) return x;
+  const it = O.iterOrNull(x);
+  if (it === null) {
+    const prefix = out === undefined ? `${funcStr(f)} argument` : "Value";
+    raise(T.TypeError, `${prefix} after * must be an iterable, not ${typeName(x)}`);
+  }
+  if (out === undefined) out = [];
+  else O.lengthHint(x);
+  for (let n = 0; ; n++) {
+    if ((n & 1023) === 0) O.pollInterrupt();
+    const v = it.$next();
+    if (v === Obj.DONE) return out;
+    const size = out.length;
+    if ((size & (size - 1)) === 0) admitHeap(size * 16, "starred arguments");
+    out.push(v);
+  }
+}
+
 // Merge a call's keyword pieces: names/values for k=v, and mappings for **m,
 // as CPython's DICT_MERGE: a name given twice, also by a mapping that is not
 // a dict, is a TypeError, keys must be strings, and a KeyError from the
 // mapping's __getitem__ reads as a name given twice (format_kwargs_error).
 export function kwMerge(names: string[], values: any[], mapping: any, f?: any): void {
   const who = () => (f === undefined ? "" : funcStr(f) + " ");
+  const keyString = (key: any): string | undefined => typeof key === "string" ? key : key instanceof Obj.StrLayout ? key.$v : undefined;
   const twice = (key: string) => raise(T.TypeError, `${who()}got multiple values for keyword argument '${key}'`);
-  if (mapping instanceof Obj.PyDict) {
+  // (a key that is not a string is refused at the call, after a sole *iterable is
+  // consumed, as CPython's DICT_MERGE leaves it to the call: kwCheck)
+  const nonString = () => void ((names as any).$nonString = true);
+  // (a str subclass key stays the kwargs dict's key, as CPython's)
+  const add = (key: string, k: any, v: any) => {
+    if (typeof k !== "string") ((names as any).$keys ??= [])[names.length] = k;
+    names.push(key);
+    values.push(v);
+  };
+  if (mapping instanceof Obj.PyDict && O.inheritsNative(Obj.typeOf(mapping), T.dict, "__iter__")) {
     for (const [k, v] of mapping.$m) {
-      const key = Obj.dictKeyOf(mapping, k);
-      if (typeof key !== "string") raise(T.TypeError, "keywords must be strings");
+      const kk = Obj.dictKeyOf(mapping, k), key = keyString(kk);
+      if (key === undefined) {
+        nonString();
+        continue;
+      }
       if (names.includes(key)) twice(key);
-      names.push(key);
-      values.push(v);
+      add(key, kk, v);
     }
     return;
   }
-  const keys = Ty.lookupDunder(mapping, "keys");
-  if (keys === undefined) raise(T.TypeError, `${who()}argument after ** must be a mapping, not ${typeName(mapping)}`);
-  O.forEach(keys(mapping), (k) => {
+  const keys = Obj.getattr(mapping, "keys", Obj.DONE);
+  if (keys === Obj.DONE) raise(T.TypeError, `${who()}argument after ** must be a mapping, not ${typeName(mapping)}`);
+  O.forEach(Ty.listOf(Obj.callObj(keys, [])), (k) => {
     // (a name given twice is refused before its value is fetched, as
     // CPython's dict_merge; a key that is not a string, after)
-    if (typeof k === "string" && names.includes(k)) twice(k);
+    const key = keyString(k);
+    if (key !== undefined && names.includes(key)) twice(key);
     let v: any;
     try {
       v = O.getitem(mapping, k);
@@ -181,18 +216,22 @@ export function kwMerge(names: string[], values: any[], mapping: any, f?: any): 
       const args = Obj.getattr(x, "args", null);
       const a = Array.isArray(args) && args.length === 1 ? args[0] : undefined;
       if (a === undefined) throw e;
-      if (typeof a !== "string") raise(T.TypeError, "keywords must be strings");
-      twice(a);
+      const errKey = keyString(a);
+      if (errKey === undefined) return raise(T.TypeError, "keywords must be strings");
+      twice(errKey);
     }
-    if (typeof k !== "string") raise(T.TypeError, "keywords must be strings");
-    if (names.includes(k)) twice(k);
-    names.push(k);
-    values.push(v);
+    if (key === undefined) return nonString();
+    add(key, k, v);
   });
+}
+// The call's check of the merged keywords' names (see kwMerge).
+export function kwCheck(names: string[]): void {
+  if ((names as any).$nonString === true) raise(T.TypeError, "keywords must be strings");
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {
   for (const m of maps) kwMerge(names, values, m, f);
+  kwCheck(names);
   return Obj.callKw(f, pos, names, values);
 }
 
@@ -1817,6 +1856,8 @@ export const R: any = {
   dflt,
   kwdflt,
   kwMerge,
+  kwCheck,
+  starArgs,
   classDef,
   builtins: B.builtins,
   gname: B.gname,

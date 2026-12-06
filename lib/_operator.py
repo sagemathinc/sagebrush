@@ -1,12 +1,13 @@
 """The parts of CPython's C module _operator that Sagebrush has: lib/operator.py
-(copied unchanged from CPython) takes them in place of its pure-Python ones.
+takes them in place of its pure-Python ones.
 
 Its functions are CPython's C functions there: builtin_function_or_method, named
 _operator's, binding to nothing as a class attribute (glob's _StringGlobber has
 concat_path = operator.add, which is not a method). Here each is operator.py's own
 pure-Python function, the same code, made one (_pyjs_types.as_builtin); the
 classes (attrgetter, itemgetter, methodcaller) stay operator.py's."""
-__all__ = ["index"]
+# (its __all__, the functions filled in, comes with them: `from _operator import *` fills them first)
+_names = ["index"]
 
 import _pyjs_types
 
@@ -45,23 +46,41 @@ def __getattr__(name):
     if name == "_compare_digest":
         from _pyjs_digest import _compare_digest
         return _compare_digest
+    # (imported on its own, `import _operator` loads no other module, as CPython's; its functions,
+    # operator.py's made builtins, come on first use: importing operator, which defines them,
+    # imports this module back and calls _builtins_of_operator)
+    # (operator is imported for the definitions and, unless it was loaded already, taken out of
+    # sys.modules again: a later `import operator` takes these same builtins, as CPython's does)
+    if not _populated and (name == "__all__" or not name.startswith("__")):
+        import sys
+        loaded = "operator" in sys.modules
+        import operator  # noqa: F401
+        if not loaded:
+            sys.modules.pop("operator", None)
+        if name in globals():
+            return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+_populated = False
+
+
 def _builtins_of_operator():
-    # (operator.py imports this module last, its own functions defined: those it would take from CPython's
-    # _operator, every plain function of __all__, made builtins; index is this module's own, above)
+    # (operator.py calls this after defining the functions that it takes
+    # from CPython's _operator, once; index is this module's own, above)
+    global _populated
     import sys
     op = sys.modules.get("operator")
-    if op is None:
+    if op is None or _populated:
         return
+    _populated = True
+    globals()["__all__"] = _names
     function = type(_builtins_of_operator)
     for name in op.__all__:
         f = getattr(op, name, None)
         if type(f) is function and name != "index":
-            globals()[name] = _pyjs_types.as_builtin(f, "_operator")
-            __all__.append(name)
+            globals()[name] = _pyjs_types.as_builtin(f, "_operator", name != "call")
+            _names.append(name)
 
 
-index = _pyjs_types.as_builtin(index, "_operator")
-_builtins_of_operator()
+index = _pyjs_types.as_builtin(index, "_operator", True)

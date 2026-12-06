@@ -4,6 +4,7 @@
 
 import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, callObj, getattr, hasInstanceDict, isType } from "./object";
 import * as O from "./ops";
+import { admitHeap } from "./heap";
 import { repr } from "./format";
 import * as Ty from "./types";
 import { newBuiltinModule } from "./modules";
@@ -214,19 +215,24 @@ newBuiltinModule("array", (m) => {
     r.n += src.length;
     return r;
   });
-  const repeat = (r: PyArray, k: any) => {
-    if (!O.isPyInt(k)) return NotImplemented;
-    const times = Math.max(0, Number(k));
-    const out = new PyArray(r.tc, r.n * times);
-    for (let t = 0; t < times; t++) out.a.set(r.a.subarray(0, r.n) as any, t * r.n);
-    out.n = r.n * times;
+  const repeat = (r: PyArray, k: any): PyArray => {
+    const count = O.ssizeCount(k);
+    if (r.n === 0 || count === 0) return new PyArray(r.tc);
+    const times = Number(count), size = r.n * times;
+    admitHeap(size * r.itemsize, "array repetition");
+    const out = new PyArray(r.tc, size);
+    const src = r.a.subarray(0, r.n);
+    for (let t = 0; t < times; t++) {
+      if ((t & 1023) === 0) O.pollInterrupt();
+      out.a.set(src as any, t * r.n);
+    }
+    out.n = size;
     return out;
   };
   M("__mul__", repeat);
   M("__rmul__", repeat);
   M("__imul__", (r: PyArray, k: any) => {
     const x = repeat(r, k);
-    if (x === NotImplemented) return x;
     r.a = x.a;
     r.n = x.n;
     return r;
