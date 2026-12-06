@@ -266,7 +266,13 @@ class NumberField_absolute:
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
-                raise TypeError("no coercion between different number fields")
+                # (a conversion, not a coercion, as Sage: an element of another
+                # field converts when it is rational, through Q's inclusion in
+                # every field; otherwise no natural embedding is chosen.  The
+                # coercions between unrelated fields stay refused)
+                if all(c == 0 for c in x._c[1:]):
+                    return self(x._c[0])
+                raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
         if isinstance(x, (list, tuple)):
             c = self._from_user([_F(a) for a in x])
@@ -276,6 +282,56 @@ class NumberField_absolute:
         if isinstance(x, Polynomial):
             return self(x.list())
         return self._element_class(self, [_F(x)] + [_F(0)] * (self._n - 1))
+
+    def has_coerce_map_from(self, S):
+        """Whether there is a canonical map from S: the field itself, ZZ and QQ
+        (and their Python types); not another number field, whose elements
+        convert (K(x), when rational) but don't coerce, as in Sage.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); L.<b> = NumberField(x^3 - 3)
+            sage: K.has_coerce_map_from(QQ), K.has_coerce_map_from(L)
+            (True, False)
+        """
+        sa = _sa()
+        if S is self or S is sa.ZZ or S is sa.QQ or S is int:
+            return True
+        if isinstance(S, NumberField_absolute) or S in (bool, float, complex, _F):
+            return False
+        # (no inexact parent, real or complex, and neither QQbar nor AA, maps
+        # into a number field, embedded or not)
+        if getattr(S, "is_exact", None) is not None and not S.is_exact():
+            return False
+        if type(S).__name__.startswith(("RealField", "ComplexField", "RealDoubleField", "ComplexDoubleField", "RealBallField", "ComplexBallField", "RealIntervalField", "ComplexIntervalField")):
+            return False
+        if S is getattr(sa, "QQbar", None) or S is getattr(sa, "AA", None):
+            return False
+        raise NotImplementedError("has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields")
+
+    def coerce(self, x):
+        """x by the canonical map into this field: an element of the field, an
+        integer or a rational; an element of another number field is refused
+        (K(x) converts it when it is rational), as in Sage."""
+        if isinstance(x, NumberFieldElement):
+            if x._K is self:
+                return x
+            raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
+        sa = _sa()
+        par = None
+        if hasattr(x, "parent"):
+            try:
+                par = x.parent()
+            except TypeError:
+                par = None
+        # (a Python int, or an element of ZZ or QQ: a plain fractions.Fraction
+        # has no canonical map, as in Sage)
+        if (isinstance(x, int) and not isinstance(x, bool)) or par is sa.ZZ or par is sa.QQ:
+            return self(x)
+        if isinstance(x, (_F, bool, float, complex)):
+            raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
+        raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
 
     # ---- the user's coordinates (on 1, alpha, alpha^2, ...) and the model's (on 1, y, y^2, ..., y = d alpha)
     def _from_user(self, c):
@@ -1016,6 +1072,12 @@ class NumberFieldElement:
         """
         return self._K
 
+    def _rational_(self):
+        """The element as a rational, for QQ(self) (refused unless it is one)."""
+        if any(c != 0 for c in self._c[1:]):
+            raise TypeError("Unable to coerce %s to a rational" % (self,))
+        return self._c[0]
+
     def list(self):
         """The coordinates on the power basis 1, a, a^2, ...
 
@@ -1184,7 +1246,13 @@ class NumberFieldElement:
 
     def __rtruediv__(self, other):
         _refuse_inexact(self, other, "/", True)
-        return self._K(other) * ~self
+        # (by coercion, as the other operations: another field's element is
+        # refused, though K(x) converts a rational one)
+        try:
+            o = self._coerce(other)
+        except TypeError:
+            return NotImplemented
+        return o * ~self
 
     def __xor__(self, other):
         # plain Python (sagebrush.sage under CPython): ^ is xor, with the
@@ -1533,10 +1601,12 @@ class NumberFieldIdeal:
     def __eq__(self, other):
         if isinstance(other, PrimeIdeal):
             return other == self
-        return isinstance(other, NumberFieldIdeal) and other._K is self._K and other._n == self._n
+        if not isinstance(other, NumberFieldIdeal):
+            return NotImplemented
+        return other._K is self._K and other._n == self._n
 
     def __hash__(self):
-        return hash(("ideal", self._n))
+        return hash(("ideal", self.norm()))
 
 
 class PrimeIdeal:
@@ -1668,16 +1738,15 @@ class PrimeIdeal:
         return self.gens_two() if self._f != self._K.degree() else (self._K(self._p),)
 
     def __eq__(self, other):
-        # Ideals compare only in the same field. An inert prime hashes
-        # as the integer ideal it equals.
+        # Ideals compare only in the same field.
         if isinstance(other, NumberFieldIdeal):
             return other._K is self._K and self._f == self._K.degree() and self._e == 1 and other._n == self._p
-        return isinstance(other, PrimeIdeal) and other._K is self._K and (other._p, other._e, other._f, other._pi) == (self._p, self._e, self._f, self._pi)
+        if not isinstance(other, PrimeIdeal):
+            return NotImplemented
+        return other._K is self._K and (other._p, other._e, other._f, other._pi) == (self._p, self._e, self._f, self._pi)
 
     def __hash__(self):
-        if self._f == self._K.degree() and self._e == 1:
-            return hash(("ideal", self._p))
-        return hash((self._p, self._e, self._f, tuple(self._pi._c)))
+        return hash(("ideal", self.norm()))
 
     def __pow__(self, e):
         return IdealFactorization([(self, _exact_int(e, "an exponent"))])

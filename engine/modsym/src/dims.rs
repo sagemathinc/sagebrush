@@ -51,7 +51,7 @@ pub fn dim_cusp_forms(eps: &Character, k: usize) -> u64 {
     }
     let n = eps.n;
     let f = eps.conductor();
-    let psi = level_data(n).0 as f64;
+    let psi = level_data(n).0 as i128;
     let lam: u64 = factor(n).iter().map(|&(p, r)| {
         let s = factor(f).iter().find(|&&(q, _)| q == p).map_or(0, |&(_, s)| s);
         lambda(r, s, p)
@@ -61,13 +61,20 @@ pub fn dim_cusp_forms(eps: &Character, k: usize) -> u64 {
     let nn = n as u128;
     let s4 = if g4 != 0.0 { character_sum(eps, |x| ((x as u128 * x as u128 + 1) % nn) as u64) } else { (0.0, 0.0) };
     let s3 = if g3 != 0.0 { character_sum(eps, |x| ((x as u128 * x as u128 + x as u128 + 1) % nn) as u64) } else { (0.0, 0.0) };
-    // dim S_k - dim M_{2-k}; M_0 is the constants when eps = 1.
-    let m2k = if k == 2 && eps.is_trivial() { 1.0 } else { 0.0 };
-    let re = (k - 1) as f64 / 12.0 * psi - 0.5 * lam as f64 + g4 * s4.0 + g3 * s3.0 + m2k;
+    // dim S_k - dim M_{2-k}; M_0 is the constants when eps = 1.  Exactly,
+    // 12 d = (k - 1) psi - 6 lam + 12 (g4 s4 + g3 s3) + 12 m2k: the large
+    // term (k - 1) psi in integers (in doubles it lost the units past
+    // 2^53 / 12, and the check below failed: N = 49, k = 2^31 - 2), and the
+    // character sums, a few roots of unity, in doubles: 12 (g4 s4 + g3 s3)
+    // is an integer, as every other term is.
+    let m2k: i128 = if k == 2 && eps.is_trivial() { 1 } else { 0 };
+    let small = 12.0 * (g4 * s4.0 + g3 * s3.0);
     let im = g4 * s4.1 + g3 * s3.1;
-    let d = re.round();
-    assert!((re - d).abs() < 1e-6 && im.abs() < 1e-6 && d >= 0.0, "Cohen-Oesterle gave {} + {} i", re, im);
-    d as u64
+    let t = small.round();
+    assert!((small - t).abs() < 1e-6 && im.abs() < 1e-6, "Cohen-Oesterle gave {} + {} i for the character sums", small / 12.0, im);
+    let num = (k as i128 - 1) * psi + t as i128 - 6 * lam as i128 + 12 * m2k;
+    assert!(num >= 0 && num % 12 == 0, "Cohen-Oesterle gave {}/12", num);
+    (num / 12) as u64
 }
 
 /// dim E_k(Gamma0(N), eps) for k >= 2: the number of eps-regular cusps,
@@ -97,6 +104,14 @@ pub fn dim_modsym(eps: &Character, k: usize) -> u64 {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn large_weight_is_exact() {
+        // the main term past 2^53 / 12 (doubles lost its units and the
+        // check panicked): Sage 10.10, Gamma0(49).dimension_cusp_forms(2^31 - 2)
+        assert_eq!(dim_cusp_forms(&Character::trivial(49), 2147483646), 10021590340);
+        assert_eq!(dim_cusp_forms(&Character::trivial(11), (1 << 31) - 1), 0);
+    }
     use super::*;
     use crate::general::GeneralSpace;
 

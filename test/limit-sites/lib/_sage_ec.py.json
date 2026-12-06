@@ -1,0 +1,82 @@
+{
+ "lib/_sage_ec.py :: _quotient_coords :: E(F_q) is too large to enumerate. P -> m P maps E(F_q) onto its Sylow #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: _quotient_coords :: def _quotient_coords(a, q, N, p, pts, limit=3000): #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: _quotient_coords :: if pv > limit: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: independent_points :: def independent_points(a, cands, bad, rmax): #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: independent_points :: first, at most rmax): each is kept if the height Gram determinant stays #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: independent_points :: if len(chosen) == rmax: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: index_bound :: found = point_search_engine(a, T, limit=limit, R=R) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: index_bound :: if len(found) >= limit: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: index_bound :: limit = 10 ** 6 #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: point_search_engine :: def point_search_engine(a, H, limit=100000, R=None): #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: saturated_generators :: def saturated_generators(a, pts, bad, aps, torsion=(), max_prime=None, odd_only=False): #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: saturated_generators :: every prime up to the index bound (or max_prime, if given, which then #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: saturated_generators :: if max_prime is None: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: saturated_generators :: raise NotImplementedError(\"no index bound: the search for points of naive height %.1f is too large\" % T) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: two_descent :: pts = independent_points(a, list(gens) + point_search_engine(a, 10.0, limit=20000), bad, sc) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: two_descent_cubic :: pts = independent_points(a, point_search_engine(a, H, limit=20000), bad, s) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ }
+}

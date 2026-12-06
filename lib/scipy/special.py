@@ -146,11 +146,15 @@ def _ufunc(name, nin, real, cplx=None, work=None):
     return f
 
 
-def _guard(name, fn, pole=None, domain=None):
+def _guard(name, fn, pole=None, domain=None, nan_pole=None):
     """fn's value, SciPy's at a pole (pole(*args), default nan) or outside the
-    domain (nan), and NotImplementedError where Sagebrush computes no value."""
+    domain (nan), and NotImplementedError where Sagebrush computes no value.
+    nan_pole(*args), when given, is checked before a NaN argument gives nan:
+    a pole that SciPy finds first."""
 
     def g(*a):
+        if nan_pole is not None and nan_pole(*a):
+            return _INF
         if any(v != v for v in a):
             return _NAN
         if domain is not None and not domain(*a):
@@ -236,8 +240,38 @@ def _rgamma(x):
         return 0.0
     if x == _INF:
         return 0.0
+    if abs(x) < 2.0 ** -56:
+        # (1/Gamma(x) = x + gamma x^2 + O(x^3), where Gamma itself overflows: x at a subnormal x)
+        return x + _S._EULER_GAMMA * x * x
+    if x > 170 or x < -169:
+        return _rgamma_far(x)
     g = _gamma_real(x)
     return 1.0 / g
+
+
+def _rgamma_far(x):
+    # (where Gamma(x) or 1/Gamma(x) leaves the normal doubles: Gamma(y0) at y0 in (159, 160] times the exact product
+    # (y0)(y0 + 1)...(x - 1), as a Fraction, rounded once (subnormal results too); below 0 by the reflection
+    # 1/Gamma(x) = sin(pi x) Gamma(1 - x) / pi, DLMF 5.5.3.  (x - n and y0 + k are exact: all in [128, 256).)
+    from fractions import Fraction
+    if x >= 190:
+        return 0.0  # (1/Gamma(190) is below 1e-350)
+    if x <= -190:
+        # (|sin(pi x)| is at least pi 2^-45 at a non-integral double here, and Gamma(191) above 1e350)
+        return _math.copysign(_INF, _S._sinpi(x))
+    y = x if x > 0 else 1 - x
+    n = int(_math.ceil(y)) - 160
+    y0 = y - n
+    prod = Fraction(_S.gamma(y0))
+    for k in range(n):
+        prod *= Fraction(y0 + k)
+    try:
+        if x > 0:
+            return float(1 / prod)
+        s = _S._sinpi(x)
+        return float(Fraction(s) * prod / Fraction(_math.pi))
+    except OverflowError:
+        return _math.copysign(_INF, s)
 
 
 rgamma = _ufunc("rgamma", 1, _guard("rgamma", _rgamma, pole=lambda x: 0.0),
@@ -378,8 +412,14 @@ def _betaln(a, b):
     return float(_S.betaln(a, b))
 
 
-beta = _ufunc("beta", 2, _guard("beta", _beta, pole=lambda a, b: _INF))
-betaln = _ufunc("betaln", 2, _guard("betaln", _betaln, pole=lambda a, b: _INF))
+def _beta_nan_pole(a, b):
+    # (Cephes's beta and lbeta test for a nonpositive integer argument before any NaN, and
+    # beta_negint's pole test fails for a NaN: B(0, nan) = B(nan, -2) = B(-inf, nan) = inf)
+    return (a != a or b != b) and any(x == -_INF or _is_nonpos_int(x) for x in (a, b))
+
+
+beta = _ufunc("beta", 2, _guard("beta", _beta, pole=lambda a, b: _INF, nan_pole=_beta_nan_pole))
+betaln = _ufunc("betaln", 2, _guard("betaln", _betaln, pole=lambda a, b: _INF, nan_pole=_beta_nan_pole))
 
 
 def _gammainc(a, x):
@@ -763,28 +803,172 @@ def _binom(n, k):
 binom = _ufunc("binom", 2, _guard("binom", _binom))
 
 
-def _poch(z, m):
-    # (Pochhammer's (z)_m = Gamma(z + m) / Gamma(z))
+# (the exact integer-order product's size, in bits of its numerator, run where it is at most this: about 50 ms)
+_POCH_EXACT_BITS = 2 ** 22
+
+
+def _poch_exact(a, m):
+    """(a)_m for an integer m != 0, as the exact product of the double a's factors, rounded once (correctly
+    rounded); None where a factor is 0 (Cephes's steps decide those) or the product is past _POCH_EXACT_BITS"""
+    n, d = a.as_integer_ratio()
+    s = d.bit_length() - 1
+    k = int(abs(m))
+    if k * (max(n.bit_length(), 1) + s + k.bit_length() + 2) > _POCH_EXACT_BITS:
+        return None
+    # (a + i = (n + i 2^s) / 2^s: the numerators' product by halves, so its cost is a few products of its size)
+    fs = [n + i * d for i in range(k)] if m > 0 else [n - i * d for i in range(1, k + 1)]
+    if any(f == 0 for f in fs):
+        return None
+
+    def prod(lo, hi):
+        if hi - lo <= 8:
+            r = 1
+            for f in fs[lo:hi]:
+                r *= f
+            return r
+        mid = (lo + hi) // 2
+        return prod(lo, mid) * prod(mid, hi)
+
+    P = prod(0, k)
+    try:
+        return P / (1 << (s * k)) if m > 0 else (1 << (s * k)) / P
+    except OverflowError:
+        return _INF if P > 0 else -_INF
+
+
+def _poch(a, m):
+    # (an integer order: the exact product of the double a's factors, correctly rounded, where it is cheap
+    # (_poch_exact); past that, at a zero factor, or with an infinite a or m, Cephes's steps (_poch_cephes), as
+    # SciPy's. Any other order: Cephes's steps for a > 1e4 (its asymptotic series), else the gamma ratio
+    # exp(lgamma(a + m) - lgamma(a)) with the gamma functions' signs, as before)
     if m == 0:
         return 1.0
-    if m == _math.floor(m) and abs(m) <= 100:
-        r = 1.0
-        if m > 0:
-            for i in range(int(m)):
-                r *= z + i
-            return r
-        for i in range(1, int(-m) + 1):
-            if z - i == 0:
-                return _INF
-            r /= z - i
-        return r
-    if _is_nonpos_int(z + m):
-        return _INF if not _is_nonpos_int(z) else _NAN
-    if _is_nonpos_int(z):
+    if _math.isinf(m) or _math.isinf(a) or m == _math.floor(m):
+        if _math.isfinite(a) and _math.isfinite(m) and abs(m) < 1e9:
+            v = _poch_exact(a, m)
+            if v is not None:
+                return v
+        return _poch_cephes(a, m)
+    if a > 1e4:
+        # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
+        # poch(1e5, 0.5) and poch(1e5, 2.5) to SciPy's digits, not 2e-10 and 4e-10 off)
+        return _poch_cephes(a, m)
+    if _is_nonpos_int(a + m):
+        return _INF if not _is_nonpos_int(a) else _NAN
+    if _is_nonpos_int(a):
         return 0.0
-    s1 = _math.copysign(1.0, _gamma_real(z + m)) if z + m < 0 else 1.0
-    s2 = _math.copysign(1.0, _gamma_real(z)) if z < 0 else 1.0
-    return s1 * s2 * _math.exp(_math.lgamma(z + m) - _math.lgamma(z))
+    s1 = _math.copysign(1.0, _gamma_real(a + m)) if a + m < 0 else 1.0
+    s2 = _math.copysign(1.0, _gamma_real(a)) if a < 0 else 1.0
+    return s1 * s2 * _math.exp(_math.lgamma(a + m) - _math.lgamma(a))
+
+
+def _poch_cephes(a, m):
+    # (Pochhammer's (a)_m = Gamma(a + m) / Gamma(a) for an integer m, by Cephes's (SciPy's) steps: m brought to 0 by
+    # the recurrences (a)_m = (a + m - 1) (a)_(m-1) and (a)_m = (a)_(m+1) / (a + m); so an integer m of any size is a
+    # finite product where one is. The product is kept as a mantissa and a binary exponent, so it never overflows
+    # on the way to a finite value (SciPy's, unscaled, does); it stops, as Cephes's does, at a zero or a factor
+    # that isn't finite, or once its exponent is past any double even after the at most two factors below 1 in
+    # magnitude still ahead)
+    r, e = 1.0, 0
+    while m >= 1.0:
+        if a + m == 1:
+            break
+        m -= 1.0
+        r, k = _math.frexp(r * (a + m))
+        e += k
+        if r == 0 or not _math.isfinite(r) or abs(e) > 4400:
+            break
+    while m <= -1.0:
+        if a + m == 0:
+            break
+        r, k = _math.frexp(r / (a + m))
+        e += k
+        m += 1.0
+        if r == 0 or not _math.isfinite(r) or abs(e) > 4400:
+            break
+    if m == 0:
+        return _scaled(r, e, 0.0)
+    if r != 0 and _math.isfinite(r) and abs(e) > 4400:
+        # (the product is past every double, as Cephes's overflowed or underflowed r: its signed inf or 0 times
+        # the rest's sign (nan where the rest is 0 against inf))
+        f = (0.0 if _nonpos(a + m) else _gamma_sign(a + m)) * (0.0 if _nonpos(a) else _gamma_sign(a))
+        if f == 0:
+            return _NAN if e > 0 else 0.0
+        return _math.copysign(_INF if e > 0 else 0.0, r * f)
+    # (from here Cephes's tail; a zero or non-finite r (a stop at a zero, or an infinite a or m) in its own IEEE
+    # arithmetic: poch(1, -inf) is -0 times inf, nan, as SciPy's)
+    plain = r == 0 or not _math.isfinite(r)
+    if a > 1e4 and abs(m) <= 1:
+        ser = _poch_series(a, m)
+        if plain:
+            return r * _math.ldexp(1.0, e) * a ** m * ser if r == r else _NAN
+        return _scaled(r * ser, e, m * _math.log(a), _pow_or_none(a, m))
+    if _nonpos(a + m) and not _nonpos(a) and a + m != m:
+        return _INF
+    if not _nonpos(a + m) and _nonpos(a):
+        return 0.0
+
+    # (Cephes's lgam (inf at a pole) and gammasgn (0 at a pole): a pole gives the IEEE inf or nan)
+    def lg(x):
+        return _INF if _nonpos(x) else _math.lgamma(x)
+
+    def sg(x):
+        return 0.0 if _nonpos(x) else _gamma_sign(x)
+
+    d = lg(a + m) - lg(a)
+    if plain:
+        return r * (_NAN if d != d else _INF if d > 709.0 else _math.exp(d)) * sg(a + m) * sg(a)
+    return _scaled(r * sg(a + m) * sg(a), e, d)
+
+
+def _nonpos(x):
+    # (Cephes's is_nonpos_int: -inf is one, as floor(-inf) == -inf in C; nan is not)
+    return x <= 0 and (x == -_INF or x == _math.floor(x))
+
+
+def _poch_series(a, m):
+    # (Cephes's asymptotic (a)_m / a^m for a > 1e4 and |m| <= 1)
+    return (1 + m * (m - 1) / (2 * a) + m * (m - 1) * (m - 2) * (3 * m - 1) / (24 * a * a)
+            + m * m * (m - 1) * (m - 1) * (m - 2) * (m - 3) / (48 * a * a * a))
+
+
+def _pow_or_none(a, m):
+    try:
+        return a ** m
+    except OverflowError:
+        return None
+
+
+_LN2_HI = 6.93147180369123816490e-01  # (fdlibm's split of log 2: k _LN2_HI is exact for |k| < 2^20)
+_LN2_LO = 1.90821492927058770002e-10
+_MIN_NORMAL = 2.2250738585072014e-308
+
+
+def _scaled(r, e, d, plain=None):
+    """r 2^e times exp(d) (or times plain, the same factor as a double), r a double, e an integer, d its
+    log-magnitude: Cephes's own product where every part of it is a normal double, the same bits; otherwise
+    exp(d)'s fraction (d reduced by k log 2 in fdlibm's two parts) times r, then the power of 2, so neither an
+    overflow nor a subnormal factor on the way spoils a value the doubles hold"""
+    if d != d:
+        return _NAN
+    try:
+        R = _math.ldexp(r, e)
+        f = plain if plain is not None else _math.exp(d)
+        v = R * f
+        if r == 0 or f == 0:
+            return v
+        if all(_math.isfinite(t) and abs(t) >= _MIN_NORMAL for t in (R, f, v)):
+            return v
+    except OverflowError:
+        pass
+    if d == _INF or d == -_INF:
+        return r * _math.exp(d) if r == r else _NAN
+    k = int(_math.floor(d / _math.log(2.0)))
+    v = r * _math.exp((d - k * _LN2_HI) - k * _LN2_LO)
+    try:
+        return _math.ldexp(v, e + k)
+    except OverflowError:
+        return _math.copysign(_INF, v)
 
 
 poch = _ufunc("poch", 2, _guard("poch", _poch))
@@ -890,10 +1074,12 @@ def factorial(n, exact=False, extend="zero"):
 # ------------------------------------------------------------------ elementary functions
 
 def _xlogy(x, y):
+    # (SciPy's: 0 where x is 0 and y is not NaN, else x log(y) with C's log, -inf at 0 and NaN below it; so a NaN
+    # x stays NaN)
     if x == 0 and y == y:
         return 0.0
     if y == 0:
-        return -_math.copysign(_INF, x) if x != 0 else 0.0
+        return x * -_INF
     if y < 0:
         return _NAN
     return x * _math.log(y)
@@ -903,14 +1089,26 @@ def _xlog1py(x, y):
     if x == 0 and y == y:
         return 0.0
     if y == -1:
-        return -_math.copysign(_INF, x)
+        return x * -_INF
     if y < -1:
         return _NAN
     return x * _math.log1p(y)
 
 
-xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else x * _cmath.log(y))
-xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else x * _cmath.log(1 + y))
+def _c99_log(w):
+    # (C99's clog: at 0, -inf + i atan2(imag, real), so -inf + 0j, or -inf + pi j for a real -0)
+    if w == 0:
+        return complex(-_INF, _math.atan2(w.imag, w.real))
+    return _cmath.log(w)
+
+
+def _cmul_plain(x, w):
+    # (the plain complex product SciPy's loops use, (a c - b d) + (a d + b c) i: (1+0j)(-inf+0j) is -inf+nanj)
+    return complex(x.real * w.real - x.imag * w.imag, x.real * w.imag + x.imag * w.real)
+
+
+xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(y)))
+xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(1 + y)))
 
 
 def _expit(x):
@@ -1203,3 +1401,9 @@ def log_softmax(x, axis=None):
         s = np.sum(exp_tmp, axis=axis, keepdims=True)
         out = np.log(s)
     return tmp - out
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

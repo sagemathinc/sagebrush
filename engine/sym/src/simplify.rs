@@ -12,24 +12,46 @@ use crate::expand::expand;
 use crate::expr::*;
 use crate::mpoly::{factor as mfactor, generators, primitive, MPoly};
 use crate::num::Q;
-use num_traits::One;
+use num_traits::{One, Zero};
 
 /// (numerator, denominator) of e as a single fraction.
 pub fn together(e: &Expr) -> (Expr, Expr) {
     match &e.kind {
         Kind::Add(v) => {
-            let mut n = zero();
-            let mut d = one();
-            for t in v {
-                let (tn, td) = together(t);
-                if td == d {
-                    n = add2(&n, &tn);
-                } else {
-                    n = add2(&mul2(&n, &td), &mul2(&tn, &d));
-                    d = mul2(&d, &td);
+            // over the least common multiple of the terms' denominators, factor by factor: k terms over the same
+            // S are (...)/S, not (...)/S^k, whose expansion grows past any use (and past the wasm stack)
+            let parts: Vec<(Expr, Expr)> = v.iter().map(together).collect();
+            let dens: Vec<(Q, Vec<(Expr, Q)>)> = parts.iter().map(|(_, d)| denominator_factors(d)).collect();
+            let all_int = dens.iter().all(|(c, _)| c.is_integer());
+            let mut lc = Q::one();
+            let mut lf: Vec<(Expr, Q)> = vec![];
+            for (c, fs) in &dens {
+                lc = if all_int { Q::from_integer(num_integer::Integer::lcm(lc.numer(), c.numer())) } else { &lc * c };
+                for (b, k) in fs {
+                    match lf.iter_mut().find(|(g, _)| g == b) {
+                        Some((_, j)) => {
+                            if *k > *j {
+                                *j = k.clone();
+                            }
+                        }
+                        None => lf.push((b.clone(), k.clone())),
+                    }
                 }
             }
-            (n, d)
+            let mut n = vec![];
+            for ((tn, _), (c, fs)) in parts.iter().zip(&dens) {
+                let mut m = vec![qnum(&lc / c), tn.clone()];
+                for (b, j) in &lf {
+                    let k = fs.iter().find(|(g, _)| g == b).map_or_else(Q::zero, |(_, k)| k.clone());
+                    if *j != k {
+                        m.push(pow(b, &qnum(j - k)));
+                    }
+                }
+                n.push(mul(m));
+            }
+            let mut d = vec![qnum(lc)];
+            d.extend(lf.iter().map(|(b, j)| pow(b, &qnum(j.clone()))));
+            (add(n), mul(d))
         }
         Kind::Mul(v) => {
             let mut n = vec![];
@@ -47,7 +69,9 @@ pub fn together(e: &Expr) -> (Expr, Expr) {
                 if k > 0 {
                     (pow(&bn, x), pow(&bd, x))
                 } else {
-                    let m = int(-k);
+                    // (-k exactly, as a number: int(-k) wrapped for k = -2^63 and
+                    // made x^(-2^63) into x^(2^63), Codex audit A07-F3)
+                    let m = neg(x);
                     (pow(&bd, &m), pow(&bn, &m))
                 }
             }
@@ -65,6 +89,30 @@ pub fn together(e: &Expr) -> (Expr, Expr) {
         },
         _ => (e.clone(), one()),
     }
+}
+
+/// A denominator as its number and its factors base^k with rational k (any other factor whole, with k = 1).
+fn denominator_factors(d: &Expr) -> (Q, Vec<(Expr, Q)>) {
+    let (c, rest) = split_coeff(d);
+    let Some(c) = c.as_rat().cloned() else { return (Q::one(), vec![(d.clone(), Q::one())]) };
+    let fs = match &rest.kind {
+        Kind::Mul(v) => v.clone(),
+        _ if rest.is_one() => vec![],
+        _ => vec![rest.clone()],
+    };
+    let mut out: Vec<(Expr, Q)> = vec![];
+    for f in fs {
+        let (b, x) = base_exp(&f);
+        let (b, k) = match x.as_rat() {
+            Some(k) => (b, k.clone()),
+            None => (f.clone(), Q::one()),
+        };
+        match out.iter_mut().find(|(g, _)| *g == b) {
+            Some((_, j)) => *j += k,
+            None => out.push((b, k)),
+        }
+    }
+    (c, out)
 }
 
 /// A product of factors exactly as given (no distribution of a number

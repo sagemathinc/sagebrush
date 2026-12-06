@@ -2448,6 +2448,20 @@ try {
     check(landed && lts.every((d) => d <= 50), "no Long Task over 50 ms while re-patching (a timing box)", { lts, own, landed });
   } else console.log("timing, reported, not gated (a build box): long tasks over 50 ms:", JSON.stringify(lts.filter((d) => d > 50)), "own step/swap over 50 ms:", own.step > 50 || own.swap > 50);
 
+  // ---- a patch step stopped before a group's first piece (#3642): one wrapper for that group, not two. 260 frames, a
+  // group of one piece each, so every step's stop (at the latest its 200th piece) comes at a group's start; then an
+  // edit of a frame past it replaces that frame, not its neighbour: each frame shown once
+  const NF = 260, deck = (k0) => "\\documentclass{beamer}\n\\begin{document}\n" + Array.from({ length: NF }, (_, k) => `\\begin{frame}{F${k + 1}}\nSlide ${k + 1}${k + 1 === k0 ? " EDITED" : ""}.\n\\end{frame}\n`).join("") + "\\end{document}\n";
+  const shownOnce = `(() => { const t = [...document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide")].map((s) => s.textContent.replace(/\\s+/g, "")); return t.length === ${NF} && Array.from({ length: ${NF} }, (_, k) => t.filter((x) => x.includes("Slide" + (k + 1) + ".") || x.includes("Slide" + (k + 1) + "EDITED.")).length === 1).every(Boolean); })()`;
+  const slidesSeen = () => ev(`(() => { const t = [...document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide")].map((s) => s.textContent.replace(/\\s+/g, "")); return { n: t.length, dup: t.filter((x, i) => t.indexOf(x) !== i).slice(0, 4), edited: t.filter((x) => x.includes("EDITED")), stops: document.querySelector(".tex-preview").dataset.stops }; })()`);
+  await open(await mk("/t/frames.tex", enc(deck(0))));
+  const deckIn = await until(`document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide").length === ${NF}`, 60000);
+  check(deckIn && await ev(shownOnce), "260 frames patched over several steps: each shown once", await slidesSeen());
+  await typeInto(deck(230));
+  const editIn = await until(`(document.querySelector(".tex-preview")?.textContent ?? "").includes("EDITED")`, 60000);
+  check(editIn && await ev(shownOnce), "…then an edit of frame 230: it replaced, each frame shown once (no frame twice, none lost)", await slidesSeen());
+
+
   // ---- a document past the preview's 16 MiB (a long paper's formulas, each KaTeX's HTML and MathML): its start shown,
   //  then the note where the preview stops, last, from a line of its source; was one line in place of all of it
   const longDoc = "\\documentclass{article}\n\\begin{document}\nFIRSTWORDS here.\n\n" + "Para $a_{1}+b^{2}=c_{3}$ and $\\sum_{k=1}^{n} k^{2}$.\n\n".repeat(8000) + "LASTWORDS\n\\end{document}\n";
@@ -3957,7 +3971,7 @@ $P = \sage{g[0]}$
 @interact
 def h(k=slider(1, 5, 1, 2)):
     print('k^2 =', k^2)
-    show(plot(sin(k*x), (x, 0, pi)))
+    show(plot(sin(k*x), (x, 0, pi), randomize=False))
 \end{sagesilent}
 \end{frame}
 \begin{frame}{End}

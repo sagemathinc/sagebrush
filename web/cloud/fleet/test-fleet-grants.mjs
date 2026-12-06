@@ -39,8 +39,19 @@ const text = (b) => new TextDecoder().decode(b);
 // ---- the database: all three migrations, applied as the deploy does
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script: "export default { fetch() { return new Response('') } }", compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"] }] }));
 const db = await mf.getD1Database("FLEET_DB");
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql"];
-const statementsOf = (m) => readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean);
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0015_fleet_lease_nonce_floor.sql"];
+/** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
+function statementsOfSql(src) {
+  const out = []; let cur = "", depth = 0;
+  for (const part of src.replace(/--[^\n]*/g, "").split(";")) {
+    cur = cur ? `${cur};${part}` : part;
+    depth += (part.match(/\bBEGIN\b/gi) ?? []).length;
+    if (/^\s*END\s*$/i.test(part)) depth--;
+    if (depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; }
+  }
+  return out;
+}
+const statementsOf = (m) => statementsOfSql(readFileSync(join(here, "migrations", m), "utf8"));
 for (const m of MIGRATIONS) for (const stmt of statementsOf(m)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
@@ -104,8 +115,10 @@ const apply = (f, g, transfers = [], { now = NOW, hooks, dbx = db, keys = f.keys
   W.applyGrant(dbx, core, { fleet: f.fleet, aud: AUD, grant: g.bytes, transfers: transfers.map((t) => t.bytes), now, serviceKeys: keys }, hooks);
 const binding = async (agent) => (await all("SELECT fleet, host, entry_gen, revoked, entry FROM fleet_agents WHERE agent = ?1", agent))[0] ?? null;
 const pending = async (agent) => (await all("SELECT from_host, to_host, transfer, acked FROM lease_pending WHERE agent = ?1", agent))[0] ?? null;
-/** The lease batch (W1's issueLease), as the lease endpoint calls it. */
-const lease = (f, agent, h, gen, now) => S.issueLease(db, { fleet: f.fleet, agent, host: h.host, host_key: h.fingerprint, gen, nonce: rand(16), request: rand(32), lease_id: core.newId(), ttl_ms: TTL, now });
+/** The lease batch (W1's issueLease), as the lease endpoint calls it. (This file's clock moves back and forth between
+ * worlds, which no Worker's does; the nonce floor, test-fleet.mjs's F-17, would read a later world's sweep as covering
+ * an earlier `now`, so each call starts it from 0.) */
+const lease = async (f, agent, h, gen, now) => (await exec("UPDATE lease_nonce_floor SET cut = 0"), S.issueLease(db, { fleet: f.fleet, agent, host: h.host, host_key: h.fingerprint, gen, nonce: rand(16), request: rand(32), lease_id: core.newId(), ttl_ms: TTL, now }));
 const leaseCode = async (...a) => { const r = await lease(...a); return r.ok ? "ok" : r.refused; };
 /** The old host's fence ack for a transfer. */
 async function ackOf(f, from, t, { gen, at_ms = NOW + 1, proven_empty = true, signer = from } = {}) {

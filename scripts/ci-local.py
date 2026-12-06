@@ -16,7 +16,9 @@ holds here:
     what's left.
 Each job starts from a fresh checkout's generated state, as on CI: build/cli,
 web/dist and engine/py/dist are removed before it, and it runs its own build
-lines. A matrix is expanded, and its combinations run one after another. A
+lines. A matrix is expanded, and its combinations run one after another
+(`--only job#i` runs only its i-th, from 0, and `job#i+` the i-th and every one
+after it, so a scheduler can spread one job's combinations over parallel runs). A
 `uses:` step (checkout, setup-node, caches, artifacts) is skipped: the toolchains
 it would install are DEVELOPMENT.md's prerequisites.
 
@@ -46,8 +48,9 @@ backend, the share dialog's part 2). The long tier's steps inside other jobs
 are conditions on needs.*, so they are skipped here, as any such step is.
 
 The engine jobs come last: engine-wasm rebuilds wasm/sagebrush-engine.wasm, and
-the engine-* jobs that follow test that fresh engine, as CI's do (with
---only engine-node and no engine-wasm, they test the engine already there). The
+the jobs that follow (node-tests, language-node and the engine-* jobs) test that
+fresh engine, as CI's do (with --only node-tests and no engine-wasm, they test
+the engine already there). The
 pinned engine is restored at the end (node scripts/wasm-fetch.mjs --force), if
 it was the pinned one at the start; a run that would rebuild over an engine that
 isn't its pin (a local build) refuses to start.
@@ -55,6 +58,7 @@ isn't its pin (a local build) refuses to start.
     python3 scripts/ci-local.py                 # every job CI runs on a full (master) run
     python3 scripts/ci-local.py --list          # the jobs, their matrices and what's skipped
     python3 scripts/ci-local.py --only checks,engine-rust
+    python3 scripts/ci-local.py --only web-sync#2   # web-sync's third matrix combination only
     python3 scripts/ci-local.py --dry-run       # print the commands, run nothing
     python3 scripts/ci-local.py --keep-going    # don't stop at the first failing job
     python3 scripts/ci-local.py --long          # with the long tier's jobs and matrix values
@@ -88,6 +92,9 @@ CI_ONLY = {
     # (here every job reads wasm/ as it is, and engine-wasm builds the modules, as before)
     "wasm-modules": "the modules for the other jobs, as this run's artifact",
     "wasm-publish": "publishing to the release bucket: its environment's credentials",
+    "wasm-pins": "writing the new pins: master's own push, with the pins App's token",
+    "core-api-stamp": "stamping the Core API level: master's own commit and PR, with its App's token",
+    "examples-census": "the census of the examples jobs' runs: their artifacts, which only CI passes between jobs",
 }
 NEEDS_SUDO = {"webkit": "installs Playwright's WebKit with sudo apt (run with --webkit)"}
 LONG_ONLY = {
@@ -101,7 +108,7 @@ GENERATED = ["build/cli", "web/dist", "engine/py/dist"]
 # (GitHub-only contexts: empty in an env value here, as on a run with no such event)
 CI_CONTEXT = re.compile(r"^(vars\.|github\.event\.|github\.token$|needs\.)")
 # (engine jobs last: engine-wasm rebuilds the engine, and the jobs after it test that fresh engine)
-ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "engine-node", "engine-language", "engine-modes", "engine-cpython"]
+ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"]
 
 
 def load():
@@ -115,12 +122,44 @@ class Unsupported(Exception):
 
 def matrix_of(job):
     m = (job.get("strategy") or {}).get("matrix") or {}
+    # (an include-only matrix that is the changes job's output, as web-browser's: GitHub's rule is that its entries ARE
+    #  the combinations, so the full tier's list is the matrix. Any other include, or an exclude, isn't modelled)
+    if set(m) == {"include"} and isinstance(m["include"], str):
+        combos = values_of(m["include"])
+        if not isinstance(combos, list) or not combos or not all(isinstance(c, dict) for c in combos):
+            raise Unsupported("a matrix include that isn't a non-empty list of objects")
+        return combos
     if "include" in m or "exclude" in m:
         raise Unsupported("a matrix include/exclude")
     keys = list(m)
     if not keys:
         return [{}]
     return [dict(zip(keys, combo)) for combo in itertools.product(*(values_of(m[k]) for k in keys))]
+
+
+def job_timeout(job):
+    """A job's timeout-minutes (GitHub's default 360): a positive number, or an expression that evaluates to one with
+    the long tier's choice known (needs.changes.outputs.long is 'true' with --long, else 'false'), as
+    `${{ needs.changes.outputs.long == 'true' && A || B }}`, with GitHub's own && / || (a falsy A falls to B). Any
+    other context, or a result that isn't a positive number, isn't modelled, so it's refused before anything runs."""
+    v = job.get("timeout-minutes", 360)
+    if isinstance(v, bool):
+        raise Unsupported(f"a timeout-minutes that isn't a number: {v}")
+    if not isinstance(v, (int, float)):
+        t = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", str(v).strip())
+        try:
+            val, touched = evaluate(t.group(1), context_lookup({}, {"needs.changes.outputs.long": "true" if LONG else "false"})) if t else (None, ["?"])
+        except ExprError:
+            val, touched = None, ["?"]
+        if touched or isinstance(val, bool):
+            raise Unsupported(f"a timeout-minutes that isn't a number or the long tier's choice: {v}")
+        try:
+            v = float(val)
+        except (TypeError, ValueError):
+            raise Unsupported(f"a timeout-minutes that isn't a number or the long tier's choice: {v}")
+    if not (v == v and 0 < float(v) < float("inf")):
+        raise Unsupported(f"a timeout-minutes that isn't a positive number: {v}")
+    return float(v)
 
 
 def values_of(v):
@@ -140,50 +179,322 @@ def values_of(v):
     raise Unsupported(f"scripts/ci-paths.mjs has no output {t.group(1)}")
 
 
+# ---- GitHub's expression language, as far as ci.yml uses it: literals ('s', numbers, true, false, null), contexts,
+# == != (strings compared ignoring case), ! && || (which return an operand, as GitHub's do) and parentheses. A context
+# only CI has (CI_CONTEXT, steps.* without an emulated output) is null here and is NAMED in `touched`, so a script that
+# would really read one is refused rather than run wrongly; one a short-circuit never reaches doesn't count.
+EXPR_TOKEN = re.compile(r"\s*(?:(?P<str>'(?:[^']|'')*')|(?P<num>-?\d+(?:\.\d+)?)|(?P<op>==|!=|&&|\|\||!|\(|\))"
+                        r"|(?P<op2>,)|(?P<id>[A-Za-z_][A-Za-z0-9_.*-]*))")
+
+
+class ExprError(Exception):
+    pass
+
+
+STATUS_FNS = ("always", "success", "failure", "cancelled")
+
+
+def truthy(v):
+    return not (v is None or v is False or v == "" or v == 0)
+
+
+def evaluate(expr, lookup, status=None):
+    """(value, touched): the expression's value (str, float, bool or None) and the CI-only contexts it read. status
+    ({"failed": bool}) is a step's if:, where GitHub's status functions mean: always() true, success() no earlier
+    step failed, failure() one did, cancelled() false (a local run is never cancelled mid-job); elsewhere they're
+    refused."""
+    toks, i = [], 0
+    while i < len(expr):
+        m = EXPR_TOKEN.match(expr, i)
+        if not m or m.end() == i:
+            if expr[i:].strip() == "":
+                break
+            raise ExprError(f"can't read the expression: {expr}")
+        i = m.end()
+        kind = m.lastgroup
+        toks.append(("op", ",") if kind == "op2" else (kind, m.group(kind)))
+    touched = []
+    pos = [0]
+    skipping = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else (None, None)
+
+    def take():
+        t = peek()
+        pos[0] += 1
+        return t
+
+    def truthy(v):
+        return not (v is None or v is False or v == "" or v == 0)
+
+    def primary():
+        kind, text = take()
+        if kind == "str":
+            return text[1:-1].replace("''", "'")
+        if kind == "num":
+            return float(text)
+        if kind == "op" and text == "(":
+            v = disj()
+            if take() != ("op", ")"):
+                raise ExprError(f"a ( without its ): {expr}")
+            return v
+        if kind == "op" and text == "!":
+            return not truthy(primary())
+        if kind == "id":
+            if text in ("true", "false"):
+                return text == "true"
+            if text == "null":
+                return None
+            if peek() == ("op", "("):
+                take()
+                args = []
+                if peek() != ("op", ")"):
+                    args.append(disj())
+                    while peek() == ("op", ","):
+                        take()
+                        args.append(disj())
+                if take() != ("op", ")"):
+                    raise ExprError(f"a call without its ): {expr}")
+                return call(text, args, skipping[0] > 0)
+            if skipping[0] > 0:
+                # (a short-circuited side reads nothing: no lookup, no helper run)
+                return None
+            found, v = lookup(text)
+            if not found:
+                touched.append(text)
+                return None
+            return v
+        raise ExprError(f"can't read the expression: {expr}")
+
+    def call(fn, args, skipped=False):
+        f = fn.lower()
+        if f in STATUS_FNS:
+            if status is None or args:
+                raise ExprError(f"{fn}() outside a step's if:, or with arguments: {expr}")
+            return {"always": True, "success": not status["failed"], "failure": status["failed"], "cancelled": False}[f]
+        if f not in ("join", "contains", "startswith", "endswith", "format", "fromjson", "tojson"):
+            raise ExprError(f"a function this doesn't model: {fn}()")
+        if skipped:
+            # (a short-circuited call is read, never run: fromJSON of anything is fine there, as on GitHub)
+            return None
+        s = lambda v: as_text(v)
+        if f == "join" and len(args) in (1, 2):
+            sep = s(args[1]) if len(args) == 2 else ","
+            return sep.join(s(x) for x in args[0]) if isinstance(args[0], list) else s(args[0])
+        if f == "contains" and len(args) == 2:
+            if isinstance(args[0], list):
+                return any(eq(x, args[1]) for x in args[0])
+            return s(args[1]).lower() in s(args[0]).lower()
+        if f in ("startswith", "endswith") and len(args) == 2:
+            a, b = s(args[0]).lower(), s(args[1]).lower()
+            return a.startswith(b) if f == "startswith" else a.endswith(b)
+        if f == "format" and args:
+            # (one pass over the pattern: {{ and }} are literal braces, {N} the Nth argument, never re-read)
+            pat, vals, out, i = s(args[0]), [s(v) for v in args[1:]], [], 0
+            while i < len(pat):
+                if pat.startswith("{{", i) or pat.startswith("}}", i):
+                    out.append(pat[i]); i += 2; continue
+                m = re.match(r"\{(\d+)\}", pat[i:])
+                if m:
+                    k = int(m.group(1))
+                    if k >= len(vals):
+                        raise ExprError(f"format() has no argument {k}: {expr}")
+                    out.append(vals[k]); i += m.end(); continue
+                if pat[i] in "{}":
+                    raise ExprError(f"format() with a lone brace: {expr}")
+                out.append(pat[i]); i += 1
+            return "".join(out)
+        if f == "fromjson" and len(args) == 1:
+            try:
+                return json.loads(s(args[0])) if s(args[0]) else None
+            except ValueError:
+                raise ExprError(f"fromJSON of what isn't JSON: {expr}")
+        if f == "tojson" and len(args) == 1:
+            return json.dumps(args[0])
+        raise ExprError(f"a function this doesn't model: {fn}()")
+
+    def num(v):
+        # (GitHub's coercion for == between different types: null 0, booleans 1 and 0, a string its number or NaN)
+        if v is None:
+            return 0.0
+        if isinstance(v, bool):
+            return 1.0 if v else 0.0
+        if isinstance(v, (int, float)):
+            return float(v)
+        if isinstance(v, str):
+            t = v.strip()
+            if t == "":
+                return 0.0
+            # (GitHub's number syntax: decimal with an optional exponent, or 0x hex; no underscores, no inf or nan words)
+            if re.fullmatch(r"0[xX][0-9a-fA-F]+", t):
+                return float(int(t, 16))
+            if re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", t):
+                return float(t)
+            return float("nan")
+        return float("nan")
+
+    def eq(a, b):
+        if isinstance(a, str) and isinstance(b, str):
+            return a.lower() == b.lower()
+        if type(a) is type(b) and not isinstance(a, (list, dict)):
+            return a == b
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
+            return float(a) == float(b)
+        if isinstance(a, (list, dict)) or isinstance(b, (list, dict)):
+            return a is b
+        return num(a) == num(b)
+
+    def comparison():
+        v = primary()
+        while peek() in (("op", "=="), ("op", "!=")):
+            op = take()[1]
+            w = primary()
+            v = eq(v, w) if op == "==" else not eq(v, w)
+        return v
+
+    def conj():
+        v = comparison()
+        while peek() == ("op", "&&"):
+            take()
+            if truthy(v):
+                v = comparison()
+            else:
+                # (the right side isn't evaluated: what it would read doesn't count, and no call of it runs)
+                saved = list(touched)
+                skipping[0] += 1
+                comparison()
+                skipping[0] -= 1
+                touched[:] = saved
+        return v
+
+    def disj():
+        v = conj()
+        while peek() == ("op", "||"):
+            take()
+            if truthy(v):
+                saved = list(touched)
+                skipping[0] += 1
+                conj()
+                skipping[0] -= 1
+                touched[:] = saved
+            else:
+                v = conj()
+        return v
+
+    v = disj()
+    if pos[0] != len(toks):
+        raise ExprError(f"can't read the expression: {expr}")
+    return v, touched
+
+
+def as_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else str(v)
+    return str(v)
+
+
+_CHANGES = {}
+
+
+def changes_outputs():
+    """The changes job's outputs as a full-tier run's (scripts/ci-paths.mjs as a dispatch, as values_of reads it),
+    once per run and tier."""
+    if LONG not in _CHANGES:
+        env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "CI_LONG": "true" if LONG else ""}
+        out = subprocess.run(["node", os.path.join(ROOT, "scripts", "ci-paths.mjs")], env=env, cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout
+        _CHANGES[LONG] = dict(line.split("=", 1) for line in out.splitlines() if "=" in line and not line.startswith(" "))
+    return _CHANGES[LONG]
+
+
+def context_lookup(ctx, extra=None):
+    """The contexts this run has: (found, value); not found is CI's own (null here)."""
+    def lookup(name):
+        if extra and name in extra:
+            return True, extra[name]
+        if name.startswith("matrix."):
+            k = name[len("matrix."):]
+            return (True, ctx["matrix"][k]) if k in ctx.get("matrix", {}) else (False, None)
+        if name == "runner.temp":
+            return True, ctx["temp"]
+        if name == "github.sha":
+            return True, ctx["sha"]
+        if name == "github.event_name":
+            return True, "local"
+        if name == "strategy.job-total":
+            return True, float(ctx.get("job_total", 1))
+        if name == "strategy.job-index":
+            return True, float(ctx.get("job_index", 0))
+        t = re.fullmatch(r"needs\.changes\.outputs\.([A-Za-z0-9_-]+)", name)
+        if t:
+            o = changes_outputs()
+            return (True, o[t.group(1)]) if t.group(1) in o else (False, None)
+        t = re.fullmatch(r"steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)", name)
+        if t and t.group(1) in ctx.get("steps", {}) and t.group(2) in ctx["steps"][t.group(1)]:
+            return True, ctx["steps"][t.group(1)][t.group(2)]
+        return False, None
+    return lookup
+
+
 def substitute(text, ctx, lenient=False):
-    """${{ ... }}: matrix.*, runner.temp and github.sha. Anything else is GitHub's own context: in an env value
-    (lenient) it's empty, as on a run with no such event; in a script it's an error, so a step that needs CI's
-    context is never run wrongly."""
+    """${{ ... }}, by evaluate(): matrix.*, runner.temp, github.sha, github.event_name (local), strategy.job-total
+    and job-index, and earlier steps' outputs (steps.ID.outputs.K, from the emulated $GITHUB_OUTPUT). A context only
+    CI has is empty in an env value (lenient), as on a run with no such event; in a script it's an error, so a step
+    that needs CI's context is never run wrongly. A short-circuit that never reads one doesn't count."""
     def one(m):
         expr = m.group(1).strip()
-        if expr.startswith("matrix."):
-            return str(ctx["matrix"][expr[len("matrix."):]])
-        if expr == "runner.temp":
-            return ctx["temp"]
-        if expr == "github.sha":
-            return ctx["sha"]
-        if lenient and CI_CONTEXT.match(expr):
-            return ""
-        raise KeyError(expr)
-    return re.sub(r"\$\{\{\s*([^}]+?)\s*\}\}", one, text)
+        try:
+            v, touched = evaluate(expr, context_lookup(ctx))
+        except ExprError:
+            raise KeyError(expr)
+        # (a context only CI has: empty in an env value, as on a run with no such event; in a script, an error)
+        if touched and not lenient:
+            raise KeyError(touched[0])
+        return as_text(v)
+    # (an expression may hold braces inside its quoted strings, as format('{0}', x) does)
+    return re.sub(r"\$\{\{((?:'(?:[^']|'')*'|[^'}]|\}(?!\}))*)\}\}", one, text)
+
+
+def step_if(step):
+    """A step's if:, without its ${{ }}."""
+    cond = str(step.get("if", "")).strip()
+    m = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", cond, re.S)
+    return m.group(1) if m else cond
 
 
 def step_runnable(step, combo):
-    """Whether a run: step runs here: (True, "") or (False, why). Its `if:` may be always(), matrix.X == / != 'v',
-    or a && of those; a condition on CI's own context (github.*, vars.*, steps.*, needs.*, cancelled()) skips the
-    step, named in the report; anything else is refused (Unsupported), not guessed at."""
+    """Before anything runs: whether a step is a run: step ((True, "") or (False, "uses")), and its if: one this can
+    read (else Unsupported, not guessed at). Whether it runs is step_condition's, at its turn."""
     if "run" not in step:
         return False, "uses"
-    cond = str(step.get("if", "")).strip()
-    m = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", cond)
-    if m:
-        cond = m.group(1)
-    if not cond:
-        return True, ""
-    if re.search(r"\b(github|vars|steps|needs)\.|cancelled\(\)", cond):
-        return False, "a CI-only condition: " + cond
-    for term in (x.strip() for x in cond.split("&&")):
-        if term == "always()":
-            continue
-        t = re.fullmatch(r"matrix\.([A-Za-z0-9_-]+)\s*(==|!=)\s*'([^']*)'", term)
-        if not t:
-            raise Unsupported("an if: this can't evaluate: " + cond)
-        k, op, v = t.groups()
-        if k not in combo:
-            raise Unsupported(f"an if: on matrix.{k}, which this job's matrix doesn't have: {cond}")
-        if (str(combo[k]) == v) != (op == "=="):
-            return False, f"its if: is false here ({cond})"
+    cond = step_if(step)
+    if cond:
+        try:
+            evaluate(cond, lambda n: (True, combo[n[7:]]) if n.startswith("matrix.") and n[7:] in combo else (False, None), {"failed": False})
+        except ExprError as e:
+            raise Unsupported("an if: this can't evaluate: " + cond + f" ({e})")
     return True, ""
+
+
+def step_condition(step, ctx, failed):
+    """At a step's turn: (runs, why not), as GitHub decides. The if: is evaluated with what this run knows (the
+    matrix, earlier steps' outputs, the changes job's outputs, github.event_name, the status functions); without a
+    status function it's success() && it, as on GitHub. A condition that reads a context only CI has (vars.*, another
+    job's result, github.ref) skips the step, named in the report."""
+    cond = step_if(step)
+    if not cond:
+        return (not failed), ""
+    if not re.search(r"\b(" + "|".join(STATUS_FNS) + r")\s*\(", cond) and failed:
+        return False, ""
+    v, touched = evaluate(cond, context_lookup(ctx), {"failed": failed})
+    if touched:
+        return False, "a CI-only condition: " + cond
+    return (True, "") if truthy(v) else (False, f"its if: is false here ({cond})")
 
 
 def order(jobs):
@@ -193,8 +504,41 @@ def order(jobs):
 
 # ---- owned processes: found by ancestry from this process (the subreaper of what steps leave), never by name
 
+# (macOS has no subreaper and no /proc: there, what a step leaves is found by ancestry from this process AND by the
+#  process groups of the steps' own sessions (each step starts one), from ps, this user's processes only. A process
+#  that starts a session of its own and outlives its parent escapes that; the report says the run used this mode.)
+WEAK = False
+STEP_GROUPS = set()
+
+
+def ps_descendants():
+    ps = subprocess.Popen(["ps", "-axo", "pid=,ppid=,pgid=,uid=,stat="], stdout=subprocess.PIPE, text=True)
+    text, _ = ps.communicate()
+    me, uid, kids, grouped = os.getpid(), os.getuid(), {}, []
+    for line in text.splitlines():
+        try:
+            pid, ppid, pgid, puid, stat = line.split(None, 4)
+            pid, ppid, pgid, puid = int(pid), int(ppid), int(pgid), int(puid)
+        except ValueError:
+            continue
+        # (not ps itself, which is this process's child while it lists)
+        if puid != uid or stat.startswith("Z") or pid in (me, ps.pid):
+            continue
+        kids.setdefault(ppid, []).append(pid)
+        if pgid in STEP_GROUPS:
+            grouped.append(pid)
+    out, todo = [], [me]
+    while todo:
+        for c in kids.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out + [p for p in grouped if p not in out]
+
+
 def descendants():
     """Every live process under this one, by ppid ancestry (orphans re-parent here: set_subreaper)."""
+    if WEAK:
+        return ps_descendants()
     kids = {}
     for p in os.listdir("/proc"):
         if not p.isdigit():
@@ -278,6 +622,10 @@ def end_descendants(grace=10.0):
 
 
 def set_subreaper():
+    global WEAK
+    if sys.platform == "darwin":
+        WEAK = True
+        return True
     try:
         PR_SET_CHILD_SUBREAPER = 36
         return ctypes.CDLL(None, use_errno=True).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) == 0
@@ -370,13 +718,48 @@ class Interrupted(Exception):
     pass
 
 
-def run_step(script, cwd, env, limit, inject=False):
+def as_on_ci():
+    """In each step's process, before bash: what a GitHub runner's step starts with, whatever this run inherited (a
+    `make test &` or nohup ignores SIGINT, and a test that interrupts itself then hangs; a desktop's umask may be 002)."""
+    for sig in (signal.SIGINT, signal.SIGQUIT):
+        signal.signal(sig, signal.SIG_DFL)
+    os.umask(0o022)
+
+
+# (each make test lane's own port for CI's fixed one: ci.yml's web jobs serve and test on 127.0.0.1:8765, and two lanes
+#  at once would otherwise share it, one testing the other's build. ci.yml's steps name it; the tests default to it
+#  through SB_URL, which a lane's steps then get)
+CI_PORT = "8765"
+
+
+def lane_port(text):
+    port = os.environ.get("CI_LOCAL_PORT", "")
+    if not re.fullmatch(r"[1-9][0-9]{3,4}", port) or port == CI_PORT:
+        return text
+    return re.sub(r"(?<![0-9])" + CI_PORT + r"(?![0-9])", port, text)
+
+
+def step_shell(step, job, wf):
+    """GitHub's shell for a run: step on Linux: `shell: bash` (the step's, else the job's or the workflow's defaults)
+    is bash --noprofile --norc -eo pipefail; none named is bash -e, without pipefail (GitHub's default)."""
+    named = step.get("shell") or ((job.get("defaults") or {}).get("run") or {}).get("shell") \
+        or ((wf.get("defaults") or {}).get("run") or {}).get("shell")
+    if named == "bash":
+        return ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+    if named is None:
+        return ["bash", "-e", "-c"]
+    raise Unsupported(f"a step's shell this doesn't model: {named}")
+
+
+def run_step(script, cwd, env, limit, inject=False, shell=("bash", "-eo", "pipefail", "-c")):
     """One step's script in its own session, bounded by limit seconds. On a timeout or an interruption everything
     under this process is ended (and checked gone) at once; otherwise what the step leaves runs on into the job's
     later steps, as on CI, and is ended at the job's end. Every wait after an ending is bounded; anything that won't
     end raises Unresolved (inject: the fixtures' CI_LOCAL_FAULT_UNRESOLVED=<job>:step, an injected leftover at the
     timeout, no real process). Returns (code, cleanup note or "")."""
-    p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env, start_new_session=True)
+    p = subprocess.Popen([*shell, script], cwd=cwd, env=env, start_new_session=True,
+                         preexec_fn=as_on_ci)
+    STEP_GROUPS.add(p.pid)
     end = time.monotonic() + max(limit, 0.001)
     try:
         while True:
@@ -407,24 +790,51 @@ def run_step(script, cwd, env, limit, inject=False):
         raise
 
 
-def run_job(name, job, combo, args, state):
+def read_outputs(path, start):
+    """What a step appended to $GITHUB_OUTPUT from byte `start`: key=value lines and GitHub's key<<DELIMITER blocks."""
+    with open(path, "rb") as f:
+        f.seek(start)
+        lines = f.read().decode("utf-8", "replace").split("\n")
+    out, i = {}, 0
+    while i < len(lines):
+        line = lines[i]
+        t = re.fullmatch(r"([A-Za-z0-9_-]+)<<(.+)", line)
+        if t:
+            end = next((j for j in range(i + 1, len(lines)) if lines[j] == t.group(2)), len(lines))
+            out[t.group(1)] = "\n".join(lines[i + 1:end])
+            i = end + 1
+            continue
+        if "=" in line:
+            k, v = line.split("=", 1)
+            out[k] = v
+        i += 1
+    return out
+
+
+def run_job(name, job, combo, args, state, index=0, total=1):
     """Run one job (one matrix combination) from a fresh checkout's generated state. Returns (ok, seconds, notes)."""
     if not args.dry_run:
         for d in GENERATED:
             shutil.rmtree(os.path.join(ROOT, d), ignore_errors=True)
     temp = tempfile.mkdtemp(prefix=f"ci-local-{name}-")
-    genv, gout = os.path.join(temp, "github_env"), os.path.join(temp, "github_output")
-    open(genv, "w").close()
-    open(gout, "w").close()
-    ctx = {"matrix": combo, "temp": temp, "sha": state["sha"]}
+    if name == "engine-wasm":
+        state["engine_ran"] = True
+    files = tempfile.mkdtemp(prefix=f"ci-local-files-{name}-")
+    genv, gout = os.path.join(files, "github_env"), os.path.join(files, "github_output")
+    gsum = os.path.join(files, "github_step_summary")
+    for p in (genv, gout, gsum):
+        open(p, "w").close()
+    ctx = {"matrix": combo, "temp": temp, "sha": state["sha"], "steps": {}, "job_index": index, "job_total": total}
     env = dict(os.environ)
-    env.update({"RUNNER_TEMP": temp, "GITHUB_ENV": genv, "GITHUB_OUTPUT": gout, "GITHUB_SHA": state["sha"], "GITHUB_EVENT_NAME": "local", "CI": "true"})
+    # (as a runner gives every job: its env and output files, a step summary file, the workspace, and the event)
+    env.update({"RUNNER_TEMP": temp, "GITHUB_ENV": genv, "GITHUB_OUTPUT": gout, "GITHUB_STEP_SUMMARY": gsum, "GITHUB_WORKSPACE": ROOT, "GITHUB_REPOSITORY": "sagemathinc/sagebrush",
+                "GITHUB_SHA": state["sha"], "GITHUB_EVENT_NAME": "local", "CI": "true"})
     for scope in (state["workflow_env"], job.get("env") or {}):
         for k, v in scope.items():
             env[k] = substitute(str(v), ctx, lenient=True)
     t0 = time.time()
     # (the job's timeout-minutes is one budget for all its steps, as on CI; GitHub's default is 360)
-    deadline = time.monotonic() + 60 * float(job.get("timeout-minutes", 360))
+    deadline = time.monotonic() + 60 * job_timeout(job)
     notes, failed = [], None
     for step in job.get("steps", []):
         ok, why = step_runnable(step, combo)
@@ -434,11 +844,12 @@ def run_job(name, job, combo, args, state):
         except KeyError:
             pass
         if not ok:
-            if why != "uses":
-                notes.append(f"skipped ({why}): {label}")
             continue
-        # (after a failure only always() steps run, as on CI)
-        if failed and "always()" not in str(step.get("if", "")):
+        # (whether it runs, as GitHub decides at its turn: after a failure only a status function lets it)
+        runs, why = step_condition(step, ctx, failed is not None)
+        if not runs:
+            if why:
+                notes.append(f"skipped ({why}): {label}")
             continue
         try:
             script = substitute(step["run"], ctx)
@@ -446,6 +857,14 @@ def run_job(name, job, combo, args, state):
             failed = failed or f"FAILED (needs CI's context: {e.args[0]}): {label}"
             continue
         senv = dict(env)
+        # (each step its own, empty $GITHUB_OUTPUT and $GITHUB_STEP_SUMMARY, as a runner gives it)
+        # (in a directory of ci-local's own, never RUNNER_TEMP, whose names belong to the job's steps)
+        step_no = sum(1 for _ in os.scandir(files) if _.name.startswith("output-"))
+        gout = os.path.join(files, f"output-{step_no}")
+        gsum = os.path.join(files, f"summary-{step_no}")
+        for p in (gout, gsum):
+            open(p, "w").close()
+        senv.update({"GITHUB_OUTPUT": gout, "GITHUB_STEP_SUMMARY": gsum})
         # (what earlier steps put in $GITHUB_ENV, then the step's own env over it)
         with open(genv) as f:
             for line in f:
@@ -455,6 +874,11 @@ def run_job(name, job, combo, args, state):
                     env[k] = v
         for k, v in (step.get("env") or {}).items():
             senv[k] = substitute(str(v), ctx, lenient=True)
+        # (ENGINE_FULL is CI's engine-pass flag, needs.changes.outputs.engine_full, which is the full tier's "false" here: once this
+        # run has run engine-wasm, the jobs after it are that pass, as engine-node and engine-language were, so they
+        # get its time scale; with --keep-going after a failed smoke they still test the engine it built, at 3)
+        if "ENGINE_FULL" in (step.get("env") or {}) and state.get("engine_ran"):
+            senv["ENGINE_FULL"] = "true"
         cwd = os.path.join(ROOT, substitute(step["working-directory"], ctx)) if "working-directory" in step else ROOT
         left = deadline - time.monotonic()
         limit = min(left, 60 * float(step["timeout-minutes"])) if "timeout-minutes" in step else left
@@ -466,7 +890,20 @@ def run_job(name, job, combo, args, state):
             failed = failed or f"FAILED (the job's time is up): {label}"
             continue
         try:
-            code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step")
+            before = 0
+            # (the workflow's, the job's and the step's own env only: never an inherited value, such as a sha)
+            ours = set(state["workflow_env"]) | set(job.get("env") or {}) | set(step.get("env") or {})
+            script = lane_port(script)
+            senv = {k: lane_port(v) if k in ours else v for k, v in senv.items()}
+            # (and the tests' own default: ~100 web tests read SB_URL, else http://127.0.0.1:8765/, and CI's steps
+            #  mostly leave it unset)
+            if lane_port(CI_PORT) != CI_PORT and "SB_URL" not in ours:
+                senv["SB_URL"] = f"http://127.0.0.1:{lane_port(CI_PORT)}/"
+            code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step",
+                                     shell=step_shell(step, job, state["workflow"]))
+            # (a step with an id: what it wrote to $GITHUB_OUTPUT is steps.ID.outputs.* for the later ones)
+            if step.get("id"):
+                ctx["steps"][str(step["id"])] = read_outputs(gout, before)
         except Unresolved:
             # (the run stops here: this job's temp dir is kept, and said, as at a job's end)
             print(f"ci-local: the job's temp dir is kept: {temp}", flush=True)
@@ -499,7 +936,10 @@ def run_job(name, job, combo, args, state):
         if left:
             print(f"ci-local: the job's temp dir is kept: {temp}", flush=True)
             raise Unresolved(left, f"at the end of job {name}")
+        # (every group of this job's steps is gone: a later process can't be taken for one by a reused pid)
+        STEP_GROUPS.clear()
     shutil.rmtree(temp, ignore_errors=True)
+    shutil.rmtree(files, ignore_errors=True)
     return failed is None, time.time() - t0, notes + ([failed] if failed else [])
 
 
@@ -563,12 +1003,27 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--keep-going", action="store_true")
+    ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}], units: true}")
+    ap.add_argument("--report-json", metavar="PATH", help="also write the report as JSON to PATH (ci/pretest reads it)")
     args = ap.parse_args()
     global LONG
     LONG = args.long
     wf = load()
     jobs = wf["jobs"]
-    only = set(args.only.split(",")) if args.only else None
+    # (an --only item is a job, job#i: only its i-th matrix combination, from 0, or job#i+: the i-th and every one after.
+    #  A scheduler plans from master's workflow, and a PR may change a job's matrix: a combination this workflow
+    #  doesn't have is skipped and said, never fatal, and the last unit is #i+ so a combination the PR added still runs.
+    #  A job named whole runs whole, whatever units of it are named too)
+    picks = {}
+    for item in (args.only.split(",") if args.only else []):
+        n, hash_, i = item.partition("#")
+        if hash_ and not re.fullmatch(r"[0-9]{1,4}\+?", i):
+            sys.exit(f"ci-local: --only {item}: the combination is a number from 0, or one with + for it and the rest")
+        if not hash_:
+            picks[n] = None
+        elif n not in picks or picks[n] is not None:
+            picks.setdefault(n, set()).add((int(i.rstrip("+")), i.endswith("+")))
+    only = set(picks) if args.only else None
     skip = set(args.skip.split(",")) if args.skip else set()
     unknown = (only or set()) | skip
     unknown -= set(jobs)
@@ -586,17 +1041,40 @@ def main():
             continue
         else:
             plan.append(n)
+    # (each job's matrix resolved once: its values may come from a resolver, ci-paths.mjs, which is slow to run)
+    resolved = {}
+    def combos_of(n):
+        if n not in resolved:
+            resolved[n] = matrix_of(jobs[n])
+        return resolved[n]
+    def chosen(n):
+        """The combinations of job n this run runs, by number."""
+        k = len(combos_of(n))
+        sel = picks.get(n)
+        return [i for i in range(k) if not sel or any(i == j or (tail and i > j) for j, tail in sel)]
+    for n, sel in picks.items():
+        k = len(combos_of(n)) if sel and n in plan else 0
+        for i, tail in sorted(sel or ()):
+            if i >= k and not tail:
+                skipped.append((f"{n}#{i}", f"{n} has {k} matrix combination(s) in this workflow"))
+    if args.list_json:
+        # (units: this ci-local takes --only job#i and job#i+, so a scheduler may split a job's combinations; runs:
+        #  the combinations this run would run)
+        print(json.dumps({"jobs": [{"name": n, "runs": len(chosen(n)), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
+                          "skipped": [{"name": n, "why": why} for n, why in skipped], "units": True}))
+        return
     if args.list:
         for n in plan:
-            ms = matrix_of(jobs[n])
-            print(f"{n}: {len(ms)} run(s){'  ' + str([list(m.values())[0] for m in ms]) if ms != [{}] else ''}")
+            ms = [combos_of(n)[i] for i in chosen(n)]
+            print(f"{n}: {len(ms)} run(s){'  ' + str([list(m.values())[0] for m in ms if m]) if ms and ms != [{}] else ''}")
         for n, why in skipped:
             print(f"(skipped) {n}: {why}")
         return
     # (refused before anything runs: a construct this doesn't model, in any planned job)
     try:
         for n in plan:
-            for combo in matrix_of(jobs[n]):
+            job_timeout(jobs[n])
+            for combo in [combos_of(n)[i] for i in chosen(n)]:
                 for s in jobs[n].get("steps", []):
                     step_runnable(s, combo)
     except Unsupported as e:
@@ -611,21 +1089,26 @@ def main():
     if not args.dry_run and not set_subreaper():
         sys.exit("ci-local: can't become the subreaper of the steps' processes (prctl PR_SET_CHILD_SUBREAPER, Linux): "
                  "what they leave couldn't be found by ancestry, so nothing is run")
+    if WEAK and not args.dry_run:
+        print("ci-local: macOS: no subreaper; what steps leave is found by ancestry and by their process groups "
+              "(a process that starts its own session and outlives its parent isn't found)", flush=True)
     # (a TERM or HUP to this run ends the running step and its processes, then reports, like Ctrl-C)
     def stop(sig, _frame):
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None}
+    state = {"sha": sha, "workflow": wf, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
     report = []
     failed = False
     interrupted = None
     unresolved = None
     try:
         for n in plan:
-            for combo in matrix_of(jobs[n]):
-                ok, secs, notes = run_job(n, jobs[n], combo, args, state)
-                report.append((n, combo, ok, secs, notes))
+            combos = combos_of(n)
+            for index in chosen(n):
+                combo = combos[index]
+                ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
+                report.append((n, combo, ok, secs, notes, index))
                 if not ok:
                     failed = True
                     if not args.keep_going:
@@ -655,7 +1138,7 @@ def main():
         print(f"\nci-local: interrupted ({interrupted})", flush=True)
     print("\n==== ci-local report")
     total = 0.0
-    for n, combo, ok, secs, notes in report:
+    for n, combo, ok, secs, notes, _ in report:
         total += secs
         print(f"{'ok  ' if ok else 'FAIL'} {secs / 60:6.1f} min  {n}{(' ' + str(combo)) if combo else ''}")
         for x in notes:
@@ -664,6 +1147,19 @@ def main():
     for n, why in skipped:
         print(f"skip            {n}: {why}")
     print(f"total {total / 60:.1f} min")
+    if args.report_json:
+        # (the same report, structured: each job run with its matrix combination, result and seconds; written whole, then
+        #  renamed, so a reader never sees half of it)
+        doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
+               "processes": "process groups (macOS: no subreaper)" if WEAK else "subreaper",
+               "jobs": [{"name": n, "combo": combo or None, "index": i, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _, i in report],
+               "skipped": [{"name": n, "why": why} for n, why in skipped]}
+        # (a temporary name of its own beside the report: never another file's, such as another report's)
+        fd, tmp = tempfile.mkstemp(prefix=".ci-local-report-", dir=os.path.dirname(os.path.abspath(args.report_json)))
+        with os.fdopen(fd, "w") as f:
+            json.dump(doc, f, allow_nan=False)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, args.report_json)
     sys.exit(1 if failed else 0)
 
 

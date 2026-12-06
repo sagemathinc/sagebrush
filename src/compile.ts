@@ -1,6 +1,6 @@
 // Compile and run Python modules.
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from "fs";
 import { join, posix, sep, resolve as resolvePath, dirname } from "path";
 import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
@@ -10,11 +10,13 @@ import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
+import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
-import { cwdPath, isBuiltinModule, isConfined, oserr as fsOSError } from "./runtime/modules";
+import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete } from "./runtime/object";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 
@@ -133,6 +135,14 @@ function libPath(filename: string): string | null {
   const dir = libDir();
   return filename.startsWith(dir + "/") ? filename.slice(dir.length + 1) : null;
 }
+// (a library file's path in lib/, with a Windows source build's backslashes too: for the module loader's own checks)
+export function libRelPath(filename: string, dir: string = libDir()): string | null {
+  // (backslashes are separators only in a Windows path, a drive letter's or a UNC share's; on POSIX one is a
+  // character of a name, and an application directory holding one must not pass for lib/)
+  const win = /^([A-Za-z]:\\|\\\\)/.test(dir);
+  const f = win ? filename.replace(/\\/g, "/") : filename, d = win ? dir.replace(/\\/g, "/") : dir;
+  return f.startsWith(d + "/") ? f.slice(d.length + 1) : null;
+}
 // (a module's path for precompiled code: a library file's path in lib/, or
 // a mounted package file's "pkg:<dir>/<path>" (its checked bytes); else null)
 function precompiledPath(filename: string): string | null {
@@ -149,7 +159,9 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   if (optKeys.has(filename)) {
     if (mounted.get(filename) !== source) return null;
     const e = optPre.get(filename + (sage ? "\0sage" : "\0py"));
-    return e === undefined || e.module !== name ? null : { code: e.code, lineMap: e.lineMap as any };
+    if (e === undefined || e.module !== name) return null;
+    const lineMap = expandLineMap(e.lineMap, e.code);
+    return lineMap === null ? null : { code: e.code, lineMap };
   }
   const g = globalThis as any;
   const p: Precompiled | undefined = g.__SAGEBRUSH_PRECOMPILED__;
@@ -162,8 +174,34 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   } else if (lib === undefined || !Object.hasOwn(lib, rel) || lib[rel] !== source) return null;
   const key = precompiledKey(name, sage);
   const m = Object.hasOwn(p.modules, key) ? p.modules[key] : undefined;
-  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string" || !Array.isArray(m.lineMap)) return null;
-  return { code: m.code, lineMap: m.lineMap };
+  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string") return null;
+  // (stored run-length encoded, src/linemap.ts: malformed runs refuse the entry)
+  const lineMap = expandLineMap(m.lineMap, m.code);
+  return lineMap === null ? null : { code: m.code, lineMap };
+}
+// (the library modules recorded without their docstrings: the path prefixes web/build.ts lists in
+// SAGEBRUSH_PRECOMPILE_NODOC, comma-separated, each a front end whose functions' __doc__ nothing reads; their sources
+// keep the docstrings, and a module compiled at run time has them)
+const NO_DOCSTRINGS = (process.env?.SAGEBRUSH_PRECOMPILE_NODOC ?? "").split(",").filter((p) => p !== "");
+const strippedDocs = (rel: string) => NO_DOCSTRINGS.some((p) => rel.startsWith(p));
+/** Removes the docstrings from CPython's tree: each class and function body's becomes a pass in its place (so the
+ * body keeps its shape and no later string literal becomes the docstring), and a module's is removed (so a following
+ * `from __future__` import stays first; a module docstring isn't compiled into the code in any case). */
+export function stripDocstrings(node: any): void {
+  if (node === null || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const n of node) stripDocstrings(n);
+    return;
+  }
+  const t = node._type;
+  if ((t === "Module" || t === "FunctionDef" || t === "AsyncFunctionDef" || t === "ClassDef") && Array.isArray(node.body)) {
+    const first = node.body[0];
+    if (first?._type === "Expr" && first.value?._type === "Constant" && typeof first.value.value === "string") {
+      if (t === "Module") node.body.shift();
+      else node.body[0] = { _type: "Pass", lineno: first.lineno, col_offset: first.col_offset, end_lineno: first.end_lineno, end_col_offset: first.end_col_offset };
+    }
+  }
+  for (const k of Object.keys(node)) if (k !== "_type") stripDocstrings(node[k]);
 }
 // (making them: every library module compiled in this process, written at exit)
 const recording: Record<string, Compiled & { path: string }> | null = process.versions?.node && process.env.SAGEBRUSH_PRECOMPILE_OUT ? {} : null;
@@ -185,8 +223,8 @@ function compileCached(source: string, filename: string, name: string, sage: boo
   const pre = precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
-    const compiled = compile(source, filename, name, false, false, { sage });
-    recording[precompiledKey(name, sage)] = { ...compiled, path: precompiledPath(filename)! };
+    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, transform: stripDocstrings } : { sage });
+    recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
   // (a package's module too, by its checked bytes, which the key covers)
@@ -202,13 +240,12 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     let compiled: Compiled | null = null;
     try {
       const c = JSON.parse(readFileSync(jsonPath, "utf8"));
-      if (typeof c?.code === "string" && Array.isArray(c.lineMap) && c.sum === sum(c.code)) {
-        compiled = { code: c.code, lineMap: c.lineMap };
-      }
+      const lineMap = typeof c?.code === "string" && c.sum === sum(c.code) ? expandLineMap(c.lineMap, c.code) : null;
+      if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
       compiled = compile(source, filename, name, false, false, { sage });
-      writeAtomic(jsonPath, JSON.stringify({ ...compiled, sum: sum(compiled.code) }));
+      writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     let cachedData: Buffer | undefined;
     try {
@@ -272,7 +309,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m) });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -281,6 +318,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
   }
+  libraryModuleRan(m, libRelPath(filename));
   return m;
 }
 
@@ -410,6 +448,38 @@ const dirExists = (p: string) => {
     return false;
   }
 };
+// CPython's FileFinder: a directory of the user's files is listed once and its listing kept while the directory's
+// mtime, importlib.invalidate_caches()'s generation and the listing epoch (runtime/listing-epoch.ts) stay the same.
+// Only an absence is taken from it: a directory listing neither `leaf` nor `leaf.py` is passed over, and one listing
+// either is searched as before, so a user's module still shadows the library's.  (In a Terminal command each probe
+// of the workspace is a request to the page: one stat of the directory replaces a stat, a stat and a listing.)
+const listings = new Map<string, { mtime: number; gen: number; epoch: number; names: Set<string> }>();
+function absentFrom(d: string, leaf: string): boolean {
+  if (mountedBases.some((b) => d === b || d.startsWith(b + "/"))) return false;
+  if (embedded !== undefined && (d === LIB_VIRTUAL || d.startsWith(LIB_VIRTUAL + "/"))) return false;
+  const at = resolvePath(process.cwd(), cwdPath(d || "."));
+  let mtime: number;
+  try {
+    const st = statSync(at);
+    if (!st.isDirectory()) return true;
+    mtime = st.mtimeMs;
+  } catch {
+    // (not there, or a sandboxed runtime refusing to look: as safeExists, nothing to find)
+    return true;
+  }
+  let c = listings.get(at);
+  if (c === undefined || c.mtime !== mtime || c.gen !== R.importEpoch.n || c.epoch !== listingEpoch.n) {
+    let names: string[];
+    try {
+      names = readdirSync(at);
+    } catch {
+      return false;
+    }
+    c = { mtime, gen: R.importEpoch.n, epoch: listingEpoch.n, names: new Set(names) };
+    listings.set(at, c);
+  }
+  return !c.names.has(leaf) && !c.names.has(leaf + ".py");
+}
 const fileRead = (p: string) => {
   const checked = mounted.get(p);
   if (checked !== undefined) return checked;
@@ -525,6 +595,7 @@ R.loader.load = (name: string) => {
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
+    if (absentFrom(d, leaf)) continue;
     const pkg = pathJoin(d, leaf, "__init__.py");
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
     if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);

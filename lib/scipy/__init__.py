@@ -1,10 +1,16 @@
 """A small part of SciPy for Sagebrush in the browser: scipy.io's MATLAB
 files (loadmat, savemat), scipy.integrate (odeint, solve_ivp, quad,
-simpson, ...), scipy.optimize (minimize, minimize_scalar), scipy.special and
+simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
+PPoly), scipy.optimize (minimize, minimize_scalar), scipy.special and
 scipy.stats' distributions.  (Under CPython, use SciPy itself.)"""
 __version__ = "0.0.sagebrush"
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 
-_SUBMODULES = ("integrate", "io", "optimize", "special", "stats")
+_SUBMODULES = ("integrate", "interpolate", "io", "optimize", "special", "stats")
 
 
 def __getattr__(name):
@@ -12,8 +18,15 @@ def __getattr__(name):
     if name in _SUBMODULES:
         __import__("scipy." + name)
         return globals()[name]
-    raise AttributeError("module 'scipy' has no attribute %r" % name)
+    msg = "module 'scipy' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
 
 
 def __dir__():
     return sorted(list(globals()) + list(_SUBMODULES))
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

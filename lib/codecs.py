@@ -13,6 +13,12 @@ BOM_UTF32 = BOM_UTF32_LE
 from _codecs import encode, decode
 
 
+def __getattr__(name):
+    if name == "escape_decode":
+        raise NotImplementedError("codecs.escape_decode is unavailable")
+    raise AttributeError(f"module 'codecs' has no attribute {name!r}")
+
+
 class CodecInfo(tuple):
     def __new__(cls, encode, decode, name=None, **kw):
         self = tuple.__new__(cls, (encode, decode, None, None))

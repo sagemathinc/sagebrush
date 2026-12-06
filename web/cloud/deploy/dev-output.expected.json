@@ -1,0 +1,247 @@
+{
+ "//": "The DEV site Build Output control data the automatic deploy accepts, compared EXACTLY (web/cloud/deploy/worker-config.mjs checkDevOutput): config.json, and worker.config.json as cf build --mode dev writes it with domains removed (stripDomains). A cloudflare.config.ts change that changes it needs a reviewed change here. Taken from the build-only run 40951971796 (cloud 54aa0429, core f08497cc); the env then changed by hand for WorkOS sign-in on DEV (AUTH_PROVIDER, AUTH_ENV, AUTH_ORIGIN and four WorkOS secrets in; CoCalc's origin, client secret, purge key and plan key out), checked against cf build --mode dev with checkDevOutput, the artifact as uploaded: cf build --mode dev, domains already stripped. b4a (remotes, inert) added REMOTE_RELAY, REMOTE_ACCOUNT, REMOTE_PREAUTH and the exports RemoteRelay and RemoteAccount by hand, in the same form as SYNC_DOC, SYNC_PREAUTH and SyncDoc; the next build-only run confirms them. b4b (remotes on, DEV) added REMOTE_CHAL_DERIVE and REMOTE_ACCOUNTS, text bindings, the same way. Release n19 (agents on, DEV) added SYNC_AGENT (text), SYNC_AGENT_FAIL (rate-limit, namespace 4107) and GRANT_TAG_KEY (secret, set by hand) the same way. The two sync ingress limits (SYNC_INGRESS_IP 4108, SYNC_ACCOUNT_INGRESS 4109) were added by hand with the cloudflare.config.ts change that binds them. The network relay's token route (DEV only) added RELAY_HMAC (secret, set by hand) and RELAY_EMAIL_DOMAIN (text) the same way, and Linux in a tab (/linux/, DEV only) LINUX_ASSETS (R2, the private bucket sagebrush-linux-dev). The signer origin added SIGNER_ORIGIN (text, DEV: https://keys-dev.sagebrush.space) without a change here; the deploy run 47136286685 (8396c4c8) stopped on it before any deploy, and its build (as uploaded) is exactly this file.",
+ "config": {
+  "buildContext": {
+   "isPreview": false,
+   "mode": "dev"
+  }
+ },
+ "worker": {
+  "name": "sagebrush-site-dev",
+  "compatibilityDate": "2026-10-01",
+  "assets": {
+   "htmlHandling": "auto-trailing-slash",
+   "notFoundHandling": "404-page"
+  },
+  "triggers": [
+   {
+    "type": "scheduled",
+    "schedule": "17 3 * * *"
+   }
+  ],
+  "env": {
+   "ASSETS": {
+    "type": "assets"
+   },
+   "ENGINES": {
+    "type": "r2",
+    "name": "sagebrush-releases"
+   },
+   "SHARE_DB": {
+    "type": "d1",
+    "name": "sagebrush-share-dev",
+    "id": "94675861-6f72-4cbc-a419-b28647eb9e9e"
+   },
+   "SHARE_BUCKET": {
+    "type": "r2",
+    "name": "sagebrush-share-dev"
+   },
+   "FILES_ORIGIN": {
+    "type": "text",
+    "value": "https://files.cocalcusercontent.dev"
+   },
+   "SITE_ORIGIN": {
+    "type": "text",
+    "value": "https://dev.sagebrush.space"
+   },
+   "SHARE_DEV": {
+    "type": "text",
+    "value": "1"
+   },
+   "AUTH_PROVIDER": {
+    "type": "text",
+    "value": "workos"
+   },
+   "AUTH_ENV": {
+    "type": "text",
+    "value": "dev"
+   },
+   "AUTH_ORIGIN": {
+    "type": "text",
+    "value": "https://dev.sagebrush.space"
+   },
+   "WORKOS_CLIENT_ID": {
+    "type": "secret"
+   },
+   "WORKOS_ISSUER": {
+    "type": "secret"
+   },
+   "WORKOS_API_KEY": {
+    "type": "secret"
+   },
+   "REFRESH_KEYS": {
+    "type": "secret"
+   },
+   "SESSION_KEY": {
+    "type": "secret"
+   },
+   "DEV_AUTH_TOKEN": {
+    "type": "secret"
+   },
+   "SYNC_ACCOUNT": {
+    "type": "durable-object",
+    "worker": "sagebrush-site-dev",
+    "exportName": "SyncAccount"
+   },
+   "SYNC_DOC": {
+    "type": "durable-object",
+    "worker": "sagebrush-site-dev",
+    "exportName": "SyncDoc"
+   },
+   "SYNC_DOC_PROBE": {
+    "type": "durable-object",
+    "worker": "sagebrush-site-dev",
+    "exportName": "SyncDocProbe"
+   },
+   "CF_VERSION_METADATA": {
+    "type": "version-metadata"
+   },
+   "SYNC_INGRESS_IP": {
+    "type": "rate-limit",
+    "namespace": "4108",
+    "simple": {
+     "limit": 1000000,
+     "period": 60
+    }
+   },
+   "SYNC_PREAUTH": {
+    "type": "rate-limit",
+    "namespace": "4101",
+    "simple": {
+     "limit": 60,
+     "period": 60
+    }
+   },
+   "SYNC_ACCOUNT_INGRESS": {
+    "type": "rate-limit",
+    "namespace": "4109",
+    "simple": {
+     "limit": 3000,
+     "period": 60
+    }
+   },
+   "SYNC_ADMIN_LIMIT": {
+    "type": "rate-limit",
+    "namespace": "4102",
+    "simple": {
+     "limit": 120,
+     "period": 60
+    }
+   },
+   "ACTIVE_LIMIT": {
+    "type": "rate-limit",
+    "namespace": "4105",
+    "simple": {
+     "limit": 10,
+     "period": 60
+    }
+   },
+   "SYNC_ACCOUNTS": {
+    "type": "secret"
+   },
+   "SYNC_TEST_ACCOUNTS": {
+    "type": "text",
+    "value": "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"
+   },
+   "SYNC_URL_KEY": {
+    "type": "secret"
+   },
+   "SYNC_AGENT": {
+    "type": "text",
+    "value": "1"
+   },
+   "SYNC_AGENT_FAIL": {
+    "type": "rate-limit",
+    "namespace": "4107",
+    "simple": {
+     "limit": 10,
+     "period": 60
+    }
+   },
+   "GRANT_TAG_KEY": {
+    "type": "secret"
+   },
+   "REMOTE_RELAY": {
+    "type": "durable-object",
+    "worker": "sagebrush-site-dev",
+    "exportName": "RemoteRelay"
+   },
+   "REMOTE_ACCOUNT": {
+    "type": "durable-object",
+    "worker": "sagebrush-site-dev",
+    "exportName": "RemoteAccount"
+   },
+   "REMOTE_PREAUTH": {
+    "type": "rate-limit",
+    "namespace": "4106",
+    "simple": {
+     "limit": 60,
+     "period": 60
+    }
+   },
+   "REMOTE_CHAL_DERIVE": {
+    "type": "text",
+    "value": "session-hkdf-v1"
+   },
+   "REMOTE_ACCOUNTS": {
+    "type": "text",
+    "value": "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"
+   },
+   "REMOTE_TIERS": {
+    "type": "text",
+    "value": "admin"
+   },
+   "RELAY_HMAC": {
+    "type": "secret"
+   },
+   "RELAY_EMAIL_DOMAIN": {
+    "type": "text",
+    "value": "sagemath.com"
+   },
+   "LINUX_ASSETS": {
+    "type": "r2",
+    "name": "sagebrush-linux-dev"
+   },
+   "FLEET_DB": {
+    "type": "d1",
+    "name": "sagebrush-fleet-dev",
+    "id": "d98bf41f-98d0-471c-889e-d00e6bd41adf"
+   },
+   "FLEET_AUD": {
+    "type": "text",
+    "value": "https://dev.sagebrush.space"
+   },
+   "SIGNER_ORIGIN": {
+    "type": "text",
+    "value": "https://keys-dev.sagebrush.space"
+   }
+  },
+  "exports": {
+   "SyncAccount": {
+    "type": "durable-object",
+    "storage": "sqlite"
+   },
+   "SyncDoc": {
+    "type": "durable-object",
+    "storage": "sqlite"
+   },
+   "SyncDocProbe": {
+    "type": "durable-object",
+    "storage": "sqlite"
+   },
+   "RemoteRelay": {
+    "type": "durable-object",
+    "storage": "sqlite"
+   },
+   "RemoteAccount": {
+    "type": "durable-object",
+    "storage": "sqlite"
+   }
+  },
+  "manifest": {
+   "type": "partial",
+   "mainModule": "index.js",
+   "modules": {}
+  }
+ }
+}

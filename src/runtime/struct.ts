@@ -16,6 +16,7 @@ interface Layout {
   items: Item[];
   size: number;
   little: boolean;
+  native: boolean; // ('@': the C types themselves, not PyFloat_Pack/Unpack)
   nargs: number;
 }
 
@@ -73,7 +74,7 @@ function layout(fmt: any): Layout {
       }
     }
   }
-  L = { items, size: off, little, nargs };
+  L = { items, size: off, little, native, nargs };
   cache.set(fmt, L);
   return L;
 }
@@ -118,13 +119,32 @@ function packInto(L: Layout, dv: DataView, base: number, args: any[]) {
       case "e":
       case "f":
       case "d": {
-        let x = O.fv(v);
+        let value = v;
+        let x = O.fv(value);
         if (x === undefined) {
           const f = Ty.lookupDunder(v, "__float__") ?? Ty.lookupDunder(v, "__index__");
           if (f === undefined) raise(StructError, "required argument is not a float");
-          x = O.fv(f(v))!;
+          value = f(v);
+          x = O.fv(value)!;
         }
-        if (code === "d") dv.setFloat64(o, x, L.little);
+        const bits = O.floatNanBits(value);
+        if (bits !== undefined) {
+          if (code === "d") dv.setBigUint64(o, bits, L.little);
+          else if (code === "f") {
+            // (as CPython 3.14's PyFloat_Pack4: the C cast keeps the top of the payload and quiets
+            // it; a signaling NaN is signaling again when some payload is left)
+            const sign = (bits >> 32n) & 0x80000000n;
+            const payload = (bits >> 29n) & 0x3fffffn;
+            const quiet = (bits >> 51n) & 1n || payload === 0n ? 0x400000n : 0n;
+            dv.setUint32(o, Number(sign | 0x7f800000n | quiet | payload), L.little);
+          } else {
+            // (as its PyFloat_Pack2: the quiet bit and the top of the payload, a quiet NaN when
+            // none of them is left)
+            const sign = (bits >> 48n) & 0x8000n;
+            const payload = (bits >> 42n) & 0x3ffn;
+            dv.setUint16(o, Number(sign | 0x7c00n | (payload || 0x200n)), L.little);
+          }
+        } else if (code === "d") dv.setFloat64(o, x, L.little);
         else if (code === "f") {
           if (Number.isFinite(x) && Math.abs(x) > 3.4028235677973366e38) raise(T.OverflowError, "float too large to pack with f format");
           dv.setFloat32(o, x, L.little);
@@ -165,11 +185,26 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
       case "?":
         return a[o] !== 0;
       case "d":
-        return O.mkfloat(dv.getFloat64(o, L.little));
-      case "f":
+        return O.floatFromBits(dv.getBigUint64(o, L.little));
+      case "f": {
+        // (a NaN's sign, signaling bit and payload widened bit for bit, as CPython 3.14's
+        // PyFloat_Unpack4; a JS number would quiet it. Native '@f' is its nu_float, a C cast
+        // to double: the payload kept, quieted)
+        const u = dv.getUint32(o, L.little);
+        if ((u & 0x7f800000) === 0x7f800000 && u & 0x7fffff) {
+          const quiet = L.native ? 0x0008000000000000n : 0n;
+          return O.floatFromBits((BigInt(u >>> 31) << 63n) | 0x7ff0000000000000n | quiet | (BigInt(u & 0x7fffff) << 29n));
+        }
         return O.mkfloat(dv.getFloat32(o, L.little));
-      case "e":
-        return O.mkfloat(fromHalf(dv.getUint16(o, L.little)));
+      }
+      case "e": {
+        // (likewise as its PyFloat_Unpack2)
+        const u = dv.getUint16(o, L.little);
+        if ((u & 0x7c00) === 0x7c00 && u & 0x3ff) {
+          return O.floatFromBits((BigInt(u >>> 15) << 63n) | 0x7ff0000000000000n | (BigInt(u & 0x3ff) << 42n));
+        }
+        return O.mkfloat(fromHalf(u));
+      }
       default: {
         const sz = it.size;
         let n = 0n;

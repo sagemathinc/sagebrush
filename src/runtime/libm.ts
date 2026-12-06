@@ -98,6 +98,33 @@ function bitsToDouble(hi: number, lo: number): number {
   eu[0] = lo;
   return ef[0];
 }
+
+// The glibc 2.39 hypot used by CPython's complex power. It uses Borges's
+// differential correction (arXiv:1904.09481), which can round differently
+// from the correctly rounded norm used by Python's math.hypot.
+export function glibcHypot(x: number, y: number): number {
+  const hi = Math.max(Math.abs(x), Math.abs(y));
+  const lo = Math.min(Math.abs(x), Math.abs(y));
+  if (!Number.isFinite(hi)) return Math.abs(x) === Infinity || Math.abs(y) === Infinity ? Infinity : NaN;
+  const small = lo < 2 ** -459;
+  if (small ? hi >= lo * 2 ** 54 : lo <= hi * 2 ** -54) return hi + lo;
+
+  // Scale before squaring and before forming the correction, including at
+  // the subnormal boundary. The final rescaling rounds as in libm.
+  const scale = hi > 2 ** 511 ? 2 ** -600 : small ? 2 ** 600 : 1;
+  const a = hi * scale, b = lo * scale;
+  const h = Math.sqrt(a * a + b * b);
+  const twiceB = 2 * b;
+  let residual: number;
+  if (h <= twiceB) {
+    const d = h - b;
+    residual = a * (2 * d - a) + (d - 2 * (a - b)) * d;
+  } else {
+    const d = h - a;
+    residual = 2 * d * (a - twiceB) + ((4 * d - b) * b + d * d);
+  }
+  return (h - residual / (2 * h)) / scale;
+}
 // The tables as doubles: tail[i], and base[i] = 2^(i/128), so that glibc's
 // scale = asdouble(T[2i+1] + (k << 45)) is base[i] * 2^((k - i) / 128),
 // an exact product while in the normal range (no bit manipulation needed).

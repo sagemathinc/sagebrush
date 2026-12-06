@@ -1,0 +1,87 @@
+import { env } from "cloudflare:workers";
+import { handleShare, scheduled, type ShareEnv } from "../../share/server.ts";
+import { handleEngines, handleLibChunk, handlePkg, type EnginesEnv } from "../../../engines.ts";
+import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
+import { BUILD } from "./build-id.ts";
+import * as BUILD_ID from "./build-id.ts";
+import { handleVersion } from "../../../version.ts";
+import { setServed } from "../../sync/floors.ts";
+
+// (the release this Worker serves (force-reload r7.2 §1; cloud PR A census r3 §5): build-release.sh appends
+// `export const RELEASE = {"n": N, "core": "SHA"}` to the generated build-id.ts; any other build has none, and serves
+// n 0.  setServed keeps it only as an exact pair of the bundled registry)
+setServed((BUILD_ID as { RELEASE?: unknown }).RELEASE);
+import { handleGhPage, handleSharePage } from "./preview.ts";
+import { handleAdmin, type AdminEnv } from "./admin/server.ts";
+import { handleActive, type ActiveEnv } from "./active.ts";
+import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
+import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
+import { shareSession } from "../../fleet/person.ts";
+import { publicSignedWriteRefusal } from "../../share/signer.ts";
+// (the signer origin's entrypoint (signer-session-gate-d1.md): a named WorkerEntrypoint that only the keys Worker's
+// SITE service binding reaches, kept with the route table it enforces in web/cloud/keys; ./prod.ts and ./dev.ts export
+// it from here. The default fetch below never makes its signer context: no request to it reaches SignerGate)
+export { SignerGate } from "../../keys/signer-gate.ts";
+
+// Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
+// the site's own publishing; web/atlas stays in the tree).  The share
+// API (/auth/, /api/share/, /api/admin/) is web/share/server.ts, on where
+// its bindings are (the dev site for now).  The admin page (/admin, ./admin/server.ts) answers first.  Anything
+// else is a 404 page.
+export default {
+  async fetch(request, _env, ctx) {
+    // (the signed fleet writes are the signer origin's alone (signer-session-gate-d1.md §3): on this public fetch they
+    // are 403 signer_required first, before any body, session, rate limit or handler; the fleet's own gate is the second
+    // line)
+    const signedWrite = publicSignedWriteRefusal(request);
+    if (signedWrite) return signedWrite;
+    const url = new URL(request.url);
+    // (which build this is, for the stamp the site's pages show: core's web/version.ts, from BUILD and the RELEASE line
+    // build-release.sh appends; first, before the admin page and every other route)
+    const version = handleVersion(request, BUILD_ID);
+    if (version) return version;
+    const admin = await handleAdmin(request, env as AdminEnv, ctx, { build: BUILD });
+    if (admin) return admin;
+    // (first-party active-user counts, POST /api/active: ./active.ts, before the share API)
+    const active = await handleActive(request, env as ActiveEnv, ctx);
+    if (active) return active;
+    const shared = await handleShare(request, env as ShareEnv, ctx);
+    if (shared) return shared;
+    // (remotes, web/remote: enrollment (b1); inert, 404, until its bindings are set)
+    const remote = await handleRemote(request, env as RemoteEnv, ctx);
+    if (remote) return remote;
+    // (the fleet, core's web/cloud/fleet: only /api/fleet/v1/*, and inert, 404, until its D1 is bound (cloudflare.config.ts
+    // fleetBindings); the person's routes read the site's own session, as fleet/worker.ts does)
+    if (url.pathname.startsWith("/api/fleet/v1/") && (env as FleetEnv).FLEET_DB) {
+      const fleet = await handleFleet(request, env as FleetEnv, {}, shareSession(env as FleetEnv, ctx));
+      if (fleet) return fleet;
+    }
+    // engines by their content, from R2 (web/engines.ts)
+    const engine = await handleEngines(request, env as EnginesEnv, ctx);
+    if (engine) return engine;
+    // a library chunk of an earlier build, which a deploy took out of lib/,
+    // from R2 (web/engines.ts)
+    const chunk = await handleLibChunk(request, env as EnginesEnv, ctx);
+    if (chunk) return chunk;
+    // an optional package set's index or chunk, by its content, from R2 (web/engines.ts)
+    const pkg = await handlePkg(request, env as EnginesEnv, ctx);
+    if (pkg) return pkg;
+    // a shared collection's page (web/share-client/view.html, at /s/), with its link preview (./preview.ts)
+    const share = await handleSharePage(request, url, env as any);
+    if (share) return share;
+    // a notebook or folder of a public GitHub repository (/gh/<owner>/<repo>/...): the same page, which reads GitHub
+    // from the reader's browser (web/gh/source.ts); this Worker never fetches GitHub
+    const gh = handleGhPage(request, url, env as any);
+    if (gh) return gh;
+    return env.ASSETS.fetch(request);
+  },
+  // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
+  // (web/cloud/design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its
+  // bindings aren't (the flag, §11), so this changes nothing until sync is bound.
+  async scheduled() {
+    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv)]);
+    // (a failure still fails the run, as Cloudflare's cron status should show, once both have settled)
+    const failed = jobs.filter((j): j is PromiseRejectedResult => j.status === "rejected");
+    if (failed.length) throw new AggregateError(failed.map((j) => j.reason), "a scheduled job failed");
+  },
+} satisfies ExportedHandler;

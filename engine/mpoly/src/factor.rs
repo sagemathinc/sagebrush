@@ -103,7 +103,7 @@ fn smod(f: &ZPoly, m: &BigInt) -> ZPoly {
     }).collect())
 }
 
-fn derivative(f: &ZPoly, j: usize) -> ZPoly {
+pub(crate) fn derivative(f: &ZPoly, j: usize) -> ZPoly {
     build(f.n, terms(f).into_iter().filter(|(e, _)| e[j] > 0).map(|(mut e, c)| {
         let k = e[j];
         e[j] -= 1;
@@ -145,10 +145,19 @@ fn lc_in(f: &ZPoly, v: usize) -> ZPoly {
     coeff_in(f, v, deg_in(f, v))
 }
 
+/// The content in x_v: the gcd of the coefficients of the powers of x_v
+/// that occur, gathered in one pass over the terms (not one pass per degree
+/// up to the degree: Codex EN11d C7, factor(x^(10^8)*y + y) ignored a Stop
+/// there).
 fn content_in(f: &ZPoly, v: usize) -> Result<ZPoly, String> {
-    let d = deg_in(f, v);
+    let mut by: std::collections::BTreeMap<u64, Vec<(Vec<u64>, BigInt)>> = std::collections::BTreeMap::new();
+    for (mut e, c) in terms(f) {
+        let m = e[v];
+        e[v] = 0;
+        by.entry(m).or_default().push((e, c));
+    }
     let mut g = ZPoly::zero(f.n);
-    let mut cs: Vec<ZPoly> = (0..=d).map(|m| coeff_in(f, v, m)).filter(|c| !c.is_zero()).collect();
+    let mut cs: Vec<ZPoly> = by.into_values().map(|t| build(f.n, t)).collect();
     cs.sort_by_key(|c| c.len());
     for c in cs {
         g = gcd_z(&g, &c)?;
@@ -518,6 +527,13 @@ pub fn factor_z(f: &ZPoly) -> Result<(BigInt, Vec<(ZPoly, u32)>), String> {
     factor_z_with(f, &sagebrush_poly::Budget::default())
 }
 
+/// The bytes reserved per dense slot of the input (crate::dense_slots): the
+/// images dense in one variable (univ, eval_univ: integers; the square-free
+/// test's words), about this many copies of an integer's size each.  The
+/// integer's struct, not its limbs: a gate against dense images an exponent
+/// blows up (Codex EN11d C7), a lower bound, not the call's peak memory.
+const DENSE_BYTES: u64 = 4 * std::mem::size_of::<BigInt>() as u64;
+
 /// As [`factor_z`], every univariate factorization (of images, contents and
 /// leading coefficients, recursively) drawing from one budget: a refusal is
 /// an error.
@@ -526,6 +542,8 @@ pub fn factor_z_with(f: &ZPoly, b: &sagebrush_poly::Budget) -> Result<(BigInt, V
     if f.is_zero() {
         return Err("factor(0)".into());
     }
+    let pk = crate::order::Packing { n, bits: f.bits };
+    let _dense = crate::reserve_dense("polynomial factorization", crate::dense_slots(&pk, &f.exps), DENSE_BYTES)?;
     let mut c = f.content();
     if f.coeffs.big(0).is_negative() {
         c = -c;

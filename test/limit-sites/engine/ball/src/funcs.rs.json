@@ -1,0 +1,7 @@
+{
+ "engine/ball/src/funcs.rs :: isqrt_u64 :: pub const PREC_MAX: u64 = 1 << 24; #0": {
+  "class": "2+3",
+  "owner": "ball arithmetic",
+  "row": "inv-45"
+ }
+}

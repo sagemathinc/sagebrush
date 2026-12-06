@@ -1,0 +1,83 @@
+# Python deviations
+
+The places where Sagebrush's Python knowingly differs from CPython (the reference is the newest 3.14 patch release
+CI pins), each by a ruling, with the reason and the test that pins Sagebrush's behaviour.  Anything else that
+differs from CPython is a bug.
+
+## Every NaN is one object
+
+A float is a JavaScript number, which has no identity of its own, so `x is y` is true for any two NaNs, and the
+containers' identity shortcut (CPython's `PyObject_RichCompareBool`) follows `is`.  The common cases share one NaN
+object in CPython too (`math.nan`, `np.nan`, a NaN stored in a variable), and they match: `[x] == [x]`,
+`math.nan in [math.nan]`, `x in {x}`, a shared NaN in tuple ordering.  The cases that differ are NaNs computed apart:
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `x, y = float("nan"), float("nan"); x is y` | `False` | `True` |
+| `[float("nan")] == [float("nan")]` | `False` | `True` |
+| `len({float("nan"), float("nan")})` | `2` | `1` |
+| `hash(float("nan"))` | the object's identity hash | `0` |
+
+Ruling: November 29, 2026 (boxing NaNs, so that each has its own identity, stays a possible later project if a real
+workload needs it).  Pinned by `test/python-deviations.test.ts`.
+
+## A lone surrogate is never joined into a pair
+
+A str is a JavaScript string, UTF-16 code units, so a high surrogate followed by a low one is the code point they
+encode.  Joining two strs that would make such a pair out of lone surrogates (by `+`, `join`, a format string, an
+f-string) is refused with `NotImplementedError`, rather than making a str that would read as one code point where
+CPython's has two.  Lone surrogates on their own (`chr(0xd800)`, `len`, `repr`, joined with anything but the
+other half) are CPython's.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `chr(0xd800) + chr(0xdc00)` | a str of two code points | `NotImplementedError` |
+| `(chr(0xd800) + chr(0xdc00)) == chr(0x10000)` | `False` | `NotImplementedError` (from the `+`) |
+| `len(chr(0xd800))`, `repr(chr(0xdc00))` | `1`, `'\udc00'` | the same |
+
+Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
+
+## A list changed and changed back while it sorts
+
+While `list.sort` runs, the list is empty, and a key function or comparison that adds to it gets CPython's
+`ValueError("list modified during sort")` at the end, the sorted items restored.  CPython notices any change by the
+list's allocation, so one that adds an item and removes it again is that ValueError too; Sagebrush notices the items
+left in the list at the end, so that one sorts without the error.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| a key that does `a.append(0)` | `ValueError`, `a` the sorted items | the same |
+| a key that does `a.append(0); a.pop()` | `ValueError`, `a` the sorted items | no error, `a` the sorted items |
+
+Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
+
+## A class lives as long as its bases
+
+Each base holds its subclasses strongly (the list behind `type.__subclasses__()`), so a class is never collected
+while its bases live, even after the last other reference goes: `weakref.ref(cls)()` stays the class after
+`gc.collect()`, and the class stays in its bases' `__subclasses__()`.  CPython keeps that list weakly.  ABC
+registries hold their classes weakly, as CPython's, but this list keeps the class anyway.  In practice, code that
+makes many classes in a loop (`type()`, `namedtuple`, dataclass factories) keeps them all alive, so memory grows
+for the session.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `class T: pass`, then `class S(T): pass`, `del S`, `gc.collect()`, `len(T.__subclasses__())` | `0` | `1` |
+| `abc` registration of a temporary class, then `del`, `gc.collect()`, `ref() is None` | `True` | `False` |
+
+Ruling: November 29, 2026 (a weak subclass list is on the runtime backlog, to be built if a real workload or a
+memory guard report shows the growth matters).  Pinned by `test/python-deviations.test.ts`.
+
+## No default limit on int and str conversions
+
+`sys.get_int_max_str_digits()` is 0, no limit, where CPython's default is 4300: Sagebrush has no fixed caps on a
+user's computation (README.md), and converts a big int to or from decimal text in time that grows gently with its
+size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is CPython's.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `sys.get_int_max_str_digits()`, `sys.flags.int_max_str_digits`, `sys.int_info.default_max_str_digits` | `4300` | `0` |
+| `len(str(10**4300))` | `ValueError` | `4301` |
+| `int('1' * 4301)` | `ValueError` | the int |
+
+Pinned by `test/python-deviations.test.ts`.

@@ -1,0 +1,10 @@
+{
+ "engine/ledger/src/tests.rs :: growth_refusals_name_the_binding_row_with_its_own_figures :: match reserve_growth(\"block\", u64::MAX) { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "engine/ledger/src/tests.rs :: no_usable_row_is_never_permission_the_nominal_total_is_checked :: match reserve_growth(\"block\", u64::MAX) { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ }
+}

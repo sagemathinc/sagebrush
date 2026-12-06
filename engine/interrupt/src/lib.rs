@@ -14,9 +14,11 @@
 //!   (SIGINT on Unix, the console Ctrl handler on Windows), then restores
 //!   the previous handler.  Pressing Ctrl-C three times during one call
 //!   falls back to the default action (Unix), for loops that never check;
-//! - WebAssembly (with the feature `wasm-host`): `check` asks the host,
-//!   every 1024 calls, through the import `sagebrush.interrupted` (the page sets a flag in a
-//!   SharedArrayBuffer).  WebAssembly cannot unwind: the panic traps, and the
+//! - WebAssembly (with the feature `wasm-host`): `check` asks the host
+//!   through the import `sagebrush.interrupted` (the page sets a flag in a
+//!   SharedArrayBuffer), every 128 calls at most and about once a
+//!   millisecond in slower loops, by the host's clock, or every 1024 calls
+//!   from a host without one (the section on the host's flag, below).  WebAssembly cannot unwind: the panic traps, and the
 //!   host discards the engine instance (the interpreter's state, outside the
 //!   engine, survives).
 //!
@@ -24,8 +26,8 @@
 //! take microseconds to milliseconds, not in the innermost arithmetic.
 //! Between coarser units of work (a millisecond or more each, such as a
 //! block of rows of a dense elimination) use [`check_coarse`], which in wasm
-//! asks the host at every call: 1024 such units between two questions
-//! would leave Stop unanswered for seconds.
+//! asks the host at every call: from a host without a clock, 1024 such
+//! units between two questions would leave Stop unanswered for seconds.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
@@ -88,7 +90,7 @@ pub fn with_session_stop<T>(flag: std::sync::Arc<AtomicBool>, f: impl FnOnce() -
 /// Whether an interrupt has been requested (polling the host in wasm), this thread's session's included.
 pub fn requested() -> bool {
     poll_host();
-    REQUESTED.load(Relaxed) || session_stopped()
+    REQUESTED.load(Relaxed) || session_stopped() || node_host::stopped()
 }
 
 /// Whether the caller asked the current call to stop at its next clean stop
@@ -99,25 +101,59 @@ pub fn stop_requested() -> bool {
     false
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    static NO_POLL: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// A scope in which this thread must not poll (debug builds assert it at
+/// every check): bookkeeping that runs inside a computation but is not part
+/// of it, such as a progress forecast.
+pub struct NoPoll {
+    _p: (),
+}
+
+/// Enters a [`NoPoll`] scope until the guard drops.
+pub fn no_poll() -> NoPoll {
+    #[cfg(debug_assertions)]
+    NO_POLL.with(|d| d.set(d.get() + 1));
+    NoPoll { _p: () }
+}
+
+impl Drop for NoPoll {
+    fn drop(&mut self) {
+        #[cfg(debug_assertions)]
+        NO_POLL.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
+#[inline]
+fn assert_may_poll() {
+    #[cfg(debug_assertions)]
+    debug_assert!(NO_POLL.with(|d| d.get()) == 0, "a poll inside a no-poll scope (progress bookkeeping)");
+}
+
 /// Stop here (by unwinding) if an interrupt has been requested.
 #[inline]
 pub fn check() {
+    assert_may_poll();
     poll_host();
     #[cfg(feature = "test-hooks")]
     hooks::count(false);
-    if REQUESTED.load(Relaxed) || session_stopped() {
+    if REQUESTED.load(Relaxed) || session_stopped() || node_host::stopped() {
         interrupt()
     }
 }
 
 /// As [`check`], at a checkpoint between coarse units of work: in wasm the
-/// host is asked at every call (one import call), not every 1024th.
+/// host is asked at every call (one import call), not only at a tick.
 #[inline]
 pub fn check_coarse() {
+    assert_may_poll();
     poll_host_now();
     #[cfg(feature = "test-hooks")]
     hooks::count(true);
-    if REQUESTED.load(Relaxed) || session_stopped() {
+    if REQUESTED.load(Relaxed) || session_stopped() || node_host::stopped() {
         interrupt()
     }
 }
@@ -172,15 +208,20 @@ pub mod hooks {
     static CURRENT: AtomicUsize = AtomicUsize::new(0);
     static COUNTS: [AtomicU64; MAX_PHASES] = [const { AtomicU64::new(0) }; MAX_PHASES];
     static TOTAL: AtomicU64 = AtomicU64::new(0);
+    // (the check_coarse calls among them: each asks a WebAssembly host)
+    static COARSE: AtomicU64 = AtomicU64::new(0);
     static ARMED: AtomicU64 = AtomicU64::new(0);
     static STOPPED: AtomicUsize = AtomicUsize::new(0);
     static TRACING: AtomicBool = AtomicBool::new(false);
     static TRACE: Mutex<Vec<u8>> = Mutex::new(Vec::new());
     static LAST_NS: AtomicU64 = AtomicU64::new(0);
     static MAX_GAP_NS: AtomicU64 = AtomicU64::new(0);
-    // the WebAssembly host's polls, simulated: every check_coarse, and
-    // every 1024th check (poll_host's rule)
-    static FINE: AtomicU64 = AtomicU64::new(0);
+    // the WebAssembly host's polls, simulated: every check_coarse, and a
+    // check at a tick, with this clock (poll_tick's rule: the period left and
+    // the period, the time of the last tick)
+    static FINE: AtomicU64 = AtomicU64::new(1);
+    static FINE_PERIOD: AtomicU64 = AtomicU64::new(1);
+    static FINE_LAST_NS: AtomicU64 = AtomicU64::new(0);
     static LAST_POLL_NS: AtomicU64 = AtomicU64::new(0);
     static MAX_POLL_GAP_NS: AtomicU64 = AtomicU64::new(0);
 
@@ -193,6 +234,9 @@ pub mod hooks {
         let cur = CURRENT.load(Relaxed);
         COUNTS[cur].fetch_add(1, Relaxed);
         let t = TOTAL.fetch_add(1, Relaxed) + 1;
+        if coarse {
+            COARSE.fetch_add(1, Relaxed);
+        }
         if TRACING.load(Relaxed) {
             TRACE.lock().unwrap_or_else(|e| e.into_inner()).push(cur as u8);
             let n = now_ns();
@@ -202,7 +246,7 @@ pub mod hooks {
             if last != 0 {
                 MAX_GAP_NS.fetch_max(n.saturating_sub(last), Relaxed);
             }
-            if coarse || FINE.fetch_add(1, Relaxed) % 1024 == 0 {
+            if coarse || fine_tick(n) {
                 let last = LAST_POLL_NS.swap(n, Relaxed);
                 if last != 0 {
                     MAX_POLL_GAP_NS.fetch_max(n.saturating_sub(last), Relaxed);
@@ -216,13 +260,28 @@ pub mod hooks {
         }
     }
 
+    // (whether this check is at a simulated tick: then the next period)
+    fn fine_tick(n: u64) -> bool {
+        if FINE.fetch_sub(1, Relaxed) > 1 {
+            return false;
+        }
+        let last = FINE_LAST_NS.swap(n, Relaxed);
+        let dt_us = (n.saturating_sub(last) / 1000).min(u32::MAX as u64) as u32;
+        let p = if last == 0 { 1 } else { super::next_period(FINE_PERIOD.load(Relaxed) as u32, dt_us) as u64 };
+        FINE_PERIOD.store(p, Relaxed);
+        FINE.store(p, Relaxed);
+        true
+    }
+
     /// Record the phase of every check (and the longest time between two
     /// checks) until [`reset`].
     pub fn trace() {
         TRACE.lock().unwrap_or_else(|e| e.into_inner()).clear();
         LAST_NS.store(0, Relaxed);
         MAX_GAP_NS.store(0, Relaxed);
-        FINE.store(0, Relaxed);
+        FINE.store(1, Relaxed);
+        FINE_PERIOD.store(1, Relaxed);
+        FINE_LAST_NS.store(0, Relaxed);
         LAST_POLL_NS.store(0, Relaxed);
         MAX_POLL_GAP_NS.store(0, Relaxed);
         TRACING.store(true, Relaxed);
@@ -243,7 +302,7 @@ pub mod hooks {
 
     /// The longest wall time between two traced polls of the WebAssembly
     /// host, in nanoseconds, as poll_host and poll_host_now would make them
-    /// (every check_coarse, every 1024th check): how long a Stop in the
+    /// with a host clock (every check_coarse, a check at a tick): how long a Stop in the
     /// browser could go unnoticed.
     pub fn max_poll_gap_ns() -> u64 {
         MAX_POLL_GAP_NS.load(Relaxed)
@@ -277,6 +336,7 @@ pub mod hooks {
     pub fn reset() {
         CURRENT.store(0, Relaxed);
         TOTAL.store(0, Relaxed);
+        COARSE.store(0, Relaxed);
         ARMED.store(0, Relaxed);
         STOPPED.store(0, Relaxed);
         TRACING.store(false, Relaxed);
@@ -299,6 +359,12 @@ pub mod hooks {
     /// The checks counted since the last reset.
     pub fn total() -> u64 {
         TOTAL.load(Relaxed)
+    }
+
+    /// The check_coarse calls among them (each asks a WebAssembly host,
+    /// where a check asks it only every 1024th time).
+    pub fn coarse() -> u64 {
+        COARSE.load(Relaxed)
     }
 
     /// The current phase's name ("" before any).
@@ -334,8 +400,9 @@ pub fn catch<T>(f: impl FnOnce() -> T) -> Result<T, Interrupted> {
 }
 
 /// The default panic hook prints "thread panicked at ..." for every panic;
-/// an interruption is not an error, so it prints nothing.
-fn quiet_hook() {
+/// an interruption is not an error, so it prints nothing (public for the
+/// native addon, engine/node, whose exports catch their own panics).
+pub fn quiet_hook() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let prev = std::panic::take_hook();
@@ -347,7 +414,119 @@ fn quiet_hook() {
     });
 }
 
+// ---- the Node host's control words (the native addon, engine/node; design #7 N1 r3 + r3.2)
+
+/// A Node session's Stop, keyed to run ids: the host's SharedArrayBuffer of
+/// four u32 words, `[VERSION, STOP_UPTO, RUN, reserved]`.  The host's main
+/// thread advances STOP_UPTO (stop every run up to and including it) and the
+/// session's thread advances RUN (the run being executed), both in RFC 1982
+/// serial arithmetic; a check stops iff STOP_UPTO is RUN or after it.  Off
+/// (never stopping) until the host installs the words and sets a first run.
+pub mod node_host {
+    #[cfg(feature = "node-host")]
+    use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering::Acquire, Ordering::Release};
+
+    #[cfg(feature = "node-host")]
+    static CTL: AtomicPtr<AtomicU32> = AtomicPtr::new(std::ptr::null_mut());
+    #[cfg(feature = "node-host")]
+    static ARMED: AtomicBool = AtomicBool::new(false);
+
+    /// The words' indices.
+    pub const VERSION: usize = 0;
+    pub const STOP_UPTO: usize = 1;
+    pub const RUN: usize = 2;
+    pub const WORDS: usize = 4;
+
+    /// Whether `a` is after `b` (RFC 1982, 32-bit).
+    #[inline]
+    pub fn after(a: u32, b: u32) -> bool {
+        (a.wrapping_sub(b) as i32) > 0
+    }
+
+    /// Whether the stop number covers the run: STOP_UPTO is RUN or after it.
+    #[inline]
+    pub fn covers(stop_upto: u32, run: u32) -> bool {
+        (stop_upto.wrapping_sub(run) as i32) >= 0
+    }
+
+    /// Install the session's words (once per process: the addon's claim).
+    ///
+    /// # Safety
+    /// `words` points to `WORDS` aligned u32s that stay valid and are only
+    /// accessed atomically for the rest of the process (the addon holds a
+    /// strong reference to their SharedArrayBuffer and never releases it).
+    #[cfg(feature = "node-host")]
+    #[allow(unsafe_code)]
+    pub unsafe fn install(words: *mut AtomicU32) {
+        CTL.store(words, Release);
+    }
+
+    #[cfg(feature = "node-host")]
+    #[allow(unsafe_code)]
+    fn word(i: usize) -> Option<&'static AtomicU32> {
+        let p = CTL.load(Acquire);
+        // SAFETY: install's contract: `WORDS` valid atomic words for the process's life.
+        if p.is_null() { None } else { Some(unsafe { &*p.add(i) }) }
+    }
+
+    /// Advance RUN to `id` iff it is after the current RUN (the session's
+    /// thread, before a run's first engine call); otherwise an error, never a
+    /// silent no-op.  Arms the check.
+    #[cfg(feature = "node-host")]
+    pub fn set_run(id: u32) -> Result<(), String> {
+        let w = word(RUN).ok_or("the session's control words are not installed")?;
+        let cur = w.load(Acquire);
+        if !after(id, cur) {
+            return Err(format!("run id {} is not after the current run {}", id, cur));
+        }
+        w.store(id, Release);
+        ARMED.store(true, Release);
+        Ok(())
+    }
+
+    /// Whether the current run is stopped (false until a run is set).
+    #[inline]
+    pub fn stopped() -> bool {
+        #[cfg(feature = "node-host")]
+        {
+            if !ARMED.load(Acquire) {
+                return false;
+            }
+            if let (Some(s), Some(r)) = (word(STOP_UPTO), word(RUN)) {
+                return covers(s.load(Acquire), r.load(Acquire));
+            }
+        }
+        false
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn serial() {
+            assert!(after(0, 0xffff_ffff));
+            assert!(!after(0xffff_ffff, 0));
+            assert!(covers(0, 0) && covers(0, 0xffff_ffff) && !covers(0xffff_ffff, 0));
+            assert!(covers(0xffff_fffe, 0xffff_fffe) && !covers(0xffff_fffd, 0xffff_fffe));
+        }
+    }
+}
+
 // ---- the WebAssembly host's flag
+//
+// A check asks the host at a tick, every `PERIOD` checks.  A fixed period
+// can't fit every loop: checks a microsecond apart want hundreds between
+// two questions, and an iteration of seconds (a root-finding step on a large
+// polynomial) wants a question at each one.  So the period follows the
+// host's clock: a host that has one writes it (microseconds, modulo 2^30),
+// during `interrupted`, into the slot at [`clock_slot`] (exported by the
+// module that embeds this crate: engine/web's sb_clock_slot), and the period
+// doubles while ticks come under half of `TICK_US` apart and shrinks in
+// proportion when they come over twice it, between 1 and `MAX_PERIOD`.  The
+// import itself is unchanged, `interrupted() -> i32`: a host without a clock
+// (one that never reads the export, as every host before it, or a typed wasm
+// callback of that type) leaves the slot as it was, and then the period is
+// `FIXED_PERIOD`, as before.  The first check of an instance asks.
 
 #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
 #[link(wasm_import_module = "sagebrush")]
@@ -355,25 +534,126 @@ extern "C" {
     fn interrupted() -> i32;
 }
 
-#[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
-static POLLS: AtomicU32 = AtomicU32::new(0);
+/// The period without a clock.
+#[cfg_attr(not(all(target_arch = "wasm32", feature = "wasm-host")), allow(dead_code))]
+const FIXED_PERIOD: u32 = 1024;
+/// The longest period, with a clock: checks a few nanoseconds apart (a loop
+/// tighter than the rule above asks for) pay one tick per `MAX_PERIOD`, and a
+/// loop whose checks slow down suddenly answers within `MAX_PERIOD` slow ones.
+#[cfg_attr(not(all(target_arch = "wasm32", feature = "wasm-host")), allow(dead_code))]
+const MAX_PERIOD: u32 = 128;
+/// The time between ticks the period aims at (microseconds).
+#[cfg_attr(not(all(target_arch = "wasm32", feature = "wasm-host")), allow(dead_code))]
+const TICK_US: u32 = 1000;
+/// The slot as the engine leaves it before a tick: no host clock writes it
+/// (the host's values have 30 bits).
+#[cfg_attr(not(all(target_arch = "wasm32", feature = "wasm-host")), allow(dead_code))]
+const NO_CLOCK: u32 = u32::MAX;
+#[cfg_attr(not(all(target_arch = "wasm32", feature = "wasm-host")), allow(dead_code))]
+const CLOCK_MASK: u32 = (1 << 30) - 1;
 
-#[inline]
-// SAFETY: `interrupted` is the host's import `sagebrush.interrupted`, which takes no
-// arguments and only returns a flag.
-#[allow(unsafe_code)]
-fn poll_host() {
+/// The next period after `period` checks took `dt_us` microseconds (the
+/// clock's difference, modulo 2^30).
+#[cfg_attr(not(all(target_arch = "wasm32", feature = "wasm-host")), allow(dead_code))]
+fn next_period(period: u32, dt_us: u32) -> u32 {
+    if dt_us < TICK_US / 2 {
+        period.saturating_mul(2).min(MAX_PERIOD)
+    } else if dt_us > 2 * TICK_US {
+        ((period as u64 * TICK_US as u64 / dt_us as u64) as u32).max(1)
+    } else {
+        period.min(MAX_PERIOD)
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
+mod tick {
+    use super::*;
+    // (an instance runs one call at a time, on one thread: relaxed atomics
+    // are plain statics without `static mut`)
+    // (2: a call's first check, the request scan's (engine/web), doesn't ask; its second does)
+    pub(super) static LEFT: AtomicU32 = AtomicU32::new(2);
+    pub(super) static PERIOD: AtomicU32 = AtomicU32::new(1);
+    pub(super) static LAST: AtomicU32 = AtomicU32::new(NO_CLOCK);
+    pub(super) static CLOCK: AtomicU32 = AtomicU32::new(NO_CLOCK);
+}
+
+/// A top-level call starts.  With a host that writes its clock, the tick starts over as in a fresh instance:
+/// the call's first check (the request scan's, engine/web) doesn't ask the host, its second does, and the
+/// period begins at 1 again, so a call never inherits a long period from earlier fast calls (whose first poll
+/// would come only after that many of its own, perhaps slow, checks: a Stop seconds late).  Without a clock
+/// (no reading since the last start) the count runs on across calls, every 1024th check, so a run of short
+/// calls, one check each, still asks the host.
+pub fn new_call_tick() {
     #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
     {
-        if POLLS.fetch_add(1, Relaxed) % 1024 == 0 && unsafe { interrupted() } != 0 {
-            REQUESTED.store(true, Relaxed);
+        use tick::*;
+        if LAST.load(Relaxed) != NO_CLOCK {
+            PERIOD.store(1, Relaxed);
+            LAST.store(NO_CLOCK, Relaxed);
+            LEFT.store(2, Relaxed);
         }
     }
 }
 
+/// The address of the slot a host with a clock writes during
+/// `sagebrush.interrupted` (the section on the host's flag, above), for the
+/// embedding module to export; null where there is no host (natively, or
+/// without the feature `wasm-host`).
+pub fn clock_slot() -> *const u32 {
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
+    {
+        tick::CLOCK.as_ptr()
+    }
+    #[cfg(not(all(target_arch = "wasm32", feature = "wasm-host")))]
+    {
+        std::ptr::null()
+    }
+}
+
 #[inline]
-// SAFETY: `interrupted` is the host's import `sagebrush.interrupted`, which takes no
-// arguments and only returns a flag.
+fn poll_host() {
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
+    {
+        if tick::LEFT.fetch_sub(1, Relaxed) <= 1 {
+            poll_tick();
+        }
+    }
+}
+
+// SAFETY: `interrupted` is the host's import `sagebrush.interrupted`, which
+// takes no arguments and returns a flag; during it a host may write one u32
+// to `tick::CLOCK` (clock_slot), while nothing in the engine runs.
+#[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
+#[cold]
+#[inline(never)]
+#[allow(unsafe_code)]
+fn poll_tick() {
+    use tick::*;
+    CLOCK.store(NO_CLOCK, Relaxed);
+    if unsafe { interrupted() } != 0 {
+        REQUESTED.store(true, Relaxed);
+    }
+    // (a word that is no 30-bit reading is no clock)
+    let now = match CLOCK.load(Relaxed) {
+        t if t <= CLOCK_MASK => t,
+        _ => NO_CLOCK,
+    };
+    let last = LAST.swap(now, Relaxed);
+    let period = if now == NO_CLOCK {
+        FIXED_PERIOD
+    } else if last == NO_CLOCK {
+        1
+    } else {
+        next_period(PERIOD.load(Relaxed), now.wrapping_sub(last) & CLOCK_MASK)
+    };
+    PERIOD.store(period, Relaxed);
+    LEFT.store(period, Relaxed);
+}
+
+#[inline]
+// SAFETY: `interrupted` is the host's import `sagebrush.interrupted`, which
+// takes no arguments and returns a flag (a clock it writes then is not read:
+// the next tick resets the slot first).
 #[allow(unsafe_code)]
 fn poll_host_now() {
     #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
@@ -439,6 +719,36 @@ pub fn memory_share() -> Option<u64> {
     }
     let v = MEMORY_SHARE.load(Relaxed);
     (v != u64::MAX).then_some(v)
+}
+
+#[cfg(test)]
+mod cadence_tests {
+    use super::*;
+
+    #[test]
+    fn the_period_follows_the_clock() {
+        // fast ticks: doubled, up to MAX_PERIOD
+        assert_eq!(next_period(1, 0), 2);
+        assert_eq!(next_period(64, TICK_US / 2 - 1), 128);
+        assert_eq!(next_period(MAX_PERIOD, 0), MAX_PERIOD);
+        assert_eq!(next_period(u32::MAX, 0), MAX_PERIOD);
+        // near the aim: kept (but never above MAX_PERIOD)
+        assert_eq!(next_period(40, TICK_US / 2), 40);
+        assert_eq!(next_period(40, 2 * TICK_US), 40);
+        assert_eq!(next_period(FIXED_PERIOD, TICK_US), MAX_PERIOD);
+        // slow ticks: in proportion, down to one check per tick
+        assert_eq!(next_period(128, 2 * TICK_US + 1), 63);
+        assert_eq!(next_period(128, 16 * TICK_US), 8);
+        assert_eq!(next_period(128, 1_000_000), 1);
+        assert_eq!(next_period(1, CLOCK_MASK), 1);
+        // from one check per tick, the most after k fast ticks is 2^k
+        let mut p = 1;
+        for k in 1..=7 {
+            p = next_period(p, 0);
+            assert_eq!(p, 1 << k);
+        }
+        assert_eq!(p, MAX_PERIOD);
+    }
 }
 
 #[cfg(test)]

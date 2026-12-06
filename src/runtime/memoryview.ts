@@ -158,7 +158,8 @@ M("__eq__", (m: PyMemoryView, o: any) => {
   const b = otherItems(o);
   if (b === undefined) return NotImplemented;
   if (m.released || (o instanceof PyMemoryView && o.released)) return false;
-  return O.seqCmp(m.items(), b[1], "__eq__");
+  // (items unpacked fresh, compared by value alone, as CPython's unpack_cmp: a NaN is never equal)
+  return O.seqCmp(m.items(), b[1], "__eq__", false);
 });
 M("__ne__", (m: PyMemoryView, o: any) => {
   const r = MV.$dict.get("__eq__")(m, o);

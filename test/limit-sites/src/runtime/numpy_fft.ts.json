@@ -1,0 +1,46 @@
+{
+ "src/runtime/numpy_fft.ts :: cacheBound :: const cacheBound = () => Math.min(fftCacheMax, ARRAY_LIMITS.bytes); #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: cs2pi :: let fftCacheMax = 2 ** 32; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: dft :: if (Number.isFinite(v) && v > Number.MAX_VALUE / growth) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Selects an overflow-safe FFT computation based on the binary64 range; refuses no inputs."
+ },
+ "src/runtime/numpy_fft.ts :: refuseNonfiniteReal :: return Obj.raise(Obj.T.NotImplementedError, \"this real FFT cannot transform non-finite data with its current kernel\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim"
+ },
+ "src/runtime/numpy_fft.ts :: safePacked :: const bound = Number.MAX_VALUE / (2 * n); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Selects an overflow-safe FFT computation based on the binary64 range; refuses no inputs."
+ },
+ "src/runtime/numpy_fft.ts :: setFftCacheBytes :: const was = fftCacheMax; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: setFftCacheBytes :: fftCacheMax = n; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: wasmRfftRows :: const shift = finite ? rowShift(d, base, N, Number.MAX_VALUE / (2 * N)) : 0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Selects an overflow-safe FFT computation based on the binary64 range; refuses no inputs."
+ },
+ "src/runtime/numpy_fft.ts :: wasmRfftRows :: let shift = finite && N > 2 ? rowShift(d, base, 2 * N, Number.MAX_VALUE / (4 * N)) : 0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Selects an overflow-safe FFT computation based on the binary64 range; refuses no inputs."
+ }
+}

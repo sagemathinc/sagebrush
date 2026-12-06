@@ -154,8 +154,8 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
 });
 
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
-  // (lib/_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
-  const r = sage(`from _interact import input_box
+  // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
+  const r = sage(`from _sage_interact import input_box
 import _sb_check
 a = int(input_box(3).convert("SymmetricGroup(3).order()"))
 _sb_check.prepare("null")
@@ -190,6 +190,44 @@ f = hasattr(__main__, "Sandpile")
 ${out(`[a, b, c, d, e, f, "CuspForms" in globals()]`)}`);
   // (a load through the module binds the name in the session, as a global use's does)
   assert.deepEqual(r, [1, "Congruence Subgroup Gamma0(11)", true, 6, false, false, true]);
+});
+
+test("del __main__.X: a name deleted through the module, loaded or not yet, stays deleted; an unknown one is an AttributeError", () => {
+  const r = sage(`import __main__
+res = []
+x0 = Graph
+del __main__.Graph
+del __main__.NumberField
+for n in ("Graph", "NumberField"):
+    try:
+        eval(n)
+        res.append("bound")
+    except NameError:
+        res.append("NameError")
+    res.append(hasattr(__main__, n))
+    try:
+        getattr(__main__, n)
+        res.append("bound")
+    except AttributeError:
+        res.append("AttributeError")
+for n in ("Graph", "no_such_name_anywhere"):
+    try:
+        delattr(__main__, n)
+        res.append("deleted")
+    except AttributeError:
+        res.append("AttributeError")
+__main__.Graph = 3
+res.append(Graph)
+__main__.mine = 1
+del __main__.mine
+res.append(hasattr(__main__, "mine"))
+try:
+    del __main__.mine
+except AttributeError:
+    res.append("AttributeError")
+${out(`res + ["NumberField" in dir()]`)}`);
+  // (a name of the user's, not one of sage_all's, deletes as on any module)
+  assert.deepEqual(r, ["NameError", false, "AttributeError", "NameError", false, "AttributeError", "AttributeError", "AttributeError", 3, false, "AttributeError", false]);
 });
 
 test("a global name's miss is part of its line: a NameError's traceback and sys._getframe have no frame of the compiler's $N", () => {

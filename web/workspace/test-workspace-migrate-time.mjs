@@ -4,7 +4,27 @@
 // §2b; daybreak2's requirement): a workspace as version 1 made it, with one
 // such file, opened by this version and migrated, while the page measures
 // its longest task (PerformanceObserver "longtask") and how late a 10 ms
-// timer fires.  Both must stay under MAX_MS.  The figures are printed.
+// timer fires.  Each must stay under its limit: MAX_MS (1000 ms), or, on a
+// machine slower than that allows for, a multiple of a calibration measured
+// in the same page first: TASK_RATIO for the longest task, LATE_RATIO for the
+// timer.  The calibration is the migrator's own kind of work, a fixed 64 MiB
+// value written to and read back from IndexedDB (whose serialization makes
+// the migration's long tasks), its longest task measured the same way, the
+// best of three; so it scales with the machine as the migration does, whatever
+// the CPU family.  A first version timed a memory copy instead, and its ratio
+// to the migration differed by machine type (about 3x on AMD, 7.4x on an
+// n2 Xeon), so it was dropped.  On e2-standard-4 a sound migrator's longest
+// task took 925-1194 ms and failed the old fixed 1000 ms limit twice (Dec 3
+// 2026).  longest / calibration, measured unthrottled and under CPU throttling
+// (Emulation.setCPUThrottlingRate): 3.2-3.6 on an AMD EPYC, about 6.1 on an
+// n2 Xeon.  The ratio still depends on the CPU family, so the multiples cover
+// the larger with about 30% margin (8 for the task, 9 for the timer).  Without
+// that margin, an e2 run at its observed 1194 ms would still fail.  The cost:
+// on AMD a move doing three extra synchronous copies of the file (7.3-7.9x)
+// now passes; one that stops yielding or does several times the work still
+// fails on every shape.  A failure on time alone gets one fresh attempt, calibrated again: a load spike between
+// the calibration and the measure passes the second time, and a slow migrator fails both (each one printed).
+// THROTTLE=N runs it under N-fold CPU throttling.  The figures are printed.
 //   CHROME=google-chrome bun web/workspace/test-workspace-migrate-time.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +33,7 @@ import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 
 const MAX_MS = Number(process.env.MAX_MS) || 1000;
+const TASK_RATIO = 8, LATE_RATIO = 9;
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-ws-time-site-"));
 const built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
@@ -23,9 +44,9 @@ if (!built.success) {
 const SIZE = 200 * 2 ** 20;
 writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>migration time</title><script type="module">
 import * as W from "./ws.js";
-const NAME = "ws-time", MAIN = "main-time";
 const raw = (db, store, op, ...a) => new Promise((ok, no) => { const tx = db.transaction(store, op === "put" ? "readwrite" : "readonly"); const r = tx.objectStore(store)[op](...a); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-window.setup = async () => {
+window.setup = async (k) => {
+  const NAME = "ws-time-" + k, MAIN = "main-time-" + k;
   await new Promise((ok, no) => {
     const r = indexedDB.open(NAME, 1);
     r.onupgradeneeded = () => {
@@ -50,7 +71,8 @@ window.setup = async () => {
   w.close();
   return true;
 };
-window.measure = async () => {
+window.measure = async (k) => {
+  const NAME = "ws-time-" + k, MAIN = "main-time-" + k;
   const w = await W.Workspace.open({ name: NAME, mainName: MAIN });
   let longest = 0, late = 0, tasks = 0;
   const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) { tasks++; longest = Math.max(longest, e.duration); } });
@@ -66,6 +88,28 @@ window.measure = async () => {
   const e = await w.stat("/big.bin"), st = await W.migrationState(w);
   w.close();
   return { longest: Math.round(longest), late: Math.round(late), tasks, ms: Math.round(ms), migrated: !!e.migrated, done: !!st.done };
+};
+// (the calibration: the migrator's own kind of work, a fixed 64 MiB value written to and read back from IndexedDB
+// in a scratch database, its longest task measured as the migration's is; the best of three; see the header)
+window.calibrate = async () => {
+  const db = await new Promise((ok, no) => { const r = indexedDB.open("ws-time-cal", 1); r.onupgradeneeded = () => r.result.createObjectStore("c"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const b = new Uint8Array(64 * 2 ** 20);
+  for (let j = 0; j < b.length; j += 4096) b[j] = j & 255;
+  const best = [];
+  for (let k = 0; k < 3; k++) {
+    let longest = 0;
+    const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) longest = Math.max(longest, e.duration); });
+    try { po.observe({ type: "longtask", buffered: false }); } catch {}
+    await raw(db, "c", "put", b, "k" + k);
+    const back = await raw(db, "c", "get", "k" + k);
+    if (!(back instanceof Uint8Array) || back.length !== b.length) throw new Error("calibration: the value didn't round-trip");
+    await new Promise((r) => setTimeout(r, 50));
+    po.disconnect();
+    best.push(longest);
+  }
+  db.close();
+  await new Promise((ok) => { const r = indexedDB.deleteDatabase("ws-time-cal"); r.onsuccess = r.onerror = r.onblocked = () => ok(); });
+  return Math.round(Math.min(...best));
 };
 window.ready = true;
 </script>`);
@@ -92,12 +136,24 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
-  await ev("window.setup()");
-  const r = await ev("window.measure()");
-  console.log(`200 MB file migrated in ${r.ms} ms: longest task ${r.longest} ms (${r.tasks} long tasks), a 10 ms timer at most ${r.late} ms late`);
-  if (!r.migrated || !r.done) fails.push("not migrated: " + JSON.stringify(r));
-  if (r.longest > MAX_MS) fails.push(`the longest task, ${r.longest} ms, is over ${MAX_MS} ms`);
-  if (r.late > MAX_MS) fails.push(`a timer ran ${r.late} ms late, over ${MAX_MS} ms`);
+  if (process.env.THROTTLE) await send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
+  // (a timing verdict on a shared VM: a fresh attempt, calibrated again, after a failure on time alone; a slow
+  // migrator is slow both times, and a load spike between the calibration and the measure (calibration 111 ms,
+  // longest task 1208 ms on a merge group runner, Dec 5 2026) isn't. Anything but time fails at once.)
+  for (let k = 1; k <= 2; k++) {
+    const cal = await ev("window.calibrate()");
+    const limit = Math.max(MAX_MS, Math.round(TASK_RATIO * cal)), lateLimit = Math.max(MAX_MS, Math.round(LATE_RATIO * cal));
+    await ev(`window.setup(${k})`);
+    const r = await ev(`window.measure(${k})`);
+    console.log(`attempt ${k}: calibration ${cal} ms, so the limits are ${limit} ms (task) and ${lateLimit} ms (timer); 200 MB file migrated in ${r.ms} ms: longest task ${r.longest} ms (${r.tasks} long tasks), a 10 ms timer at most ${r.late} ms late`);
+    const hard = [], time = [];
+    if (!(cal > 0)) hard.push(`no calibration: ${cal}`);
+    if (!r.migrated || !r.done) hard.push("not migrated: " + JSON.stringify(r));
+    if (r.longest > limit) time.push(`the longest task, ${r.longest} ms, is over ${limit} ms`);
+    if (r.late > lateLimit) time.push(`a timer ran ${r.late} ms late, over ${lateLimit} ms`);
+    if (hard.length || !time.length || k === 2) { fails.push(...hard, ...time.map((t) => (k === 2 ? `attempt 2: ${t}` : t))); break; }
+    console.log(`attempt 1 over its limits on time alone (${time.join("; ")}): once more, calibrated again`);
+  }
   ws.close();
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));

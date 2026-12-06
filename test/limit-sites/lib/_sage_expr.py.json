@@ -1,0 +1,261 @@
+{
+ "lib/_sage_expr.py ::  :: \"NotImplementedError\": NotImplementedError, \"TypeError\": TypeError, #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "lib/_sage_expr.py ::  :: _MP_MAX_EXP = 4096 #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py ::  :: _SUM_SHIFT_LIMIT = 2000 # work limit of the shifted closed forms #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
+ },
+ "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "lib/_sage_expr.py :: Expression.n :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "n() past the doubles: the 53-bit MP evaluation can't give this value (unsupported, a constant or function with no MP form, or an arithmetic error), so the doubles' NaN stays, as before; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"the value %s is past the range of CC's numbers, which are doubles in Sagebrush\" % (v,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
+  "class": "none",
+  "owner": "visualization/display",
+  "reason": "reads the display depth, so a latex() call a _latex_ makes itself is that _latex_'s part (the limit is _display_budget's, class 1)"
+ },
+ "lib/_sage_expr.py :: _Latex._of :: frame = [_display_budget._depth[0], 0] #0": {
+  "class": "none",
+  "owner": "visualization/display",
+  "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
+ },
+ "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
+  "class": "none",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_expr.py :: _cc_function :: raise NotImplementedError(\"%s(%s): the value in CC, past the double range, is not available in sagebrush yet\" #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a CC value past the doubles: Sage's CC has MPFR's exponents and sagebrush's holds doubles, so a result whose part is past them (computed in the 53-bit MP field, as Sage's) is refused, never an infinity or a lost bit; an unsupported case, not a resource cap"
+ },
+ "lib/_sage_expr.py :: _complete_mp :: raise NotImplementedError(\"the value of %s is not available in sagebrush yet\" % _call(\"str\", calls[0])[0]) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_exact_values gives None when it cannot rebuild an operation with exact values: the offset rule then infers nothing, it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, OverflowError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an element of CC whose engine value was refused past the doubles goes to the 53-bit MP field; refuses nothing itself"
+ },
+ "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #2": {
+  "class": "coverage",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _implied_offset :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _inverse_laplace :: raise NotImplementedError(\"inverse_laplace: delay %s not known to be nonnegative\" % delay) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _laplace :: raise NotImplementedError(\"laplace: no transform known for %s\" % f) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _laplace :: raise NotImplementedError(\"laplace: no transform known for %s\" % f) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a docstring naming the error a function raises; refuses nothing"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: raise NotImplementedError(\"%s of a real number of RealField(%d) with a complex, infinite, undefined \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: raise NotImplementedError(\"%s of a real number of RealField(%d) with an infinite or undefined complex value \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: raise NotImplementedError(\"%s of a real number of RealField(p) with a double or a complex number \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: unavailable = NotImplementedError(\"%s of a real number of RealField(%d) in a symbolic expression is not \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: \"symbolic expression is not available in sagebrush yet\" % (v, _MP_MAX_EXP, _MP_MAX_EXP + 1)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: if abs(v._e + abs(v._m).bit_length()) > _MP_MAX_EXP: #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: m (p != 53), as a double for 53 bits; NotImplementedError where the #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a docstring naming the error a function raises; refuses nothing"
+ },
+ "lib/_sage_expr.py :: _mp_s :: raise NotImplementedError(\"%s, an element of RR past the double range, has no symbolic form in sagebrush yet\" % (v,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: raise NotImplementedError(\"%s: a real number of absolute value at least 2^%d or less than 2^-%d in a \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: raise NotImplementedError(\"an element of %s in a symbolic expression is not available in sagebrush yet \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mpc_call_value :: of RealField(p) with an exact complex one), or NotImplementedError. #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a docstring naming the error a function raises; refuses nothing"
+ },
+ "lib/_sage_expr.py :: _mpc_call_value :: raise NotImplementedError(\"%s of a complex number of ComplexField(%d) with an infinite or undefined value in a \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mpc_call_value :: unavailable = NotImplementedError(\"%s of a complex number of ComplexField(%d) in a symbolic expression is not \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mpc_s :: raise NotImplementedError(\"%s, an element of CC past the double range, has no symbolic form in sagebrush yet\" % (v,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
+ },
+ "lib/_sage_expr.py :: _sum_signed_rational :: raise NotImplementedError(\"the sum of an alternating series with a polynomial part is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "symbolic sums (@sagebrush-matlab)",
+  "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
+ },
+ "lib/_sage_expr.py :: _sum_signed_rational :: raise NotImplementedError(\"the sum of an alternating series with a polynomial part is not available in sagebrush yet\") #1": {
+  "class": "coverage",
+  "owner": "symbolic sums (@sagebrush-matlab)",
+  "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
+ },
+ "lib/_sage_expr.py :: _symbolic_sum :: r = f.limit(**{vn: a}) #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a mathematical limit (the summand's value at an infinity), not a cap"
+ },
+ "lib/_sage_expr.py :: _symbolic_sum :: raise ValueError(\"Computation failed since Maxima requested additional constraints; using the 'assume' command \" #0": {
+  "class": "coverage",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
+ "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: laplace :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "symbolic sums (@sagebrush-matlab)",
+  "reason": "the doctest's expected output for that refusal (the review's N8 pin), not a cap"
+ },
+ "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #1": {
+  "class": "coverage",
+  "owner": "symbolic sums (@sagebrush-matlab)",
+  "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
+ },
+ "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #2": {
+  "class": "coverage",
+  "owner": "symbolic sums (@sagebrush-matlab)",
+  "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
+ },
+ "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #3": {
+  "class": "coverage",
+  "owner": "symbolic sums (@sagebrush-matlab)",
+  "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
+ },
+ "lib/_sage_expr.py :: symbolic_sum :: ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ }
+}

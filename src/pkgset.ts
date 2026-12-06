@@ -17,10 +17,11 @@
 // Optional packages are reviewed first-party code (§5.1): this is a loader's
 // integrity and ownership check, not a sandbox for the Python they contain.
 import { sha256Hex } from "./runtime/sha256";
+import { expandLineMap } from "./linemap";
 
 /** The Core API contract (§6): the major version, and the feature level, which rises with every addition. */
 export const CORE_API = 1;
-export const CORE_API_LEVEL = 73;
+export const CORE_API_LEVEL = 112;
 
 const KiB = 1024, MiB = 1024 * KiB;
 /** Hard limits of set format v1 (§3.4), the same in every host and in the publisher. */
@@ -595,11 +596,14 @@ export function checkChunk(plan: SetPlan, id: string, kind: "src" | "pre", build
     exactKeys(e as any, ["code", "lineMap", "path"], [], `${id}'s pre entry ${key}`);
     const ee = e as any;
     if (typeof ee.code !== "string" || !Array.isArray(ee.lineMap)) fail(`${id}: pre entry ${key} has code and lineMap`);
+    // (its lineMap as stored, run-length encoded: src/linemap.ts; malformed runs refuse the chunk)
+    const lineMap = expandLineMap(ee.lineMap, ee.code);
+    if (lineMap === null) fail(`${id}: pre entry ${key}'s lineMap doesn't cover its code`);
     // (its own file, by its path in the package: never a core path)
     if (typeof ee.path !== "string" || !Object.hasOwn(p.files, ee.path)) fail(`${id}: pre entry ${key}'s path is not one of its files`);
     const rel = p.root + "/" + m![2].split(".").join("/");
     if (ee.path !== rel + ".py" && ee.path !== rel + "/__init__.py") fail(`${id}: pre entry ${key}'s path is not its module's file`);
-    entries.push({ key, module: m![2], sage: m![1] === "sage", path: ee.path, code: ee.code, lineMap: ee.lineMap });
+    entries.push({ key, module: m![2], sage: m![1] === "sage", path: ee.path, code: ee.code, lineMap: lineMap! });
   }
   return { kind: "pre", entries };
 }
@@ -658,6 +662,7 @@ export const GRADER_BUDGET = Object.freeze({ cpuMs: 4000, mb: 72, prodFactor: 1.
 // allowance is armed, at import (src/compile.ts mountOptional).
 const GRADING_EXCLUDED: ReadonlyMap<string, string> = new Map([
   ["@sagebrush/pandas", "not admitted for grading yet: its memory and timing gates are still to be measured"],
+  ["@sagebrush/sklearn", "not admitted for grading yet: its memory and timing gates are still to be measured"],
 ]);
 /** Why package `id` (name@version) may not run in a grading context, or null if it may. */
 export function gradingExcluded(id: string): string | null {

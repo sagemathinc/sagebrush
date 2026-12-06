@@ -111,6 +111,10 @@ const S = "document.querySelector('#wssidebar')";
 const rowSel = (p) => `#wssidebar .frow[data-path=${JSON.stringify(p)}]`;
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error("no " + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
 const menu = (label) => ev(`(() => { const b = [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === ${JSON.stringify(label)}); if (!b) throw new Error("no menu item " + ${JSON.stringify(label)}); b.click(); return 1; })()`);
+// (Move to…'s own menu, the folders: drawn once the whole workspace has been listed (browser.ts moveTo), which takes
+// longer than a fixed pause under load, with this suite's 10,000+ entries; until then the row's ⋯ menu, which has
+// "Move to…", is still the one shown. TESTS972-4 read that one and failed, "no menu item h3d2", Dec 1 2026)
+const folderMenu = () => until(`((bs) => bs.length > 0 && !bs.some((b) => b.textContent === "Move to…"))([...document.querySelectorAll(".sbfmenu button")])`, 30000);
 const typeInto = (text) => ev(`(() => { const i = document.querySelector("#wssidebar .frow input"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return 1; })()`);
 
 try {
@@ -1479,7 +1483,7 @@ try {
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3 file.txt"))}) && !!document.querySelector(${JSON.stringify(treeRow("/h3 dir"))})`);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 file.txt"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "h3 dir")`, 5000);
+    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "h3 dir")`, 30000);
     const offered = await ev(`[...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent)`);
     await menu("h3 dir");
     const movedTo = await until(`${W}.stat("/h3 dir/h3 file.txt").then((x) => !!x)`, 10000);
@@ -1489,12 +1493,12 @@ try {
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3 dir/h3 file.txt"))})`);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 dir/h3 file.txt"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "Top folder")`, 5000);
+    await until(`[...document.querySelectorAll(".sbfmenu button")].some((b) => b.textContent === "Top folder")`, 30000);
     await menu("Top folder");
     const back3 = await until(`${W}.stat("/h3 file.txt").then((x) => !!x)`, 10000);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 dir"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    await new Promise((r) => setTimeout(r, 300));
+    await folderMenu();
     const dirOffers = await ev(`[...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent)`);
     await ev(`(dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)`);
     check(back3 && !dirOffers.includes("h3 dir") && !dirOffers.includes("Top folder"), "H3: Move to… the top folder; a folder isn't offered itself: " + JSON.stringify({ back3, dirOffers: dirOffers.slice(0, 8) }));
@@ -1505,7 +1509,7 @@ try {
       await until(`!!document.querySelector(${JSON.stringify(treeRow(p))})`, 10000);
       await ev(`(document.querySelector(${JSON.stringify(treeRow(p))} + " .more").click(), 1)`);
       await menu("Move to…");
-      await new Promise((r) => setTimeout(r, 400));
+      await folderMenu();
       return ev(`[...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent)`);
     };
     const binOffers = await offers("/h3 file.txt");
@@ -1600,7 +1604,8 @@ try {
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3 alone"))})`, 20000);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 alone"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    const said = await until(`/There's no folder to move it to/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 5000);
+    // (said once the whole workspace has been listed, as the folder menu would be drawn: the same wait, folderMenu's)
+    const said = await until(`/There's no folder to move it to/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 30000);
     check(said && !(await ev(`!!document.querySelector(".sbfmenu")`)), "H3: the only folder there is: Move to… says there's no folder to move it to, with no menu");
   }
   // last modified: each row's time, shown only where the list is wide enough (the default sidebar shows names only);

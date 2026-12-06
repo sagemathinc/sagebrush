@@ -4,7 +4,7 @@
 // before the person's grant, the grant's scope, the frame and call limits, and that revoking (or expiry) cuts
 // the agent off at once and forgets the kept grant.
 //   bun web/workspace/test-agent-pair.mjs
-import { failHint, agentSays, onlyCurrent, readConnect, ONLY_CODE, SAFARI, CHROME_ALLOW, OTHER_FAIL } from "./agent-ui.ts";
+import { failHint, agentSays, onlyCurrent, readConnect, unusableSession, ONLY_CODE, SAFARI, CHROME_ALLOW, OTHER_FAIL } from "./agent-ui.ts";
 import { handOver, takeHandoff, HANDOFF_KEY, HANDOFF_MS } from "./pair-handoff.ts";
 import { AgentPairing, AgentError, CHANGED_WHILE_RUNNING, parseStrict, actorOf, parseReloadRecord, reloadDecision, takeReloadRecord, putReloadRecord, markReloadLeft, RELOAD_KEY, RETURN_MS } from "./agent-pair.ts";
 
@@ -58,7 +58,7 @@ function fakeWs() {
       read: async (p) => { if (W.hang) await new Promise(() => {}); W.reads = (W.reads ?? 0) + 1; if (W.readHold) await W.readHold; if (!files.has(p)) throw Object.assign(new Error("no such entry"), { code: "missing" }); return { entry: entry(p), content: files.get(p), rev: W.rev ?? 1 }; },
       write: async (p, c) => { if (W.conflictOn.has(p)) throw Object.assign(new Error("changed elsewhere"), { code: "conflict" }); files.set(p, c); return { entry: entry(p), rev: 2 }; },
       create: async (p) => { files.set(p, ""); return entry(p); }, mkdir: async (p) => ({ path: p, kind: "folder" }),
-      rename: async (a, b) => { files.set(b, files.get(a)); files.delete(a); return entry(b); }, duplicate: async (p) => entry(p),
+      rename: async (a, b) => { files.set(b, files.get(a)); files.delete(a); return entry(b); }, duplicate: async (p, to) => ({ ...entry(to ?? p), ...(p.includes("pics") ? { picturesLeft: 2 } : {}) }),
       remove: async (p) => entry(p), history: async () => [], version: async () => W.versionBytes,
       // (as Workspace.restore: with expect, only that very entry, else "missing" and nothing moved)
       restore: async (p, expect) => { W.restoreArgs.push(expect); const cur = W.trash.get(p); if (!expect || !cur || cur.trashed.id !== expect.trashed?.id) throw Object.assign(new Error("already restored or deleted"), { code: "missing" }); W.trash.delete(p); files.set(cur.trashed.from, "restored"); return entry(cur.trashed.from); },
@@ -113,6 +113,10 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
   ok(r8.error?.data?.code === "limit" && /bytes/.test(r8.error.data.message) && W.files.get("/A/x.txt") === "hello", "contents over 8 MiB refused with their size, nothing written");
   const r9 = await S.request("workspace.write", { path: "/A/x.txt", content: { base64: btoa("hi") }, base: 1 });
   ok(r9.result?.rev === 2 && P.changes === 1, "a write inside the grant, counted");
+  // a board's copy made without some of its pictures (Workspace.duplicate's picturesLeft): the agent is told how many
+  const rd = await S.request("workspace.duplicate", { path: "/A/pics.board.json", to: "/A/pics2.board.json" });
+  const rd2 = await S.request("workspace.duplicate", { path: "/A/x.txt", to: "/A/x2.txt" });
+  ok(rd.result?.entry?.picturesLeft === 2 && rd2.result?.entry && !("picturesLeft" in rd2.result.entry), "a duplicate missing pictures says how many (picturesLeft); a whole one doesn't", { rd, rd2 });
   // (revoke: the server told, the socket closed, the agent cut off)
   await P.revoke();
   ok(await until(() => S.closed !== null), "revoke closes the socket");
@@ -778,7 +782,7 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
     //  and again after: a mutant whose allow() goes on is caught in either order (the grader's K14-ae ruling))
     const right = P.state;
     await sleep(100);
-    ok(right === "closed" && P.state === "closed" && P.grant === null && st.m.size === 0, "U-13.pending-kept: a revoke while a remembered allow() waits on its store wins: still closed after the store goes on", { right, state: P.state });
+    ok(right === "closed" && P.state === "closed" && P.grant === null && st.m.size === 0 && W.store.size === 0, "U-13.pending-kept: a revoke while a remembered allow() waits on its store wins: still closed, with no remembered material, after the store goes on", { right, state: P.state });
     S.srv.stop(true);
   }
 }
@@ -1348,5 +1352,47 @@ console.log(failures ? `${failures} failed` : "all passed");
     S2.srv.stop(true);
   }
 }
+
+// ---- Revoke's visible completion follows the local transaction, not merely the socket's close (#1585).
+{
+  const S = server(pairOk), W = fakeWs();
+  let release, began, deletes = 0;
+  const held = new Promise(r => { release = r; }), started = new Promise(r => { began = r; });
+  const put = W.storeApi.putAgentGrant;
+  W.storeApi.putAgentGrant = async (id, g) => { if (g === null) { deletes++; began(); await held; } return put(id, g); };
+  const P = mk(S, W);
+  await P.paired(); await P.allow({ folders: ["/A"], write: true, expires: Date.now() + 3600000 }, true);
+  let done = false;
+  const revoking = P.revoke("revoked by the person").then(() => { done = true; });
+  await started;
+  const again = P.revoke("revoked by the person");
+  await Promise.resolve();
+  ok(!done && deletes === 1 && P.cleanup === "revoking" && P.state === "closed" && P.grant === null && !P.remembers && !P.hello.session, "revoke held at delete: access and usable memory gone, revoking not completed, a second action does not start another delete");
+  release(); await Promise.all([revoking, again]);
+  ok(done && P.cleanup === null && W.store.size === 0, "revoke completes only after the held local delete commits");
+  S.srv.stop(true);
+}
+{
+  const S = server(pairOk), W = fakeWs();
+  let broken = true, deletes = 0;
+  const put = W.storeApi.putAgentGrant;
+  W.storeApi.putAgentGrant = async (id, g) => { if (g === null) { deletes++; if (broken) throw new Error("storage unavailable"); } return put(id, g); };
+  const P = mk(S, W);
+  await P.paired(); await P.allow({ folders: ["/A"], write: true, expires: Date.now() + 3600000 }, true);
+  await P.revoke("revoked by the person");
+  ok(P.cleanup === "pending" && P.state === "closed" && P.grant === null && !P.remembers && !P.hello.session && W.store.size === 1, "a failed delete is cleanup pending, never an active session or usable in-memory key");
+  ok(await P.revoke("revoked by the person") === false, "await Revoke does not report completed local cleanup when deletion fails");
+  broken = false; const retried = await P.retryCleanup();
+  ok(retried === true && P.cleanup === null && W.store.size === 0 && deletes >= 2, "retry local cleanup commits removal without restoring access");
+  S.srv.stop(true);
+}
+for (const [refusedFor, closeReason, expected] of [
+  ["unknown-session", "any server wording", true],
+  [null, "the agent refused: this agent no longer knows that page: ask the agent for a new code", true],
+  [null, "the agent refused: wrong session", true],
+  ["busy", "the agent refused: another page is paired with this agent", false],
+  [null, "the connection failed", false],
+  ["bad-code", "the agent refused: wrong code", false],
+]) ok(unusableSession({ refusedFor, closeReason }) === expected, `unusable remembered session classified precisely: ${refusedFor ?? closeReason}`);
 
 process.exit(failures ? 1 : 0);

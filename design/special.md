@@ -76,6 +76,27 @@ logarithms (2.8e-13 at the old boundary).
 matlab-tests/test_special.m checks the MATLAB functions against GNU Octave,
 to 10 digits, on the examples from their documentation pages and more.
 
+## Where Sagebrush differs from SciPy on purpose
+
+Where SciPy's value is wrong and the mathematical one is defined, Sagebrush gives the latter (each such point is left out of scipy-tests and checked against mpmath in test/scipy-special.test.ts or test/scipy-stats.test.ts):
+
+| call | SciPy 1.18.1 | Sagebrush (the exact value) |
+|---|---|---|
+| `lpmv(-1, 0, 0.0)`, `lpmv(-1, 0, 0.5)` (order below minus the degree) | nan, nan | 1, 1/sqrt(3): DLMF 14.3.1's Ferrers function, correctly rounded |
+| `lpmv(-2, 0, 1.0)`, `lpmv(-2, 0, -1.0)` | nan, nan | 0, inf (its limits at the ends) |
+| `stats.cauchy.pdf(1e155)` (where x^2 overflows) | 0 | 3.18e-311, the subnormal 1/(pi x^2) |
+| `poch(-0.01, 172)` (a product past the largest double on its way to a finite value) | -inf | -1.1719062600725885e307 |
+| `poch(-200, -150)`, `poch(-200, 171)` (an integer order: the exact product, correctly rounded) | nan, nan | 0 (6.4e-366 underflows), -inf (-8.9e343 overflows) |
+| `rgamma(171.7)` (Gamma overflows first; 1/Gamma is a subnormal) | 0 | 3.77039886193425e-309, mpmath's 1/Gamma of the binary64 argument, rounded once; past the subnormals, e.g. `rgamma(180.0)`, both 0 |
+| `y1(x)` for large x (Cephes's y1) | 1.2e-8 relative off at 3.8e8, -6.5e-151 for 7.9e-151 at 1e300 | within a few units in the last place of mpmath's |
+| `betainc` and its inverses near the ends of the unit interval | up to 1.1e-12 off (`betainc(0.5, 0.5, 1 - 1e-9)`) | mpmath's values |
+| `stats.f.logpdf(1, 2, 5e-324)` (a degree of freedom below 2^-1021, whose half rounds or is 0) | -inf | -745.1332191019412, mpmath's |
+| `stats.f.logpdf(1.001, 1e15, 1e15)`, `stats.f.pdf(0.9999999999999999, 2e35, 2e35)` (near the mean, large degrees of freedom) | -124875092.0, 0 | -124875093.62500018, 1.3276251999365848e-117 (mpmath's, within 4e-15 relative of the log's size) |
+
+`poch` of an integer order is the exact product of the double argument's factors, correctly rounded, where it
+is at most 2^22 bits (`_POCH_EXACT_BITS`); past that, and for any other order, Cephes's algorithm as SciPy's,
+its product kept scaled.
+
 ## Not yet
 
 - The incomplete beta functions, the unregularized and log-scale incomplete

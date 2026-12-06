@@ -952,9 +952,14 @@ class AlgebraicNumber:
         if isinstance(o, AlgebraicNumber):
             return o
         try:
-            return _convert(o)
+            c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
             return None
+        # (a rational number joins an element of AA in AA, as in Sage: 1/AA(2), AA(2) + 1 and 2*AA(2) stay real;
+        # only an element of QQbar itself makes the result one)
+        if type(self) is AlgebraicReal and type(c) is not AlgebraicReal and c._gen is None:
+            return AlgebraicReal(None, list(c._c), c._civ)
+        return c
 
     def _result_type(self, o):
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
@@ -1008,6 +1013,16 @@ class AlgebraicNumber:
 
     def __pos__(self):
         return self
+
+    def __invert__(self):
+        """1/self, in the same field.
+
+        EXAMPLES::
+
+            sage: ~AA(4), (~AA(2).sqrt()).parent(), (1/AA(4)).parent(), (AA(2)^-1).parent(), (2*AA(2).sqrt() + 1).parent()
+            (1/4, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field)
+        """
+        return self._new(None, [_F(1)], _civ_rational(_F(1))) / self
 
     def __pow__(self, e, mod=None):
         e = _F(e) if not isinstance(e, AlgebraicNumber) else e
@@ -1264,25 +1279,63 @@ class AlgebraicNumber:
         return _as_real(n, None) if not n._is_real_gen() else AlgebraicReal(n._gen, n._c, n._civ)
 
     def sqrt(self, all=False, extend=True):
-        """The square root (principal branch; real for nonnegative reals).
+        """The square root (principal branch; real for nonnegative reals), or with all=True the distinct square roots
+        (one for 0). A negative element of AA has its square roots in QQbar; with extend=False it has none: refused,
+        or [] with all=True, as Sage's.
 
         EXAMPLES::
 
             sage: QQbar(2).sqrt(), AA(4).sqrt(), QQbar(-4).sqrt()
             (1.414213562373095?, 2, 2*I)
+            sage: AA(4).sqrt(all=True), QQbar(0).sqrt(all=True), AA(-1).sqrt(all=True, extend=False)
+            ([2, -2], [0], [])
+            sage: AA(-1).sqrt(extend=False)
+            Traceback (most recent call last):
+            ...
+            ValueError: -1 is not a square in AA, being negative. Use extend = True for a square root in QQbar.
         """
+        if not extend and type(self) is AlgebraicReal and self < 0:
+            if all:
+                return []
+            raise ValueError("%s is not a square in AA, being negative. Use extend = True for a square root in QQbar." % (self,))
         r = self.nth_root(2)
-        return [r, -r] if all else r
+        if not all:
+            return r
+        return [r] if not r else [r, -r]
 
     def nth_root(self, n, all=False):
-        """The principal n-th root (for AA: the real root).
+        """The principal n-th root (for AA: the real root, when there is one); for a negative n, the reciprocal of the
+        principal (-n)-th root.  With all=True (n > 0): the n roots in QQbar, the principal one times the powers of
+        e^(2 pi i/n), as Sage lists them.
 
         EXAMPLES::
 
             sage: AA(2).nth_root(3), AA(-8).nth_root(3)
             (1.259921049894873?, -2)
+            sage: QQbar(-1).nth_root(-2), AA(4).nth_root(-2), QQbar(1).nth_root(4, all=True)
+            (-I, 1/2, [1, I, -1, -I])
+            sage: QQbar(4).nth_root(QQ(3)/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
         """
-        n = int(n)
+        n = int(_sa().ZZ(n))
+        if all:
+            if n <= 0:
+                raise ValueError("n (=%d) must be a positive integer" % n)
+            z = AlgebraicNumber(self._gen, list(self._c), self._civ) if type(self) is AlgebraicReal else self
+            if not z:
+                return [z] * n
+            r, zeta = z.nth_root(n), _root_of_unity(n)
+            out = [r]
+            for _ in range(n - 1):
+                out.append(out[-1] * zeta)
+            return out
+        if n == 0:
+            raise ZeroDivisionError("rational division by zero")
+        if n < 0:
+            # (one of self's own field over the root: 1/r would leave AA)
+            return self if not self else self._new(None, [_F(1)], _civ_rational(_F(1))) / self.nth_root(-n)
         if self._gen is None:
             q = self._q()
             if q >= 0 or n % 2 == 1:
@@ -1321,14 +1374,14 @@ class AlgebraicNumber:
         return self._gen is None and self._q().denominator == 1
 
     def is_square(self):
-        """True: every algebraic number is a square in QQbar.
+        """True in QQbar, where every algebraic number is a square; in AA, whether it is nonnegative.
 
         EXAMPLES::
 
-            sage: QQbar(-2).is_square()
-            True
+            sage: QQbar(-2).is_square(), AA(-1).is_square(), AA(2).is_square()
+            (True, False, True)
         """
-        return True
+        return type(self) is not AlgebraicReal or self >= 0
 
     def __round__(self, n=None):
         if n is not None:
@@ -1404,6 +1457,13 @@ def _int_root(n, k):
 
 def _close_power(r, a, n):
     return r
+
+
+def _root_of_unity(n):
+    """e^(2 pi i/n), in QQbar."""
+    if n <= 2:
+        return AlgebraicNumber(None, [_F(1 if n == 1 else -1)], _civ_rational(_F(1 if n == 1 else -1)))
+    return _root_near(_factor([-1] + [0] * (n - 1) + [1]), (0.0, 2 * math.pi / n), AlgebraicNumber, None)
 
 
 # ------------------------------------------------------------------ helpers

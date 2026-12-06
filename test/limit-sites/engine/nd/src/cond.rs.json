@@ -1,0 +1,87 @@
+{
+ "engine/nd/src/cond.rs ::  :: const ITMAX: usize = 5; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: dlacn2's iteration count ITMAX = 5 (LAPACK's and the Python _rcond_estimate's; Higham's estimator converges in a few steps): part of the estimate's definition, refuses and limits no user work"
+ },
+ "engine/nd/src/cond.rs :: argmax_abs :: fn argmax_abs(x: &[f64]) -> usize { #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: argmax_and_sign_follow_numpy :: assert_eq!(argmax_abs(&[1.0, -3.0, 3.0]), 1); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: argmax_and_sign_follow_numpy :: assert_eq!(argmax_abs(&[1.0, f64::NAN, 5.0]), 1); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: argmax_and_sign_follow_numpy :: assert_eq!(argmax_abs(&[f64::NAN, 5.0]), 0); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: argmax_and_sign_follow_numpy :: fn argmax_and_sign_follow_numpy() { #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: inv_norm1 :: (0..n).map(|j| asum(&x[j * n..(j + 1) * n])).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: lacn2_scaled :: if x[last] == x[j].abs() || it >= ITMAX { #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: dlacn2's iteration count ITMAX = 5 (LAPACK's and the Python _rcond_estimate's; Higham's estimator converges in a few steps): part of the estimate's definition, refuses and limits no user work"
+ },
+ "engine/nd/src/cond.rs :: lacn2_scaled :: j = argmax_abs(x); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: lacn2_scaled :: let mut j = argmax_abs(x); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: norm1 :: (0..n).map(|j| asum(&a[j * n..(j + 1) * n])).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: for (v, want) in [(f64::MAX, 1.0), (-f64::MAX, 1.0), (f64::from_bits(1), 1.0)] { #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: let l = [f64::MAX, 1.0, 0.0, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: let rc = trcon(&l, 2, 2, false, f64::MAX, &mut w); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[-f64::MAX, 0.0, 0.0, t], 2, 2, f64::MAX), 0.0, \"(2^-2098: below the range)\"); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[f64::MAX], 1, 1, f64::MAX), 1.0); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/cond.rs :: the_tie_and_the_starting_vector :: assert_eq!(ITMAX, 5); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd cond.rs: dlacn2's iteration count ITMAX = 5 (LAPACK's and the Python _rcond_estimate's; Higham's estimator converges in a few steps): part of the estimate's definition, refuses and limits no user work"
+ }
+}

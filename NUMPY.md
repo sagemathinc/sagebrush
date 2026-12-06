@@ -10,7 +10,10 @@ Status (2026-10-05): built, following the recommendation below. The core is
 promotion, ufuncs, reductions, indexing, shapes, printing, random, linalg,
 fft, polynomials, printing options and float formatting. `python3
 numpy-tests/run.py` runs each one under CPython with the real NumPy (2.5.1)
-and under sagebrush, and requires the output to be **byte-identical**. All 33
+and under sagebrush, and requires the output to be **byte-identical**. The reference NumPy always runs with
+`NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"` (set by `run.py`, as in CI), so its expected output
+comes from its X86_V3 (AVX2) loops on every machine NumPy dispatches to X86_V3, i.e. one with every feature of NumPy's X86_V3 group (AVX2, FMA3, BMI2, MOVBE and the rest: see NumPy's CPU build options; all CI runners and spot VMs have them; a CPU lacking any falls back to X86_V2, whose float32 loops can differ in the last bit; one without X86_V2, NumPy's baseline, can't import NumPy at all): its AVX-512 loops sum in another order and drop elements in
+`power`/`arctan2` reductions ([numpy/numpy#33528](https://github.com/numpy/numpy/issues/33528)). All 33
 pass, and CI runs them.
 
 - **Printing:** `repr`/`str` port NumPy's `arrayprint` rules (dragon4
@@ -126,10 +129,42 @@ pass, and CI runs them.
   complex eigenvectors normalized as LAPACK does), `svd` (one-sided Jacobi),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
+  - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly or nearly
+    rank-deficient matrix's smallest singular value is computed as a rounding
+    residue near eps·max(s), which side of the cutoff it lands on depends on
+    BLAS order, in NumPy and here. Nearly: the 6×2 with equal columns moved
+    one ulp apart, whose true 3.06e-16 is below the cutoff and below both
+    sides' rounding (NumPy 8.7e-16, rank 1; here 2.34e-15, rank 2). Those rows
+    are KNOWN rows (`numpy-tests/b112_known.json`), asserted per side. A
+    residual tie-break for them was tried and dropped: a genuine small
+    singular value can't be told from rounding noise by its size.
+  - One documented difference: for `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's
+    `dgelsd` reports a smallest singular value of 3.06e-28, about 309× the
+    true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
+    1e-14, and its rank is 30.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
   `fftfreq` and `fftshift`.
-- **Polynomials:** `polyfit` (NumPy's scaled least squares), `polyval`,
-  `roots`, `poly1d`, `polyder`/`polyint`, ... and `np.polynomial.Polynomial`.
+- **Polynomials:** `polyfit` (NumPy's scaled least squares, its rank cutoff,
+  covariance and RankWarning), `polyval`, `roots`, `poly`, `poly1d`,
+  `polyder`/`polyint`, ... (NumPy's code, complex coefficients kept), and
+  `np.polynomial`: NumPy's own package (`Polynomial`, `Chebyshev`,
+  `Legendre`, `Laguerre`, `Hermite`, `HermiteE` with domains and windows, and
+  their modules' functions), imported when first used, as NumPy imports it.
+  Complex companion matrices take `np.linalg.eigvals`' complex path (LAPACK's
+  `zlahqr` algorithm, in Python), and complex least squares an equivalent
+  real problem. The eigenvalues (and roots) come in `zlahqr`'s order; near a
+  tie, rounding (NumPy's BLAS) can change which eigenvalue deflates first, and
+  with it the order of the rest.
+  - `lstsq` with a complex `a` or `b` (a real `a` with a complex `b` too,
+    as `polyfit`'s complex `y`) solves `zgelsd`'s problem as the equivalent
+    real one; real inputs keep the `dgelsd` port above. KNOWN rows
+    (`numpy-tests/test_b86_lstsq_complex.py`, asserted per side): an `x`
+    beyond float64's range is `inf+0j` where `zgelsd`'s order of operations
+    gives `inf+nanj`; at `rcond=nan` a zero singular value is kept, and `x`'s
+    part along its null direction is rounding's (NumPy's and Sagebrush's
+    differ, with the same residuals); and an inconsistent system whose
+    residual lies at `b`'s rounding level (1e30 beside 1e31) reports a
+    different residual of that size.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
@@ -143,7 +178,7 @@ pass, and CI runs them.
 - `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
   files of numbers and booleans, and `np.load` reads string arrays;
   `savetxt`, `loadtxt` and `genfromtxt` exist);
-- complex `linalg`;
+- complex `linalg` (other than `eigvals` and `lstsq`);
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as

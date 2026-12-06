@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "sagebrush"
-version = "0.10.4"
+version = "0.10.6"
 description = "Free computational mathematics for people and AI agents: number theory, number fields, class groups, modular forms, exact linear algebra, a Sage-compatible API and an MCP server (Rust, MIT OR Apache-2.0)"
 readme = "README.md"
 authors = [{ name = "SageMath, Inc.", email = "wstein@sagemath.com" }]
@@ -33,3 +33,6 @@ Repository = "https://github.com/sagemathinc/sagebrush"
 module-name = "sagebrush._native"
 python-source = "python"
 features = ["pyo3/abi3-py310"]
+# (the documentation indexes are build outputs, git-ignored, written by scripts/sync-python-package.sh before maturin
+# runs; the wheel takes them from python-source, but the sdist leaves out git-ignored files unless they are named here)
+include = [{ path = "python/sagebrush/_sagelib/docs-index*.json", format = "sdist" }]

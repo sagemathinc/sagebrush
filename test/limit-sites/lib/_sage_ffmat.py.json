@@ -1,0 +1,298 @@
+{
+ "lib/_sage_ffmat.py ::  :: _ENGINE_CHARPOLY_MAX_N = 512 #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "lib/_sage_ffmat.py ::  :: _ENGINE_ECHELON_MAX_DIM = 1024 #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix :: TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "doctest output: a Python complex keeps Python's refusal with a finite-field matrix; not a cap"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.__rtruediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.__rtruediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #1": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix._from_qq :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, a.parent(), b.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix._uncoerced :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op,) + pair)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError text for a scalar over QQ or a coprime Z/m with a finite-field matrix, which Sage refuses too; not a cap"
+ },
+ "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), _sa().parent(o))) #0": {
+  "class": "none",
+  "owner": "pcimc quick wins 3 (@sagebrush-sage2)",
+  "reason": "Sage's TypeError message for a GF(q) vector times a rational: matched words, no limit"
+ },
+ "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), o.parent())) #0": {
+  "class": "none",
+  "owner": "pcimc quick wins 3 (@sagebrush-sage2)",
+  "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
+ },
+ "lib/_sage_ffmat.py :: FFVector.__rmul__ :: TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5' #0": {
+  "class": "none",
+  "owner": "pcimc quick wins 3 (@sagebrush-sage2)",
+  "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
+ },
+ "lib/_sage_ffmat.py :: FFVector.__rmul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #0": {
+  "class": "none",
+  "owner": "pcimc quick wins 3 (@sagebrush-sage2)",
+  "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
+ },
+ "lib/_sage_ffmat.py :: FFVector.__truediv__ :: TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "a doctest's expected output (Sage's coercion refusal), not code"
+ },
+ "lib/_sage_ffmat.py :: FFVector.__truediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%r' and '%r'\" % (self.parent(), type(o))) #0": {
+  "class": "none",
+  "owner": "matrices over inexact fields (@sagebrush-sage2)",
+  "reason": "Sage's refusal (TypeError) of a vector divided by anything that has no inverse (a str, a list, an object with its own __rtruediv__), in Sage's text; refuses nothing for size"
+ },
+ "lib/_sage_ffmat.py :: _AlgCharge :: against the budget for one matrix. A charge per entry alone admitted #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _AlgCharge :: within one row of the budget and nothing is kept.\"\"\" #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _AlgCharge.__init__ :: self.limit = _heap_limit() // _HEAP_SHARE #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _AlgCharge.row :: if self.total > self.limit: #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _AlgCharge.row :: raise _refusal(\"a matrix over %r of these algebraic numbers needs more than sagebrush's budget of %d MiB for one matrix (1/%d of this process's %d MiB heap): each entry, and each of their number fields, counts\" % ( #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _AlgCharge.row :: self.base, self.limit // mib, _HEAP_SHARE, _heap_limit() // mib), None, self.limit) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge :: one row of the budget and nothing is kept.\"\"\" #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge :: operation's working copy), against the budget for one matrix.  The #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge.__init__ :: self.limit = _heap_limit() // _HEAP_SHARE #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge.row :: if self.total > self.limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge.row :: self.total, self.limit, \"one matrix\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _admit_size :: anything is built, if not; its allowance is the budget, 1/_HEAP_SHARE #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _admit_size :: for an operation's larger working matrix, fits this process's budget #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _admit_size :: if need > limit // _HEAP_SHARE: #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _admit_size :: limit = _heap_limit() #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _admit_size :: need, limit // _HEAP_SHARE, \"one matrix\") #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _admit_vector :: allowance = _heap_limit() // _HEAP_SHARE #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_ffmat.py :: _admitted_entries :: \"\"\"Read the entries within the heap budget, including the working copy.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_ffmat.py :: _admitted_entries :: _admit_vector(base, cap + 1, 2, allowance) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_ffmat.py :: _admitted_entries :: allowance = _heap_limit() // _HEAP_SHARE #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_ffmat.py :: _admitted_entries :: cap = allowance // (2 * _entry_cost(base)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_ffmat.py :: _admitted_entries :: if str(e) != \"more than %d entries\" % cap: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_ffmat.py :: _admitted_entries :: return _bounded_list(entries, cap) #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _admitted_rows.refuse :: base, cap, limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), None, limit // _HEAP_SHARE) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _admitted_rows.refuse :: return _refusal(\"a matrix over %r of more than %d entries, as they are read, needs more than sagebrush's budget of %d MiB for one matrix (1/%d of this process's %d MiB heap)\" % ( #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _engine_echelon_prime :: if not isinstance(base, _ff.IntegerModRing_) or not (0 < nrows <= _ENGINE_ECHELON_MAX_DIM and 0 < ncols <= _ENGINE_ECHELON_MAX_DIM): #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "lib/_sage_ffmat.py :: _engine_echelon_transport_fits :: return need <= (_echelon_transport_figure or _heap_budget)() // _HEAP_SHARE #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _engine_echelon_transport_fits :: the reply) fits this process's budget for one matrix: decided before #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _heap_budget :: (lib/_capacity.py) where there is one, else _heap_limit().\"\"\" #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _heap_budget :: def _heap_budget(): #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _heap_budget :: return _heap_limit() #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _heap_limit :: def _heap_limit(): #0": {
+  "class": "2",
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _refusal :: (limit_bytes), the need when known (need_bytes, else None) and the #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _refusal :: def _refusal(text, need, cap): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _refusal :: e = NotImplementedError(text) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _refusal :: e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity() #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ }
+}

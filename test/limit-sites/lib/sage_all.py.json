@@ -1,0 +1,313 @@
+{
+ "lib/sage_all.py ::  :: _CF_MAX_BITS = 10**6 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _CF_MAX_DIGITS = 100000 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _CF_MAX_DISC_BITS = 20000 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _CF_MAX_EXPR_CHARS = 800 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _CF_MAX_INDEX = 100000 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _CF_MAX_PERIOD = 100000 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _CF_MAX_TOTAL_BITS = 10**7 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _CF_MAX_WORK = 10**9 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py ::  :: _SIMPLEST_MAX_PREC = 1 << 14 #0": {
+  "class": "3",
+  "owner": "real/rational arithmetic",
+  "row": "inv-15"
+ },
+ "lib/sage_all.py ::  :: _SQRT_MAX_PREC = 1 << 16 #0": {
+  "class": "3",
+  "owner": "real/rational arithmetic",
+  "row": "inv-15"
+ },
+ "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
+  "class": "coverage",
+  "owner": "sage2",
+  "reason": "Primes()[a:b] of an open-ended or negative slice: an unsupported form (an infinite list), not a cap"
+ },
+ "lib/sage_all.py :: Rational._sqrt_prec :: if prec > _SQRT_MAX_PREC: #0": {
+  "class": "3",
+  "owner": "real/rational arithmetic",
+  "row": "inv-15"
+ },
+ "lib/sage_all.py :: Rational._sqrt_prec :: raise NotImplementedError(\"the square root of a rational at %d bits is past sagebrush's limit of %d bits\" % (prec, _SQRT_MAX_PREC)) #0": {
+  "class": "3",
+  "owner": "real/rational arithmetic",
+  "row": "inv-15"
+ },
+ "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _ContinuedFractionReal.__getitem__ :: raise NotImplementedError(\"only finite slices of an infinite continued fraction\") #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _ContinuedFractionReal._algebraic :: if len(self._x._s) > _CF_MAX_EXPR_CHARS: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _ContinuedFractionReal._algebraic :: raise NotImplementedError(\"the continued fraction of an expression of more than %d characters\" % _CF_MAX_EXPR_CHARS) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _ContinuedFractionReal.convergent :: if work > _CF_MAX_WORK: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _ContinuedFractionReal.convergent :: raise NotImplementedError(\"convergent %d: more than %d bit operations\" % (n, _CF_MAX_WORK)) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _LazyConvergents.__getitem__ :: if total > _CF_MAX_TOTAL_BITS: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _LazyConvergents.__getitem__ :: if work > _CF_MAX_WORK: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"a slice of convergents of more than %d bits in all\" % _CF_MAX_TOTAL_BITS) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"a slice of convergents: more than %d bit operations\" % _CF_MAX_WORK) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"only finite slices of an infinite list\") #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _admit_prime_sieve :: \"of the end, fit its heap\" % (name, start, stop, cap)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/sage_all.py :: _admit_prime_sieve :: cap = _prime_cells() #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/sage_all.py :: _admit_prime_sieve :: e.need_bytes, e.limit_bytes, e.capacity = (stop - start) + _math.isqrt(max(stop - 1, 0)), cap, _capacity.capacity() #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/sage_all.py :: _binom_general :: if bits // 8 > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "combinatorics",
+  "reason": "binomial's exact reflection for a negative integral real n (about m log2((k + m) / m) bits for m = -n - 1), admitted against a quarter of the memory figure before the integer is made"
+ },
+ "lib/sage_all.py :: _binom_general :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "combinatorics",
+  "reason": "binomial's exact reflection for a negative integral real n (about m log2((k + m) / m) bits for m = -n - 1), admitted against a quarter of the memory figure before the integer is made"
+ },
+ "lib/sage_all.py :: _binom_general :: raise NotImplementedError(\"binomial(n, k) with %s n and k > 2^24 is not available in Sagebrush yet (n in RR is)\" % (\"an RDF\" if _real_kind(n) == \"rdf\" else \"a float\")) #0": {
+  "class": "coverage",
+  "owner": "combinatorics",
+  "reason": "binomial(n, k) for an RDF or float n with k past 2^24 and no zero factor or shorter product: through Gamma only in RR, an unsupported form, not a cap"
+ },
+ "lib/sage_all.py :: _binom_general :: raise NotImplementedError(\"binomial(n, k) with k = %d (through n - k) is not available in Sagebrush yet\" % k) #0": {
+  "class": "coverage",
+  "owner": "combinatorics",
+  "reason": "an exact binomial whose complement n - k gives a product of more than 2^24 factors: refused as not available, never a loop that long, not a cap on the answer"
+ },
+ "lib/sage_all.py :: _binom_general :: raise NotImplementedError(\"binomial(n, k) with n = %s and k = %d is not available in Sagebrush yet (its exact value has about %d bits)\" % (n, k, bits)) #0": {
+  "class": "coverage",
+  "owner": "combinatorics",
+  "reason": "binomial(n, k)'s exact reflection for a negative integral real n past about 2^20 bits: one comb() call that long ignores Stop, refused as not available, not a cap on the answer"
+ },
+ "lib/sage_all.py :: _binom_general :: raise _memguard.memory_guard(\"binomial(%d, %d)\" % (N, m), bits // 8, limit, \"one number\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "combinatorics",
+  "reason": "binomial's exact reflection for a negative integral real n (about m log2((k + m) / m) bits for m = -n - 1), admitted against a quarter of the memory figure before the integer is made"
+ },
+ "lib/sage_all.py :: _cf_admit :: if n > _CF_MAX_INDEX: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_admit :: raise NotImplementedError(\"%s %d of an infinite continued fraction: the limit is %d\" % (what, n, _CF_MAX_INDEX)) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_bits :: if max(abs(h).bit_length(), abs(k).bit_length()) > _CF_MAX_BITS: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_bits :: raise NotImplementedError(\"%s of more than %d bits\" % (what, _CF_MAX_BITS)) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_enclosed :: digits = _CF_MAX_DIGITS + 1 if digits >= _CF_MAX_DIGITS else min(digits * 2, _CF_MAX_DIGITS) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_enclosed :: higher precision); when it no longer narrows, NotImplementedError.\"\"\" #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_enclosed :: if digits > _CF_MAX_DIGITS: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_enclosed :: raise NotImplementedError(\"the continued fraction of %s: no certified enclosure precise enough for partial quotient %d\" % (x, emitted)) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_enclosed :: raise NotImplementedError(\"the continued fraction of %s: precision limit (%d digits) reached at partial quotient %d\" % (x, _CF_MAX_DIGITS, emitted)) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_quadratic :: if D.bit_length() > _CF_MAX_DISC_BITS: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_quadratic :: if held > _CF_MAX_TOTAL_BITS: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_quadratic :: if len(qs) >= _CF_MAX_PERIOD: #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose discriminant has more than %d bits\" % _CF_MAX_DISC_BITS) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period is longer than %d\" % _CF_MAX_PERIOD) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period states exceed %d bits\" % _CF_MAX_TOTAL_BITS) #0": {
+  "class": "2+3",
+  "owner": "continued fractions",
+  "row": "inv-16"
+ },
+ "lib/sage_all.py :: _int_base :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sage2",
+  "reason": "Integer(s, base): a base beyond a C long is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
+ },
+ "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "load() of a Cython file or a URL: an unsupported form, not a cap"
+ },
+ "lib/sage_all.py :: _load_one :: raise NotImplementedError(\"load() of a URL is not available in Sagebrush: download the file and load it\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "load() of a URL or a saved object (.sobj): an unsupported form, not a cap"
+ },
+ "lib/sage_all.py :: _load_one :: raise NotImplementedError(\"loading a saved object (.sobj) is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "load() of a URL or a saved object (.sobj): an unsupported form, not a cap"
+ },
+ "lib/sage_all.py :: _nf_element_is_prime :: raise NotImplementedError(\"is_prime of this number field element is not implemented in Sagebrush: its norm %s is also the norm of a product of primes above %s\" % (N, p)) #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "an unsupported case, not a cap: deciding needs the element's valuations at the primes above p"
+ },
+ "lib/sage_all.py :: _padic_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "the sys module's local name, _sys_limit: finds the loaded p-adic module, no limit"
+ },
+ "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sage2",
+  "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
+ },
+ "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"value too large to convert to unsigned int\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sage2",
+  "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
+ },
+ "lib/sage_all.py :: _simplest_rational :: if p > _SIMPLEST_MAX_PREC: #0": {
+  "class": "3",
+  "owner": "real/rational arithmetic",
+  "row": "inv-15"
+ },
+ "lib/sage_all.py :: _simplest_rational :: raise NotImplementedError(\"%s of more than %d bits of precision is not implemented\" % (what, _SIMPLEST_MAX_PREC)) #0": {
+  "class": "3",
+  "owner": "real/rational arithmetic",
+  "row": "inv-15"
+ }
+}

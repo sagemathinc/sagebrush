@@ -1,0 +1,22 @@
+{
+ "src/board-edit-gate.ts ::  :: constructor(private limits: Limits, private now: () => number) { this.global = new TokenBucket(limits.GLOBAL_RATE, now); } #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-gate.ts ::  :: import type { Limits } from \"./board-edit-limits\"; #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-gate.ts :: edit :: const bytes = length ?? this.limits.BODY_MAX; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-gate.ts :: edit :: if (!bucket) { bucket = new TokenBucket(this.limits.TAB_RATE, this.now); this.tabs.set(tab, bucket); } #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-gate.ts :: edit :: if (this.queued + 1 > this.limits.QUEUE_MAX || this.queuedBytes + bytes > this.limits.QUEUE_BYTES) return { ok: false, busy: \"queue\", retryMs: 1000 }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ }
+}

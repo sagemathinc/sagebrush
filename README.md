@@ -1,5 +1,8 @@
 # Sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](SECURITY.md).
+
 *What Sagebrush is, in one page: [PRODUCT.md](PRODUCT.md) (Sagebrush Space, the Sagebrush app and the Sagebrush engine).*
 
 Fast, certified, parallel engines for research mathematics, written in Rust
@@ -121,7 +124,7 @@ PARI's `quadclassunit`, which does not certify:
     |d| = 10^20 (6x at 10^32-10^36), quartics from about 10^33 (3.6x at
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
-- **Integer algorithms:** factoring (Pollard rho and ECM), the Hermite and
+- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), the Hermite and
   Smith normal forms, exact LLL, and complex roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
@@ -267,7 +270,7 @@ POSIX defaults.
   `solve_right` and `solve_left` (`sagebrush.linalg`; checked by
   `sage-tests/test_linalg.sage`), and over ZZ `hermite_form`,
   `elementary_divisors`, `smith_form` and `LLL`. Also
-  `roots(RR)`, `roots(CC)`, and `factor(n)` by ECM. In Magma mode:
+  `roots(RR)`, `roots(CC)`, and `factor(n)` by ECM and the quadratic sieve. In Magma mode:
   `NumberField`, `QuadraticField`, `MaximalOrder`, `IntegralBasis`,
   `ClassGroup`, `ClassNumber`, `UnitGroup`, `Signature`, `Decomposition`,
   `Matrix`, `HermiteForm`, `SmithForm`, `ElementaryDivisors` and `LLL`.
@@ -351,6 +354,39 @@ POSIX defaults.
   browser, with `scipy.io.loadmat` for their MATLAB data. See
   [PLOTTING.md](PLOTTING.md).
 
+## Build and test
+
+On a fresh Linux or macOS machine, with only git, make and a C compiler
+(`sudo apt-get install build-essential git curl` on Ubuntu,
+`xcode-select --install` on a Mac):
+
+```sh
+git clone https://github.com/sagemathinc/sagebrush
+cd sagebrush
+make test
+```
+
+`make test` first installs every toolchain the tests need (Node.js, pnpm,
+bun, Deno, Python, Rust, and Chrome for the browser tests), at the
+versions in `ci/toolchain.env`, as you under `~/.cache/sagebrush/tools`.
+The one exception is Chrome on Linux x86-64: there it is Google Chrome
+stable's current package, as CI's runner has, not a pinned version
+(elsewhere, Chrome for Testing at the pinned version).
+Nothing is installed system-wide. If something only root can install is
+missing, it tells you the exact command and stops. Then it runs CI's
+Linux jobs in parallel lanes on your working tree, committed or not. Each
+failed job is run once more alone, to tell a flaky one from a real one.
+It ends with one report naming every failure and its failing step's last
+lines. The jobs are CI's own (`.github/workflows/ci.yml`), run by the
+same `scripts/ci-local.py` steps.
+
+```sh
+make test-full                              # every job (make test leaves out ci/test-tiers.json's slowest)
+make test ARGS="--only checks,engine-rust"  # some jobs only
+make bootstrap                              # the toolchains only
+. "$(scripts/bootstrap.sh --env)"           # put them first on PATH in your shell
+```
+
 ## Try it
 
 From Python (3.10 or later; a wheel of about 7 MB for Linux, macOS and Windows):
@@ -383,6 +419,7 @@ toolchain, and rustup installs it), `uv` and Node.js 24:
 ```sh
 cd engine
 uv venv .venv && uv pip install --python .venv/bin/python maturin ipython
+(cd .. && pnpm install && pnpm wasm && pnpm run build && node scripts/build-cli.mjs && scripts/sync-python-package.sh)   # the Python module's documentation indexes
 (cd py && ../.venv/bin/maturin develop --release)   # Python module
 node/build.sh                                       # Node addon
 ./try-python                                        # IPython, m = sagebrush.modsym
@@ -423,9 +460,11 @@ pnpm test                             # the Node tests (about 24 min one after a
 The engine's Rust toolchain is pinned (`engine/rust-toolchain.toml`, 1.99.1;
 rustup installs it on the first `cargo` command under `engine/`), so that
 a fresh build gives exactly the bytes `wasm/pins.json` pins: CI rebuilds
-the modules and fails on master pushes, dispatches and the schedule if they
-differ. Bumping the toolchain is a deliberate pull request that commits the
-new pins with their size marker. The modules embed the crate registry's
+the modules and fails if they differ from pins that record their own
+source. A pull request never commits pins: master's CI commits them after
+the merge (design/wasm-artifacts.md section 13), and a release ships only a
+commit whose pins record its own source. Bumping the toolchain is a
+deliberate pull request with its size marker. The modules embed the crate registry's
 paths, so a local build reproduces the pinned bytes only with CI's path:
 
 ```sh
@@ -573,7 +612,7 @@ use sagebrush_bigint::BigInt;
 
 fn main() -> Result<(), String> {
     let z = |v: &[i64]| v.iter().map(|&c| BigInt::from(c)).collect::<Vec<_>>();
-    // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (ECM)
+    // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (the quadratic sieve)
     let n: BigInt = (BigInt::from(1) << 128u32) + 1;
     println!("{:?}", sagebrush_classgroup::api::factor_integer(&n)?);
     // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (assuming GRH: see k.certified)
@@ -652,9 +691,10 @@ T_2 and T_3 at about 100 levels up to 2003.
 
 ### Merge queue on master
 
-`master`'s branch ruleset already requires GitHub's merge queue (squash, build concurrency 4, groups of 1 to 5,
-status-check timeout 90 minutes) but no status checks. Once the queue-aware workflows have landed, and `app-ci`
-has run at least once, a repository administrator edits that ruleset (**Settings → Rules → Rulesets**):
+`master`'s branch ruleset requires GitHub's merge queue. Its settings on Dec 2 2026: squash, build concurrency 12,
+groups of 1 to 10 merged with no minimum and no wait, status-check timeout 360 minutes, required checks `ci` and
+`app-ci`, and **Only merge non-failing pull requests** off. A repository administrator set it up this way
+(**Settings → Rules → Rulesets**):
 
 - Add **Require status checks to pass**, with the checks `ci` and `app-ci`, source **GitHub Actions**. `ci`
   aggregates the selected core jobs (size included); `app-ci` requires the page and all three desktop platforms.
@@ -664,19 +704,35 @@ has run at least once, a repository administrator edits that ruleset (**Settings
   because of a path filter. `app-ci` appears in the check picker only after it has run once.
 - Add **Require a pull request before merging**, with **0** required approvals: changes are reviewed outside
   GitHub's approval flow.
-- In **Require merge queue**, turn **Only merge non-failing pull requests** on (it is off now), so an entry whose
-  own run failed never lands inside a passing group, and raise the status-check timeout to **120 minutes**: a
-  queue run of the desktop app can take about 80 minutes before it waits for a runner. Keep squash, build
-  concurrency 4 and groups of 1 to 5.
+- In **Require merge queue**, leave **Only merge non-failing pull requests** off: a later entry's passing run, which
+  tests every entry ahead of it, lands them together, so an earlier entry's flaky failure doesn't eject it. Keep the
+  status-check timeout well above a queue run of the desktop app, which can take about 80 minutes before it waits for
+  a runner.
 
 An open pull request reports `app-ci` only after its next CI run, so a pull request opened before these
 workflows landed needs a new run (a push, or a re-run) before it can enter the queue.
 
 Build concurrency limits how many queue builds run at once; the group limits set how many passing entries land
 together. Every queue run tests its cumulative head with the full tier, so labels such as `full-ci` cannot be
-lost; the slower nightly tier stays nightly. A queue run is strict about the engine's modules: a stale
-`wasm/pins.json` fails it, as on a master push. Size comparisons use the payload's `base_sha` and `head_sha`, not
+lost; the slower nightly tier stays nightly. A queue run builds the engine's modules and uses that build: the
+pins are committed on master after the merge (design/wasm-artifacts.md section 13), and a build that differs from
+pins recording its own source fails it. Size comparisons use the payload's `base_sha` and `head_sha`, not
 a moving master or `HEAD^1`, so a group is measured as one change.
+
+#### Reordering the queue
+
+Every queue entry is tested on top of the entries ahead of it, so a change at the front of the queue (a jump, a
+dequeue or a re-enqueue) cancels and rebuilds every group behind it; a group takes about an hour to run. On Dec 2
+2026, 134 of 206 queue runs since 07:00 UTC were cancelled this way, and master merged twice in four hours. The
+queue's policy since then:
+
+1. No jump, dequeue or re-enqueue among the entries whose groups are building (up to the build concurrency, 12 on
+   Dec 2 2026) while they run. The one exception: dequeue just the pull request whose own change breaks groups.
+2. Jumps are batched by the coordinator, in one move, right after a group merges, at most once an hour.
+3. A jumped pull request is never reordered again before it lands.
+4. A re-enqueue after a fix goes to the back, never with `jump: true`, unless the pull request fixes master for
+   everyone.
+5. The CI report counts queue runs cancelled by reordering, per hour; the target is under 10% of runs.
 
 The guarded merge script must retain review, expected-head and required-check
 checks, first verify that master actively requires the queue (refuse if that cannot

@@ -33,6 +33,7 @@ import warnings
 from bisect import bisect_left, bisect_right
 
 import numpy as np
+from _numpy import _rk_stage, _rk_bcomb, _rk_error_norm, _rk_scale, _rk_interp_q
 
 __all__ = ["odeint", "ODEintWarning", "solve_ivp", "OdeSolution", "OdeSolver", "DenseOutput",
            "RK23", "RK45", "DOP853", "quad", "dblquad", "tplquad", "nquad", "IntegrationWarning",
@@ -198,29 +199,43 @@ _MAX_FACTOR = 10.0
 # ---------------------------------------------------------------- the solvers' arithmetic, on lists
 
 def _rk_step(fun, t, y, f, h, tab, K):
-    """One explicit Runge-Kutta step: K[0..s] are the stages (K[s] = f(t+h, y_new))."""
+    """One explicit Runge-Kutta step: K[0..s] are the stages (K[s] = f(t+h, y_new)). The arithmetic is
+    native (_numpy._rk_*: the same float operations in the same order); None from it means an input it
+    does not take (an int, a complex, a non-finite float), and the Python loop below computes it."""
     n = len(y)
     K[0] = f
     C, A = tab["C"], tab["A"]
     for s in range(1, len(C)):
         terms = A[s]
-        yi = [0.0] * n
-        for j in range(n):
-            acc = 0.0
-            for k, a in terms:
-                acc += K[k][j] * a
-            yi[j] = y[j] + acc * h
+        yi = _rk_stage(y, K, terms, h)
+        if yi is None:
+            yi = [0.0] * n
+            for j in range(n):
+                acc = 0.0
+                for k, a in terms:
+                    acc += K[k][j] * a
+                yi[j] = y[j] + acc * h
         K[s] = fun(t + C[s] * h, yi)
     B = tab["B"]
-    y_new = [0.0] * n
-    for j in range(n):
-        acc = 0.0
-        for k in range(len(B)):
-            acc += K[k][j] * B[k]
-        y_new[j] = y[j] + h * acc
+    y_new = _rk_bcomb(y, K, B, h)
+    if y_new is None:
+        y_new = [0.0] * n
+        for j in range(n):
+            acc = 0.0
+            for k in range(len(B)):
+                acc += K[k][j] * B[k]
+            y_new[j] = y[j] + h * acc
     f_new = fun(t + h, y_new)
     K[len(C)] = f_new
     return y_new, f_new
+
+
+def _rk_weights(atol, rtol, y, y_new):
+    """The step's error weights, atol[j] + max(|y[j]|, |y_new[j]|) * rtol[j]."""
+    scale = _rk_scale(atol, rtol, y, y_new)
+    if scale is None:
+        scale = [atol[j] + max(abs(y[j]), abs(y_new[j])) * rtol[j] for j in range(len(y))]
+    return scale
 
 
 def _comb(K, coefs, j):
@@ -233,6 +248,9 @@ def _comb(K, coefs, j):
 
 
 def _error_norm(tab, K, h, scale):
+    r = _rk_error_norm(K, tab.get("E"), tab.get("E5"), tab.get("E3"), h, scale)
+    if r is not None:
+        return r
     n = len(scale)
     if n == 0:
         return 0.0
@@ -333,7 +351,9 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
     n = len(y)
     if "D" not in tab:
         P = tab["P"]
-        Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
+        Q = _rk_interp_q(K, P, n)
+        if Q is None:
+            Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
         return _RkInterp(t_old, t, y_old, Q)
     ns = tab["n_stages"]
     for s, c in enumerate(tab["C_EXTRA"]):
@@ -364,6 +384,9 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if vectorized:
             ya = ya.reshape(n, 1)
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
+        if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
+            # (odeint casts a zero-dimensional array safely, as SciPy: a complex or object one is refused)
+            raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
         if not vectorized and type(r) is list and len(r) == n:
             try:
                 return [conv(v) for v in r]
@@ -373,8 +396,22 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if vectorized:
             a = a.ravel()
         if a.shape != (n,):
-            raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
-                             % (who, tuple(a.shape), n))
+            if who == "odeint":
+                # (odeint's rule, SciPy's: one-dimensional or a scalar, holding y0's number of values; a scalar for a
+                # one-value state, as a course's delay-equation helper returns)
+                if a.ndim > 1:
+                    raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
+                if a.size != n:
+                    raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)."
+                                       % (a.size, n))
+                a = a.reshape(n)
+            elif a.ndim == 0:
+                # (solve_ivp's: SciPy broadcasts what fun returns into y0's shape, so a scalar is every value's
+                # derivative)
+                a = np.broadcast_to(a.reshape(()), (n,))
+            else:
+                raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
+                                 % (who, tuple(a.shape), n))
         return a.tolist()
     return g
 
@@ -408,6 +445,17 @@ class OdeSolver:
     TOO_SMALL_STEP = "Required step size is less than spacing between numbers."
 
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
+        self._set_state(t0, y0, t_bound, support_complex)
+        self.vectorized = vectorized
+        g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, "solve_ivp")
+
+        def counted(t, y):
+            self.nfev += 1
+            return g(t, y)
+        self._fun = counted
+
+    def _set_state(self, t0, y0, t_bound, support_complex):
+        """The part of __init__ that depends on t0, y0 and t_bound (ode.integrate's restart redoes only this)."""
         self.t_old = None
         self.t = float(t0)
         y0 = np.asarray(y0)
@@ -423,13 +471,6 @@ class OdeSolver:
         self._complex = is_complex
         self.n = len(self._y)
         self.t_bound = float(t_bound)
-        self.vectorized = vectorized
-        g = _wrap_fun(fun, self.n, is_complex, False, (), vectorized, "solve_ivp")
-
-        def counted(t, y):
-            self.nfev += 1
-            return g(t, y)
-        self._fun = counted
         self.direction = (1.0 if t_bound > t0 else -1.0) if t_bound != t0 else 1.0
         self.status = "running"
         self.nfev = 0
@@ -492,6 +533,18 @@ class _RungeKutta(OdeSolver):
             raise ValueError("`max_step` must be positive.")
         self.max_step = float(max_step)
         self._rtol, self._atol = _tolerances(rtol, atol, self.n)
+        self._first_step = first_step
+        self._begin(t0, t_bound)
+
+    def _restart(self, t0, y0, t_bound):
+        """Start again at (t0, y0) towards t_bound, exactly as a new solver with the same fun and options would: the
+        wrapped fun and the validated tolerances are kept; the first step is chosen afresh."""
+        self._set_state(t0, y0, t_bound, True)
+        self.y_old = None
+        self._begin(t0, t_bound)
+
+    def _begin(self, t0, t_bound):
+        first_step = self._first_step
         self._f = self._fun(self.t, self._y)
         tab = self._tab
         if first_step is None:
@@ -520,7 +573,7 @@ class _RungeKutta(OdeSolver):
             h_abs = self.h_abs
         accepted = rejected = False
         while not accepted:
-            if h_abs < min_step:
+            if not h_abs >= min_step:  # (a NaN step, from a NaN derivative, too: it would never be accepted)
                 return False, self.TOO_SMALL_STEP
             h = h_abs * self.direction
             t_new = t + h
@@ -529,7 +582,7 @@ class _RungeKutta(OdeSolver):
             h = t_new - t
             h_abs = abs(h)
             y_new, f_new = _rk_step(self._fun, t, y, self._f, h, tab, self._K)
-            scale = [atol[j] + max(abs(y[j]), abs(y_new[j])) * rtol[j] for j in range(self.n)]
+            scale = _rk_weights(atol, rtol, y, y_new)
             err = _error_norm(tab, self._K, h, scale)
             if err < 1:
                 factor = _MAX_FACTOR if err == 0 else min(_MAX_FACTOR, _SAFETY * err ** self._error_exponent)
@@ -1010,6 +1063,23 @@ _ODE_PARAMS = {"rtol", "atol", "nsteps", "method", "with_jacobian", "lband", "ub
                "beta", "verbosity"}
 
 
+def _ode_options(it):
+    """ode's integrator settings by value: an option array or list changed in place compares unequal"""
+    def value(v):
+        if v is None or type(v) in (bool, int, str):
+            return (type(v), v)
+        if type(v) is float:
+            return ("f", v.hex() if v == v else "nan")
+        if type(v) is np.ndarray and v.dtype.kind in "biuf":
+            return ("a", str(v.dtype), v.shape, v.tobytes())
+        if type(v) in (list, tuple):
+            return (type(v), tuple(value(e) for e in v))
+        # (anything else, whose value may change unseen (an object array, a number-like object): never equal, so
+        # the solver is built afresh at every call, as master's)
+        return object()
+    return tuple((k, value(it[k])) for k in sorted(it))
+
+
 class ode:
     """A generic interface to ODE integrators, as SciPy's scipy.integrate.ode: y' = f(t, y, *f_params).
 
@@ -1039,6 +1109,18 @@ class ode:
         self._integrator = None
         self._success = None
         self._code = None
+        self._solver = None
+
+    def __getstate__(self):
+        # (pickled and copied without the kept solver, which holds a local function and belongs to this object; a
+        # subclass's slots as object's state gives them)
+        state = object.__getstate__(self)
+        d, slots = state if isinstance(state, tuple) else (state, None)
+        if d:
+            d = {k: v for k, v in d.items() if k not in ("_solver", "_solver_busy")}
+        if slots:
+            slots = {k: v for k, v in slots.items() if k not in ("_solver", "_solver_busy")}
+        return (d, slots) if isinstance(state, tuple) else d
 
     @property
     def y(self):
@@ -1051,6 +1133,7 @@ class ode:
             y = y.reshape(1)
         self._y = y
         self.t = t
+        self._solver = None
         if self._integrator is None:
             self.set_integrator("")
         self._success = True
@@ -1080,17 +1163,20 @@ class ode:
         self._integrator = {"name": name, "method": method, "rtol": p.get("rtol", rtol), "atol": p.get("atol", atol),
                             "nsteps": int(p.get("nsteps", nsteps)), "max_step": p.get("max_step", 0.0) or math.inf,
                             "first_step": p.get("first_step", 0.0) or None}
+        self._solver = None
         self._success = True
         return self
 
     def set_f_params(self, *args):
         """Set extra parameters for f: f(t, y, *args)."""
         self.f_params = args
+        self._solver = None
         return self
 
     def set_jac_params(self, *args):
         """Set extra parameters for the Jacobian (accepted: Sagebrush's integrators don't call it)."""
         self.jac_params = args
+        self._solver = None
         return self
 
     def set_solout(self, solout):
@@ -1114,28 +1200,57 @@ class ode:
             what = "lsoda" if it["name"] == "lsoda" else "vode(method='bdf')"
             warnings.warn("scipy.integrate.ode: %s is integrated with a non-stiff Runge-Kutta solver in Sagebrush, "
                           "not SciPy's stiff/multistep method" % what, RuntimeWarning, stacklevel=2)
-        cls = DOP853 if it["name"] == "dop853" else RK45
         f, args = self.f, self.f_params
-        solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
-                     rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
-        steps = 0
-        while solver.status == "running":
-            if steps >= it["nsteps"]:
-                # (the integrator's step budget used up: SciPy's words for it, as a UserWarning)
-                warnings.warn(words, UserWarning, stacklevel=2)
-                self.t, self._y = solver.t, solver.y
-                self._success, self._code = False, excess
-                return self._y
-            message = solver.step()
-            steps += 1
-            if solver.status == "failed":
-                warnings.warn("%s: %s" % (it["name"], message), UserWarning, stacklevel=2)
-                self.t, self._y = solver.t, solver.y
-                self._success, self._code = False, -1
-                return self._y
-        self.t, self._y = t, solver.y
-        self._success, self._code = True, ok
-        return self._y
+        # (the solver of the last call is restarted at (self.t, self.y) when nothing it was built from has changed:
+        # f, f_params, the integrator and its options, y's kind and shape. A restart is a new solver's every step,
+        # the fresh first step included, so the values are a new solver's; only the wrapping of f and the
+        # validated tolerances are kept)
+        # (the options by value too, so that an rtol, atol or max_step array changed in place is a change; kept only
+        # by this object, never by a copy, and never restarted by a call made inside one of its own f's calls)
+        key = (it, f, args, it["rtol"], it["atol"], it["max_step"], it["first_step"])
+        shape = (self._y.dtype.kind, self._y.shape, id(self), _ode_options(it))
+        cached = getattr(self, "_solver", None)
+        busy = getattr(self, "_solver_busy", False)
+        if not busy:
+            self._solver_busy = True
+        try:
+            if not busy and cached is not None and cached[1] == shape and all(u is v for u, v in zip(cached[0], key)):
+                solver = cached[2]
+                try:
+                    solver._restart(self.t, self._y, t)
+                except BaseException:
+                    self._solver = None
+                    raise
+            else:
+                if not busy:
+                    self._solver = None
+                cls = DOP853 if it["name"] == "dop853" else RK45
+                solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
+                             rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
+                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call)
+                if not busy and all(v > 100 * _EPS for v in solver._rtol):
+                    self._solver = (key, shape, solver)
+            steps = 0
+            while solver.status == "running":
+                if steps >= it["nsteps"]:
+                    # (the integrator's step budget used up: SciPy's words for it, as a UserWarning)
+                    warnings.warn(words, UserWarning, stacklevel=2)
+                    self.t, self._y = solver.t, solver.y
+                    self._success, self._code = False, excess
+                    return self._y
+                message = solver.step()
+                steps += 1
+                if solver.status == "failed":
+                    warnings.warn("%s: %s" % (it["name"], message), UserWarning, stacklevel=2)
+                    self.t, self._y = solver.t, solver.y
+                    self._success, self._code = False, -1
+                    return self._y
+            self.t, self._y = t, solver.y
+            self._success, self._code = True, ok
+            return self._y
+        finally:
+            if not busy:
+                self._solver_busy = False
 
     def successful(self):
         """Whether the last integrate() succeeded."""
@@ -1161,7 +1276,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
 
     rtol and atol (default 1.49012e-8 each) bound each step's local error by
     rtol*|y| + atol, as LSODA's do; atol may be a vector.  h0 is the first
-    step, hmax and hmin bound the step size (0: no bound), mxstep (default 500)
+    step (signed, as LSODA's: the direction of the integration), hmax and hmin
+    bound the step size (0: no bound), mxstep (default 500)
     is the most steps between two output times, and tcrit lists times the
     integration must not step past.  full_output=True also returns an infodict
     with hu, tcur, nst, nfe, nje, nqu and message.
@@ -1213,8 +1329,24 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         out.extend([float(a)] * n if a.ndim == 0 else [float(x) for x in a.tolist()])
         if any(x < 0 for x in out):
             raise ValueError("odeint: %s must not be negative" % name)
-    if mxstep < 0 or hmin < 0 or hmax < 0 or h0 < 0:
-        raise ValueError("odeint: mxstep, h0, hmin and hmax must not be negative")
+    if mxstep < 0 or hmin < 0 or hmax < 0:
+        raise ValueError("odeint: mxstep, hmin and hmax must not be negative")
+    # (a real number as SciPy takes one: a Decimal or a NumPy scalar too, never a string)
+    if isinstance(h0, (str, bytes, bytearray)):
+        # (text is a number only through a __float__ of its own type, as SciPy reads one: a str subclass may define
+        # it; a plain str, or numpy.str_, is TypeError, named as CPython names the type)
+        t = type(h0)
+        numpy_text = (t.__module__ or "").split(".")[0] == "numpy"
+        f = None if numpy_text else getattr(t, "__float__", None)
+        if f is None:
+            # (named as CPython names it: numpy.str_ by its module, a class of one's own by its name alone)
+            raise TypeError("must be real number, not %s" % ("numpy." + t.__name__ if numpy_text else t.__name__))
+    h0 = float(h0)  # (float() calls a subclass's __float__ as CPython does: a static one, and its result checked)
+    if h0 and ts[-1] != ts[0] and (h0 < 0) != (ts[-1] < ts[0]):
+        # (h0 is signed, as LSODA's: the direction of the integration, so h0=-0.1 integrates t=[1, 0]; one against
+        # it is LSODA's illegal input, its rows past the first undefined)
+        raise ValueError("odeint: h0=%r is against the direction of integration (from t=%r to t=%r); give it the "
+                         "sign of t[-1] - t[0], or 0 for the automatic first step" % (h0, ts[0], ts[-1]))
     mxstep = int(mxstep) or 500
     hmax = float(hmax) or math.inf
     hmin = float(hmin)
@@ -1264,14 +1396,14 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
             if h_abs is None:
                 if not all(at[j] + abs(y[j]) * rt[j] for j in range(n)):
                     raise RuntimeError("odeint: the error weight rtol*|y| + atol is zero at t=%r; use atol > 0" % tc)
-                h_abs = float(h0) if h0 else _initial_step(F, tc, y, f, direction, tab["err_order"], rt, at,
-                                                           abs(tend - tc), hmax)
+                h_abs = abs(h0) if h0 else _initial_step(F, tc, y, f, direction, tab["err_order"], rt, at,
+                                                                abs(tend - tc), hmax)
                 h_abs = min(h_abs, hmax)
             min_step = 10 * abs(math.nextafter(tc, direction * math.inf) - tc)
             rejected = False
             while True:
                 h_abs = min(h_abs, hmax)
-                if h_abs < min_step:
+                if not h_abs >= min_step:  # (a NaN step, from a NaN derivative, too)
                     raise RuntimeError("odeint: the step size became too small at t=%r (%r): the tolerances may be "
                                        "too small, or the solution singular" % (tc, h_abs))
                 t_new = tc + direction * h_abs
@@ -1281,7 +1413,7 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
                 if abs(h) < hmin and t_new != bound:
                     raise RuntimeError("odeint: the step size needed at t=%r is below hmin=%r" % (tc, hmin))
                 y_new, f_new = _rk_step(F, tc, y, f, h, tab, K)
-                scale = [at[j] + max(abs(y[j]), abs(y_new[j])) * rt[j] for j in range(n)]
+                scale = _rk_weights(at, rt, y, y_new)
                 if not all(scale):
                     raise RuntimeError("odeint: the error weight rtol*|y| + atol became zero at t=%r (component %d); "
                                        "use atol > 0" % (tc, scale.index(0.0)))
@@ -2084,3 +2216,9 @@ def simpson(y, x=None, *, dx=1.0, axis=-1):
     else:
         result = _basic_simpson(y, 0, N - 2, x, dx, axis, sl)
     return result
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

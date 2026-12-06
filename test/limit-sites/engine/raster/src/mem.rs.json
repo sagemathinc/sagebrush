@@ -1,0 +1,18 @@
+{
+ "engine/raster/src/mem.rs :: a_size_past_the_address_space_is_a_memory_refusal :: assert!(matches!(vec_with_capacity::<f32>(usize::MAX / 2, \"values\"), Err(Fail::Memory { .. }))); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/mem.rs :: a_size_past_the_address_space_is_a_memory_refusal :: assert_eq!(bytes, u64::MAX); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/mem.rs :: a_size_past_the_address_space_is_a_memory_refusal :: match pixmap(u32::MAX, u32::MAX, \"the picture\") { #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/mem.rs :: raster_bytes :: None => Err(Fail::Memory { bytes: n.unwrap_or(u64::MAX), what }), #0": {
+  "class": "2",
+  "owner": "raster/image I/O"
+ }
+}

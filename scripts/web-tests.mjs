@@ -28,6 +28,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { read as readQuarantine } from "./quarantine.mjs";
 
 const HEAD_LINES = 40;
 const TARGET = /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*)?(\.[0-9]+)?$/;
@@ -121,7 +122,7 @@ export function targetsOf(file) {
 
 export function command(run) {
   return [
-    ...run.env,
+    ...run.env.map(lanePort),
     run.runner,
     ...(run.test ? ["--test"] : []),
     run.file,
@@ -211,8 +212,12 @@ export function check(all, workflows) {
 // suite has its own temporary site, Chromium profile and DevTools port
 // (0, as CDP_PORT is unset), so concurrent suites share only the step's
 // read-only site server. web-browser/latex runs test-latex-page in two
-// parts at once (LATEX_PAGE_PART).
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2 };
+// parts at once (LATEX_PAGE_PART). web-runner-sync.1 runs test-doc-sync in two parts at once
+// (DOC_SYNC_PART): one at a time it took the whole job, about 8 minutes. web-sync.1 and web-sync.2 (core's and
+// pwa's long lists of independent suites, each with its own Miniflare or
+// reference server, port 0 and temporary profiles) run three at a time: one
+// at a time they took 9.4 and 6.8 minutes, the longest of their shards.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;
@@ -223,11 +228,18 @@ export function shard(runs, spec) {
   return runs.filter((_, i) => i % n === k - 1);
 }
 
+// (a header's env=K=V names CI's fixed port 8765 for some suites; under make test each lane has its own,
+// CI_LOCAL_PORT, which scripts/ci-local.py puts in place of 8765 in the steps, and here in a header's values)
+function lanePort(v) {
+  const port = process.env.CI_LOCAL_PORT ?? "";
+  return /^[1-9][0-9]{3,4}$/.test(port) ? v.replace(/(?<![0-9])8765(?![0-9])/g, port) : v;
+}
+
 function runEnv(r) {
   return {
     ...process.env,
     ...Object.fromEntries(
-      r.env.map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]),
+      r.env.map((e) => [e.slice(0, e.indexOf("=")), lanePort(e.slice(e.indexOf("=") + 1))]),
     ),
   };
 }
@@ -308,6 +320,18 @@ function runParallel(runs, workers, target) {
   });
 }
 
+// The flake quarantine (scripts/quarantine.mjs, test/quarantine.json): a web entry's suite (its script) is skipped, all
+// its runs, in a pull request's and a merge group's run, the gate; every other run (the nightly long tier, a push, a
+// dispatch, a run here) runs it, as does SB_QUARANTINE=off.  {keep, skipped: [{run, entry}]}
+export const GATE_EVENTS = new Set(["pull_request", "merge_group"]);
+export function quarantined(runs, list, env = process.env) {
+  if (!GATE_EVENTS.has(env.GITHUB_EVENT_NAME) || env.SB_QUARANTINE === "off") return { keep: runs, skipped: [] };
+  const web = new Map(list.filter((e) => e.suite === "web").map((e) => [e.name, e]));
+  const keep = [], skipped = [];
+  for (const r of runs) (web.has(r.file) ? skipped.push({ run: r, entry: web.get(r.file) }) : keep.push(r));
+  return { keep, skipped };
+}
+
 function main(argv) {
   const [cmd, ...rest] = argv;
   if (cmd === "check") {
@@ -365,20 +389,25 @@ function main(argv) {
       return 1;
     }
     const label = target + (spec ? ` shard ${spec}` : "");
+    // (after the shard: a skip never moves another suite to another shard)
+    let skipped;
+    try {
+      ({ keep: runs, skipped } = quarantined(runs, readQuarantine(process.env.SB_QUARANTINE_LIST || undefined)));
+    } catch (e) {
+      console.error(`::error::the flake quarantine list is malformed: ${e.message}`);
+      return 1;
+    }
+    for (const { run, entry } of skipped) console.log(`quarantine: skipped (it runs nightly): ${run.target}: ${command(run)} (#${entry.issue}, until ${entry.expires})`);
+    if (runs.length === 0) {
+      console.log(`web-tests: every suite of ${label} is quarantined: nothing to run`);
+      return 0;
+    }
     if ((WORKERS[target] ?? 1) > 1)
       return runParallel(runs, WORKERS[target], label);
     let ran = 0;
     for (const r of runs) {
       console.log(`START ${r.target}: ${command(r)}`);
-      const env = {
-        ...process.env,
-        ...Object.fromEntries(
-          r.env.map((e) => [
-            e.slice(0, e.indexOf("=")),
-            e.slice(e.indexOf("=") + 1),
-          ]),
-        ),
-      };
+      const env = runEnv(r);
       const res = spawnSync(
         r.runner,
         [...(r.test ? ["--test"] : []), r.file, ...r.args],

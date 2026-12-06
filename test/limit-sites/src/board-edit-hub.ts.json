@@ -1,0 +1,206 @@
+{
+ "src/board-edit-hub.ts ::  :: import type { Limits } from \"./board-edit-limits\"; #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts ::  :: interface Budget { used: number; deadline: number; charge: (n: number) => boolean; left: () => number; why: () => \"work\" | \"time\" } #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: budget :: charge: (n) => { b.used += n; return b.used <= max && this.deps.now() <= deadline; }, #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: budget :: const b: Budget = { #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: budget :: const deadline = this.deps.now() + this.limits.MERGE_MS, max = this.limits.MERGE_WORK; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: budget :: left: () => max - b.used, #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: budget :: private budget(): Budget { #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: budget :: why: () => (b.used > max ? \"work\" : \"time\"), #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: constructor :: constructor(readonly file: string, readonly limits: Limits, private deps: HubDeps) { #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: constructor :: if (!res) return { ok: false, why: \"it needs more memory than MEMORY_MAX allows\" }; #0": {
+  "class": "1+2",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: constructor :: if (bytes.length > this.limits.EDIT_MAX) return { why: `larger than EDIT_MAX (${this.limits.EDIT_MAX} bytes)` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: constructor :: if (records.length > this.limits.RECORDS_MAX) return { why: `more than RECORDS_MAX (${this.limits.RECORDS_MAX}) records` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: constructor :: this.ledger = new Ledger(limits.MEMORY_MAX); #0": {
+  "class": "1+2",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: constructor :: this.slots = new Slots(limits.BACKUPS_MAX); #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: count :: while (this.changes.length > 1 && (count(\"reports\") > max || count(\"alternatives\") > max)) this.dropChange(); #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: due :: if (now - this.lastWrite < this.limits.WRITE_MIN_MS) return false; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: due :: return immediate || now - this.dirtySince >= this.limits.SAVE_QUIET_MS || now - this.dirtySince >= this.limits.SAVE_MAX_DELAY_MS; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: const budget = this.budget(); #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: const changed = this.outsideChanges(this.H.records, r.records, budget); #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: const made = this.nextHead(r.records, budget); #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: const r = this.merge(base.records, this.H.records, C.records, budget); #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: if (!budget.charge(4 * bytes.length)) return { why: `can't merge (${budget.why()})`, held: \"unmergeable\" }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: if (!budget.charge(before.length + after.length)) return { why: `can't merge (${budget.why()})` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: if (!this.ledger.admissible(R)) return { why: \"it needs more memory than MEMORY_MAX allows\", held: \"invalid\" }; #0": {
+  "class": "1+2",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: if (now - this.failingSince >= this.limits.WRITE_RETRY_MS) this.hold(\"error\", message); #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: failing :: private outsideChanges(before: Rec[], after: Rec[], budget: Budget): { reports: HubReport[]; alternatives: MergeAlternative[] } | { why: string } { #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: keepChanges :: const max = this.limits.CONFLICTS_MAX; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: budget.used += r.used; #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: const e: HeadEvent = { seq, persistedSeq: this.persistedSeq, reports: reports.slice(0, max), alternatives: alternatives.slice(0, max), source }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: const max = this.limits.CONFLICTS_MAX; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: const r = boardMerge3(base, a, b, { work: budget.left(), deadline: budget.deadline, now: this.deps.now }); #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: if (!budget.charge(2 * bytes.length + records.length)) return { why: `can't merge (${budget.why()})` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: if (bytes.length > this.limits.EDIT_MAX) return { why: `the merged board is larger than EDIT_MAX (${this.limits.EDIT_MAX} bytes)` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: if (records.length > this.limits.RECORDS_MAX) return { why: `the merged board has more than RECORDS_MAX (${this.limits.RECORDS_MAX}) records` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: let omitted = Math.max(0, reports.length - max) + Math.max(0, alternatives.length - max); #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: private merge(base: Rec[], a: Rec[], b: Rec[], budget = this.budget()) { #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: merge :: private nextHead(records: Rec[], budget: Budget): Made | { why: string } { #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: release :: const half = this.ledger.max / 2; #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: release :: while (this.tombstones.size > this.limits.TAB_TOMBSTONES) { #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: remember :: while (this.window.length > this.limits.HISTORY_PATCHES) this.window.shift(); #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: retainSave :: while (this.saves.length > this.limits.SAVES_KEPT) this.saves.shift(); #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submit :: if (!this.ledger.admissible(R)) return { op, refused: `the snapshot needs more memory than MEMORY_MAX allows (${R} bytes, at most ${Math.floor(this.ledger.max / 2)})` }; #0": {
+  "class": "1+2",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: const budget = this.budget(), size = bytes.length; #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: const made = this.nextHead(r.records, budget); #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: const r = this.merge(base.records, this.H.records, records, budget); #0": {
+  "class": "none",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: if (!budget.charge(2 * size + records.length)) return { op, refused: `can't merge (${budget.why()})` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: if (!budget.charge(size)) return { op, refused: `can't merge (${budget.why()})` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: if (!budget.charge(size)) return { op, refused: `can't merge (${budget.why()})` }; #1": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: if (records.length > this.limits.RECORDS_MAX) return { op, refused: `more than RECORDS_MAX (${this.limits.RECORDS_MAX}) records` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: submitWithin :: while (t.acks.length > this.limits.ACKS_KEPT) t.acks.shift(); #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ },
+ "src/board-edit-hub.ts :: val :: if (!budget.charge(fields.size)) return { why: `can't merge (${budget.why()})` }; #0": {
+  "class": "1",
+  "owner": "board open --edit (@sagebrush-board)"
+ }
+}

@@ -1,0 +1,12 @@
+[
+ "web/files/src/index.ts",
+ "web/sync/agent-token.ts",
+ "web/sync/e2e-chain.ts",
+ "web/sync/entries.ts",
+ "web/sync/env.ts",
+ "web/sync/sha256.ts",
+ "web/sync/test-agent-units.ts",
+ "web/sync/test-entries-units.ts",
+ "web/sync/test-entries.mjs",
+ "web/sync/test-sync-usage-check.mjs"
+]

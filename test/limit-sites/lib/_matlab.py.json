@@ -1,0 +1,167 @@
+{
+ "lib/_matlab.py ::  :: @_bi(\"cummax\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py ::  :: _UNMEASURED_MAX_BYTES = 1 << 31 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _admit_bytes :: if need > _UNMEASURED_MAX_BYTES: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _admit_bytes :: raise memory_guard(what, need, _UNMEASURED_MAX_BYTES, \"one array\", record=rec, fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _colon_plan :: raise _err(\"Maximum variable size allowed by the program is exceeded.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, as MATLAB refuses it with this message; the census matches 'Maximum' in MATLAB's text"
+ },
+ "lib/_matlab.py :: _cum :: f = (lambda A, ax: np.fmax.accumulate(A, axis=ax)) if name == \"cummax\" else (lambda A, ax: np.fmin.accumulate(A, axis=ax)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
+ },
+ "lib/_matlab.py :: _cum :: if name in (\"cummax\", \"cummin\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
+ },
+ "lib/_matlab.py :: _made._report :: \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
+ },
+ "lib/_matlab.py :: _made._report :: raise _err(\"Requested %s (%.1fGB) array exceeds maximum array size preference (5.0GB) and might cause MATLAB \" #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
+ },
+ "lib/_matlab.py :: _mfilename :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing by size: the census matches 'max' in MATLAB's identifier MATLAB:maxrhs, the error for more input arguments than mfilename takes"
+ },
+ "lib/_matlab.py :: _oob :: return _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % n, \"MATLAB:badsubscript\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
+ },
+ "lib/_matlab.py :: _oob :: return _err(\"Index in position %d exceeds array bounds. Index must not exceed %d.\" % (pos + 1, n), \"MATLAB:badsubscript\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range message for a subscript among several; the line raises MATLAB's error (MATLAB:badsubscript, observed R2026b) for a subscript past its dimension, not a limit"
+ },
+ "lib/_matlab.py :: _refuse_huge :: raise _err(\"Requested array exceeds the maximum possible variable size.\", \"MATLAB:pmaxsize\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
+ },
+ "lib/_matlab.py :: brace :: raise _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % _numel(obj), \"MATLAB:badsubscript\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
+ },
+ "lib/_matlab.py :: cummax_ :: def cummax_(nargout, x, *args): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py :: cummax_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py :: cummin_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py :: rehash_ :: \"the search path again.\" % opt, \"Sagebrush:rehash:UnsupportedOption\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "rehash's toolbox options, a feature Sagebrush doesn't have (no toolboxes), refused by name"
+ },
+ "lib/_matlab.py :: rehash_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: MATLAB's own output-arity error (MATLAB:maxlhs) for rehash, which has no outputs"
+ },
+ "lib/_matlab.py :: repmat_ :: raise _err(\"repmat: a result of %d elements (%d bytes) is not supported in Sagebrush: at most %d bytes.\" % (total, total * size, _REPMAT_BYTES_MAX), \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "followup": "FU-B16-4"
+   }
+  },
+  "owner": "matlab",
+  "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
+ },
+ "lib/_matlab.py :: repmat_ :: raise _err(\"repmat: a result of %d elements is not supported in Sagebrush: at most %d for a %s array.\" % (total, _REPMAT_OBJECT_MAX, class_(x)), \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "followup": "FU-B16-4"
+   }
+  },
+  "owner": "matlab",
+  "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedClasses\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: \"supported yet.\", \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
+ },
+ "lib/_matlab.py :: validateattributes_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
+ },
+ "lib/_matlab.py :: ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'max' in the identifier MATLAB:maxlhs. The line raises MATLAB's own error for asking save, clear or clearvars for an output (MathWorks documents none), before the call runs; it is not a limit on a computation"
+ }
+}

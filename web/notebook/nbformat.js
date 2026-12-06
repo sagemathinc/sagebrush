@@ -33,16 +33,79 @@ export function withCellIds(ref, cells) {
   return cells.map((c, i) => (keep[i] ? c : { ...c, id: cellIdFor(ref, i, seen) }));
 }
 
+/** Whether a notebook's metadata says R, by an exact signal only: the kernelspec's language or language_info's name R,
+ * or the name of IRkernel's kernel ("ir") or of Sagebrush's own ("sagebrush-r", src/modes.ts); a language that is Python's says Python, whatever the kernel's name (a "python-r" kernel). */
+export function isRKernel(metadata) {
+  const k = metadata?.kernelspec ?? {};
+  const langs = [k.language, metadata?.language_info?.name].map((v) => (typeof v === "string" ? v.trim().toLowerCase() : ""));
+  if (langs.some((l) => /^python\d*$/.test(l))) return false;
+  return langs.includes("r") || k.name === "ir" || k.name === "sagebrush-r";
+}
+
 /** The mode a notebook's metadata says (its kernel). */
 export function modeOf(metadata) {
   const k = metadata?.kernelspec ?? {};
   const lang = `${k.name ?? ""} ${k.language ?? ""} ${metadata?.language_info?.name ?? ""}`;
   // (MATLAB: the MathWorks kernel's notebooks too, jupyter_matlab_kernel, and Octave's)
-  return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : /sage/i.test(lang) ? "sage" : "python";
+  // (R: isRKernel, before Sage, whose test Sagebrush's own sagebrush-r would also pass)
+  return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : isRKernel(metadata) ? "r" : /sage/i.test(lang) ? "sage" : "python";
 }
 
-/** One nbformat cell (4, or 3's input/prompt_number/heading) as Sagebrush's; an Error for a heading level not 1 to 6. */
-export function cellOf(c) {
+// nbformat 3's short output keys and the MIME types nbformat 4 names them by (nbformat's v4 convert.py, _mime_map)
+const V3_MIME = { text: "text/plain", html: "text/html", svg: "image/svg+xml", png: "image/png", jpeg: "image/jpeg", latex: "text/latex", json: "application/json", javascript: "application/javascript" };
+/** `d`'s nbformat 3 keys by their MIME types, as nbformat's to_mime_key makes them: after the other keys, each short one in
+ * _mime_map's order, its value taking the MIME key's (given both, the short one's value is the one kept, in either order). */
+const toMimeKeys = (d) => {
+  const r = { ...d };
+  for (const [alias, mime] of Object.entries(V3_MIME)) if (Object.hasOwn(r, alias)) { const v = r[alias]; delete r[alias]; r[mime] = v; }
+  return r;
+};
+// (Python's json.loads also takes NaN, Infinity and -Infinity, as Python's json.dumps writes them: those as null, to test)
+const pyJson = (t) => JSON.parse(t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : "null")));
+/** A v3 output's JSON (its `json` text) as nbformat 4's: the value parsed, or (with NaN or an Infinity, which JSON has no
+ * value for, or a number too big for a double, 1e400) the text as it is. Not a JSON text, an Error, as nbformat refuses it (its json.loads raising). nbformat 5.10.4
+ * hands back the text unparsed even when it parses it (the NotebookNode it returns is a copy made before); the parsed
+ * value is kept here on purpose: it is what upgrade_output means to give and what nbformat 4 says the key holds. */
+function v3Json(t) {
+  if (typeof t !== "string") throw new Error(`an nbformat 3 output's json is JSON text, not ${t === null ? "null" : typeof t}`);
+  // (a number too big for a double, 1e400, parses to an infinity, which JSON can't write back: the text, as NaN's)
+  const finite = (v) => (typeof v === "number" ? Number.isFinite(v) : v && typeof v === "object" ? Object.values(v).every(finite) : true);
+  try { const v = JSON.parse(t); if (finite(v)) return v; return t; } catch {}
+  try { pyJson(t); return t; } catch {}
+  throw new Error(`an nbformat 3 output's json is not JSON: ${JSON.stringify(t.slice(0, 40))}`);
+}
+/** One nbformat 3 output as nbformat 4's, as nbformat's own upgrade makes it (v4 convert.py, upgrade_output): pyout is an
+ * execute_result (its prompt_number the execution_count) and it and display_data put every other key (but output_type,
+ * execution_count and metadata) in data, by MIME type (toMimeKeys; a JSON one parsed: v3Json), and their metadata's keys
+ * by MIME type too; pyerr is an error; a stream's name is its `stream` (none, stdout). Anything else, as it is. An Error
+ * for JSON that isn't (v3Json). */
+export function upgradeV3Output(o) {
+  if (!o || typeof o !== "object") return o;
+  if (o.output_type === "pyout" || o.output_type === "display_data") {
+    const pyout = o.output_type === "pyout";
+    const { output_type, metadata, execution_count, ...rest } = o;
+    let count = execution_count;
+    if (pyout) { count = rest.prompt_number ?? null; delete rest.prompt_number; }
+    const data = toMimeKeys(rest);
+    if (Object.hasOwn(data, "application/json")) data["application/json"] = v3Json(data["application/json"]);
+    // (v2's images as bytes, an object not read from a file: as their ASCII text, as nbformat promotes them)
+    for (const k of ["image/png", "image/jpeg"]) if (data[k] instanceof Uint8Array) data[k] = new TextDecoder().decode(data[k]);
+    const md = toMimeKeys(metadata && typeof metadata === "object" ? metadata : {});
+    return pyout
+      ? { output_type: "execute_result", metadata: md, execution_count: count, data }
+      : { output_type: "display_data", metadata: md, ...("execution_count" in o ? { execution_count: count } : {}), data };
+  }
+  if (o.output_type === "pyerr") return { ...o, output_type: "error" };
+  if (o.output_type === "stream") {
+    const { stream, ...rest } = o;
+    return { ...rest, name: stream ?? "stdout" };
+  }
+  return o;
+}
+
+/** One nbformat cell (4, or 3's input/prompt_number/heading, its outputs upgraded when `v3`) as Sagebrush's; an Error for
+ * a heading level not 1 to 6. */
+export function cellOf(c, v3 = false) {
   const t = joinText(c.source ?? c.input), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
@@ -53,7 +116,10 @@ export function cellOf(c) {
     md = Object.keys(sb).length ? { ...others, sagebrush: sb } : others;
   }
   const metadata = md && typeof md === "object" && Object.keys(md).length ? { metadata: md } : {};
-  if (c.cell_type === "code") return { id, code: src, outputs: Array.isArray(c.outputs) ? c.outputs : [], n: c.execution_count ?? c.prompt_number ?? null, ...(ms != null ? { ms } : {}), ...metadata };
+  if (c.cell_type === "code") {
+    const outputs = Array.isArray(c.outputs) ? (v3 ? c.outputs.map(upgradeV3Output) : c.outputs) : [];
+    return { id, code: src, outputs, n: c.execution_count ?? c.prompt_number ?? null, ...(ms != null ? { ms } : {}), ...metadata };
+  }
   if (c.cell_type === "markdown") return { id, type: "markdown", code: src, attachments: c.attachments ?? null, ...metadata };
   // nbformat 3's heading cells are Markdown headings: a level 1 to 6, as Markdown has (none given, 1); any other refused
   // before any text is made (astra's NBF928-1: a workspace write converts under its lock)
@@ -74,7 +140,8 @@ const isNbCell = (c) => !!c && typeof c === "object" && typeof c.code !== "strin
 export function fromNbformat(doc) {
   if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells) || !(doc.nbformat !== undefined || doc.cells.some(isNbCell))) return doc;
   const { nbformat: _f, nbformat_minor: minor, ...rest } = doc;
-  return { ...rest, cells: doc.cells.map((c) => (isNbCell(c) ? cellOf(c) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
+  const v3 = typeof doc.nbformat === "number" && doc.nbformat < 4;
+  return { ...rest, cells: doc.cells.map((c) => (isNbCell(c) ? cellOf(c, v3) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
 }
 
 /** The mode a document's metadata names by its kernel, or undefined when it names none. */

@@ -4,6 +4,7 @@
 //! are BigInts.  Calls are synchronous and use `threads` worker threads
 //! (0 or omitted = all cores).  Invalid arguments throw.
 
+mod engine;
 mod mp;
 
 use sagebrush_modsym::exact::Exact;
@@ -163,7 +164,7 @@ pub struct LevelData {
 #[napi(namespace = "modsym")]
 pub fn level_data(n: f64) -> Result<LevelData> {
     let n = u32_arg("n", n)?;
-    let (psi, genus, cusps, eis, dim) = sagebrush_modsym::exact::level_data(n as u64);
+    let (psi, genus, cusps, eis, dim) = sagebrush_modsym::exact::level_data_checked(n as u64).map_err(err)?;
     Ok(LevelData { psi: psi as f64, genus: genus as f64, cusps: cusps as f64, eisenstein: eis as f64, dim: dim as f64 })
 }
 
