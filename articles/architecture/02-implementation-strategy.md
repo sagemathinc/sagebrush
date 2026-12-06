@@ -24,7 +24,7 @@ The same runtime runs in a browser tab, in Node (the `npx sagebrush` command lin
 |---|---|---|---|
 | Oct 2, 2026 | The first commit is the pyjs spike: hand-written compiler output measured against CPython. The same day, `engine/py` starts: the Rust core with a CLI, CPython bindings and a wasm build. On a modular-symbols benchmark, relative to a direct Rust port, CPython was 31× slower, pyjs 18× and PyPy 2.4× ([README](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/README.md#L781-L794)). | Evidence that Python semantics on V8 could be competitive with CPython. | Nothing yet: two lines, side by side. |
 | Oct 4–10 | npm package `sagebrush` (the pyjs CLI), then `pip install sagebrush` (abi3 wheels, the Rust engine under CPython). | Two ways in: JavaScript everywhere, or a CPython extension. | Two packagings to keep in step. |
-| Then | When the JavaScript side was mainly a Python parser plus the standard library, a Python-only library (the Rust engine as a CPython extension) still looked viable. Since then the JavaScript side has grown its own NumPy, SciPy, pandas, matplotlib and seaborn subsets, the Sage, Magma and MATLAB modes, the notebook, sync and sharing. These run only in the JavaScript runtime. | One runtime, the same in every place it runs, and full control over its speed. | The Python wheel can no longer offer most of what Sagebrush is. It still ships (0.10.6, [`engine/py/pyproject.toml`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/engine/py/pyproject.toml)), as the Rust engine for CPython. |
+| Then | When the JavaScript side was mainly a Python parser plus the standard library, a Python-only library (the Rust engine as a CPython extension) still looked viable. Since then the JavaScript side has grown its own NumPy, SciPy, pandas, matplotlib and seaborn subsets, the Sage, Magma and MATLAB modes, the notebook, sync and sharing. These run only in the JavaScript runtime. | One runtime, the same in every place it runs, and full control over its speed. | The Python wheel can no longer offer most of what Sagebrush is. It is still built, as the Rust engine for CPython: the repository is at 0.10.6 ([`engine/py/pyproject.toml`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/engine/py/pyproject.toml)), and 0.10.4 is the latest release on PyPI. |
 
 The trade, as it stands:
 
@@ -34,19 +34,18 @@ The trade, as it stands:
   - no install step for a student.
 - **Against:**
   - the libraries Python users expect (NumPy, SciPy, pandas) have to be written again, compatibly, and checked against the real ones as oracles;
-  - some operations stay slow in pyjs; raising an exception costs about 18 µs against about 270 ns in CPython (#4220, comment of Dec 5);
+  - some operations stay slow in pyjs; for example, an `AttributeError` raised from a user `__getattr__` costs about 18 µs, against about 270 ns in CPython (#4220, comment of Dec 5);
   - BigInt speed varies by engine (point 3).
 
 ## Where the code goes
 
 ### 1. Hot loops leave the Python interpreter
 
-The reason is Python's semantics (William, Dec 6). Operator overloading, multiple inheritance and very dynamic objects mean that every `a*b` in pyjs's output goes through:
-- a lookup of `__mul__` and `__rmul__` on the operands' classes, which can change at any time;
-- boxed floats;
-- integers that overflow into BigInt.
+The reason is Python's semantics (William, Dec 6): operator overloading, multiple inheritance and very dynamic objects.
+- **Plain Python ints and floats take a fast path.** When both operands are JavaScript numbers, `a*b` is one machine multiply, plus a check that sends an int product past $2^{53}$ to BigInt and a box for a float result with an integral value ([`src/runtime/ops.ts`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/src/runtime/ops.ts#L596-L602)).
+- **Every other operand goes the slow way:** a lookup of `__mul__` and `__rmul__` on the operands' classes, which can change at any time. That covers `np.float64` (before #4375), NumPy arrays, `Fraction`, and any user class.
 
-So the JIT can't specialize it as it would a plain multiply. The same arithmetic written in TypeScript has none of that outside dynamism, and the JIT compiles it to the machine operation.
+So the JIT can't specialize the general case as it would a plain multiply. The same arithmetic written in TypeScript has none of that outside dynamism, and the JIT compiles it to the machine operation.
 
 So user callbacks, errors and the shape of the API stay in Python, and behave as Python does. The arithmetic inside a hot loop moves to TypeScript by default.
 
@@ -60,8 +59,8 @@ So user callbacks, errors and the shape of the API stay in Python, and behave as
   | `f64 ** 2` | 1,294 | 152 | 94 |
   | A Lorenz right-hand side (µs) | 21.1 | 0.85 | 1.14 |
 
-- **[#4942](https://github.com/sagemathinc/sagebrush/pull/4942)** moves SciPy's explicit Runge-Kutta arithmetic (stage combinations, error norm, interpolant) from Python loops into TypeScript (`src/runtime/rk.ts`), with the same floating-point operations in the same order.
-  - JavaScript's `*` and `+` are each rounded and never fused, so the results are bit-identical to the Python loops. A test pins every result to master's.
+- **[#4942](https://github.com/sagemathinc/sagebrush/pull/4942)** (in review, not yet at the commit this page describes) moves SciPy's explicit Runge-Kutta arithmetic (stage combinations, error norm, interpolant) from Python loops into TypeScript (`src/runtime/rk.ts`), with the same floating-point operations in the same order.
+  - JavaScript's `*` and `+` are each rounded and never fused, so the results are bit-identical to the Python loops. Its test compares a grid of problems (RK23, RK45 and DOP853, with dense output, events and fallbacks) with master's output bit for bit.
   - The user's right-hand side is still called from Python.
   - On an unloaded VM, `solve_ivp` on the Lorenz system takes 0.68× master's time with RK45 and 0.65× with RK23.
   - A delay-equation lab didn't change (0.99×). With one or two states, the arithmetic is a small share of each step: the rest is the per-call cost of crossing Python's dynamic call machinery (interpolation calls, wrappers, argument binding) on every step. This illustrates the point above: making the arithmetic native leaves the dispatch around it, and the dispatch is what costs. Moving a loop pays only where the loop is the cost, and a measurement against current master decides.
@@ -83,11 +82,11 @@ Rust goes where JavaScript can't be fast on every engine, or where the code is s
   - #612: at $n = 1000$ in a browser, 1 thread 124 ms, 8 threads 18.5–19.4 ms, bit-identical in every run.
   - #657: Cholesky against a TypeScript loop, 0.74× as fast at $n = 16$, 3.2× faster at $n = 256$ and 5.3–5.7× at $n = 1000$. Below $n \approx 50$ a call is a few microseconds slower.
 - **BigInt varies by engine.**
-  - In V8, BigInt is fast. Against Pyodide's CPython integers, a $10^7 \times 10^7$-digit product took 381 ms against 28,098 ms ([the performance article](../performance/01-sagebrush-and-pyodide.md)). Native CPython took 22.1 s for that product, and Node 355 ms.
+  - In V8, BigInt is fast. Against Pyodide's CPython integers, a $10^7 \times 10^7$-digit product took 381 ms against 28,098 ms ([the performance article](/articles/performance/01-sagebrush-and-pyodide)). Native CPython took 22.1 s for that product, and Node 355 ms.
   - Against native CPython on mpmath's big-integer kernels, pyjs is 1.7–2.2× slower (`bench/mpmath/README.md`).
   - JavaScriptCore (Safari and Bun) measured 7.3× slower than V8 on `factorial(60000)` and 13.4× on a big multiply, but 11.2× faster on a 92,000-bit gcd (`design/native-desktop.md`).
   - On Android Chrome, V8's faster BigInt algorithms are off.
-  - So BigInt speed is variable. Where a result must be fast on every engine, that is an argument for Rust big integers (`sagebrush-bigint`, built on dashu). Today the wasm core loses to V8's BigInt above about 1,000 digits, as measured on Nov 10, to be re-measured (`design/bigint-plan.md`).
+  - So BigInt speed is variable. Where a result must be fast on every engine, that is an argument for Rust big integers (`sagebrush-bigint`, built on dashu). One measurement so far, from Nov 10: the earlier wasm limb arithmetic lost to V8's BigInt above about 1,000 digits. That was before the switch to `sagebrush-bigint`, and it is to be re-measured (`design/bigint-plan.md`).
 
 ### 4. The boundary between JavaScript and WebAssembly
 
@@ -98,7 +97,7 @@ William asked whether a data structure stored on the JavaScript side can be used
   - The host lays out the operands and one arena for the results and scratch, and the module checks the layout in safe Rust before reading a pointer ([`engine/nd/src/boundary.rs`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/engine/nd/src/boundary.rs#L4-L18)).
   - Helper threads instantiate the same module on the same memory.
 - **Today the data is copied in and out.** `nd.ts` copies a NumPy array's float64 data into the module's memory (`f64.set`) and the result back out (`f64.slice`). Typed-array views of wasm memory could avoid the copy out, but `nd.ts` doesn't use them yet.
-  - The call itself is cheap in V8. #657 found that removing per-call lookups "changed nothing measurable". Copying is the cost, which is why `nd` is used only above a size: matrix multiply needs all three dimensions at least 256.
+  - The call itself is cheap in V8: #657 found that removing per-call lookups "changed nothing measurable". For small Cholesky factorizations it attributed most of the overhead to the unblocked kernel. Matrix multiply has its own cutoff: `nd` is used only when all three dimensions are at least 256. No measurement yet separates the copy's share.
 - **Threads need a `SharedArrayBuffer`**, which a page gets only when it is cross-origin isolated (COOP `same-origin`, COEP `require-corp`, set by the web build, the desktop app and the preview worker).
   - The thread pool runs in the Node CLI today; the browser notebook uses one thread.
   - The path is chosen once per session, so the same input gives the same bits all session.
@@ -117,7 +116,7 @@ Where results are promised to be the same, they are the same in Chrome, Safari a
 
 ### 6. What Rust and WebAssembly cost
 
-- **Size.** Every bundle is checked on every change: it fails if it grows by more than both 2% and 50,000 bytes ([`design/size-gate.md`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/design/size-gate.md#L9-L26)). Today's modules:
+- **Size.** Every existing bundle is checked on every change: it fails if it grows by more than both 2% and 50,000 bytes. A new bundle is listed as new and reviewed, not failed, and the examples gallery's content has its own limit of 256,000 bytes per change ([`design/size-gate.md`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/design/size-gate.md#L9-L40)). Today's modules ([`wasm/pins.json`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/wasm/pins.json)):
 
   | Module | Size |
   |---|---|
@@ -127,8 +126,8 @@ Where results are promised to be the same, they are the same in Chrome, Safari a
   | nd | 88 KB |
   | skltree | 38 KB |
 
-  For comparison, the CLI's JavaScript bundle is 36.9 MB.
-- **Compile and CI time.** In the merge queue (Dec 6, three runs):
+  For comparison, the CLI's JavaScript bundle `cli/pyjs.cjs` is 36.9 MB (the size census, [`size-budget.json`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/size-budget.json#L9)).
+- **Compile and CI time.** In the merge queue (Dec 6, runs 47672296080, 47670755378 and 47670147230):
   - `engine-rust` takes 7.9–9.8 min (with a cache), `engine-wasm` 2.7 min, and the native and CPython engine jobs 8–12 min.
   - Whole runs take about 28 min; the longest jobs are on the JavaScript and Python side, at 14–18 min.
   - Pull requests that don't change the engine fetch the pinned modules instead of building them.

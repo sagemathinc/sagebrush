@@ -9,7 +9,7 @@ This page is the text of the [interactive board](/board/?doc=/articles/architect
 
 ## Start here
 
-A map of Sagebrush in eight regions, with arrows for the main data flows. Each note links to the one file that best shows its idea. Zoom in on a note for more, and press **Play** for the reading path.
+A map of Sagebrush in eight regions, with arrows for the main data flows. Most notes link to the one file that best shows their idea. Zoom in on a note for more, and press **Play** for the reading path.
 
 The reading path: (1) the Principles in the README; (2) the engine's JSON door and Stop; (3) pyjs's value representation; (4) the runner's sandbox; (5) the reactive notebook; (6) the workspace's patch history, then sync; (7) sharing's storage rules; (8) the growth gate. Every link is pinned to the commit above.
 
@@ -51,11 +51,11 @@ Source: [`web/board/board.ts, lines 1–11`](https://github.com/sagemathinc/sage
 
 ### One workspace, kept in this browser
 
-Notebooks (`.ipynb`), boards (`.board.json`) and data files live in one tree in IndexedDB, with one file browser and one File menu. Every edit to a notebook or board is also a patchflow patch in a history database: that's TimeTravel, and for notebooks it's what sync sends.
+Notebooks (`.ipynb`), boards (`.board.json`) and data files live in one tree in IndexedDB, with one file browser and one File menu. An edit to a notebook or board is also a patchflow patch in a history database: that's TimeTravel, and for notebooks it's what sync sends. If the store refuses a patch (too large, or too many waiting), that version is left out and the history pauses until a later edit is stored, as a new start.
 
 patchflow is CoCalc's patch library. A document is a set of records with primary keys, and each change is a patch with its parents, so any version can be rebuilt and two histories merge. Notebooks and boards share this code (`patch-history.js`). A notebook's save is compare-and-swap on a revision, and a conflict is merged three ways; a board's conflicting save is kept as a copy.
 
-Source: [`web/notebook/patch-history.js, lines 1–8`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/notebook/patch-history.js#L1-L8)
+Source: [`web/notebook/patch-history.js, lines 1–27`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/notebook/patch-history.js#L1-L27)
 
 ### LaTeX as you type
 
@@ -103,7 +103,7 @@ Source: [`src/magma.ts, lines 1–13`](https://github.com/sagemathinc/sagebrush/
 
 `src/matlab.ts` parses MATLAB and emits Python that runs on `lib/_matlab.py`, over Sagebrush's NumPy. `sagebrush --matlab` (implied for `.m` files that aren't Magma) runs programs, function files on the search path and a prompt; notebooks and the Jupyter kernel run MATLAB cells.
 
-Every operator is a runtime call (`a + b` is `_m.plus(a, b)`), because it acts on MATLAB's own values (matrices, char arrays, cells). Names resolve statically where MATLAB's do: in a function, a name assigned earlier is a variable and any other is a function. The built-ins beyond the core (ODEs, optimization, sparse matrices, signals, plots, `.mat` files, `classdef`) are in `lib/_matlab_*.py`, several loaded only on first use. The emitted Python carries program text only as JSON string literals or checked names, so a program can't inject code into its translation. `matlab-tests/` checks output against GNU Octave, plus outputs written from MATLAB's documented behaviour wherever Octave differs.
+Every operator is a runtime call (`a + b` is `_m.plus(a, b)`), because it acts on MATLAB's own values (matrices, char arrays, cells). Names resolve statically where MATLAB's do: in a function, a name assigned earlier in the text, or anywhere in an enclosing loop, is a variable, and any other is a function. So in a loop that assigns `pi` near its end, a read of `pi` before that assignment is the variable, not the built-in. The built-ins beyond the core (ODEs, optimization, sparse matrices, signals, plots, `.mat` files, `classdef`) are in `lib/_matlab_*.py`, several loaded only on first use. The emitted Python carries program text only as JSON string literals or checked names, so a program can't inject code into its translation. `matlab-tests/` checks output against GNU Octave, plus outputs written from MATLAB's documented behaviour wherever Octave differs.
 
 Source: [`src/matlab.ts, lines 1–17`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/src/matlab.ts#L1-L17)
 
@@ -111,7 +111,7 @@ Source: [`src/matlab.ts, lines 1–17`](https://github.com/sagemathinc/sagebrush
 
 Rill is the R mode: `sagebrush --r` (implied for `.R` files), R notebooks and the Jupyter kernel. R isn't translated, as Magma and MATLAB are: `lib/_rill` is an R interpreter written in Python (lexer, parser, and an evaluator with R's argument matching, environments and conditions), running on pyjs.
 
-The first target is the R that students and teachers write: vectors, data frames, factors, summaries, distributions, linear models and plots. Cases recorded from R 4.5.3 (`rill-tests/`) are replayed through Rill and compared byte for byte: stdout, stderr and exit status. R is used only as a black box: its outputs are recorded, its source never read. What isn't implemented yet says so.
+The first target is the R that students and teachers write: vectors, data frames, factors, summaries, distributions, linear models and plots. Cases are replayed through Rill and compared with output recorded from R 4.5.3 (`rill-tests/`): stdout, stderr and exit status, byte for byte, except that R's final "Execution halted" line is dropped from stderr. The known differences (167 cases) are pinned in a ratchet: each must still give its recorded output, until it's fixed. R is used only as a black box: its outputs are recorded, its source never read. What isn't implemented yet says so.
 
 Source: [`lib/_rill/__init__.py, lines 1–15`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/lib/_rill/__init__.py#L1-L15)
 
@@ -127,15 +127,15 @@ Source: [`engine/arith/src/lib.rs, lines 1–17`](https://github.com/sagemathinc
 
 ### Proven, or labelled
 
-Every result says what it rests on: *proven*, *conditional on GRH*, or *heuristic*.
+Every result rests on something stated: *proven*, *conditional on GRH*, or *heuristic*. Sage-style calls print as Sage does, so the status is set by the call, and documented, rather than printed beside the answer; the engine's own results carry it as data.
 
-For modular symbols, a characteristic polynomial is rebuilt by CRT from computations modulo primes below $2^{31}$. A prime counts only if its space has exactly the dimension the formulas predict. The number of primes comes from a proven bound on the coefficients: Deligne's $|a| \le 2\sqrt q$ for cusp forms ($1 + q$ for Eisenstein series), sharpened with the exact sum of squares of the eigenvalues (24–25% fewer primes). Class groups assume GRH by default; `proof=True` asks for the engine's unconditional certificate, within its limits, and is refused rather than answered under GRH.
+For modular symbols, a characteristic polynomial is rebuilt by CRT from computations modulo primes below $2^{31}$. A prime counts only if its space has exactly the dimension the formulas predict. The number of primes comes from a proven bound on the coefficients: Deligne's $|a| \le 2\sqrt q$ for cusp forms ($1 + q$ for Eisenstein series), sharpened with the exact sum of squares of the eigenvalues (24–25% fewer primes). Class groups and regulators assume GRH by default, as PARI's do, and print the same either way. `proof=True` returns only the engine's unconditional certificate, within its limits, and otherwise raises `NotImplementedError` saying why, never the GRH value; `proof=False` also accepts a heuristic stopping estimate. In Rust, a class group's `certified` and a Galois group's `proven` say which.
 
 Source: [`README.md`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/README.md#how-proven-is-earned)
 
 ### One wasm file, one JSON door
 
-`engine/web` is a plain wasm32 module, with no wasm-bindgen. Write a JSON request `{fn, ...args}` into its memory, call `sb_call`, and read back `{ok}` or `{error}`. In JSON requests, big integers are decimal strings. Two binary entry points take what JSON carries badly: `sb_bin_call` (one framing for every binary op, `engine/wire`) and `sb_mp_call` (multivariate polynomials).
+`engine/web` is a plain wasm32 module, with no wasm-bindgen. Write a JSON request `{fn, ...args}` into its memory, call `sb_call`, and read back `{ok}` or `{error}`. In JSON requests, big integers are decimal strings. Three more entry points share its reply buffer: `sb_bin_call` (one binary framing for every binary op, `engine/wire`), `sb_mp_call` (multivariate polynomials, binary) and `sb_sym_call` (the symbolic engine, in its own text framing).
 
 That's why the engine runs anywhere WebAssembly does: a browser worker, Node, a chat artifact that forbids `fetch()`. The same functions are bound natively for CPython (`engine/py`, PyO3: the GIL is released, so threads run computations in parallel) and for Node (`engine/node`).
 
@@ -161,7 +161,7 @@ Source: [`lib/_capacity.py, lines 1–39`](https://github.com/sagemathinc/sagebr
 
 `engine/nd` is dense f64 linear algebra on column-major matrices: matrix products, LU solves, Cholesky and condition estimates. The blocking is written once, BLIS-style, over one small microkernel per target (portable, WebAssembly SIMD, AVX2+FMA, NEON). It ships as its own wasm module of about 90 kB.
 
-NumPy's `solve`, `det`, `slogdet`, `inv` and `cholesky` call it, and so do products whose dimensions are all at least 256, on a thread pool in the CLI. Where no shared memory can be made, the TypeScript code runs instead, chosen once per session. Each element of a product is summed in the same order whatever the thread count, so a result is bit-identical across thread counts on one kernel. The host lays out memory, and `boundary.rs` checks every region in safe code before any pointer is read.
+NumPy's `solve`, `det`, `slogdet` and `inv` call it from $n = 256$, `cholesky` from $n = 48$, and so do matrix products whose three dimensions are all at least 256 (but not 64-bit integer ones), on a thread pool in the CLI. Where no shared memory can be made (a page that isn't cross-origin isolated), the runtime's ordinary code runs instead, chosen once per session: for products, the ordinary WebAssembly SIMD kernel where it loads, else TypeScript. Each element of a product is summed in the same order whatever the thread count, so a result is bit-identical across thread counts on one kernel. The host lays out memory, and `boundary.rs` checks every region in safe code before any pointer is read.
 
 Source: [`engine/nd/src/lib.rs, lines 1–10`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/engine/nd/src/lib.rs#L1-L10)
 
@@ -169,9 +169,9 @@ Source: [`engine/nd/src/lib.rs, lines 1–10`](https://github.com/sagemathinc/sa
 
 ### The same runtime, in Node
 
-`src/cli.ts` runs Python, Sage (`--sage`), Magma, MATLAB or R programs, or a prompt, and serves the notebook (`sagebrush notebook`) and the LaTeX preview (`sagebrush latex`) on your computer. Everything, the engine's wasm included, is bundled into one JavaScript file, so it needs neither Python nor native libraries.
+`src/cli.ts` runs Python, Sage (`--sage`), Magma, MATLAB or R programs, or a prompt, and serves the notebook (`sagebrush notebook`) and the LaTeX preview (`sagebrush latex`) on your computer. The runtime, the engine's wasm included, is bundled into one JavaScript file, and `sagebrush latex` loads a second, `sagebrush-latex.cjs`, from beside it. So it needs neither Python nor native libraries.
 
-It's on npm (`npx sagebrush`), and the same bundle also builds as a self-contained executable (`scripts/build-cli.mjs`). A weekly job measures the npm package's install time and startup time.
+It's on npm (`npx sagebrush`), and the same bundles also build as a self-contained executable (`scripts/build-cli.mjs`). A weekly job measures the npm package's install time and startup time.
 
 Source: [`src/cli.ts, lines 43–55`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/src/cli.ts#L43-L55)
 
@@ -195,9 +195,9 @@ Source: [`src/board-open.ts, lines 1–14`](https://github.com/sagemathinc/sageb
 
 ### Local-first: the device is the truth
 
-Sync is backup and multi-device for a signed-in account. Everything works with it off. The workspace's operations go up in order, and data files go up once each, by SHA-256. Notebooks' contents sync as their patch logs; boards don't sync yet.
+Sync is backup and multi-device for a signed-in account. Everything works with it off. The workspace's operations go up in order, and data files go up once each, named by SHA-256; with end-to-end encryption, a file goes up sealed, at an address keyed with the account's secret instead. Notebooks' contents sync as their patch logs; boards don't sync yet.
 
-Slice 1 (the index and files) and notebooks' patch logs, merged by patchflow, are built. End-to-end encryption is decided as the one mode before sync opens to everyone, and is being built. One tab per device holds a Web Lock, opens the account socket and sends the outbox. After a lost ack, a resend is answered with the server's stored decision, so nothing is applied twice.
+Slice 1 (the index and files) and notebooks' patch logs, merged by patchflow, are built. End-to-end encryption is decided as the one mode before sync opens to everyone, and is being built: the client already seals index operations, files and notebooks' patches when it has the account's keys. One tab per device holds a Web Lock, opens the account socket and sends the outbox. After a lost ack, a resend is answered with the server's stored decision, so nothing is applied twice.
 
 Source: [`web/workspace/sync-client.ts, lines 1–10`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/workspace/sync-client.ts#L1-L10)
 
@@ -211,35 +211,35 @@ Source: [`web/sync-protocol/protocol.ts, lines 1–7`](https://github.com/sagema
 
 ### A Durable Object per account
 
-For the account socket, the Worker authenticates the session, then talks to exactly one object: the account's. It holds each device's account socket, decides each device's index operations once, in order, pins the blobs (stored in R2) that batches name, and tells the account's other devices when something changed.
+The account's object keeps its workspace index and the operation log behind it. It decides each device's operations once, in order (a resend gets the same answer), gives each accepted one its place in the log, and counts the files they name, whose bytes are in R2. Every device applies the log in that order with one shared reducer, so all of them reach the same index.
 
-Durable Objects are Cloudflare's single-threaded objects with their own SQLite storage: one instance per name, worldwide. The account object is named `acct:` plus the account's hash. The hibernation API keeps idle sockets cheap. Under end-to-end encryption the index ops become sealed, so the server stops keeping an index of its own.
+Durable Objects are Cloudflare's single-threaded objects with their own storage: one instance per name, worldwide. A data file's overwrite keeps the old bytes as a version on the server. Under end-to-end encryption the index operations are sealed, so the server stops keeping an index of its own.
 
 Source: [`design/sync-server.md, lines 120–179`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/design/sync-server.md?plain=1#L120-L179)
 
 ### A Durable Object per document
 
-Each notebook's, board's or chat's patch log is its own object. It checks the patch graph (each client's patches numbered consecutively, every parent present) but never parses the patches themselves, and appends each batch in one transaction, with a compare-and-swap on the head when a writer asks for one (an agent's write does).
+Each notebook's, board's or chat's patch log is its own object. It checks the patch graph (each client's patches numbered consecutively, every parent present) but never parses the patches themselves, and stores each batch as one row, with a compare-and-swap on the head when a writer asks for one (an agent's write does).
 
-Since the server never reads document contents, the merge happens on devices, with patchflow, the patch-merge library also used by CoCalc. Writes reach it through its owner's account object, which authenticates and admits them; a live document socket attaches to it directly, with a one-time ticket from that account object.
+Since the server never reads document contents, the merge happens on devices, with patchflow, the patch-merge library also used by CoCalc. A batch reaches the document through its owner's account object, which first pins the files the batch names.
 
-Source: [`design/sync-server.md, lines 180–209`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/design/sync-server.md?plain=1#L180-L209)
+Source: [`design/sync-server.md, lines 180–246`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/design/sync-server.md?plain=1#L180-L246)
 
 ## Sharing
 
 ### Sharing a collection
 
-You sign in with CoCalc (OAuth with PKCE). The page hashes each file, asks which ones the server lacks, uploads only those, then commits a version `{title, license, files}`. A share is `/s/<id>`, and a frozen version is `/s/<id>@<hash prefix>`.
+On sagebrush.space you sign in through a managed identity provider, into a Sagebrush account. The page hashes each file, asks which ones the server lacks, uploads only those, then commits a version `{title, license, files}`. A share is `/s/<id>`, and a frozen version is `/s/<id>@<hash prefix>`.
 
-The session is a `__Host-` cookie, stored on the server only as its SHA-256. The same sign-in and account hash are reused by sync. Shared code runs in the runner, with no fallback.
+The older sign-in with CoCalc (OAuth with PKCE) applies only where no provider is configured, as in the MIT sharing server (`web/share/`); a self-hosted site has accounts of its own. Sync uses the same sign-in. Shared code runs in the runner, with no fallback.
 
-Source: [`web/share-client/upload.ts, lines 1–5`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/share-client/upload.ts#L1-L5)
+Source: [`web/cloud/share/server.ts, lines 1–18`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/cloud/share/server.ts#L1-L18)
 
 ### D1 and R2, without a shared transaction
 
-Each upload is its own R2 object. Bytes are reserved by one conditional INSERT before they go up. A write that depends on an earlier check ends in one D1 batch, with a guard row. R2 deletes go through an outbox.
+Sharing's records (in D1) and its file bytes (in R2) can't share a transaction. So bytes are reserved before they go up, a write that depends on an earlier check commits whole or not at all, and deletions wait in a queue until the bytes are gone.
 
-So any failure leaves a state that the scheduled job finishes. Deduplication is per account, so nobody learns whether someone else has a file. A deleted CoCalc account keeps a tombstone, by hash, and CoCalc's signed purge requests delete all of an account's data.
+So any failure leaves a state that the scheduled job finishes. Each upload is stored on its own, and deduplication is per account, so nobody learns whether someone else has a file. Deleting an account deletes all of its data.
 
 Source: [`web/share/server.ts, lines 24–49`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/share/server.ts#L24-L49)
 
@@ -247,17 +247,17 @@ Source: [`web/share/server.ts, lines 24–49`](https://github.com/sagemathinc/sa
 
 Shared files are served only from the configured files origin (`web/content-domains.mts`), only through a collection that has them, and always as `application/octet-stream` attachments with a sandboxing CSP. An uploaded `.html` or `.svg` can never become a page.
 
-Files are named by their hash, so they're cached in the browser for good. Range requests work, so code that reads part of a large file doesn't download it all. "Not shared" and "absent" are the same 404.
+Files are named by their hash, so a response is marked immutable and may be cached by the browser for a year. Range requests work, so code that reads part of a large file doesn't download it all. "Not shared" and "absent" are the same 404.
 
-Source: [`web/share/files.ts, lines 1–12`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/share/files.ts#L1-L12)
+Source: [`web/share/files.ts, lines 1–71`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/share/files.ts#L1-L71)
 
 ## Cloud and deploy
 
 ### Open core, source-available servers
 
-Everything that runs in a browser or on your computer is MIT/Apache, as are the sync protocol and its client. The code for sagebrush.space's own servers is in `web/cloud/`, source-available under MS-RSL and in no download, built on that open protocol.
+Everything that runs in a browser, or on your computer from the CLI or the desktop app, is MIT/Apache, as are the sync protocol and its client. The code for sagebrush.space's own servers is in `web/cloud/`, source-available under MS-RSL, built on that open protocol.
 
-The repository also keeps MIT versions of the sharing and sync servers (`web/share/`, `web/sync/`), which its tests run; the links in Sharing point to them, and those in Sync to the server's design. `web/cloud/` also packages a whole site as one container, for trying Sagebrush self-hosted. What you run locally, from the CLI or the desktop app, needs no server at all.
+`web/cloud/` also packages a whole site, its sharing and sync servers included, as a self-hosted server: a download and a container image, built from that source-available code, for trying Sagebrush on your own computer. The repository also keeps MIT versions of the sharing and sync servers (`web/share/`, `web/sync/`), which its tests run; most links in Sharing point to them (the sign-in's to the hosted server), and those in Sync to the server's design. What you run from the CLI or the desktop app needs no server at all.
 
 ### Cloudflare: Workers, Durable Objects, D1, R2
 
