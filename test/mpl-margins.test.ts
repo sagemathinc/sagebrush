@@ -91,3 +91,19 @@ print([h > 20 for x, y, w, h in a])
 `);
   assert.deepEqual(out.trim().split("\n"), ["True True", "[True, True]"]);
 });
+
+test("fixed-aspect panels keep their own margins: a neighbour's title doesn't move or shrink an image", () => {
+  // (two identical images in one column, a title only beside the upper one: they keep one x position and width,
+  // as master and matplotlib place them)
+  const out = run(AREAS + `
+import matplotlib.pyplot as plt
+fig, axs = plt.subplots(2, 2)
+for r in range(2):
+    axs[r][0].imshow([[1, 2], [3, 4]])
+    axs[r][1].step([0, 1, 2], [0, 1, 0], where="post")
+axs[0][1].set_title("Steps")
+a = areas(fig)
+print(a[0][0] == a[2][0] and a[0][2] == a[2][2])
+`);
+  assert.equal(out.trim(), "True");
+});
