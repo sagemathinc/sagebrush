@@ -3681,6 +3681,10 @@ class Axes:
         subplots_adjust or tight_layout set)."""
         W, H = self.figure._size
         _, _, w, h = self._rect
+        if getattr(self, "_cb_exact", False):
+            # (a colorbar placed by its geometry: its length there now, the subplot parameters as they are when drawn)
+            b = self.get_position(original=True)
+            w, h = b.width, b.height
         grid = getattr(self, "_grid", None)
         fig = self.figure
         if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
@@ -4197,6 +4201,13 @@ class Figure:
                 bb = position(ax, original=True)
                 p.options["exact"] = True
                 return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
+        if getattr(ax, "_cb_box", False):
+            # (an Axes a colorbar below or above took room from: its box as matplotlib's geometry leaves it, after its
+            # aspect, at the colorbar's panchor)
+            from matplotlib._axes_geometry import position
+            bb = position(ax)
+            p.options["exact"] = True
+            return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
         return p, ax._draw_rect()
 
     def _frame(self):
@@ -5031,20 +5042,25 @@ class ContourSet:
         return (self.levels[0], self.levels[-1])
 
 
+_CB_XLABEL_SHIFT = 2  # (px: a colorbar below its Axes, its label moved away from the strip to matplotlib's place)
+
+
 class Colorbar:
     """A colorbar in its own axes (cax), ticks and a label on the right: a contour
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
     a scatter colored by values, a ScalarMappable)."""
 
-    def __init__(self, mappable, cax, plain=False):
-        self.mappable, self.ax = mappable, cax
+    def __init__(self, mappable, cax, orientation="vertical", plain=False):
+        self.mappable, self.ax, self.orientation = mappable, cax, orientation
+        across = orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
         from matplotlib.colors import LogNorm
         # (a log norm's colorbar, unless boundaries or values given (their own scale): its long axis log, as
         # matplotlib's)
         log = not plain and isinstance(getattr(mappable, "norm", None), LogNorm)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
             L = mappable.levels
-            rects = [(0.0, L[i], 1.0, L[i + 1] - L[i]) for i in builtin_range(len(L) - 1)]
+            rects = [(L[i], 0.0, L[i + 1] - L[i], 1.0) if across else (0.0, L[i], 1.0, L[i + 1] - L[i])
+                     for i in builtin_range(len(L) - 1)]
             cax._prims = [Rects(rects, colors=list(mappable._band))]
             lo, hi = L[0], L[-1]
         else:
@@ -5063,32 +5079,50 @@ class Colorbar:
             if not hi > lo:
                 # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
                 lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
-            # (256 rows of the colormap, the highest value at the top)
+            # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
-            px = np.zeros((256, 1, 4), dtype=np.uint8)
+            px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
             for i in builtin_range(256):
-                r, g, b = _rgb(colormap((255 - i) / 255, cmap or _default_cmap()))
-                px[i, 0] = (r, g, b, 255)
-            cax._prims = [Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar from %s to %s" % (_short(lo), _short(hi)))]
+                if across:
+                    px[0, i] = tuple(_rgb(colormap(i / 255, cmap or _default_cmap()))) + (255,)
+                else:
+                    px[i, 0] = tuple(_rgb(colormap((255 - i) / 255, cmap or _default_cmap()))) + (255,)
+            what = "colorbar from %s to %s" % (_short(lo), _short(hi))
+            cax._prims = [Image(_png_url(px), lo, hi, 0.0, 1.0, first_col_x=lo, what=what) if across else
+                          Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]
         self.vmin, self.vmax = lo, hi
-        cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
-                          "yaxis_side": "right", "_colorbar": True})
+        if across:
+            # (its label where matplotlib's is: below the strip 2 px further than an Axes' x label is drawn here, above
+            # it where an x label above is drawn, #4881)
+            self._label_shift = 0 if cax._opts.get("xaxis_side") == "top" else _CB_XLABEL_SHIFT
+            cax._opts.update({"xmin": lo, "xmax": hi, "ymin": 0.0, "ymax": 1.0, "margins": 0, "yticks": [],
+                              "_colorbar": True, "xlabel_pad": self._label_shift})
+        else:
+            cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
+                              "yaxis_side": "right", "_colorbar": True})
+        # (the long axis's scale: log for a log norm; a colorbar axes reused, its earlier bar's log scale not kept)
+        get_scale, set_scale = getattr(cax, "get_%sscale" % self._long()), getattr(cax, "set_%sscale" % self._long())
         if log:
-            cax.set_yscale("log")
-        elif cax.get_yscale() != "linear":
-            # (a colorbar axes reused, its earlier bar's log scale not kept: linear, as matplotlib's)
-            cax.set_yscale("linear")
+            set_scale("log")
+        elif get_scale() != "linear":
+            set_scale("linear")
+
+    def _long(self):
+        # (the axis the values run along: y, x for a horizontal colorbar)
+        return "x" if self.orientation == "horizontal" else "y"
 
     def set_label(self, label="", labelpad=None, **kw):
-        self.ax._opts["ylabel"] = str(label)
+        self.ax._opts[self._long() + "label"] = str(label)
         if labelpad is not None:
-            self.ax._opts["ylabel_pad"] = float(labelpad) * PT
+            # (an x label's pad beyond matplotlib's default 4 points, which its place already holds)
+            pad = float(labelpad) - (4 if self._long() == "x" else 0)
+            self.ax._opts[self._long() + "label_pad"] = pad * PT + (self._label_shift if self._long() == "x" else 0)
 
     def set_ticks(self, ticks, labels=None, **kw):
-        self.ax.set_yticks(ticks, labels)
+        getattr(self.ax, "set_%sticks" % self._long())(ticks, labels)
 
     def set_ticklabels(self, labels, **kw):
-        self.ax.set_yticklabels(labels)
+        getattr(self.ax, "set_%sticklabels" % self._long())(labels)
 
 
 _NO_MAPPABLE = ("No mappable was found to use for colorbar creation. First define a mappable such as an image "
@@ -5118,16 +5152,33 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         fx, fy, fw, fh = parent._rect
         if getattr(parent, "_cb_rect", None) is None:
             parent._cb_rect = parent._rect
-        parent._rect = (fx, fy, fw * 0.82, fh)
-        cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
-        cax._opts["exact"] = parent._opts.get("exact", False)
+        if g["location"] in ("bottom", "top"):
+            # (below or above the Axes, as matplotlib's make_axes: the Axes' height less the colorbar's fraction and
+            # pad, the colorbar placed by its geometry)
+            room = fh * (g["fraction"] + g["pad"])
+            parent._rect = (fx, fy if g["location"] == "bottom" else fy + room, fw, fh - room)
+            cax = Axes(fig, (fx, fy + fh - fh * g["fraction"] if g["location"] == "bottom" else fy, fw, fh * g["fraction"]))
+            # (the colorbar drawn where matplotlib's geometry puts it; above, its ticks and label above it)
+            cax._cb_exact = True
+            if g["location"] == "top":
+                cax._opts["xaxis_side"] = "top"
+        else:
+            parent._rect = (fx, fy, fw * 0.82, fh)
+            cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
+        # (a horizontal one's panel exactly its box, as a 3-D Axes' colorbar's)
+        cax._opts["exact"] = parent._opts.get("exact", False) or getattr(cax, "_cb_exact", False)
         if getattr(parent, "name", None) == "3d":
             # (a 3-D Axes is placed as matplotlib places it: its colorbar too)
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
+        if g["location"] in ("bottom", "top") and getattr(parent, "name", None) != "3d":
+            # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
+            # its _draw_rect)
+            parent._cb_box = True
         fig.axes.append(cax)
-    cb = Colorbar(mappable, cax, plain=kw.get("boundaries") is not None or kw.get("values") is not None)
+    orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
+    cb = Colorbar(mappable, cax, orientation, plain=kw.get("boundaries") is not None or kw.get("values") is not None)
     if kw.get("label"):
         cb.set_label(kw["label"])
     if current is not None:
