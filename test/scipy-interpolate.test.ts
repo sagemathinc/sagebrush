@@ -61,3 +61,52 @@ print(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)))
 `);
   assert.equal(out, "scipy.interpolate\nTrue True\n3.375000000000001\n"); // (as SciPy prints it)
 });
+
+test("scipy.interpolate.interp1d: a few float points (the fast path) as the general evaluation, on a grid", () => {
+  // (interp1d.__call__ takes a float, a float64 scalar or 0-d array, or up to 16 float points point by point;
+  // each answer here is compared with _Interpolator1D.__call__'s, the general path, in type, dtype, shape,
+  // strides, values (float.hex) and error; and an ascending x skips the sort with the sorted gathers' copies)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+from scipy.interpolate import _Interpolator1D
+nan, inf = float('nan'), float('inf')
+def key(f, xn):
+    try:
+        r = f(xn)
+    except Exception as e:
+        return ('E', type(e).__name__, str(e))
+    vals = [complex(v) for v in np.asarray(r, dtype=complex).ravel().tolist()]
+    return (type(r).__name__, str(r.dtype), r.shape, r.strides,
+            [(v.real.hex() if v.real == v.real else 'nan', v.imag.hex() if v.imag == v.imag else 'nan') for v in vals])
+x = np.array([-1.0, 0.0, 0.5, 0.5, 2.0, 3.5])
+ys = [(np.array([1.0, -2.0, 0.25, 4.0, 1e300, -0.0]), -1),
+      (np.array([[1.0, 2.0], [0.0, -1.0], [3.0, 3.0], [5.0, 1.0], [2.0, 2.0], [7.0, -7.0]]), 0),
+      (np.array([[1.0, 0.0, 3.0, 5.0, 2.0, 7.0], [2.0, -1.0, 3.0, 1.0, 2.0, -7.0]]), -1),
+      (np.array([1, 2, 3, 4, 5, 6]), 0),
+      (np.array([1 + 1j, 2, 3j, 4, 5, 6]), 0)]
+fills = [dict(), dict(bounds_error=False), dict(bounds_error=False, fill_value=0.5),
+         dict(fill_value='extrapolate'), dict(bounds_error=False, fill_value=(-1.0, 1.0)),
+         dict(bounds_error=False, fill_value=1j)]
+pts = [-2.0, -1.0, 0.0, 0.25, 0.5, 1.0, 3.5, 4.0, nan, inf, -inf]
+xns = pts + [np.float64(0.75), np.array(1.25), [0.0, 0.3, 5.0], np.array([0.5, -3.0]), [0.1] * 16]
+n = bad = 0
+for kind in ['linear', 'nearest', 'nearest-up', 'previous', 'next']:
+    for y, axis in ys:
+        for fk in fills:
+            f = interp1d(x, y, kind=kind, axis=axis, **fk)
+            for xn in xns:
+                n += 1
+                if key(f, xn) != key(lambda v: _Interpolator1D.__call__(f, v), xn):
+                    bad += 1
+                    print('differs', kind, y.dtype, axis, fk, xn)
+fast = sum(interp1d(x, ys[0][0], kind=k, bounds_error=False)._evaluate_points([0.25, 9.0]) is not None
+           for k in ['linear', 'nearest', 'nearest-up', 'previous', 'next'])
+print(n, bad, fast)
+xs = np.array([0.0, 1.0, 1.0, 2.0]); yv = np.array([[1.0, 2.0, 3.0, 4.0]])
+for copy in (True, False):
+    g = interp1d(xs, yv, copy=copy)
+    print(g.x is xs, g.y is yv, g.x.tolist() == xs.tolist(), g.y.flags['C_CONTIGUOUS'], g.y.tolist() == yv.tolist())
+`);
+  assert.equal(out, "2400 0 5\nFalse False True True True\nFalse False True True True\n");
+});
