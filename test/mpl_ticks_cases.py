@@ -199,3 +199,21 @@ r3("minor ticks widened a log view, log set again", lambda ax: (ax.semilogx([1, 
 # labels by position on automatic ticks, then a scale set again: matplotlib's default formatter's labels
 r3("positional labels, a scale set again", lambda ax: (ax.set_xticklabels(["FirstCustom", "SecondCustom"]), ax.set_xscale("linear"), L(ax.get_xticklabels()))[2])
 r3("no labels, a scale set again", lambda ax: (ax.set_xticklabels([]), ax.set_xscale("linear"), L(ax.get_xticklabels()))[2])
+# labelrotation by which (the major labels', the minor ones', both), one angle mod 360 (1e20 is 280, nan and inf nan),
+# matplotlib's modes ('default', 'auto', (mode, angle)) and its error for another
+def by_which(which, axis="y"):
+    def f(ax):
+        getattr(ax, "set_%sticks" % axis)([.2], ["M"]); getattr(ax, "set_%sticks" % axis)([.5], ["m"], minor=True)
+        ax.tick_params(axis=axis, which=which, labelrotation=45)
+        return [R(getattr(ax, "get_%sticklabels" % axis)(minor=m)) for m in (False, True)]
+    return f
+for w in ("major", "minor", "both"):
+    r3("labelrotation which=%s" % w, by_which(w))
+    r3("x labelrotation which=%s" % w, by_which(w, "x"))
+def angle(v):
+    def f(ax):
+        ax.set_yticks([.5], ["L"], rotation=45); ax.tick_params(axis="y", labelrotation=v)
+        return R(ax.get_yticklabels())
+    return f
+for v in (1e20, 280, -30, 720.5, float("nan"), float("inf"), "default", "auto", ("default", 400), ("auto", -10), "sideways", ("up", 3)):
+    r3("labelrotation %r" % (v,), angle(v))

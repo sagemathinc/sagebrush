@@ -256,4 +256,24 @@ t.set_ylabel("twin")
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (labelrotation nan (and inf, nan mod 360): the labels left out, as matplotlib's layout leaves them; 1e20 turned
+    # 280, as matplotlib's reports it)
+    ("nonfinite_rotated_yticklabels", """
+fig, axs = plt.subplots(1, 3)
+for ax, rot in zip(axs, [float("nan"), float("inf"), 1e20]):
+    ax.set_yticks([0, 1], ["a wide label", "b"])
+    ax.tick_params(axis="y", labelrotation=rot)
+    ax.set_ylabel("y")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("nonfinite_rotated_xticklabels", """
+fig, axs = plt.subplots(2, 1)
+for ax, rot in zip(axs, [float("nan"), 0]):
+    ax.set_xticks([0, 1], ["a wide label", "b"])
+    ax.tick_params(axis="x", labelrotation=rot)
+    ax.set_xlabel("x label")
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]

@@ -86,7 +86,7 @@ for which in ("major", None, "both"):
 test("turned y tick labels drawn where matplotlib 3.11.1 puts them, major and minor, on the left and on a twin's right, by each way of asking", () => {
   // (each label's drawn point (the end of its baseline nearer the axis, from which it is drawn) from its anchor (the
   // tick's end and pad), y down, in pixels at 100 dpi: matplotlib 3.11.1's for 'a' (major) and 'c' (minor), from its
-  // Text._get_layout, DejaVu Sans measured; Sagebrush estimates the width, within 0.6 of these)
+  // Text._get_layout, DejaVu Sans measured; Sagebrush measures as its Agg renderer does, within 0.05 of these)
   const want: Record<string, [string, number, number]> = {
     "left 45": ["end", -2.36, 2.19], "left 90": ["end", -3.34, -5.28], "left 330": ["end", -5.28, 8.36], "left 135": ["start", -2.36, 3.45],
     "right 45": ["start", 7.46, 8.55], "right 90": ["end", 10.55, -5.28], "right 330": ["start", 1.67, 3.86], "right 135": ["end", 7.46, -2.92],
@@ -126,7 +126,7 @@ print(json.dumps(res))`]);
     for (const [lab, a, x, y, r, about] of got[k]) {
       const my = lab === "c" && k in minor ? minor[k] : dy;
       assert.equal(a, anchor, `${k} ${lab}`);
-      assert.ok(Math.abs(x - dx) <= 1 && Math.abs(y - my) <= 1, `${k} ${lab}: ${x} ${y}, matplotlib ${dx} ${my}`);
+      assert.ok(Math.abs(x - dx) <= 0.05 && Math.abs(y - my) <= 0.05, `${k} ${lab}: ${x} ${y}, matplotlib ${dx} ${my}`);
       assert.equal(r, -rot, `${k} ${lab}`);
       assert.ok(about, `${k} ${lab}: turned about its drawn point`);
     }
@@ -146,4 +146,104 @@ l0, l90, l45 = box(0, False), box(90, False), box(45, False)
 r0, r90 = box(0, True), box(90, True)
 print(l90[0] < l45[0] < l0[0], 13.89 + 10 <= l90[0], r90[0] + r90[2] > r0[0] + r0[2], 640 - (r90[0] + r90[2]) >= 13.89 + 10)`]);
   assert.equal(out, "True True True True\n");
+});
+
+// (the review of #4926: which=, the minor labels' room, a turned label's reach below, a colorbar's, longer labels,
+// hidden ones, one angle, non-finite ones; the numbers are matplotlib 3.11.1's, at 100 dpi, y down)
+const PANELS = `import re, math, matplotlib.pyplot as plt
+def panels(fig):
+    svg = fig._svg()
+    return svg, [[float(v) for v in m.split()] for m in re.findall(r'data-box="([^"]*)"', svg)]
+def turned(svg, label):
+    # (each drawn label: its rotation, upright 0)
+    return [-float(m) if m else 0.0 for m in re.findall(r'<text [^>]*?(?:transform="rotate\\(([-\\d.]+) [^>]*)?>' + re.escape(label) + '</text>', svg)]
+`;
+
+test("labelrotation by which=, as matplotlib's: minor turns the minor labels only, both both, major the major ones; host and twin", () => {
+  const out = run(["-c", PANELS + `
+for twin in (False, True):
+    for which in ("minor", "both", "major"):
+        fig, ax = plt.subplots()
+        t = ax.twinx() if twin else ax
+        t.set_yticks([.2], ["MAJ"]); t.set_yticks([.5], ["mn"], minor=True)
+        t.tick_params(axis="y", which=which, labelrotation=45)
+        svg, _ = panels(fig)
+        print(twin, which, turned(svg, "MAJ"), turned(svg, "mn"))
+        plt.close(fig)`]);
+  const rows = ["minor [0.0] [45.0]", "both [45.0] [45.0]", "major [45.0] [0.0]"];
+  assert.equal(out, rows.map((r) => "False " + r).concat(rows.map((r) => "True " + r)).join("\n") + "\n");
+});
+
+test("turned labels fit the figure as matplotlib's do: a minor-only one on either side, one turned 270 at the axis's foot, a colorbar's", () => {
+  // (matplotlib 3.11.1's turned boxes: 'WIDE' at 45 degrees 36.69 px wide; '123456' at 270 reaching 48.72 px below
+  // its tick, its box ending at y=475.92 of 480; a colorbar's '0' at 45 degrees 16.19 px wide, ending at x=350.96 of
+  // 400; each wholly inside its canvas)
+  const out = run(["-c", PANELS + `
+for twin in (False, True):
+    fig, ax = plt.subplots()
+    t = ax.twinx() if twin else ax
+    t.set_yticks([]); t.set_yticks([.5], ["WIDE"], minor=True, rotation=45)
+    _, (b, *_) = panels(fig)
+    print("wide", twin, round(b[0] - 6 - 36.69, 2) >= 0 if not twin else round(b[0] + b[2] + 6 + 36.69, 2) <= 640)
+    fig, ax = plt.subplots()
+    t = ax.twinx() if twin else ax
+    t.set_ylim(0, 1); t.set_yticks([0], ["123456"], rotation=270)
+    _, (b, *_) = panels(fig)
+    print("270", twin, b[1] + b[3] + 48.72 <= 480, b[1] + b[3] > 400)
+for rot in (0, 45):
+    fig, ax = plt.subplots(figsize=(4, 3))
+    cb = fig.colorbar(ax.imshow([[0, 1], [1, 0]], aspect="auto"))
+    cb.ax.set_yticks([.5], ["0"], rotation=rot)
+    _, (a, b) = panels(fig)
+    print("colorbar", rot, b[0] + b[2] + 6 + (16.19 if rot else 9.0) <= 400, b[0] if rot == 0 else "")
+    plt.close("all")`]);
+  assert.equal(out, "wide False True\n270 False True True\nwide True True\n270 True True True\ncolorbar 0 True 362.47\ncolorbar 45 True \n");
+});
+
+test("a longer turned label's drawn point is matplotlib's: a twin's 'minimum' and '111.111' at 45 degrees", () => {
+  // (matplotlib 3.11.1: the start of the baseline 7.78 px right of the anchor and 50.36 below it for 'minimum', 7.46
+  // and 43.20 for '111.111', DejaVu Sans measured)
+  const out = run(["-c", PANELS + `
+fig, ax = plt.subplots()
+t = ax.twinx()
+t.set_yticks([.3, .6], ["minimum", "111.111"], rotation=45)
+svg, (b, *_) = panels(fig)
+for lab, v in (("minimum", .3), ("111.111", .6)):
+    m = re.search(r'<text x="([-\\d.]+)" y="([-\\d.]+)" text-anchor="start"[^>]*>' + re.escape(lab) + '<', svg)
+    print(lab, round(float(m[1]) - (b[0] + b[2] + 6), 1), round(float(m[2]) - (b[1] + b[3] * (1 - v)), 1))`]);
+  assert.equal(out, "minimum 7.8 50.4\n111.111 7.5 43.2\n");
+});
+
+test("hidden y tick labels take the same room at any rotation; 1e20 is 280, drawn and laid out alike; nan and inf draw nothing", () => {
+  // (matplotlib 3.11.1 reports 1e20 as 280 and places both alike; a label turned nan or inf (nan mod 360) it draws
+  // nowhere, nor the y label it places from that label's nan box: no nan in the SVG, the frame and x labels as without)
+  const out = run(["-c", PANELS + `
+def one(**kw):
+    fig, ax = plt.subplots()
+    ax.set_yticks([.5], [kw.pop("label", "LABEL")]); ax.set_ylabel("why"); ax.tick_params(axis="y", **kw)
+    svg, (b, *_) = panels(fig)
+    plt.close(fig)
+    return re.sub(r"sbclip\\d+", "", svg), b
+hid = [one(label="HIDDEN LONG LABEL", labelleft=False, labelrotation=r)[1] for r in (0, 45, 90, 270)]
+print(all(h == hid[0] for h in hid))
+print(one(labelrotation=1e20) == one(labelrotation=280), one(labelrotation=280)[0] != one(labelrotation=0)[0])
+for r in (float("nan"), float("inf")):
+    svg, b = one(labelrotation=r)
+    print(re.search(r"\\bnan\\b|\\binf\\b", svg) is None, ">LABEL<" not in svg, ">why<" not in svg, all(math.isfinite(v) for v in b), svg.count(">0.0<") == 1)`]);
+  assert.equal(out, "True\nTrue True\nTrue True True True True\nTrue True True True True\n");
+});
+
+test("labelrotation's modes as matplotlib's: 'default' and 'auto' upright, (mode, angle) turned, another refused", () => {
+  const out = run(["-c", PANELS + `
+for v in ("default", "auto", ("default", 30), ("auto", 400)):
+    fig, ax = plt.subplots()
+    ax.set_yticks([.5], ["L"], rotation=45); ax.tick_params(axis="y", labelrotation=v)
+    svg, _ = panels(fig)
+    print(turned(svg, "L"), [t.get_rotation() for t in ax.get_yticklabels()])
+    plt.close(fig)
+try:
+    plt.gca().tick_params(axis="y", labelrotation="sideways")
+except ValueError as e:
+    print(e)`]);
+  assert.equal(out, "[0.0] [0.0]\n[0.0] [0.0]\n[30.0] [30.0]\n[40.0] [40.0]\n'sideways' is not a valid value for labelrotation. Supported values are 'auto', 'default'\n");
 });

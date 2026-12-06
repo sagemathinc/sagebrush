@@ -2985,16 +2985,20 @@ class Axes:
         which = kw.get("which", "major")
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+        rot = _labelrotation(kw["labelrotation"]) if kw.get("labelrotation") is not None else None
         if labelsize is not None:
             # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
                 if axis in (a, "both"):
                     self._opts["_%stick_size" % a] = self._opts["tick_size"]
-        if kw.get("labelrotation") is not None and axis in ("x", "both"):
-            self._opts["xtick_rotation"] = float(kw["labelrotation"])
-        if kw.get("labelrotation") is not None and axis in ("y", "both"):
-            self._opts["ytick_rotation"] = float(kw["labelrotation"])
+        # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360)
+        for a in ("x", "y"):
+            if rot is not None and axis in (a, "both"):
+                if which in ("major", "both"):
+                    self._opts[a + "tick_rotation"] = rot
+                if which in ("minor", "both"):
+                    self._opts["_" + a + "minor_rotation"] = rot
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
@@ -3801,6 +3805,8 @@ class Axes:
                 o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = _GroupWarned(self)
+        # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
+        o["text_measure"] = _tick_text_extent
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
@@ -3858,6 +3864,29 @@ def _rotation(r):
     if isinstance(r, str):
         return {"horizontal": 0.0, "vertical": 90.0}[r]
     return float(r) % 360
+
+
+def _labelrotation(r):
+    """tick_params' labelrotation as matplotlib's Tick takes it: an angle, a mode ('default' or 'auto', upright on an
+    Axes such as these, as matplotlib's) or (mode, angle); the angle mod 360, as Text.get_rotation reports it (1e20
+    is 280, nan stays nan)"""
+    if isinstance(r, str):
+        mode, angle = r, 0
+    elif isinstance(r, (tuple, list)):
+        mode, angle = r
+    else:
+        mode, angle = "default", r
+    if mode not in ("auto", "default"):
+        raise ValueError("%r is not a valid value for labelrotation. Supported values are 'auto', 'default'" % (mode,))
+    return float(angle) % 360
+
+
+def _tick_text_extent(s, px):
+    """(width, ascent, height) in pixels of a tick label s at size px (pixels at 100 dpi), as matplotlib's Agg renderer
+    measures DejaVu Sans (_tight_layout's measure)"""
+    from matplotlib._tight_layout import _line_extents
+    w, a, below, _ = _line_extents(s, px / PT, 100)
+    return w, a, a + below
 
 
 class _AxesFraction:
