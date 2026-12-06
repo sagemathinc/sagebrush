@@ -93,3 +93,26 @@ def held(ax, how):
 
 case("held ylim", lambda ax: held(ax, "set_ydata"))
 case("held xlim", lambda ax: held(ax, "set_xdata"))
+
+
+# values that aren't plain numbers in a 2-D array (dates, Decimals: NumPy's object array) read back as given, by repr
+from datetime import date
+from decimal import Decimal
+
+
+def dates(ax):
+    (l,) = ax.step([[date(2025, 1, j)] for j in (1, 2, 3)], [[10], [20], [30]], where="post")
+    out = [repr(v) for v in l.get_xdata()] + [repr(float(v)) for v in l.get_ydata()]
+    l.set_data([1, 2, 3], [4, 5, 6])
+    return out + [repr(float(v)) for v in l.get_ydata()]
+
+
+def decimal_nan(ax):
+    lines = ax.step([0, 1, 2], [[1, 10], [2, Decimal("NaN")], [3, 30]], where="post")
+    lines[1].set_ydata([40, 50, 60])
+    return [repr(float(v)) for v in lines[1].get_ydata()]
+
+
+case("2-D date column", dates)
+case("2-D Decimal column", lambda ax: [repr(v) for v in ax.step([[Decimal("0.10000000000000000002")]], [[2]], where="post")[0].get_xdata()])
+case("2-D Decimal NaN, set_ydata", decimal_nan)

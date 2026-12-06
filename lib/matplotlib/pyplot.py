@@ -149,6 +149,25 @@ def _first_dim_shape(v):
     return tuple(np.atleast_1d(a).shape)
 
 
+def _step_vertex(v):
+    """a step line's vertex as plot draws it: a float, None for a missing or non-finite value, else as given"""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return v
+    return f if math.isfinite(f) else None
+
+
+def _column(rows, j):
+    """column j of a 2-D array given as rows (a one-column array's only column): floats where every value of the
+    array is a number, as NumPy makes a float array of it, else the values as given, as its object array"""
+    import numpy as np
+    numeric = all(isinstance(v, (int, float, np.number)) for r in rows for v in r)
+    return [float(v) if numeric else v for v in (r[j if len(r) > 1 else 0] for r in rows)]
+
+
 def _list(v):
     if v is None:
         return None
@@ -231,10 +250,15 @@ class Line2D:
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
         # the drawn ones skip them)
         p = self._prim
+        if hasattr(p, "_step_where"):
+            # (a step line: its data as given, dates and Decimals too; its vertices are drawn as steps)
+            return list(p._xgiven)
         return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
 
     def get_ydata(self):
         p = self._prim
+        if hasattr(p, "_step_where"):
+            return list(p._ygiven)
         return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
 
     def set_data(self, *args):
@@ -273,10 +297,10 @@ class Line2D:
         p = self._prim
         where = getattr(p, "_step_where", None)
         if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
-            from numbers import Real
             sx, sy = _step_expand(p._xgiven, p._ygiven, where)
-            # (as plot draws them: floats, a non-finite value a gap, out of the limits)
-            p.xs, p.ys = ([(float(v) if math.isfinite(v) else None) if isinstance(v, Real) else v for v in s] for s in (sx, sy))
+            # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
+            # isn't a number (a date) as given)
+            p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -2057,11 +2081,10 @@ class Axes:
         for j, l in enumerate(lines):
             p = l._prim
             p._step_where = where
-            # (a one-column array broadcast against the other's columns; each column's values floats, as _list makes
-            # a 1-D one's and matplotlib's float array a column's)
-            col = lambda rows: [None if r[j if len(r) > 1 else 0] is None else float(r[j if len(r) > 1 else 0]) for r in rows]
-            p._xgiven = col(xs) if xcols else list(xs)
-            p._ygiven = col(ys) if cols else list(ys)
+            # (a one-column array broadcast against the other's columns; its values floats where all of the array's
+            # are numbers, as NumPy makes it a float array, else as given (dates, Decimals: an object array))
+            p._xgiven = _column(xs, j) if xcols else list(xs)
+            p._ygiven = _column(ys, j) if cols else list(ys)
             if xcols or cols:
                 # (each line drawn through its own columns' steps)
                 l._restep()
