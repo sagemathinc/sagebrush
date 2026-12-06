@@ -167,14 +167,24 @@ class Line2D:
         self.set_xdata(x)
         self.set_ydata(y)
 
+    def _hold_limits(self):
+        # (the Axes' data limits stay those of the data the line was plotted with, as matplotlib's dataLim, which
+        # set_xdata and set_ydata don't change: the line's box for autoscaling held as it is now)
+        p = self._prim
+        if "bbox" not in p.__dict__:
+            held = p.bbox()
+            p.bbox = lambda held=held: held
+
     def set_xdata(self, x):
         # (drawn as before; the values as given kept for get_xdata)
+        self._hold_limits()
         p = self._prim
         p.xs = [None if v is None else float(v) for v in _list(x)]
         p._xgiven = list(p.xs)
 
     def set_ydata(self, y):
         # (drawn as before; the values as given kept for get_ydata)
+        self._hold_limits()
         p = self._prim
         p.ys = [None if v is None else float(v) for v in _list(y)]
         p._ygiven = list(p.ys)
