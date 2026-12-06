@@ -3441,6 +3441,10 @@ def _binom_general(n, k):
         ch = getattr(par(), "characteristic", None)
         if callable(ch) and ch() > 0:
             raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if isinstance(k, (bytes, bytearray)):
+        # (bytes as their text, as Sage's Integer reads them: binomial(5,
+        # b'0x2') is 10)
+        k = bytes(k).decode("ascii", "replace")
     if isinstance(k, str):
         # (integer text is its integer, read as Integer reads it, with an
         # integer n: Sage's binomial(3, '0x2') is 3; with a real or rational
@@ -3459,7 +3463,9 @@ def _binom_general(n, k):
         one = par()(1) if callable(par) else 1.0
         if n in (float("inf"), float("-inf")):
             raise ValueError("cannot convert NaN or infinity to Pari float")
-        kq = _Fraction(k)
+        # (k's exact value: a RealField(80) k too, as Sage's binomial(RR(5),
+        # RealField(80)(2)) is 10.0000000000000)
+        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
         if kq.denominator != 1:
             # (the complement d = n - k, in n's field: binomial(n, d); with
             # e = n - d integral too, the shorter product of the two, as
@@ -3563,13 +3569,26 @@ def _binom_general(n, k):
     # (0 and the result in n's ring: binomial(QQ(3)/2, 0) is a rational 1,
     # binomial(3, '2') an Integer)
     rational = isinstance(n, _Fraction) and not isinstance(n, int)
+    if k <= 0 and not rational and not isinstance(n, int):
+        # (0 and 1 in n's own ring: binomial(CC(2), 0) is a complex 1 and
+        # binomial(SR(5), 0) a symbolic one, as Sage's)
+        par = getattr(n, "parent", None)
+        value = int(k == 0)
+        if callable(par):
+            return par()(value)
+        return type(n)(value) if isinstance(n, (float, complex)) else value
     if k < 0:
-        return _q(_Fraction(0)) if rational else _int_kind(n)(0) if isinstance(n, int) else 0
+        return _q(_Fraction(0)) if rational else _int_kind(n)(0)
     if isinstance(n, int) and 0 <= n < k:
         # (a factor n - i is 0, before any product or bound: a complement
         # rounded to n + 1 or past it, as binomial(999999, RealField(16)(-1.5))
         # and binomial(2^55 - 1, RR(-1.5)), is 0, as Sage's)
         return _int_kind(n)(0)
+    if isinstance(n, int) and n >= 0 and n - k < k:
+        # (the shorter product n - k: binomial(2^25, RR(2^25)) is 1 and
+        # binomial(2^25, RDF(2^25 - 1)) is 2^25, as Sage's, not past the
+        # 2^24-factor refusal below)
+        k = n - k
     if k > 1 << 24 and isinstance(n, (int, _Fraction)):
         # (a product of more than 2^24 factors, from a complement: refused,
         # never a loop that long)

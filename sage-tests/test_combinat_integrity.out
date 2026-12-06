@@ -172,3 +172,11 @@ OverflowError m must fit in an unsigned long
 OverflowError cannot convert float infinity to integer
 ValueError cannot convert float NaN to integer
 OverflowError cannot convert float infinity to integer
+10.0000000000000 Real Field with 53 bits of precision
+2.18750000000000 Real Field with 53 bits of precision
+1 Integer Ring
+33554432 Integer Ring
+1.00000000000000 Complex Field with 53 bits of precision
+1 Symbolic Ring
+10 Integer Ring
+1

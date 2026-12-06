@@ -172,3 +172,10 @@ for a in [(2**53 + 1, RR(0.5)), (257, RealField(8)(0.5)), (QQ(39)/5, RealField(4
     print(r, parent(r))
 for a in [(QQ(1)/3, RDF('+infinity')), (QQ(1)/3, RDF('NaN')), (QQ(1)/3, float('inf'))]:
     show(lambda: binomial(*a))
+# merged with the same audit's other fix: a real k of another precision, an
+# integral k past 2^24 through the shorter product, k = 0 in n's own ring,
+# bytes for k, and a letter with no int() in a small integer alphabet
+for a in [(RR(5), RealField(80)(2)), (RR(7)/2, RealField(80)(1)/2), (2**25, RR(2**25)), (2**25, RDF(2**25 - 1)), (CC(2), 0), (SR(5), 0), (Integer(5), b'0x2')]:
+    r = binomial(*a)
+    print(r, parent(r))
+print(Word([GF(4, 'a')(1)], alphabet=3))

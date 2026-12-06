@@ -173,3 +173,10 @@ for a in [(_sage_const_2 **_sage_const_53  + _sage_const_1 , RR(_sage_const_0p5 
     print(r, parent(r))
 for a in [(QQ(_sage_const_1 )/_sage_const_3 , RDF('+infinity')), (QQ(_sage_const_1 )/_sage_const_3 , RDF('NaN')), (QQ(_sage_const_1 )/_sage_const_3 , float('inf'))]:
     show(lambda: binomial(*a))
+# merged with the same audit's other fix: a real k of another precision, an
+# integral k past 2^24 through the shorter product, k = 0 in n's own ring,
+# bytes for k, and a letter with no int() in a small integer alphabet
+for a in [(RR(_sage_const_5 ), RealField(_sage_const_80 )(_sage_const_2 )), (RR(_sage_const_7 )/_sage_const_2 , RealField(_sage_const_80 )(_sage_const_1 )/_sage_const_2 ), (_sage_const_2 **_sage_const_25 , RR(_sage_const_2 **_sage_const_25 )), (_sage_const_2 **_sage_const_25 , RDF(_sage_const_2 **_sage_const_25  - _sage_const_1 )), (CC(_sage_const_2 ), _sage_const_0 ), (SR(_sage_const_5 ), _sage_const_0 ), (Integer(_sage_const_5 ), b'0x2')]:
+    r = binomial(*a)
+    print(r, parent(r))
+print(Word([GF(_sage_const_4 , 'a')(_sage_const_1 )], alphabet=_sage_const_3 ))
