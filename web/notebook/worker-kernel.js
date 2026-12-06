@@ -12,6 +12,9 @@
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 // the flush request's bit in the interrupt word (src/runtime/interrupt.ts INTR_FLUSH), and how often it is set
 const INTR_FLUSH = 16, FLUSH_MS = 200;
+// (the longest a hold keeps this worker's messages back: a hold waits for a save, and a save that never settles must not
+// keep a run's done, and every message after it, from arriving: a cell that never finished, #4894)
+const HOLD_MS = 10000;
 
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
@@ -240,9 +243,20 @@ export class WorkerKernel {
     this.targetSink = () => null;
   }
 
-  /** Hold the current worker's later messages until `p` settles (whatever it settles to), then deliver them in order. */
+  /** Hold the current worker's later messages until `p` settles (whatever it settles to), or HOLD_MS passes, then deliver
+   * them in order; a hold given up at its bound is said (the console, and a "holdStalled" event), never waited on further. */
   holdMessages(p) {
-    const h = (this.held = (this.held ?? Promise.resolve()).then(() => p).then(() => {}, () => {}));
+    const ms = globalThis.__sbHoldMs ?? HOLD_MS;
+    let timer;
+    const bounded = new Promise((settle) => {
+      timer = setTimeout(() => {
+        console.warn(`sagebrush: the interpreter's messages were held ${ms / 1000} s for a save that hasn't finished; delivering them now`);
+        this.emit("holdStalled", ms);
+        settle();
+      }, ms);
+      Promise.resolve(p).then(settle, settle);
+    }).finally(() => clearTimeout(timer));
+    const h = (this.held = (this.held ?? Promise.resolve()).then(() => bounded).then(() => {}, () => {}));
     h.then(() => { if (this.held === h) this.held = null; });
   }
 
