@@ -178,8 +178,9 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
 {
   const pr = (files, env = {}) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge", ...env });
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
-  // (records: source scans only, the generated records gate; every pull request has it, Dec 1 2026)
-  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate"];
+  // (checks-suites runs checks.3 beside checks, under the same condition; records: source scans only, the generated
+  // records gate; every pull request has it, Dec 1 2026)
+  const LIGHT = ["changes", "checks", "checks-suites", "ci", "records", "size-base", "size-gate"];
   for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["src/a.ts", "web/board/b.ts", "magma-tests/x.m"], ["engine/poly/src/lib.rs"], ["engine/mp/src/c.rs", "src/x.ts"]]) {
     const off = pr(files), on = pr(files, { CI_PR_LIGHT: "true" });
     assert.equal(on.pr_light, "true", files.join());
@@ -208,7 +209,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.ok(runSet(on, PR).has("web-artifacts"), `${files.join()}: light keeps web-artifacts`);
     assert.ok(runSet(off, PR).has("web-artifacts"), `${files.join()}: not light, the full tier runs it as before`);
     const base = pr(files.filter((f) => f === "src/compile.ts").length ? ["src/compile.ts"] : ["design/x.md"], { CI_PR_LIGHT: "true" });
-    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j)), [], `${files.join()}: nothing else beyond the light set`);
+    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "checks-suites", "size-base", "size-gate"].includes(j)), [], `${files.join()}: nothing else beyond the light set`);
     n += 4;
   }
   // (and a change outside them doesn't: the light set as before)

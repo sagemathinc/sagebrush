@@ -222,7 +222,8 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu
 // on GitHub's runners until Chrome layout parity is shown.)
 // (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
 // keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
-const Q7_HOSTED = ["checks", "export-controls", "lookalike-controls", "web-browser"];
+// (checks-suites, checks.3 split out of checks on Dec 3 2026, runs where checks runs)
+const Q7_HOSTED = ["checks", "checks-suites", "export-controls", "lookalike-controls", "web-browser"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);

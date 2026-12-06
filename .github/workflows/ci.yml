@@ -495,8 +495,7 @@ jobs:
           git diff --exit-code web/js-dependencies.json
           node scripts/build-cli.mjs
           node build/cli/pyjs.cjs --licenses | grep -q "JavaScript packages in the notebook page"
-          # (the offline catalog's own gate, plan-b8-offline §3: its eight rows on the build above, and their controls)
-          node scripts/web-tests.mjs run checks.3
+          # (checks.3, the offline catalog's gate and about 65 suites, runs in checks-suites, three shards beside this job)
           node scripts/offline-size-gate.mjs --check
           node scripts/web-tests.mjs run checks.4
           node scripts/third-party-notices.mjs --check
@@ -566,6 +565,44 @@ jobs:
         run: |
           python3 -m pip install nbclient==0.11.0
           python3 bench/notebooks/test_score.py
+
+  # checks.3 (the offline catalog's gate, plan-b8-offline §3, its controls and about 65 suites; the LaTeX CLI's PNG
+  # suite alone takes about 4 min) in three stable shards beside checks, on the same build, so neither job nears its
+  # timeout (it ran 661-908 s inside checks on Dec 3 2026)
+  checks-suites:
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      # (the same pins as checks: its suites read the same build)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts && node scripts/build-cli.mjs
+      - name: checks.3, shard ${{ matrix.shard }} of 3
+        run: node scripts/web-tests.mjs run checks.3 --shard ${{ matrix.shard }}/3
+
 
   # The tested base's size record (plan-growth-budget-r5 §1.1, §1.5): the
   # base's own push record when one is usable, else the base rebuilt once, in
@@ -2703,6 +2740,7 @@ jobs:
       - language-node
       - sprig
       - checks
+      - checks-suites
       - size-gate
       - web-sync
       - web-runner
@@ -2743,7 +2781,7 @@ jobs:
             ${{ needs.node-tests.result }}
             ${{ needs.language-node.result }}
             ${{ needs.sprig.result }}
-            ${{ needs.checks.result }} ${{ needs.size-gate.result }}
+            ${{ needs.checks.result }} ${{ needs.checks-suites.result }} ${{ needs.size-gate.result }}
             ${{ needs.web-sync.result }}
             ${{ needs.web-runner.result }} ${{ needs.web-export.result }} ${{ needs.web-runner-sync.result }} ${{ needs.web-artifacts.result }}
             ${{ needs.web-lookalike.result }} ${{ needs.web-sync-ops.result }}
