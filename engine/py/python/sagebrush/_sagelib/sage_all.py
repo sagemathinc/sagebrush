@@ -3387,11 +3387,21 @@ def binomial(n, k):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
+    if isinstance(n, int) and type(n) not in (int, _Integer):
+        # (a Python int subclass, bool: an int with a Python k, else an
+        # Integer, as Sage's binomial(True, -1) and binomial(True, Integer(-1)))
+        n = int(n) if isinstance(k, (int, float)) and type(k) is not _Integer else Integer(n)
     # (integer text for k reaches _binom_general's int(k), as Sage's
     # binomial(3, '2') is 3; a real n refuses text there)
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
-        return _math.comb(n, k)
+        return _int_kind(n)(_math.comb(n, k))
     return _binom_general(n, k)
+
+
+def _int_kind(n):
+    """The type of an integer result from an integer n: a Python int's an
+    int, an Integer's an Integer, as Sage's binomial."""
+    return int if type(n) is int else Integer
 
 
 def _symbolic(a):
@@ -3554,12 +3564,12 @@ def _binom_general(n, k):
     # binomial(3, '2') an Integer)
     rational = isinstance(n, _Fraction) and not isinstance(n, int)
     if k < 0:
-        return _q(_Fraction(0)) if rational else Integer(0) if isinstance(n, int) else 0
+        return _q(_Fraction(0)) if rational else _int_kind(n)(0) if isinstance(n, int) else 0
     if isinstance(n, int) and 0 <= n < k:
         # (a factor n - i is 0, before any product or bound: a complement
         # rounded to n + 1 or past it, as binomial(999999, RealField(16)(-1.5))
         # and binomial(2^55 - 1, RR(-1.5)), is 0, as Sage's)
-        return Integer(0)
+        return _int_kind(n)(0)
     if k > 1 << 24 and isinstance(n, (int, _Fraction)):
         # (a product of more than 2^24 factors, from a complement: refused,
         # never a loop that long)
@@ -3569,8 +3579,8 @@ def _binom_general(n, k):
         r = r * (n - i)
     if isinstance(n, int):
         # (an integer n: an Integer, as Sage's binomial(3, '2') and
-        # binomial(-3, 2) are)
-        return Integer(r // _math.factorial(k))
+        # binomial(-3, 2) are; a Python int's an int)
+        return _int_kind(n)(r // _math.factorial(k))
     if rational:
         return _q(_Fraction(r) / _math.factorial(k))
     return r / _math.factorial(k)
