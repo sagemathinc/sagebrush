@@ -105,3 +105,18 @@ def shared():
     return [t.get_text() for t in ax.get_yticklabels()]
 case("sharey: the other Axes' labels", shared)
 case("2-D ticks", bar(ticks=np.array([[1], [5]])))
+
+
+def ticks_later(orientation):
+    def f():
+        fig, ax = plt.subplots()
+        cb = fig.colorbar(ax.imshow([[0, 10]]), orientation=orientation)
+        cb.set_ticks([-5, 5, 20])
+        fig.canvas.draw()
+        lim = cb.ax.get_xlim() if orientation == "horizontal" else cb.ax.get_ylim()
+        return [[float(v) for v in lim], labels_of(cb)]
+    return f
+
+
+case("set_ticks after the constructor widens the view", ticks_later("vertical"))
+case("set_ticks after the constructor widens the view, horizontal", ticks_later("horizontal"))

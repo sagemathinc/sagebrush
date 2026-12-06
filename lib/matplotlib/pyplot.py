@@ -5138,8 +5138,8 @@ class Colorbar:
             self.ax._opts[self._long() + "label_pad"] = pad * PT + (self._label_shift if self._long() == "x" else 0)
 
     def set_ticks(self, ticks, labels=None, **kw):
-        # (on the long axis, minor=True its minor ticks, the major ones kept, as matplotlib's; its limits kept, as its
-        # colorbar's locator leaves them: ticks outside them aren't drawn)
+        # (on the long axis, minor=True its minor ticks, the major ones kept, as matplotlib's; the view widened to take
+        # them in, as Axis.set_ticks does)
         import numpy as np
         if np.ndim(ticks) > 1:
             raise ValueError("'locs' must be 1D with shape (N,), but your input has shape %s" % (np.shape(ticks),))
@@ -5150,9 +5150,7 @@ class Colorbar:
             # (format=: its formatter's labels of the values as given, their types kept ('{x:d}' of ints))
             from _graphics import _strfmt_labels
             labels = _strfmt_labels(strfmt, list(ticks))
-        keep = {k: self.ax._opts.get(k) for k in (a + "min", a + "max")}
         getattr(self.ax, "set_%sticks" % a)(ticks, labels, minor=minor, **kw)
-        self.ax._opts.update(keep)
 
     def set_ticklabels(self, labels, **kw):
         getattr(self.ax, "set_%sticklabels" % self._long())(labels, minor=bool(kw.get("minor", False)))
@@ -5227,8 +5225,12 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         else:
             shared._opts[cb._long() + "tick_strfmt"] = kw["format"]
     if kw.get("ticks") is not None:
-        # (ticks=: the long axis's ticks, as matplotlib's FixedLocator)
+        # (ticks=: the long axis's ticks, as matplotlib's FixedLocator; its limits the norm's, as the constructor
+        # resets them after: ticks outside them aren't drawn)
+        a = cb._long()
+        keep = {k: cax._opts.get(k) for k in (a + "min", a + "max")}
         cb.set_ticks(kw["ticks"])
+        cax._opts.update(keep)
     if current is not None:
         fig._ca = (current, len(fig.axes))
     return cb
