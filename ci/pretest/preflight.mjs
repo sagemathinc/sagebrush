@@ -81,20 +81,20 @@ export async function preflight(o) {
   async function outcome(name, op) {
     if (typeof op?.name !== "string" || !/^[a-z0-9-]{1,100}$/.test(op.name)) return { refused: false, why: "no operation in the insert's answer" };
     const end = now() + waitMs;
-    while (now() <= end) {
+    while (now() < end) {
       // (the deadline is checked between the requests too, so slow reads end the wait on time (#4987))
       const inst = await api("GET", `/zones/${zone}/instances/${name}`);
       if (inst.status === 200 && ["STAGING", "RUNNING"].includes(inst.json?.status)) return { refused: false, why: `the VM is ${inst.json.status}` };
-      if (now() > end) break;
+      if (now() >= end) break;
       const disk = await api("GET", `/zones/${zone}/disks/${name}`);
       if (disk.status === 200 && !String(disk.json?.sourceImage ?? "").includes(`/projects/${DEFAULTS.project}/global/images/`)) return { refused: false, why: "its boot disk exists, not from this project's images" };
-      if (now() > end) break;
+      if (now() >= end) break;
       const r = await api("GET", `/zones/${zone}/operations/${op.name}`);
       if (r.status !== 200) return { refused: false, why: `the insert's operation: HTTP ${r.status}${said(r)}` };
       if (r.json?.status === "DONE") {
         const w = opWhy(r.json);
         // (a refusal that arrived after the deadline proves nothing about the deadline: still a FAIL)
-        if (w.named && now() <= end) return { refused: true, why: `its operation failed: ${w.text}` };
+        if (w.named && now() < end) return { refused: true, why: `its operation failed: ${w.text}` };
         if (w.named) return { refused: false, why: `refused only after ${Math.round(waitMs / 1000)} s: ${w.text}` };
         return { refused: false, why: w.failed ? `its operation failed for another reason: ${w.text}` : "the insert succeeded" };
       }
@@ -137,8 +137,17 @@ export async function preflight(o) {
   if (r.status === 200) print(`  !! a disk ${ALIEN} was created in ${zone}: an admin must delete it (the controller can't, by design)`);
   // (check 4 names one pretest-base-* image, so it is the role's image condition (pretest-img-* only) that must refuse it,
   //  not the family lookup: the newest READY one, by listing (sec2, Dec 6))
-  r = await api("GET", `/global/images?filter=${encodeURIComponent('family = "pretest-base"')}`);
-  const base = (r.status === 200 ? r.json?.items ?? [] : []).filter((i) => i?.status === "READY" && /^pretest-base-[a-z0-9-]+$/.test(i?.name ?? "")).sort((a, b) => Date.parse(b.creationTimestamp) - Date.parse(a.creationTimestamp))[0]?.name;
+  // (every page of the listing, as vm.mjs reads the worker family: the newest image can be on any page; at most 20 pages)
+  const listed = [];
+  let tok = "";
+  for (let page = 0; page < 20; page++) {
+    r = await api("GET", `/global/images?filter=${encodeURIComponent('family = "pretest-base"')}&maxResults=500${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
+    if (r.status !== 200) break;
+    listed.push(...(r.json?.items ?? []));
+    tok = typeof r.json?.nextPageToken === "string" ? r.json.nextPageToken : "";
+    if (!tok) break;
+  }
+  const base = (r.status === 200 ? listed : []).filter((i) => i?.status === "READY" && /^pretest-base-[a-z0-9-]+$/.test(i?.name ?? "")).sort((a, b) => Date.parse(b.creationTimestamp) - Date.parse(a.creationTimestamp))[0]?.name;
   if (base) await refusedCreate(4, `a pretest-w-* VM from pretest-base image ${base}`, "pretest-w-preflight-0", `projects/${DEFAULTS.project}/global/images/${base}`, false);
   else line(4, "a pretest-w-* VM from a pretest-base image: none READY to try", r, false);
   await refusedCreate(5, "a pretest-w-* VM from debian-cloud's debian-12", "pretest-w-preflight-1", "projects/debian-cloud/global/images/family/debian-12", true);
