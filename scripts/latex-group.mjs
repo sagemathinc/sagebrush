@@ -203,12 +203,13 @@ export const LATEX_LAZY = {
 // (323,236 raw / 110,196 gzip: Dec 4 2026, acmart's and IEEEtran's title block with no date, as their \maketitle:
 //  323,172 / 110,132 measured on the shipped build of its merge with master after #2308, with bun 1.4.4 and node
 //  24.21.0 (+73 / +28 over master's 323,099 / 110,104), + 64)
-// (334,387 raw / 114,516 gzip: Dec 5 2026, the preview's last pass before the page (R0, the LaTeX preview's markup
+// (334,479 raw / 114,550 gzip: Dec 6 2026, the preview's last pass before the page (R0, the LaTeX preview's markup
 //  checked once more as its own: safe-preview.ts with the rules it shares with the site's sanitizer, safe-markup.ts and
 //  safe-svg-values.js; its caches bounded in what they hold), at both places the preview is put into the page, and the
-//  preview's paint contained: 334,323 / 114,452 measured on the shipped build of its merge with master after #3855, with
-//  bun 1.4.4 and node 24.21.0 (+11,151 / +4,320 over master's 323,172 / 110,132), + 64)
-export const LATEX_CAPS = { raw: 334387, gzip: 114516 };
+//  preview's paint contained, with its review's fixes (multicols' columns and MathML's sizes kept, its caches holding
+//  copies of their own): 334,415 / 114,486 measured on the shipped build of its merge with master after #4230, with
+//  bun 1.4.4 and node 24.21.0 (+11,243 / +4,354 over master's 323,172 / 110,132), + 64)
+export const LATEX_CAPS = { raw: 334479, gzip: 114550 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
