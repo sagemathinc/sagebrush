@@ -3,7 +3,11 @@
 export const PLOTLY = "application/vnd.plotly.v1+json";
 export const TRACE_TYPES = Object.freeze(["scatter", "scattergl", "bar", "histogram", "heatmap", "contour", "surface", "scatter3d", "mesh3d"]);
 const TYPES = new Set(TRACE_TYPES);
-const FORBIDDEN = new Set(["__proto__", "prototype", "constructor", "src", "href", "source", "geojson", "mapbox", "map", "geo", "images"]);
+// These subplot families are absent from the custom bundle. Their inert
+// template defaults are discarded; actual figure fields still face every check.
+const TEMPLATE_LAYOUT_SUBPLOTS = ["geo", "mapbox", "map", "polar", "ternary", "smith", "carpet"];
+const TEMPLATE_DATA_SUBPLOTS = ["choropleth", "scattergeo", "choroplethmap", "scattermap", "densitymap", "choroplethmapbox", "scattermapbox", "densitymapbox", "scatterpolar", "scatterpolargl", "barpolar", "scatterternary", "scattersmith", "carpet", "scattercarpet", "contourcarpet"];
+const FORBIDDEN = new Set(["__proto__", "prototype", "constructor", "src", "href", "source", "geojson", "images", ...TEMPLATE_LAYOUT_SUBPLOTS, ...TEMPLATE_DATA_SUBPLOTS]);
 const CONFIG = new Set(["responsive", "displayModeBar", "displaylogo", "scrollZoom", "staticPlot", "editable", "doubleClick", "showAxisDragHandles", "showAxisRangeEntry"]);
 export function figureJSON(value) {
   const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -23,7 +27,16 @@ export function figureJSON(value) {
     }
     return out;
   };
-  const f = clone(JSON.parse(text));
+  const parsed = JSON.parse(text);
+  // JSON.parse provides a fresh clone, without getters or caller-owned objects.
+  // Only these two exact paths are sanitized before the normal recursive checks.
+  for (const [kind, names] of [["layout", TEMPLATE_LAYOUT_SUBPLOTS], ["data", TEMPLATE_DATA_SUBPLOTS]]) {
+    const defaults = parsed?.layout?.template?.[kind];
+    if (defaults && typeof defaults === "object" && !Array.isArray(defaults)) {
+      for (const name of names) delete defaults[name];
+    }
+  }
+  const f = clone(parsed);
   if (!f || Array.isArray(f) || !Array.isArray(f.data) || f.data.length > 1000) throw new Error("Plotly figure needs a data array (at most 1000 traces)");
   for (const k of Object.keys(f)) if (!["data", "layout", "config"].includes(k)) throw new Error(`Unsupported Plotly figure field: ${k}`);
   for (const t of f.data) if (!t || typeof t !== "object" || Array.isArray(t) || !TYPES.has(t.type ?? "scatter")) throw new Error(`Unsupported Plotly trace type: ${t?.type}`);

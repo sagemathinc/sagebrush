@@ -1,13 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // Sagebrush's own plotly: plotly.express.line_3d, from arrays or from a table's columns with color= splitting the
 // rows, emitted as Plotly figure JSON. The traces' names, colors and points and the axis and legend titles below
 // are what plotly 7.1 gives for the same calls.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+
+test("color groups use positions in a filtered DataFrame and serialize int64 columns", async () => {
+  const repo = join(__dirname, "../.."), prefix = join(repo, ".plotly-pandas-fixture-");
+  const own = mkdtempSync(prefix);
+  try {
+    // pandas is an optional package; exercise the real supported package set.
+    const esm = new Function("u", "return import(u)");
+    const packages = await esm(pathToFileURL(join(repo, "scripts/optional-packages.mjs")).href);
+    const id = await packages.buildSet(packages.readOptional(repo, ["pandas"]), packages.loadApi(repo), own);
+    const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--pkgset", join(own, "pkgset", id + ".json"), "-c", `
+import json, base64, struct
+import numpy as np
+import pandas as pd
+import plotly.express as px
+df = pd.DataFrame({"x": [1,2,3,4,5,6], "y": [10,20,30,40,50,60], "z": [100,200,300,400,500,600], "g": ["a","b","a","b","a","b"]})
+sub = df[df.x > 2]
+f = px.line_3d(sub, x="x", y="y", z="z", color="g")
+print([(t.name, t.x, t.y, t.z) for t in f.data])
+print([t["x"]["dtype"] for t in json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"]])
+a = np.array([3,4,5,6], dtype="int64")
+f = px.line_3d(x=a, y=a, z=a, color=["a","b","a","b"])
+d = json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
+print([(t["name"], t["x"]["dtype"], list(struct.unpack("<bb", base64.b64decode(t["x"]["bdata"])))) for t in d["data"]])
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, [
+    "[('a', [3.0, 5.0], [30.0, 50.0], [300.0, 500.0]), ('b', [4.0, 6.0], [40.0, 60.0], [400.0, 600.0])]",
+    "['i1', 'i1']",
+    "[('a', 'i1', [3, 5]), ('b', 'i1', [4, 6])]",
+    "",
+  ].join("\n"));
+  } finally {
+    assert.ok(own.startsWith(prefix) && own.length > prefix.length);
+    rmSync(own, { recursive: true, force: true });
+  }
+});
 
 test("line_3d from arrays, and from columns with color=: plotly's traces, colors and titles", () => {
   const out = py(`

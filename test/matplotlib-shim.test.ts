@@ -135,7 +135,7 @@ plt.axes(ax)
 print(plt.gca() is ax)
 t("bad kw", lambda: plt.axes(foo=1))
 t("rect 3", lambda: plt.axes((0.1, 0.1, 0.8)))
-t("3d", lambda: plt.axes(projection="3d"))
+t("polar", lambda: plt.axes(projection="polar"))
 `);
   assert.deepEqual(out.trim().split("\n"), [
     "2 False True True",
@@ -145,7 +145,7 @@ t("3d", lambda: plt.axes(projection="3d"))
     "True",
     "bad kw AttributeError Axes.set() got an unexpected keyword argument 'foo'",
     "rect 3 TypeError plt.axes(rect): rect is [left, bottom, width, height], not (0.1, 0.1, 0.8)",
-    "3d NotImplementedError plt.axes(projection='3d'): Sagebrush draws rectilinear Axes only",
+    "polar NotImplementedError plt.axes(projection='polar'): Sagebrush draws rectilinear and 3-D Axes only",
   ]);
 });
 

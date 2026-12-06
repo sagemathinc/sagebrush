@@ -201,13 +201,19 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             names.append(labels.get(v, v))
             original = _column(data_frame, v, key)
             original = original if hasattr(original, "tolist") else list(original)
-            originals.append(original)
-            cols.append(_values(original))
+            dtype = str(getattr(original, "dtype", ""))
+            # Series integer keys are labels; groups below contain positions.
+            # tolist also converts NumPy scalars to JSON-serializable Python values.
+            values = original.tolist() if hasattr(original, "tolist") else original
+            originals.append((values, dtype))
+            cols.append(_values(values))
         else:
             names.append(labels.get(key, key))
             v = v if hasattr(v, "tolist") else list(v)
-            originals.append(v)
-            cols.append(_values(v))
+            dtype = str(getattr(v, "dtype", ""))
+            values = v.tolist() if hasattr(v, "tolist") else v
+            originals.append((values, dtype))
+            cols.append(_values(values))
     n = len(cols[0])
     for k, (key, before) in enumerate((("y", "['x']"), ("z", "['x', 'y']")), 1):
         if len(cols[k]) != n:
@@ -218,7 +224,7 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         # The default public Plotly template spells its first color this way.
         palette[0] = "#636efa"
     if color is None:
-        traces = [_Trace(cols[0], cols[1], cols[2], "", palette[0], [_json_column(v) for v in originals])]
+        traces = [_Trace(cols[0], cols[1], cols[2], "", palette[0], [_json_column(v, dtype) for v, dtype in originals])]
         legend_title = None
     else:
         keys = _column(data_frame, color, "color") if isinstance(color, str) else color
@@ -235,7 +241,7 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             idx = [j for j in range(n) if keys[j] == k]
             traces.append(_Trace([cols[0][j] for j in idx], [cols[1][j] for j in idx], [cols[2][j] for j in idx],
                                  str(k), palette[i % len(palette)],
-                                 [_json_column([v[j] for j in idx], getattr(v, "dtype", "")) for v in originals]))
+                                 [_json_column([v[j] for j in idx], dtype) for v, dtype in originals]))
         legend_title = labels.get(color, color) if isinstance(color, str) else "color"
     return Figure(traces, names, title, legend_title)
 

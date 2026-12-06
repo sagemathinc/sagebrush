@@ -528,6 +528,8 @@ export function createNotebook(root, opts = {}) {
     const el = box.lastElementChild;
     if (el && el !== before) {
       el.sbFull = { ...b };
+      // Plotly exports must retain the validated, sanitized figure.
+      if (el.classList.contains("plotly")) el.sbFull[PLOTLY] = el.sbBundle[PLOTLY];
       if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
       if (result) el.sbResult = true;
     }
@@ -539,7 +541,7 @@ export function createNotebook(root, opts = {}) {
     if (b[PLOTLY] !== undefined) {
       const figure = figureJSON(b[PLOTLY]);
       fig.classList.add("plotly");
-      fig.sbBundle = { ...b };
+      fig.sbBundle = { ...b, [PLOTLY]: figure };
       const view = document.createElement("sb-plotly-output");
       view.rendererUrl = asset("sagebrush-plotly.js");
       view.figure = figure;
@@ -756,7 +758,11 @@ export function createNotebook(root, opts = {}) {
   const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
-    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    if (box) {
+      // Plotly may discard unsupported template defaults. Never reuse the
+      // original loaded JSON in place of its validated saved output.
+      box.sbLoaded = box.querySelector("sb-plotly-output") ? null : { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    }
   }
   function loadOutputsInto(box, outs) {
     for (const o of outs ?? []) {

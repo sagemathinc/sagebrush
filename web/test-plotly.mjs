@@ -93,6 +93,24 @@ campaign: try {
   writeFileSync(join(out, "scatter3d.png"), Buffer.from(threeD.png, "base64"));
   check(server.requests.filter((r) => PLOTLY_REQUEST.test(r.path)).length === chargedBeforeSecond, "second use does not transfer the entry again");
 
+  // Genuine public plotly.py outputs include the full default template. Keep
+  // its supported styles, but never render or save the unused subplot defaults.
+  const imported = JSON.parse(readFileSync(new URL("../test/fixtures/plotly/imports-7.1.0.json", import.meta.url), "utf8"));
+  for (const row of imported.imports) {
+    const importedDoc = { mode: "python", cells: [{ id: "imported", code: "", outputs: [{ output_type: "display_data", data: { [MIME]: row.to_dict, "text/plain": "Imported Plotly figure" }, metadata: { imported: true } }] }] };
+    check(await b.eval(`sagebrush.notebook.load(${JSON.stringify(importedDoc)}); !Object.hasOwn(sagebrush.notebook.snapshot().cells[0].outputs[0].data[${JSON.stringify(MIME)}].layout.template.layout,"geo")`), `imported ${row.name} is sanitized in the immediate snapshot`);
+    const rendered = await waitFigure();
+    check(!rendered.error && !!rendered.png && rendered.pixels.colored > 10 && rendered.modules?.includes(row.name === "line" ? "scatter" : "scatter3d"), `genuine plotly 7.1.0 ${row.name} renders with template defaults`, { pixels: rendered.pixels, modules: rendered.modules });
+    check(await b.eval('(() => { const e=sagebrush.notebook.root.querySelector("sb-plotly-output"), saved=sagebrush.notebook.snapshot().cells[0].outputs[0].data["application/vnd.plotly.v1+json"]; return [e.figure,e.querySelector(".sb-plotly-live").layout,saved].every(f => !Object.hasOwn(f.template?.layout ?? f.layout?.template?.layout ?? {},"geo") && !Object.hasOwn(f.template?.data ?? f.layout?.template?.data ?? {},"scattergeo")); })()'), `imported ${row.name} never passes dropped defaults to Plotly or saved output`);
+    await b.eval(`sagebrush.notebook.root.querySelector("sb-plotly-output").update(${JSON.stringify(row.to_dict)}).then(() => true)`, 120_000);
+    check(await b.eval('!Object.hasOwn(sagebrush.notebook.snapshot().cells[0].outputs[0].data["application/vnd.plotly.v1+json"].layout.template.layout,"geo")'), `imported ${row.name} onFigure saves the validated update`);
+    await b.eval(`window.importedExport = null; window.originalImportClick = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function() { if(this.download.endsWith(".ipynb")) fetch(this.href).then(r=>r.json()).then(d=>{window.importedExport=d;}); else originalImportClick.call(this); }; document.querySelector('[data-dl="ipynb"]').click(); true`);
+    await b.until('!!window.importedExport');
+    check(await b.eval('(() => { const d=importedExport.cells[0].outputs[0].data; return d["image/png"].length > 100 && !Object.hasOwn(d["application/vnd.plotly.v1+json"].layout.template.layout,"geo") && !Object.hasOwn(d["application/vnd.plotly.v1+json"].layout.template.data,"scattergeo"); })()'), `imported ${row.name} notebook download contains sanitized JSON and PNG`);
+    await b.eval('HTMLAnchorElement.prototype.click = originalImportClick; true');
+  }
+  if (process.argv.includes("--imports-only")) break campaign;
+
   const traces = [
     { type: "scatter", x: [0, 1], y: [1, 2] }, { type: "scattergl", x: [0, 1], y: [1, 2] },
     { type: "bar", x: ["a", "b"], y: [1, 2] }, { type: "histogram", x: [1, 2, 2, 3] },
