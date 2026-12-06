@@ -750,7 +750,10 @@ class Line(Primitive):
                 ' stroke-dasharray="%s"' % dash if dash else "",
                 ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
-            out += _markers(P, self.xs, self.ys, o.get("marker"), o.get("markersize", 3.5), color, o.get("alpha"))
+            # (a step line's markers at its data points, not its steps' corners)
+            mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
+            out += _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker"),
+                            o.get("markersize", 3.5), color, o.get("alpha"))
         return out
 
     def describe(self):
@@ -784,7 +787,9 @@ class Points(Primitive):
 
     def svg(self, P):
         o = self.options
-        return _markers(P, self.xs, self.ys, o.get("marker", "o"), o.get("size", 3.5),
+        # (a step line's markers at its data points, not its steps' corners)
+        mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
+        return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
                         o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"))
 

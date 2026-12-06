@@ -66,3 +66,21 @@ case("step no rows, columns differ", lambda ax: ax.step(np.zeros((0, 2)), np.zer
 case("step mid columns", lambda ax: ax.step([[0, 10], [2, 14], [4, 18]], [2, 4, 3], where="mid"))
 # a list of NumPy rows is a 2-D array
 case("list of NumPy rows", lambda ax: ax.plot([np.array([0, 10]), np.array([1, 20]), np.array([2, 30])], [2, 4, 3]))
+# step's groups checked before any line is drawn, as plot's: a refused or unequal later group draws nothing; a later
+# group's x not given is the indices
+case("step later group refused", lambda ax: ax.step([0, 1], [2, 3], "-", [[10, 11], [12]], [4, 5]))
+case("step later group unequal", lambda ax: ax.step([0, 1], [2, 3], "-", [10, 20, 30], [4, 5]))
+case("step later group, x not given", lambda ax: ax.step([0, 1], [2, 3], "-", [2, 3]))
+# NumPy rows mixed with rows of integers past 2**53, a 2-D array
+mixed = [np.array([0, 1]), [2, 2**60 + 1]]
+case("mixed rows", lambda ax: ax.plot(mixed, [3, 4]))
+case("step mixed rows", lambda ax: ax.step(mixed, [3, 4]))
+# a list of one-value NumPy arrays scatters as numbers, as before
+
+
+def scatter_rows(ax):
+    print("scatter offsets", [[float(v) for v in o] for o in ax.scatter([np.array([1.0]), np.array([2.0])], [3, 5]).get_offsets()])
+    return []
+
+
+case("scatter one-value NumPy rows", scatter_rows)
