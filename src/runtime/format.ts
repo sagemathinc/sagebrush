@@ -262,6 +262,32 @@ function formatGeneral(x: number, p: number, upper: boolean, alt: boolean, noneT
   return s;
 }
 
+// float("%.<p>g" % x), 1 <= p <= 20, without the bigint digits (a 3D scene's coordinates, lib/sage_plot3d.py):
+// toPrecision's p digits are the nearest ones, but at a tie it goes away from zero where Python goes to even, so a
+// value that may be a tie (its p+1 digits ending in 5: an exact tie shows exactly so) takes formatGeneral's exact
+// path; Number() parses correctly rounded, as float() does
+export function roundSignificant(x: number, p: number): number {
+  if (x !== x || x === Infinity || x === -Infinity || x === 0) return x;
+  const a = Math.abs(x);
+  const s = a.toPrecision(p + 1);
+  const e = s.indexOf("e");
+  const r = s.charCodeAt((e < 0 ? s.length : e) - 1) === 53 ? Number(formatGeneral(a, p, false, false, false)) : Number(a.toPrecision(p));
+  return x < 0 ? -r : r;
+}
+
+// "%.1f" % x, a trailing ".0" dropped and "-0" made "0" (an SVG coordinate, lib/sage_plot3d.py's _f1): toFixed's
+// digits, but its ties go away from zero where Python's go to even, and the only ties of one decimal a double can be
+// are the odd multiples of 1/4 (4|x| odd, exact), which, and |x| >= 1e21 (toFixed's exponent form), take formatFixed
+export function formatFixed1Short(x: number): string {
+  if (x !== x) return "nan";
+  if (x === Infinity) return "inf";
+  if (x === -Infinity) return "-inf";
+  const a = Math.abs(x);
+  let s = a < 1e21 && (a * 4) % 2 !== 1 ? a.toFixed(1) : formatFixed(a, 1);
+  if (s.endsWith(".0")) s = s.slice(0, -2);
+  return x < 0 && s !== "0" ? "-" + s : s;
+}
+
 // ------------------------------------------------------------------ repr / str
 
 // The repr of one character of a str, in quotes q.

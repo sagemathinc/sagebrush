@@ -1,0 +1,141 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { roundSignificant, formatFixed1Short, percentFormat } from "../src/runtime/format";
+import { tuple } from "../src/runtime/object";
+
+// A 3D figure's numbers made natively (src/runtime/plot3d.ts, the builtin module _sbplot3d): a scene's
+// coordinates rounded to 5 significant digits and an SVG's to one decimal, the same values and text as
+// lib/sage_plot3d.py's Python, float("%.5g" % v) and "%.1f" % v, made for every coordinate before.
+
+const bits = (x: number) => {
+  const d = new DataView(new ArrayBuffer(8));
+  d.setFloat64(0, x);
+  return d.getBigUint64(0);
+};
+const same = (a: number, b: number) => (a !== a && b !== b) || bits(a) === bits(b);
+// (Python's text, from the runtime's exact `%`, which CPython's tests pin)
+const g5 = (x: number) => Number(percentFormat("%.5g", tuple([x])).replace("inf", "Infinity"));
+const f1 = (x: number) => {
+  const s = percentFormat("%.1f", tuple([x])).replace(/\.0$/, "");
+  return s === "-0" ? "0" : s;
+};
+
+test("roundSignificant(v, 5) is float('%.5g' % v), and formatFixed1Short is sage_plot3d's _f1: CPython's values, ties to even included", () => {
+  // (CPython 3.14's float("%.5g" % v): the ties, at 6 digits ending in 5, go to the even digit)
+  const pinned: [number, number][] = [
+    [123465, 123460], [123475, 123480], [-123465, -123460], [99999.5, 100000], [1.00005, 1.0001], [0.000123465, 0.00012347],
+    [5e-324, 5e-324], [-2.2250738585072014e-308, -2.2251e-308], [1.7976931348623157e308, Infinity], [-0, -0], [Infinity, Infinity],
+    [-Infinity, -Infinity], [12346.5, 12346], [12347.5, 12348], [1e21 + 2 ** 20, 1e21], [3.14159265, 3.1416],
+  ];
+  for (const [x, want] of pinned) assert.ok(same(roundSignificant(x, 5), want), `${x}: ${roundSignificant(x, 5)}, not ${want}`);
+  assert.ok(Number.isNaN(roundSignificant(NaN, 5)));
+  const pinned1: [number, string][] = [
+    [0.25, "0.2"], [0.75, "0.8"], [-0.25, "-0.2"], [1.25, "1.2"], [2.5, "2.5"], [0.05, "0.1"], [-0.04, "0"], [-0, "0"], [3, "3"],
+    [-3.96, "-4"], [1e21, "1000000000000000000000"], [-1.5e22, "-15000000000000000000000"], [NaN, "nan"], [-Infinity, "-inf"],
+  ];
+  for (const [x, want] of pinned1) assert.equal(formatFixed1Short(x), want, String(x));
+  // (a grid: any bit pattern, values near the ties and the ties themselves, against the exact `%`)
+  let s = 0x2545f4914f6cdd1dn;
+  const next = () => ((s ^= (s << 13n) & 0xffffffffffffffffn), (s ^= s >> 7n), (s ^= (s << 17n) & 0xffffffffffffffffn), s);
+  const d = new DataView(new ArrayBuffer(8));
+  const values: number[] = [];
+  for (let i = 0; i < 20000; i++) {
+    d.setBigUint64(0, next());
+    values.push(d.getFloat64(0));
+    const n = Number(next() % 900000n) + 100000, k = Number(next() % 40n) - 20;
+    values.push(n * 2 ** k, -(n + 0.5) / 4, Number(`${n}5e${k}`), (n % 4000) / 8 - 250);
+  }
+  let checked = 0;
+  for (const x of values) {
+    if (x === 0) continue;
+    assert.ok(same(roundSignificant(x, 5), g5(x)), `%.5g of ${x}: ${roundSignificant(x, 5)}, not ${g5(x)}`);
+    assert.equal(formatFixed1Short(x), f1(x), `%.1f of ${x}`);
+    checked++;
+  }
+  assert.ok(checked > 99000, String(checked));
+});
+
+// The figures' bytes, as master made them before the numbers were native (each output's CRC-32 and length: the
+// runtime's zlib, where its hashlib's sha256 is Python's, slow): the display bundle, the saved page and SVG, and Jupyter's bundle, inline and as a page.
+const FIGURES = `
+import builtins, math, os, zlib
+import sage_plot3d as p3
+import plotly.express as px
+from sage_plot3d import line3d, point3d, sphere, text3d, plot3d
+h = lambda s: "%08x-%d" % (zlib.crc32(s.encode()), len(s))
+t = [i / 9 for i in range(600)]
+x = [3.25 * math.cos(v) for v in t]; y = [math.sin(2 * v) - 0.25 * v for v in t]; z = [v / 4 for v in t]
+x[40] = float("nan"); y[41] = -0.0; z[42] = 5e-324; x[43] = 123465.0; y[44] = 0.25; z[44] = -1e-300
+a = px.line_3d({"x": x, "y": y, "z": z, "g": ["a" if i < 350 else "b" for i in range(600)]}, x="x", y="y", z="z", color="g", title="ties")
+pts = [(1.25 * i, (i % 7) * 0.75, -0.125 * i) for i in range(60)]
+pts[30] = (float("nan"), 0, 0)
+b = (line3d(pts, color="red") + point3d([(0.25, -0.75, 1e-310), (12346.5, 0, 2)], size=5) + sphere((0, 0, 1), 0.5)
+     + text3d("P", (1, 1, 1)) + plot3d(lambda u, v: u * v / 4, (-2, 2), (-1, 1), plot_points=12))
+for name, f in (("px", a), ("sage", b)):
+    m = f._repr_mimebundle_()
+    print(name, " ".join("%s=%s" % (k.split("/")[-1], h(m[k])) for k in sorted(m)))
+    g = f._scene() if not hasattr(f, "_layout") else f
+    g.save(name + ".html"); g.save(name + ".svg")
+    print(name, "saved", h(open(name + ".html").read()), h(open(name + ".svg").read()))
+    builtins.__sagebrush_jupyter__ = True
+    for inline in (10 ** 7, 2000):
+        p3.JUPYTER_INLINE = inline
+        j = f._repr_mimebundle_()
+        pages = sorted(os.listdir(".sagebrush")) if os.path.isdir(".sagebrush") else []
+        print(name, "jupyter", " ".join("%s=%s" % (k.split("/")[-1], h(j[k])) for k in sorted(j)),
+              [(p, h(open(os.path.join(".sagebrush", p)).read())) for p in pages])
+    builtins.__sagebrush_jupyter__ = False
+`;
+
+test("a 3D figure's display bundle, saved page and SVG, and Jupyter's bundle and page are master's, byte for byte", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-numbers-"));
+  try {
+    const env = { ...process.env };
+    delete env.COCALC_PROJECT_ID; // (Jupyter's link to a page: the relative one)
+    const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", FIGURES], { encoding: "utf8", cwd: dir, env });
+    assert.equal(out, EXPECTED);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a display draws the SVG once (the bundle's and the HTML's), and Jupyter's bundle of a big scene whose page is written none", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-numbers-"));
+  try {
+    const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", `
+import builtins, sage_plot3d as p3
+drawn = []
+draw = p3._render_svg
+p3._render_svg = lambda g: drawn.append(1) or draw(g)
+f = p3.line3d([(i, i * i % 7, 0.5 * i) for i in range(50)])
+m = f._repr_mimebundle_()
+print(len(drawn), m["image/svg+xml"] in m["text/html"])
+builtins.__sagebrush_jupyter__ = True
+p3.JUPYTER_INLINE = 100
+for _ in range(2):
+    del drawn[:]
+    j = f._repr_mimebundle_()
+    print(len(drawn), sorted(j))
+`], { encoding: "utf8", cwd: dir });
+    // (the page written: drawn once, for the page; then the page is there, and nothing is drawn)
+    assert.equal(out, "1 True\n1 ['text/html', 'text/plain']\n0 ['text/html', 'text/plain']\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const EXPECTED = [
+  "px vnd.sagebrush.scene3d+json=6b30489c-27337 svg+xml=78e80d92-60570 html=42ab316f-179549 plain=66dc5804-82",
+  "px saved b24b56a8-179863 78e80d92-60570",
+  "px jupyter svg+xml=78e80d92-60570 html=b4ddbe29-179549 plain=66dc5804-82 []",
+  "px jupyter html=7f7ecb43-205 plain=66dc5804-82 [('plot3d-v2-6b30489c-6ac9.html', '27f6e3c3-179870')]",
+  "sage vnd.sagebrush.scene3d+json=b3a1691f-40113 svg+xml=0a7cd29b-73364 html=dd11c6af-205119 plain=5a77a68d-17",
+  "sage saved d2b8bf3b-205403 0a7cd29b-73364",
+  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-6b30489c-6ac9.html', '27f6e3c3-179870')]",
+  "sage jupyter html=d5cb27e9-205 plain=5a77a68d-17 [('plot3d-v2-6b30489c-6ac9.html', '27f6e3c3-179870'), ('plot3d-v2-b3a1691f-9cb1.html', 'b7bf4977-205410')]",
+  "",
+].join("\n");

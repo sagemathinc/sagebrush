@@ -22,6 +22,7 @@ import "./engine";
 import "./progress-module";
 import * as Prog from "./progress";
 import "./raster";
+import "./plot3d";
 import "./mpcore";
 import "./skltree";
 import "./ld80";
