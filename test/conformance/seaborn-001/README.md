@@ -8,7 +8,7 @@ Reference goldens come from real public API execution. They contain artist coord
 
 The initial target has one shared missing-package capability gap, producing 100 KNOWN import failures. These cases provide future real-reference coverage. They do not show agreement with seaborn, do not establish rendering differences, and do not represent 100 distinct newly discovered defects. Every case is listed as a work item in the PR body and report, owned by the plotting area.
 
-Numeric artist fields retain IEEE 754 bytes and compare with $10^{-12}\max(1,|x|)$ tolerance. Integer counts, labels, shapes/order, warnings/errors, nonfinite and signed zero remain exact. Two validation cases match; the others are KNOWN, each with its reason. A previously KNOWN observation that becomes conforming goes green with an explicit FIXED diagnostic; an unmarked or changed mismatch fails. All recorded reference fields remain immutable. Golden/source hashes in provenance.json are verified independently of KNOWN.
+Numeric artist fields retain IEEE 754 bytes and compare with $10^{-12}\max(1,|x|)$ tolerance. Integer counts, labels, shapes/order, warnings/errors, nonfinite and signed zero remain exact. Three validation cases match; the others are KNOWN, each with its reason. A previously KNOWN observation that becomes conforming goes green with an explicit FIXED diagnostic; an unmarked or changed mismatch fails. All recorded reference fields remain immutable. Golden/source hashes in provenance.json are verified independently of KNOWN.
 
 After a source-matching build, replay with:
 

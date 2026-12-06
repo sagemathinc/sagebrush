@@ -672,18 +672,6 @@
         "warnings": []
       }
     },
-    "SNS-invalid-002": {
-      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
-          "phase": "observation"
-        },
-        "id": "SNS-invalid-002",
-        "warnings": []
-      }
-    },
     "SNS-invalid-003": {
       "reason": "Same ValueError class as seaborn; Sagebrush's message text differs.",
       "observed": {
