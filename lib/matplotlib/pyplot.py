@@ -1995,11 +1995,14 @@ class Axes:
         xs, ys = _list(x), _list(y)
         sx, sy = _step_expand(xs, ys, where)
         lines = self.plot(sx, sy, *args, **kw)
-        # (the lines read back the data as given, as matplotlib's, whose drawstyle draws the steps)
-        for l in lines:
+        # (the lines read back the data as given, as matplotlib's, whose drawstyle draws the steps; a 2-D y one line
+        # per column, each its own column)
+        cols = isinstance(ys[0], (list, tuple)) if ys else False
+        for j, l in enumerate(lines):
             p = l._prim
             p._step_where = where
-            p._xgiven, p._ygiven = list(xs), list(ys)
+            p._xgiven = list(xs)
+            p._ygiven = [row[j] for row in ys] if cols else list(ys)
         return lines
 
     def stem(self, x, y=None, **kw):

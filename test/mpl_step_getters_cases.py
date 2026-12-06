@@ -35,3 +35,16 @@ case("set_xdata", lambda ax: (lambda l: (l.set_xdata([10, 20, 30]), data(l))[1])
 case("set_data", lambda ax: (lambda l: (l.set_data([1, 2], [3, 4]), data(l))[1])(ax.step([0, 1, 2], [5, 4, 3])[0]))
 plt.figure()
 print("pyplot", repr(data(plt.step([0, 1, 2], [2, 1, 0], where="post")[0])))
+
+
+# a 2-D y: one line per column, each reading back its own column; a setter on one leaves the limits computable
+def two_d(ax):
+    lines = ax.step([0, 1, 2], [[1, 10], [2, 20], [3, 30]], where="post")
+    out = [data(l) for l in lines]
+    lines[0].set_xdata([0.25, 1.25, 2.25])
+    out.append(data(lines[0]))
+    out.append(tuple(round(float(v), 6) for v in ax.get_ylim()))
+    return out
+
+
+case("2-D y", two_d)
