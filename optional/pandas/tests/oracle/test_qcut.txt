@@ -331,3 +331,13 @@ True
 (True, True, True)
 == pickle-str-series-ops
 ['x!', 'y!']
+== pickle-str-dtype-own-dispatch-table
+(True, True, ['q'])
+== str-dtype-abc-mixin
+True
+== str-dtype-constructor
+(True, True, True)
+== str-dtype-bad-storage
+!! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
+== str-dtype-bad-na
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 0

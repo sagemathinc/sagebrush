@@ -19,8 +19,6 @@ An int in [2^63, 2^64) is uint64 in pandas, and beyond that object: neither
 is in the 0.x subset (NotImplementedError), rather than another dtype.
 """
 
-import copyreg
-
 import numpy as np
 
 __all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "resolve_dtype"]
@@ -34,12 +32,11 @@ FLOATS = ("float64", "float32")
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
 
 
-class _DtypeClass(type):
-    """StringDtype's metaclass: so that the class pickles by a name this package resolves (copyreg, below), where
-    its own name, pandas.StringDtype, is outside the subset"""
+# (pandas.StringDtype's default na_value, pd.NA, which the subset doesn't have)
+_NA_DEFAULT = object()
 
 
-class StringDtype(object, metaclass=_DtypeClass):
+class StringDtype(object):
     """pandas' StringDtype, its default str dtype: storage 'python', missing
     values NaN (there is no pyarrow here)."""
 
@@ -47,6 +44,26 @@ class StringDtype(object, metaclass=_DtypeClass):
     name = "str"
     storage = "python"
     kind = "O"
+
+    def __new__(cls, storage=None, na_value=_NA_DEFAULT):
+        # (pandas.StringDtype(storage=None, na_value=pd.NA): only the str dtype, na_value=np.nan with Python storage,
+        # is in the subset; pyarrow storage and the nullable 'string' dtype (pd.NA) are refused)
+        if storage is not None and not isinstance(storage, str):
+            raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
+        if storage in ("pyarrow", "pyarrow_numpy"):
+            raise NotImplementedError("pandas.StringDtype with storage='pyarrow' is not in Sagebrush's pandas 0.x "
+                                      "subset (there is no pyarrow here)")
+        if storage not in (None, "python"):
+            raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
+        if na_value is _NA_DEFAULT:
+            raise NotImplementedError("pandas.StringDtype with na_value=pd.NA (the 'string' dtype) is not in "
+                                      "Sagebrush's pandas 0.x subset: give na_value=np.nan, the str dtype")
+        if not (isinstance(na_value, float) and na_value != na_value):
+            raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
+        return object.__new__(cls)
+
+    def __getnewargs__(self):
+        return ("python", float("nan"))
 
     @property
     def na_value(self):
@@ -75,25 +92,12 @@ class StringDtype(object, metaclass=_DtypeClass):
         return object.__reduce_ex__(self, protocol)
 
 
-STR = StringDtype()
+STR = StringDtype(na_value=float("nan"))
 
 
 def _string_dtype():
     """The str dtype, as a pickled StringDtype loads."""
     return STR
-
-
-def _string_dtype_class():
-    """StringDtype, as the pickled class loads."""
-    return StringDtype
-
-
-def _pickle_dtype_class(cls):
-    # (StringDtype by this module's function; a subclass, defined elsewhere, by its own name, as any class)
-    return (_string_dtype_class, ()) if cls is StringDtype else cls.__qualname__
-
-
-copyreg.pickle(_DtypeClass, _pickle_dtype_class)
 
 
 def is_missing(v):

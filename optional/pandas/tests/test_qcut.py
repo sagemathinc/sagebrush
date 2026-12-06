@@ -146,5 +146,29 @@ case("pickle-dtype-class", lambda: (lambda T: pickle.loads(pickle.dumps(T)) is T
 case("pickle-str-dtype-class", lambda: (lambda T: [pickle.loads(pickle.dumps(T, protocol=p)) is T for p in (0, 2, 4)])(
     type(pd.Series(["x"]).dtype)))
 case("pickle-str-dtype-instances", lambda: (lambda T: (lambda r: (r[0] is not r[1], r[0] == r[1], type(r[0]) is T))(
-    pickle.loads(pickle.dumps((T(), T()), protocol=4))))(type(pd.Series(["x"]).dtype)))
+    pickle.loads(pickle.dumps((T(na_value=np.nan), T(na_value=np.nan)), protocol=4))))(type(pd.Series(["x"]).dtype)))
 case("pickle-str-series-ops", lambda: (pickle.loads(pickle.dumps(pd.Series(["x", "y"]))) + "!").tolist())
+
+
+def _pickle_own_table(objs):
+    import io
+    buf = io.BytesIO()
+    p = pickle.Pickler(buf, protocol=4)
+    p.dispatch_table = {}
+    for o in objs:
+        p.dump(o)
+    buf.seek(0)
+    u = pickle.Unpickler(buf)
+    return [u.load() for _ in objs]
+
+
+# (a Pickler with its own dispatch table, and a subclass with an abstract base class as a mixin, as for any class)
+case("pickle-str-dtype-own-dispatch-table", lambda: (lambda T: (lambda r: (r[0] is T, type(r[1]) is T, r[2].tolist()))(
+    _pickle_own_table([T, T(na_value=np.nan), pd.Series(["q"])])))(type(pd.Series(["x"]).dtype)))
+case("str-dtype-abc-mixin", lambda: (lambda T: isinstance(type("Mixed", (T, __import__("abc").ABC), {})(na_value=np.nan), T))(
+    type(pd.Series(["x"]).dtype)))
+# (pandas.StringDtype: the str dtype with na_value=np.nan; its other forms, pd.NA's 'string' and pyarrow, refused)
+case("str-dtype-constructor", lambda: (pd.StringDtype(na_value=np.nan) == pd.Series(["x"]).dtype,
+                                       pd.StringDtype("python", np.nan) == "str", type(pd.Series(["x"]).dtype) is pd.StringDtype))
+case("str-dtype-bad-storage", lambda: pd.StringDtype("disk", np.nan))
+case("str-dtype-bad-na", lambda: pd.StringDtype(na_value=0))
