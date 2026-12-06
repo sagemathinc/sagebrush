@@ -2343,7 +2343,7 @@ class Panel:
             if o.get("axes", True) else 8
         right = self._twin_right(w, h, top, bottom)
         if o.get("axes", True):
-            left, right = self._sides(w, h, top, bottom, guess, yt, left, right)
+            left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
         return left, max(top, room), right, self._turned_bottom(w, h, max(top, room), bottom, guess, yt)
 
     def _ylabels_shown(self, angle=True):
@@ -2414,13 +2414,14 @@ class Panel:
             return up
         return room if self._ylabels_shown() else max(room, up)
 
-    def _sides(self, w, h, top, bottom, guess, yt, left, right):
+    def _sides(self, x, w, h, top, bottom, guess, yt, left, right):
         """(left, right): the margins as the tick labels give them. Turned y tick labels (this panel's or a twin's) may
         take more room than upright ones would; when that extra room leaves the plot under its 20 units, svg's floor,
         the extra room is cut, each side's alike in proportion, so the plot keeps its 20 units; no side ever gets less
         than its upright labels' room, as before rotation counted (if that room alone leaves the plot under 20 units,
         nothing is cut: the plot keeps its 20 units beyond it, as before, and a wide label overflows, as matplotlib's
-        box stays and its labels do). A colorbar's turned labels: its bar moved toward matplotlib's place (left of an
+        box stays and its labels do; but a turned label's extra room never pushes a label drawn whole on the canvas
+        there off it). A colorbar's turned labels: its bar moved toward matplotlib's place (left of an
         upright one's; no label moves matplotlib's), to its box's far side (the right margin before it) but 22 units
         beyond the box at most (the Axes beside it ends 4 + 4 + its own right margin, 14 at least, before the box);
         the labels drawn from there"""
@@ -2432,7 +2433,27 @@ class Panel:
         over = left + right + 20 - w
         if 0 < over <= el + er:
             left, right = left - el * over / (el + er), right - er * over / (el + er)
+        elif over > el + er and el:
+            # (the upright room alone floors the plot, which stays 20 units wide from its left margin: the left extra
+            # pushes it right only by the room the right labels leave on the canvas in master's place (each ends 4
+            # units inside its room, an upright one where its measured width ends), so no label drawn whole there moves
+            # off it; if they overflow there, all of it, as before. A right extra moves nothing: the plot stays put)
+            reach = max(right - 4, self._twin_right(w, h, top, bottom, reach=True))
+            slack = (getattr(self, "_fig", None) or (math.inf,))[0] - (x + left - el + 20 + reach)
+            if slack >= 0:
+                left -= el - min(el, slack)
         return left, right
+
+    def _upright_reach(self, yt, lo, hi, log):
+        # (how far beyond its axis a y axis's upright tick labels (major, and minor ones in the view) end, as drawn: 6
+        # units out, their widths as _text_extent measures them; 0 for none)
+        o = self.options
+        ts = float(o.get("tick_size", 10.5))
+        labs = [s for _, s in yt] if self._ylabels_shown() and not _tick_angle(o.get("ytick_rotation")) else []
+        if o.get("yminor") and o.get("yminor_labels") is not False and _tick_angle(o.get("yminor_rotation")) == 0:
+            majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
+            labs += [lab for v, lab in self._minor_labels("y", majors, lo, hi, log) if min(lo, hi) <= v <= max(lo, hi)]
+        return max([6 + self._text_extent(s, ts)[0] for s in labs if s] + [0])
 
     def _right_room(self, yt, lo=None, hi=None, log=False):
         # (a y axis on the right: its tick labels' room, 4 if a twin's are hidden (labelright=False))
@@ -2508,17 +2529,20 @@ class Panel:
             reach += tw._turned_below(tyt, g[2], g[3], g[5])
         return reach
 
-    def _twin_right(self, w, h, top, bottom, upright=False):
+    def _twin_right(self, w, h, top, bottom, upright=False, reach=False):
         # (the right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
         # take there, their tick labels and labels with their pads; upright, their tick labels' room as if upright,
-        # as before rotation counted)
-        right = 14
+        # as before rotation counted; reach, how far beyond the plot their upright tick labels end, _upright_reach)
+        right = 0 if reach else 14
         for tw in self.options.get("twin_room") or ():
             t = tw.options
             if t.get("axes", True) is False:
                 continue
             g = tw.ranges(max(w - 70, 50), max(h - top - bottom, 50))
             yt = tw.ticks(g[2], g[3], g[5], t.get("yticks"), t.get("yticklabels"), max(3, int(h / 70)), "y")
+            if reach:
+                right = max(right, tw._upright_reach(yt, g[2], g[3], g[5]))
+                continue
             r = (tw._yroom(yt, g[2], g[3], g[5])[1] if tw._ylabels_shown(False) else 4) if upright else tw._right_room(yt, g[2], g[3], g[5])
             right = max(right, r + (float(t.get("label_size", 12)) + 6 + float(t.get("ylabel_pad", 0))
                                     if t.get("ylabel") and not tw._ylabel_lost(yt, g[2], g[3], g[5]) else 0))
@@ -2547,7 +2571,7 @@ class Panel:
             ylabel = None
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if show_axes:
-            left, right = self._sides(w, h, top, bottom, guess, yt, left, right)
+            left, right = self._sides(x, w, h, top, bottom, guess, yt, left, right)
         if o.get("exact"):
             # (matplotlib's axes: the box is the plot area; labels and the
             # title go outside it)

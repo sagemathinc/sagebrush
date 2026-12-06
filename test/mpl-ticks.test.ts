@@ -353,3 +353,24 @@ x = float(m[1])
 print(turned(svg, "Warmup"), b[2] >= 20, b[0] + b[2] < x, 0 <= x and x + 54.00 <= 640, 0 <= b[0] - 6 - 61.41)`]);
   assert.equal(out, "[15.0] True True True True\n");
 });
+
+test("a turned left label's extra room never pushes a twin's label that master draws whole off the canvas", () => {
+  // (the review of #4926 at 3db16338: figure B with an eight-character twin label; matplotlib 3.11.1 draws '98765432'
+  // 72.00 px wide (from 585.72, past the 640 px edge) and 'Warmup' within 436.23-497.64 at 15 degrees, 445.49-497.64 at
+  // 45 (61.41, 52.15 px wide, ending at its anchor beside the box); Sagebrush's master draws it from 567.33, whole on the
+  // canvas. The upright labels' room alone leaves the plot no 20 units, so the turned label's extra room may push the
+  // plot right only by the room the twin's label leaves on the canvas there: both labels whole on the canvas)
+  const out = run(["-c", PANELS + `
+for rot, wide in ((15, 61.41), (45, 52.15)):
+    fig = plt.figure(figsize=(6.4, 3))
+    ax = fig.add_subplot(1, 6, 6)
+    ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
+    ax.set_yticks([]); ax.set_yticks([.35], ["Warmup"], minor=True, rotation=rot)
+    tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["98765432"])
+    svg, (b, *_) = panels(fig)
+    m = re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>98765432<', svg)
+    x = float(m[1])
+    print(turned(svg, "Warmup"), b[2] >= 20, b[0] + b[2] < x, 0 <= x and round(x + 72.00, 2) <= 640, 0 <= b[0] - 6 - wide)
+    plt.close("all")`]);
+  assert.equal(out, "[15.0] True True True True\n[45.0] True True True True\n");
+});
