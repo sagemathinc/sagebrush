@@ -143,9 +143,9 @@
 == name.Index.sort_values
 !! NotImplementedError: pandas.Index.sort_values is not in Sagebrush's pandas 0.x subset
 == name.pd.unknown-is-AttributeError
-!! AttributeError: module 'pandas' has no attribute 'no_such_name'
+!! AttributeError: module 'pandas' has no attribute 'no_such_name': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == name.DataFrame.unknown-is-AttributeError
-!! AttributeError: 'DataFrame' object has no attribute 'no_such_name'
+!! AttributeError: 'DataFrame' object has no attribute 'no_such_name': pandas.DataFrame.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == cast.astype-float-beyond-int32
 !! NotImplementedError: pandas: astype of float values beyond int32's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int64
@@ -210,16 +210,8 @@
 !! NotImplementedError: pandas.Series.memory_usage(deep=True) of str or object data (the sizes of its Python objects) is not in Sagebrush's pandas 0.x subset
 == reshape.info-deep-str
 !! NotImplementedError: pandas.DataFrame.info(memory_usage='deep') of str or object data (the sizes of its Python objects) is not in Sagebrush's pandas 0.x subset
-== reshape.to_numpy-nan-to-int
-!! NotImplementedError: pandas.Series.to_numpy(dtype=) of missing values to an integer dtype (numpy's cast of NaN; give na_value=) is not in Sagebrush's pandas 0.x subset
-== reshape.frame-to_numpy-nan-to-int
-!! NotImplementedError: pandas.DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN with numpy before na_value applies) is not in Sagebrush's pandas 0.x subset
-== reshape.frame-to_numpy-str-to-float
-!! NotImplementedError: pandas.DataFrame.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset
-== reshape.to_numpy-str-to-float
-!! NotImplementedError: pandas.Series.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset
 == reshape.to_numpy-datetime-to-int
-!! NotImplementedError: pandas.Series.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.Series.to_numpy(dtype=) of datetime columns to a numeric dtype (Sagebrush's numpy has no datetime64 yet) is not in Sagebrush's pandas 0.x subset
 == reshape.to_numpy-kwargs
 !! NotImplementedError: pandas.Series.to_numpy(**kwargs) is not in Sagebrush's pandas 0.x subset
 == stats.describe-datetime

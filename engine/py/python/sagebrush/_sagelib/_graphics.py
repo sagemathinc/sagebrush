@@ -786,14 +786,16 @@ class Points(Primitive):
         o = self.options
         return _markers(P, self.xs, self.ys, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
-                        o.get("sizes"), to_color(o.get("edgecolor")))
+                        o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"))
 
     def describe(self):
         n = len(self.xs)
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
-def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
+def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None):
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
+    ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
     pts = P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -801,7 +803,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
         # (the markers a plot of many points uses, each the same text as
         # _marker's, built from the parts all the points share)
         f, c = _fmt, _esc(color)
-        st = ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""
+        st = ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % ew) if edge and ew > 0 else ""
         if marker == ",":
             # (one path of whole pixels, numbered: the pixel a point is in, as
             # _marker's; translucent, the pixels k points are in drawn with
@@ -844,7 +846,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge))
+            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -921,7 +923,7 @@ def pixel_size(u):
     return old
 
 
-def _marker(m, x, y, r, color, edge=None):
+def _marker(m, x, y, r, color, edge=None, ew=0.8):
     c = _esc(color)
     if m == ",":
         # matplotlib's pixel marker: the one pixel of the picture that the point
@@ -933,7 +935,7 @@ def _marker(m, x, y, r, color, edge=None):
         u = _PIXEL
         return '<rect x="%.9g" y="%.9g" width="%.9g" height="%.9g" fill="%s"/>' % (
             math.floor(x / u + 1e-6) * u, math.floor(y / u + 1e-6) * u, u, u, c)
-    st = ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""
+    st = ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % ew) if edge and ew > 0 else ""
     X, Y, R = _fmt(x), _fmt(y), _fmt(r)
     if m in ("o", ".", None, True, "circle"):
         if m == ".":
@@ -1040,6 +1042,13 @@ class Rects(Primitive):
         colors = o.get("colors")
         fill = to_color(o.get("color"), "#1f77b4")
         edge = to_color(o.get("edgecolor"))
+        # (the edge's width, matplotlib's linewidth: none at 0)
+        # (a width of 0 draws no edge; a negative one is drawn at its size, as matplotlib's renderer still draws it)
+        lw = o.get("linewidth")
+        lws = [abs(w) for w in o.get("linewidths") or []]
+        if lw is not None and lw == 0:
+            edge = None
+        lw = 0.8 if lw is None else abs(lw)
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
             if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
@@ -1052,7 +1061,8 @@ class Rects(Primitive):
             c = colors[i % len(colors)] if colors else fill
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""))
+                ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % (lws[i % len(lws)] if lws else lw))
+                if edge and (lws[i % len(lws)] if lws else lw) != 0 else ""))
         return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
@@ -1304,9 +1314,11 @@ def _anchor(P, x, y, o):
     elif x is None or y is None:
         return None
     elif c == "axes fraction":
-        p = (P.left + x * P.w, P.top + (1 - y) * P.h)
+        p = P.frac(x, y)
     elif c == "axes pixels":
-        p = (P.left + x, P.top + P.h - y)
+        # (from the box's own lower left corner, which a negative box has on its right or top)
+        ox, oy = P.frac(0, 0)
+        p = (ox + x, oy - y)
     else:
         W, H = P.fig
         p = (x * W, (1 - y) * H) if c == "figure fraction" else (x, H - y)
@@ -1540,12 +1552,12 @@ class AxLine(Primitive):
             p = P.map(self.value, P.ylo, clamp=False)
             if p is None:
                 return ""
-            d = "M%s %sV%s" % (_fmt(p[0]), _fmt(P.top + P.h * (1 - a)), _fmt(P.top + P.h * (1 - b)))
+            d = "M%s %sV%s" % (_fmt(p[0]), _fmt(P.frac(0, a)[1]), _fmt(P.frac(0, b)[1]))
         else:
             p = P.map(P.xlo, self.value, clamp=False)
             if p is None:
                 return ""
-            d = "M%s %sH%s" % (_fmt(P.left + P.w * a), _fmt(p[1]), _fmt(P.left + P.w * b))
+            d = "M%s %sH%s" % (_fmt(P.frac(a, 0)[0]), _fmt(p[1]), _fmt(P.frac(b, 0)[0]))
         dash = DASHES.get(o.get("linestyle", "-"))
         return '<path d="%s" stroke="%s" stroke-width="%s"%s%s/>' % (
             d, _esc(to_color(o.get("color"), "currentColor")), _fmt(o.get("thickness", 1)),
@@ -1572,6 +1584,13 @@ class _Placed:
         self.xlog, self.ylog = xlog, ylog
         self._x0, self._x1 = self._t(xlo, xlog), self._t(xhi, xlog)
         self._y0, self._y1 = self._t(ylo, ylog), self._t(yhi, ylog)
+        # (a box of negative width or height, as negative spacing gives: its axes fractions run the other way too)
+        self.mirror = (False, False)
+
+    def frac(self, fx, fy):
+        """Axes fractions (from the left and the bottom) in pixels."""
+        mx, my = self.mirror
+        return (self.left + (1 - fx if mx else fx) * self.w, self.top + (fy if my else 1 - fy) * self.h)
 
     @staticmethod
     def _t(v, log):
@@ -1788,11 +1807,13 @@ def _mpl_set_lim(lo, hi):
 _MPL_STEPS = (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20)
 
 
-def mpl_ticks(vmin, vmax, nbins):
+def mpl_ticks(vmin, vmax, nbins, three_d=False):
     """The ticks matplotlib's AutoLocator puts on an axis from vmin to vmax
     with room for `nbins` intervals (MaxNLocator.tick_values with at least
     two ticks in range; ported from matplotlib.ticker, NOTICE.md), including
-    the ticks just outside the range, as its get_xticks() lists them."""
+    the ticks just outside the range, as its get_xticks() lists them.  three_d:
+    an axis of a 3-D Axes, whose raw step matplotlib takes 23/24 of (ported from
+    Matplotlib 3.11.1's tick locator, matplotlib License, PSF-based)."""
     vmin, vmax = _mpl_nonsingular(min(vmin, vmax), max(vmin, vmax), 1e-13, 1e-14)
     dv = vmax - vmin
     if not math.isfinite(dv):  # (a span past the doubles: matplotlib's numpy.arange fails)
@@ -1803,6 +1824,8 @@ def mpl_ticks(vmin, vmax, nbins):
     _vmin, _vmax = vmin - offset, vmax - offset
     steps = [s * scale for s in _MPL_STEPS]
     raw = (_vmax - _vmin) / nbins
+    if three_d:
+        raw = raw * 23 / 24
     large = [i for i, s in enumerate(steps) if s >= raw]
     istep = large[0] if large else len(steps) - 1
     if offset:  # (more slop when the offset is large for the step)
@@ -2071,7 +2094,9 @@ class Panel:
                             vals.extend(v for v in (b[i], b[i + 1]) if log and v > 0)
                     continue
                 else:
-                    pts = zip(getattr(p, "xs", ()), getattr(p, "ys", ()))
+                    # (a line whose data was replaced after it was plotted: its data limits those it was plotted with,
+                    # as matplotlib's dataLim, option _plotted_xs/_plotted_ys)
+                    pts = zip(getattr(p, "_plotted_xs", getattr(p, "xs", ())), getattr(p, "_plotted_ys", getattr(p, "ys", ())))
                 for x, y in pts:
                     if x is not None and y is not None:
                         if not mlog:
@@ -2125,8 +2150,10 @@ class Panel:
         nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments, Quiver)) and p.bbox() is None
                                 for p in prims)
         # (an inverted axis is a view set: data without a finite value keeps it, as matplotlib's mutated viewLim)
-        nf = [(nonfinite or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
-                                         and p.options.get("autoscale_request") for p in prims)))
+        # (a plot that made no line asks to autoscale too, as matplotlib's plot always does: that axis from nothing)
+        nf = [(nonfinite or (mpl and o.get(a + "autoscale_empty"))
+               or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
+                               and p.options.get("autoscale_request") for p in prims)))
               and not o.get(a + "invert") for a in ("x", "y")]
         if mx:
             xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nf[0])
@@ -2296,6 +2323,20 @@ class Panel:
             room = need if h - need - bottom >= 20 else need - y
         return top, bottom, guess, yt, room
 
+    def margins(self, x, y, w, h):
+        """(left, top, right, bottom): the room around the plot area that this
+        panel's tick labels, axis labels and title take in the box (x, y, w,
+        h); for matplotlib's exact axes (the box the plot area), none but a
+        subtitle's line."""
+        o = self.options
+        ts, ls, tts = float(o.get("tick_size", 10.5)), float(o.get("label_size", 12)), float(o.get("title_size", 14))
+        if o.get("exact"):
+            return 0, (tts + 4 if o.get("title") and o.get("subtitle") else 0), 0, 0
+        top, bottom, _, yt, room = self._margins(x, y, w, h)
+        lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
+        left = (lw + (ls + 6 if o.get("ylabel") else 0)) if o.get("axes", True) else 8
+        return left, max(top, room), 14, bottom
+
     def svg(self, x, y, w, h):
         """SVG for this panel inside the box (x, y, w, h); returns (svg, description)."""
         o = self.options
@@ -2321,7 +2362,14 @@ class Panel:
             # title go outside it)
             left = top = right = bottom = 0
             top = sub_h  # (except a subtitle's line: the title stays where it was)
-        pw, ph = max(20, w - left - right), max(20, h - top - bottom)
+        # (a grid's panels: at least the margins of the others in its column
+        # (left, right) and row (top, bottom), so that their plot areas line up)
+        least = o.get("margins_at_least")
+        if least and not o.get("exact"):
+            left, top, right, bottom = (max(m, n) for m, n in zip((left, top, right, bottom), least))
+        # (an exactly placed panel keeps its size, however narrow, as matplotlib's; others keep 20 units to draw in)
+        floor = 1e-9 if o.get("exact") else 20
+        pw, ph = max(floor, w - left - right), max(floor, h - top - bottom)
         ar = o.get("aspect_ratio")
         if o.get("fit_aspect") and ar not in (None, "automatic", "auto"):
             # keep the ranges (given or autoscaled) and shrink the plot area
@@ -2339,6 +2387,7 @@ class Panel:
         P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
+        P.mirror = getattr(self, "_mirror", (False, False))
         P.fig = getattr(self, "_fig", None) or (x + w, y + h)  # (the figure's size, for figure coordinates)
         # Sage's axes carry more ticks than matplotlib's frame
         dx, dy = (85, 55) if frame else (60, 45)
@@ -2726,8 +2775,10 @@ class Panel:
         parts.append(", ".join(shown) if shown else "empty")
         xl = (" (%s)" % plain(o["xlabel"])) if o.get("xlabel") else ""
         yl = (" (%s)" % plain(o["ylabel"])) if o.get("ylabel") else ""
-        parts.append("x%s from %s to %s%s, y%s from %s to %s%s" % (
-            xl, _short(xlo), _short(xhi), " log scale" if xlog else "", yl, _short(ylo), _short(yhi), " log scale" if ylog else ""))
+        # (not a 3-D Axes' 2-D view, which its scene describes with its own ranges: plot_ranges False)
+        if o.get("plot_ranges", True):
+            parts.append("x%s from %s to %s%s, y%s from %s to %s%s" % (
+                xl, _short(xlo), _short(xhi), " log scale" if xlog else "", yl, _short(ylo), _short(yhi), " log scale" if ylog else ""))
         return "; ".join(parts)
 
 
@@ -2769,7 +2820,14 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     body, descs = [], []
     def box(panel, fx, fy, fw, fh):
         if panel.options.get("exact"):
-            return fx * width, top + fy * (height - top), fw * width, fh * (height - top)
+            # (exactly where it was put, in the whole figure: a figure title takes no room from it, as matplotlib's;
+            # a box of negative width or height, as negative spacing gives, drawn over the same span, its data
+            # reversed below)
+            if fw < 0:
+                fx, fw = fx + fw, -fw
+            if fh < 0:
+                fy, fh = fy + fh, -fh
+            return fx * width, fy * height, fw * width, fh * height
         return fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4
     # (the room a y offset text needs above a plot, given to every panel of its row (the same top and height), so
     # their plot areas stay aligned, as matplotlib's axes keep their places)
@@ -2793,7 +2851,18 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
             panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
     for panel, (fx, fy, fw, fh) in panels:
         panel._legend_box = None
-        s, d = panel.svg(*box(panel, fx, fy, fw, fh))
+        # (an exactly placed box of negative width or height, as negative spacing gives: drawn over its span with that
+        # axis's data running the other way, as matplotlib's transform maps it)
+        flips = [k for k, n in (("xinvert", fw), ("yinvert", fh)) if panel.options.get("exact") and n < 0]
+        for k in flips:
+            panel.options[k] = not panel.options.get(k)
+        panel._mirror = ("xinvert" in flips, "yinvert" in flips)
+        try:
+            s, d = panel.svg(*box(panel, fx, fy, fw, fh))
+        finally:
+            for k in flips:
+                panel.options[k] = not panel.options.get(k)
+            panel._mirror = (False, False)
         body.append(s)
         descs.append(d)
     if title:

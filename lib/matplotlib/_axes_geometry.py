@@ -9,11 +9,21 @@ from matplotlib import rcParams
 from matplotlib.transforms import Bbox
 
 
-def grid_bbox(nrows, ncols, row, col):
+def subplot_params(fig):
+    """A figure's subplot parameters (left, right, bottom, top, wspace, hspace): those subplots_adjust or
+    tight_layout set, else rcParams' as they were when it was made, as matplotlib's SubplotParams."""
+    sp = (getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None)) if fig is not None else None
+    if sp is None:
+        sp = {k: float(rcParams["figure.subplot." + k]) for k in ("left", "right", "bottom", "top", "wspace", "hspace")}
+    return sp
+
+
+def grid_bbox(nrows, ncols, row, col, pars=None):
     """The Bbox of cell (row, col) of an nrows x ncols grid of subplots, by
-    matplotlib's GridSpec arithmetic (the subplot parameters from rcParams;
-    the same sums in the same order, so the same floats)."""
-    sp = lambda k: float(rcParams["figure.subplot." + k])
+    matplotlib's GridSpec arithmetic (the figure's subplot parameters, pars:
+    those subplots_adjust set, or rcParams' when it was made; else
+    rcParams'; the same sums in the same order, so the same floats)."""
+    sp = lambda k: float(pars[k]) if pars else float(rcParams["figure.subplot." + k])
     left, right, bottom, top = sp("left"), sp("right"), sp("bottom"), sp("top")
     wspace, hspace = sp("wspace"), sp("hspace")
 
@@ -47,7 +57,9 @@ def _cell(ax):
         return Bbox.from_bounds(l, 1 - t - h, w, h)
     nrows, ncols = ax._grid
     x, y = rect[0], rect[1]
-    return grid_bbox(nrows, ncols, min(nrows - 1, int(round(y * nrows))), min(ncols - 1, int(round(x * ncols))))
+    fig = ax.figure
+    return grid_bbox(nrows, ncols, min(nrows - 1, int(round(y * nrows))), min(ncols - 1, int(round(x * ncols))),
+                     getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None))
 
 
 def _cumsum(ratios, space, total):
@@ -380,6 +392,10 @@ class FigureCanvas:
     def draw(self):
         for ax in self.figure.axes:
             ax._apply_aspect()
+        # (each line's processed data made again, as matplotlib's draw does)
+        recache = getattr(self.figure, "_recache_lines", None)
+        if recache is not None:
+            recache()
 
     def draw_idle(self):
         self.draw()
@@ -485,6 +501,9 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos.bounds)
     else:
         l, b, w, h = (float(v) for v in pos)
+    # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
+    if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
+        ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
     ax._opts["exact"] = True

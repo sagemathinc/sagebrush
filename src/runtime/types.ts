@@ -7,10 +7,10 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
-  isinstance, getattr, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
+  isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
-  dunderFn, dunderOf, setSlotMemberProto,
+  dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
@@ -371,11 +371,13 @@ const memberOf = (d: PyMember, o: any) => {
   const v = o[d.key];
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
-method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
+const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
   if (o === undefined) raise(T.TypeError, "__get__ expected at least 1 argument, got 0");
   if (o === null) return t === null ? raise(T.TypeError, "__get__(None, None) is invalid") : d;
   return memberOf(d, o);
 });
+// (getattr with a default: an unset slot of a right receiver is absent, no AttributeError built)
+setDescrMissProbe(memberGet, (d: PyMember, o: any) => isinstance(o, d.owner) && o[d.key] === undefined);
 method(memberType, "__set__", (d: PyMember, o: any, v: any) => {
   descrReceiver(d, o);
   Object.defineProperty(o, d.key, { value: v, writable: true, configurable: true, enumerable: false });
@@ -430,11 +432,14 @@ const noAccessor = (p: PyProperty, o: any, what: string): never => {
   const n = propName(p), t = `'${typeOf(o).$qualname ?? typeName(o)}'`;
   return raise(T.AttributeError, n !== null && n !== undefined ? `property ${repr(n)} of ${t} object has no ${what}` : `property of ${t} object has no ${what}`);
 };
-method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
+const propertyGet = method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
   if (o === null) return p;
   if (p.fget === null) noAccessor(p, o, "getter");
   return callObj(p.fget, [o]);
 });
+// (getattr with a default: a property without a getter is absent, no AttributeError built, when building it runs
+// no user code: its name None or an exact str, not a str subclass whose __repr__ CPython's message calls)
+setDescrMissProbe(propertyGet, (p: PyProperty, o: any) => o !== null && p.fget === null && (p.name === null || p.name === undefined || typeof p.name === "string"));
 method(property, "__set__", (p: PyProperty, o: any, v: any) => {
   if (p.fset === null) noAccessor(p, o, "setter");
   callObj(p.fset, [o, v]);
@@ -534,7 +539,8 @@ bindClass(PySuper, superType);
 method(superType, "__repr__", (s: PySuper) => `<super: <class '${s.cls.$name}'>, ${s.obj === undefined ? "NULL" : `<${isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj.$name : typeName(s.obj)} object>`}>`);
 method(superType, "__getattribute__", (s: PySuper, name: string) => {
   const start = s.obj === undefined ? null : isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
-  const mro = start === null ? [] : start.$mro;
+  // (never __class__ from the MRO: the super object's own, as CPython's super_getattro skips it)
+  const mro = start === null || name === "__class__" ? [] : start.$mro;
   for (let i = mro.indexOf(s.cls) + 1; i < mro.length; i++) {
     const d = mro[i].$dict.get(name);
     if (d === undefined) continue;
@@ -543,7 +549,7 @@ method(superType, "__getattribute__", (s: PySuper, name: string) => {
     if (g !== undefined) return g(d, isType(s.obj) && start === s.obj ? null : s.obj, start);
     return d;
   }
-  if (name === "__class__") return superType;
+  if (name === "__class__") return typeOf(s);
   if (name === "__thisclass__") return s.cls;
   if (name === "__self__") return s.obj ?? null;
   if (name === "__self_class__") return start;
@@ -873,11 +879,8 @@ export function updateBases(bases: any[]): any[] {
     const b = bases[i];
     let entries: any = undefined;
     if (!isType(b)) {
-      try {
-        entries = getattr(b, "__mro_entries__");
-      } catch (e: any) {
-        if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      }
+      entries = getattrOpt(b, "__mro_entries__");
+      if (entries === NO_ATTR) entries = undefined;
     }
     if (entries === undefined) {
       out?.push(b);
@@ -1205,7 +1208,59 @@ exc("KeyError", LookupError, (c) => {
   method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
-exc("AttributeError", Exception);
+const AttributeError = exc("AttributeError", Exception);
+// (CPython's name and obj members: slots kept out of the instance dict, None until set. Pickled and copied as
+// before them, AttributeError and its subclasses alike (object's reduce, the state its __getstate__ gives), with the
+// name added to the dict part of that state, where it was kept before; obj never pickled, as CPython's (a miss's is
+// its module or object). A state's "name" or "obj" restored into the instance dict, as a pickle written before them,
+// is read back from there.)
+for (const k of ["name", "obj"]) {
+  const slot = "$attr_" + k;
+  getset(AttributeError, k,
+    (o: any) => (o[slot] !== undefined ? o[slot] : Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null),
+    (o: any, v: any) => void setAttrSlot(o, slot, v),
+    (o: any) => {
+      delete o[slot];
+      if (Object.prototype.hasOwnProperty.call(o, k)) delete o[k];
+    });
+}
+function setAttrSlot(o: any, slot: string, v: any): void {
+  Object.defineProperty(o, slot, { value: v, writable: true, enumerable: false, configurable: true });
+}
+method(AttributeError, "__getstate__", (self: any) => {
+  const state = object.$dict.get("__getstate__")(self);
+  const extra: [string, any][] = [];
+  if (self.$attr_name !== undefined) extra.push(["name", self.$attr_name]);
+  if (extra.length === 0) return state;
+  const slotted = Array.isArray(state) && !(state instanceof PyDict);
+  const base = slotted ? state[0] : state;
+  const d = new PyDict();
+  if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
+  for (const [k, v] of extra) dictSet(d, k, v);
+  return slotted ? tuple([d, state[1]]) : d;
+});
+// The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
+// have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint
+// of its hook, $hint (where to search for what Sagebrush has), made only when it is shown: a miss that hasattr()
+// catches costs what a plain one does. The `_not_yet` module makes them (modules.ts), as does the runtime for a
+// module or class with a __sagebrush_missing__ hook (object.ts raiseMissing).
+export const NotYetError = objectType("AttributeError", [AttributeError], new Map(), "builtins");
+const notYetStr = method(NotYetError, "__str__", (self: any) => {
+  const s = BaseException.$dict.get("__str__")(self);
+  const h = self.$hint;
+  const r = h === undefined || h === null ? "" : callObj(h, [self.$attr_name ?? null]);
+  return typeof r === "string" ? s + r : s;
+});
+method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(self))})`);
+// (pickled and copied as the builtin it is named for, with the message as shown, its instance dict (an attribute
+// set on it, its __notes__) and its name: it unpickles as a plain AttributeError, as CPython's error for the same
+// miss does; the hint's hook, kept outside the dict, not pickled)
+method(NotYetError, "__reduce__", (self: any) => {
+  const state = new PyDict();
+  for (const k of attrNames(self)) if (k !== "args") dictSet(state, k, self[k]);
+  if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
+  return tuple([AttributeError, tuple([notYetStr(self)]), state]);
+});
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and
@@ -1858,6 +1913,8 @@ export function floatCall(x: any = 0): any {
   if (typeof x === "string") {
     const v = parseFloatLiteral(x);
     if (v === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+    // (-nan keeps its sign bit, as CPython's)
+    if (v !== v && stripAscii(asciiNumeral(x)).startsWith("-")) return O.floatFromBits(0xfff8000000000000n);
     return O.mkfloat(v);
   }
   // (as CPython's PyNumber_Float: an int or float as it is; else __float__,
@@ -4792,12 +4849,8 @@ T.GenericAlias = genericAliasType;
   const OWN = new Set(["__class__", "__bases__", "__origin__", "__args__", "__unpacked__", "__parameters__", "__typing_unpacked_tuple_args__", "__mro_entries__", "__reduce_ex__", "__reduce__", "__copy__", "__deepcopy__"]);
   // (an attribute, or undefined for an AttributeError)
   const attr = (o: any, name: string): any => {
-    try {
-      return getattr(o, name);
-    } catch (e: any) {
-      if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      return undefined;
-    }
+    const v = getattrOpt(o, name);
+    return v === NO_ATTR ? undefined : v;
   };
   // (an item of the repr, as CPython's ga_repr_item: ... for Ellipsis, an
   // alias's (anything with __origin__ and __args__) own repr, a class or
@@ -4938,11 +4991,8 @@ T.GenericAlias = genericAliasType;
     if (cls.$mro.some((c: any) => c.$dict.has("__slots__"))) {
       const slots = new PyDict();
       for (const n of O.toArray(callObj(getattr(copyreg(), "_slotnames"), [cls]))) {
-        try {
-          dictSet(slots, n, getattr(self, n));
-        } catch (e) {
-          if (!isinstance(e, T.AttributeError)) throw e;
-        }
+        const v = getattrOpt(self, n);
+        if (v !== NO_ATTR) dictSet(slots, n, v);
       }
       if (slots.$m.size) state = tuple([state, slots]);
     }
