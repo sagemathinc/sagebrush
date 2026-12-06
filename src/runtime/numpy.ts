@@ -2615,6 +2615,18 @@ function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any 
   return pyScalarOf(ct, [wrapped], 0);
 }
 
+// unaryRaw's result for a float64 0-d operand of value v, for an operation whose result is float64 (see u_ below),
+// else undefined
+const ONE_IN = new Float64Array(1), ONE_OUT = new Float64Array(1);
+function f64Unary(op: string, v: number): number | undefined {
+  const spec = UN[op];
+  if (spec === undefined || spec.out === "bool" || typeof spec.f !== "function" || op === "invert") return undefined;
+  ONE_IN[0] = v;
+  if ((op === "exp" || op === "log") && wasmUnary(op === "exp" ? "vexp" : "vlog", op === "exp" ? EXP_TABLES : LOG_TABLES, ONE_IN, 0, 1, ONE_OUT)) return ONE_OUT[0];
+  if ((op === "sin" || op === "cos") && wasmSinCos(op === "cos", CR.SINCOS_TABLE, ONE_IN, 0, 1, ONE_OUT, op === "cos" ? CR.cos : CR.sin)) return ONE_OUT[0];
+  const r = spec.f(v);
+  return typeof r === "number" ? r : undefined;
+}
 export function unary(op: string, x: any): any {
   const r = unaryRaw(op, x);
   if (r instanceof NDArray && isWide(r.dt)) {
@@ -6354,6 +6366,13 @@ newBuiltinModule("_numpy", (m) => {
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
   for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
+    // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
+    // bits, without making the arrays, #4191)
+    const v = O.f64Scalar(x);
+    if (v !== undefined) {
+      const r = f64Unary(op, v);
+      if (r !== undefined) return O.f64Make(r);
+    }
     if (UN_BIG[op] !== undefined) {
       const w = pyScalar(x, true);
       if (w?.dt && isWide(w.dt)) {
@@ -6743,6 +6762,11 @@ newBuiltinModule("_numpy", (m) => {
   // (np.object_, the object dtype's type: lib/numpy's)
   fn("register_object", (cls: any) => {
     objScalarType = cls;
+    return null;
+  });
+  // (np.float64's operator fast path in ops.ts, once lib/numpy's methods are final, #4191)
+  fn("register_float64_fast", (cls: any, t: any, f: any) => {
+    O.registerFloat64Fast(cls, t, f);
     return null;
   });
   fn("register_scalar", (name: string, cls: any) => {
