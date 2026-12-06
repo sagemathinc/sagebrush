@@ -332,11 +332,18 @@ class Line2D:
         self._mark_stale("x")
         self._hold_limits()
         p = self._prim
-        given = _given_values(x)
-        # (drawn as floats, a missing or non-finite value a gap, as plot draws it; values refused leave the line
-        # as it was)
-        drawn = [None if v is None or not math.isfinite(float(v)) else float(v) for v in given]
-        p._xgiven, p.xs = given, drawn
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
+        p._xgiven = _given_values(x)
+        try:
+            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+        except BaseException:
+            if had:
+                p._xgiven = before
+            else:
+                del p._xgiven
+            raise
         self._restep()
 
     def set_ydata(self, y):
@@ -344,11 +351,18 @@ class Line2D:
         self._mark_stale("y")
         self._hold_limits()
         p = self._prim
-        given = _given_values(y)
-        # (drawn as floats, a missing or non-finite value a gap, as plot draws it; values refused leave the line
-        # as it was)
-        drawn = [None if v is None or not math.isfinite(float(v)) else float(v) for v in given]
-        p._ygiven, p.ys = given, drawn
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
+        p._ygiven = _given_values(y)
+        try:
+            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+        except BaseException:
+            if had:
+                p._ygiven = before
+            else:
+                del p._ygiven
+            raise
         self._restep()
 
     def _restep(self):

@@ -45,3 +45,21 @@ for bad, good in (("x", "y"), ("y", "x")):
     print(path.count("M"), path.count("L"))`]);
   assert.equal(out, "1 6\n1 6\n");
 });
+
+test("a setter keeps the values as given before converting them, as matplotlib's: a value converted from the line's new data", () => {
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+for axis in "xy":
+    paths = []
+    for last in ("derived", 15):
+        plt.figure()
+        (line,) = plt.plot([0, 1, 2, 3], [0, 1, 2, 3])
+        get = getattr(line, "get_" + axis + "data")
+        class V:
+            def __float__(self):
+                return float(get()[0]) + 5.0
+        getattr(line, "set_" + axis + "data")([10, 1, 2, V() if last == "derived" else last])
+        paths.append(re.findall(r'<path d="([^"]*)"[^>]*stroke="#1f77b4"', plt.gcf()._svg())[0])
+        print(axis, last, float(get(orig=False)[3]))
+    print(paths[0] == paths[1])`]);
+  assert.equal(out, "x derived 15.0\nx 15 15.0\nTrue\ny derived 15.0\ny 15 15.0\nTrue\n");
+});
