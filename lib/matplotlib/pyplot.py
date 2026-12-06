@@ -122,6 +122,11 @@ def _list(v):
         return [v]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
+        import sys
+        np = sys.modules.get("numpy")
+        # (a 1-D array of numbers: its floats at once, the same as each one's float())
+        if np is not None and type(v) is np.ndarray and v.ndim == 1 and v.dtype.kind in ("f", "i", "u", "b"):
+            return v.astype(float).tolist()
         v = tolist()
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
 
@@ -1101,6 +1106,8 @@ class Axes:
             o = {"color": color, "color_given": given, "thickness": lw * PT, "linestyle": ls if ls not in ("None", "none", " ", "") else "-",
                  "alpha": kw.get("alpha"), "label": None if label is None or str(label).startswith("_") else str(label),
                  "label_given": None if label is None else str(label)}
+            # (a Line2D's path: simplified when drawn, as matplotlib's renderer does, by rcParams["path.simplify"])
+            o["simplify"] = True
             if marker and marker not in ("None", "none", ""):
                 o["marker"] = marker
                 o["markersize"] = ms * PT / 2

@@ -257,6 +257,111 @@ def _fmt_int(v):
 _fmt = _fmt_printf if sys.implementation.name == "cpython" else _fmt_int
 
 
+# ------------------------------------------------------------------ many numbers at once
+# A plot of many points spends its time on each point's numbers: made finite, mapped to the picture, written in the
+# SVG.  With numpy already imported (a plot drawn without it keeps the loops rather than load it) and at least
+# _VEC_MIN numbers, these do it for all of them at once, with the same numbers and the same text as the loops.
+_VEC_MIN = 64
+# (mapping points to the picture: numpy's calls cost more than they save below a few thousand)
+_VEC_MAP = 2048
+
+
+def _numpy():
+    return sys.modules.get("numpy")
+
+
+# [_finite(v) for v in vals]: for a list of plain numbers, at once
+def _finite_all(vals):
+    np = _numpy()
+    if np is not None and len(vals) >= _VEC_MIN:
+        try:
+            a = np.array(vals)
+        except Exception:
+            a = None
+        # (only numbers, ints and floats: anything else, None or a string included, is _finite's to read)
+        if a is not None and a.ndim == 1 and len(a) == len(vals) and a.dtype.kind in "fiu":
+            a = a.astype(float)
+            out = a.tolist()
+            for i in np.nonzero(~np.isfinite(a))[0].tolist():
+                out[i] = None
+            return out
+    return [_finite(v) for v in vals]
+
+
+# xs and ys, lists of floats and None, as two float arrays (None as NaN), or None where a list holds anything else, a
+# NaN or an infinity included (the loops' answer then depends on where it is)
+def _float_pair(np, xs, ys):
+    try:
+        ax, ay = np.array(xs, dtype=float), np.array(ys, dtype=float)
+    except Exception:
+        return None
+    if ax.ndim != 1 or ay.ndim != 1 or len(ax) != len(xs) or len(ay) != len(ys):
+        return None
+    for a, vals in ((ax, xs), (ay, ys)):
+        for i in np.nonzero(~np.isfinite(a))[0].tolist():
+            if vals[i] is not None:
+                return None
+    return ax, ay
+
+
+# The text of a number of hundredths m (0 to 99) after its integer part, as _fmt_int writes it
+_HUNDREDTHS = ["" if m == 0 else ".0" + str(m) if m < 10 else "." + (str(m // 10) if m % 10 == 0 else str(m))
+               for m in range(100)]
+# (the same followed by the space between a point's x and y, and the y's sign)
+_HUNDREDTHS_SP = [h + " " for h in _HUNDREDTHS] + [h + " -" for h in _HUNDREDTHS]
+
+
+# _fmt of each number of the float array v (finite, under 1e7 in size), as (sign, integer part as a string,
+# hundredths): sign True for a "-", hundredths 0 to 99 (_HUNDREDTHS); where _fmt_int would ask _fmt_printf (within a
+# hair of half a hundredth), the integer part is _fmt_printf's whole text and the others False and 0
+def _fmt_parts(np, v):
+    n = v * 100.0
+    f = np.floor(n)
+    d = n - f
+    e = d - 0.5
+    near = (e > -1e-6) & (e < 1e-6)
+    r = f + (d > 0.5)
+    # (int32: the numbers here are under 1e7 hundredths; numpy's int64 arithmetic is the slower in Sagebrush)
+    a = np.abs(r).astype(np.int32)
+    neg = (r < 0) & ~near
+    m = (a % 100) * ~near
+    ints = list(map(str, (a // 100).tolist()))
+    for i in np.nonzero(near)[0].tolist():
+        ints[i] = _fmt_printf(float(v[i]))
+    return neg, ints, m
+
+
+# An SVG path's d: "M" (where move) or "L" and each point's x and y as _fmt writes them, from float arrays
+def _path_text(np, move, px, py):
+    k = len(px)
+    if k < 256:  # (a few points: one at a time is the faster)
+        f = _fmt
+        return "".join([("M" if c else "L") + f(x) + " " + f(y) for c, x, y in zip(move.tolist(), px.tolist(), py.tolist())])
+    sx, ix, mx = _fmt_parts(np, px)
+    sy, iy, my = _fmt_parts(np, py)
+    lead = ["L", "L-", "M", "M-"]
+    tok = [None] * (5 * k)
+    tok[0::5] = [lead[i] for i in (2 * move.astype(np.int32) + sx).tolist()]
+    tok[1::5] = ix
+    tok[2::5] = [_HUNDREDTHS_SP[i] for i in (mx + 100 * sy).tolist()]
+    tok[3::5] = iy
+    tok[4::5] = [_HUNDREDTHS[i] for i in my.tolist()]
+    return "".join(tok)
+
+
+# matplotlib's rcParams path simplification for a line drawn now: its tolerance in pixels, 0 for none
+def _simplify_threshold():
+    mpl = sys.modules.get("matplotlib")
+    rc = getattr(mpl, "rcParams", None)
+    if rc is None:
+        return 0.0
+    try:
+        t = float(rc["path.simplify_threshold"])
+        return t if rc["path.simplify"] and t > 0 else 0.0
+    except (KeyError, TypeError, ValueError):
+        return 0.0
+
+
 def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
@@ -676,7 +781,45 @@ class Primitive:
         return "%s defined by %d points" % (type(self).__name__, len(getattr(self, "xs", ())))
 
 
-def _bbox(xs, ys):
+# _float_pair of a primitive's xs and ys, kept on it while they are the same lists (a line drawn asks for them several
+# times: its data's range, its path, its description), or None
+def _arrays_of(p):
+    np = _numpy()
+    xs, ys = p.xs, p.ys
+    if np is None or len(xs) < _VEC_MIN or len(xs) != len(ys):
+        return None
+    k = p.__dict__.get("_arrays")
+    if k is not None and k[0] is xs and k[1] is ys and k[2] == len(xs) and k[3] == len(ys):
+        return k[4]
+    arrays = _float_pair(np, xs, ys)
+    p._arrays = (xs, ys, len(xs), len(ys), arrays)
+    return arrays
+
+
+# _bbox of a primitive's xs and ys, kept with _arrays_of's arrays
+def _bbox_of(p):
+    arrays = _arrays_of(p)
+    if arrays is None:
+        return _bbox(p.xs, p.ys)
+    k = p._arrays
+    if len(k) == 5:
+        p._arrays = k = k + (_bbox(p.xs, p.ys, arrays),)
+    return k[5]
+
+
+def _bbox(xs, ys, arrays=None):
+    np = _numpy()
+    if np is not None and len(xs) >= _VEC_MIN and len(xs) == len(ys):
+        if arrays is None:
+            arrays = _float_pair(np, xs, ys)
+        if arrays is not None:
+            ok = np.isfinite(arrays[0]) & np.isfinite(arrays[1])
+            if not ok.any():
+                return None
+            ax, ay = arrays[0][ok], arrays[1][ok]
+            # (with a -0.0, which of 0.0 and -0.0 is the least is the loop's: the first)
+            if not ((np.signbit(ax) & (ax == 0)).any() or (np.signbit(ay) & (ay == 0)).any()):
+                return (float(ax.min()), float(ax.max()), float(ay.min()), float(ay.max()))
     fx = [x for x, y in zip(xs, ys) if x is not None and y is not None]
     fy = [y for x, y in zip(xs, ys) if x is not None and y is not None]
     if not fx:
@@ -706,8 +849,8 @@ class Line(Primitive):
         # (the coordinates as given, an infinity or NaN kept, as Sage's
         # xdata and ydata are; drawn without the non-finite ones)
         self._xdata, self._ydata = list(xs), list(ys)
-        self.xs = [_finite(x) for x in self._xdata]
-        self.ys = [_finite(y) for y in self._ydata]
+        self.xs = _finite_all(self._xdata)
+        self.ys = _finite_all(self._ydata)
 
     @property
     def xdata(self):
@@ -730,23 +873,63 @@ class Line(Primitive):
         return (min(xs), max(xs), min(ys), max(ys))
 
     def bbox(self):
-        return _bbox(self.xs, self.ys)
+        return _bbox_of(self)
+
+    # The path's d: its points mapped to the picture; with option simplify (a matplotlib line), at least 128 of them
+    # and rcParams' path simplification on, simplified as matplotlib's renderer draws it
+    def _d(self, P):
+        o = self.options
+        xs, ys = self.xs, self.ys
+        tol = _simplify_threshold() if o.get("simplify") and len(xs) >= 128 else 0.0
+        np = _numpy()
+        arrays = _arrays_of(self) if hasattr(P, "map_arrays") and len(xs) >= _VEC_MAP else None
+        if arrays is not None:
+            px, py = P.map_arrays(np, arrays[0], arrays[1])
+            ok = np.isfinite(px) & np.isfinite(py)
+            # (a move where a run of points starts: the first, and each after one not drawn)
+            move = ok.copy()
+            move[1:] &= ~ok[:-1]
+            move, px, py = move[ok], px[ok], py[ok]
+            if not tol:
+                return _path_text(np, move, px, py)
+            pts = list(zip(move.tolist(), px.tolist(), py.tolist()))
+        else:
+            pts, pen = [], False
+            for p in P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]:
+                if p is not None:
+                    pts.append((not pen, p[0], p[1]))
+                pen = p is not None
+        if tol and pts:
+            # (matplotlib's path simplification, ported: lib/matplotlib/_path_simplify.py)
+            from matplotlib._path_simplify import clip_path, simplify_path
+            u = _PIXEL
+            if o.get("clip") is not False and hasattr(P, "left"):
+                # (matplotlib's renderer cuts a line to the picture, a pixel wider each way, before simplifying it:
+                # here the picture with the axes' box, wider by a pixel and the line's width, so that what is cut
+                # off, a cap or a join included, would not have been seen)
+                fw, fh = getattr(P, "fig", (P.left + P.w, P.top + P.h))
+                m = u + float(o.get("thickness", 1.5))
+                r = (min(0.0, P.left) - m, min(0.0, P.top) - m, max(fw, P.left + P.w) + m, max(fh, P.top + P.h) + m)
+                if not (bool(((px >= r[0]) & (px <= r[2]) & (py >= r[1]) & (py <= r[3])).all()) if arrays is not None
+                        else all(r[0] <= x <= r[2] and r[1] <= y <= r[3] for _, x, y in pts)):
+                    pts = clip_path(*zip(*pts), r)
+            # (the tolerance in pixels of the picture drawn: an SVG unit, or a PNG's pixel)
+            pts = simplify_path(pts, tol * u)
+        if np is not None and len(pts) >= _VEC_MIN:
+            a = np.array(pts, dtype=float)
+            return _path_text(np, a[:, 0] != 0, a[:, 1], a[:, 2])
+        f = _fmt
+        return "".join([("M" if c else "L") + f(x) + " " + f(y) for c, x, y in pts])
 
     def svg(self, P):
         o = self.options
-        parts, pen, f = [], False, _fmt
-        for p in P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]:
-            if p is None:
-                pen = False
-                continue
-            parts.append(("L" if pen else "M") + f(p[0]) + " " + f(p[1]))
-            pen = True
+        d = self._d(P)
         color = to_color(o.get("color"), "#1f77b4")
         out = ""
-        if parts:
+        if d:
             dash = DASHES.get(o.get("linestyle", "-"), None)
             out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="round"%s%s/>' % (
-                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)),
+                d, _esc(color), _fmt(o.get("thickness", 1.5)),
                 ' stroke-dasharray="%s"' % dash if dash else "",
                 ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
@@ -754,7 +937,12 @@ class Line(Primitive):
         return out
 
     def describe(self):
-        n = sum(1 for x, y in zip(self.xs, self.ys) if x is not None and y is not None)
+        xs, ys = self.xs, self.ys
+        arrays = _arrays_of(self)
+        if arrays is not None:
+            n = int((_numpy().isfinite(arrays[0]) & _numpy().isfinite(arrays[1])).sum())
+        else:
+            n = sum(1 for x, y in zip(xs, ys) if x is not None and y is not None)
         return "line%s through %d points" % (_label(self), n)
 
 
@@ -766,8 +954,8 @@ class Points(Primitive):
         # (the coordinates as given, infinities kept, as Sage's xdata and
         # ydata; drawn without the non-finite ones)
         self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
-        self.xs = [_finite(x) for x in self._xdata]
-        self.ys = [_finite(y) for y in self._ydata]
+        self.xs = _finite_all(self._xdata)
+        self.ys = _finite_all(self._ydata)
 
     @property
     def xdata(self):
@@ -780,7 +968,7 @@ class Points(Primitive):
         return self._ydata
 
     def bbox(self):
-        return _bbox(self.xs, self.ys)
+        return _bbox_of(self)
 
     def svg(self, P):
         o = self.options
@@ -975,8 +1163,8 @@ class Polygon(Primitive):
         # (the coordinates as given, infinities kept, as Sage's xdata and
         # ydata; drawn without the non-finite ones)
         self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
-        self.xs = [_finite(x) for x in self._xdata]
-        self.ys = [_finite(y) for y in self._ydata]
+        self.xs = _finite_all(self._xdata)
+        self.ys = _finite_all(self._ydata)
 
     @property
     def xdata(self):
@@ -1592,9 +1780,29 @@ class _Placed:
             py = max(-1e5, min(1e5, py))
         return px, py
 
+    def map_arrays(self, np, ax, ay):
+        """map(x, y) of the points of two float arrays at once, clamped: two arrays of the same numbers, NaN for
+        a point not drawn (a NaN, or not positive on a log axis)"""
+        if self.xlog:
+            ax = np.log10(np.where(ax > 0, ax, np.nan))
+        if self.ylog:
+            ay = np.log10(np.where(ay > 0, ay, np.nan))
+        px = self.left + (ax - self._x0) / (self._x1 - self._x0) * self.w
+        py = (self.top + self.h) - (ay - self._y0) / (self._y1 - self._y0) * self.h
+        return np.clip(px, -1e5, 1e5), np.clip(py, -1e5, 1e5)
+
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
         a plot of many points spends its time here)."""
+        np = _numpy()
+        if np is not None and len(xs) >= _VEC_MAP:
+            arrays = _float_pair(np, xs, ys)
+            if arrays is not None:
+                px, py = self.map_arrays(np, arrays[0], arrays[1])
+                out = list(zip(px.tolist(), py.tolist()))
+                for i in np.nonzero(~(np.isfinite(px) & np.isfinite(py)))[0].tolist():
+                    out[i] = None
+                return out
         if self.xlog or self.ylog:
             return [self.map(x, y) for x, y in zip(xs, ys)]
         left, w, x0, dx = self.left, self.w, self._x0, self._x1 - self._x0
