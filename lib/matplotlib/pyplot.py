@@ -209,15 +209,52 @@ class Line2D:
 
     get_c, get_ls, get_lw, get_ms = get_color, get_linestyle, get_linewidth, get_markersize
 
-    def get_xdata(self):
+    def get_xdata(self, orig=True):
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
-        # the drawn ones skip them)
-        p = self._prim
-        return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
+        # the drawn ones skip them. orig=False: matplotlib's processed data, x and y as floats broadcast together)
+        if orig:
+            p = self._prim
+            return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
+        return self._cached("x")[0]
 
-    def get_ydata(self):
+    def get_ydata(self, orig=True):
+        if orig:
+            p = self._prim
+            return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
+        return self._cached("y")[1]
+
+    def _cached(self, axis):
+        # (matplotlib's processed data is cached: made when the line is first read or first set, made again only when
+        # the coordinate read has been set since; reading x after a new y returns the x cached)
         p = self._prim
-        return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
+        if getattr(p, "_proc", None) is None or axis in getattr(p, "_stale", set()):
+            p._proc = self._processed()
+            p._stale = set()
+        return p._proc
+
+    def _mark_stale(self, axis):
+        p = self._prim
+        if getattr(p, "_proc", None) is None:
+            try:
+                p._proc = self._processed()
+            except ValueError:
+                p._proc = None
+        p._stale = getattr(p, "_stale", set()) | {axis}
+
+    def _processed(self):
+        # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
+        # broadcast error)
+        x = [math.nan if v is None else float(v) for v in self.get_xdata(True)]
+        y = [math.nan if v is None else float(v) for v in self.get_ydata(True)]
+        if len(x) != len(y):
+            if len(x) == 1:
+                x = x * len(y)
+            elif len(y) == 1:
+                y = y * len(x)
+            else:
+                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                                 "arg 0 with shape (%d,) and arg 1 with shape (%d,)." % (len(x), len(y)))
+        return x, y
 
     def set_data(self, *args):
         x, y = args if len(args) == 2 else args[0]
@@ -236,6 +273,7 @@ class Line2D:
 
     def set_xdata(self, x):
         # (drawn as before; the values as given kept for get_xdata)
+        self._mark_stale("x")
         self._hold_limits()
         p = self._prim
         p.xs = [None if v is None else float(v) for v in _list(x)]
@@ -243,6 +281,7 @@ class Line2D:
 
     def set_ydata(self, y):
         # (drawn as before; the values as given kept for get_ydata)
+        self._mark_stale("y")
         self._hold_limits()
         p = self._prim
         p.ys = [None if v is None else float(v) for v in _list(y)]
@@ -271,11 +310,11 @@ class _AxLine2D(Line2D):
     """What axhline and axvline return: its data is matplotlib's, the line's
     ends in axes fractions along the panel and its value along the other axis."""
 
-    def get_xdata(self):
+    def get_xdata(self, orig=True):
         p = self._prim
         return [p.value, p.value] if p.vertical else list(p.span)
 
-    def get_ydata(self):
+    def get_ydata(self, orig=True):
         p = self._prim
         return list(p.span) if p.vertical else [p.value, p.value]
 
@@ -3405,6 +3444,7 @@ class Figure:
     def _svg(self, background=True, grow=True, raster=False):
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
+        self._recache_lines()
         svg = _drawn(raster, lambda: render_svg(
             self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow))
         # (a facecolor the program gave, or set in rcParams, colors the
@@ -3441,6 +3481,14 @@ class Figure:
 
     def description(self):
         return describe_svg(self._svg())
+
+    def _recache_lines(self):
+        # (a draw remakes each line's processed data, as matplotlib's recache when drawing: a coordinate set since
+        # is read afresh after it)
+        for ax in self.axes:
+            for p in getattr(ax, "_prims", ()):
+                if getattr(p, "_stale", None):
+                    p._proc, p._stale = None, set()
 
     def savefig(self, fname, *, transparent=None, dpi=None, format=None, metadata=None, bbox_inches=None,
                 pad_inches=None, facecolor=None, edgecolor=None, **kw):
