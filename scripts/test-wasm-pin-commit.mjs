@@ -62,14 +62,14 @@ try {
   const art = artifact(run);
   const source = sourceOf(repo);
   // (GitHub, as the job's gh sees it: the open pin pull requests, and every call made)
-  const hub = { prs: [], calls: [], dequeueFails: false, enableFails: false, inQueue: false, staleHead: 0 };
+  const hub = { prs: [], calls: [], dequeueFails: false, enableFails: false, inQueue: false, queueState: "QUEUED", staleHead: 0 };
   const gh = (args) => {
     hub.calls.push(args);
     const q = args.find((a) => a.startsWith("query=")) ?? "";
     const v = (k) => (args.find((a) => a.startsWith(k + "=")) ?? "").slice(k.length + 1);
     if (args[0] === "api" && args[1] === "graphql" && /^query=query/.test(q)) {
       const pr = hub.prs.find((p) => p.node_id === v("id"));
-      return { data: { node: { autoMergeRequest: pr.queued === pr.head.sha ? { enabledAt: "t" } : null, mergeQueueEntry: hub.inQueue ? { state: "QUEUED" } : null } } };
+      return { data: { node: { autoMergeRequest: pr.queued === pr.head.sha ? { enabledAt: "t" } : null, mergeQueueEntry: hub.inQueue ? { state: hub.queueState } : null } } };
     }
     if (args[0] === "api" && args[1] === "graphql") {
       if (/dequeuePullRequest/.test(q) && hub.dequeueFails) throw Object.assign(new Error("x"), { stderr: "the pull request is already in a merge group" });
@@ -237,7 +237,9 @@ try {
   hub.calls = [];
   let slept = 0;
   let rs = { action: "threw" };
-  try { rs = pinCommit(artifact(runS), { root: repo, env: runS, gh, sleep: () => slept++ }); } catch (e) { rs.why = e.message; }
+  const waits = [];
+  try { rs = pinCommit(artifact(runS), { root: repo, env: runS, gh, sleep: (ms) => (slept++, waits.push(ms)) }); } catch (e) { rs.why = e.message; }
+  ok(waits.length === 2 && waits.every((ms) => ms === 5000), `(each wait between tries is 5 s: ${JSON.stringify(waits)})`);
   ok(rs.action === "queued" && hub.prs[0].queued === git("rev-parse", "HEAD") && slept === 2 && mutations().filter((m) => m === "enablePullRequestAutoMerge").length === 3, "a stale-head refusal of auto-merge (the branch just pushed): tried again, and queued on the third try");
   const runS2 = engineChange("fn f() { 23; }\n", "52");
   hub.staleHead = 99;
@@ -246,6 +248,41 @@ try {
   ok(slept === 5, `...five waits between the six tries (${slept})`);
   hub.staleHead = 0;
   git("reset", "-q", "--hard", runS2.GITHUB_SHA);
+
+  // ...not one the queue reports UNMERGEABLE (a conflicting entry is removed there anyway): replaced (Codex on #4604)
+  const runU = engineChange("fn f() { 24; }\n", "53");
+  hub.inQueue = true;
+  hub.queueState = "UNMERGEABLE";
+  hub.calls = [];
+  const ru = pinCommit(artifact(runU), { root: repo, env: runU, gh, sleep: () => {} });
+  ok(ru.action === "queued" && JSON.stringify(mutations()) === JSON.stringify(["dequeuePullRequest", "disablePullRequestAutoMerge", "enablePullRequestAutoMerge"]), "an older pin the queue reports UNMERGEABLE: replaced, not left to land");
+  hub.queueState = "QUEUED";
+  // ...nor one cut before master's pins last changed (it conflicts with master): replaced (Codex on #4604)
+  git("reset", "-q", "--hard", gitIn(remote)("rev-parse", "master"));
+  writeFileSync(join(repo, "wasm", "pins.json"), gitIn(remote)("show", `${hub.prs[0].head.sha}:wasm/pins.json`) + "\n");
+  git("commit", "-qam", "another pin lands on master");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const runB = engineChange("fn f() { 25; }\n", "54");
+  hub.calls = [];
+  const rb = pinCommit(artifact(runB), { root: repo, env: runB, gh, sleep: () => {} });
+  ok(rb.action === "queued" && JSON.stringify(mutations()) === JSON.stringify(["dequeuePullRequest", "disablePullRequestAutoMerge", "enablePullRequestAutoMerge"]), "an older pin in the queue cut before master's pins last changed (it conflicts): replaced, not left to land");
+  hub.inQueue = false;
+  // a head whose parent has no wasm/pins.json (a writer deleted it, then added a file): replaced, never a failing job
+  git("reset", "-q", "--hard", gitIn(remote)("rev-parse", "master"));
+  git("rm", "-q", "wasm/pins.json");
+  git("commit", "-qm", "a writer deletes the pins");
+  writeFileSync(join(repo, "README"), "x\n");
+  git("add", "README");
+  git("commit", "-qm", "and adds a file");
+  git("push", "-q", "--force", "origin", "HEAD:refs/heads/pins/auto");
+  hub.prs[0].head = { sha: git("rev-parse", "HEAD") };
+  hub.files = [{ filename: "README", status: "added" }];
+  const runM = engineChange("fn f() { 26; }\n", "55");
+  hub.calls = [];
+  let rm = { action: "threw" };
+  try { rm = pinCommit(artifact(runM), { root: repo, env: runM, gh, sleep: () => {} }); } catch (e) { rm.why = e.message; }
+  ok(rm.action === "queued" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === git("rev-parse", "HEAD") && hub.prs[0].queued === git("rev-parse", "HEAD"), `a pin head whose parent lacks wasm/pins.json: replaced by the pin commit (${rm.action}${rm.why ? ": " + rm.why : ""})`);
+  hub.files = undefined;
 
   // the older pin already in a merge group (the dequeue refused): the force-update and the new queueing still land it
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 3; }\n");

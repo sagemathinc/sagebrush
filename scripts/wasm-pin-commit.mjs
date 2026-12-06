@@ -18,7 +18,8 @@
 //     its base has this commit's wasm/pins.json: nothing to do (or, if it isn't queued, queued as that head); one
 //     proposing anything more, or cut before master's pins last changed (it conflicts with master), is replaced as an
 //     older pin is;
-//   - an older pin (other pins), proposing exactly wasm/pins.json, that is in the merge queue: left there to land.  It
+//   - an older pin (other pins), proposing exactly wasm/pins.json, on master's current wasm/pins.json, that is in the
+//     merge queue and not reported UNMERGEABLE there: left there to land.  It
 //     is pending once it lands, not wrong (below); the run after its landing pins this source.  Dequeuing it would
 //     rebuild every group behind it, and its replacement would wait out its checks at the back of the queue: about a
 //     quarter of merges change the source, so a pin replaced at each one rarely landed (#4603);
@@ -46,7 +47,7 @@ const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0
 export const STALE_HEAD = /expected head oid does not match/i;
 export const ENQUEUE_TRIES = 6, ENQUEUE_WAIT_MS = 5000;
 
-// Returns { action: "queued" | "current", lines }; throws on any refusal.  (`git`, `gh`: the runners, a test's stand-ins)
+// Returns { action: "queued" | "current" | "waiting", lines }; throws on any refusal.  (`git`, `gh`: the runners, a test's stand-ins)
 export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(root), gh = realGh, sleep = sleepMs } = {}) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`wasm-pin-commit: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
@@ -97,7 +98,7 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     const r = gh(["api", "graphql", "-f", "query=query($id: ID!) { node(id: $id) { ... on PullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { state } } } }", "-f", `id=${pr.node_id}`]);
     const n = r?.data?.node;
     if (n === undefined || n === null || typeof n !== "object") throw new Error(`wasm-pin-commit: pull request #${pr.number}'s queue state can't be read`);
-    return { inQueue: n.mergeQueueEntry != null, autoMerge: n.autoMergeRequest != null };
+    return { inQueue: n.mergeQueueEntry != null, state: n.mergeQueueEntry?.state ?? null, autoMerge: n.autoMergeRequest != null };
   };
   const queuedOrPending = (pr) => {
     const q = queueState(pr);
@@ -123,7 +124,10 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     // (and its base has this commit's wasm/pins.json: else master's pins moved since it was cut, as when an older pin
     // lands after it, so it conflicts with master, gets no checks and is never queued; then it is replaced as an older
     // pin is, never left as "already has this build's pins" while master's source stays the same, #3596)
-    const baseSame = git(["rev-parse", `${head}^:wasm/pins.json`]) === git(["rev-parse", `${sha}:wasm/pins.json`]);
+    // (a parent without wasm/pins.json, or no parent, reads as a different base: replaced, never a job that fails at every
+    // run on that branch: Codex on #4604)
+    const blobAt = (rev) => { try { return git(["rev-parse", `${rev}:wasm/pins.json`]); } catch { return null; } };
+    const baseSame = blobAt(`${head}^`) !== null && blobAt(`${head}^`) === blobAt(sha);
     if (pinsOnly && baseSame && git(["rev-parse", `${head}:wasm/pins.json`]) === pinsBlob) {
       // (these pins already: queued, or waiting for their checks with auto-merge on; else queued now, as that head,
       // so a run whose queueing failed is completed by the next one)
@@ -131,8 +135,11 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
       enqueue(pr, head);
       return { action: "queued", lines: [`pull request #${pr.number} had this build's pins (${head.slice(0, 12)}) but wasn't queued: queued now`] };
     }
-    // (an older pin, exactly wasm/pins.json, already in the merge queue: left to land (header, #4603))
-    if (pinsOnly && queueState(pr).inQueue) return { action: "waiting", lines: [`pull request #${pr.number}'s older pin (${head.slice(0, 12)}) is in the merge queue: left to land; the run after it lands pins this source`] };
+    // (an older pin, exactly wasm/pins.json, already in the merge queue: left to land (header, #4603); not one cut before
+    // master's pins last changed, which conflicts with master, nor one the queue already calls UNMERGEABLE: those are
+    // replaced (Codex on #4604))
+    const q = pinsOnly && baseSame ? queueState(pr) : null;
+    if (q?.inQueue && q.state !== "UNMERGEABLE") return { action: "waiting", lines: [`pull request #${pr.number}'s older pin (${head.slice(0, 12)}) is in the merge queue: left to land; the run after it lands pins this source`] };
     // (an older pin: out of the queue first; already in a group, the force-update below drops it)
     try {
       gh(["api", "graphql", "-f", "query=mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }", "-f", `id=${pr.node_id}`]);
