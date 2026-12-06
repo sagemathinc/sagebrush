@@ -1245,8 +1245,8 @@ const NO_COPY_ERROR =
 // an int's as admitWide's v + 0). Anything else (an empty one, a bool, a
 // subclass, a NumPy scalar, a bigint, ints and floats mixed, a nested
 // sequence, a limit the array would pass) gives null at once: the general
-// path, from the start, as before (nothing it does was done here but an
-// allocation, dropped)
+// path, from the start, as before (nothing is allocated here before every
+// element is checked)
 function flatFromPy(x: any, dtype: any): NDArray | null {
   if (!Array.isArray(x)) return null;
   const t = Obj.typeOf(x), n = x.length;
@@ -1257,22 +1257,23 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
   const ints = typeof v0 === "number" && Number.isInteger(v0);
   const dt = ints ? D.int64 : D.float64;
   if (want !== null && want !== dt) return null;
-  const out = empty([n], dt), d = out.data;
+  // (every element checked before the array is made: a list the general path takes costs no allocation here)
   if (ints) {
     for (let k = 0; k < n; k++) {
       const v = x[k];
       if (typeof v !== "number" || !Number.isSafeInteger(v)) return null;
-      d[k] = v + 0;
     }
   } else {
     for (let k = 0; k < n; k++) {
       const v = x[k];
-      if (typeof v === "number") {
-        if (Number.isInteger(v)) return null;
-        d[k] = v;
-      } else if (v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float) d[k] = v.v;
-      else return null;
+      if (typeof v === "number" ? Number.isInteger(v) : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)) return null;
     }
+  }
+  const out = empty([n], dt), d = out.data;
+  if (ints) for (let k = 0; k < n; k++) d[k] = x[k] + 0;
+  else for (let k = 0; k < n; k++) {
+    const v = x[k];
+    d[k] = typeof v === "number" ? v : v.v;
   }
   return out;
 }
