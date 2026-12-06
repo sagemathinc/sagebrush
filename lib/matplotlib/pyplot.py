@@ -2057,9 +2057,11 @@ class Axes:
         for j, l in enumerate(lines):
             p = l._prim
             p._step_where = where
-            # (a one-column array broadcast against the other's columns)
-            p._xgiven = [row[j if len(row) > 1 else 0] for row in xs] if xcols else list(xs)
-            p._ygiven = [row[j if len(row) > 1 else 0] for row in ys] if cols else list(ys)
+            # (a one-column array broadcast against the other's columns; each column's values floats, as _list makes
+            # a 1-D one's and matplotlib's float array a column's)
+            col = lambda rows: [None if r[j if len(r) > 1 else 0] is None else float(r[j if len(r) > 1 else 0]) for r in rows]
+            p._xgiven = col(xs) if xcols else list(xs)
+            p._ygiven = col(ys) if cols else list(ys)
             if xcols or cols:
                 # (each line drawn through its own columns' steps)
                 l._restep()

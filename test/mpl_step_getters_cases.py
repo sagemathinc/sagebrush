@@ -78,3 +78,18 @@ def two_d_nonfinite(ax, y):
 
 case("2-D y inf", lambda ax: two_d_nonfinite(ax, [[1, 10], [2, float("inf")], [3, 30]]))
 case("2-D y nan", lambda ax: two_d_nonfinite(ax, [[float("nan"), 10], [2, 20], [3, 30]]))
+
+
+# a boolean in a 2-D column: the column read back as floats, an infinity kept
+case("2-D y bool", lambda ax: data(ax.step([0, 1], [[True], [float("inf")]], where="post")[0]))
+
+
+# new data on a step line plotted with no finite value: the Axes' limits stay those of the data as plotted
+def held(ax, how):
+    (l,) = ax.step([0, 1], [float("nan")] * 2, where="post")
+    getattr(l, how)([1, float("inf")])
+    return tuple(round(float(v), 6) for v in (ax.get_ylim() if how == "set_ydata" else ax.get_xlim()))
+
+
+case("held ylim", lambda ax: held(ax, "set_ydata"))
+case("held xlim", lambda ax: held(ax, "set_xdata"))
