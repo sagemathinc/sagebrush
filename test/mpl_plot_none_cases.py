@@ -63,3 +63,20 @@ case("nested ragged", lambda ax: refused(ax, [[None, 1], [2, [3, 4]]]))
 case("nested ragged pair", lambda ax: refused(ax, [0, 1], [[None, 1], [2, [3, 4]]]))
 case("ragged at depth 3", lambda ax: refused(ax, [0, 1], [[[1, 2], [3, 4]], [[1, 2], [3]]]))
 case("ragged 1-d arrays", lambda ax: refused(ax, [0, 1], [np.array([1, 2]), np.array([3])]))
+
+
+# a list subclass NumPy reads through its __array__ (rectangular there), drawn; a list holding itself refused
+class ArrayLike(list):
+    def tolist(self):
+        return [1, 2]
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1, 2])
+
+
+cyclic = [1]
+cyclic.append(cyclic)
+case("array-like list", lambda ax: one(ax, ArrayLike([[1, [9]], [2, 3]])))
+case("array-like list pair", lambda ax: one(ax, [0, 1], ArrayLike([[1, [9]], [2, 3]])))
+case("list holding itself", lambda ax: refused(ax, cyclic))
+case("list holding itself pair", lambda ax: refused(ax, [0, 1], cyclic))

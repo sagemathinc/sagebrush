@@ -140,13 +140,15 @@ def _ragged(v):
     def seq(e):
         return isinstance(e, (list, tuple)) or (isinstance(e, np.ndarray) and e.ndim >= 1)
 
-    def shape(e):
-        # (the shape, and whether it is whole)
+    def shape(e, seen=()):
+        # (the shape, and whether it is whole; a sequence holding itself is ragged)
         if not seq(e):
             return (), True
         if isinstance(e, np.ndarray) and e.dtype != object:
             return tuple(e.shape), True
-        subs = [shape(t) for t in e]
+        if id(e) in seen:
+            return (), False
+        subs = [shape(t, seen + (id(e),)) for t in e]
         if all(ok for _, ok in subs) and len({s for s, _ in subs}) <= 1:
             return (len(subs),) + (subs[0][0] if subs else ()), True
         common = subs[0][0]
@@ -157,6 +159,12 @@ def _ragged(v):
             common = common[:k]
         return (len(subs),) + common, False
 
+    if not isinstance(v, np.ndarray) and hasattr(v, "__array__"):
+        # (an array-like NumPy reads through __array__, as matplotlib's asarray does)
+        try:
+            v = np.asarray(v)
+        except (TypeError, ValueError):
+            pass
     if not seq(v):
         return None
     s, ok = shape(v)
