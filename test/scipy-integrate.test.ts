@@ -170,17 +170,23 @@ for kw in ({"ixpr":2},{"mxhnil":-1},{"hmax":-1.},{"rtol":1e-20,"atol":1e-20}):
         warnings.simplefilter("always")
         sol, info = odeint(f,[1.],[0.,1.],full_output=True,**kw)
     print(sol.tolist(),info["lenrw"],info["leniw"],int(info["nfe"][0]),calls[0],len(w),w[0].category.__name__)
-with warnings.catch_warnings(record=True):
+import math
+calls=[]
+def decay(y,t):
+    calls.append(t)
+    return [-y[0]]
+with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
-    sol,info=odeint(lambda y,t: [-y[0]],[1.],[0.,1.,2.],tcrit=[1.5,1.7],full_output=True)
-print(sol[1].tolist()==sol[2].tolist(),info["tcur"][0]==info["tcur"][1],info["nfe"].tolist())
+    sol,info=odeint(decay,[1.],[0.,1.,2.],tcrit=[1.5,1.7],full_output=True)
+# item 10: SciPy 1.18.1 reports illegal input and repeats row 1 here; master and this port integrate on to t=2
+print(sol.shape,str(sol.dtype),len(w),info["message"],all(abs(float(sol[i,0])-math.exp(-t))<=3e-7 for i,t in enumerate([0.,1.,2.])),sol[1].tolist()!=sol[2].tolist(),info["tcur"][1]>info["tcur"][0],1.5 in calls and 1.7 in calls,info["nfe"].tolist())
 `);
   assert.equal(out, [
     "[[1.0], [1.0]] 0 0 0 0 1 ODEintWarning",
     "[[1.0], [1.0]] 0 0 0 0 1 ODEintWarning",
     "[[1.0], [1.0]] 0 0 0 0 1 ODEintWarning",
     "[[1.0], [1.0]] 36 21 0 1 1 ODEintWarning",
-    "True True [53, 53]", "",
+    "(3, 1) float64 0 Integration successful. True True True True [53, 93]", "",
   ].join("\n"));
 });
 
