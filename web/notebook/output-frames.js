@@ -70,7 +70,10 @@ export async function mathSrcdoc(shell, math = OUTPUT_MATH, base = location.href
     const [js, css] = await Promise.all([get(math.js, math.jsIntegrity), get(math.css, math.cssIntegrity)]);
     const at = shell.indexOf("</head>");
     if (at < 0 || /<\/(script|style)/i.test(js + css)) return null;
-    return shell.slice(0, at) + "<style>" + css + "</style><" + "script>" + js + "</" + "script>" + shell.slice(at);
+    // (the script tags with their "<" as a NUL put back here, as PACKAGED_SHELL's are: no script tag is ever in a bundle,
+    //  the notebook page's being inlined in index.html, and a minifier would join "<" + "script>" back into one)
+    const tag = (t) => t.replace("\u0000", "<");
+    return shell.slice(0, at) + "<style>" + css + "</style>" + tag("\u0000script>") + js + tag("\u0000/script>") + shell.slice(at);
   } catch {
     return null;
   }
