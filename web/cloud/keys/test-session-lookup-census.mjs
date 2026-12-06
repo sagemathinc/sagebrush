@@ -66,6 +66,9 @@ const RECHECKS = new Map([
   ["web/cloud/share/server.ts:touchIdle", 1],
   // (the relay token: the authenticated session's identity's verified address)
   ["web/cloud/site/src/relay-token.ts:verifiedEmail", 1],
+  // (the grant writes' fence: the acting admin's exact session, for its account, unexpired, inside every grant, revoke
+  // and rate write, and actorLive's read of the same condition after a fenced write wrote nothing)
+  ["web/cloud/share/grants.ts:ACTOR_LIVE", 1],
 ]);
 const PORTABLE_STORE = "web/cloud/portable/auth/store.ts";
 /** The portable server's own sign-in store (a separate deployment, AUTH_PROVIDER "local" only, so never a signer
