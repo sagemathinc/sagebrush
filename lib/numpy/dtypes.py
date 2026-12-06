@@ -26,3 +26,8 @@ Complex64DType = type(_np.dtype("complex64"))
 Complex128DType = type(_np.dtype("complex128"))
 ObjectDType = type(_np.dtype("O"))
 StrDType = type(_np.dtype("U1"))
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

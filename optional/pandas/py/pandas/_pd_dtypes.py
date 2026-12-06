@@ -19,6 +19,8 @@ An int in [2^63, 2^64) is uint64 in pandas, and beyond that object: neither
 is in the 0.x subset (NotImplementedError), rather than another dtype.
 """
 
+import copyreg
+
 import numpy as np
 
 __all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "resolve_dtype"]
@@ -32,7 +34,12 @@ FLOATS = ("float64", "float32")
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
 
 
-class StringDtype(object):
+class _DtypeClass(type):
+    """StringDtype's metaclass: so that the class pickles by a name this package resolves (copyreg, below), where
+    its own name, pandas.StringDtype, is outside the subset"""
+
+
+class StringDtype(object, metaclass=_DtypeClass):
     """pandas' StringDtype, its default str dtype: storage 'python', missing
     values NaN (there is no pyarrow here)."""
 
@@ -60,9 +67,12 @@ class StringDtype(object):
     def __hash__(self):
         return hash("str")
 
-    def __reduce__(self):
-        # (pickled as the dtype itself, which pandas.StringDtype, outside the subset, would not find by name)
-        return (_string_dtype, ())
+    def __reduce_ex__(self, protocol):
+        # (the str dtype itself pickles as itself, so that a pickled column's dtype is still STR; another instance,
+        # or a subclass's with its attributes, as any object: a new one of its class)
+        if self is STR:
+            return (_string_dtype, ())
+        return object.__reduce_ex__(self, protocol)
 
 
 STR = StringDtype()
@@ -71,6 +81,19 @@ STR = StringDtype()
 def _string_dtype():
     """The str dtype, as a pickled StringDtype loads."""
     return STR
+
+
+def _string_dtype_class():
+    """StringDtype, as the pickled class loads."""
+    return StringDtype
+
+
+def _pickle_dtype_class(cls):
+    # (StringDtype by this module's function; a subclass, defined elsewhere, by its own name, as any class)
+    return (_string_dtype_class, ()) if cls is StringDtype else cls.__qualname__
+
+
+copyreg.pickle(_DtypeClass, _pickle_dtype_class)
 
 
 def is_missing(v):

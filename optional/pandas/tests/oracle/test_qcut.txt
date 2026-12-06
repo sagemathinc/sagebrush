@@ -325,3 +325,9 @@ True
 True
 == pickle-dtype-class
 True
+== pickle-str-dtype-class
+[True, True, True]
+== pickle-str-dtype-instances
+(True, True, True)
+== pickle-str-series-ops
+['x!', 'y!']

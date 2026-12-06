@@ -141,3 +141,10 @@ case("pickle-str-series-dtype", lambda: str(pickle.loads(pickle.dumps(pd.Series(
 case("pickle-cat-accessor-class", lambda: (lambda T: pickle.loads(pickle.dumps(T)) is T)(type(pd.Series(["x"], dtype="category").cat)))
 case("pickle-qcut-cat-accessor-class", lambda: (lambda T: pickle.loads(pickle.dumps(T)) is T)(type(pd.Series(pd.qcut(data, 2)).cat)))
 case("pickle-dtype-class", lambda: (lambda T: pickle.loads(pickle.dumps(T)) is T)(type(np.dtype("f8"))))
+# (the str dtype's class by either protocol, and two of its instances: two restored, equal; a pickled str Series' dtype
+# still works as the str dtype)
+case("pickle-str-dtype-class", lambda: (lambda T: [pickle.loads(pickle.dumps(T, protocol=p)) is T for p in (0, 2, 4)])(
+    type(pd.Series(["x"]).dtype)))
+case("pickle-str-dtype-instances", lambda: (lambda T: (lambda r: (r[0] is not r[1], r[0] == r[1], type(r[0]) is T))(
+    pickle.loads(pickle.dumps((T(), T()), protocol=4))))(type(pd.Series(["x"]).dtype)))
+case("pickle-str-series-ops", lambda: (pickle.loads(pickle.dumps(pd.Series(["x", "y"]))) + "!").tolist())
