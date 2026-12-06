@@ -154,13 +154,12 @@ async function createClass(db: D1, actor: Actor, b: Record<string, unknown>, t: 
   return (await actorLive(db, actor)) ? json(404, { error: "no such account, or it can't hold a class" }) : signedOut();
 }
 
-type Open = { seats: number; storage_bytes: number; listed: number; max_email: number; max_instructor: number };
+type Open = { seats: number; storage_bytes: number; listed: number };
 /** The class `id` if it exists and can still be edited at t (an edit's precondition, checked again by the write itself
  * at D1's clock), with what an edit's batch needs; else the refusal. */
 async function openClass(db: D1, id: string, t: number): Promise<Open | Response> {
   const c = await db.prepare(`SELECT g.seats, c.storage_bytes, (g.revoked_at IS NULL AND ?2 < g.valid_until) AS open,
-    (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL) AS listed,
-    (SELECT COALESCE(MAX(id), 0) FROM grant_emails) AS max_email, (SELECT COALESCE(MAX(id), 0) FROM grant_instructors) AS max_instructor
+    (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL) AS listed
     FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE g.id = ?1`).bind(id, t).first<Open & { open: number }>();
   if (!c) return json(404, { error: "no such class" });
   if (c.open !== 1) return json(409, { error: "this class has ended (or was revoked): it can't change" });
@@ -214,17 +213,19 @@ async function editEmails(db: D1, actor: Actor, id: string, b: Record<string, un
   const limited = await rateHit(db, actor, t);
   if (limited) return limited;
   if (deps.beforeWrite) await deps.beforeWrite();
+  // (this edit's own id, on every row it adds or removes: its event counts exactly those rows, whatever else happens in
+  // the same second)
+  const edit = newGrantId();
   const stmts = [
     abortUnless(db, `${OPEN_NOW} AND ${ACTOR_LIVE("?2", "?3")}`, id, actor.session, actor.id),
     // (removals first, so an edit that swaps addresses at a full class fits)
-    ...[...removes].map((e) => db.prepare("UPDATE grant_emails SET removed_at = ?3, removed_by = ?4 WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL").bind(id, e, t, actor.id)),
-    ...adds.map((e) => db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM grant_emails WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL)").bind(id, e, t, actor.id)),
+    ...[...removes].map((e) => db.prepare("UPDATE grant_emails SET removed_at = ?3, removed_by = ?4, removed_edit = ?5 WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL").bind(id, e, t, actor.id, edit)),
+    ...adds.map((e) => db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM grant_emails WHERE grant_id = ?1 AND email = ?2 AND removed_at IS NULL)").bind(id, e, t, actor.id, edit)),
     abortUnless(db, "(SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL) <= (SELECT seats FROM grants WHERE id = ?1)", id),
-    // (the event, in the same batch: added counts the rows this batch inserted (ids past the read's maximum), removed the
-    // rows it ended (this request's time and admin))
+    // (the event, in the same batch: the rows this edit added and removed, by its id)
     db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'emails', 'added ' || a || ', removed ' || r FROM
-      (SELECT (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND id > ?4 AND added_at = ?2 AND added_by = ?3) AS a, (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_at = ?2 AND removed_by = ?3) AS r) WHERE a + r > 0`)
-      .bind(id, t, actor.id, c.max_email),
+      (SELECT (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND added_edit = ?4) AS a, (SELECT COUNT(*) FROM grant_emails WHERE grant_id = ?1 AND removed_edit = ?4) AS r) WHERE a + r > 0`)
+      .bind(id, t, actor.id, edit),
   ];
   let res: unknown[];
   try {
@@ -264,19 +265,20 @@ async function editInstructors(db: D1, actor: Actor, id: string, b: Record<strin
   if (limited) return limited;
   if (deps.beforeWrite) await deps.beforeWrite();
   const eligible = "EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2 AND deleting IS NULL AND disabled IS NULL)";
+  const edit = newGrantId();
   const stmts = [
     abortUnless(db, `${OPEN_NOW} AND ${ACTOR_LIVE("?2", "?3")}`, id, actor.session, actor.id),
-    ...remove.map((a) => db.prepare("UPDATE grant_instructors SET removed_at = ?3, removed_by = ?4 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL").bind(id, a, t, actor.id)),
+    ...remove.map((a) => db.prepare("UPDATE grant_instructors SET removed_at = ?3, removed_by = ?4, removed_edit = ?5 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL").bind(id, a, t, actor.id, edit)),
     // (an added account already listed in another role: its old row is removed first, in the same batch, and only when
     // the new row can be added: an account that can't hold a role keeps the one it has)
     ...adds.flatMap((a) => [
-      db.prepare(`UPDATE grant_instructors SET removed_at = ?3, removed_by = ?4 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL AND role <> ?5 AND ${eligible}`).bind(id, a.account_id, t, actor.id, a.role),
-      db.prepare(`INSERT INTO grant_instructors (grant_id, account_id, role, added_at, added_by) SELECT ?1, ?2, ?5, ?3, ?4
-        WHERE NOT EXISTS (SELECT 1 FROM grant_instructors WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL) AND ${eligible}`).bind(id, a.account_id, t, actor.id, a.role),
+      db.prepare(`UPDATE grant_instructors SET removed_at = ?3, removed_by = ?4, removed_edit = ?6 WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL AND role <> ?5 AND ${eligible}`).bind(id, a.account_id, t, actor.id, a.role, edit),
+      db.prepare(`INSERT INTO grant_instructors (grant_id, account_id, role, added_at, added_by, added_edit) SELECT ?1, ?2, ?5, ?3, ?4, ?6
+        WHERE NOT EXISTS (SELECT 1 FROM grant_instructors WHERE grant_id = ?1 AND account_id = ?2 AND removed_at IS NULL) AND ${eligible}`).bind(id, a.account_id, t, actor.id, a.role, edit),
     ]),
     db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'instructors', 'added ' || a || ', removed ' || r FROM
-      (SELECT (SELECT COUNT(*) FROM grant_instructors WHERE grant_id = ?1 AND id > ?4 AND added_at = ?2 AND added_by = ?3) AS a, (SELECT COUNT(*) FROM grant_instructors WHERE grant_id = ?1 AND removed_at = ?2 AND removed_by = ?3) AS r) WHERE a + r > 0`)
-      .bind(id, t, actor.id, c.max_instructor),
+      (SELECT (SELECT COUNT(*) FROM grant_instructors WHERE grant_id = ?1 AND added_edit = ?4) AS a, (SELECT COUNT(*) FROM grant_instructors WHERE grant_id = ?1 AND removed_edit = ?4) AS r) WHERE a + r > 0`)
+      .bind(id, t, actor.id, edit),
   ];
   try {
     await db.batch(stmts);
