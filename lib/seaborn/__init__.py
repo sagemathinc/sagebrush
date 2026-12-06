@@ -359,13 +359,18 @@ def _groups(data, x, y, orient, order=None):
         if data is None:
             raise TypeError("No data was given")
         cols = None
-        if isinstance(data, (list, tuple)) and any(isinstance(e, np.ndarray) and e.ndim == 0 for e in data):
-            # (seaborn takes len() of each element: a 0-d array has none)
+        if (isinstance(data, np.ndarray) and data.ndim == 0) or \
+                (isinstance(data, (list, tuple)) and any(isinstance(e, np.ndarray) and e.ndim == 0 for e in data)):
+            # (seaborn takes len() of the data, or of each element: a 0-d array has none)
             raise TypeError("len() of unsized object")
         if isinstance(data, (list, tuple)) and data and all(isinstance(e, (list, tuple, range, np.ndarray)) or
                                                           hasattr(e, "__array__") for e in data):
             # (a list of vectors: one group per vector, seaborn's wide form, ragged lengths too, as a dict of them
-            # keyed 0, 1, ...; a 2-D array is one group per column, below)
+            # keyed 0, 1, ...; each must be 1-D, as seaborn's; a 2-D array alone is one group per column, below)
+            for e in data:
+                sh = np.shape(e)
+                if len(sh) != 1:
+                    raise ValueError("Data must be 1-dimensional, got ndarray of shape %s instead" % (sh,))
             data = {i: e for i, e in enumerate(data)}
         if isinstance(data, dict):
             cols = list(data.keys())
@@ -378,6 +383,9 @@ def _groups(data, x, y, orient, order=None):
             vals = {}
             for c in cols:
                 if wanted is not None and str(c) not in wanted:
+                    continue
+                if np.ndim(data[c]) == 0:
+                    # (a scalar entry: seaborn's wide form draws no group for it)
                     continue
                 v = np.asarray(data[c], dtype=float).ravel()
                 vals.setdefault(str(c), []).append(v[np.isfinite(v)])

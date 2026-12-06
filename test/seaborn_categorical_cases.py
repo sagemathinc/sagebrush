@@ -121,3 +121,17 @@ try:
 except TypeError as e:
     print("0-d list -> TypeError", e)
 plt.close("all")
+# (each wide-form vector 1-D; a bare 0-d array; a scalar dict entry draws no group)
+for label, data in [("range+2-D", [range(1, 4), np.array([[6, 7, 8], [9, 10, 11]])]), ("bare 0-d", np.array(1)),
+                    ("dict with 0-d", {"a": range(1, 4), "b": np.array(6)})]:
+    fig, ax = plt.subplots()
+    try:
+        sns.boxplot(data=data, ax=ax)
+        if SB:
+            n = len([L for L in ax._sns_layers if L["kind"] == "box"])
+        else:
+            n = len([t for t in ax.get_xticklabels() if t.get_text()])
+        print(label, "->", n, "boxes")
+    except (TypeError, ValueError) as e:
+        print(label, "->", type(e).__name__)
+    plt.close(fig)
