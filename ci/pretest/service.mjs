@@ -162,7 +162,8 @@ export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
 
 // ---- the unit's mode: the controller VM's fixed paths, the App's number from ci/pretest/app.json (non-secret, in the
 // repository; absent: measured and written, never posted) with, optionally, its installation's number (any other is
-// refused) and the KMS key's version (1 when absent), and a pass every PASS_GAP_MS after the last one ended
+// refused), the KMS key's version (1 when absent) and "shadow": true (neutral checks; absent: success or failure, to
+// gate), and a pass every PASS_GAP_MS after the last one ended
 export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
@@ -188,12 +189,13 @@ export function readApp(path = APP_FILE) {
   if (!num("app_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
   if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
   if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
-  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version) };
+  if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true };
 }
 export function unitArgs(app, state = STATE) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
     "--ledger", join(state, "ledger.jsonl"),
-    ...(app ? ["--post", "--app-id", app.appId, "--kms-key-version", String(app.kmsKeyVersion ?? 1), ...(app.installationId ? ["--installation-id", app.installationId] : [])] : [])]);
+    ...(app ? ["--post", "--app-id", app.appId, "--kms-key-version", String(app.kmsKeyVersion ?? 1), ...(app.installationId ? ["--installation-id", app.installationId] : []), ...(app.shadow === true ? ["--shadow"] : [])] : [])]);
 }
 // (the bare repository and master's checkout, made empty the first time: the controller fetches into both)
 export function ensureRepos(a) {
@@ -251,7 +253,7 @@ export async function deps(a) {
 // (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
 export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log } = {}) {
   const a = unitArgs(app(), resolve(state));
-  log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
+  log(`controller: the service, ${a.post ? `posting as App ${a.appId}${a.shadow ? " (shadow: neutral)" : " (gating: success or failure)"}` : "not posting (no ci/pretest/app.json)"}`);
   ensureRepos(a);
   await run(a, await makeDeps(a), { sleep, log });
 }
