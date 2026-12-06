@@ -48,14 +48,18 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).
 - **Adopting a failed rollback.** When this workflow's own deploy landed and its rollback failed, DEV serves that run's
   version and every later prior-state check stops.  After reading the issue, a person dispatches mode `deploy` with
-  `resume` and `adopt_run` set to that run's id.  The cycle's baseline is then that run's deploy, built only from the
-  workflow bot's own records of it (`gates.mjs`, `adoptionOf`): its attempt record and its failure record (deployed
-  true, outcome `rollback failed` or `restore check failed`).  The run must be the newest deploy attempt after the
-  baseline.  Its n is derived from its commit, and its migrations are the previous baseline's (it passed the D1 gate).
-  If that run acknowledged new migration files, the adopting dispatch acknowledges them again (`migrations_applied`).
-  `dev-state.mjs prior` then requires the live version to be the one deployed with that run's own message, serving
-  that n and that stamp core.  Otherwise it refuses, as always.  The deploy's success record names the run it
-  adopted and becomes the next baseline.  The schedule never adopts.
+  `resume` and `adopt_run` set to that run's id.  This changes only the prior-state identity check.  Every gate (the
+  candidate, drift, sync with its probe and canary, D1, history, the order) is still measured from the real baseline.
+  The deploy also never goes below the adopted run's n, which DEV serves.  The adopted run is identified only from the
+  workflow bot's own records (`gates.mjs`, `adoptionOf`).  Its attempt must be the newest after the baseline.  A
+  failure record of the run after that attempt must say deployed true, outcome `rollback failed` or `restore check
+  failed`.  Its n is derived from its commit.  The version it deployed comes from that record's `deployed_version`.
+  For an older record, it comes from the run's own deploy job log (`plan.mjs`, `runVersion`): the one `after:` line and
+  cf's one Current Version ID must agree.  `dev-state.mjs prior` then requires the live version to be exactly that
+  version, serving that n and a stamp with that core.  A deployment carrying the run's message must be the same
+  version.  Otherwise it refuses, as always.  The deploy's success record notes `adopted_run` (read by nothing) and is
+  the next baseline as any other.  The schedule never adopts.  Not covered (a person's call): an attempt newer than
+  the adopted run that failed before uploading.
 - **The files Worker's key, every deploy.** After the smoke checks, `token-check.mjs --files-only` signs a URL for a
   random object with DEV's `SYNC_URL_KEY`. The files Worker must answer "not found" (the signature was accepted) and
   must refuse the same URL with a broken signature. The `token-check` dispatch runs the same check.

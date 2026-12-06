@@ -22,9 +22,9 @@
 #     exactly the changed sync-protocol files a sync stop listed (its decision's sync): the deploy then runs the DEV size
 #     probe and purge canary on the version it deployed, and a failure there rolls it back and halts; resume: true clears
 #     a halt (after a person has looked at the issue); adopt_run: a run id, with resume, when that run's own deploy
-#     landed and its automatic rollback failed: the cycle's baseline is then that run's deploy, built only from the
-#     workflow's own records of it, and the prior-state check needs the live version to be positively that run's
-#     (gates.mjs adoptionOf, dev-state.mjs prior).
+#     landed and its automatic rollback failed: only the prior-state check changes, to need the live version to be
+#     positively that run's own deploy (from the workflow's own records and job log); every gate keeps the real
+#     baseline (gates.mjs adoptionOf, plan.mjs adoptionFor, dev-state.mjs prior).
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
 # The release n is M's own (web/cloud/deploy/release-id.mjs derive), so every checkout here is a full clone; a deploy
 # never goes below the n DEV serves (gates.mjs): a rollback is a revert on master, deployed forward.
@@ -55,7 +55,7 @@ on:
         type: boolean
         default: false
       adopt_run:
-        description: "deploy only, with resume: the run id whose own deploy is live after its rollback failed; that deploy becomes this cycle's baseline (only from the workflow's records of it, the live version positively that run's)"
+        description: "deploy only, with resume: the run id whose own deploy is live after its rollback failed; the prior-state check then needs the live version to be positively that run's (every gate keeps the real baseline)"
         type: string
         default: ""
   # (every 15 minutes, on exactly while web/cloud/deploy/auto-dev.config.json is: the workflow lint holds the two together;

@@ -21,7 +21,7 @@
 //   - no R2 credential and no engine publisher anywhere (the deploy publishes nothing); deploy checks the engine's
 //     presence and DEV's prior state before cf deploy, and recovers on failure() || cancelled();
 //   - plan doesn't run in token-check mode;
-//   - the input adopt_run reaches only plan's decision, as ADOPT_RUN, with MODE beside it (gates.mjs refuses it unless
+//   - the input adopt_run reaches only plan's decision step, as ADOPT_RUN, with MODE beside it (gates.mjs refuses it unless
 //     a person's dispatch in mode deploy with resume);
 //   - the keys Worker (keys-dev) is fail-safe (checkKeysJob): a job of its own, only after the site's deploy job
 //     succeeded, which nothing needs; it and every step continue on error; it never records, recovers, rolls back or
@@ -145,9 +145,13 @@ export function check(text, { enabled = false } = {}) {
     const step = dj.slice(s, e).join("\n");
     if (/^ {8}if:/m.test(step) || /continue-on-error/.test(step)) fail("the compat gate's step can be skipped (if: or continue-on-error)");
   }
-  // (adopt_run: one env entry of plan's decision step, nowhere else; and the mode its gate checks)
-  const adopt = lines.filter((l) => /inputs\.adopt_run\b/.test(l)), pj = (jobs.plan ?? []).map(([, l]) => l);
-  if (adopt.length !== 1 || adopt[0] !== "          ADOPT_RUN: ${{ inputs.adopt_run }}" || !pj.includes(adopt[0]) || !pj.includes("          MODE: ${{ inputs.mode }}")) fail("adopt_run doesn't reach exactly plan's decision (ADOPT_RUN, with MODE beside it)");
+  // (adopt_run: one env entry of plan's decision step (the step named "the cycle's decision"), and the mode its gate
+  // checks beside it; neither anywhere else)
+  const ADOPT = "          ADOPT_RUN: ${{ inputs.adopt_run }}", MODE = "          MODE: ${{ inputs.mode }}";
+  const pj = (jobs.plan ?? []).map(([, l]) => l), ds = pj.findIndex((l) => l === "      - name: the cycle's decision");
+  let de = ds + 1; while (ds >= 0 && de < pj.length && !/^ {6}- /.test(pj[de]) && !/^ {4}\S/.test(pj[de])) de++;
+  const decisionStep = ds < 0 ? [] : pj.slice(ds, de);
+  if (lines.filter((l) => /inputs\.adopt_run\b|\bADOPT_RUN\b/.test(l)).length !== 1 || lines.filter((l) => /^\s+MODE:/.test(l)).length !== 1 || !decisionStep.includes(ADOPT) || !decisionStep.includes(MODE)) fail("adopt_run doesn't reach exactly plan's decision step (ADOPT_RUN, with MODE beside it, nowhere else)");
   if (!/^ {4}needs: \[plan, build\]$/m.test(dj.join("\n"))) fail("deploy doesn't need build (whose build-release.sh writes the release it gates)");
   for (const x of checkKeysJob(jobs)) fail(x);
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);

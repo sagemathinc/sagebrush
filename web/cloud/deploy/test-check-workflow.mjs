@@ -239,12 +239,18 @@ test("the sync probe: the plan's probe output, and the deploy step that runs the
 
 test("adopt_run: only plan's decision gets it, as ADOPT_RUN with MODE beside it; anywhere else, or without the mode: refused", () => {
   assert.match(real, /\n      adopt_run:\n        description: "deploy only, with resume: [^"\n]+"\n        type: string\n        default: ""\n/);
-  refuses(once("          MODE: ${{ inputs.mode }}\n", ""), /adopt_run doesn't reach exactly plan's decision/);
-  refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", ""), /adopt_run doesn't reach exactly plan's decision/);
-  refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", "          ADOPT_RUN: ${{ inputs.adopt_run || '1' }}\n"), /adopt_run doesn't reach exactly plan's decision/);
+  refuses(once("          MODE: ${{ inputs.mode }}\n", ""), /adopt_run doesn't reach exactly plan's decision step/);
+  refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", ""), /adopt_run doesn't reach exactly plan's decision step/);
+  refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", "          ADOPT_RUN: ${{ inputs.adopt_run || '1' }}\n"), /adopt_run doesn't reach exactly plan's decision step/);
   // (in the deploy job too, beside its message: refused)
   const env = "\n      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}\n";
-  refuses(real.replace(env, `${env}      ADOPT_RUN: \${{ inputs.adopt_run }}\n`), /adopt_run doesn't reach exactly plan's decision/);
+  refuses(real.replace(env, `${env}      ADOPT_RUN: \${{ inputs.adopt_run }}\n`), /adopt_run doesn't reach exactly plan's decision step/);
+  // (both moved, in valid YAML, from the decision step to the next one in plan: refused)
+  const moved = once("          MODE: ${{ inputs.mode }}\n          ADOPT_RUN: ${{ inputs.adopt_run }}\n", "").replace("      - id: out\n        run: ", "      - id: out\n        env:\n          MODE: ${{ inputs.mode }}\n          ADOPT_RUN: ${{ inputs.adopt_run }}\n        run: ");
+  assert.notEqual(moved, real.replace("          MODE: ${{ inputs.mode }}\n          ADOPT_RUN: ${{ inputs.adopt_run }}\n", ""), "the mutation applied");
+  refuses(moved, /adopt_run doesn't reach exactly plan's decision step/);
+  // (a second MODE or ADOPT_RUN elsewhere, the decision step's kept: refused)
+  refuses(once("      - id: out\n        run: ", "      - id: out\n        env:\n          MODE: ${{ inputs.mode }}\n        run: "), /adopt_run doesn't reach exactly plan's decision step/);
 });
 
 // ---- who a deploy secret reaches (the security review's G1, G2)

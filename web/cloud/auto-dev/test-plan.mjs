@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
-import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
+import { planCycle, inputsFrom, versionFromLog, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
 
 const REPO = "sagemathinc/sagebrush";
@@ -259,31 +259,77 @@ test("plan: the sync gate diffs from the baseline's core (the core DEV really ra
   assert.match(d.deploy.reason, /the sync protocol changed web\/sync-protocol\/p\.ts/);
 });
 
-test("plan, adopt_run: the run's own failed-rollback deploy is the baseline (its n derived), every diff from it, the decision carries it; the schedule never adopts", async () => {
+// (a deploy job's log as GitHub serves it: each line after its timestamp; cf's boxed output; dev-state.mjs's after line)
+const V1 = "0800eb97-4bd2-4b00-9217-b35d9181a857", V2 = "22222222-2222-4222-8222-222222222222";
+const jobLog = (o = {}) => [
+  "2026-12-05T16:27:07.7608067Z prior: version 16fe8a04-3040-4694-bfc4-738e19cad3f5, served n63, stamp core 177d860e: the baseline's",
+  "2026-12-05T16:27:25.3883313Z │  Uploaded sagebrush-site-dev (14.19 sec)",
+  "2026-12-05T16:27:25.3884327Z │  Deployed sagebrush-site-dev triggers (0.45 sec)",
+  `2026-12-05T16:27:25.3886168Z │  Current Version ID: ${o.cf ?? V1}`,
+  "2026-12-05T16:27:25.3887104Z ◆  Deploy complete",
+  ...(o.afters ?? [`after: ours ${V1}, live ${V1}, deployed true`]).map((l) => `2026-12-05T16:27:25.7374515Z ${l}`),
+  "2026-12-05T16:27:34.0380320Z recover: rollback failed (POST sagebrush-site-dev/deployments: 400); the automation halts until a person clears it",
+].join("\n") + "\n";
+test("plan, adopt_run: versionFromLog: exactly one after line, ours live and deployed, and cf's one Current Version ID the same", () => {
+  assert.equal(versionFromLog(jobLog()), V1);
+  assert.equal(versionFromLog(jobLog().replace(/\n/g, "\r\n")), V1);
+  for (const [o, re] of [[{ afters: [] }, /0 "after: \.\.\. deployed true" lines/], [{ afters: [`after: ours ${V1}, live ${V1}, deployed true`, `after: ours ${V1}, live ${V1}, deployed true`] }, /2 "after/],
+    [{ afters: [`after: ours ${V1}, live ${V2}, deployed unknown`] }, /0 "after/], [{ afters: [`after: ours ${V1}, live ${V2}, deployed true`] }, /names two versions/], [{ cf: V2 }, /cf deploy reported 2222.*, not 0800/],
+    [{ afters: [`x after: ours ${V1}, live ${V1}, deployed true`] }, /0 "after/]]) assert.throws(() => versionFromLog(jobLog(o)), re, JSON.stringify(o));
+  assert.throws(() => versionFromLog(jobLog() + jobLog().split("\n")[3] + "\n"), /reported no single version/);
+});
+
+test("plan, adopt_run: the adopted run's live deploy, for the prior-state check only; every gate from the real baseline; the schedule never adopts", async () => {
   const BOT = "github-actions[bot]", RUN = "47541768323", MSG = `auto-dev run ${RUN} attempt 1`;
   const at = { id: 3, creator: BOT, payload: { attempt: true, cloud: OLD, core: OLD, run_id: RUN, run_attempt: "1", message: MSG, prior_version: "16fe8a04-3040-4694-bfc4-738e19cad3f5" }, state: "failure" };
   const fail = { id: 4, creator: BOT, payload: { cloud: OLD, core: OLD, run_id: RUN, deployed: "true", halt: true, outcome: "rollback failed", step: "post-deploy-checks" }, state: "failure" };
-  const w = world({ records: [fail, at, SEEDREC] });
-  const person = { event: "workflow_dispatch", mode: "deploy", resume: true, ack: null, ackDrift: null, ackSync: null };
+  const RUNINFO = { path: ".github/workflows/cloud-dev.yml", repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master" };
+  const w = (o = {}) => {
+    const x = world({ records: o.records ?? [fail, at, SEEDREC] });
+    x.routes[`/repos/${REPO}/actions/runs/${RUN}`] = { ...RUNINFO, ...o.run };
+    x.lists[`/repos/${REPO}/actions/runs/${RUN}/attempts/1/jobs`] = { items: o.jobs ?? [{ id: 901, name: "plan" }, { id: 902, name: "deploy" }], key: "jobs" };
+    x.routes[`/repos/${REPO}/actions/jobs/902/logs`] = o.log ?? jobLog();
+    return x;
+  };
+  const person = { event: "workflow_dispatch", mode: "deploy", resume: true, ack: null, ackDrift: null, ackSync: null, adoptRun: RUN };
   const seen = [];
   const diffNames = (a, b, paths) => { seen.push([a, b, paths.length]); return []; };
-  const d = await plan(w, { git: { diffNames }, inputs: { ...person, adoptRun: RUN } });
+  // (an older failure record, before deployed_version: the version from the run's own deploy job log)
+  const d = await plan(w(), { git: { diffNames }, inputs: person });
   assert.equal(d.deploy.action, "deploy", d.deploy.reason);
-  assert.match(d.deploy.reason, /over the baseline 77777777 \(adopted: run 47541768323's own deploy, its rollback failed\)/);
-  assert.deepEqual(d.deploy.baseline, { cloud: OLD, core: OLD, seed: false, n: 70, worker_version: null, stamp: true, adopted: { run_id: RUN, run_attempt: "1", message: MSG, prior_version: "16fe8a04-3040-4694-bfc4-738e19cad3f5", outcome: "rollback failed", over: SEED, migrations: "the previous baseline's, assumed: the run passed the D1 gate" } });
-  assert.deepEqual(seen.filter(([, , l]) => l !== TOOLING_PATHS.length), [[OLD, M, 0], [OLD, M, 2]], "drift and the sync gate diff from the adopted commit");
-  // (its n must derive, as any baseline's history; and the schedule, plan-only or a dispatch without resume never adopts)
-  assert.match((await plan(w, { inputs: { ...person, adoptRun: RUN }, nOf: (m) => (m === OLD ? (() => { throw new Error("off the line"); })() : nOf(m)) })).deploy.reason, /^adopt_run "47541768323": no release n for 77777777: off the line/);
-  for (const o of [{ event: "schedule" }, { mode: "plan-only" }, { resume: false }]) {
-    const r = await plan(w, { inputs: { ...person, adoptRun: RUN, ...o } });
-    assert.equal(r.deploy.action, "stop", JSON.stringify(o));
-    assert.match(r.deploy.reason, /adopt_run is only for a person's dispatch in mode deploy with resume/);
+  assert.match(d.deploy.reason, new RegExp(`over the baseline 44444444 \\(the seed\\), adopting run ${RUN}'s live deploy \\(${V1}, its rollback failed\\) for the prior-state check`));
+  assert.deepEqual(d.deploy.adoption, { run_id: RUN, run_attempt: "1", message: MSG, cloud: OLD, core: OLD, outcome: "rollback failed", n: 70, version: V1, version_from: "log" });
+  assert.deepEqual(d.deploy.baseline, { cloud: SEED, core: CORE0, seed: true, n: 63, worker_version: null, stamp: false }, "the real baseline");
+  assert.deepEqual(seen.filter(([, , l]) => l !== TOOLING_PATHS.length), [[SEED, M, 0], [CORE0, M, 2]], "drift and the sync gate from the real baseline");
+  // (a failure record with deployed_version: from the record, no log read)
+  const r = await plan(w({ records: [{ ...fail, payload: { ...fail.payload, deployed_version: V2 } }, at, SEEDREC], log: "nothing" }), { inputs: person });
+  assert.deepEqual([r.deploy.action, r.deploy.adoption.version, r.deploy.adoption.version_from], ["deploy", V2, "record"]);
+  // (finding 2: the sync change since the real baseline's core still stops for the probe, with adopt_run)
+  const sy = await plan(w(), { git: { diffNames: (a, b, paths) => (paths.length === 2 ? ["web/sync-protocol/p.ts"] : []) }, inputs: person });
+  assert.equal(sy.deploy.action, "stop");
+  assert.match(sy.deploy.reason, /the DEV size probe and purge canary are needed/);
+  // (the version can't be identified: stopped, no adoption in the decision)
+  for (const [o, re] of [[{ run: { path: ".github/workflows/other.yml" } }, /isn't this repository's \.github\/workflows\/cloud-dev\.yml on master/], [{ run: { head_branch: "feature" } }, /on master/],
+    [{ run: { head_repository: { full_name: "x/fork" } } }, /on master/], [{ jobs: [{ id: 901, name: "plan" }] }, /hasn't exactly one deploy job/], [{ jobs: [{ id: 902, name: "deploy" }, { id: 903, name: "deploy" }] }, /exactly one deploy job/],
+    [{ log: jobLog({ cf: V2 }) }, /cf deploy reported/], [{ log: jobLog({ afters: [] }) }, /0 "after/]]) {
+    const x = await plan(w(o), { inputs: person });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /^adopt_run "47541768323": the version it deployed can't be identified: /);
+    assert.match(x.deploy.reason, re);
+    assert.equal(x.deploy.adoption, null);
   }
-  // (a record of the run by anyone but the workflow: refused; and without the input, the seed as before)
-  const forged = await plan(world({ records: [{ ...fail, creator: "wstein-agents" }, at, SEEDREC] }), { inputs: { ...person, adoptRun: RUN } });
-  assert.equal(forged.deploy.action, "stop");
+  // (its n must derive)
+  assert.match((await plan(w(), { inputs: person, nOf: (m) => (m === OLD ? (() => { throw new Error("off the line"); })() : nOf(m)) })).deploy.reason, /^adopt_run "47541768323": no release n for 77777777: off the line/);
+  // (the schedule, plan-only or a dispatch without resume never adopts)
+  for (const o of [{ event: "schedule" }, { mode: "plan-only" }, { resume: false }]) {
+    const x = await plan(w(), { inputs: { ...person, ...o } });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /adopt_run is only for a person's dispatch in mode deploy with resume/);
+  }
+  // (a record of the run by anyone but the workflow: refused; without the input, no adoption key at all)
+  const forged = await plan(w({ records: [{ ...fail, creator: "wstein-agents" }, at, SEEDREC] }), { inputs: person });
   assert.match(forged.deploy.reason, /written by wstein-agents, not github-actions\[bot\]/);
-  assert.equal((await plan(w, { inputs: person })).deploy.baseline.cloud, SEED);
+  assert.equal("adoption" in (await plan(w(), { inputs: { ...person, adoptRun: null } })).deploy, false);
   // (the inputs, from the environment: a schedule event's are empty)
   assert.deepEqual([inputsFrom({ EVENT: "workflow_dispatch", MODE: "deploy", ADOPT_RUN: ` ${RUN} ` }).adoptRun, inputsFrom({ MODE: "deploy" }).mode], [RUN, "deploy"]);
   assert.deepEqual([inputsFrom({ EVENT: "schedule", MODE: "", ADOPT_RUN: "" }).adoptRun, inputsFrom({}).mode], [null, null]);

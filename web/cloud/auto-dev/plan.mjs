@@ -15,6 +15,7 @@ import { pinsStateAt } from "./pins.mjs";
 import { decideDeploy, baselineOf, adoptionOf } from "../deploy/gates.mjs";
 import { readRecords } from "../deploy/records.mjs";
 import { derive } from "../deploy/release-id.mjs";
+import { reportedVersion } from "../deploy/dev-state.mjs";
 
 // (master's push run of `ci` at M, and the jobs the hosted service needs in it)
 export const CI_WORKFLOW = "ci";
@@ -59,6 +60,53 @@ export function historyOf(git, base, main, nOf) {
   try { n = nOf(base.cloud); } catch (e) { return { ok: false, reason: `the baseline's n: ${e.message}` }; }
   if (n !== base.n) return { ok: false, reason: `the baseline ${base.cloud.slice(0, 8)} recorded n ${base.n}, and derives ${n} now` };
   return { ok: true };
+}
+
+// The version an adopted run deployed, from its own deploy job's log, for a failure record written before records
+// carried deployed_version: the run is this repository's cloud-dev.yml on master; its attempt has exactly one job named
+// deploy; that job's log has exactly one `after:` line of dev-state.mjs (ours and live one version, deployed true), and
+// cf deploy's one Current Version ID is the same version.  Job logs are written only by the job itself and read here
+// through the API with the plan's actions: read; nothing a person supplies.  -> the version id, or throws
+export const WORKFLOW = ".github/workflows/cloud-dev.yml";
+const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+export function versionFromLog(log) {
+  // (each line of a job log starts with its timestamp)
+  const lines = String(log ?? "").split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /, ""));
+  const afters = lines.map((l) => new RegExp(`^after: ours (${UUID_RE}), live (${UUID_RE}), deployed true$`).exec(l)).filter(Boolean);
+  if (afters.length !== 1) throw new Error(`the deploy job's log has ${afters.length} "after: ... deployed true" lines, not one`);
+  const [, ours, live] = afters[0];
+  if (ours !== live) throw new Error("the deploy job's after line names two versions");
+  const cf = reportedVersion(lines.join("\n"));
+  if (cf !== ours) throw new Error(`the deploy job's cf deploy reported ${cf ?? "no single version"}, not ${ours}`);
+  return ours;
+}
+export async function runVersion(gh, repo, run, attempt) {
+  const r = await gh.get(`/repos/${repo}/actions/runs/${run}`);
+  if (r?.path !== WORKFLOW || r?.repository?.full_name !== repo || r?.head_repository?.full_name !== repo || r?.head_branch !== "master") throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master`);
+  const { items, complete } = await gh.list(`/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs`, "jobs");
+  const jobs = items.filter((j) => j.name === "deploy");
+  if (!complete || jobs.length !== 1 || !Number.isSafeInteger(jobs[0].id)) throw new Error(`run ${run} attempt ${attempt} hasn't exactly one deploy job`);
+  const log = await gh.get(`/repos/${repo}/actions/jobs/${jobs[0].id}/logs`);
+  if (typeof log !== "string") throw new Error(`run ${run}'s deploy job log isn't text`);
+  return versionFromLog(log);
+}
+
+// The adoption for the input adopt_run (gates.mjs adoptionOf, then the run's n, derived from its cloud commit, and the
+// version it deployed: its failure record's deployed_version, else its deploy job's log): the facts dev-state.mjs prior
+// identifies the live version by, or { reason }.
+export async function adoptionFor(gh, repo, records, run, nOf) {
+  const a = adoptionOf(records, run);
+  if (a.reason) return a;
+  const refuse = (why) => ({ reason: `adopt_run ${JSON.stringify(run)}: ${why}` });
+  let n, version = a.deployed_version, from = "record";
+  try { n = nOf(a.cloud); } catch (e) { return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${e.message}`); }
+  if (!Number.isSafeInteger(n) || n < 1) return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${JSON.stringify(n)}`);
+  if (!version) {
+    from = "log";
+    try { version = await runVersion(gh, repo, run, a.run_attempt); } catch (e) { return refuse(`the version it deployed can't be identified: ${e.message}`); }
+  }
+  const { deployed_version, ...facts } = a;
+  return { ...facts, n, version, version_from: from };
 }
 
 // (how far back the candidate is looked for: master's push runs are one running and one pending, a newer push replacing
@@ -122,10 +170,9 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
 
   const { records, complete } = await readRecords(gh, repo);
   if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
-  // (adopt_run: the effective baseline is the adopted run's own deploy, built only from its records, gates.mjs; from here
-  // every gate, the candidate and the history compare with it)
-  const adoption = inputs.adoptRun ? adoptionOf(records, inputs.adoptRun, nOf) : null;
-  const base = adoption ? adoption.baseline ?? null : baselineOf(records);
+  const base = baselineOf(records);
+  // (adopt_run: the adopted run's live deploy, for the prior-state check only; every gate stays the real baseline's)
+  const adoption = inputs.adoptRun ? await adoptionFor(gh, repo, records, inputs.adoptRun, nOf) : null;
   // (from here, `main` is C: the commit checked, built, deployed and recorded)
   const found = await candidateOf(gh, git, repo, head, base);
   const main = found.target, ci = found.ci;
@@ -141,7 +188,7 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   let versionRoute = false;
   try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(git.show(main, "web/cloud/site/src/index.ts")); } catch {}
   const history = historyOf(git, base, main, nOf);
-  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume, mode: inputs.mode ?? null, adoption }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true, ...(base.adopted ? { adopted: base.adopted } : {}) } : null };
+  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume, mode: inputs.mode ?? null, adoption }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null, ...(adoption ? { adoption: adoption.reason ? null : adoption } : {}) };
   return out;
 }
 

@@ -97,34 +97,49 @@ test("prior: the baseline's version, served n and stamp (core and n) pass; anyth
   await assert.rejects(prior({ decision: { deploy: {} }, cf: w.cf, fetchImpl }), /no baseline/);
 });
 
-test("prior, an adopted baseline (adopt_run): the live version positively the adopted run's (its deployment's message), the served n and the stamp's core its own; else refused as any difference", async () => {
-  const A = { run_id: "77", run_attempt: "1", message: MSG, prior_version: V0, outcome: "rollback failed", over: "f".repeat(40) };
-  const adopted = (b = {}) => decision({ cloud: "1".repeat(40), core: CORE1, n: 38, worker_version: null, stamp: true, adopted: A, ...b });
-  const live = (...ds) => { const w = fakeCf(); for (const [v, m] of ds) w.deploy(v, m); return { cf: w.cf, fetchImpl: fakeSite(SITES, w.state), state: w.state }; };
-  // (the adopted run's own version, live, with its n and stamp: the prior state)
-  const ok = live([V1, MSG]);
-  assert.deepEqual(await prior({ decision: adopted(), cf: ok.cf, fetchImpl: ok.fetchImpl }), { version: V1, served: 38, stamp: STAMP1 });
-  const refused = async (w, d, re) => assert.rejects(prior({ decision: d, cf: w.cf, fetchImpl: w.fetchImpl }), (e) => re.test(e.message) && /DEV isn't the baseline .*this workflow never overwrites what it didn't make/.test(e.message), String(re));
-  // (the live version's message names another run, or none, or the message is on a version no longer live)
-  await refused(live([V1, "auto-dev run 78 attempt 1"]), adopted(), /the live version 1111.* isn't the one deployed with "auto-dev run 77 attempt 1" \(none found\)/);
-  await refused(live([V1]), adopted(), /isn't the one deployed with .*\(none found\)/);
-  await refused(live([V1, MSG], [V2]), adopted({ core: SITES[V2].core, n: 99 }), /the live version 2222.* isn't the one deployed with "auto-dev run 77 attempt 1" \(1111/);
-  await refused(live([V1, "auto-dev run 77 attempt 2"]), adopted(), /none found/);
-  // (the attempt's message doesn't match its own run and attempt: nothing is looked up, refused)
-  await refused(live([V1, MSG]), adopted({ adopted: { ...A, run_attempt: "2" } }), /isn't the one deployed with "auto-dev run 77 attempt 2"/);
-  // (two deployments carry the message: the lookup refuses, so does prior)
-  await refused(live([V2, MSG], [V1, MSG]), adopted(), /the adopted run's deployment can't be read: 2 deployments carry/);
-  // (served n, the stamp's core, or no stamp: refused)
-  await refused(ok, adopted({ n: 39 }), /served n38, the baseline's n39/);
-  await refused(ok, adopted({ core: CORE0 }), /stamp core bbbbbbbb, the baseline's aaaaaaaa/);
-  const noStamp = fakeCf(); noStamp.deploy(V1, MSG);
-  await refused({ cf: noStamp.cf, fetchImpl: fakeSite({ ...SITES, [V1]: { ...SITES[V1], stamp: false } }, noStamp.state) }, adopted({ stamp: false }), /no stamp: an adopted version is identified by its stamp too/);
-  await refused(ok, adopted({ n: null }), /the adopted baseline has no n/);
-  // (the prior version still live: never the adopted run's)
-  await refused(live(), adopted(), /the live version 0000.* isn't the one deployed with/);
+test("prior, adopt_run (this run's decision.deploy.adoption): the live version is the adopted run's own, serving its n and a stamp with its core; else refused", async () => {
+  // (plan.mjs adoptionFor's facts; the baseline stays the real one, here V0's, which the adoption check never consults)
+  const AD = { run_id: "77", run_attempt: "1", message: MSG, cloud: "1".repeat(40), core: CORE1, outcome: "rollback failed", n: 38, version: V1, version_from: "log" };
+  const adopted = (a = {}) => decision({}, { adoption: { ...AD, ...a } });
+  const live = (...ds) => { const w = fakeCf(); for (const [v, m] of ds) w.deploy(v, m); return { cf: w.cf, fetchImpl: fakeSite(SITES, w.state) }; };
+  // (a classic upload: no deployment carries the message, the version is the one the run itself recorded)
+  for (const w of [live([V1]), live([V1, MSG])]) assert.deepEqual(await prior({ decision: adopted(), cf: w.cf, fetchImpl: w.fetchImpl }), { version: V1, served: 38, stamp: STAMP1 });
+  const refused = async (w, d, re) => assert.rejects(prior({ decision: d, cf: w.cf, fetchImpl: w.fetchImpl }), (e) => re.test(e.message) && /DEV isn't run 77's adopted deploy .*this workflow never overwrites what it didn't make/.test(e.message), String(re));
+  // (another version live: the prior one, a person's, or one deployed with another run's message)
+  await refused(live(), adopted(), /version 0000.*, not run 77's 1111/);
+  await refused(live([V1], [V2]), adopted(), /version 2222.*, not run 77's 1111/);
+  await refused(live([V2, "auto-dev run 78 attempt 1"]), adopted(), /not run 77's/);
+  // (the run's message on another version than the live one: refused, as `after` refuses)
+  await refused(live([V2, MSG], [V1]), adopted(), /the deployment carrying "auto-dev run 77 attempt 1" is 2222.*, not the live 1111/);
+  await refused(live([V2, MSG], [V1, MSG]), adopted(), /cross-check against run 77's message failed: 2 deployments carry/);
+  // (served n, the stamp's core or n, or no stamp)
+  const ok = live([V1]);
+  await refused(ok, adopted({ n: 39 }), /served n38, run 77's n39/);
+  await refused(ok, adopted({ core: CORE0 }), /stamp core bbbbbbbb n38, run 77's aaaaaaaa n38/);
+  const w = fakeCf(); w.deploy(V1);
+  await refused({ cf: w.cf, fetchImpl: fakeSite({ ...SITES, [V1]: { ...SITES[V1], stamp: false } }, w.state) }, adopted(), /no stamp: an adopted version is identified by its stamp too/);
+  await refused({ cf: w.cf, fetchImpl: fakeSite({ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 99, built: T1 } } }, w.state) }, adopted(), /stamp core bbbbbbbb n99/);
+  for (const bad of [{ version: null }, { version: "x" }, { n: null }, { core: "x" }, { message: "x" }]) await refused(ok, adopted(bad), /the adoption isn't \{version, n, core, message\}/);
+  // (without the adoption, the baseline check exactly as before: V1 live isn't V0's baseline)
+  await assert.rejects(prior({ decision: decision(), cf: ok.cf, fetchImpl: ok.fetchImpl }), /DEV isn't the baseline \(version 1111/);
 });
 
-const LOG = (v) =>`Uploaded sagebrush-site-dev (3.2 sec)\nDeployed sagebrush-site-dev triggers (0.4 sec)\nCurrent Version ID: ${v}\n`;
+test("prior (finding 1): the adopting deploy's success record, audit note and all, is the next baseline as any other: an ordinary deploy over it passes prior", async () => {
+  const BOT = "github-actions[bot]", C = "1".repeat(40);
+  // (the record the adopting run wrote (payload.mjs successPayload's shape), over the adopted run's records and the seed)
+  const rec = { cloud: C, core: CORE1, n: 38, engine: "0123456789abcdef0123", worker_version: V1, stamp: true, migrations_applied: [], run_id: "78", manifest_sha256: "0".repeat(64), adopted_run: "77", state: "success", creator: BOT };
+  const seed = { cloud: "3".repeat(40), core: CORE0, n: 37, state: "success", seed: true, creator: "wstein-agents", migrations_applied: [] };
+  const base = baselineOf([rec, { attempt: true, run_id: "77", state: "failure", creator: BOT }, seed]);
+  assert.equal(base, rec);
+  // (the next cycle's decision, its baseline as plan.mjs builds it, with no adopt_run: no adoption in it)
+  const d = { deploy: { versionRoute: true, baseline: { cloud: base.cloud, core: base.core, seed: !!base.seed, n: base.n, worker_version: base.worker_version, stamp: base.stamp === true } } };
+  const w = fakeCf(); w.deploy(V1, "auto-dev run 78 attempt 1");
+  assert.deepEqual(await prior({ decision: d, cf: w.cf, fetchImpl: fakeSite(SITES, w.state) }), { version: V1, served: 38, stamp: STAMP1 });
+  // (a record's audit note never turns the adoption check on, even copied into the baseline)
+  assert.deepEqual(await prior({ decision: { deploy: { ...d.deploy, baseline: { ...d.deploy.baseline, adopted_run: "77", adopted: { run_id: "77" } } } }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state) }), { version: V1, served: 38, stamp: STAMP1 });
+});
+
+const LOG = (v) => `Uploaded sagebrush-site-dev (3.2 sec)\nDeployed sagebrush-site-dev triggers (0.4 sec)\nCurrent Version ID: ${v}\n`;
 test("after (H1): ours is only the version id this run's own cf deploy reported; the message annotation is a cross-check, never the proof", async () => {
   const P = { version: V0 };
   // (reported and live, no annotation: the DEV site's classic upload path may carry none)
@@ -250,7 +265,7 @@ test("recover: this run's own version live: rolled back to the prior one, the re
   const w = fakeCf();
   w.deploy(V1, MSG);
   const r = await recover({ priorState: P, afterState: { deployed: "true", ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
-  assert.deepEqual(r, { outcome: "rolled back, restore verified", deployed: "true", halt: true });
+  assert.deepEqual(r, { outcome: "rolled back, restore verified", deployed: "true", halt: true, version: V1 });
   assert.deepEqual(w.state.posts, [{ strategy: "percentage", versions: [{ version_id: V0, percentage: 100 }] }]);
 });
 test("recover (H1): an external version live with no proof it is ours: never rolled back; another version over ours: never touched", async () => {
@@ -273,7 +288,7 @@ test("recover (T1): the rollback refused, or the restore not verified (smoke, se
   const w = fakeCf({ fail: { "POST deployments": 403 } });
   w.deploy(V1, MSG);
   const r = await recover({ priorState: P, afterState: { ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
-  assert.deepEqual([r.outcome, r.halt], ["rollback failed", true]);
+  assert.deepEqual([r.outcome, r.halt, r.version], ["rollback failed", true, V1], "the version this run deployed, for its failure record (deployed_version)");
   for (const [why, site, smoke] of [
     ["the smoke checks failed", SITES, async () => false],
     ["served n", { ...SITES, [V0]: { ...SITES[V0], n: 36, body: STAMP0 } }, ok],
