@@ -146,3 +146,22 @@ print(ax.get_xticklabels())
 `]);
   assert.deepEqual(out.trim().split("\n"), ["['A', 'B'] ['C', 'D']", "[]"]);
 });
+
+test("a rotation of a twin's y tick labels is refused by name (not drawn yet), and an ordinary Axes' is still taken", () => {
+  const out = run(["-c", `
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+t = ax.twinx()
+for f in (lambda: t.set_yticks([0.2], ["a"], rotation=45), lambda: t.tick_params(axis="y", labelrotation=30),
+          lambda: t.set_yticks([0.4], ["b"], minor=True, rotation=10), lambda: (plt.sca(t), plt.yticks(rotation=20))):
+    try:
+        f()
+        print("taken")
+    except NotImplementedError as e:
+        print(type(e).__name__)
+ax.set_yticks([0.5], ["c"], rotation=45)
+t.set_yticks([0.3], ["d"], rotation=0)
+print([x.get_rotation() for x in ax.get_yticklabels()])
+`]);
+  assert.deepEqual(out.trim().split("\n"), ["NotImplementedError", "NotImplementedError", "NotImplementedError", "NotImplementedError", "[45.0]"]);
+});

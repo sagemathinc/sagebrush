@@ -1536,6 +1536,13 @@ class Axes:
                     ax._drop_unheld_view(a)
         return p
 
+    def _twin_yrotation(self, r):
+        # (a twin's y tick labels are drawn on the right without a rotation: refused rather than dropped from
+        # what is drawn)
+        if r and "_twin_host" in self.__dict__:
+            raise NotImplementedError("matplotlib's rotation of a twinx Axes' y tick labels is not in Sagebrush yet")
+        return r
+
     def _child(self):
         # (matplotlib's label of an artist given none: '_child<n>', n the artists the Axes holds, a LineCollection
         # one whatever lines draw it (_lcx: the lines more than one))
@@ -2848,7 +2855,7 @@ class Axes:
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
             self._opts["xtick_rotation"] = float(kw["labelrotation"])
         if kw.get("labelrotation") is not None and axis in ("y", "both"):
-            self._opts["_ytick_rotation"] = float(kw["labelrotation"])
+            self._opts["_ytick_rotation"] = self._twin_yrotation(float(kw["labelrotation"]))
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
@@ -3217,12 +3224,14 @@ class Axes:
                 ax._opts["_" + a + "minorfmt"] = fmt
             # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
             if kw.get("rotation") is not None:
-                self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
+                r = _rotation(kw["rotation"])
+                self._opts["_" + a + "minor_rotation"] = self._twin_yrotation(r) if a == "y" else r
             return
         self._opts["_" + a + "fmt"] = fmt
         # (Text properties for the labels: rotation=45)
         if kw.get("rotation") is not None:
-            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = _rotation(kw["rotation"])
+            r = _rotation(kw["rotation"])
+            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = r if a == "x" else self._twin_yrotation(r)
         self._apply_tick_format(a)
         self._share_ticks(a)
 
@@ -4557,7 +4566,7 @@ def yticks(ticks=None, labels=None, **kw):
     if ticks is not None:
         gca().set_yticks(ticks, labels)
     if kw.get("rotation") is not None:
-        gca()._opts["_ytick_rotation"] = _rotation(kw["rotation"])
+        gca()._opts["_ytick_rotation"] = gca()._twin_yrotation(_rotation(kw["rotation"]))
     if ticks is None and labels is None and not kw:
         from matplotlib._axes_geometry import ticks_now
         return ticks_now(gca(), "y")

@@ -295,7 +295,7 @@ def twin_tick_params():
     fig, ax = plt.subplots()
     t = ax.twinx()
     t.set_xticks([0.2, 0.5], ["a", "b"], rotation=45)
-    t.set_yticks([0.2, 0.5], ["c", "d"], rotation=45)
+    t.set_yticks([0.2, 0.5], ["c", "d"])  # (a rotation here is refused: test/mpl-lines-twin.test.ts)
     out = [[x.get_rotation() for x in a] for a in (ax.get_xticklabels(), t.get_xticklabels(), t.get_yticklabels())]
     t.tick_params(axis="x", labelbottom=False)
     return out, t.get_xticklabels(), len(ax.get_xticklabels())
