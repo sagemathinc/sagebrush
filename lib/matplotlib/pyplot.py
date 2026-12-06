@@ -5094,7 +5094,8 @@ class Colorbar:
         return "x" if self.orientation == "horizontal" else "y"
 
     def set_label(self, label="", labelpad=None, **kw):
-        self.ax._opts[self._long() + "label"] = str(label)
+        # (None clears it, as matplotlib's Text.set_text(None))
+        self.ax._opts[self._long() + "label"] = "" if label is None else str(label)
         if labelpad is not None:
             # (an x label's pad beyond matplotlib's default 4 points, which its place already holds)
             pad = float(labelpad) - (4 if self._long() == "x" else 0)
