@@ -248,10 +248,12 @@ except ValueError as e:
   assert.equal(out, "[0.0] [0.0]\n[0.0] [0.0]\n[30.0] [30.0]\n[40.0] [40.0]\n'sideways' is not a valid value for labelrotation. Supported values are 'auto', 'default'\n");
 });
 
-test("upright minor y labels take no room, as before rotation counted; turned ones' room never leaves the plot under 20 units", () => {
+test("upright minor y labels take no room, as before rotation counted; turned ones' extra room never leaves the plot under 20 units", () => {
   // (the review of #4926, final round: a long upright minor label on a 3x3-inch figure, the major ticks cleared, left
-  // the plot box where it was before (x 8, width 274) and the red line inside the 300 px canvas; turned ones, major,
-  // minor or a twin's, as long, cut to the plot's 20 units, the box inside the canvas)
+  // the plot box where it was before (x 8, width 274) and the red line inside the 300 px canvas; turned ones, as long:
+  // a minor or a twin's, whose upright room would be none or fit, cut to the plot's 20 units, the box inside the
+  // canvas; a major one, whose upright room alone leaves no 20 units (the box beyond the canvas, before rotation
+  // counted, as for the upright label here), never further than the upright label's box)
   const out = run(["-c", PANELS + `
 L = "Pre-treatment systolic blood pressure (mmHg)"
 fig, ax = plt.subplots(figsize=(3, 3))
@@ -259,14 +261,21 @@ ax.plot([0, 1], [0, 1], color="red"); ax.set_yticks([]); ax.set_yticks([.5], [L]
 svg, (b,) = panels(fig)
 xs = [float(v) for v in re.search(r'<path d="M([-\\d.]+) [-\\d.]+L([-\\d.]+) [-\\d.]+" fill="none" stroke="red"', svg).groups()]
 print(b, 0 <= min(xs) and max(xs) <= 300, ">" + L + "<" in svg)
+def box(kind, rot):
+    fig, ax = plt.subplots(figsize=(3, 3))
+    t = ax.twinx() if kind == "twin" else ax
+    t.set_yticks([.1], [L + " and more"], minor=kind == "minor", rotation=rot)
+    _, (b, *_) = panels(fig)
+    plt.close("all")
+    return b
+up = box("major", 0)
 for rot in (30, 45):
     for kind in ("major", "minor", "twin"):
-        fig, ax = plt.subplots(figsize=(3, 3))
-        t = ax.twinx() if kind == "twin" else ax
-        t.set_yticks([.1], [L + " and more"], minor=kind == "minor", rotation=rot)
-        _, (b, *_) = panels(fig)
-        print(rot, kind, b[2] >= 20 and b[3] >= 20 and b[0] >= 0 and b[0] + b[2] <= 300 and b[1] + b[3] <= 300)
-        plt.close("all")`]);
+        b = box(kind, rot)
+        if kind == "major":
+            print(rot, kind, b[2] == 20 and b[0] <= up[0])
+        else:
+            print(rot, kind, b[2] >= 20 and b[3] >= 20 and b[0] >= 0 and b[0] + b[2] <= 300 and b[1] + b[3] <= 300)`]);
   assert.equal(out, "[8.0, 12.0, 274.0, 255.69] True True\n" + [30, 45].flatMap((r) => ["major", "minor", "twin"].map((k) => `${r} ${k} True`)).join("\n") + "\n");
 });
 
@@ -306,11 +315,12 @@ for lab in ("5", "50.0", "50.00000"):
   for (const ws of Object.values(width)) for (const w of ws) assert.ok(322 + 20 + 6 + w <= 400);
 });
 
-test("a wide twin label gives way before a turned left label: the left label drawn whole on the canvas, as matplotlib's", () => {
+test("a turned left label beside a twin's label too wide for the figure keeps its room: drawn whole on the canvas, as matplotlib's", () => {
   // (the review of #4926, final round: on a 3x3-inch figure, 'L' at 45 degrees on the left and a twin's long upright
   // label on the right; matplotlib 3.11.1 keeps its box, draws 'L' within x=12.30-27.78 (15.48 px wide, ending at its
   // anchor, the tick's end and pad, its drawn point 2.36 left of that) and lets the twin's label overflow the right
-  // edge; the plot's 20 units come out of the right margin, the wider, and 'L' stays whole on the 300 px canvas)
+  // edge; the upright labels' room alone leaves the plot no 20 units, so nothing is cut, as before rotation counted:
+  // the plot keeps its 20 units beyond the left margin, 'L' whole on the 300 px canvas, the twin's label overflowing)
   const out = run(["-c", PANELS + `
 fig, ax = plt.subplots(figsize=(3, 3))
 ax.plot([0, 1], [0, 1], color="red")
@@ -322,4 +332,24 @@ m = re.search(r'<text x="([-\\d.]+)" y="([-\\d.]+)" text-anchor="end" transform=
 anchor = float(m[1]) + 2.36
 print(turned(svg, "L"), round(anchor - (b[0] - 6), 2), 0 <= anchor - 15.48 and anchor <= b[0] <= 300, b[2] >= 20)`]);
   assert.equal(out, "[45.0] 0.0 True True\n");
+});
+
+
+test("a turned left label's extra room gives way before a twin's label that fits upright: the twin's label drawn whole, as matplotlib's", () => {
+  // (the review of #4926 at 0593d991: a 6.4x3-inch figure, the last of six subplots in a row, a minor 'Warmup' turned
+  // 15 degrees on the left (no majors) and a twin's '987654' on the right; matplotlib 3.11.1 keeps its box, draws
+  // '987654' within x=585.72-639.72 (54.00 px wide) of 640 and 'Warmup' within 436.23-497.64 (61.41 px wide, ending at
+  // its anchor beside the box); the turned label's room beyond an upright one's (none) is cut so the plot keeps its 20
+  // units, the twin's margin, as before rotation counted, untouched: both labels whole on the canvas)
+  const out = run(["-c", PANELS + `
+fig = plt.figure(figsize=(6.4, 3))
+ax = fig.add_subplot(1, 6, 6)
+ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
+ax.set_yticks([]); ax.set_yticks([.35], ["Warmup"], minor=True, rotation=15)
+tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["987654"])
+svg, (b, *_) = panels(fig)
+m = re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>987654<', svg)
+x = float(m[1])
+print(turned(svg, "Warmup"), b[2] >= 20, b[0] + b[2] < x, 0 <= x and x + 54.00 <= 640, 0 <= b[0] - 6 - 61.41)`]);
+  assert.equal(out, "[15.0] True True True True\n");
 });

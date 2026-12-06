@@ -2415,26 +2415,23 @@ class Panel:
         return room if self._ylabels_shown() else max(room, up)
 
     def _sides(self, w, h, top, bottom, guess, yt, left, right):
-        """(left, right): the margins as the tick labels give them; with a turned y tick label drawn (this panel's or a
-        twin's), cut so the plot keeps its 20 units, svg's floor, the wider side's first (down to the other's; the
-        left to 0 at most, the right to its 14), then both alike, so the narrower side's labels stay on the canvas
-        (matplotlib's box stays and a wide label overflows): upright ones' margins as before. A colorbar's turned
-        labels: its bar moved toward matplotlib's place (left of an upright one's; no label moves matplotlib's), to
-        its box's far side (the right margin before it) but 22 units beyond the box at most (the Axes beside it ends
-        4 + 4 + its own right margin, 14 at least, before the box); the labels drawn from there"""
+        """(left, right): the margins as the tick labels give them. Turned y tick labels (this panel's or a twin's) may
+        take more room than upright ones would; when that extra room leaves the plot under its 20 units, svg's floor,
+        the extra room is cut, each side's alike in proportion, so the plot keeps its 20 units; no side ever gets less
+        than its upright labels' room, as before rotation counted (if that room alone leaves the plot under 20 units,
+        nothing is cut: the plot keeps its 20 units beyond it, as before, and a wide label overflows, as matplotlib's
+        box stays and its labels do). A colorbar's turned labels: its bar moved toward matplotlib's place (left of an
+        upright one's; no label moves matplotlib's), to its box's far side (the right margin before it) but 22 units
+        beyond the box at most (the Axes beside it ends 4 + 4 + its own right margin, 14 at least, before the box);
+        the labels drawn from there"""
         o = self.options
         if o.get("yaxis_side") == "right" and self._turned_below(yt, guess[2], guess[3], guess[5]):
             return min(left, max(w - right - 20, -22.0)), right
+        el = max(0.0, self._left_room(yt, guess[2], guess[3], guess[5]) - self._yroom(yt, guess[2], guess[3], guess[5])[1])
+        er = max(0.0, right - self._twin_right(w, h, top, bottom, True))
         over = left + right + 20 - w
-        if over > 0 and self._reach(w, h, top, bottom, guess, yt):
-            if right > left:
-                cut = min(over, max(0.0, right - max(left, 14.0)))
-                right, over = right - cut, over - cut
-            else:
-                cut = min(over, max(0.0, left - right))
-                left, over = left - cut, over - cut
-            cr = min(over - min(over / 2, max(0.0, left)), max(0.0, right - 14))
-            left, right = left - min(over - cr, max(0.0, left)), right - cr
+        if 0 < over <= el + er:
+            left, right = left - el * over / (el + er), right - er * over / (el + er)
         return left, right
 
     def _right_room(self, yt, lo=None, hi=None, log=False):
@@ -2511,9 +2508,10 @@ class Panel:
             reach += tw._turned_below(tyt, g[2], g[3], g[5])
         return reach
 
-    def _twin_right(self, w, h, top, bottom):
+    def _twin_right(self, w, h, top, bottom, upright=False):
         # (the right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
-        # take there, their tick labels and labels with their pads)
+        # take there, their tick labels and labels with their pads; upright, their tick labels' room as if upright,
+        # as before rotation counted)
         right = 14
         for tw in self.options.get("twin_room") or ():
             t = tw.options
@@ -2521,8 +2519,9 @@ class Panel:
                 continue
             g = tw.ranges(max(w - 70, 50), max(h - top - bottom, 50))
             yt = tw.ticks(g[2], g[3], g[5], t.get("yticks"), t.get("yticklabels"), max(3, int(h / 70)), "y")
-            right = max(right, tw._right_room(yt, g[2], g[3], g[5]) + (float(t.get("label_size", 12)) + 6 + float(t.get("ylabel_pad", 0))
-                                                                       if t.get("ylabel") and not tw._ylabel_lost(yt, g[2], g[3], g[5]) else 0))
+            r = (tw._yroom(yt, g[2], g[3], g[5])[1] if tw._ylabels_shown(False) else 4) if upright else tw._right_room(yt, g[2], g[3], g[5])
+            right = max(right, r + (float(t.get("label_size", 12)) + 6 + float(t.get("ylabel_pad", 0))
+                                    if t.get("ylabel") and not tw._ylabel_lost(yt, g[2], g[3], g[5]) else 0))
         return right
 
     def svg(self, x, y, w, h):
