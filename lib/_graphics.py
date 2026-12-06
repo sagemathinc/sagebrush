@@ -2321,7 +2321,9 @@ class Panel:
             # title go outside it)
             left = top = right = bottom = 0
             top = sub_h  # (except a subtitle's line: the title stays where it was)
-        pw, ph = max(20, w - left - right), max(20, h - top - bottom)
+        # (an exactly placed panel keeps its size, however narrow, as matplotlib's; others keep 20 units to draw in)
+        floor = 1e-9 if o.get("exact") else 20
+        pw, ph = max(floor, w - left - right), max(floor, h - top - bottom)
         ar = o.get("aspect_ratio")
         if o.get("fit_aspect") and ar not in (None, "automatic", "auto"):
             # keep the ranges (given or autoscaled) and shrink the plot area
@@ -2769,7 +2771,14 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     body, descs = [], []
     def box(panel, fx, fy, fw, fh):
         if panel.options.get("exact"):
-            return fx * width, top + fy * (height - top), fw * width, fh * (height - top)
+            # (exactly where it was put, in the whole figure: a figure title takes no room from it, as matplotlib's;
+            # a box of negative width or height, as negative spacing gives, drawn over the same span, its data
+            # reversed below)
+            if fw < 0:
+                fx, fw = fx + fw, -fw
+            if fh < 0:
+                fy, fh = fy + fh, -fh
+            return fx * width, fy * height, fw * width, fh * height
         return fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4
     # (the room a y offset text needs above a plot, given to every panel of its row (the same top and height), so
     # their plot areas stay aligned, as matplotlib's axes keep their places)
@@ -2793,7 +2802,16 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
             panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
     for panel, (fx, fy, fw, fh) in panels:
         panel._legend_box = None
-        s, d = panel.svg(*box(panel, fx, fy, fw, fh))
+        # (an exactly placed box of negative width or height, as negative spacing gives: drawn over its span with that
+        # axis's data running the other way, as matplotlib's transform maps it)
+        flips = [k for k, n in (("xinvert", fw), ("yinvert", fh)) if panel.options.get("exact") and n < 0]
+        for k in flips:
+            panel.options[k] = not panel.options.get(k)
+        try:
+            s, d = panel.svg(*box(panel, fx, fy, fw, fh))
+        finally:
+            for k in flips:
+                panel.options[k] = not panel.options.get(k)
         body.append(s)
         descs.append(d)
     if title:

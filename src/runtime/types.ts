@@ -7,10 +7,10 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
-  isinstance, getattr, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
+  isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
-  dunderFn, dunderOf, setSlotMemberProto,
+  dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
@@ -371,11 +371,13 @@ const memberOf = (d: PyMember, o: any) => {
   const v = o[d.key];
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
-method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
+const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
   if (o === undefined) raise(T.TypeError, "__get__ expected at least 1 argument, got 0");
   if (o === null) return t === null ? raise(T.TypeError, "__get__(None, None) is invalid") : d;
   return memberOf(d, o);
 });
+// (getattr with a default: an unset slot of a right receiver is absent, no AttributeError built)
+setDescrMissProbe(memberGet, (d: PyMember, o: any) => isinstance(o, d.owner) && o[d.key] === undefined);
 method(memberType, "__set__", (d: PyMember, o: any, v: any) => {
   descrReceiver(d, o);
   Object.defineProperty(o, d.key, { value: v, writable: true, configurable: true, enumerable: false });
@@ -430,11 +432,14 @@ const noAccessor = (p: PyProperty, o: any, what: string): never => {
   const n = propName(p), t = `'${typeOf(o).$qualname ?? typeName(o)}'`;
   return raise(T.AttributeError, n !== null && n !== undefined ? `property ${repr(n)} of ${t} object has no ${what}` : `property of ${t} object has no ${what}`);
 };
-method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
+const propertyGet = method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
   if (o === null) return p;
   if (p.fget === null) noAccessor(p, o, "getter");
   return callObj(p.fget, [o]);
 });
+// (getattr with a default: a property without a getter is absent, no AttributeError built, when building it runs
+// no user code: its name None or an exact str, not a str subclass whose __repr__ CPython's message calls)
+setDescrMissProbe(propertyGet, (p: PyProperty, o: any) => o !== null && p.fget === null && (p.name === null || p.name === undefined || typeof p.name === "string"));
 method(property, "__set__", (p: PyProperty, o: any, v: any) => {
   if (p.fset === null) noAccessor(p, o, "setter");
   callObj(p.fset, [o, v]);
@@ -873,11 +878,8 @@ export function updateBases(bases: any[]): any[] {
     const b = bases[i];
     let entries: any = undefined;
     if (!isType(b)) {
-      try {
-        entries = getattr(b, "__mro_entries__");
-      } catch (e: any) {
-        if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      }
+      entries = getattrOpt(b, "__mro_entries__");
+      if (entries === NO_ATTR) entries = undefined;
     }
     if (entries === undefined) {
       out?.push(b);
@@ -4824,12 +4826,8 @@ T.GenericAlias = genericAliasType;
   const OWN = new Set(["__class__", "__bases__", "__origin__", "__args__", "__unpacked__", "__parameters__", "__typing_unpacked_tuple_args__", "__mro_entries__", "__reduce_ex__", "__reduce__", "__copy__", "__deepcopy__"]);
   // (an attribute, or undefined for an AttributeError)
   const attr = (o: any, name: string): any => {
-    try {
-      return getattr(o, name);
-    } catch (e: any) {
-      if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      return undefined;
-    }
+    const v = getattrOpt(o, name);
+    return v === NO_ATTR ? undefined : v;
   };
   // (an item of the repr, as CPython's ga_repr_item: ... for Ellipsis, an
   // alias's (anything with __origin__ and __args__) own repr, a class or
@@ -4970,11 +4968,8 @@ T.GenericAlias = genericAliasType;
     if (cls.$mro.some((c: any) => c.$dict.has("__slots__"))) {
       const slots = new PyDict();
       for (const n of O.toArray(callObj(getattr(copyreg(), "_slotnames"), [cls]))) {
-        try {
-          dictSet(slots, n, getattr(self, n));
-        } catch (e) {
-          if (!isinstance(e, T.AttributeError)) throw e;
-        }
+        const v = getattrOpt(self, n);
+        if (v !== NO_ATTR) dictSet(slots, n, v);
       }
       if (slots.$m.size) state = tuple([state, slots]);
     }

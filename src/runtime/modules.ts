@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
+import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
 import { badArgument, strArg } from "./argconv";
@@ -247,15 +247,7 @@ function bindChild(name: string, dot: number, m: any) {
   if (parent !== undefined && parent !== null) setattr(parent, name.slice(dot + 1), m);
 }
 
-const hasAttr = (o: any, name: string): boolean => {
-  try {
-    getattr(o, name);
-    return true;
-  } catch (e) {
-    if (isinstance(e, T.AttributeError)) return false;
-    throw e;
-  }
-};
+const hasAttr = (o: any, name: string): boolean => getattrOpt(o, name) !== NO_ATTR;
 // The name a module's submodules are imported under, where it isn't its __name__: the library's own sagebrush package,
 // named "sagebrush" but imported by the library as _sagebrush_lib (src/compile.ts libraryPackage)
 export const IMPORT_NAME = Symbol("the name a module's submodules are imported under");
@@ -462,13 +454,7 @@ export function importFrom(m: any, name: string): any {
   throw err;
 }
 function hasattr(o: any, name: string): boolean {
-  try {
-    getattr(o, name);
-    return true;
-  } catch (e: any) {
-    if (isinstance(e, T.AttributeError)) return false;
-    throw e;
-  }
+  return getattrOpt(o, name) !== NO_ATTR;
 }
 
 // `from m import *`
