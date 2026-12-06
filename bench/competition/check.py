@@ -113,6 +113,34 @@ def pdivides(g, f):
     return not r
 
 
+def pquo(f, g):
+    """f / g in Z[x] when g divides f exactly (ascending coefficients)."""
+    r, q = list(strip(f)), [0] * max(0, len(strip(f)) - len(strip(g)) + 1)
+    g = strip(g)
+    while len(r) >= len(g):
+        k = len(r) - len(g)
+        q[k] = r[-1] // g[-1]
+        for i, c in enumerate(g):
+            r[k + i] -= q[k] * c
+        r.pop()
+        r = strip(r)
+    return strip(q)
+
+
+def coprime_mod(a, b, p):
+    """Whether gcd(a mod p, b mod p) is a constant (Euclid over GF(p))."""
+    a, b = strip([v % p for v in a]), strip([v % p for v in b])
+    while b:
+        inv = pow(b[-1], -1, p)
+        while len(a) >= len(b):
+            k, q = len(a) - len(b), a[-1] * inv % p
+            for i, c in enumerate(b):
+                a[k + i] = (a[k + i] - q * c) % p
+            a = strip(a)
+        a, b = b, a
+    return len(a) == 1
+
+
 def peval(c, x, p):
     v = 0
     for a in reversed(c):
@@ -390,6 +418,22 @@ def check_zgcd(inp, out, ref):
     f1, f2 = ints(inp["f"]), ints(inp["g"])
     if not (pdivides(g, f1) and pdivides(g, f2)):
         return "does not divide both inputs"
+    # (the greatest common divisor: the cofactors are coprime over Q when they
+    # are coprime modulo a prime that divides neither leading coefficient, and
+    # g is primitive, so no integer is missing)
+    content = 0
+    for c in g:
+        content = gcd(content, c)
+    if content != 1:
+        return "not primitive"
+    a, b = pquo(f1, g), pquo(f2, g)
+    gen = primes_below(2 ** 61)
+    for _ in range(3):
+        p = next(gen)
+        if a[-1] % p and b[-1] % p and coprime_mod(a, b, p):
+            break
+    else:
+        return "a common divisor is left in the cofactors"
     if ref is not None and g != canon_uni(ref):
         return "differs from Sage's gcd (up to sign)"
     return None
@@ -434,7 +478,8 @@ _det_cache = {}
 
 
 def det_of(inp):
-    key = id(inp)
+    # (keyed by the matrix itself: an id() may be reused once an input is freed)
+    key = tuple(tuple(r) for r in inp["m"])
     if key not in _det_cache:
         _det_cache[key] = exact_det([ints(r) for r in inp["m"]])
     return _det_cache[key]

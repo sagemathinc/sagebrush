@@ -88,3 +88,28 @@ for spec, shape in (({"left": 0.8, "right": 0.9, "wspace": -3}, (1, 2)), ({"bott
   // way along the axis whose box is negative)
   assert.deepEqual(out.trim().split("\n"), ["512 427.2 448 57.6 | 640 427.2 576 57.6", "80 0 576 48 | 80 96 576 144"]);
 });
+
+test("negative spacing mirrors the axes' fractions with the data: axhline/axvline spans and transAxes text where matplotlib draws them (wspace=-3, hspace=-3)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+for spec, shape, vert in (({"left": .8, "right": .9, "wspace": -3}, (1, 2), False), ({"bottom": .8, "top": .9, "hspace": -3}, (2, 1), True)):
+    fig, axs = plt.subplots(*shape, figsize=(6.4, 4.8))
+    ax = axs[0]
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    if vert:
+        ax.axvline(.5, ymin=.25, ymax=.5, color="#123456")
+    else:
+        ax.axhline(.5, xmin=.25, xmax=.5, color="#123456")
+    ax.text(.25, .75, "T", transform=ax.transAxes)
+    fig.subplots_adjust(**spec)
+    s = fig._svg(background=False)
+    line = re.findall(r'<path d="M([-0-9.]+) ([-0-9.]+)[HV]([-0-9.]+)" stroke="#123456"', s)
+    text = re.findall(r'<text x="([-0-9.]+)" y="([-0-9.]+)"[^>]*>T</text>', s)
+    print(" ".join(line[0]), "|", " ".join(text[0]))
+    plt.close(fig)
+`]);
+  // (matplotlib 3.11.2, scaled to the 640 x 480 figure: the axhline from (496, 242.4) to (480, 242.4), the axvline
+  // from (328, 12) to (328, 24); the text's anchor at (496, 150) and (204, 36))
+  assert.deepEqual(out.trim().split("\n"), ["496 242.4 480 | 496 150", "328 12 24 | 204 36"]);
+});
