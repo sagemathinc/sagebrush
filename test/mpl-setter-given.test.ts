@@ -13,15 +13,20 @@ test("a line's setters keep the values as given, as Matplotlib's getters read th
   assert.equal(run([TEST + "mpl_setter_given_cases.py"]), expected);
 });
 
-test("a line set Decimals is drawn through them as floats, a Decimal NaN a gap as a float NaN is", () => {
+test("a line set Decimals is drawn through them as floats, a Decimal NaN a gap as a float NaN is, by either setter", () => {
   const out = run(["-c", `import matplotlib.pyplot as plt, re
 from decimal import Decimal
-for ys in ([Decimal(1), Decimal("NaN"), Decimal(3), Decimal(4)], [1.0, float("nan"), 3.0, 4.0]):
-    plt.figure()
-    (l,) = plt.plot([0, 1, 2, 3], [0, 0, 0, 0])
-    l.set_ydata(ys)
-    print(re.findall(r'<path d="([^"]*)"[^>]*stroke="#1f77b4"', plt.gcf()._svg()))`]);
-  const [dec, flt] = out.trim().split("\n");
-  assert.equal(dec, flt);
-  assert.equal((dec.match(/M/g) || []).length, 2);
+for axis in ("x", "y"):
+    for vs in ([Decimal(1), Decimal("NaN"), Decimal(3), Decimal(4)], [1.0, float("nan"), 3.0, 4.0]):
+        plt.figure()
+        (l,) = plt.plot([0, 1, 2, 3], [0, 1, 2, 3])
+        getattr(l, "set_" + axis + "data")(vs)
+        print(re.findall(r'<path d="([^"]*)"[^>]*stroke="#1f77b4"', plt.gcf()._svg()))`]);
+  const [xdec, xflt, ydec, yflt] = out.trim().split("\n");
+  assert.equal(xdec, xflt);
+  assert.equal(ydec, yflt);
+  for (const path of [xdec, ydec]) {
+    assert.ok(!path.includes("nan"), path);
+    assert.equal((path.match(/M/g) || []).length, 2, path);
+  }
 });
