@@ -376,15 +376,21 @@ pub(crate) fn conv_table_cyclic<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> V
     let mut fa = load(a);
     sagebrush_interrupt::check_coarse();
     dif(&mut fa, t);
-    let mut fb = load(b);
-    sagebrush_interrupt::check_coarse();
-    dif(&mut fb, t);
+    let fb = if std::ptr::eq(a, b) {
+        None
+    } else {
+        let mut fb = load(b);
+        sagebrush_interrupt::check_coarse();
+        dif(&mut fb, t);
+        Some(fb)
+    };
     let ninv = W::inv_mod(W::from_usize(n), t.modulus);
     let ninvp = W::shoup(ninv, p);
     count(n as u64);
     for i in 0..n {
         let x = if fa[i] >= p { fa[i] - p } else { fa[i] };
-        let y = if fb[i] >= p { fb[i] - p } else { fb[i] };
+        let y0 = fb.as_ref().map_or(x, |v| v[i]);
+        let y = if y0 >= p { y0 - p } else { y0 };
         fa[i] = W::pointwise(x, y, ninv, ninvp, p, t.modulus);
     }
     tally(n as u64, 0, 0);

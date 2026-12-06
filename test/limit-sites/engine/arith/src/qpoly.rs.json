@@ -151,10 +151,50 @@
   "owner": "qpoly_clear",
   "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
  },
+ "engine/arith/src/qpoly.rs :: compose_memory :: let inner_scratch = if nb == 0 { 0 } else { b.n_max + b.d_max + db.len() as u64 }; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/qpoly.rs :: compose_memory :: let outer_scratch = a.n_max + a.d_max + da.len() as u64; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/qpoly.rs :: compose_reply :: let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS }; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "poly_compose",
+  "reason": "Composition uses one meter with the existing polynomial work budget. Its peak is reserved on the memory ledger."
+ },
+ "engine/arith/src/qpoly.rs :: compose_reply :: let mut clear_meter = Meter::new(plan_a.limit); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "poly_compose",
+  "reason": "The denominators' lcms before a composition run within the clearing admission's work bound, as qpoly_clear's do. The composition itself has no work cap."
+ },
+ "engine/arith/src/qpoly.rs :: compose_reply :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "The composition's accounting meter: it counts the work and polls Stop, and refuses nothing (no upper bound); the memory is reserved on the ledger first."
+ },
  "engine/arith/src/qpoly.rs :: emit :: let left = plan.limit_b.checked_sub(meter.used()).ok_or_else(|| format!(\"{}: the scaling passed its bound\", INTERNAL_PREFIX))?; #0": {
   "class": "none",
   "owner": "qpoly_mul",
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly.rs :: emit_composition :: let hi = zpoly::max_bits(f).div_ceil(64).max(dw.len() as u64) as usize; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
  },
  "engine/arith/src/qpoly.rs :: lcms :: Fault::Overrun => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0": {
   "class": "1+3",

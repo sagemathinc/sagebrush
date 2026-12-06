@@ -5,13 +5,16 @@
 // (r2.5 §1.7a) with the seq each came in at, the policy, and the device bindings (device-binding-and-browser-channel-d1.md
 // §2): `bindings`, every binding ever made by id ({ device, account, bound, at_ms, not_after_ms, seq_added, seq_ended,
 // supersedes, request }; seq_ended null while live), and `boundKeys`, every raw key ever bound (base64url) to
-// { binding, purpose } (the latest binding to bind it). replay() verifies a whole chain from genesis against an
+// { binding, purpose } (the latest binding to bind it). And `repos` (pod-e2e-backup.md K1): each machine's one live
+// backup repo binding, by "<project>/<machine>", { repo_id, key_fp, seq }, so a host can tell "no repo yet" from "a
+// repo control withheld". The unit of saved work is a student's machine in a project (William, Dec 2): two machines
+// are two repos, and nothing merges between them. replay() verifies a whole chain from genesis against an
 // optional pin; apply() adds one entry, into a copy, so the state it was given never changes. Objects outside the chain
 // ask deviceKey(), serviceKeyAt() and leaseKeyAt() which keys count (§2.3, §2.4, §1.7, §1.7a), and a bound key's
 // record asks `bindings` (verify.mjs openByBound).
 // apply() and replay() are async (signatures and hashes go through the installed backend); the key lookups aren't.
 
-import { b64, isId, refuse, sha256b64, unb64 } from "./bytes.mjs";
+import { b64, concat, isId, refuse, sha256, sha256b64, unb64 } from "./bytes.mjs";
 import { checkPublicKey, keyId, verifyStrict } from "./ed25519.mjs";
 import { open } from "./envelope.mjs";
 import { bodyValidator } from "./schemas.mjs";
@@ -33,7 +36,7 @@ const readOnly = (m) => Object.freeze(Object.assign(m, { set: NO_WRITE, delete: 
 
 function copy(s) {
   return { ...s, devices: new Map(s.devices), serviceKeys: [...s.serviceKeys], leaseKeys: [...s.leaseKeys], hashes: [...s.hashes],
-    bindings: new Map(s.bindings), boundKeys: new Map(s.boundKeys) };
+    bindings: new Map(s.bindings), boundKeys: new Map(s.boundKeys), repos: new Map(s.repos) };
 }
 
 /**
@@ -76,6 +79,7 @@ export async function apply(state, bytes, ctx) {
   const next = state ? copy(state) : {
     fleet: ctx.fleet, aud: ctx.aud, seq: -1, head: "", devices: new Map(), recovery: null, serviceKeys: [], leaseKeys: [],
     policy: Object.freeze({ require_native_for_widening: false }), hashes: [], bindings: new Map(), boundKeys: new Map(),
+    repos: new Map(),
   };
   const enroll = async (dev) => {
     if (next.devices.has(dev.id)) refuse("bad_form", "a device id twice"); // (never reused, even after removal)
@@ -202,6 +206,20 @@ export async function apply(state, bytes, ctx) {
       endBinding(body.binding);
       break;
     }
+    case "repo": {
+      // (pod-e2e-backup.md K1: a machine's backup repo and the fingerprint of its key, so a host never takes a "first
+      // key" or starts an empty repo for a machine whose repo is named here. Any live device, at any tier: the person's
+      // own devices are the only signers. A binding is replaced only by naming the live binding's seq (the entry that
+      // set it), so a device holding an old view can't overwrite a newer binding by accident, even one that kept the
+      // same key: each binding has its own seq, where a key_fp can repeat)
+      deviceSigner();
+      const at = repoKey(body.project, body.machine);
+      const cur = next.repos.get(at);
+      if (cur ? body.replaces !== cur.seq : body.replaces !== undefined) refuse("bad_form", "a repo binding replaces the live one, by its seq, or none");
+      if (cur && cur.repo_id === body.repo_id && cur.key_fp === body.key_fp) refuse("bad_form", "the same repo binding again");
+      next.repos.set(at, Object.freeze({ repo_id: body.repo_id, key_fp: body.key_fp, seq }));
+      break;
+    }
     default:
       refuse("bad_form", "an unknown op");
   }
@@ -210,6 +228,7 @@ export async function apply(state, bytes, ctx) {
   next.hashes.push(next.head);
   readOnly(next.bindings);
   readOnly(next.boundKeys);
+  readOnly(next.repos);
   return { state: Object.freeze(next), entry: Object.freeze({ op: body.op, seq, signer, body, regrants }) };
 }
 
@@ -267,4 +286,45 @@ function keyAt(state, keys, kind, signer, chainSeq) {
   for (const s of keys) if (s.seq <= chainSeq) k = s;
   if (!k || k.id !== signer.id || k.keyId !== signer.key) refuse("bad_signature");
   return k.raw;
+}
+
+// ---- backup repo bindings (pod-e2e-backup.md K1)
+
+/** A project or machine id as the chain names it: an opaque id from the GPU control plane. */
+export const REPO_ID_PART = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The map key of a machine's binding, "<project>/<machine>" (neither part can hold "/"). */
+function repoKey(project, machine) {
+  if (typeof project !== "string" || !REPO_ID_PART.test(project)) refuse("bad_form", "a project id");
+  if (typeof machine !== "string" || !REPO_ID_PART.test(machine)) refuse("bad_form", "a machine id");
+  return `${project}/${machine}`;
+}
+
+/** The machine's live repo binding at this chain state, { repo_id, key_fp, seq }, or null when the chain names none. */
+export function repoBinding(state, project, machine) {
+  return state.repos.get(repoKey(project, machine)) ?? null;
+}
+
+/**
+ * A repo key's fingerprint: SHA-256 over "sagebrush.fp.v1\nrepo-key\n" || fleet || "\n" || project || "\n" || machine
+ * || "\n" || key, in base64url. Domain-separated and bound to the fleet and machine; the key is 32 random bytes.
+ */
+export async function repoKeyFp(fleet, project, machine, key) {
+  if (!isId(fleet)) refuse("bad_form", "a fleet id");
+  repoKey(project, machine);
+  if (!(key instanceof Uint8Array) || key.length !== 32) refuse("bad_form", "a repo key is 32 bytes");
+  return b64(await sha256(concat("sagebrush.fp.v1\nrepo-key\n", fleet, "\n", project, "\n", machine, "\n", key)));
+}
+
+/**
+ * Check an offered repo and key against the chain (K1). With a binding, the offer must be exactly it (else
+ * not_granted): no other repo, no other key. Returns "bound" (open the named repo with this key), or "unbound": the
+ * chain names no repo for the machine, and a host may start one only while its chain head is verified fresh (r2 §5's
+ * receipt or a verifying push; the host's freshness state decides, not this check).
+ */
+export function checkRepoKey(state, project, machine, offer) {
+  const b = repoBinding(state, project, machine);
+  if (!b) return "unbound";
+  if (offer?.repo_id !== b.repo_id || offer?.key_fp !== b.key_fp) refuse("not_granted", "not this machine's bound repo and key");
+  return "bound";
 }

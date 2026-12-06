@@ -235,6 +235,28 @@ export async function runUiTests(check) {
       w.leave();
       c(!w.sw.active() && w.closed.includes(r.kernel.tag), "switch: leave() closes the installed kernel");
     }
+    // 7a'. a notebook the page shares: start gets the page's {path, name} for it (page.sessionOf), else null
+    {
+      const w = world();
+      w.page.sessionOf = (id) => (id === "A" ? { path: "nb/A.ipynb", name: "A" } : null);
+      const done = w.sw.connect("A");
+      await flush();
+      w.sheets[0].resolve({ cap: 10 });
+      await flush();
+      w.starts[0].d.resolve();
+      await done;
+      w.leave();
+      const w2 = world();
+      const done2 = w2.sw.connect("A");
+      await flush();
+      w2.sheets[0].resolve({ cap: 10 });
+      await flush();
+      w2.starts[0].d.resolve();
+      await done2;
+      w2.leave();
+      c(w.starts[0].o.shared?.path === "nb/A.ipynb" && w.starts[0].o.shared?.name === "A" && w2.starts[0].o.shared === null,
+        "switch: start gets the shown notebook's page.sessionOf (or null, with none)");
+    }
     // 7b. another notebook opened while the sheet is up: the sheet is settled, nothing binds, the picker is local
     {
       const w = world();

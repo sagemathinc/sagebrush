@@ -115,3 +115,21 @@ console.log(`${pass} passed`);
     modeOfKernel({ name: "octave", language: "octave" }, { name: "octave" }), modeOfKernel({ name: "magma", language: "magma" })], ["matlab", "matlab", "magma"]);
   console.log("ok   MATLAB .m scripts (%% sections) and notebooks; Magma's .m told apart");
 }
+
+{
+  // R: chosen only by an exact signal (the language R, or the kernel name "ir", IRkernel's, or "sagebrush-r", Sagebrush's own), and never over a Python language
+  const modeOfKernel = (kernelspec, info) => fromFile("k.ipynb", JSON.stringify({ cells: [], metadata: { kernelspec, ...(info ? { language_info: info } : {}) }, nbformat: 4, nbformat_minor: 5 })).mode;
+  assert.equal(modeOfKernel({ name: "ir", display_name: "R", language: "R" }, { name: "R" }), "r", "IRkernel's notebook");
+  assert.equal(modeOfKernel({ name: "sagebrush-r", display_name: "Sagebrush (R)", language: "R" }, { name: "R" }), "r", "Sagebrush's R kernel");
+  assert.equal(modeOfKernel({ name: "ir" }), "r", "the name ir alone");
+  assert.equal(modeOfKernel({ name: "sagebrush-r" }), "r", "Sagebrush's own R kernel by its name alone (not Sage)");
+  assert.equal(modeOfKernel({ name: "python-r", display_name: "Python (R)", language: "python" }, { name: "python" }), "python", "a Python kernel named python-r");
+  assert.equal(modeOfKernel({ name: "ir", language: "python" }), "python", "a Python language wins over the name");
+  assert.equal(modeOfKernel({ name: "my r", display_name: "R" }), "python", "a name with r in it isn't R");
+  assert.equal(modeOfKernel({ name: "sagemath", language: "sage" }), "sage", "Sage stays Sage");
+  // (and an R notebook is written with IRkernel's kernelspec, read back as R)
+  const j = JSON.parse(toIpynb({ mode: "r", cells: [{ id: "a", code: "x <- 1L" }] }));
+  assert.deepEqual([j.metadata.kernelspec.name, j.metadata.kernelspec.language, j.metadata.language_info.name], ["ir", "R", "R"]);
+  assert.equal(fromFile("r.ipynb", JSON.stringify(j)).mode, "r");
+  console.log("ok   R notebooks: by IRkernel's exact kernelspec only, a Python language staying Python");
+}

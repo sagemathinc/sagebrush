@@ -33,8 +33,8 @@
 //             Loopback (127.0.0.0/8, ::1, localhost, *.localhost), unspecified, link-local, multicast, reserved and
 //             IPv4-mapped addresses are refused in every kind.
 //   proto     "wss": WebSocket over TLS the browser trusts (addr wss://), Noise inside as on every path; the only browser
-//             proto. "wss+noise": a WebSocket whose only protection is Noise (ws:// or wss://, the certificate not
-//             checked); hosts only. "tcp+noise": Noise over raw TCP (tcp://host:port, the port required); hosts only,
+//             proto. "wss+noise": a WebSocket authenticated by Noise and the pinned host key (ws://, or wss:// whose
+//             certificate is still verified as defence in depth, never relied on); hosts only. "tcp+noise": Noise over raw TCP (tcp://host:port, the port required); hosts only,
 //             never kind url. ws:// is only for kind private.
 //   net       required for kind private (the network's id, e.g. "gcp:projects/p/networks/n" or "lan:<hash>"),
 //             forbidden otherwise.

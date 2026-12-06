@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "apply-simplify-before-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 6\n"
+  },
+  {
+   "id": "apply-unsimplified-before-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n"
+  },
+  {
+   "id": "mapply-empty-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "more\nnames\nsimplify\nlist()\n"
+  },
+  {
+   "id": "mapply-empty-simplify-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "mapply-empty-more-invalid",
+   "status": 1,
+   "stderr": "Error in mapply(function(x) x, integer(0), MoreArgs = 1L) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-list-scalar-accumulators",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"integer\"\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "reduce-mixed-scalar-accumulators",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "reduce-nonscalar-preserve-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] 1\n\n\n[[2]]\n[1] 3 4\n\n"
+  },
+  {
+   "id": "sapply-missing-parent-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA.t\" \"b.t\" \n[1] \"NA.t\" \"b.t\" \n"
+  },
+  {
+   "id": "first-class-ifelse-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"closure\"\n[1] TRUE\n[1] 3\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

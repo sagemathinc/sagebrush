@@ -1,0 +1,688 @@
+-- Power Series Ring in x over Rational Field
+R(0).sqrt() | 0 | Power Series Ring in x over Rational Field
+R(0).sqrt().prec() | +Infinity | 
+O(x^0).sqrt() | O(x^0) | Power Series Ring in x over Rational Field
+O(x^0).sqrt().prec() | 0 | Integer Ring
+O(x^0).valuation() | 0 | Integer Ring
+O(y^0).valuation() | +Infinity | 
+O(y^0).sqrt() | O(y^0) | Laurent Series Ring in y over Rational Field
+O(x^1).sqrt() | TypeError | no conversion of this rational to integer
+O(x^1).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^1).valuation() | 1 | Integer Ring
+O(y^1).valuation() | +Infinity | 
+O(y^1).sqrt() | O(y^1) | Laurent Series Ring in y over Rational Field
+O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Rational Field
+O(x^2).sqrt().prec() | 1 | Integer Ring
+O(x^2).valuation() | 2 | Integer Ring
+O(y^2).valuation() | +Infinity | 
+O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Rational Field
+O(x^3).sqrt() | TypeError | no conversion of this rational to integer
+O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^3).valuation() | 3 | Integer Ring
+O(y^3).valuation() | +Infinity | 
+O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Rational Field
+O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Rational Field
+O(x^4).sqrt().prec() | 2 | Integer Ring
+O(x^4).valuation() | 4 | Integer Ring
+O(y^4).valuation() | +Infinity | 
+O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Rational Field
+O(x^5).sqrt() | TypeError | no conversion of this rational to integer
+O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^5).valuation() | 5 | Integer Ring
+O(y^5).valuation() | +Infinity | 
+O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Rational Field
+O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Rational Field
+O(x^8).sqrt().prec() | 4 | Integer Ring
+O(x^8).valuation() | 8 | Integer Ring
+O(y^8).valuation() | +Infinity | 
+O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Rational Field
+R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Rational Field
+O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Rational Field
+(x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Rational Field
+(x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
+L(0).sqrt() | 0 | Laurent Series Ring in y over Rational Field
+O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Rational Field
+O(y^-2).valuation() | +Infinity | 
+(y - y + O(y^3)).valuation() | +Infinity | 
+L(0).valuation() | +Infinity | 
+R(0).valuation() | +Infinity | 
+R(0).precision_relative() | 0 | 
+R(1).precision_relative() | +Infinity | 
+x^2.precision_relative() | +Infinity | 
+O(x^3).precision_relative() | 0 | 
+x + O(x^4).precision_relative() | 3 | 
+L(0).precision_relative() | 0 | 
+y^-2.precision_relative() | +Infinity | 
+O(y^2).precision_relative() | 0 | 
+y^-1 + O(y^3).precision_relative() | 4 | 
+R(1).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(1).O(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).O(-3) | ValueError | prec (= -3) must be nonnegative
+x.add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+x.O(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).O(-3) | ValueError | prec (= -3) must be nonnegative
+L(1).add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Rational Field
+y.add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Rational Field
+R(1).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(1).O(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).O(-1) | ValueError | prec (= -1) must be nonnegative
+x.add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+x.O(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).O(-1) | ValueError | prec (= -1) must be nonnegative
+L(1).add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Rational Field
+y.add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Rational Field
+R(1).add_bigoh(0) | O(x^0) | Power Series Ring in x over Rational Field
+R(1).O(0) | O(x^0) | Power Series Ring in x over Rational Field
+R(0).add_bigoh(0) | O(x^0) | Power Series Ring in x over Rational Field
+R(0).O(0) | O(x^0) | Power Series Ring in x over Rational Field
+x.add_bigoh(0) | O(x^0) | Power Series Ring in x over Rational Field
+x.O(0) | O(x^0) | Power Series Ring in x over Rational Field
+1+x+O(x^5).add_bigoh(0) | O(x^0) | Power Series Ring in x over Rational Field
+1+x+O(x^5).O(0) | O(x^0) | Power Series Ring in x over Rational Field
+L(1).add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Rational Field
+y.add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Rational Field
+R(1).add_bigoh(2) | 1 + O(x^2) | Power Series Ring in x over Rational Field
+R(1).O(2) | 1 + O(x^2) | Power Series Ring in x over Rational Field
+R(0).add_bigoh(2) | O(x^2) | Power Series Ring in x over Rational Field
+R(0).O(2) | O(x^2) | Power Series Ring in x over Rational Field
+x.add_bigoh(2) | x + O(x^2) | Power Series Ring in x over Rational Field
+x.O(2) | x + O(x^2) | Power Series Ring in x over Rational Field
+1+x+O(x^5).add_bigoh(2) | 1 + x + O(x^2) | Power Series Ring in x over Rational Field
+1+x+O(x^5).O(2) | 1 + x + O(x^2) | Power Series Ring in x over Rational Field
+L(1).add_bigoh(2) | 1 + O(y^2) | Laurent Series Ring in y over Rational Field
+y.add_bigoh(2) | y + O(y^2) | Laurent Series Ring in y over Rational Field
+-- Power Series Ring in x over Integer Ring
+R(0).sqrt() | 0 | Power Series Ring in x over Integer Ring
+R(0).sqrt().prec() | +Infinity | 
+O(x^0).sqrt() | O(x^0) | Power Series Ring in x over Integer Ring
+O(x^0).sqrt().prec() | 0 | Integer Ring
+O(x^0).valuation() | 0 | Integer Ring
+O(y^0).valuation() | +Infinity | 
+O(y^0).sqrt() | O(y^0) | Laurent Series Ring in y over Integer Ring
+O(x^1).sqrt() | TypeError | no conversion of this rational to integer
+O(x^1).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^1).valuation() | 1 | Integer Ring
+O(y^1).valuation() | +Infinity | 
+O(y^1).sqrt() | O(y^1) | Laurent Series Ring in y over Integer Ring
+O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Integer Ring
+O(x^2).sqrt().prec() | 1 | Integer Ring
+O(x^2).valuation() | 2 | Integer Ring
+O(y^2).valuation() | +Infinity | 
+O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Integer Ring
+O(x^3).sqrt() | TypeError | no conversion of this rational to integer
+O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^3).valuation() | 3 | Integer Ring
+O(y^3).valuation() | +Infinity | 
+O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Integer Ring
+O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Integer Ring
+O(x^4).sqrt().prec() | 2 | Integer Ring
+O(x^4).valuation() | 4 | Integer Ring
+O(y^4).valuation() | +Infinity | 
+O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Integer Ring
+O(x^5).sqrt() | TypeError | no conversion of this rational to integer
+O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^5).valuation() | 5 | Integer Ring
+O(y^5).valuation() | +Infinity | 
+O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Integer Ring
+O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Integer Ring
+O(x^8).sqrt().prec() | 4 | Integer Ring
+O(x^8).valuation() | 8 | Integer Ring
+O(y^8).valuation() | +Infinity | 
+O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Integer Ring
+R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Integer Ring
+O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Integer Ring
+(x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Integer Ring
+(x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
+L(0).sqrt() | 0 | Laurent Series Ring in y over Integer Ring
+O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Integer Ring
+O(y^-2).valuation() | +Infinity | 
+(y - y + O(y^3)).valuation() | +Infinity | 
+L(0).valuation() | +Infinity | 
+R(0).valuation() | +Infinity | 
+R(0).precision_relative() | 0 | 
+R(1).precision_relative() | +Infinity | 
+x^2.precision_relative() | +Infinity | 
+O(x^3).precision_relative() | 0 | 
+x + O(x^4).precision_relative() | 3 | 
+L(0).precision_relative() | 0 | 
+y^-2.precision_relative() | +Infinity | 
+O(y^2).precision_relative() | 0 | 
+y^-1 + O(y^3).precision_relative() | 4 | 
+R(1).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(1).O(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).O(-3) | ValueError | prec (= -3) must be nonnegative
+x.add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+x.O(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).O(-3) | ValueError | prec (= -3) must be nonnegative
+L(1).add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Integer Ring
+y.add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Integer Ring
+R(1).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(1).O(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).O(-1) | ValueError | prec (= -1) must be nonnegative
+x.add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+x.O(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).O(-1) | ValueError | prec (= -1) must be nonnegative
+L(1).add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Integer Ring
+y.add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Integer Ring
+R(1).add_bigoh(0) | O(x^0) | Power Series Ring in x over Integer Ring
+R(1).O(0) | O(x^0) | Power Series Ring in x over Integer Ring
+R(0).add_bigoh(0) | O(x^0) | Power Series Ring in x over Integer Ring
+R(0).O(0) | O(x^0) | Power Series Ring in x over Integer Ring
+x.add_bigoh(0) | O(x^0) | Power Series Ring in x over Integer Ring
+x.O(0) | O(x^0) | Power Series Ring in x over Integer Ring
+1+x+O(x^5).add_bigoh(0) | O(x^0) | Power Series Ring in x over Integer Ring
+1+x+O(x^5).O(0) | O(x^0) | Power Series Ring in x over Integer Ring
+L(1).add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Integer Ring
+y.add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Integer Ring
+R(1).add_bigoh(2) | 1 + O(x^2) | Power Series Ring in x over Integer Ring
+R(1).O(2) | 1 + O(x^2) | Power Series Ring in x over Integer Ring
+R(0).add_bigoh(2) | O(x^2) | Power Series Ring in x over Integer Ring
+R(0).O(2) | O(x^2) | Power Series Ring in x over Integer Ring
+x.add_bigoh(2) | x + O(x^2) | Power Series Ring in x over Integer Ring
+x.O(2) | x + O(x^2) | Power Series Ring in x over Integer Ring
+1+x+O(x^5).add_bigoh(2) | 1 + x + O(x^2) | Power Series Ring in x over Integer Ring
+1+x+O(x^5).O(2) | 1 + x + O(x^2) | Power Series Ring in x over Integer Ring
+L(1).add_bigoh(2) | 1 + O(y^2) | Laurent Series Ring in y over Integer Ring
+y.add_bigoh(2) | y + O(y^2) | Laurent Series Ring in y over Integer Ring
+-- Power Series Ring in x over Finite Field of size 3
+R(0).sqrt() | 0 | Power Series Ring in x over Finite Field of size 3
+R(0).sqrt().prec() | +Infinity | 
+O(x^0).sqrt() | O(x^0) | Power Series Ring in x over Finite Field of size 3
+O(x^0).sqrt().prec() | 0 | Integer Ring
+O(x^0).valuation() | 0 | Integer Ring
+O(y^0).valuation() | +Infinity | 
+O(y^0).sqrt() | O(y^0) | Laurent Series Ring in y over Finite Field of size 3
+O(x^1).sqrt() | TypeError | no conversion of this rational to integer
+O(x^1).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^1).valuation() | 1 | Integer Ring
+O(y^1).valuation() | +Infinity | 
+O(y^1).sqrt() | O(y^1) | Laurent Series Ring in y over Finite Field of size 3
+O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Finite Field of size 3
+O(x^2).sqrt().prec() | 1 | Integer Ring
+O(x^2).valuation() | 2 | Integer Ring
+O(y^2).valuation() | +Infinity | 
+O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 3
+O(x^3).sqrt() | TypeError | no conversion of this rational to integer
+O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^3).valuation() | 3 | Integer Ring
+O(y^3).valuation() | +Infinity | 
+O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Finite Field of size 3
+O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Finite Field of size 3
+O(x^4).sqrt().prec() | 2 | Integer Ring
+O(x^4).valuation() | 4 | Integer Ring
+O(y^4).valuation() | +Infinity | 
+O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Finite Field of size 3
+O(x^5).sqrt() | TypeError | no conversion of this rational to integer
+O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^5).valuation() | 5 | Integer Ring
+O(y^5).valuation() | +Infinity | 
+O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Finite Field of size 3
+O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Finite Field of size 3
+O(x^8).sqrt().prec() | 4 | Integer Ring
+O(x^8).valuation() | 8 | Integer Ring
+O(y^8).valuation() | +Infinity | 
+O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Finite Field of size 3
+R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Finite Field of size 3
+O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Finite Field of size 3
+(x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Finite Field of size 3
+(x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
+L(0).sqrt() | 0 | Laurent Series Ring in y over Finite Field of size 3
+O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Finite Field of size 3
+O(y^-2).valuation() | +Infinity | 
+(y - y + O(y^3)).valuation() | +Infinity | 
+L(0).valuation() | +Infinity | 
+R(0).valuation() | +Infinity | 
+R(0).precision_relative() | 0 | 
+R(1).precision_relative() | +Infinity | 
+x^2.precision_relative() | +Infinity | 
+O(x^3).precision_relative() | 0 | 
+x + O(x^4).precision_relative() | 3 | 
+L(0).precision_relative() | 0 | 
+y^-2.precision_relative() | +Infinity | 
+O(y^2).precision_relative() | 0 | 
+y^-1 + O(y^3).precision_relative() | 4 | 
+R(1).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(1).O(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).O(-3) | ValueError | prec (= -3) must be nonnegative
+x.add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+x.O(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).O(-3) | ValueError | prec (= -3) must be nonnegative
+L(1).add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Finite Field of size 3
+y.add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Finite Field of size 3
+R(1).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(1).O(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).O(-1) | ValueError | prec (= -1) must be nonnegative
+x.add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+x.O(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).O(-1) | ValueError | prec (= -1) must be nonnegative
+L(1).add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Finite Field of size 3
+y.add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Finite Field of size 3
+R(1).add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+R(1).O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+R(0).add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+R(0).O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+x.add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+x.O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+1+x+O(x^5).add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+1+x+O(x^5).O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 3
+L(1).add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Finite Field of size 3
+y.add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Finite Field of size 3
+R(1).add_bigoh(2) | 1 + O(x^2) | Power Series Ring in x over Finite Field of size 3
+R(1).O(2) | 1 + O(x^2) | Power Series Ring in x over Finite Field of size 3
+R(0).add_bigoh(2) | O(x^2) | Power Series Ring in x over Finite Field of size 3
+R(0).O(2) | O(x^2) | Power Series Ring in x over Finite Field of size 3
+x.add_bigoh(2) | x + O(x^2) | Power Series Ring in x over Finite Field of size 3
+x.O(2) | x + O(x^2) | Power Series Ring in x over Finite Field of size 3
+1+x+O(x^5).add_bigoh(2) | 1 + x + O(x^2) | Power Series Ring in x over Finite Field of size 3
+1+x+O(x^5).O(2) | 1 + x + O(x^2) | Power Series Ring in x over Finite Field of size 3
+L(1).add_bigoh(2) | 1 + O(y^2) | Laurent Series Ring in y over Finite Field of size 3
+y.add_bigoh(2) | y + O(y^2) | Laurent Series Ring in y over Finite Field of size 3
+-- Power Series Ring in x over Finite Field of size 5
+R(0).sqrt() | 0 | Power Series Ring in x over Finite Field of size 5
+R(0).sqrt().prec() | +Infinity | 
+O(x^0).sqrt() | O(x^0) | Power Series Ring in x over Finite Field of size 5
+O(x^0).sqrt().prec() | 0 | Integer Ring
+O(x^0).valuation() | 0 | Integer Ring
+O(y^0).valuation() | +Infinity | 
+O(y^0).sqrt() | O(y^0) | Laurent Series Ring in y over Finite Field of size 5
+O(x^1).sqrt() | TypeError | no conversion of this rational to integer
+O(x^1).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^1).valuation() | 1 | Integer Ring
+O(y^1).valuation() | +Infinity | 
+O(y^1).sqrt() | O(y^1) | Laurent Series Ring in y over Finite Field of size 5
+O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Finite Field of size 5
+O(x^2).sqrt().prec() | 1 | Integer Ring
+O(x^2).valuation() | 2 | Integer Ring
+O(y^2).valuation() | +Infinity | 
+O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 5
+O(x^3).sqrt() | TypeError | no conversion of this rational to integer
+O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^3).valuation() | 3 | Integer Ring
+O(y^3).valuation() | +Infinity | 
+O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Finite Field of size 5
+O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Finite Field of size 5
+O(x^4).sqrt().prec() | 2 | Integer Ring
+O(x^4).valuation() | 4 | Integer Ring
+O(y^4).valuation() | +Infinity | 
+O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Finite Field of size 5
+O(x^5).sqrt() | TypeError | no conversion of this rational to integer
+O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
+O(x^5).valuation() | 5 | Integer Ring
+O(y^5).valuation() | +Infinity | 
+O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Finite Field of size 5
+O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Finite Field of size 5
+O(x^8).sqrt().prec() | 4 | Integer Ring
+O(x^8).valuation() | 8 | Integer Ring
+O(y^8).valuation() | +Infinity | 
+O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Finite Field of size 5
+R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Finite Field of size 5
+O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Finite Field of size 5
+(x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Finite Field of size 5
+(x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
+L(0).sqrt() | 0 | Laurent Series Ring in y over Finite Field of size 5
+O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Finite Field of size 5
+O(y^-2).valuation() | +Infinity | 
+(y - y + O(y^3)).valuation() | +Infinity | 
+L(0).valuation() | +Infinity | 
+R(0).valuation() | +Infinity | 
+R(0).precision_relative() | 0 | 
+R(1).precision_relative() | +Infinity | 
+x^2.precision_relative() | +Infinity | 
+O(x^3).precision_relative() | 0 | 
+x + O(x^4).precision_relative() | 3 | 
+L(0).precision_relative() | 0 | 
+y^-2.precision_relative() | +Infinity | 
+O(y^2).precision_relative() | 0 | 
+y^-1 + O(y^3).precision_relative() | 4 | 
+R(1).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(1).O(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+R(0).O(-3) | ValueError | prec (= -3) must be nonnegative
+x.add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+x.O(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).add_bigoh(-3) | ValueError | prec (= -3) must be nonnegative
+1+x+O(x^5).O(-3) | ValueError | prec (= -3) must be nonnegative
+L(1).add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Finite Field of size 5
+y.add_bigoh(-3) | O(y^-3) | Laurent Series Ring in y over Finite Field of size 5
+R(1).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(1).O(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+R(0).O(-1) | ValueError | prec (= -1) must be nonnegative
+x.add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+x.O(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).add_bigoh(-1) | ValueError | prec (= -1) must be nonnegative
+1+x+O(x^5).O(-1) | ValueError | prec (= -1) must be nonnegative
+L(1).add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Finite Field of size 5
+y.add_bigoh(-1) | O(y^-1) | Laurent Series Ring in y over Finite Field of size 5
+R(1).add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+R(1).O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+R(0).add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+R(0).O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+x.add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+x.O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+1+x+O(x^5).add_bigoh(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+1+x+O(x^5).O(0) | O(x^0) | Power Series Ring in x over Finite Field of size 5
+L(1).add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Finite Field of size 5
+y.add_bigoh(0) | O(y^0) | Laurent Series Ring in y over Finite Field of size 5
+R(1).add_bigoh(2) | 1 + O(x^2) | Power Series Ring in x over Finite Field of size 5
+R(1).O(2) | 1 + O(x^2) | Power Series Ring in x over Finite Field of size 5
+R(0).add_bigoh(2) | O(x^2) | Power Series Ring in x over Finite Field of size 5
+R(0).O(2) | O(x^2) | Power Series Ring in x over Finite Field of size 5
+x.add_bigoh(2) | x + O(x^2) | Power Series Ring in x over Finite Field of size 5
+x.O(2) | x + O(x^2) | Power Series Ring in x over Finite Field of size 5
+1+x+O(x^5).add_bigoh(2) | 1 + x + O(x^2) | Power Series Ring in x over Finite Field of size 5
+1+x+O(x^5).O(2) | 1 + x + O(x^2) | Power Series Ring in x over Finite Field of size 5
+L(1).add_bigoh(2) | 1 + O(y^2) | Laurent Series Ring in y over Finite Field of size 5
+y.add_bigoh(2) | y + O(y^2) | Laurent Series Ring in y over Finite Field of size 5
+-- Multivariate Polynomial Ring in a, b, c over Rational Field degrevlex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | 2*a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | 2*a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Rational Field lex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | 2*a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | 2*a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Rational Field deglex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Rational Field
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | 2*a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | 2*a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Rational Field
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Integer Ring degrevlex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | 2*a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | 2*a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Integer Ring lex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | 2*a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | 2*a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Integer Ring deglex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Integer Ring
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | 2*a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | 2*a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Integer Ring
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Finite Field of size 2 degrevlex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.lm() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.lc() | 1 | 
+2*a + b.leading_term() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.leading_monomial() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.leading_coefficient() | 1 | 
+-- Multivariate Polynomial Ring in a, b, c over Finite Field of size 2 lex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.lm() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.lc() | 1 | 
+2*a + b.leading_term() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.leading_monomial() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.leading_coefficient() | 1 | 
+-- Multivariate Polynomial Ring in a, b, c over Finite Field of size 2 deglex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.lm() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.lc() | 1 | 
+2*a + b.leading_term() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.leading_monomial() | b | Multivariate Polynomial Ring in a, b, c over Finite Field of size 2
+2*a + b.leading_coefficient() | 1 | 
+-- Multivariate Polynomial Ring in a, b, c over Finite Field of size 3 degrevlex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | -a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | -a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Finite Field of size 3 lex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | -a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | -a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.leading_coefficient() | 2 | 
+-- Multivariate Polynomial Ring in a, b, c over Finite Field of size 3 deglex
+P(0).lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+P(0).lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+P(0).lc() | 0 | 
+P(0).leading_term() | ValueError | max() iterable argument is empty
+P(0).leading_monomial() | ValueError | max() iterable argument is empty
+P(0).leading_coefficient() | ValueError | max() iterable argument is empty
+a - a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a - a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a - a.lc() | 0 | 
+a - a.leading_term() | ValueError | max() iterable argument is empty
+a - a.leading_monomial() | ValueError | max() iterable argument is empty
+a - a.leading_coefficient() | ValueError | max() iterable argument is empty
+a*b - b*a.lt() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a*b - b*a.lm() | 0 | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+a*b - b*a.lc() | 0 | 
+a*b - b*a.leading_term() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_monomial() | ValueError | max() iterable argument is empty
+a*b - b*a.leading_coefficient() | ValueError | max() iterable argument is empty
+2*a + b.lt() | -a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.lm() | a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.lc() | 2 | 
+2*a + b.leading_term() | -a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.leading_monomial() | a | Multivariate Polynomial Ring in a, b, c over Finite Field of size 3
+2*a + b.leading_coefficient() | 2 | 

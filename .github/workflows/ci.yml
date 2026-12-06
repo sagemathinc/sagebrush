@@ -38,7 +38,10 @@ permissions:
 # groups of their own, so a merge never displaces them; a dispatch's group is
 # its commit's, so a dispatch on another commit (a release's, say) doesn't either.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.event_name }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '' }}
+  # (a push to a track/* branch gets a group of its own, named by its run: GitHub keeps one pending run per group and
+  # cancels the older pending one whatever cancel-in-progress says, so in a merge wave most track merges were never
+  # tested in full; every other group starts with a pull request's number or refs/, so none can be that group)
+  group: ci-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || format('{0}-{1}{2}', github.event.pull_request.number || github.ref, github.event_name == 'pull_request' && 'pr' || github.event_name, github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '') }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 # The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; @sagebrush's ruling on astra4's review
@@ -127,6 +130,8 @@ jobs:
       # (and the toolchain they install, in every job that can write: an action's commit doesn't pin it)
       - name: exact toolchain versions in jobs that can write (scripts/check-release-toolchain.mjs, planted cases first)
         run: bun scripts/test-check-release-toolchain.mjs && bun scripts/check-release-toolchain.mjs
+      - name: the native packages (the launcher's choice of the native engine, and their staging)
+        run: node scripts/test-native-packages.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
       # workflow runs, fails here, in the job every run has)
       - name: test discovery (scripts/web-tests.mjs check)
@@ -257,8 +262,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # (2 shards, the CI capacity ruling, Nov 22 2026: the org's 60 concurrent jobs; setup is most of a short shard)
-        shard: [1, 2]
+        # (2 shards, the CI capacity ruling, Nov 22 2026: the org's 60 concurrent jobs; setup is most of a short shard.
+        #  3 since Dec 5 2026: with the R tests (lib/_rill) shard 1 took 22-38 min and timed out at 40 twice with no
+        #  failed test, #3828 and #4126; the runner pool is no longer the 60-job limit)
+        shard: [1, 2, 3]
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (40, until the shards are packed by recorded timings: --test-shard splits by file position, so one added test file
     #  moves about 53 files between shards, and shard 1 already took 28-29 min on some runners on Dec 3 2026)
@@ -293,7 +300,7 @@ jobs:
       - run: pnpm run build
       # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
       - run: node scripts/build-cli.mjs
-      - name: Node tests, shard ${{ matrix.shard }}/2
+      - name: Node tests, shard ${{ matrix.shard }}/3
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
         # explicitly request 900 s in their test definitions.
@@ -310,10 +317,10 @@ jobs:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
-          mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
+          files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
           # the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/2 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
+          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/3 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
@@ -369,7 +376,7 @@ jobs:
           SAGEBRUSH_TIME_SCALE: "2"
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
+          files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
           # (master has Sprig suites: none found means the build or the pattern broke)
           if [ "${#files[@]}" -eq 0 ]; then echo "no Sprig suites: the build or the pattern is wrong"; exit 1; fi
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
@@ -384,8 +391,10 @@ jobs:
       fail-fast: false
       matrix:
         # (2 shards: the CI capacity ruling, Nov 22 2026, took 4 to 1, but one shard took 28 min, the merge queue's
-        # longest job; its second cut, the same day, made it 2.  test-name-shard K/2 selects each case exactly once)
-        shard: [1, 2]
+        # longest job; its second cut, the same day, made it 2.  3 since Dec 5 2026, for make test's 30 min on one
+        # machine: test-name-shard K/3 selects each case exactly once, packed by test/{magma,matlab}.weights.json, about
+        # 9 min each on CI's runners (14 and 13 at 2, unweighted))
+        shard: [1, 2, 3]
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
@@ -414,7 +423,7 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/2
+      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/3
         env:
           # (3 on the engine's full pass, as engine-language had; see node-tests)
           SAGEBRUSH_TIME_SCALE: "2"
@@ -422,8 +431,8 @@ jobs:
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
-          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/2
-          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/2
+          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/3
+          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/3
 
   checks:
     needs: [changes, wasm-modules]
@@ -836,9 +845,9 @@ jobs:
     needs: [changes, wasm-modules]
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
-    # (three parallel shards since the CI capacity ruling, Nov 22 2026, the org's 60 concurrent jobs: core (web-sync.1
-    # and .6), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2, the try-it flow and .4), about
-    # 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
+    # (three parallel shards since the CI capacity ruling, Nov 22 2026, the org's 60 concurrent jobs: core (web-sync.1,
+    # and .6 until core-b took it, Dec 5 2026), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2,
+    # the try-it flow and .4), about 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
     # (and on every master push, its seven hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true')) }}
@@ -893,9 +902,10 @@ jobs:
         if: matrix.shard == 'client'
         run: node scripts/web-tests.mjs run web-sync.5
       # (the view, and D11's large moves in chunks: their 100,000-entry moves take minutes)
-      # (in the core shard since the CI capacity ruling, Nov 22 2026; it runs even when web-sync.1 failed)
+      # (in the core shard from the CI capacity ruling, Nov 22 2026, after web-sync.1; a shard of its own, core-b, since
+      # Dec 5 2026: core took 14.5 min, web-sync.1 8 of them, and make test runs each shard as a unit of its own)
       - name: sync's view and D11's large moves (web-sync.6, about 5 min)
-        if: ${{ !cancelled() && matrix.shard == 'core' }}
+        if: matrix.shard == 'core-b'
         run: node scripts/web-tests.mjs run web-sync.6
       # (offline: the kept page's headers, its framing among them, security audit G-1; about 30 s)
       # (G-10: the runner's fetch broker on the share client, the page that mounts files: G1s, G4, G10)
@@ -1796,10 +1806,12 @@ jobs:
       - name: install cargo-nextest
         run: |
           v=0.9.152
-          case "$(uname -m)" in
-            x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
-            aarch64 | arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
-            *) echo "::error::no pinned cargo-nextest for $(uname -m)"; exit 1 ;;
+          # (by OS and machine: macOS has one universal build, as make test runs this on a Mac)
+          case "$(uname -s)/$(uname -m)" in
+            Linux/x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
+            Linux/aarch64 | Linux/arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
+            Darwin/*) t=universal-apple-darwin; sum=2fadf57df4243e691f088ee3bff4f4ab9af16da0c95a1db84b5cb1685e098a76 ;;
+            *) echo "::error::no pinned cargo-nextest for $(uname -s)/$(uname -m)"; exit 1 ;;
           esac
           f=cargo-nextest-$v-$t.tar.gz
           td=$(cd engine && cargo metadata --format-version 1 --no-deps | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
@@ -1807,7 +1819,8 @@ jobs:
           d="$td/cargo-nextest-$v"
           mkdir -p "$d"
           curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
-          echo "$sum  $d/$f" | sha256sum -c -
+          # (sha256sum is GNU coreutils; macOS has shasum, which reads the same lines)
+          if command -v sha256sum > /dev/null; then echo "$sum  $d/$f" | sha256sum -c -; else echo "$sum  $d/$f" | shasum -a 256 -c -; fi
           tar xzf "$d/$f" -C "$d" cargo-nextest
           "$d/cargo-nextest" nextest --version
           echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
@@ -1817,7 +1830,8 @@ jobs:
         run: |
           # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
           node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
-          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
+          # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
+          skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"
           "$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
@@ -1829,6 +1843,11 @@ jobs:
       - name: the ledger's audit allocator tests (feature ledger-audit)
         working-directory: engine
         run: cargo test -p sagebrush-ledger --features ledger-audit --test alloc --test alloc_moving
+      # (the number-field order's memory under the ledger's auditing allocator: every allocation reserved
+      # first, transients included; the test file runs nothing without its feature)
+      - name: the number-field order's memory, audited (feature ledger-audit)
+        working-directory: engine
+        run: cargo test -p sagebrush-classgroup --features ledger-audit --test nf_order_audit
       # The report, pass or fail: its rows per corpus and seed in the job summary, the file
       # itself as an artifact.  Report-only: a missing report (the test isn't on this branch)
       # is a line in the summary, never a failure.
@@ -2296,6 +2315,13 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # (3 parts, Dec 5 2026, scripts/native-ci.sh's: sage (Sage and calculus, ~10 min), corpora (Magma, MATLAB and
+        #  conformance, ~8) and node (the addon's ABI, panic, host and gateway rows and the doctests, ~5), each after its
+        #  addon build (~4), where the whole was 26 min and the job the longest on make test's critical path)
+        part: [sage, corpora, node]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2333,7 +2359,7 @@ jobs:
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: sh scripts/native-ci.sh
+        run: sh scripts/native-ci.sh ${{ matrix.part }}
 
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
@@ -2348,6 +2374,12 @@ jobs:
     # bench/core about 4 min; a cancelled run never saves the rust cache; and about 5 min more for the CLI build
     # that writes the package's documentation indexes)
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # (2 parts, Dec 5 2026: about 6 min of tests each after the one build, where the whole was 12 and the job the
+        #  longest on make test's critical path; each part builds the extension itself)
+        part: [a, b]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2386,10 +2418,13 @@ jobs:
         run: |
           pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
           scripts/sync-python-package.sh
-      - name: CPython extension, audit regressions, MCP and Sage
+      - name: CPython extension
         run: |
           (cd engine/py && maturin build --release --out dist)
           python3 -m pip install engine/py/dist/*.whl
+      - name: audit regressions, MCP, pairing and modular forms (part a)
+        if: matrix.part == 'a'
+        run: |
           python3 engine/py/test_audit.py
           python3 engine/py/test_certify.py
           python3 engine/py/test_bench.py
@@ -2409,6 +2444,9 @@ jobs:
           python3 engine/py/test_poly_mul.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
+      - name: limits, Ctrl-C, bench/core, the binary fields and Sage (part b)
+        if: matrix.part == 'b'
+        run: |
           python3 engine/py/test_factor_callback.py
           python3 engine/py/test_memguard.py
           python3 engine/py/test_capacity.py
@@ -2477,7 +2515,7 @@ jobs:
           else echo "setup-python's pythonLocation is unset"; exit 1; fi
           export PYO3_PYTHON
           # (each identity producer keeps its own status: under bash -eo pipefail a failed one fails the step)
-          v_rustc=$(rustc -V); v_cargo=$(cargo -V); v_clippy=$(cargo clippy -V); v_py=$("$PYO3_PYTHON" -V 2>&1); v_lock=$(sha256sum < Cargo.lock)
+          v_rustc=$(rustc -V); v_cargo=$(cargo -V); v_clippy=$(cargo clippy -V); v_py=$("$PYO3_PYTHON" -V 2>&1); v_lock=$( (command -v sha256sum > /dev/null && sha256sum || shasum -a 256) < Cargo.lock)
           echo "$v_rustc | $v_cargo | $v_clippy | PYO3_PYTHON $PYO3_PYTHON ($v_py) | Cargo.lock ${v_lock%% *}"
           bad=0
           for pass in default all; do

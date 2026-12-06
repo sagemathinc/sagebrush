@@ -156,7 +156,8 @@ export function createEditor(o: EditorOpts) {
       const t0 = performance.now(); let count = 0, bytesIn = 0;
       const yieldNow = () => { stepMax = Math.max(stepMax, performance.now() - t0); stepBytesMax = Math.max(stepBytesMax, bytesIn); requestAnimationFrame(step); };
       while (g < next.length - s) {
-        if (k === 0) { const w = el("div", "ch"); hide(w, true); staged.push(w); preview.appendChild(w); }
+        // (one wrapper per group: a step that stopped before a group's first piece made its wrapper already, #3642)
+        if (staged.length === g - p) { const w = el("div", "ch"); hide(w, true); staged.push(w); preview.appendChild(w); }
         const pieces = html[g], w = staged[staged.length - 1];
         while (k < pieces.length) {
           const h = pieces[k], b = sizes[g][k];

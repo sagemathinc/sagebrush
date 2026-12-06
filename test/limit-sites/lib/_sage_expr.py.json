@@ -34,6 +34,16 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
+  "class": "none",
+  "owner": "visualization/display",
+  "reason": "reads the display depth, so a latex() call a _latex_ makes itself is that _latex_'s part (the limit is _display_budget's, class 1)"
+ },
+ "lib/_sage_expr.py :: _Latex._of :: frame = [_display_budget._depth[0], 0] #0": {
+  "class": "none",
+  "owner": "visualization/display",
+  "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
+ },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
@@ -53,6 +63,16 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_exact_values gives None when it cannot rebuild an operation with exact values: the offset rule then infers nothing, it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, OverflowError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
  },
  "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
   "class": "none",
@@ -74,10 +94,10 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
- "lib/_sage_expr.py :: _implied :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_expr.py :: _implied_offset :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
-  "reason": "_implied skips an assumption it cannot compare (an operation refused or undefined) and assume's doctest names Maxima: neither refuses anything, not limits"
+  "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
  },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
@@ -193,10 +213,15 @@
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
  },
- "lib/_sage_expr.py :: assume :: sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y) # sagebrush only (Sage: True, False: undecided by Maxima, though x + 1 > x > y) #0": {
+ "lib/_sage_expr.py :: _symbolic_sum :: r = f.limit(**{vn: a}) #0": {
   "class": "none",
-  "owner": "Sage-mode assumptions (implied relations)",
-  "reason": "_implied skips an assumption it cannot compare (an operation refused or undefined) and assume's doctest names Maxima: neither refuses anything, not limits"
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a mathematical limit (the summand's value at an infinity), not a cap"
+ },
+ "lib/_sage_expr.py :: _symbolic_sum :: raise ValueError(\"Computation failed since Maxima requested additional constraints; using the 'assume' command \" #0": {
+  "class": "coverage",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
@@ -227,5 +252,10 @@
   "class": "coverage",
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
+ },
+ "lib/_sage_expr.py :: symbolic_sum :: ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  }
 }

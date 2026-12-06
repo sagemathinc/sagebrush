@@ -6,6 +6,13 @@ from numbers import Real as _Real
 from _graphics import to_color, colormap as _colormap, TAB10 as _TAB10, CSS_COLORS as _CSS_COLORS
 
 
+# matplotlib's own colormaps that are ListedColormaps (the others are segment ones), with their reverses
+_LISTED_BUILTINS = frozenset(n + r for n in (
+    "Accent", "Dark2", "Paired", "Pastel1", "Pastel2", "Set1", "Set2", "Set3", "berlin", "cividis", "inferno", "magma",
+    "managua", "okabe_ito", "plasma", "tab10", "tab20", "tab20b", "tab20c", "turbo", "twilight", "twilight_shifted",
+    "vanimo", "viridis") for r in ("", "_r"))
+
+
 class Colormap:
     def __init__(self, name="custom", N=256):
         self.name, self.N = name, N
@@ -62,11 +69,16 @@ class Colormap:
         return ListedColormap(list(reversed(cmap_table(self.name))), name=self.name + "_r" if name is None else name)
 
     def resampled(self, lutsize):
+        # (one of matplotlib's listed colormaps: its table sampled at linspace(0, 1, lutsize), the name kept, as its
+        # ListedColormap.resampled; the segment ones re-evaluate segment data Sagebrush's tables don't carry)
         from _graphics import cmap_size
         if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
             raise NotImplementedError()
-        raise NotImplementedError("Colormap.resampled: matplotlib's own colormaps resampled to another number of "
-                                  "colors are not supported in Sagebrush yet")
+        if self.name in _LISTED_BUILTINS:
+            import numpy as np
+            return ListedColormap(self(np.linspace(0, 1, lutsize)), name=self.name)
+        raise NotImplementedError("Colormap.resampled: matplotlib's own segment colormaps (%s) resampled to another "
+                                  "number of colors are not supported in Sagebrush yet" % self.name)
 
     def _table_color(self, t):
         # (a custom colormap's color at t for drawing: its table's entry, as a CSS color, each channel rounded to a
@@ -374,7 +386,7 @@ class Normalize:
         object.__setattr__(self, name, _sanitize_extrema(value) if name in ("vmin", "vmax") else value)
 
     @staticmethod
-    def _process_value(value):
+    def process_value(value):
         # ((value as a float array of its own, is_scalar): float dtypes kept, integers and booleans promoted to at
         # least float32, as matplotlib's process_value)
         import numpy as np
@@ -391,14 +403,12 @@ class Normalize:
         import numpy as np
         if clip is None:
             clip = self.clip
-        result, is_scalar = self._process_value(value)
+        result, is_scalar = self.process_value(value)
         # (missing bounds: the data's minimum and maximum, kept for later calls, as matplotlib's autoscale_None)
-        if result.size and self.vmin is None:
-            self.vmin = result.min()
-        if result.size and self.vmax is None:
-            self.vmax = result.max()
-        (vmin,), _ = self._process_value(self.vmin)
-        (vmax,), _ = self._process_value(self.vmax)
+        if self.vmin is None or self.vmax is None:
+            self.autoscale_None(result)
+        (vmin,), _ = self.process_value(self.vmin)
+        (vmax,), _ = self.process_value(self.vmax)
         if vmin == vmax:
             result.fill(0)
         elif vmin > vmax:
@@ -412,6 +422,235 @@ class Normalize:
         if is_scalar:
             result = result[0]
         return result
+
+    # (matplotlib's private name, kept for callers of the old one)
+    _process_value = process_value
+
+    def scaled(self):
+        """whether both vmin and vmax are set"""
+        return self.vmin is not None and self.vmax is not None
+
+    def autoscale(self, A):
+        """vmin and vmax set to A's minimum and maximum"""
+        self.vmin = self.vmax = None
+        self.autoscale_None(A)
+
+    def autoscale_None(self, A):
+        """vmin and vmax, where not set, set to A's minimum and maximum (an empty A sets neither)"""
+        import numpy as np
+        A = np.asarray(A)
+        if self.vmin is None and A.size:
+            self.vmin = A.min()
+        if self.vmax is None and A.size:
+            self.vmax = A.max()
+
+    def inverse(self, value):
+        """the value in [vmin, vmax] that normalizes to value: vmin + value (vmax - vmin)"""
+        import numpy as np
+        if not self.scaled():
+            raise ValueError("Not invertible until both vmin and vmax are set")
+        (vmin,), _ = self.process_value(self.vmin)
+        (vmax,), _ = self.process_value(self.vmax)
+        if _iterable(value):
+            return vmin + np.asarray(value) * (vmax - vmin)
+        return vmin + value * (vmax - vmin)
+
+
+class LogNorm(Normalize):
+    """matplotlib's LogNorm: [vmin, vmax] mapped onto [0, 1] on a log10 scale, a nonpositive value masked (nan
+    here: Sagebrush has no masked arrays), the bounds autoscaled from the positive data only"""
+
+    def __call__(self, value, clip=None):
+        import numpy as np
+        value, is_scalar = self.process_value(value)
+        if self.vmin is None or self.vmax is None:
+            self.autoscale_None(value)
+        if self.vmin > self.vmax:
+            raise ValueError("vmin must be less or equal to vmax")
+        if self.vmin == self.vmax:
+            # (an array even for a scalar, shape (1,), as matplotlib's returns it before unwrapping one)
+            return np.full_like(value, 0)
+        if clip is None:
+            clip = self.clip
+        if clip:
+            value = np.clip(value, self.vmin, self.vmax)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t_value = np.log10(value)
+            t_vmin, t_vmax = np.log10(np.array([self.vmin, self.vmax], dtype=float))
+        if not (np.isfinite(t_vmin) and np.isfinite(t_vmax)):
+            raise ValueError("Invalid vmin or vmax")
+        # (as matplotlib's in-place t_value -= t_vmin; t_value /= (t_vmax - t_vmin): each step in float64, cast back
+        # to the value's dtype, so a float32 value stays float32)
+        dt = t_value.dtype
+        t_value = (t_value.astype(float) - t_vmin).astype(dt)
+        t_value = (t_value.astype(float) / (t_vmax - t_vmin)).astype(dt)
+        # (matplotlib masks what isn't finite there, a nonpositive value's log: nan here)
+        t_value = np.where(np.isfinite(t_value), t_value, np.nan)
+        return t_value[0] if is_scalar else t_value
+
+    def inverse(self, value):
+        import numpy as np
+        if not self.scaled():
+            raise ValueError("Not invertible until scaled")
+        if self.vmin > self.vmax:
+            raise ValueError("vmin must be less or equal to vmax")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t_vmin, t_vmax = np.log10(np.array([self.vmin, self.vmax], dtype=float))
+        if not (np.isfinite(t_vmin) and np.isfinite(t_vmax)):
+            raise ValueError("Invalid vmin or vmax")
+        value, is_scalar = self.process_value(value)
+        # (matplotlib's inverse log transform for base 10: exp(v ln 10))
+        out = np.exp((value * (t_vmax - t_vmin) + t_vmin) * np.log(10.0))
+        return out[0] if is_scalar else out
+
+    def autoscale_None(self, A):
+        # (the bounds from the values with a finite log10, the positive ones; none: matplotlib's masked constant,
+        # whose data is 0)
+        # (the values themselves, integers kept: matplotlib's bounds are their .item(), 1 not 1.0)
+        import numpy as np
+        A = np.asarray(A)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ok = np.isfinite(np.log10(A.astype(float)))
+        inside = A[ok] if A.ndim else (A.reshape(1)[ok.reshape(1)])
+        if inside.size == 0:
+            inside = np.array(0.0)
+        super().autoscale_None(inside)
+
+
+class TwoSlopeNorm(Normalize):
+    """matplotlib's TwoSlopeNorm: [vmin, vcenter] onto [0, 0.5] and [vcenter, vmax] onto [0.5, 1], each linearly;
+    beyond the bounds -inf and inf"""
+
+    def __init__(self, vcenter, vmin=None, vmax=None):
+        super().__init__(vmin=vmin, vmax=vmax)
+        self._vcenter = vcenter
+        if vcenter is not None and vmax is not None and vcenter >= vmax:
+            raise ValueError("vmin, vcenter, and vmax must be in ascending order")
+        if vcenter is not None and vmin is not None and vcenter <= vmin:
+            raise ValueError("vmin, vcenter, and vmax must be in ascending order")
+
+    @property
+    def vcenter(self):
+        return self._vcenter
+
+    @vcenter.setter
+    def vcenter(self, value):
+        self._vcenter = value
+
+    def autoscale_None(self, A):
+        super().autoscale_None(A)
+        if self.vmin >= self.vcenter:
+            self.vmin = self.vcenter - (self.vmax - self.vcenter)
+        if self.vmax <= self.vcenter:
+            self.vmax = self.vcenter + (self.vcenter - self.vmin)
+
+    def __call__(self, value, clip=None):
+        import numpy as np
+        result, is_scalar = self.process_value(value)
+        self.autoscale_None(result)
+        if not self.vmin <= self.vcenter <= self.vmax:
+            raise ValueError("vmin, vcenter, vmax must increase monotonically")
+        result = np.interp(result, [self.vmin, self.vcenter, self.vmax], [0, 0.5, 1], left=-np.inf, right=np.inf)
+        if is_scalar:
+            result = np.atleast_1d(result)[0]
+        return result
+
+    def inverse(self, value):
+        import numpy as np
+        if not self.scaled():
+            raise ValueError("Not invertible until both vmin and vmax are set")
+        (vmin,), _ = self.process_value(self.vmin)
+        (vmax,), _ = self.process_value(self.vmax)
+        (vcenter,), _ = self.process_value(self.vcenter)
+        return np.interp(value, [0, 0.5, 1], [vmin, vcenter, vmax], left=-np.inf, right=np.inf)
+
+
+class BoundaryNorm(Normalize):
+    """matplotlib's BoundaryNorm: a value's bin among the boundaries, as a colormap index spread over ncolors
+    (int16); below the first boundary -1, at or above the last ncolors (ncolors - 1 with clip); extend 'min',
+    'max' or 'both' adds a bin beyond either end"""
+
+    def __init__(self, boundaries, ncolors, clip=False, *, extend="neither"):
+        import numpy as np
+        if clip and extend != "neither":
+            raise ValueError("'clip=True' is not compatible with 'extend'")
+        super().__init__(vmin=boundaries[0], vmax=boundaries[-1], clip=clip)
+        self.boundaries = np.asarray(boundaries)
+        self.N = len(self.boundaries)
+        if self.N < 2:
+            raise ValueError("You must provide at least 2 boundaries (1 region) but you passed in %r" % (boundaries,))
+        self.Ncmap = ncolors
+        self.extend = extend
+        self._n_regions = self.N - 1
+        self._offset = 0
+        if extend in ("min", "both"):
+            self._n_regions += 1
+            self._offset = 1
+        if extend in ("max", "both"):
+            self._n_regions += 1
+        if self._n_regions > self.Ncmap:
+            raise ValueError("There are %d color bins including extensions, but ncolors = %d; ncolors must equal or "
+                             "exceed the number of bins" % (self._n_regions, ncolors))
+
+    def __call__(self, value, clip=None):
+        import numpy as np
+        if clip is None:
+            clip = self.clip
+        xx, is_scalar = self.process_value(value)
+        # (the values in their own dtype, float32 kept: compared with vmin and vmax there, as matplotlib's)
+        xx = np.atleast_1d(xx)
+        if clip:
+            xx = np.clip(xx, self.vmin, self.vmax)
+            max_col = self.Ncmap - 1
+        else:
+            max_col = self.Ncmap
+        # (numpy.digitize's refusal of boundaries neither increasing nor decreasing)
+        b = self.boundaries.astype(float).tolist()
+        # (as numpy.digitize checks them: the first two that differ give the direction, then no pair against it, each
+        # comparison with NaN false, so a NaN boundary passes; repeated infinities are in order)
+        i = 1
+        while i < len(b) and b[i] == b[i - 1]:
+            i += 1
+        if i < len(b):
+            up = b[i - 1] < b[i]
+            if any((x > y) if up else (x < y) for x, y in zip(b[i:], b[i + 1:])):
+                raise ValueError("bins must be monotonically increasing or decreasing")
+        # (numpy.digitize, NaN sorting after every number as numpy sorts it: a NaN value past every boundary, a NaN
+        # boundary past every number)
+        bb = self.boundaries.astype(float)
+        up = i >= len(b) or b[i - 1] < b[i]
+        xf = np.asarray(xx, dtype=float)
+        xnan = np.isnan(xf)
+        if not np.isnan(bb).any():
+            # (a binary search, side 'right', of the boundaries in increasing order; a NaN value past them all)
+            pos = np.searchsorted(bb if up else bb[::-1], np.where(xnan, 0.0, xf), side="right")
+            pos = np.where(xnan, len(b), pos)
+            if not up:
+                pos = len(b) - pos
+        else:
+            # (a NaN boundary: each value counted against each boundary, NaN past every number)
+            xv, bnan = xf[..., None], np.isnan(bb)
+            pos = np.sum(xnan[..., None] | (~bnan & (bb <= xv)), axis=-1)
+            if not up:
+                pos = len(b) - pos
+        iret = pos - 1 + self._offset
+        if self.Ncmap > self._n_regions:
+            if self._n_regions == 1:
+                iret = np.where(iret == 0, (self.Ncmap - 1) // 2, iret)
+            else:
+                iret = (self.Ncmap - 1) / (self._n_regions - 1) * iret
+        iret = iret.astype(np.int16)
+        iret = np.where(xx < self.vmin, -1, iret).astype(np.int16)
+        if not -32768 <= max_col <= 32767:
+            # (numpy's refusal to store a Python int past int16 there, whether any value is at the top or not)
+            raise OverflowError("Python integer %d out of bounds for int16" % max_col)
+        iret = np.where(xx >= self.vmax, max_col, iret).astype(np.int16)
+        if is_scalar:
+            return int(iret[0])
+        return iret
+
+    def inverse(self, value):
+        raise ValueError("BoundaryNorm is not invertible")
 
 
 # the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS)

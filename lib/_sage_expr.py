@@ -51,7 +51,11 @@ def _is_poly(v):
     return hasattr(v, "_c") and hasattr(v, "variable_name") and hasattr(v, "_ring")
 
 
+_SYM_NAMES = set()   # every symbol name the session made (solve(True)'s constants avoid them)
+
+
 def _sym_s(name):
+    _SYM_NAMES.add(name)
     return "s%d:%s" % (len(name.encode()), name)
 
 
@@ -296,7 +300,9 @@ def _expr(v):
     if isinstance(v, Expression):
         return v
     if isinstance(v, str):
-        return Expression(_call("parse", v)[0])
+        e = Expression(_call("parse", v)[0])
+        _SYM_NAMES.update(e._names())
+        return e
     if _is_symbolic_function(v) and not v._vec:
         return v._expr
     s = _to_s(v)
@@ -382,12 +388,62 @@ def _positive_form(kind, a, b):
     return (a - b, kind == ">") if kind in (">", ">=") else (b - a, kind == "<")
 
 
-def _implied(e, strict):
+def _exact_values(e, depth=0):
+    """e with each floating-point number replaced by the exact rational it is (a double, or a RealField(p) element,
+    is a dyadic rational), or None when one is not real or not finite."""
+    r = _call("number", e._s)
+    if r[0] in ("q", "z"):
+        return e
+    if r[0]:
+        try:
+            if r[0] == "f":
+                from fractions import Fraction
+                if float(r[2]) != 0:
+                    return None
+                v = Fraction(float(r[1]))
+                return Expression(_rat_s(v.numerator, v.denominator))
+            parts = [_mp_value(t).exact_rational() for t in r[1].split("|")]
+            if any(v != 0 for v in parts[1:]):
+                return None
+            v = parts[0]
+            return Expression(_rat_s(int(v.numerator()), int(v.denominator())))
+        except (ValueError, TypeError, ArithmeticError, OverflowError, AttributeError, NotImplementedError):
+            return None
+    ops = e.operands()
+    if not ops:
+        return e
+    if depth > 64:
+        return None
+    xs = [_exact_values(o, depth + 1) for o in ops]
+    if any(v is None for v in xs):
+        return None
+    if all(v._s == o._s for v, o in zip(xs, ops)):
+        return e
+    import operator as o
+    try:
+        op = e.operator()
+        if op in (o.add, o.mul):
+            v = xs[0]
+            for w in xs[1:]:
+                v = op(v, w)
+            return v
+        return op(*xs)
+    except (ValueError, TypeError, ArithmeticError, NotImplementedError):
+        return None
+
+
+def _implied_offset(e, strict, offset=True):
     """Whether e > 0 (strict) or e >= 0 follows from one stored assumption f > 0 (or f >= 0): when e = c*f + k for
     constants c > 0 and k, with k > 0, or k = 0 and the assumption at least as strict.  So assume(x > 1) gives
     x > 0, x >= 1, 2*x > 1 and -x < 0, assume(x > y) gives x - y > 0, and assume(x >= 1) does not give x > 1.  It is
     sound, not complete: what needs two assumptions at once, or a nonlinear step (x^2 > 1 from x > 1), stays False,
-    as an undecided relation is in Sage."""
+    as an undecided relation is in Sage.  With offset=False (several variables), k must be 0 unless e's own
+    coefficient is irrational, as Sage decides them: x > y gives pi*x > pi*y and pi*(x - y) + 1 > 0, not
+    x + 1 > y.  Floating-point numbers count as the exact rationals they are, so no rounding or underflow in the
+    computation makes or loses an implication."""
+    e0, e = e, _exact_values(e)
+    if e is None:
+        return False
     for r in _ASSUMPTIONS:
         if not isinstance(r, Expression) or not r.is_relational():
             continue
@@ -395,6 +451,9 @@ def _implied(e, strict):
         if kind in ("==", "!="):
             continue
         f, strict_f = _positive_form(kind, r.lhs(), r.rhs())
+        f = _exact_values(f)
+        if f is None:
+            continue
         vs = f.variables()
         if not vs:
             continue
@@ -411,7 +470,11 @@ def _implied(e, strict):
             sk = _const_sign(k)
         except (ValueError, TypeError, ArithmeticError, NotImplementedError):
             continue
-        if sk is not None and (sk > 0 or (sk == 0 and (strict_f or not strict))):
+        # (an offset counts in several variables only when the relation's own coefficient is irrational, as
+        # Sage decides: pi*(x - y) + 1 > 0 from x > y or from pi*(x - y) > 0, not 2*(x - y) + 1 > 0 nor
+        # x - y + 1 > 0; a floating-point coefficient counts, as on master: the exact values keep it sound)
+        off = offset or _call("number", e0.diff(vs[0])._s)[0] != "q"
+        if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
     return False
 
@@ -568,6 +631,9 @@ class Expression:
                     z = xs == 0
                 # (other constants the enclosure cannot separate stay
                 # undecided, as Sage: log(6) == log(2) + log(3) is False)
+                if not z and _ASSUMPTIONS and (a - b).variables() and _implied("==", a - b) is True:
+                    # (the assumptions pin a - b to 0: x >= 0 and x <= 0)
+                    z = True
                 if not z and _ASSUMPTIONS and (a - b).variables():
                     # the rewritten difference tested directly: bool() of
                     # (rewrite == 0) came back here and rewrote again,
@@ -580,8 +646,12 @@ class Expression:
                     for r in _ASSUMPTIONS:
                         if isinstance(r, Expression) and str(r) == str(self):
                             return True
-                    # (and what follows from one of them: assume(x > 1) gives x > 0, x >= 1, 2*x > 1, -x < 0)
-                    return _implied(*_positive_form(kind, a, b))
+                    # (what the assumptions imply: assume(x > 1) gives x > 0)
+                    # (the interval bounds first; then a positive multiple of one assumption, in one variable
+                    # with a constant offset too, which also decides irrational constants: assume(x > pi) gives
+                    # x > 3, assume(x > y) gives pi*x > pi*y; no offset in several, where Maxima doesn't:
+                    # x >= y + 1 doesn't give x > y in Sage)
+                    return _implied(kind, a - b) is True or _implied_offset(*_positive_form(kind, a, b), offset=len((a - b).variables()) == 1)
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals); undecided is False, as in Sage
@@ -1165,7 +1235,18 @@ class Expression:
         else:
             var, a = v, 0
         t = self.taylor(var, a, int(n) - 1)
-        return _SeriesExpr(t, _expr(var), _expr(a), int(n))
+        s = _SeriesExpr(t, _expr(var), _expr(a), int(n))
+        # (only the terms below the order: x.series(x, 0) is Order(1), its
+        # truncation 0, as Sage; a Puiseux body is kept as it is)
+        try:
+            N, cs = s._laurent()
+        except ValueError:
+            return s
+        if all(i - N < int(n) for i, c in enumerate(cs) if not c.is_trivial_zero()):
+            return s
+        v, a = s._var, s._at
+        keep = sum((c * (v - a) ** (i - N) for i, c in enumerate(cs) if i - N < int(n) and not c.is_trivial_zero()), _expr(0))
+        return _SeriesExpr(keep, v, a, int(n))
 
     def limit(self, *args, dir=None, **kw):
         """limit(x=a), limit(x=a, dir='+'), limit(x == a).
@@ -1858,9 +1939,18 @@ class Typeset:
         return self._plain()
 
     def _repr_latex_(self):
+        refused = getattr(self, "_bundle_refused", None)
+        if refused is not None:
+            # (the bundle was refused at the display's limit: its refusal
+            # again, so the value is shown by its text alone, as any value
+            # whose formatter raised, never its LaTeX in a budget of its own,
+            # which would pass the limit together with the text)
+            raise refused
         with _display_budget.display():
             parts = [latex(o) for o in self._objs]
-            _charge(1, 4 + 3 * len(parts), "a _latex_")
+            # (the $$ around it and each " \\ " between, 3 characters: their
+            # exact length)
+            _charge(1, 4 + 3 * max(0, len(parts) - 1), "a _latex_")
             return "$$" + " \\ ".join(parts) + "$$"
 
     def _plain(self):
@@ -1869,16 +1959,35 @@ class Typeset:
             parts = []
             for o in self._objs:
                 parts.append(_repr_charged(o, ()))
-            _charge(1, len(parts))
+            # (the spaces between the parts)
+            _charge(1, max(0, len(parts) - 1))
             return " ".join(parts)
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         # the marker: the notebook typesets what show() asked for, and
         # leaves other values with a LaTeX form (2/3) as text, as Sage.
         # One display: both forms built within one budget (LIMIT-SHOW87-2)
-        with _display_budget.display():
-            return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
-                    "application/vnd.sagebrush.typeset": "1"}
+        # (each display's own attempt: a refusal is kept only until the next
+        # display of the same value)
+        self._bundle_refused = None
+        try:
+            with _display_budget.display():
+                return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
+                        "application/vnd.sagebrush.typeset": "1"}
+        except MemoryError as e:
+            # (a copy, made without a traceback: the frames of the refused
+            # render, and the partial text they hold, are not kept, whatever
+            # the raise below attaches to e itself; made by MemoryError's own
+            # __new__, never a subclass's, whose signature may differ, and
+            # e itself if even that fails, as the refusal must be kept)
+            try:
+                kept = MemoryError.__new__(type(e))
+                kept.args = e.args
+                kept.__dict__.update(e.__dict__)
+            except Exception:
+                kept = e.with_traceback(None)
+            self._bundle_refused = kept
+            raise
 
 
 def show_typeset(*objs):
@@ -2953,6 +3062,233 @@ class _Feature:
         return hash((str(self._v), self._kind))
 
 
+# ---- what the assumptions imply (bool() of a relation, assume()'s consistency)
+#
+# An interval (lo, lo_open, hi, hi_open), the bounds exact Fractions or
+# +-inf; an open end is excluded.  The assumptions bound each variable they
+# fix in one variable (a*v + b op c, a feature: positive, negative, integer),
+# and an expression's interval follows by interval arithmetic; a relation in
+# several variables (x > y) decides a difference that is a constant multiple
+# of it, or it plus a constant.  Anything else is undecided (None), and bool()
+# keeps its answer: a variable with no assumption may be complex, so nothing
+# is concluded from it.
+
+_INF = float("inf")
+_FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
+_NEGATE = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}
+
+
+def _iv_of_kind(kind):
+    """The interval of d when d kind 0 holds."""
+    return {">": (0, True, _INF, True), ">=": (0, False, _INF, True), "<": (-_INF, True, 0, True),
+            "<=": (-_INF, True, 0, False), "==": (0, False, 0, False)}.get(kind)
+
+
+def _iv_meet(a, b):
+    lo, lo_o = max((a[0], a[1]), (b[0], b[1]), key=lambda t: (t[0], t[1]))
+    hi, hi_o = min((a[2], not a[3]), (b[2], not b[3]), key=lambda t: (t[0], t[1]))
+    return (lo, lo_o, hi, not hi_o)
+
+
+def _iv_empty(i):
+    lo, lo_o, hi, hi_o = i
+    return lo > hi or (lo == hi and (lo_o or hi_o))
+
+
+def _iv_add(a, b):
+    return (a[0] + b[0], a[1] or b[1], a[2] + b[2], a[3] or b[3])
+
+
+def _iv_mulend(p, po, q, qo):
+    if p == 0 and not po or q == 0 and not qo:
+        return 0, False
+    if p in (_INF, -_INF) or q in (_INF, -_INF):
+        if p == 0 or q == 0:
+            return 0, True
+        return (_INF if (p > 0) == (q > 0) else -_INF), True
+    # (attained only where both ends are: a closed 0 was taken above)
+    return p * q, po or qo
+
+
+def _iv_mul(a, b):
+    ends = [_iv_mulend(a[i], a[i + 1], b[j], b[j + 1]) for i in (0, 2) for j in (0, 2)]
+    lo = min(ends, key=lambda t: (t[0], t[1]))
+    hi = max(ends, key=lambda t: (t[0], not t[1]))
+    return (lo[0], lo[1], hi[0], hi[1])
+
+
+def _iv_pow(a, n):
+    """a^n, n a positive integer."""
+    lo, lo_o, hi, hi_o = a
+    if n % 2 == 1 or lo > 0 or lo == 0:
+        f = lambda v: v ** n if v not in (_INF, -_INF) else (v if n % 2 else _INF)
+        if n % 2 == 1 or lo >= 0:
+            return (f(lo), lo_o, f(hi), hi_o)
+    if hi < 0 or hi == 0:
+        f = lambda v: v ** n if v not in (_INF, -_INF) else _INF
+        return (f(hi), hi_o, f(lo), lo_o)
+    # (0 inside: the smallest value is 0, attained)
+    up = max((abs(lo), lo_o), (abs(hi), hi_o), key=lambda t: (t[0], not t[1]))
+    return (0, False, up[0] ** n if up[0] != _INF else _INF, up[1])
+
+
+def _var_boxes():
+    """{variable name: interval} from the assumptions in one variable and
+    the features (integrality isn't used, as Sage's backend doesn't: assume(n,
+    'integer'), assume(n > 1/2) leave n >= 1 undecided in Sage)."""
+    boxes = {}
+    for r in _ASSUMPTIONS:
+        if isinstance(r, _Feature):
+            v = str(r._v)
+            i = {"positive": (0, True, _INF, True), "negative": (-_INF, True, 0, True)}.get(r._kind)
+            if r._kind in ("real", "integer", "rational", "even", "odd", "positive", "negative"):
+                boxes[v] = _iv_meet(boxes.get(v, (-_INF, True, _INF, True)), i or (-_INF, True, _INF, True))
+            continue
+        if not isinstance(r, Expression):
+            continue
+        op = r._op()
+        if not op[0].startswith("rel:"):
+            continue
+        kind = _relop(op[0][4:])
+        if kind == "!=":
+            continue
+        d = (Expression(op[1]) - Expression(op[2])).expand()
+        names = d._names()
+        if len(names) != 1:
+            continue
+        v = Expression(_sym_s(names[0]))
+        a = _py_number(d.diff(v)._s)
+        b = _py_number(d.subs({v: 0})._s)
+        if not isinstance(a, (int, _Fraction)) or not isinstance(b, (int, _Fraction)) or a == 0:
+            continue
+        # a*v + b kind 0: v kind' -b/a
+        k = kind if a > 0 else _FLIP[kind]
+        c = _Fraction(-b) / a
+        i = _iv_of_kind(k)
+        boxes[names[0]] = _iv_meet(boxes.get(names[0], (-_INF, True, _INF, True)), (i[0] + c, i[1], i[2] + c, i[3]))
+    return boxes
+
+
+def _interval(e, boxes, depth=0):
+    """e's interval over the boxes, or None."""
+    if depth > 64:
+        return None
+    op = e._op()
+    k = op[0]
+    if k == "rational":
+        q = _py_number(e._s)
+        if isinstance(q, (int, _Fraction)):
+            q = _Fraction(q)
+            return (q, False, q, False)
+        return None
+    if k == "symbol":
+        return boxes.get(str(e))
+    if k == "add" or k == "mul":
+        acc = None
+        for c in op[1:]:
+            i = _interval(Expression(c), boxes, depth + 1)
+            if i is None:
+                return None
+            acc = i if acc is None else (_iv_add(acc, i) if k == "add" else _iv_mul(acc, i))
+        return acc
+    if k == "pow":
+        b = Expression(op[1])
+        if not b.variables() and _const_sign(b) == 1:
+            # (a positive constant to a real power: e^x > 0)
+            return None if _interval(Expression(op[2]), boxes, depth + 1) is None else (0, True, _INF, True)
+        n = _py_number(op[2])
+        if isinstance(n, int) and n > 0:
+            i = _interval(Expression(op[1]), boxes, depth + 1)
+            return None if i is None else _iv_pow(i, n)
+        if isinstance(n, (int, _Fraction)):
+            # (another exponent: only the sign, from a positive base)
+            i = _interval(Expression(op[1]), boxes, depth + 1)
+            if i is not None and (i[0] > 0 or i[0] == 0 and i[1]):
+                return (0, True, _INF, True)
+        return None
+    if k == "fun:exp":
+        i = _interval(Expression(op[1]), boxes, depth + 1)
+        return None if i is None else (0, True, _INF, True)
+    return None
+
+
+def _iv_decides(i, kind):
+    """True when every value of the interval satisfies (value kind 0), False
+    when none does, else None."""
+    if i is None or _iv_empty(i):
+        return None
+    lo, lo_o, hi, hi_o = i
+    pos = lo > 0 or lo == 0 and lo_o
+    nonneg = lo >= 0
+    neg = hi < 0 or hi == 0 and hi_o
+    nonpos = hi <= 0
+    zero = lo == hi == 0
+    t = {">": pos, ">=": nonneg, "<": neg, "<=": nonpos, "==": zero, "!=": pos or neg}[kind]
+    f = {">": nonpos, ">=": neg, "<": nonneg, "<=": pos, "==": pos or neg, "!=": zero}[kind]
+    return True if t else False if f else None
+
+
+def _implied(kind, d):
+    """Whether the assumptions imply d kind 0 (True), its negation (False),
+    or neither (None).  Bounds that can't be computed (assume(1/x > 0): a division by zero; an integer past the
+    floats) decide nothing: None."""
+    try:
+        return _implied_bounds(kind, d)
+    except (ArithmeticError, ValueError, OverflowError):
+        return None
+
+
+def _implied_bounds(kind, d):
+    if not _ASSUMPTIONS:
+        return None
+    boxes = _var_boxes()
+    # (while assumptions are active every variable is real, as Maxima's
+    # domain is: assume(x > y) gives x^2 >= 0)
+    for n_ in d._names():
+        boxes.setdefault(n_, (-_INF, True, _INF, True))
+    # the expression as it is first: sound on its tree, and it decides
+    # (x + 1)^N > 0 without building the expansion; expanded only when that
+    # is undecided (x - x, a fact's multiple)
+    v = _iv_decides(_interval(d, boxes), kind)
+    if v is not None:
+        return v
+    d = d.expand()
+    v = _iv_decides(_interval(d, boxes), kind)
+    if v is not None:
+        return v
+    # a relation in several variables: d = c*d_f + b (c a nonzero rational)
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression):
+            continue
+        op = r._op()
+        if not op[0].startswith("rel:"):
+            continue
+        fk = _relop(op[0][4:])
+        df = (Expression(op[1]) - Expression(op[2])).expand()
+        if len(df._names()) < 2 or not set(df._names()) >= set(d._names()):
+            continue
+        fi = _iv_of_kind(fk)
+        if fi is None:
+            continue
+        # (a constant multiple of it only, as Maxima decides: x >= y + 1
+        # doesn't give x > y in Sage)
+        # (the multiple from one variable's coefficients, then checked)
+        ratio = None
+        for nm in df._names():
+            w = Expression(_sym_s(nm))
+            a, b = _py_number(d.diff(w)._s), _py_number(df.diff(w)._s)
+            if isinstance(a, (int, _Fraction)) and isinstance(b, (int, _Fraction)) and b != 0:
+                ratio = _Fraction(a) / b
+                if _call("is_zero", (d - ratio * df).expand()._s)[0] != "1":
+                    ratio = None
+                break
+        if ratio is not None and ratio != 0:
+            v = _iv_decides(_iv_mul((_Fraction(ratio), False, _Fraction(ratio), False), fi), kind)
+            if v is not None:
+                return v
+    return None
+
+
 def assume(*args):
     """Assume relations (x > 0) or properties (assume(n, 'integer');
     'integer', 'real', 'positive', 'even', 'odd', ...); used by abs,
@@ -2970,9 +3306,9 @@ def assume(*args):
 
         sage: assume(x > 1); bool(x > 0), bool(2*x >= 2), bool(-x < 0), bool(x > 2)
         (True, True, True, False)
-        sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y)  # sagebrush only (Sage: True, False: undecided by Maxima, though x + 1 > x > y)
+        sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y)
         y
-        (True, True)
+        (True, False)
         sage: forget()
     """
     args = list(args)
@@ -2988,6 +3324,10 @@ def assume(*args):
             i += 1
         elif isinstance(a, Expression) and a.is_relational():
             if not any(isinstance(r, Expression) and str(r) == str(a) for r in _ASSUMPTIONS):
+                op = a._op()
+                if _implied(_relop(op[0][4:]), Expression(op[1]) - Expression(op[2])) is False:
+                    # (its negation follows from the others: Sage's refusal)
+                    raise ValueError("Assumption is inconsistent")
                 _ASSUMPTIONS.append(a)
         elif a is True or a is False:
             pass
@@ -4240,6 +4580,16 @@ _FUNCTION_DOCS = {
         1
         sage: heaviside(-1)
         0""",
+    'dirac_delta': """Dirac's delta: 0 away from 0; the derivative of heaviside(x), and half that of sgn(x).
+
+    EXAMPLES::
+
+        sage: dirac_delta(1), dirac_delta(pi), dirac_delta(0)
+        (0, 0, dirac_delta(0))
+        sage: diff(sgn(x), x), diff(heaviside(2*x + 1), x), diff(floor(x), x)
+        (2*dirac_delta(x), 2*dirac_delta(2*x + 1), diff(floor(x), x))
+        sage: integrate(dirac_delta(2*x + 1), x), integrate(diff(sgn(x), x), x, -1, 1)
+        (1/2*heaviside(2*x + 1), 2)""",
 }
 
 
@@ -4371,6 +4721,15 @@ elliptic_kc = _register_special(["elliptic_kc"])
 elliptic_ec = _register_special(["elliptic_ec"])
 sgn = sign = _register(["sgn", "sign"], _sgn)
 heaviside = _register(["heaviside"], lambda t: 1.0 if t > 0 else 0.0)
+
+
+def _dirac_float(t):
+    if t == 0:
+        raise ValueError("dirac_delta(0)")
+    return 0.0
+
+
+dirac_delta = _register(["dirac_delta"], _dirac_float)
 
 
 def _small_int(v):
@@ -4808,26 +5167,139 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         sage: r = symbolic_sum((-1)^k*k + k, k, 1, oo)
         sage: r.operands()[1:], bool(r.operands()[0] == (-1)^k*k + k)
         ([k, 1, +Infinity], True)
+        sage: symbolic_sum(k, k, 3, 1), symbolic_sum(k, k, 1/2, 7/2), symbolic_sum(k, k, 1.5, 3), symbolic_sum(k, k, 0, -oo)
+        (0, 8, 4.0, 0)
+        sage: symbolic_sum(abs(k), k, -1000, 1000), symbolic_sum((k - 10^12)^2, k, 10^12 + 0.0, 10^12 + 2000)
+        (1001000, 2668667000.0)
+        sage: symbolic_sum(1, k, 1/5, 1.2), symbolic_sum(1/(k^2 - 1/4), k, -oo, oo)  # the last: Sage's is 0
+        (2, sum(1/(k^2 - 1/4), k, -Infinity, +Infinity))
+        sage: symbolic_sum(k, k, 0.9, 1.9), symbolic_sum(1, k, 1/10 + 1/10^20, 0.1)
+        (0.9, 1)
+        sage: symbolic_sum(1, k, 3/2 - 1/10^23, 1.5), symbolic_sum(1, k, 6/5 + 1/10^16, 1.2)
+        (1, 0)
+        sage: symbolic_sum(2^k, k, -oo, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details)
+
+    A float end with a whole length below 2^61 is summed exactly, the length
+    counted from the ends' exact values (Sage adds these terms one by one, and
+    doesn't finish them); from 2^61 terms on the sum is the float closed form.
+    Near 2^61 terms Sage 10.10 can answer 0 instead (sum(1, k, 0, 2.0^61),
+    sum(1, k, 1, 2^61 - 1 + 0.0), sum(k, k, 1, 2^61 + 0.0)); here those stay
+    the float closed form::
+
+        sage: symbolic_sum(1, k, 1, 2.0^60), symbolic_sum(1, k, 1, 1e17)  # sagebrush only
+        (1152921504606846976, 100000000000000000)
+        sage: symbolic_sum(1, k, 0, 2.0^61)  # sagebrush only
+        2.305843009213694e+18
     """
+    r = _symbolic_sum(f, v, a, b, algorithm, hold)
+    # (a float value is Maxima's float, a double: printed as RDF prints it, sum(k, k, 1.5, 3) is 4.0, and kept a
+    # symbolic expression, as every sum here is (Sage gives these numbers in ZZ, QQ or RDF))
+    if isinstance(r, Expression) and r._s[:1] in "f":
+        import sage_all as _sa
+        # (a float 0 is Maxima's exact 0: sum(k, k, -2.0, 2) is 0)
+        x = float(_sa.RDF(r))
+        return Expression(_double_s(x)) if x != 0 else _expr(0)
+    return r
+
+
+def _sum_end_q(t):
+    """An end of a sum's range as an exact rational: a float as the double it is."""
+    import sage_all as _sa
+    return _sa.QQ(_Fraction(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
+
+
+def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     import sage_all as _sa
     f, v = _expr(f), _expr(v)
     a, b = _expr(a), _expr(b)
     vn = _var_name(v)
+    if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
+        # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
+        # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
+        r = f.limit(**{vn: a})
+        if r._names() and "Infinity" in str(r):
+            # (an infinite multiple of the other variables, as Sage refuses it: sum(x*k, k, -oo, -oo))
+            raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
+        return r
     inf = str(b) == "+Infinity"
+    # the range a, a + 1, ..., up to b, as Maxima's (and Sage's): when b - a is a number, floor(b - a) + 1 terms,
+    # none when it is negative (sum(1, k, 3, 1) and sum(k, k, n + 3, n) are 0, not -1 and -2*n - 3), from a itself
+    # (sum(k, k, 1/2, 7/2) is 1/2 + 3/2 + 5/2 + 7/2, not 1 + 2 + 3)
+    count, d_int = None, False
+    if not inf:
+        try:
+            d = (b - a).expand()
+        except ArithmeticError:
+            d = None  # (-oo - (-oo): no length; the constant summand is handled below)
+        if d is not None and not d._names():
+            try:
+                if not a._names() and not b._names():
+                    fl = any(t._s[:1] in "fdh" for t in (a, b))
+                    # (each end as its correctly rounded double: an exact end through QQ, whose float is, not the
+                    # expression's float, which rounded 3/2 - 1/10^23 to 1.5000000000000002)
+                    dbl = lambda t: float(t) if t._s[:1] in "fdh" else float(_sa.QQ(t))
+                    fd = dbl(b) - dbl(a) if fl else None
+                    if fl and abs(fd) < 2 ** 53:
+                        # (a float end: the length in doubles, as Maxima's float arithmetic gives it, while that is
+                        # exact enough: sum(1, k, 1/5, 1.2) has 2 terms (1.2 - 0.2 is 1.0), sum(k, k, 0.9, 1.9) one,
+                        # sum(1, k, 1/10 + 1/10^20, 0.1) one)
+                        q = _sa.QQ(_Fraction(fd))
+                    else:
+                        # (exactly, from the ends' own values: b - a in doubles is off past 2^53, sum(1, k, 1,
+                        # 2.0^60) has 2^60 terms, not 2^60 + 1)
+                        q = _sum_end_q(b) - _sum_end_q(a)
+                else:
+                    q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
+                count, d_int = int(q.floor()) + 1, q.denominator() == 1
+            except (TypeError, ValueError, OverflowError):
+                # (an irrational length, sum(k, k, 0, pi) has 4 terms; an infinite one: none when it is -oo,
+                # sum(k, k, 0, -oo) is 0, otherwise the forms below)
+                try:
+                    fd = float(d)
+                    count = 0 if fd == -_m.inf else int(_m.floor(fd)) + 1 if _m.isfinite(fd) else None
+                except (TypeError, ValueError):
+                    count = None
+        if count is not None and count <= 0:
+            return _expr(0)
+        # (a whole length below 2^61 is Maxima's term-by-term sum even at a float end: sum(k, k, 1, 2500.0) is 3126250,
+        # sum(k, k, n, n + 2.0) is 3*n + 3; from it, a float end keeps the float closed form, sum(1, k, 0, 2.0^61 + 1024)
+        # is 2.305843009213695e+18)
+        if count is not None and d_int and count < 2 ** 61:
+            b = a + (count - 1)
     if vn not in f._names():
+        # (a zero summand is 0 over any range, from -oo too)
+        if bool(f == 0):
+            return _expr(0)
         if inf:
             if bool(f == 0):
                 return _expr(0)
             raise ValueError("Sum is divergent.")
+        # (the count, or past 2,000 terms with a float end at a whole length the closed form, a float as Maxima's:
+        # sum(1, k, 0, 1e20) is 1e+20, sum(1, k, 1, 2001.5) is 2001)
+        if count is not None and (count <= 2000 or not d_int or not any(t._s[:1] in "fdh" for t in (a, b))):
+            return f * count
         return (f * (b - a + 1)).expand() if f._names() or not f.is_numeric() else f * (b - a + 1)
-    # small numeric ranges: add the terms
-    if a.is_numeric() and b.is_numeric() and not inf:
-        lo, hi = int(a), int(b)
-        if hi - lo <= 2000:
-            r = _expr(0)
-            for i in range(lo, hi + 1):
-                r = r + f.subs({v: i})
-            return r
+    # a fractional length: the same terms as up to the last one, a + floor(b - a), where the closed forms below
+    # apply too (sum(2^k, k, n, n + 3/2) is 3*2^n; sum(k, k, 1/2, 2001) is 4004001/2)
+    if count is not None and not d_int:
+        b = a + (count - 1)
+    # (from -oo: Sage's Maxima asks for the summand's sign and Sage refuses, whatever the summand: sum(2^k, k, -oo, 0)
+    # included; it was 2^+Infinity*2^(-Infinity) - 2^(-Infinity) here, and sum(k, k, -oo, 0) +Infinity)
+    # (a two-sided sum, -oo to oo, goes on to the forms below as before: sum(1/(k^2 - 1/4), k, -oo, oo) stays a sum)
+    if str(a) == "-Infinity" and not inf:
+        raise ValueError("Computation failed since Maxima requested additional constraints; using the 'assume' command "
+                         "before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for "
+                         "more details)")
+    # small ranges with numeric ends: add the terms (up to 2001 of them, b - a <= 2000, as before: sum(abs(k), k,
+    # -1000, 1000) is 1001000, and a float range of 2001 terms is added term by term, not by a closed form that cancels)
+    if count is not None and count <= 2001 and a.is_numeric() and b.is_numeric():
+        r = _expr(0)
+        for j in range(count):
+            r = r + f.subs({v: a + j})
+        return r
     # binomial coefficients: sum binomial(n, k) x^k = (x + 1)^n
     r = _sum_binomial(f, v, a, b)
     if r is not None:
@@ -5567,6 +6039,9 @@ def _put_back(r, back):
     return r
 
 
+_ARBITRARY = [0]   # the last arbitrary constant c<k> solve(True, ...) made
+
+
 def solve(f, *args, **kw):
     """solve(x^2 == 4, x) -> [x == -2, x == 2]; solve([eqs], x, y) ->
     [[x == ..., y == ...], ...]; solution_dict=True for dictionaries.
@@ -5650,6 +6125,35 @@ def solve(f, *args, **kw):
     # which apply them to the whole assignment)
     raw = kw.pop("_raw", False)
     many = isinstance(f, (list, tuple))
+    # Python's booleans, as Sage takes them: False (alone or in a system) has
+    # no solution; True holds for every value, each variable an arbitrary
+    # constant c<k> (they were the numbers 0 and 1: solve(False, x) was every x)
+    items = list(f) if many else [f]
+    if any(g is False for g in items):
+        return []
+    if items and all(g is True for g in items):
+        vs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
+        if vs:
+            cs = []
+            # (a fresh name: never one of the unknowns, so solve(True, c1, y) doesn't give c1 == c1, nor a
+            # variable an assumption names, whose facts it would inherit, nor any symbol the session made: c3
+            # would be the user's c3)
+            taken = {str(v) for v in vs} | {n for r in _ASSUMPTIONS if isinstance(r, Expression) for n in r._names()}
+            taken |= _SYM_NAMES
+            taken |= {str(r._v) for r in _ASSUMPTIONS if isinstance(r, _Feature)}
+            for v in vs:
+                _ARBITRARY[0] += 1
+                while "c%d" % _ARBITRARY[0] in taken:
+                    _ARBITRARY[0] += 1
+                cs.append(Expression(_sym_s("c%d" % _ARBITRARY[0])))
+            if kw.get("solution_dict"):
+                return [dict(zip(vs, cs))]
+            return [[v == c for v, c in zip(vs, cs)]]
+    if many and any(g is True for g in items):
+        f = [g for g in f if g is not True]
+        if len(f) == 1:
+            # (one equation left: solved as one, solve([x == 1, True], x) is [x == 1])
+            f, many = f[0], False
     eqs = [_expr(g) for g in (f if many else [f])]
     vs = []
     for a in args:
@@ -7084,19 +7588,25 @@ def _repr_charged(v, path):
         raise RecursionError("maximum recursion depth exceeded while getting the repr of an object")
     path = path + (id(v),)
     parts = []
+    # (the brackets, then each ", " and ": " before its piece: the exact
+    # length, so a display is refused at its limit, never past it)
+    _charge(1, 2)
     if t is dict:
         for k, x in dict.items(v):
-            _charge(1, 4)
+            _charge(1, 4 if parts else 2)
             parts.append(_repr_charged(k, path) + ": " + _repr_charged(x, path))
         return "{" + ", ".join(parts) + "}"
     # (by iteration, as repr: a __repr__ that adds to the list is followed,
     # each entry charged, so endless growth meets the budget; a subclass's
     # entries as its repr reads them, not through an __iter__ of its own)
     for x in (v if type(v) is t else t.__iter__(v)):
-        _charge(1, 2)
+        _charge(1, 2 if parts else 0)
         parts.append(_repr_charged(x, path))
     if t is tuple:
-        return "(" + parts[0] + ",)" if len(parts) == 1 else "(" + ", ".join(parts) + ")"
+        if len(parts) == 1:
+            _charge(1, 1)
+            return "(" + parts[0] + ",)"
+        return "(" + ", ".join(parts) + ")"
     return "[" + ", ".join(parts) + "]"
 
 
@@ -7124,6 +7634,11 @@ def _latex_vector(entries):
     """A vector's LaTeX, as Sage writes it: \\left(1,\\,2\\right)."""
     l, r = latex._vector_delims
     return "%s%s%s" % (_delim(l, "left"), ",\\,".join(latex(x) for x in entries), _delim(r, "right"))
+
+
+# ([display depth, characters] of each _latex_ being run: what latex() made
+# for it at its own depth)
+_latex_frames = []
 
 
 class _Latex:
@@ -7163,7 +7678,12 @@ class _Latex:
         # LIMIT-SHOW87-1/2); a container inside itself or nested past the
         # recursion depth raises RecursionError, as Sage's latex())
         with _display_budget.display():
-            return _LatexExpr(self._of(v, ()))
+            r = _LatexExpr(self._of(v, ()))
+        if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]:
+            # (called by a _latex_ itself, not within a display of its own:
+            # its text is that _latex_'s part)
+            _latex_frames[-1][1] += len(r)
+        return r
 
     def _of(self, v, path):
         # LaTeX already, and the _latex_ protocol (also of a str subclass),
@@ -7171,8 +7691,18 @@ class _Latex:
         if isinstance(v, _LatexExpr):
             return _charged(str(v))
         if hasattr(v, "_latex_"):
-            # (its result as text, as before: a _latex_ may return 7)
-            return _charged(str(v._latex_()), "a _latex_")
+            # (its result as text, as before: a _latex_ may return 7; the
+            # text its own latex() calls made was charged, and is not charged
+            # again, so a vector's LaTeX costs its exact length; a display it
+            # shows meanwhile is charged as well)
+            frame = [_display_budget._depth[0], 0]
+            _latex_frames.append(frame)
+            try:
+                t = str(v._latex_())
+            finally:
+                _latex_frames.pop()
+            _charge(1, max(0, len(t) - frame[1]), "a _latex_")
+            return t
         if isinstance(v, str):
             return _latex_text(v)
         if isinstance(v, _Fraction):
@@ -7189,7 +7719,8 @@ class _Latex:
                 # (the dict's own iterator: a _latex_ that changes its keys
                 # meets its RuntimeError)
                 for k, t in v.items():
-                    _charge(1, 3, "a _latex_")
+                    # (" : ", and the ", " before it)
+                    _charge(1, 5 if parts else 3, "a _latex_")
                     parts.append("%s : %s" % (self._of(k, path), self._of(t, path)))
                 o, c = "\\left\\{", "\\right\\}"
             else:
@@ -7197,10 +7728,11 @@ class _Latex:
                 # _latex_ that adds to the list is followed, each entry
                 # charged, so endless growth meets the budget)
                 for x in v:
-                    _charge(1, 2, "a _latex_")
+                    _charge(1, 2 if parts else 0, "a _latex_")
                     parts.append(self._of(x, path))
                 o, c = ("\\left[", "\\right]") if isinstance(v, list) else ("\\left(", "\\right)")
-            _charge(1, 14, "a _latex_")
+            # (the delimiters' exact length: 15 for a dict's, 13 otherwise)
+            _charge(1, len(o) + len(c), "a _latex_")
             return o + ", ".join(parts) + c
         # Python's own values as Sage writes them: None and booleans upright,
         # numbers as they print, anything else as its text (\\texttt), never

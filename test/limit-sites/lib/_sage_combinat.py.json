@@ -19,10 +19,10 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: self._plain = length is None and max_part is None and min_part is None #0": {
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._part_bounds = max_part is not None or min_part != 1 #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
+  "owner": "sage",
+  "reason": "The user-specified bounds define which partitions belong to the parent."
  },
  "lib/_sage_combinat.py :: Partitions.__iter__ :: for p in _partitions(self._n, self._max, self._length, self._min): #0": {
   "class": "none",
@@ -44,6 +44,26 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
+ "lib/_sage_combinat.py :: Partitions.first :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The user-specified bounds define which partitions belong to the parent."
+ },
+ "lib/_sage_combinat.py :: Poset :: sage: P.cardinality(), sorted(P.minimal_elements()), P.maximal_elements() #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Maximal elements are an order-theoretic property of the poset."
+ },
+ "lib/_sage_combinat.py :: Poset.__init__ :: raise NotImplementedError(\"Poset with a relation function is not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "Constructing a poset from a relation function is not implemented."
+ },
+ "lib/_sage_combinat.py :: Poset.maximal_elements :: def maximal_elements(self): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Maximal elements are an order-theoretic property of the poset."
+ },
  "lib/_sage_combinat.py :: Subsets.__init__ :: raise NotImplementedError(\"Subsets(..., submultiset=True) is not implemented in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "Sage kernel (@sagebrush-sage2)",
@@ -54,9 +74,9 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
- "lib/_sage_combinat.py :: _partitions :: for k in range(min(n, maxp), minp - 1, -1): #0": {
+ "lib/_sage_combinat.py :: _partitions :: stack = [(n, length, options(n, maxp, length))] #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
-  "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
+  "owner": "sage",
+  "reason": "The user-specified bounds define which partitions belong to the parent."
  }
 }

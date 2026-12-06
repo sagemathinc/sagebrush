@@ -33,7 +33,7 @@ writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, sprig: 0, sprigNames: null };
+const seen = { lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
@@ -41,6 +41,7 @@ zlib.gunzipSync = function (...a) {
     if (t.startsWith("{") && t.includes('"pathlib/__init__.py":') && !t.includes('"sage_all.py":')) { seen.lazy++; seen.lazyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"sage_all.py":')) seen.eagerNames = Object.keys(JSON.parse(t));
     else if (t.startsWith("{") && t.includes('"_rill/__init__.py":')) { seen.rill++; seen.rillNames = Object.keys(JSON.parse(t)); }
+    else if (t.startsWith("{") && t.includes('"_rill/datasets.py":')) { seen.datasets++; seen.datasetsNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_sprig/__init__.py":')) { seen.sprig++; seen.sprigNames = Object.keys(JSON.parse(t)); }
   } catch {}
   return out;
@@ -71,6 +72,7 @@ try {
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
     check(r.seen.rill === 0, `${what}: Rill's family decoded 0 times (${r.seen.rill})`);
+    check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
     check(r.seen.sprig === 0, `${what}: Sprig's family decoded 0 times (${r.seen.sprig})`);
   }
   // (the Rill start, hidden until A1.7: decodes its own family once, and not pathlib's)
@@ -79,13 +81,18 @@ try {
   check(rill.seen.rill === 1 && rill.seen.lazy === 0 && rill.seen.sprig === 0, `--rill: Rill's family decoded once, pathlib's and Sprig's 0 times (${rill.seen.rill}, ${rill.seen.lazy}, ${rill.seen.sprig})`);
   const rillNames = rill.seen.rillNames ?? [];
   check(rillNames.length > 0 && rillNames.every((n) => familyOf(n) === "rill"), `Rill's blob holds only its family's files (${rillNames.length}: ${rillNames.join(", ")})`);
+  check(rill.seen.datasets === 0 && !rillNames.includes("_rill/datasets.py"), "Rill starts without decoding the dataset family");
+  const datasetImport = run(["-c", "import _rill.datasets; import _rill.datasets; print('datasets')"]);
+  check(datasetImport.stdout.trim() === "datasets" && datasetImport.seen.datasets === 1 &&
+    JSON.stringify(datasetImport.seen.datasetsNames) === JSON.stringify(["_rill/datasets.py", "_rill/graphics.py"]),
+    "the rill-more family contains datasets.py and graphics.py and decodes once on import: " + JSON.stringify(datasetImport.seen.datasetsNames));
   // (the Sprig start, hidden until S1.4: decodes its own family once, and not pathlib's or Rill's)
   const sprig = run(["--sprig", "-c", "1"]);
   check(sprig.stdout === "1\n", `--sprig: runs (${JSON.stringify(sprig.stdout)})`);
   check(sprig.seen.sprig === 1 && sprig.seen.lazy === 0 && sprig.seen.rill === 0, `--sprig: Sprig's family decoded once, pathlib's and Rill's 0 times (${sprig.seen.sprig}, ${sprig.seen.lazy}, ${sprig.seen.rill})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
-  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
+  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["rill-more", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
   const one = run(["-c", "import pathlib; print(pathlib.Path('x').suffix == '')"]);
   check(one.stdout.trim() === "True" && one.seen.lazy === 1, `import pathlib: works, the lazy library decoded exactly once (${one.seen.lazy})`);
   const all = run(["-c", "import pathlib, glob, fnmatch, stat, ntpath, errno, genericpath, os; list(os.scandir('.')); list(os.walk('.')); import pathlib._os; print('all')"]);
