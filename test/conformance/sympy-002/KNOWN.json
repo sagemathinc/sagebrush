@@ -5,10 +5,10 @@
     "SP114B-symbols-000": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement single-name string returns scalar; currently blocked during execution by ImportError: cannot import name 'symbols' from 'sympy'",
+      "reason": "Implement single-name string returns scalar; currently blocked during execution by ImportError: cannot import name 'symbols' from 'sympy': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "cannot import name 'symbols' from 'sympy'",
+          "message": "cannot import name 'symbols' from 'sympy': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "ImportError"
         },
@@ -18,10 +18,10 @@
     "SP114B-symbols-001": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement whitespace names return tuple; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols'",
+      "reason": "Implement whitespace names return tuple; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'symbols'",
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -31,10 +31,10 @@
     "SP114B-symbols-002": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement seq keyword retains singleton sequence; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols'",
+      "reason": "Implement seq keyword retains singleton sequence; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'symbols'",
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -44,10 +44,10 @@
     "SP114B-symbols-003": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement numeric range expands symbol names; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols'",
+      "reason": "Implement numeric range expands symbol names; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'symbols'",
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -57,10 +57,10 @@
     "SP114B-symbols-004": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement comma separated names; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols'",
+      "reason": "Implement comma separated names; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'symbols'",
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -70,10 +70,10 @@
     "SP114B-symbols-005": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement positive assumption on created symbol; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols'",
+      "reason": "Implement positive assumption on created symbol; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'symbols'",
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -83,10 +83,10 @@
     "SP114B-symbols-006": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement integer assumption on created symbol; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols'",
+      "reason": "Implement integer assumption on created symbol; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'symbols'",
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -96,10 +96,10 @@
     "SP114B-symbols-007": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement list input preserves list container; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols'",
+      "reason": "Implement list input preserves list container; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'symbols'",
+          "message": "module 'sympy' has no attribute 'symbols': sympy.symbols is not in Sagebrush yet (to find what is: sagebrush --search symbols --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -109,10 +109,10 @@
     "SP114B-rational-000": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement zero numerator canonical scalar box; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement zero numerator canonical scalar box; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -122,10 +122,10 @@
     "SP114B-rational-001": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement integral quotient canonical scalar box; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement integral quotient canonical scalar box; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -135,10 +135,10 @@
     "SP114B-rational-002": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement negative denominator sign reduction; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement negative denominator sign reduction; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -148,10 +148,10 @@
     "SP114B-rational-003": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement exact decimal string constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement exact decimal string constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -161,10 +161,10 @@
     "SP114B-rational-004": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement fraction string constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement fraction string constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -174,10 +174,10 @@
     "SP114B-rational-005": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement binary exact float constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement binary exact float constructor; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -291,10 +291,10 @@
     "SP114B-solve-002": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement Eq input with irrational roots; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Eq'",
+      "reason": "Implement Eq input with irrational roots; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Eq': sympy.Eq is not in Sagebrush yet (to find what is: sagebrush --search Eq --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Eq'",
+          "message": "module 'sympy' has no attribute 'Eq': sympy.Eq is not in Sagebrush yet (to find what is: sagebrush --search Eq --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -460,10 +460,10 @@
     "SP114B-comparison-002": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement exact rational substituted value and rational threshold; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement exact rational substituted value and rational threshold; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },
@@ -560,10 +560,10 @@
     "SP114B-comparison-006": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement real false ordered comparisons after rational substitution; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational'",
+      "reason": "Implement real false ordered comparisons after rational substitution; currently blocked during execution by AttributeError: module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
       "observed": {
         "exception": {
-          "message": "module 'sympy' has no attribute 'Rational'",
+          "message": "module 'sympy' has no attribute 'Rational': sympy.Rational is not in Sagebrush yet (to find what is: sagebrush --search Rational --mode python, or the search box)",
           "phase": "execute",
           "type": "AttributeError"
         },

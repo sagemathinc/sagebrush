@@ -2321,6 +2321,20 @@ class Panel:
             room = need if h - need - bottom >= 20 else need - y
         return top, bottom, guess, yt, room
 
+    def margins(self, x, y, w, h):
+        """(left, top, right, bottom): the room around the plot area that this
+        panel's tick labels, axis labels and title take in the box (x, y, w,
+        h); for matplotlib's exact axes (the box the plot area), none but a
+        subtitle's line."""
+        o = self.options
+        ts, ls, tts = float(o.get("tick_size", 10.5)), float(o.get("label_size", 12)), float(o.get("title_size", 14))
+        if o.get("exact"):
+            return 0, (tts + 4 if o.get("title") and o.get("subtitle") else 0), 0, 0
+        top, bottom, _, yt, room = self._margins(x, y, w, h)
+        lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
+        left = (lw + (ls + 6 if o.get("ylabel") else 0)) if o.get("axes", True) else 8
+        return left, max(top, room), 14, bottom
+
     def svg(self, x, y, w, h):
         """SVG for this panel inside the box (x, y, w, h); returns (svg, description)."""
         o = self.options
@@ -2346,6 +2360,11 @@ class Panel:
             # title go outside it)
             left = top = right = bottom = 0
             top = sub_h  # (except a subtitle's line: the title stays where it was)
+        # (a grid's panels: at least the margins of the others in its column
+        # (left, right) and row (top, bottom), so that their plot areas line up)
+        least = o.get("margins_at_least")
+        if least and not o.get("exact"):
+            left, top, right, bottom = (max(m, n) for m, n in zip((left, top, right, bottom), least))
         # (an exactly placed panel keeps its size, however narrow, as matplotlib's; others keep 20 units to draw in)
         floor = 1e-9 if o.get("exact") else 20
         pw, ph = max(floor, w - left - right), max(floor, h - top - bottom)

@@ -558,3 +558,9 @@ def table(ax, cellText=None, cellColours=None, cellLoc="right", colWidths=None, 
         t.set_fontsize(kwargs["fontsize"])  # (once the cells are there, as matplotlib's)
     ax.add_table(t)
     return t
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

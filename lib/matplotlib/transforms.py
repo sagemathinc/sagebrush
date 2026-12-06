@@ -99,3 +99,9 @@ class CompositeGenericTransform:
 
     def transform(self, values):
         raise NotImplementedError("transData.transform (display coordinates) is not in Sagebrush yet")
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
