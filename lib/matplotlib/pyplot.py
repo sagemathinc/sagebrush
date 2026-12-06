@@ -2348,6 +2348,9 @@ class Axes:
         self._opts["title"] = s
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
+        # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
+        if kw.get("pad") is not None:
+            self._opts["_title_pad"] = float(kw["pad"])
 
     def get_title(self, loc="center"):
         """the title at loc ('left', 'center' or 'right'), '' when none was set there, as matplotlib's"""
@@ -2356,7 +2359,7 @@ class Axes:
     def set_xlabel(self, s, fontsize=None, **kw):
         self._opts["xlabel"] = "" if s is None else str(s)
         if (fontsize or kw.get("size")) is not None:
-            self._opts["label_size"] = _size_px(fontsize or kw.get("size"), 10)
+            self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
 
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
@@ -2367,7 +2370,7 @@ class Axes:
     def set_ylabel(self, s, fontsize=None, labelpad=None, **kw):
         self._opts["ylabel"] = "" if s is None else str(s)
         if (fontsize or kw.get("size")) is not None:
-            self._opts["label_size"] = _size_px(fontsize or kw.get("size"), 10)
+            self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
         if labelpad is not None:
             self._opts["ylabel_pad"] = float(labelpad) * PT
 
@@ -2380,7 +2383,11 @@ class Axes:
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         if labelsize is not None:
+            # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
+            for a in ("x", "y"):
+                if axis in (a, "both"):
+                    self._opts["_%stick_size" % a] = self._opts["tick_size"]
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
             self._opts["xtick_rotation"] = float(kw["labelrotation"])
         if kw.get("labelrotation") is not None and axis in ("y", "both"):
@@ -2992,10 +2999,9 @@ class Axes:
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
-        that of these axes in matplotlib's layout: on a grid, its default
-        subplot parameters (left 0.125, right 0.9, bottom 0.11, top 0.88,
-        wspace and hspace 0.2), as if tight_layout were not called; once
-        subplots_adjust set them, those."""
+        that of these axes in matplotlib's layout: on a grid, the figure's
+        subplot parameters (rcParams' when it was made, or those
+        subplots_adjust or tight_layout set)."""
         W, H = self.figure._size
         _, _, w, h = self._rect
         grid = getattr(self, "_grid", None)
@@ -3017,9 +3023,11 @@ class Axes:
                 # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
                 w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
         if grid is not None and not self._opts.get("exact"):
+            from matplotlib._axes_geometry import subplot_params
+            sp = subplot_params(self.figure)
             nr, nc = grid
-            w *= nc * (0.9 - 0.125) / (nc + 0.2 * (nc - 1))
-            h *= nr * (0.88 - 0.11) / (nr + 0.2 * (nr - 1))
+            w *= nc * (sp["right"] - sp["left"]) / (nc + sp["wspace"] * (nc - 1))
+            h *= nr * (sp["top"] - sp["bottom"]) / (nr + sp["hspace"] * (nr - 1))
         pt = size / PT
         return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
@@ -3323,9 +3331,20 @@ class Figure:
 
     def suptitle(self, s, **kw):
         self._suptitle = str(s)
+        # (its size, as fontsize= or size= gives it, for tight_layout's measure)
+        size = kw.get("fontsize", kw.get("size"))
+        self._suptitle_size = size
 
     def tight_layout(self, **kw):
-        pass
+        """Subplot parameters that leave room for each subplot's tick labels, axis labels and title, as matplotlib's
+        tight_layout computes them (from the sizes those texts have in its default font): set as subplots_adjust
+        would. Keywords as matplotlib's: pad=1.08, h_pad and w_pad in multiples of the font size; rect = (left, bottom,
+        right, top), the part of the figure the subplots and their labels fit in."""
+        from matplotlib._tight_layout import tight_layout
+        bad = [k for k in kw if k not in ("pad", "h_pad", "w_pad", "rect")]
+        if bad:
+            raise TypeError("Figure.tight_layout() got an unexpected keyword argument %r" % bad[0])
+        tight_layout(self, pad=kw.get("pad", 1.08), h_pad=kw.get("h_pad"), w_pad=kw.get("w_pad"), rect=kw.get("rect"))
 
     def subplots_adjust(self, left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
         """The subplot parameters of this figure's grid, as matplotlib's: those
@@ -3837,7 +3856,11 @@ def subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, h
 
 
 def tight_layout(**kw):
-    pass
+    """The current figure's tight_layout (Figure.tight_layout): pad=1.08, h_pad, w_pad, rect."""
+    bad = [k for k in kw if k not in ("pad", "h_pad", "w_pad", "rect")]
+    if bad:
+        raise TypeError("tight_layout() got an unexpected keyword argument %r" % bad[0])
+    gcf().tight_layout(**kw)
 
 
 def ion():
