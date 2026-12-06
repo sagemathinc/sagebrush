@@ -2939,6 +2939,8 @@ class Axes:
         art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
         # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
         art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
+        if live is not None:
+            art.norm = live
         art.get_cmap = lambda: _cmap_object(art.cmap)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
@@ -5061,6 +5063,10 @@ class Colorbar:
         self.vmin, self.vmax = lo, hi
         cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
                           "yaxis_side": "right", "_colorbar": True})
+        from matplotlib.colors import LogNorm
+        if isinstance(getattr(mappable, "norm", None), LogNorm):
+            # (a log norm's colorbar: its long axis log, decades ticked, as matplotlib's)
+            cax.set_yscale("log")
 
     def set_label(self, label="", labelpad=None, **kw):
         self.ax._opts["ylabel"] = str(label)
