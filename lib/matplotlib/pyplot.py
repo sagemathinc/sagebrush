@@ -1485,14 +1485,26 @@ class Axes:
                 continue
             k = _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
-        if cumulative:
-            acc = 0.0
-            for i in builtin_range(nb):
-                acc += counts[i]
-                counts[i] = acc
         if density:
+            # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
+            # total is IEEE's inf or nan, not an error)
+            def fdiv(a, b):
+                if b:
+                    return a / b
+                return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
             total = sum(counts)
-            counts = [c / (total * (edges[i + 1] - edges[i])) if total else 0 for i, c in enumerate(counts)]
+            counts = [fdiv(fdiv(c, edges[i + 1] - edges[i]), total) for i, c in enumerate(counts)]
+        if cumulative:
+            # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
+            # from the right, anything else true from the left)
+            import numbers
+            shares = [c * (edges[i + 1] - edges[i]) for i, c in enumerate(counts)] if density else counts
+            back = isinstance(cumulative, numbers.Number) and cumulative < 0
+            order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
+            acc, counts = 0.0, [0.0] * nb
+            for i in order:
+                acc += shares[i]
+                counts[i] = acc
         col = self._color(color) if alpha is None else _opaque(self._color(color))
         if histtype == "step":
             xs, ys = [edges[0]], [0.0]
@@ -2753,9 +2765,11 @@ class _AxesFraction:
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
-    def __init__(self, rows, squeeze_1d):
+    def __init__(self, rows, squeeze_1d, ncols=None):
         self._rows = rows
         self._1d = squeeze_1d
+        # (kept apart from the rows: a grid sliced down to no rows still has its columns, a[:0].shape == (0, ncols))
+        self._ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
 
     def _flat(self):
         return [a for r in self._rows for a in r]
@@ -2765,7 +2779,11 @@ class _AxesArray:
             return self._rows[i[0]][i[1]]
         if self._1d:
             return self._flat()[i]
-        return _AxesArray([self._rows[i]], True) if len(self._rows[i]) > 1 else self._rows[i][0]
+        # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
+        # has shape (1,); a slice of rows is a grid)
+        if isinstance(i, slice):
+            return _AxesArray(self._rows[i], False, self._ncols)
+        return _AxesArray([self._rows[i]], True)
 
     def __iter__(self):
         if self._1d:
@@ -2786,7 +2804,7 @@ class _AxesArray:
 
     @property
     def shape(self):
-        return (len(self._flat()),) if self._1d else (len(self._rows), len(self._rows[0]))
+        return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
 
 
 class Figure:
