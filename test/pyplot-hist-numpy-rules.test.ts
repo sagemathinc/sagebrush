@@ -33,3 +33,45 @@ test("hist refuses what NumPy's histogram refuses (descending edges, weights of 
     "plain-w [0.6000000000000001, 0.4, 0.0, 1.1] [1.0, 2.625, 4.25, 5.875, 7.5]\n" +
     "cum-w [0.1, 0.6000000000000001, 1.0] [0.0, 1.5, 2.5, 4.0]\n");
 });
+
+test("hist checks weights, bin counts and ranges as matplotlib and NumPy do (0-d, scalar, 2-D and None-holding weights; bins < 1; a reversed or infinite range; descending integer edges), keeps integer weights' type (int8 wraps, a density's total exact) and float32 scalars' type, and a density's total cancels as NumPy's does", () => {
+  const out = run("import warnings\nimport matplotlib.pyplot as plt, numpy as np\nwarnings.simplefilter('ignore')\ndef t(n,f):\n    try: r=f(); print(n, [float(v) for v in np.asarray(r[0]).ravel()], [float(v) for v in r[1]])\n    except Exception as e: print(n, type(e).__name__, repr(str(e)))\n    plt.close('all')\nt('w0d', lambda: plt.hist([.25], bins=[0,1], weights=np.array(4.)))\nt('wscalar', lambda: plt.hist([.25], bins=[0,1], weights=3))\nt('w2d', lambda: plt.hist([.25,1.25], bins=[0,1,2], weights=np.array([[2,3]])))\nt('w2dcol', lambda: plt.hist([.25,1.25], bins=[0,1,2], weights=np.array([[2],[3]])))\nt('wlistlist', lambda: plt.hist([.25,1.25], bins=[0,1,2], weights=[[2,3]]))\nt('bneg', lambda: plt.hist([.25,1.25], bins=-1))\nt('b0', lambda: plt.hist([.25,1.25], bins=0))\nt('rrev', lambda: plt.hist([.25,1.25], bins=2, range=(2,0)))\nt('rinf', lambda: plt.hist([.25,float('inf')], bins=2))\nt('rinf2', lambda: plt.hist([.25,1], bins=2, range=(0, float('inf'))))\nt('none', lambda: plt.hist([.5], bins=[0,1], weights=[2,None]))\nt('int8', lambda: plt.hist([.25,.5,1.5], bins=[0,1,2], weights=np.array([100,100,1], dtype=np.int8)))\nt('int8u', lambda: plt.hist([.25,.5,1.5], bins=2, range=(0,2), weights=np.array([100,100,1], dtype=np.int8)))\nt('intdens', lambda: plt.hist([.25,1.25], bins=[0,1,2], weights=[2**60+1,-2**60], density=True))\nt('f32list', lambda: plt.hist([.25,1.25,2.25], bins=[0,1,2,3], weights=[np.float32(2**24),np.float32(1),np.float32(-2**24)]))\nt('dens1', lambda: plt.hist([i+.5 for i in range(8)], bins=8, range=(0,8), density=True, weights=np.array([2**24,0,1,1,0,0,-2**24,0], dtype=np.float32)))\nt('dens2', lambda: plt.hist([i+.5 for i in range(8)], bins=8, range=(0,8), density=True, weights=np.array([2.**53,0,1,1,0,0,-2.**53,0])))\nt('desc53', lambda: plt.hist([2**53], bins=[2**53+1, 2**53]))\nt('intcum', lambda: plt.hist([.25,1.25,1.5], bins=[0,1,2], weights=[2,3,4], cumulative=True))");
+  assert.equal(out,
+    "w0d TypeError 'len() of unsized object'\n" +
+    "wscalar TypeError \"object of type 'int' has no len()\"\n" +
+    "w2d ValueError 'weights should have the same shape as x'\n" +
+    "w2dcol [2.0, 3.0] [0.0, 1.0, 2.0]\n" +
+    "wlistlist [2.0, 3.0] [0.0, 1.0, 2.0]\n" +
+    "bneg ValueError '`bins` must be positive, when an integer'\n" +
+    "b0 ValueError '`bins` must be positive, when an integer'\n" +
+    "rrev ValueError 'max must be larger than min in range parameter.'\n" +
+    "rinf ValueError 'supplied range of [0.25, inf] is not finite'\n" +
+    "rinf2 ValueError 'supplied range of [0, inf] is not finite'\n" +
+    "none ValueError 'weights should have the same shape as x'\n" +
+    "int8 [-56.0, 1.0] [0.0, 1.0, 2.0]\n" +
+    "int8u [-56.0, 1.0] [0.0, 1.0, 2.0]\n" +
+    "intdens [1.152921504606847e+18, -1.152921504606847e+18] [0.0, 1.0, 2.0]\n" +
+    "f32list [16777216.0, 0.0, -16777216.0] [0.0, 1.0, 2.0, 3.0]\n" +
+    "dens1 [8388608.0, 0.0, 0.5, 0.5, 0.0, 0.0, -8388608.0, 0.0] [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]\n" +
+    "dens2 [4503599627370496.0, 0.0, 0.5, 0.5, 0.0, 0.0, -4503599627370496.0, 0.0] [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]\n" +
+    "desc53 ValueError '`bins` must increase monotonically, when an array'\n" +
+    "intcum [2.0, 9.0] [0.0, 1.0, 2.0]\n");
+});
+
+test("hist adds weights over a bin count in NumPy's blocks of 65536 (float32 and double), as matplotlib's", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\na = plt.hist([.5]*65537, bins=1, range=(0,1), weights=np.array([2**24,1]+[0]*65534+[1], dtype=np.float32))[0]\nplt.close('all')\nb = plt.hist([.5]*65538, bins=1, range=(0,1), weights=[1e16]+[0]*65535+[-1e16,1])[0]\nprint([float(v) for v in a], [float(v) for v in b])");
+  // (Matplotlib 3.11.1: [16777216.0] and [0.0])
+  assert.equal(out, "[16777216.0] [0.0]\n");
+});
+
+test("hist of 1.1 million weighted values over given edges, with a NaN, fits a 96 MiB heap, as on master", () => {
+  const { spawnSync } = require("node:child_process");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", __dirname + "/../src/cli.js", "-c", `
+import matplotlib.pyplot as plt
+x = [0.5] * 1_100_000
+x[550_000] = float("nan")
+print([float(v) for v in plt.hist(x, bins=[0, 1], weights=[2.0] * len(x))[0]])`], { encoding: "utf8", timeout: 300000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1) });
+  assert.equal(r.status, 0, r.stderr);
+  // (Matplotlib 3.11.1: [2199998.0])
+  assert.equal(r.stdout, "[2199998.0]\n");
+});
