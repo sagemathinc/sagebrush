@@ -22,7 +22,8 @@ import { PixelBudget, dataUrl, imageSize, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
-import { createOutputFrames, PACKAGED_SHELL } from "./output-frames.js";
+import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
+import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
@@ -41,30 +42,46 @@ const pageTheme = () => {
   const t = document.documentElement.dataset.theme;
   return t === "dark" || t === "light" || t === "contrast" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 };
+const followTheme = (frames) => {
+  const follow = () => frames.setTheme(pageTheme());
+  follow();
+  new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
+  return frames;
+};
 const outputFrames = () => {
   if (!PACKAGED_SHELL) return null;
-  if (!hostFrames) {
-    const frames = (hostFrames = createOutputFrames({ srcdoc: PACKAGED_SHELL }));
-    const follow = () => frames.setTheme(pageTheme());
-    follow();
-    new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
-  }
-  return hostFrames;
+  return (hostFrames ??= followTheme(createOutputFrames({ srcdoc: PACKAGED_SHELL })));
+};
+// A remote kernel's math (issue #3601): typeset by KaTeX inside the frame, never on this page. Only a frame showing math
+// gets KaTeX (output-frames.js mathSrcdoc: fetched with integrity, inlined into that frame's srcdoc). These frames are
+// their own set, at most MATH_FRAME_CAP live (each parses about 600 KB of srcdoc; the rest wait as placeholders, as any
+// frame past a cap). Until the files are in, or if they can't be, the math is its text.
+export const MATH_FRAME_CAP = 8;
+let mathFramesP = null;
+const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => (srcdoc ? followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP })) : null)));
+const hostText = (el) => {
+  const pre = document.createElement("pre");
+  pre.className = "txt";
+  pre.textContent = (el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "(output from a remote kernel)") + "\n";
+  return el.replaceChildren(pre);
 };
 class HostOutput extends HTMLElement {
   connectedCallback() {
-    const frames = outputFrames();
-    if (!frames || !this.sbOutputs) {
-      const pre = document.createElement("pre");
-      pre.className = "txt";
-      pre.textContent = (this.sbBundle?.["text/plain"] ?? "(output from a remote kernel)") + "\n";
-      return this.replaceChildren(pre);
-    }
+    const math = !!this.sbOutputs?.some((o) => o.kind === "math");
+    const frames = math ? null : outputFrames();
+    if (!this.sbOutputs || (!math && !frames)) return hostText(this);
+    if (!math) return this.place(frames);
+    // (math: its text until the math frames are ready; placed then, if this element is still where it was put)
+    hostText(this);
+    const mine = (this.sbMounting = {});
+    mathFrames().then((f) => { if (f && this.sbMounting === mine && this.isConnected) this.place(f); });
+  }
+  place(frames) {
     this.sbArea = frames.area(`host-${++hostSeq}`, this, { title: "Output from a remote kernel" });
     this.sbArea.render(this.sbOutputs);
   }
-  disconnectedCallback() { this.sbArea?.dispose(); this.sbArea = null; }
+  disconnectedCallback() { this.sbMounting = null; this.sbArea?.dispose(); this.sbArea = null; }
 }
 if (globalThis.customElements && !customElements.get("sb-host-output")) customElements.define("sb-host-output", HostOutput);
 
@@ -372,13 +389,16 @@ export function createNotebook(root, opts = {}) {
   // with the text form until KaTeX has loaded (and if it cannot).
   function appendLatex(box, b) {
     const tex = b["text/latex"].trim().replace(/^\$\$([\s\S]*)\$\$$|^\$([\s\S]*)\$$/, (_, d, i) => d ?? i);
+    // (a remote kernel's math: typeset inside its isolated frame (issue #3601), never by KaTeX on this page's origin,
+    //  which holds the device's keys (#3539); past the frame's TeX cap, or with no shell, its text below)
+    if (drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex.length <= FRAME_PROTOCOL.mathChars) return appendHostOutput(box, b, "math", tex);
     const el = h("div", "latex-out");
     el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, "application/vnd.sagebrush.typeset": "1" };
     const m = h("div", "math display", { textContent: b["text/plain"] ?? tex });
     el.appendChild(m);
     box.appendChild(el);
-    // (a remote kernel's math stays its text: KaTeX would parse a host's TeX on this page's origin, which holds the
-    //  device's keys (#3539); typeset in the isolated frame is the follow-up. A local kernel's is the person's own.)
+    // (a remote kernel's math that couldn't go to a frame stays its text: never KaTeX on this page for a host. A local
+    //  kernel's is the person's own.)
     if (drawingHost) return;
     m.dataset.tex = tex;
     typesetMath(el);

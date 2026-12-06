@@ -16,9 +16,10 @@
 // before JSON.parse); outputsPerRender: the outputs of one cell area; heightPx: a
 // reported height (larger is refused).
 export const VERSION = 1;
-export const LIMITS = Object.freeze({ messageChars: 4 * 1024 * 1024, outputsPerRender: 64, idChars: 64, heightPx: 32768, reasonChars: 200 });
-// (a render's output kinds: what the shell knows how to draw; phase 1 migrates no MIME)
-export const KINDS = Object.freeze(["html", "svg", "text"]);
+// mathChars: a "math" output's TeX (issue #3601; auth's cap): longer is never sent as math, the host shows its text form.
+export const LIMITS = Object.freeze({ messageChars: 4 * 1024 * 1024, outputsPerRender: 64, idChars: 64, heightPx: 32768, reasonChars: 200, mathChars: 64 * 1024 });
+// (a render's output kinds: what the shell knows how to draw; "math" is TeX, typeset by KaTeX in a math frame only)
+export const KINDS = Object.freeze(["html", "svg", "text", "math"]);
 export const THEMES = Object.freeze(["light", "dark", "contrast"]);
 
 const SHAPES = {
@@ -44,7 +45,7 @@ const CHECK = {
   reason: (v) => typeof v === "string" && v.length <= LIMITS.reasonChars,
   theme: (v) => THEMES.includes(v),
   outputs: (v) => Array.isArray(v) && v.length <= LIMITS.outputsPerRender && new Set(v.map((o) => o?.id)).size === v.length &&
-    v.every((o) => o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length === 3 && isId(o.id) && KINDS.includes(o.kind) && typeof o.body === "string"),
+    v.every((o) => o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length === 3 && isId(o.id) && KINDS.includes(o.kind) && typeof o.body === "string" && (o.kind !== "math" || o.body.length <= LIMITS.mathChars)),
 };
 
 /** A message for `dir` ("to-frame" | "to-host"), as the string to post; throws if the schema doesn't allow it. */

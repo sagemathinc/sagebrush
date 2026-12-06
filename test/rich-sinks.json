@@ -285,11 +285,15 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)) } }); #0": {
+  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } }); #0": {
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/notebook/notebook.js :: outputFrames :: const frames = (hostFrames = createOutputFrames({ srcdoc: PACKAGED_SHELL })); #0": {
+  "web/notebook/notebook.js :: outputFrames :: return (hostFrames ??= followTheme(createOutputFrames({ srcdoc: PACKAGED_SHELL }))); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: mathFrames :: const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => (srcdoc ? followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP })) : null))); #0": {
    "kind": "renderer",
    "owner": "renderer"
   },
@@ -449,7 +453,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/output-shell/build.mts :: buildOutputShell :: export async function buildOutputShell(build: (o: any) => Promise<any>, entry: string): Promise<{ hosted: string; srcdoc: string; scriptHash: string; styleHash: string }> { #0": {
+  "web/output-shell/build.mts :: buildOutputShell :: export async function buildOutputShell(build: (o: any) => Promise<any>, entry: string, math: { scriptHash: string; styleHash: string } | null = null): Promise<{ hosted: string; srcdoc: string; scriptHash: string; styleHash: string; scriptHashes: string[]; styleHashes: string[] }> { #0": {
    "kind": "renderer",
    "owner": "renderer"
   },
