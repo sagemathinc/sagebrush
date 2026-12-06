@@ -6,11 +6,15 @@
 use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt};
 use num_traits::Signed;
 
-/// Row entries, w little-endian limbs each, two's complement.
+/// Row entries, w little-endian limbs each, two's complement, with the
+/// largest entry's `entry_bits` kept as the entries change (every write goes
+/// through these methods; the L^2 row operations ask it several times a row
+/// operation, where scanning the row cost about as much as the operation).
 #[derive(Clone, Debug)]
 pub struct WRow {
     pub w: usize,
-    pub v: Vec<u64>,
+    v: Vec<u64>,
+    bits: u64,
 }
 
 /// Negate a two's complement number in place.
@@ -64,7 +68,8 @@ impl WRow {
                 negate(c);
             }
         }
-        WRow { w, v }
+        let bits = v.chunks_exact(w).map(entry_bits).max().unwrap_or(0);
+        WRow { w, v, bits }
     }
 
     pub fn from_i64(a: &[i64], w: usize) -> WRow {
@@ -76,7 +81,8 @@ impl WRow {
                 *l = ext;
             }
         }
-        WRow { w, v }
+        let bits = v.chunks_exact(w).map(entry_bits).max().unwrap_or(0);
+        WRow { w, v, bits }
     }
 
     /// The same entries in w2 >= w limbs (sign-extended).
@@ -119,7 +125,7 @@ impl WRow {
 
     /// An upper bound of the bits of the largest |entry|.
     pub fn max_bits(&self) -> u64 {
-        self.v.chunks_exact(self.w).map(entry_bits).max().unwrap_or(0)
+        self.bits
     }
 
     pub fn to_big(&self) -> Vec<BigInt> {
@@ -173,6 +179,7 @@ impl WRow {
     pub fn sub_mul(&mut self, o: Src<'_>, x: i64) {
         let w = self.w;
         let (xa, sub) = (x.unsigned_abs(), x >= 0);
+        let mut bits = 0;
         for (e, u) in self.v.chunks_exact_mut(w).enumerate() {
             let (mut mc, mut bc) = (0u64, false);
             for (i, ui) in u.iter_mut().enumerate() {
@@ -192,7 +199,10 @@ impl WRow {
                     bc = b1 || b2;
                 }
             }
+            // (the entry's new size, while its limbs are at hand)
+            bits = bits.max(entry_bits(u));
         }
+        self.bits = bits;
     }
 }
 
@@ -320,6 +330,11 @@ mod tests {
 
     /// sub_mul, widen, shifted and the conversions agree with big integers
     /// on random rows of mixed signs, widths and multipliers.
+    /// The largest entry's bits by scanning, against which the kept value is checked.
+    fn scan(r: &WRow) -> u64 {
+        r.v.chunks_exact(r.w).map(entry_bits).max().unwrap_or(0)
+    }
+
     #[test]
     fn limb_rows_agree_with_big_integers() {
         let mut seed = 0x2545_f491_4f6c_dd1du64;
@@ -355,14 +370,17 @@ mod tests {
             let want: Vec<BigInt> = a.iter().zip(&b).map(|(u, v)| u - v * BigInt::from(x)).collect();
             assert_eq!(wa.to_big(), want, "case {case}");
             assert!(want.iter().all(|y| y.bits() <= wa.max_bits()));
+            assert_eq!(wa.max_bits(), scan(&wa), "case {case}: the kept bits after sub_mul");
             // machine-integer source
             let s: Vec<i64> = (0..n).map(|_| rnd() as i64 >> (rnd() % 64)).collect();
             wa.sub_mul(Src::S(&s), x);
             let want: Vec<BigInt> = want.iter().zip(&s).map(|(u, &v)| u - BigInt::from(v) * BigInt::from(x)).collect();
             assert_eq!(wa.to_big(), want, "case {case} S");
+            assert_eq!(wa.max_bits(), scan(&wa), "case {case}: the kept bits after sub_mul (S)");
             let mb = wa.max_bits();
             wa.narrow(WRow::width_for(mb));
             assert_eq!(wa.to_big(), want, "case {case} narrowed");
+            assert_eq!(wa.max_bits(), scan(&wa), "case {case}: the kept bits after narrow");
             // shifted: floor(y / 2^sh) for sh leaving 63 bits
             let sh = wa.max_bits().saturating_sub(63);
             let sh2 = wa.max_bits().saturating_sub(120);
