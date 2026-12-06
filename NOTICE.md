@@ -179,7 +179,8 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 ### NumPy (BSD 3-Clause)
 
 `lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
-`linspace` in `numpy/_core/function_base.py` and `histogram` in `numpy/lib/_histograms_impl.py`),
+`linspace` in `numpy/_core/function_base.py` and `histogram` in `numpy/lib/_histograms_impl.py`; and
+`_pairwise_sum`, a sum as NumPy's, from its pairwise summation in `numpy/_core/src/umath/loops_utils.h.src`),
 `lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from

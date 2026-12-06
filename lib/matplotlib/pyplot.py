@@ -2102,7 +2102,7 @@ class Axes:
         # (a NaN is dropped with its weight, as matplotlib's: each value keeps its own weight; the values are read
         # in place, no list of the kept ones, so a long sample needs no more memory than before)
         data = _list(x)
-        ws = _list(weights) if weights is not None else None
+        ws, wkind, wrap = _hist_weights(weights, len(data))
         # (float32 data: NumPy's edges for a bin count are float32 and the bin index is found in float32, from the
         # data's own limits, or with an explicit range in double from the float32 offset)
         f32 = str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
@@ -2113,6 +2113,19 @@ class Axes:
             if v == v:
                 lo = v if lo is None or v < lo else lo
                 hi = v if hi is None or v > hi else hi
+        if isinstance(bins, int):
+            # (NumPy's checks of a bin count's range, in its order: matplotlib passes it the data's range)
+            if range is None and lo is None and data:
+                raise ValueError("autodetected range of [nan, nan] is not finite")
+            if range is not None:
+                if range[0] > range[1]:
+                    raise ValueError("max must be larger than min in range parameter.")
+                if not (math.isfinite(range[0]) and math.isfinite(range[1])):
+                    raise ValueError("supplied range of [%s, %s] is not finite" % (range[0], range[1]))
+            elif lo is not None and not (math.isfinite(lo) and math.isfinite(hi)):
+                raise ValueError("supplied range of [%s, %s] is not finite" % (float(lo), float(hi)))
+            if bins < 1:
+                raise ValueError("`bins` must be positive, when an integer")
         lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
@@ -2124,16 +2137,34 @@ class Axes:
             # (values kept between the range's own ends, not the edges: an overflowing range's first edge is NaN)
             first, last = (_f32(lo), _f32(hi)) if f32 else (float(lo), float(hi))
         else:
-            edges = [float(b) for b in bins]
+            raw = bins.tolist() if hasattr(bins, "tolist") else list(bins)
+            # (compared as NumPy's array of them: integers exactly, a mix with floats as floats)
+            cmp = raw if all(isinstance(b, int) for b in raw) else [float(b) for b in raw]
+            if any(cmp[i] > cmp[i + 1] for i in builtin_range(len(cmp) - 1)):
+                raise ValueError("`bins` must increase monotonically, when an array")
+            edges = [float(b) for b in raw]
             first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
-        nb = len(edges) - 1
-        counts = [0.0] * nb
-        for i, v in enumerate(data):
+        nb = max(len(edges) - 1, 0)
+
+        def place(v):
+            # (a value's bin, or None outside: NumPy's index for a bin count, its search over given edges)
             v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
-            if v != v or v < first or v > last:
-                continue
-            k = _uniform_bin(v, edges, nb, float(lo), float(hi), kind) if isinstance(bins, int) else _bisect(edges, v)
-            counts[k] += ws[i] if ws else 1.0
+            if nb == 0 or v != v or v < first or v > last:
+                return None
+            return _uniform_bin(v, edges, nb, float(lo), float(hi), kind) if isinstance(bins, int) else _bisect(edges, v)
+        if ws is not None and not isinstance(bins, int):
+            # (weights over bins given as edges: NumPy's sums of the weights in value order, in the weights' own
+            # type, differenced at the edges, so a small weight beside a large one is lost as NumPy loses it)
+            counts = _hist_cumulative_sums(data, ws, wkind, wrap, edges)
+        elif ws is not None:
+            # (over a bin count: NumPy's sums of doubles in blocks of 65536, added into counts of the weights' type)
+            counts = _hist_block_sums(data, ws, wkind, wrap, nb, place)
+        else:
+            counts = [0.0] * nb
+            for v in data:
+                k = place(v)
+                if k is not None:
+                    counts[k] += 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
             # total is IEEE's inf or nan, not an error)
@@ -2141,10 +2172,16 @@ class Axes:
                 if b:
                     return a / b
                 return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
-            total = sum(counts)
+            # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
+            # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
+            if wkind == "i":
+                total = wrap.total(sum(counts))
+            else:
+                total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if f32 and isinstance(bins, int) else (
                 lambda i: edges[i + 1] - edges[i])
-            counts = [fdiv(fdiv(c, width(i)), total) for i, c in enumerate(counts)]
+            counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
+        counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
             # from the right, anything else true from the left)
@@ -4159,6 +4196,144 @@ def _uniform_bin(v, edges, n, lo, hi, kind=None):
     if v >= edges[k + 1] and k != n - 1:
         k += 1
     return k
+
+
+def _hist_weights(weights, n):
+    """hist's weights, checked as matplotlib checks them against a sample of n values: their list, their kind
+    ("i" integers, "f4" float32, "f8" doubles: the type NumPy sums them in) and, for integers, the wrap of their
+    type (int8 to int64, unsigned too: NumPy's integer sums overflow); (None, None, None) without weights"""
+    if weights is None:
+        return None, None, None
+    dt = getattr(weights, "dtype", None)
+    nd = getattr(weights, "ndim", None)
+    if nd == 0:
+        raise TypeError("len() of unsized object")
+    if dt is None and not hasattr(weights, "__len__"):
+        raise TypeError("object of type '%s' has no len()" % type(weights).__name__)
+    if nd is not None and nd >= 2:
+        # (a 2-D array is datasets by column, as matplotlib reads it: one column is this sample's weights)
+        if nd != 2 or weights.shape[1] != 1:
+            raise ValueError("weights should have the same shape as x")
+        weights = weights.ravel()
+    vals = weights.tolist() if hasattr(weights, "tolist") else weights
+    if dt is None and len(vals) == 1 and isinstance(vals[0], (list, tuple)):
+        vals = vals[0]  # (one dataset's weights in a list, as matplotlib takes them)
+    if len(vals) != n:
+        raise ValueError("weights should have the same shape as x")
+    name = str(dt) if dt is not None else None
+    if name is None and vals and all(str(getattr(w, "dtype", "")) == "float32" for w in vals):
+        name = "float32"  # (a list of float32 scalars is a float32 array to NumPy)
+    if name is None and vals and all(isinstance(w, int) for w in vals):
+        # (Python integers as NumPy types them: each one int64 if it fits, else uint64, else an exact object; the
+        # array int64 or uint64 when all of them are, objects when one is, else float64, int64 and uint64's promotion)
+        lo_w, hi_w = min(vals), max(vals)
+        if -(1 << 63) <= lo_w and hi_w < (1 << 63):
+            name = "int64"
+        elif lo_w >= (1 << 63) and hi_w < (1 << 64):
+            name = "uint64"
+        elif hi_w >= (1 << 64) or lo_w < -(1 << 63):
+            name = "object"
+    if name == "object" and vals and all(isinstance(w, int) for w in vals):
+        def exact(v):
+            return v
+        exact.total = exact
+        return [int(w) for w in vals], "i", exact
+    if name is not None and (name.startswith(("int", "uint")) or name == "bool"):
+        bits = 8 if name == "bool" else int("".join(c for c in name if c.isdigit()) or 64)
+        signed = name.startswith("int")
+
+        def wrapper(bits):
+            m = 1 << bits
+
+            def wrap(v):
+                v %= m
+                return v - m if signed and v >= m >> 1 else v
+            return wrap
+        wrap = wrapper(bits)
+        # (a sum of the counts, as NumPy's: in 64 bits for a narrower integer type, signed or not as the type is)
+        wrap.total = wrapper(64)
+        return [int(w) for w in vals], "i", wrap
+    kind = "f4" if name == "float32" else "f8"
+    if not all(type(w) is float for w in vals):
+        vals = [float(w) for w in vals]
+    return vals, kind, None
+
+
+def _pairwise_sum(vals, rnd):
+    """NumPy's sum of an array (ported from NumPy 2.5.1's pairwise summation, BSD-3-Clause; NOTICE.md): under 8
+    values added in order; up to 128 in eight running sums, combined in pairs, then the rest in order; beyond,
+    the two halves (the first a multiple of 8 long) summed so and added; every addition rounded by rnd"""
+    n = len(vals)
+    if n < 8:
+        res = rnd(0.0)
+        for v in vals:
+            res = rnd(res + v)
+        return res
+    if n <= 128:
+        r = [rnd(v) for v in vals[:8]]
+        i = 8
+        while i < n - n % 8:
+            r = [rnd(r[j] + vals[i + j]) for j in builtin_range(8)]
+            i += 8
+        res = rnd(rnd(rnd(r[0] + r[1]) + rnd(r[2] + r[3])) + rnd(rnd(r[4] + r[5]) + rnd(r[6] + r[7])))
+        for v in vals[i:]:
+            res = rnd(res + v)
+        return res
+    n2 = n // 2
+    n2 -= n2 % 8
+    return rnd(_pairwise_sum(vals[:n2], rnd) + _pairwise_sum(vals[n2:], rnd))
+
+
+def _hist_cumulative_sums(data, ws, kind, wrap, edges):
+    """NumPy's histogram of weights over explicit edges: in blocks of 65536 values, the values sorted (a NaN
+    last), their weights' running sums (in float32 for float32 weights, wrapping integers' type), each edge's sum
+    found (the last edge inclusive) and added up, the bins the differences of the edges' sums.  (Equal values
+    stay in the order given; NumPy's sort leaves them in no set order, which its sums can show only when
+    weights cancel to the last digit.)"""
+    import bisect
+    if kind == "i":
+        rnd, zero = wrap, 0
+    else:
+        rnd, zero = (_f32 if kind == "f4" else (lambda v: v)), 0.0
+    cum = [zero] * len(edges)
+    block = 65536
+    for b in builtin_range(0, len(data), block):
+        pairs = [(float(data[i]), ws[i]) for i in builtin_range(b, min(b + block, len(data)))]
+        pairs.sort(key=lambda p: (p[0] != p[0], p[0] if p[0] == p[0] else 0.0))
+        nan_at = next((k for k, p in enumerate(pairs) if p[0] != p[0]), len(pairs))
+        run, acc = [zero], zero
+        for _, w in pairs:
+            acc = rnd(acc + w)
+            run.append(acc)
+        finite = [p[0] for p in pairs[:nan_at]]
+        for j, e in enumerate(edges):
+            k = bisect.bisect_right(finite, e) if j == len(edges) - 1 else bisect.bisect_left(finite, e)
+            cum[j] = rnd(cum[j] + run[k])
+    return [rnd(cum[j + 1] - cum[j]) for j in builtin_range(len(edges) - 1)]
+
+
+def _hist_block_sums(data, ws, kind, wrap, nb, place):
+    """NumPy's histogram of weights over a bin count: in blocks of 65536 values, each bin's weights summed in
+    doubles (its bincount), then added into counts of the weights' type (float32 rounded, integers wrapped);
+    place(v) is a value's bin, or None outside"""
+    if kind == "i":
+        # (NumPy's block of doubles cast to the integers' type, truncated, then added exactly)
+        rnd, zero = None, 0
+    else:
+        rnd, zero = (_f32 if kind == "f4" else (lambda v: v)), 0.0
+    counts = [zero] * nb
+    block = 65536
+    for b in builtin_range(0, len(data), block):
+        bc = [0.0] * nb
+        for i in builtin_range(b, min(b + block, len(data))):
+            k = place(data[i])
+            if k is not None:
+                bc[k] += ws[i]
+        if kind == "i":
+            counts = [wrap(counts[k] + int(bc[k])) for k in builtin_range(nb)]
+        else:
+            counts = [rnd(counts[k] + bc[k]) for k in builtin_range(nb)]
+    return counts
 
 
 def _bisect(edges, v):
