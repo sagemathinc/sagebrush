@@ -1802,8 +1802,9 @@ class Axes:
             edges = [lo + (hi - lo) * i / bins for i in builtin_range(bins + 1)]
         else:
             raw = bins.tolist() if hasattr(bins, "tolist") else list(bins)
-            # (compared as given, as NumPy compares the array: integers exactly)
-            if any(raw[i] > raw[i + 1] for i in builtin_range(len(raw) - 1)):
+            # (compared as NumPy's array of them: integers exactly, a mix with floats as floats)
+            cmp = raw if all(isinstance(b, int) for b in raw) else [float(b) for b in raw]
+            if any(cmp[i] > cmp[i + 1] for i in builtin_range(len(cmp) - 1)):
                 raise ValueError("`bins` must increase monotonically, when an array")
             edges = [float(b) for b in raw]
         nb = max(len(edges) - 1, 0)
@@ -1832,7 +1833,7 @@ class Axes:
             # adds them (float32 for float32 weights); from 8, where NumPy adds in parallel lanes, Python's
             # compensated sum (rounded to float32 for float32 weights), so a weight beside its opposite cancels)
             if wkind == "i":
-                total = wrap(sum(counts))
+                total = wrap.total(sum(counts))
             elif len(counts) < 8:
                 total = 0.0
                 for c in counts:
@@ -3596,15 +3597,34 @@ def _hist_weights(weights, n):
     if name is None and vals and all(str(getattr(w, "dtype", "")) == "float32" for w in vals):
         name = "float32"  # (a list of float32 scalars is a float32 array to NumPy)
     if name is None and vals and all(isinstance(w, int) for w in vals):
-        name = "int64"
+        # (Python integers as NumPy types them: int64 if they fit, else uint64 if none is negative, else exact
+        # objects when one is past both, else float64)
+        lo_w, hi_w = min(vals), max(vals)
+        if -(1 << 63) <= lo_w and hi_w < (1 << 63):
+            name = "int64"
+        elif lo_w >= 0 and hi_w < (1 << 64):
+            name = "uint64"
+        elif hi_w >= (1 << 64) or lo_w < -(1 << 63):
+            name = "object"
+    if name == "object" and vals and all(isinstance(w, int) for w in vals):
+        def exact(v):
+            return v
+        exact.total = exact
+        return [int(w) for w in vals], "i", exact
     if name is not None and (name.startswith(("int", "uint")) or name == "bool"):
         bits = 8 if name == "bool" else int("".join(c for c in name if c.isdigit()) or 64)
         signed = name.startswith("int")
-        m = 1 << bits
 
-        def wrap(v):
-            v %= m
-            return v - m if signed and v >= m >> 1 else v
+        def wrapper(bits):
+            m = 1 << bits
+
+            def wrap(v):
+                v %= m
+                return v - m if signed and v >= m >> 1 else v
+            return wrap
+        wrap = wrapper(bits)
+        # (a sum of the counts, as NumPy's: in 64 bits for a narrower integer type, signed or not as the type is)
+        wrap.total = wrapper(64)
         return [int(w) for w in vals], "i", wrap
     kind = "f4" if name == "float32" else "f8"
     if not all(type(w) is float for w in vals):
@@ -3645,7 +3665,8 @@ def _hist_block_sums(data, ws, kind, wrap, edges):
     doubles (its bincount), then added into counts of the weights' type (float32 rounded, integers wrapped)"""
     nb = max(len(edges) - 1, 0)
     if kind == "i":
-        rnd, zero = (lambda v: wrap(int(v))), 0
+        # (NumPy's block of doubles cast to the integers' type, truncated, then added exactly)
+        rnd, zero = None, 0
     else:
         rnd, zero = (_f32 if kind == "f4" else (lambda v: v)), 0.0
     counts = [zero] * nb
@@ -3657,7 +3678,10 @@ def _hist_block_sums(data, ws, kind, wrap, edges):
             if nb == 0 or v != v or v < edges[0] or v > edges[-1]:
                 continue
             bc[_bisect(edges, v)] += ws[i]
-        counts = [rnd(counts[k] + bc[k]) for k in builtin_range(nb)]
+        if kind == "i":
+            counts = [wrap(counts[k] + int(bc[k])) for k in builtin_range(nb)]
+        else:
+            counts = [rnd(counts[k] + bc[k]) for k in builtin_range(nb)]
     return counts
 
 
