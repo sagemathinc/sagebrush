@@ -213,6 +213,16 @@ try {
   const kept2 = await ev(`[getSelection().toString(), !!sagebrush.notebook.cells()[0].md.querySelector("pre.code code .hf")]`);
   ok(picked.startsWith("answer = c(42)") && kept1[0] === picked && kept1[1] && kept2[0] === picked && !kept2[1],
     "a selection in an unlabelled fence stays selected through Python to R and R to Python, as the fence is drawn again: " + J({ picked, kept1, kept2 }));
+  // (and a selection from the paragraph before into the fence keeps both ends)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "s2", type: "markdown", code: "before\n\n```\nanswer = c(42)\n```\n\nafter" }] })}), 1)`);
+  await until(allRendered, 15000);
+  const across = await ev(`(() => { const md = sagebrush.notebook.cells()[0].md, p = md.querySelector("p"), code = md.querySelector("pre.code code"); const r = document.createRange(); r.setStart(p.firstChild, 2); r.setEnd(code, code.childNodes.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()`);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  const across1 = await ev("getSelection().toString()");
+  await ev(`(sagebrush.notebook.setMode("python"), 1)`);
+  const across2 = await ev("getSelection().toString()");
+  ok(/^fore\s+answer = c\(42\)/.test(across) && across1 === across && across2 === across,
+    "...and one from the paragraph before into the fence keeps both its ends, both ways: " + J({ across, across1, across2 }));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
