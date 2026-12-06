@@ -1,0 +1,35 @@
+{
+  "name": "@sagebrush/numba",
+  "version": "0.1.0",
+  "kind": "optional",
+  "sagebrush": ">=0.10.0",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "numba",
+      "numba.config",
+      "numba.core",
+      "numba.core.errors",
+      "numba.cuda",
+      "numba.experimental",
+      "numba.typed",
+      "numba.types"
+    ]
+  },
+  "requires": [],
+  "private_prefix": "_nb_",
+  "distribution": "numba",
+  "files": {
+    "py/numba/__init__.py": "bfd70dd63b8fa7baee9a54f5da1553ee17275f19f3afc4705bee3f2643ea253c",
+    "py/numba/config.py": "44e87d490bd23aff68f990ddfb1ad2c3cd564ea6d5d04f9aead740255d725b1a",
+    "py/numba/core/__init__.py": "9f7c46ad30bd4bb3cd869964b549626e79e63eea8c5c37905caddbb8db86ed61",
+    "py/numba/core/errors.py": "dae95a451757cc27b72a1a21909eee49092f287c6d5b63b78263ea26d9887c2b",
+    "py/numba/cuda.py": "69e118fd90054676322c118f000a8039e5ff0f88a1317038dd81b6aadbfb8938",
+    "py/numba/experimental.py": "ba676ee14eaa7791f7861be91d384e929e7b1379b9626abd26caf888b488b245",
+    "py/numba/typed.py": "dde1d4fa1d73facfba3f7c8d40f2f7ec2346c5fd2a0d595546cbadac70dd9a25",
+    "py/numba/types.py": "b42fd46e015c018b2f4df24913b25a2823da0bf940326ba82492dd0ff682b8a5"
+  }
+}

@@ -462,7 +462,16 @@ function binaryNumeric(a: any, b: any, op: string): any {
   return NotImplemented;
 }
 
+// Is x a builtin int, bool or float held as a JS primitive (a bigint past
+// 2^53 among them)? Their types have no in-place methods and no subclass
+// to give way to, so between two of them an in-place operator is the binary
+// one, its fast path included (#3445)
+function numPrim(x: any): boolean {
+  const t = typeof x;
+  return t === "number" || t === "bigint" || t === "boolean";
+}
 function inplace(a: any, b: any, op: string, iname: string): any {
+  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
   const f = special(a, iname);
   if (f !== undefined) {
     const r = f(a, b);
@@ -1087,6 +1096,12 @@ export function bytearrayInplaceRepeat(b: PyByteArray, n: any, direct = false): 
 // the left operand, else of the right one
 export function imul(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return mul(a, b);
+  return imulSlow(a, b);
+}
+function imulSlow(a: any, b: any): any {
+  // (a big int, a bool, or one with a float: the binary multiply, not
+  // int's __mul__ through dispatch)
+  if (numPrim(a) && numPrim(b)) return mul(a, b);
   // (an exact list by an int: no method can intervene)
   if (Array.isArray(a) && (a as any).$cls === undefined && (a as any).$t !== true && typeof b === "number") return listInplaceRepeat(a, b);
   if (!nativeSeqMethod(a, "__imul__")) {
@@ -2751,7 +2766,7 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
 export function arrSet(o: any[], k: any, v: any): void {
   if (typeof k === "number" && k >= 0 && k < o.length && isInt(k)) o[k] = v;
   else if (k instanceof PySlice) setSlice(o, k, v);
-  else o[seqIndex(k, o.length, "list")] = v;
+  else o[seqIndexIn(seqIndexRaw(k, "list"), o.length, "list assignment")] = v;
 }
 
 export function setitem(o: any, k: any, v: any): void {
@@ -2771,7 +2786,7 @@ export function setitem(o: any, k: any, v: any): void {
       return;
     }
     if (k instanceof PySlice) return setSlice(o, k, v);
-    o[seqIndex(k, o.length, "list")] = v;
+    o[seqIndexIn(seqIndexRaw(k, "list"), o.length, "list assignment")] = v;
     return;
   }
   if (o instanceof PyDict && o.$cls === T.dict) {
@@ -2878,7 +2893,7 @@ export function arrDel(o: any[], k: any): void {
       }
       return;
     }
-    o.splice(seqIndex(k, o.length, "list"), 1);
+    o.splice(seqIndexIn(seqIndexRaw(k, "list"), o.length, "list assignment"), 1);
     return;
   }
 }

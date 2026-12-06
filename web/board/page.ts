@@ -102,6 +102,9 @@ const SHIPPED: Record<string, string> = typeof __SB_SHIPPED_BOARDS__ !== "undefi
 import { within } from "./idb-open";
 import { latexOn } from "../latex/boot";
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
+import { tauri } from "../tauri-ipc";
+// (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
+const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
 // board's value is still saved as before, through Workspace.write, and its TimeTravel by a store that follows the
 // fence's phase ({followPhase}), so the journal's activation doesn't stop them; a board page from before this build
@@ -118,7 +121,7 @@ const q = new URLSearchParams(location.search);
   const link = pairLink();
   // (only the bare form, nothing else in the address, its hash included; the code handed over within this tab, never in
   //  the next URL (pair-handoff.ts); if it can't be stored, the person pairs here, as before)
-  if (link && !location.search && !location.hash && !embedded() && !(window as any).__TAURI__ && handOver(link)) {
+  if (link && !location.search && !location.hash && !embedded() && !TAURI && handOver(link)) {
     location.replace(new URL("../", import.meta.url).href);
     await new Promise(() => {});
   }
@@ -234,11 +237,11 @@ const ws: Workspace | null = embedded() || q.has("items") || q.has("strokes") ||
 if (!ws) wsAbandoned = true;
 // (the desktop app: its files are on disk, this workspace their copy for this launch; web/workspace/disk-mirror.ts:
 // a quit or a page left waits for them to be on disk, and a disk that can't be read leaves nothing to edit here)
-const desktopApp = !!ws && !!(window as any).__TAURI__ && (window as any).__SB_DESKTOP_APP__ === true;
+const desktopApp = !!ws && !!TAURI && (window as any).__SB_DESKTOP_APP__ === true;
 const desktopModule = () => import(new URL("../sagebrush-desktop.js", location.href).href);
 let diskMirror: any = null;
 if (desktopApp) {
-  const invoke = (c: string, a?: any, o?: any) => (window as any).__TAURI__.core.invoke(c, a, o);
+  const invoke = (c: string, a?: any, o?: any) => TAURI!.core.invoke(c, a, o);
   try { diskMirror = await (await desktopModule()).diskWorkspace(ws, invoke); } catch (e) {
     console.warn("disk workspace:", e);
     const shade = Object.assign(document.createElement("div"), { id: "sb-disk-blocked", role: "alertdialog" });
@@ -248,11 +251,11 @@ if (desktopApp) {
     shade.append(box);
     document.body.append(shade);
   }
-  void desktopModule().then((d) => d.drainOnQuit({ mirror: () => diskMirror, invoke, listen: (ev: string, f: () => void) => (window as any).__TAURI__.event.listen(ev, f), freeze: () => document.body.setAttribute("inert", ""), flushEditor: () => wsFlush() })).catch((e) => console.warn("quit:", e));
+  void desktopModule().then((d) => d.drainOnQuit({ mirror: () => diskMirror, invoke, listen: (ev: string, f: () => void) => TAURI!.event.listen(ev, f), freeze: () => document.body.setAttribute("inert", ""), flushEditor: () => wsFlush() })).catch((e) => console.warn("quit:", e));
 }
 // (the desktop app: the folder its workspace is kept in, for the Storage panel to say (#1539))
 let boardWsFolder: string | undefined;
-if (desktopApp) (window as any).__TAURI__.core.invoke("disk_where").then((p: unknown) => { if (typeof p === "string") boardWsFolder = p; }, () => {});
+if (desktopApp) TAURI!.core.invoke("disk_where").then((p: unknown) => { if (typeof p === "string") boardWsFolder = p; }, () => {});
 /** To `url`, once this page's changes are on disk (the desktop app; elsewhere at once). */
 async function leaveTo(url: string) {
   if (diskMirror && !(await (await desktopModule()).beforeLeave(diskMirror, () => wsFlush()))) return;
@@ -404,7 +407,7 @@ const local = /^local:[0-9a-f]{12}$/.test(source);
 // (whether a board's code runs in the runner here: an opaque-origin sandboxed frame, design/runner.md; ?runner=0 only
 // on a loopback host, for tests: elsewhere a link could add it to someone else's code; in every browser but WebKit's,
 // as on the notebook page: notebook/runner-browser.js; not yet in the desktop app)
-const runnerHere = !(q.get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !(window as any).__TAURI__;
+const runnerHere = !(q.get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !TAURI;
 // (a document's history in this browser: by its source and its name beside it)
 const historyKey = (id: string | null) => "board:" + storeName + (id ? ":" + id : "");
 // The board journal (DEV-only; journal.ts): a board of the workspace is saved through the
@@ -483,11 +486,11 @@ const file = !!embedded();
 // (?gate=0, for tests of the engine in a plain worker, the gate not theirs to test: only on an http: page of a loopback
 // host, never the desktop app's, capability.ts testSwitch; the gate on every page of this origin, its storage readable
 // or not, gateHere)
-const gateOff = testSwitch(q, "gate", location, !!(window as any).__TAURI__);
+const gateOff = testSwitch(q, "gate", location, !!TAURI);
 const holdsStorage = gateHere({ file, origin: location.origin, gateOff });
 // (the board this page shows as Sagebrush shipped it, if it is one of its examples: capability.ts's shipped approval)
 let shippedOriginal: BoardDoc | null = null;
-const runnerPill = createRunnerPill({ enabled: !file && !(window as any).__TAURI__ && q.get("runner-info") === "1" });
+const runnerPill = createRunnerPill({ enabled: !file && !TAURI && q.get("runner-info") === "1" });
 // (the frame other sites show a board in, /frame/board/ (export.ts
 // frameHtml, design/frame.md): an exported page whose document its parent
 // posts, its engine the one it was built with, from the site it is served
@@ -1132,13 +1135,13 @@ function openEntry(e: Entry, how: "here" | "tab") {
   const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : "/?nb=" + encodeURIComponent(e.ref!);
   // (in the app, a new window of its own, by the document's path; one another window shows brought to the front instead:
   // app/src-tauri/src/windows.rs window_open, #1541)
-  if (how === "tab" && desktopApp) return void (window as any).__TAURI__.core.invoke("window_open", { at: "/?wsopen=" + encodeURIComponent(e.path), doc: e.path }).catch((err: any) => alert(`${e.path} didn't open in a new window: ${err?.message ?? err}`));
+  if (how === "tab" && desktopApp) return void TAURI!.core.invoke("window_open", { at: "/?wsopen=" + encodeURIComponent(e.path), doc: e.path }).catch((err: any) => alert(`${e.path} didn't open in a new window: ${err?.message ?? err}`));
   if (how === "tab") return void window.open(url, "_blank", "noopener");
   if (e.kind === "board" && e.ref === source.slice(6)) return;
   // (in the app, a notebook or board another window shows: that window to the front instead, app/src-tauri/src/windows.rs
   // window_claim, #1541)
   if (desktopApp && (e.kind === "notebook" || e.kind === "board")) {
-    void (window as any).__TAURI__.core.invoke("window_claim", { doc: e.path }).then((at: string | null) => { if (at == null) void leaveFor(url, nameOf(e.path)); }, () => void leaveFor(url, nameOf(e.path)));
+    void TAURI!.core.invoke("window_claim", { doc: e.path }).then((at: string | null) => { if (at == null) void leaveFor(url, nameOf(e.path)); }, () => void leaveFor(url, nameOf(e.path)));
     return;
   }
   void leaveFor(url, nameOf(e.path));
@@ -1290,7 +1293,7 @@ const host: BoardHost = {
   // (Sagebrush's board page: the one File menu as the notebook's, what it can't do here disabled)
   fullFileMenu: true,
   // (File ▸ New window: the app's page in a window of its own, #1541)
-  ...(desktopApp ? { newWindow: () => void (window as any).__TAURI__.core.invoke("window_open", { at: "/" }).catch((err: any) => alert(`A new window didn't open: ${err?.message ?? err}`)) } : {}),
+  ...(desktopApp ? { newWindow: () => void TAURI!.core.invoke("window_open", { at: "/" }).catch((err: any) => alert(`A new window didn't open: ${err?.message ?? err}`)) } : {}),
   // (the gate on code by capability, capability.ts: in the runner its code runs, whoever wrote it; unconfined, only if
   // approved by the person. The interim pause of a board brought in from a file is gone with it. Only on a page that
   // holds the person's storage: not a downloaded file, whose page is its own origin, nor a sandboxed frame, which has
@@ -1302,7 +1305,7 @@ const host: BoardHost = {
     ref: local ? source.slice(6) : "source:" + storeName.slice(0, 512),
     shipped: () => shippedOriginal,
     // (the desktop app forgets this page's storage at quit: an approval kept in grants.json too, beside the grants)
-    approved: () => { if (desktopApp && ws) void desktopModule().then((d) => d.saveGrants(ws!, (c: string, a?: any) => (window as any).__TAURI__.core.invoke(c, a))).catch((e) => console.warn("grants.json:", e)); },
+    approved: () => { if (desktopApp && ws) void desktopModule().then((d) => d.saveGrants(ws!, (c: string, a?: any) => TAURI!.core.invoke(c, a))).catch((e) => console.warn("grants.json:", e)); },
   } } : {}),
   codeResumed: () => { if (local) unpause(source.slice(6)); },
   store: {
@@ -1672,7 +1675,7 @@ if (offerNotebook) {
 }
 // (an agent on this computer, paired with this page (workspace/agent-ui.ts): ⋯ ▸ Connect an agent…, a ?pair= link, or an
 // agent this browser remembers. Not in the desktop app or a board saved as a file: pages the agent's program doesn't accept)
-if (ws && !file && !(window as any).__TAURI__) {
+if (ws && !file && !TAURI) {
   // (a reload of this tab keeps the agent, from the tab's reload record, while the grant lasts (decided Nov 19 2026))
   const agent = mountAgentPairing(ws, { branches: gitBranches, reload: { scope: { workspace: `sagebrush-workspace/${ws.identity.workspace}`, page: location.origin + location.pathname } } });
   const item = document.querySelector<HTMLButtonElement>('#board [data-sbb="agent"]');
@@ -1831,7 +1834,7 @@ if (ws) {
       // which has no agents page yet (#1542))
       ...(desktopApp ? {} : { agents: () => void leaveFor("/agents/", "Agents") }),
       // (Show in folder, and where the files are: the desktop app's workspace is real files on the computer (#1539))
-      ...(desktopApp ? { reveal: (p: string) => (window as any).__TAURI__.core.invoke("disk_reveal", { path: p }), where: () => boardWsFolder } : {}),
+      ...(desktopApp ? { reveal: (p: string) => TAURI!.core.invoke("disk_reveal", { path: p }), where: () => boardWsFolder } : {}),
       // (the Storage panel's export: its lazy chunk at the site's root, beside the notebook page)
       exportUrl: (f) => new URL("/" + f, location.href).href,
       // (and this board's own saves settled first, as settled() waits for them before the page goes elsewhere:

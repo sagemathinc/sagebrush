@@ -18,6 +18,7 @@ import { rowIcons, ROWICON } from "./sync-rows";
 import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere } from "./row-meta";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
+import { inApp as tauriApp } from "../tauri-ipc";
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
 // copy; elsewhere the define is absent or false, and everything is as before)
 declare const __SB_NO_SYNC__: boolean | undefined;
@@ -305,7 +306,7 @@ export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): vo
 
 export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser {
   // (the desktop app, #1541: "tab" opens a window of the app's own; the page says so, or the app's markers do)
-  const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && !!(globalThis as any).__TAURI__);
+  const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && tauriApp());
   style();
   const w = host.ws;
   let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;

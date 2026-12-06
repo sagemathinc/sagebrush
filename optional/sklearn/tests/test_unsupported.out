@@ -28,3 +28,13 @@ dtype('<U2')
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == cm.int-weights-running-sum-past-2**53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== onehot.sparse-output
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(sparse_output=True) (a SciPy sparse matrix) is not in Sagebrush's sklearn 0.x subset: set sparse_output=False
+== onehot.infrequent
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(min_frequency=..., max_categories=...) (infrequent categories) is not in Sagebrush's sklearn 0.x subset
+== onehot.inverse-transform
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder.inverse_transform is not in Sagebrush's sklearn 0.x subset
+== onehot.structured-dtype
+!! TypeError: Cannot interpret '[('a', 'f8')]' as a data type
+== onehot.string-dtype
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64

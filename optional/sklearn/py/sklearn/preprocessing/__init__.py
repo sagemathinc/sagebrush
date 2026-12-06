@@ -1,8 +1,9 @@
-"""Preprocessing (scikit-learn 1.9.1's sklearn.preprocessing): StandardScaler. Other names of sklearn.preprocessing
-raise NotImplementedError: they are not in Sagebrush's sklearn 0.x subset."""
+"""Preprocessing (scikit-learn 1.9.1's sklearn.preprocessing)."""
 
 from .._sk_missing import missing as _sk_missing
-from ._sk_data import StandardScaler
+from ._sk_data import MinMaxScaler, StandardScaler
+from ._sk_encoders import OneHotEncoder
+from ._sk_polynomial import PolynomialFeatures
 
 
 def __getattr__(name):

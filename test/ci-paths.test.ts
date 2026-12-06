@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { prSample, SLOW, sampleSkip, slowSkip } from "./slow-tests";
 
 // scripts/ci-paths.mjs, replayed on file lists (CI_PATHS_FILES): which suites
@@ -428,14 +428,14 @@ test("the long tier: the nightly schedule and a dispatch with long set; never a 
   for (const o of longRuns) {
     assert.equal(o.long, "true");
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush", "python"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "share-dialog-2"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "share-dialog-2"]);
     assert.equal(o.slow_tests, "true");
     assert.equal(o.slow_scope, "1");
   }
   for (const o of notLong) {
     assert.equal(o.long, "false", JSON.stringify(o));
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable"]);
     assert.equal(o.slow_tests, "false");
     assert.equal(o.slow_scope, "");
   }
@@ -498,8 +498,9 @@ test("the limits census runs on engine-only, lib and src changes even when the n
   // the temp-dir census's tool and suite too (scripts/test-temp-dirs.mjs runs in the census job)
   for (const f of ["scripts/temp-dirs.mjs", "scripts/test-temp-dirs.mjs"]) assert.equal(classify([f]).census, "true", f);
   // and not for files the census does not read
+  // (on a push to a branch: a pull request runs the census whatever it changes, @sagebrush, Dec 3 2026)
   for (const f of ["design/plan.md", "app/src/main.ts", "optional/x/README.md"])
-    assert.equal(classify([f]).census, "false", f);
+    assert.equal(classify([f], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/feature", GITHUB_EVENT_BEFORE: "" }).census, "false", f);
 });
 
 test("the app's engine subprocess (app/engine/) selects the checks job, where its suite runs, and no browser group", () => {
@@ -643,15 +644,15 @@ test("examples: a change selects its examples; the engines select notebooks, boa
     });
     assert.equal(r.status, 0, r.stderr);
     const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-    return { ids: JSON.parse(o.examples_ids), matrix: JSON.parse(o.examples_matrix), tiers: [o.modes, o.engine_smoke, o.census, o.full] };
+    return { ids: JSON.parse(o.examples_ids), matrix: JSON.parse(o.examples_matrix), tiers: [o.modes, o.engine_smoke, o.full] };
   };
-  assert.deepEqual(run(["README.md"]), { ids: [], matrix: [], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["README.md"]), { ids: [], matrix: [], tiers: ["false", "false", "false"] });
   // (the fixture corpus is a known path too: none of the corpus's examples, and not the fallback's engine smoke and census)
-  assert.deepEqual(run(["test/fixtures/examples/notebook/hello-python/main.ipynb"]), { ids: [], matrix: [], tiers: ["true", "false", "false", "false"] }, "the fixtures are not the corpus's paths");
-  assert.deepEqual(run(["examples/latex/article/main.tex"]), { ids: ["latex/article"], matrix: [1], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["test/fixtures/examples/notebook/hello-python/main.ipynb"]), { ids: [], matrix: [], tiers: ["true", "false", "false"] }, "the fixtures are not the corpus's paths");
+  assert.deepEqual(run(["examples/latex/article/main.tex"]), { ids: ["latex/article"], matrix: [1], tiers: ["false", "false", "false"] });
   // (an examples-only change is a known path: that example alone, and not the unknown-path fallback's every job, which
   // would turn on modes, the engine smoke and the census; examples/ is a web path on master, so node and web run)
-  assert.deepEqual(run(["examples/notebook/hello-python/main.ipynb"]), { ids: ["notebook/hello-python"], matrix: [1], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["examples/notebook/hello-python/main.ipynb"]), { ids: ["notebook/hello-python"], matrix: [1], tiers: ["false", "false", "false"] });
   assert.deepEqual(run(["src/compile.ts"]).ids, ["board/hello", "notebook/hello-python", "notebook/sage-basics"]);
   // (a LaTeX suite selects the latex examples; a web/latex source is a full-tier change on master, so every example)
   assert.deepEqual(run(["web/latex/test-latex-page.mjs"]).ids, ["latex/article"]);
@@ -1006,6 +1007,104 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
     assert.equal(f.pin_group, "false", `${files.join()} ${JSON.stringify(env)}`);
     if (full) assert.equal(f.full, full, `${files.join()} ${JSON.stringify(env)}`);
   }
+  // (stacked: the pin's own diff from base_sha is wasm/pins.json, but the entries below it change source, so its whole
+  // diff from master doesn't: the full tier and the census run, since a green head merges every entry under it)
+  const target = join(dir, "target.txt");
+  writeFileSync(target, "engine/poly/src/lib.rs\nwasm/pins.json\n");
+  const stacked = classify(["wasm/pins.json"], "", { ...group, CI_PATHS_TARGET_FILES: target });
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census, stacked.engine_full], ["false", "true", "true", "true"]);
+});
+
+test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const commit = (path: string, text: string) => {
+    mkdirSync(join(repo, path, ".."), { recursive: true });
+    writeFileSync(join(repo, path), text);
+    g("add", path);
+    g("commit", "-q", "-m", `add ${JSON.stringify(path)}`);
+    return g("rev-parse", "HEAD");
+  };
+  g("init", "-q");
+  const master = commit("README.md", "a\n");
+  const below = commit("engine/poly/src/lib.rs", "// a queued entry's source change\n");
+  const pins = commit("wasm/pins.json", "{}\n");
+  const run = (masterTip: string | null, baseRef: string | null = "refs/heads/master") => {
+    if (masterTip) g("update-ref", "refs/remotes/origin/master", masterTip);
+    else g("update-ref", "-d", "refs/remotes/origin/master");
+    const event = join(dirname(repo), `${basename(repo)}-event.json`);
+    const group: Record<string, string> = { base_sha: below, head_sha: pins };
+    if (baseRef) group.base_ref = baseRef;
+    writeFileSync(event, JSON.stringify({ merge_group: group }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-2-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  // (stacked on an entry that master doesn't have yet: the whole tier)
+  const stacked = run(master);
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census], ["false", "true", "true"]);
+  // (the entry below landed, so master is the group's base: the pins alone, the fast path)
+  const alone = run(below);
+  assert.deepEqual([alone.pin_group, alone.census], ["true", "false"]);
+  // (a queued entry below that adds only a file named one space: its name is read whole, so the group is stacked)
+  const spaced = (() => {
+    g("checkout", "-q", "-b", "spaced", master);
+    const spaceEntry = commit(" ", "x\n");
+    const spacePins = commit("wasm/pins.json", "{}\n");
+    g("checkout", "-q", "-");
+    return { spaceEntry, spacePins };
+  })();
+  {
+    g("update-ref", "refs/remotes/origin/master", master);
+    const event = join(dirname(repo), `${basename(repo)}-space-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: spaced.spaceEntry, head_sha: spaced.spacePins, base_ref: "refs/heads/master" } }));
+    g("checkout", "-q", spaced.spacePins);
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: spaced.spacePins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-3-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    g("checkout", "-q", pins);
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a whitespace-only name below the pins");
+  }
+  // (a tag named like the target can't stand in for it: a tag origin/master at the queued entry, master below it)
+  g("tag", "origin/master", below);
+  const shadowed = run(master);
+  g("tag", "-d", "origin/master");
+  assert.deepEqual([shadowed.pin_group, shadowed.full, shadowed.census], ["false", "true", "true"], "a tag named origin/master");
+  // (nor can a tag spelled like the full ref, refs/tags/refs/remotes/origin/master, when the target ref is missing:
+  // only the exact ref counts, so there is no fast path)
+  g("update-ref", "-d", "refs/remotes/origin/master");
+  g("tag", "refs/remotes/origin/master", below);
+  {
+    const event = join(dirname(repo), `${basename(repo)}-tag-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-4-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a tag spelled refs/remotes/origin/master");
+  }
+  g("tag", "-d", "refs/remotes/origin/master");
+  // (fails closed: with no origin/master to take a merge-base from, or no base_ref in the event, no fast path, even
+  // where the group's own diff from base_sha is the pins alone)
+  for (const [tip, baseRef] of [[null, "refs/heads/master"], [below, null]] as const) {
+    const unread = run(tip, baseRef);
+    assert.deepEqual([unread.pin_group, unread.full, unread.census], ["false", "true", "true"], `${tip} ${baseRef}`);
+  }
 });
 
 test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-artifacts, light or not; nothing else does", () => {
@@ -1025,7 +1124,7 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(off.pr_light, "false");
   // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
@@ -1062,6 +1161,11 @@ test("node-tests (with the former engine-node) runs on every pull request (Willi
     const o = run("pull_request", "refs/pull/1/merge", files, env);
     assert.equal(o.node_tests, "true", files);
   }
+  // (the census job too, on every pull request, light or not, docs-only included; @sagebrush, Dec 3 2026)
+  for (const [files, env] of [["README.md\n", {}], ["web/workspace/test-x.mjs\n", { CI_PR_LIGHT: "true" }], ["engine/arith/tests/x_alloc.rs\n", { CI_PR_LIGHT: "true" }]] as const)
+    assert.equal(run("pull_request", "refs/pull/1/merge", files, env).census, "true", files);
+  // (elsewhere it follows its paths: a docs-only push to a branch doesn't run it)
+  assert.equal(run("push", "refs/heads/feature", "README.md\n", { GITHUB_EVENT_BEFORE: "" }).census, "false");
   // (a docs-only pull request still selects no other suite)
   const docs = run("pull_request", "refs/pull/1/merge", "README.md\n");
   assert.equal(docs.node, "false");

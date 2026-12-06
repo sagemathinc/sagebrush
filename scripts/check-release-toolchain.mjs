@@ -91,6 +91,8 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
+  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
+  "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
@@ -225,6 +227,8 @@ export const ENV_REVIEWED = {
   CLOUD_SHA: "the DEV size probe and purge canary: the commit deployed, in their records",
   CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
   KEYS_NPM: "the cloud-dev.yml keys-dev: the cf CLI install step's outcome, read by keys-dev.mjs report",
+  APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
+  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a

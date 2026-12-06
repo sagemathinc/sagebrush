@@ -1,0 +1,283 @@
+{
+ "cases": [
+  {
+   "id": "isna-keeps-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      c     d\na FALSE  TRUE\nb  TRUE FALSE\n      c     d\na FALSE  TRUE\nb FALSE FALSE\n      c     d\na  TRUE FALSE\nb FALSE FALSE\n      c     d\na FALSE FALSE\nb FALSE  TRUE\n      [,1] [,2]\n[1,] FALSE TRUE\n     [,1] [,2] [,3]\n     row col\n[1,]   2   1\n[2,]   1   2\n"
+  },
+  {
+   "id": "crossprod-na-nan-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  NaN\n     [,1]\n[1,]   NA\n     [,1]\n[1,]   NA\n     [,1]\n[1,]   NA\n     [,1]\n[1,]   NA\n     [,1]\n[1,]  NaN\n     [,1]\n[1,]  NaN\n"
+  },
+  {
+   "id": "bind-na-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a <NA>\na    1    3\n<NA> 2    4\n     a <NA>\na    1    3\n<NA> 2    4\n     a <NA> a <NA>\na    1    3 1    3\n<NA> 2    4 2    4\n     x a <NA>\na    1 1    3\n<NA> 2 2    4\n"
+  },
+  {
+   "id": "product-zero-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0\n[1] 0 2\n[1] 0 1\n[1] 2 0\n[1] 2 0\n"
+  },
+  {
+   "id": "product-zero-extent-error",
+   "status": 1,
+   "stderr": "Error in matrix(numeric(0), 2, 2) %*% 1:3 : non-conformable arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-tiny-singular",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              [,1]\n[1,] 4.347826e+307\n       [,1]\n[1,] 1e+308\n        [,1]    [,2]\n[1,]  6e+299 -2e+299\n[2,] -2e+299  4e+299\n"
+  },
+  {
+   "id": "solve-tiny-singular-error",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(1e-308)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-zero-rows",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(numeric(0), 0, 2)) : 'a' is 0-diml\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-nonsquare",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(1, 2, 3)) : 'a' must be a square matrix\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-coercible-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] 0.25\n            [,1]        [,2]\n[1,]  0.27777778 -0.05555556\n[2,] -0.05555556  0.11111111\n     [,1]\n[1,] 0.25\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "chol2inv-size-text",
+   "status": 1,
+   "stderr": "Error in chol2inv(matrix(c(2, 0, 1, 3), 2), size = \"x\") : \n  'size' argument must be a positive integer\nIn addition: Warning message:\nIn chol2inv(matrix(c(2, 0, 1, 3), 2), size = \"x\") :\n  NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "isna-array-names-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\n      [,1]\n[1,]  TRUE\n[2,] FALSE\n    a     b \nFALSE  TRUE \n"
+  },
+  {
+   "id": "chol-pivot-integer-coercion",
+   "status": 0,
+   "stderr": "Warning message:\nIn chol.default(diag(2), pivot = 0 + (0+1i)) :\n  imaginary parts discarded in coercion\nWarning message:\nIn chol.default(diag(2), pivot = c(0 + (0+1i), 1)) :\n  imaginary parts discarded in coercion\n",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "chol-pivot-text-na",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = \"TRUE\") : invalid 'pivot' value\nCalls: chol -> chol.default\nIn addition: Warning message:\nIn chol.default(diag(2), pivot = \"TRUE\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-integer-range",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = 1e+10) : invalid 'pivot' value\nCalls: chol -> chol.default\nIn addition: Warning message:\nIn chol.default(diag(2), pivot = 1e+10) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-complex-nan",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = complex(real = 0, imaginary = NaN)) : \n  invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-after-shape",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(1, 2, 3), pivot = \"x\") : \n  'a' must be a square matrix\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol2inv-size-integer-coercion",
+   "status": 0,
+   "stderr": "Warning message:\nIn chol2inv(diag(2), size = 1 + (0+1i)) :\n  imaginary parts discarded in coercion\nWarning message:\nIn chol2inv(diag(2), size = 2.5 + (0+1i)) :\n  imaginary parts discarded in coercion\nWarning message:\nIn chol2inv(diag(2), size = c(1 + (0+1i), 2)) :\n  imaginary parts discarded in coercion\n",
+   "stdout": "     [,1]\n[1,]    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "chol2inv-size-complex-nan",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(2), size = complex(real = 1, imaginary = NaN)) : \n  'size' argument must be a positive integer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol2inv-size-complex-na",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(2), size = complex(real = 1, imaginary = NA)) : \n  'size' argument must be a positive integer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol2inv-size-integer-range",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(2), size = \"2147483648\") : \n  'size' argument must be a positive integer\nIn addition: Warning message:\nIn chol2inv(diag(2), size = \"2147483648\") :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol2inv-size-integer-range-complex",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(2), size = 3e+09 + (0+1i)) : \n  'size' argument must be a positive integer\nIn addition: Warning message:\nIn chol2inv(diag(2), size = 3e+09 + (0+1i)) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-two",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = \"2\") : invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-two-complex",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = 2 + (0+1i)) : \n  invalid 'pivot' value\nCalls: chol -> chol.default\nIn addition: Warning message:\nIn chol.default(diag(2), pivot = 2 + (0+1i)) :\n  imaginary parts discarded in coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-minus-one",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = -1) : invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-fractions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "chol-pivot-before-entries",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(Inf, 1, 1), pivot = NA) : \n  invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-after-dims",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(numeric(0), 0, 0), pivot = 0 + (0+1i)) : \n  'a' must have dims > 0\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-near-largest-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(2.3e-308, 2)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-near-largest-singular-boundary",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(4.4e-308, 2)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-near-largest-solves",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              [,1]          [,2]\n[1,] 2.222222e+307  0.000000e+00\n[2,]  0.000000e+00 2.222222e+307\n       [,1]   [,2]\n[1,] 1e+307  0e+00\n[2,]  0e+00 1e+307\n[1] 1 2\n[1] 1 2\n       [,1]   [,2]\n[1,] 1e+300  0e+00\n[2,]  0e+00 1e+300\n        [,1]    [,2]\n[1,]  6e+289 -2e+289\n[2,] -2e+289  4e+289\n"
+  },
+  {
+   "id": "solve-dense-near-largest-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(-3, -4, 1, 1), 2) * 2.24e-307) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-inverse-nan-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-entries-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1e+308, 0, 0, 1e+308, 1e+308, 0, 1, 1,  : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-overflowing-inverse-tiny-tol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 0\n     [,1] [,2]\n[1,]    1   -1\n[2,]    0    1\n[3,]    0    0\n[1]  NaN -Inf  Inf\n       [,1]    [,2]   [,3]\n[1,] 1e-200 -1e-200    NaN\n[2,]  0e+00  1e-200   -Inf\n[3,]  0e+00   0e+00 1e+110\n[1] 1 0 0 0 0 0 0 0 0\n       [,1]   [,2]\n[1,] 1e-200  0e+00\n[2,]  0e+00 1e+110\n     [,1]\n[1,]  Inf\n"
+  },
+  {
+   "id": "solve-overflowing-inverse-default-tol",
+   "status": 1,
+   "stderr": "Error in solve.default(a, c(1e+200, 0, 0)) : \n  system is computationally singular: reciprocal condition number = 2.5e-311\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-subnormal-diagonal-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1e-298, 1e-309)), c(1e-298, 1e-309)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-subnormal-diagonal-tiny-tol",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 1e-309)), c(1, 1e-309), tol = 9.99999999999997e-311) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-small-rcond-diagnostic",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 1e-307))) : \n  system is computationally singular: reciprocal condition number = 1e-307\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-rcond-estimate-printed",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 2, 2, 4.0000001), 2), tol = 1e-06) : \n  system is computationally singular: reciprocal condition number = 2.77778e-09\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-tiny-tol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0\n"
+  },
+  {
+   "id": "solve-large-subnormal-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1e-309, rep(1, 64))), c(1e-309, rep(1, 64))) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-overflowing-column-norms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 0\n"
+  },
+  {
+   "id": "solve-overflowing-column-norms-tol",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s,  : \n  system is computationally singular: reciprocal condition number = 0.0666667\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-rcond-estimate-not-exact",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(2, 4, -3, 0), 2), c(-1, 4), tol = 0.5) : \n  system is computationally singular: reciprocal condition number = 0.461538\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-reference-lu-overflows-singular",
+   "status": 0,
+   "stderr": "",
+   "stdout": "system is computationally singular \nsystem is computationally singular \n"
+  }
+ ],
+ "file": "rill-tests/mat/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -97,7 +97,41 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const routed2 = [];
     for (const [name, job] of Object.entries(w2.jobs)) {
       const on = String(job["runs-on"] ?? "");
-      if (!on.includes("SB_CI_RUNNER_APP")) { assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`); continue; }
+      // (a job that names either pool variable is inspected, so an unlisted job routed by SB_CI_RUNNER_PR alone fails the
+      //  exact-rule and listed-jobs checks below: Codex on #3737)
+      // (a pool variable is a vars. reference to SB_CI_RUNNER_APP or SB_CI_RUNNER_PR as a whole name, in any case: GitHub's
+      //  variable names aren't case-sensitive; an env key like SB_CI_RUNNER_PROFILE or a display name isn't one;
+      //  and the index spelling vars['SB_CI_RUNNER_PR'] counts too, its quote escaped in the JSON the whole-job scan reads;
+      //  only inside ${{ }} expressions, where GitHub evaluates vars: the same text in a name or a plain value is just text)
+      const POOL = /vars(\.|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR)\b/i;
+      // (each ${{ }} span ends at the first }} outside a '...' string literal, '' its escaped quote: a }} inside a
+      //  literal, as in fromJSON('{"a":{"b":1}}'), doesn't end it. A literal is text, not a lookup, so it is blanked
+      //  before the test, unless it is the index of vars['...']: format('{0}', 'vars.SB_CI_RUNNER_PR') names nothing)
+      const spans = (text) => {
+        const out = [];
+        for (let i = text.indexOf("${{"); i >= 0; i = text.indexOf("${{", i)) {
+          let j = i + 3, code = "${{", lit = null;
+          for (; j < text.length; j++) {
+            const c = text[j];
+            if (lit !== null) {
+              if (c === "'" && text[j + 1] === "'") { lit += "''"; j++; }
+              else if (c === "'") { code += /vars\[\s*$/i.test(code) ? `'${lit}'` : "''"; lit = null; }
+              else lit += c;
+            } else if (c === "'") lit = "";
+            else if (c === "}" && text[j + 1] === "}") break;
+            else code += c;
+          }
+          out.push(code + "}}"); i = j + 2;
+        }
+        return out;
+      };
+      const pooled = (text) => spans(text).some((e) => POOL.test(e));
+      if (!pooled(on)) {
+        assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`);
+        // (nor anywhere else in the job: a matrix entry naming a pool variable, picked up by runs-on: matrix.os, review of #3739)
+        assert.ok(!pooled(JSON.stringify(job)), `${wf} ${name}: unlisted, yet names a pool variable`);
+        continue;
+      }
       routed2.push(name);
       assert.equal(on, APP, `${wf} ${name}: its runs-on is the rule, exactly`);
       const json = JSON.stringify(job);
@@ -226,6 +260,64 @@ assert.match(labelStep, /command -v gh > \/dev\/null \|\| \{ echo "::error::[^"]
 assert.match(labelStep, /labels=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/issues\/\$n\/labels" --jq '\[\.\[\]\.name\]'\) \|\| \{ echo "::error::[^"]*"; exit 1; \}/, "size-gate: a failed labels call is an error");
 assert.ok(!/gh api[^\n]*\| *jq -e/.test(labelStep), "size-gate: gh's output isn't piped straight into the test (a failed call would read as no label)");
 n += 3;
+// (the concurrency groups of ci.yml and app.yml: GitHub keeps one pending run per group and cancels the older pending
+// run whatever cancel-in-progress says, so each push to a track/* branch has a group of its own, named by its run; every
+// other event's group is what it was before, and no other event's group can be a track push's)
+function group(template, ctx) {
+  const c = { event_name: "push", ref: "refs/heads/master", sha: "a".repeat(40), run_id: 1000, pr: undefined, ...ctx };
+  return template.replace(/\$\{\{\s*([\s\S]*?)\s*\}\}/g, (_, body) => {
+    const strings = [];
+    let e = body.replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'")) - 1}__`);
+    e = e.replace(/github\.event\.pull_request\.number/g, "c.pr").replace(/github\.(event_name|ref|sha|run_id)\b/g, (_, k) => `c.${k}`).replace(/\bstartsWith\(/g, "sw(").replace(/\bformat\(/g, "fmt(");
+    if (/\b(?!c\b|sw\b|fmt\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|sha|run_id|pr)\b/g, ""))) throw new Error(`an expression this evaluator doesn't model: ${body}`);
+    e = e.replace(/__S(\d+)__/g, (_, i) => JSON.stringify(strings[Number(i)]));
+    const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
+    const fmt = (f, ...a) => f.replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ""));
+    const v = Function("c", "sw", "fmt", `return (${e});`)(c, sw, fmt);
+    return v === undefined || v === null || v === false ? "" : String(v);
+  });
+}
+const app = parse(join(dir, "app.yml"));
+const G = { ci: String(ci.concurrency.group), app: String(app.concurrency.group) };
+const GROUP_EVENTS = [
+  [{ event_name: "pull_request", ref: "refs/pull/7/merge", pr: 7 }, { ci: "ci-7-pr", app: "app-7" }],
+  [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-7-abc" }, { ci: "ci-refs/heads/gh-readonly-queue/master/pr-7-abc-merge_group", app: "app-refs/heads/gh-readonly-queue/master/pr-7-abc" }],
+  [{ event_name: "push", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-push", app: "app-refs/heads/master" }],
+  [{ event_name: "push", ref: "refs/heads/feature" }, { ci: "ci-refs/heads/feature-push", app: "app-refs/heads/feature" }],
+  [{ event_name: "push", ref: "refs/tags/app-v0.9.0" }, { ci: "ci-refs/tags/app-v0.9.0-push", app: "app-refs/tags/app-v0.9.0" }],
+  [{ event_name: "schedule", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-schedule", app: "app-refs/heads/master" }],
+  [{ event_name: "workflow_dispatch", ref: "refs/heads/track/r" }, { ci: `ci-refs/heads/track/r-workflow_dispatch-${"a".repeat(40)}`, app: "app-refs/heads/track/r" }],
+  [{ event_name: "push", ref: "refs/heads/track/r", run_id: 4242 }, { ci: "ci-track-push-4242", app: "app-track-push-4242" }],
+];
+for (const [ctx, want] of GROUP_EVENTS) {
+  for (const w of ["ci", "app"]) {
+    assert.equal(group(G[w], ctx), want[w], `${w}: the group of ${JSON.stringify(ctx)}`);
+    // (only a track push's group depends on its run; only a dispatch's on its commit, in ci.yml)
+    const track = ctx.event_name === "push" && ctx.ref.startsWith("refs/heads/track/");
+    const other = group(G[w], { ...ctx, run_id: 9999, sha: "b".repeat(40) });
+    if (track) assert.notEqual(other, want[w], `${w}: two track pushes never share a group`);
+    else assert.equal(other === want[w], !(w === "ci" && ctx.event_name === "workflow_dispatch"), `${w}: ${ctx.event_name} groups as before`);
+    n += 2;
+  }
+}
+// (the same commit pushed to a track twice, A B A, and a branch named like a track push's group: still apart)
+for (const w of ["ci", "app"]) {
+  const push = (run_id, sha) => group(G[w], { event_name: "push", ref: "refs/heads/track/r", run_id, sha });
+  assert.notEqual(push(1, "a".repeat(40)), push(3, "a".repeat(40)), `${w}: the same commit pushed twice, two groups`);
+  for (const event_name of ["workflow_dispatch", "push", "schedule", "merge_group"]) {
+    for (const ref of ["refs/heads/track/r-push-1", "refs/heads/track-push-1", "refs/heads/track/r-track-push-1"]) {
+      assert.notEqual(group(G[w], { event_name, ref, run_id: 2 }), push(1, "a".repeat(40)), `${w}: ${event_name} on ${ref} never joins a track push's group`);
+      n++;
+    }
+  }
+  assert.ok(group(G[w], { event_name: "push", ref: "refs/heads/track/r" }).startsWith(`${w}-track-push-`));
+  n += 2;
+}
+// (cancel-in-progress is unchanged: never on master or a track)
+for (const w of ["ci", "app"]) {
+  assert.equal(String((w === "ci" ? ci : app).concurrency["cancel-in-progress"]), "${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}");
+  n++;
+}
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");

@@ -1,0 +1,283 @@
+{
+ "cases": [
+  {
+   "id": "merge-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id x  y\n1  1 a 10\n2  3 c 30\n3  3 c 31\n  id x  y\n1  1 a 10\n2  2 b NA\n3  3 c 30\n4  3 c 31\n5  4 d NA\n  id    x  y\n1  1    a 10\n2  3    c 30\n3  3    c 31\n4  5 <NA> 50\n  id    x  y\n1  1    a 10\n2  2    b NA\n3  3    c 30\n4  3    c 31\n5  4    d NA\n6  5 <NA> 50\n"
+  },
+  {
+   "id": "merge-unsorted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id x  y\n1  3 c 30\n2  3 c 31\n3  1 a 10\n  id    x  y\n1  3    c 30\n2  3    c 31\n3  1    a 10\n4  2    b NA\n5  4    d NA\n6  5 <NA> 50\n  k  v  w\n1 2  1  4\n2 2  3  4\n3 1  2 NA\n4 3 NA  5\n"
+  },
+  {
+   "id": "merge-str",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t6 obs. of  3 variables:\n $ id: num  1 2 3 3 4 5\n $ x : chr  \"a\" \"b\" \"c\" \"c\" ...\n $ y : num  10 NA 30 31 NA 50\n"
+  },
+  {
+   "id": "merge-by-xy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id x.x x.y\n1  1   a   p\n2  3   c   q\n  id x_a x_b\n1  1   a   p\n2  3   c   q\n  id x.x  x.y\n1  1   a    p\n2  2   b <NA>\n3  3   c    q\n4  4   d <NA>\n  id v id.y\n1  1 1    7\n2  3 3    8\n"
+  },
+  {
+   "id": "merge-two-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k1 k2 p q\n1  1  u 1 8\n2  1  v 2 7\n3  2  v 4 9\n  k1 k2.x p k2.y q\n1  1    u 1    u 8\n2  1    u 1    v 7\n3  1    v 2    u 8\n4  1    v 2    v 7\n5  2    u 3    v 9\n6  2    v 4    v 9\n  k2 k1 p  q\n1  u  1 1  8\n2  u  2 3 NA\n3  v  1 2  7\n4  v  2 4  9\n  k1 k2 p q\n1  1  a 4 5\n2  1  b 2 7\n3  2  a 1 6\n4  2  b 3 8\n  k1 k2 p q\n1  2  a 1 6\n2  1  b 2 7\n3  2  b 3 8\n4  1  a 4 5\n"
+  },
+  {
+   "id": "merge-suffixes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id nm.x id2 nm.y\n1  1    a   1    x\n2  3    c   2    y\n  id v.x v.y\n1  1  10   a\n2  3  30   c\n  id  v v.new\n1  1 10     a\n2  3 30     c\n"
+  },
+  {
+   "id": "merge-cross",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 x\n2 2 x\n3 1 y\n4 2 y\n5 1 z\n6 2 z\n  k.x v k.y w\n1   1 3   5 7\n2   2 4   5 7\n3   1 3   6 8\n4   2 4   6 8\n  k.x v k.y w\n1   1 3   5 7\n2   2 4   5 7\n3   1 3   6 8\n4   2 4   6 8\n"
+  },
+  {
+   "id": "merge-keys-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id v w\n1  2 3 t\n2 NA 1 n\n  id v    w\n1  1 2 <NA>\n2  2 3    t\n3 NA 1    n\n    k a b\n1   2 1 6\n2 NaN 2 5\n3  NA 3 4\n   k    j v w\n1  1    a 1 6\n2  2 <NA> 3 8\n3 NA    b 2 7\n4 NA <NA> 4 5\n"
+  },
+  {
+   "id": "merge-key-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k a b\n<0 rows> (or 0-length row.names)\n    k v w\n1   9 2 4\n2  10 1 6\n3 100 3 5\n  k  a b\n1 a  3 4\n2 A NA 7\n3 b  1 6\n4 B  2 5\n      k  a b\n1 FALSE  2 4\n2  TRUE  1 5\n3    NA NA 6\n      k v w\n1 FALSE 2 4\n2  TRUE 1 3\n"
+  },
+  {
+   "id": "merge-key-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: int 1\n $ a: num 1\n $ b: num 2\n'data.frame':\t1 obs. of  3 variables:\n $ k: int 1\n $ a: num 1\n $ b: num 2\n'data.frame':\t2 obs. of  3 variables:\n $ k: num  1 1.5\n $ a: num  1 NA\n $ b: num  NA 2\n'data.frame':\t3 obs. of  3 variables:\n $ k: int  0 1 5\n $ v: int  2 1 NA\n $ w: int  NA 3 4\n'data.frame':\t3 obs. of  3 variables:\n $ k: int  1 2 5\n $ v: Factor w/ 2 levels \"p\",\"q\": 1 2 NA\n $ w: chr  \"s\" NA \"t\"\n"
+  },
+  {
+   "id": "merge-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v w\n1 1 1 3\n2 1 1 4\n3 1 2 3\n4 1 2 4\n  k\n1 1\n2 3\n3 3\n"
+  },
+  {
+   "id": "merge-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k v w\n<0 rows> (or 0-length row.names)\n'data.frame':\t0 obs. of  3 variables:\n $ k: int \n $ v: int \n $ w: int \n"
+  },
+  {
+   "id": "merge-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl  mpg   kind\n1   4 22.8  small\n2   6 21.0 medium\n3   6 21.0 medium\n4   6 21.4 medium\n5   6 18.1 medium\n6   8 18.7  large\n[1] 6\n"
+  },
+  {
+   "id": "merge-error-by",
+   "status": 1,
+   "stderr": "Error in fix.by(by.x, x) : 'by' must specify a uniquely valid column\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-error-by-y",
+   "status": 1,
+   "stderr": "Error in fix.by(by.y, y) : 'by' must specify a uniquely valid column\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-error-by-lengths",
+   "status": 1,
+   "stderr": "Error in merge.data.frame(a, b, by.x = \"id\", by.y = c(\"id\", \"y\")) : \n  'by.x' and 'by.y' specify different numbers of columns\nCalls: merge -> merge.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-error-by-number",
+   "status": 1,
+   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-error-by-flag",
+   "status": 1,
+   "stderr": "Error in fix.by(by.x, x) : 'by' must match number of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-by-flags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id x  y\n1  1 a 10\n2  3 c 30\n"
+  },
+  {
+   "id": "merge-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k    v w\n1 1 <NA> 3\n2 2 <NA> 4\n  b a v w\n1 x 1 1 4\n2 y 2 2 3\n     k  v  w\n1    a  3  5\n2    b  1 NA\n3    c NA  6\n4 <NA>  2  4\n     k v w\n1 -Inf 3 5\n2    0 1 4\n3  Inf 2 6\n  k    v    w\n1 1    p <NA>\n2 2    q    t\n3 3 <NA>    s\n  k v  w\n1 2 2  5\n2 2 2  6\n3 2 3  5\n4 2 3  6\n5 3 4  7\n6 1 1 NA\n  k\n1 1\n2 2\n"
+  },
+  {
+   "id": "merge-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id  v w\n1  1 10 a\n2  3 30 c\n   mpg cyl disp  hp\n1 21.0   6  160 110\n2 21.0   6  160 110\n3 22.8   4  108  93\n"
+  },
+  {
+   "id": "merge-common-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k v\n<0 rows> (or 0-length row.names)\n  k v.x v.y\n1 1   1   3\n2 2   2   4\n"
+  },
+  {
+   "id": "merge-composite-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k j v w\n1 1 a 1 4\n2 2 b 2 3\n      k j v w\n1 FALSE 1 2 4\n2  TRUE 1 1 3\n  k j v w\n1 1 1 1 3\n2 2 1 2 4\n"
+  },
+  {
+   "id": "merge-composite-print-alike",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k j  v  w\n1 0.3 1 10 20\n"
+  },
+  {
+   "id": "merge-composite-na-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k j v w\n1    a 1 2 4\n2 <NA> 1 1 3\n"
+  },
+  {
+   "id": "merge-composite-cr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k    j v w\n1 a\\rb    c 1 3\n2    a b\\rc 2 3\n"
+  },
+  {
+   "id": "merge-one-key-print-alike",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k v w\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "merge-error-by-inf",
+   "status": 1,
+   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-error-by-negative",
+   "status": 1,
+   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-zero-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 0\n"
+  },
+  {
+   "id": "merge-by-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Row.names id.x x id.y  y\n1         1    3 c    1 10\n2         2    1 a    3 30\n"
+  },
+  {
+   "id": "merge-long-suffix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]      1      3      1 100001      3\n"
+  },
+  {
+   "id": "merge-na-nan-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k v w\n1   1 3 4\n2  NA 1 6\n3 NaN 2 5\n"
+  },
+  {
+   "id": "merge-repeated-string-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100   2\n"
+  },
+  {
+   "id": "merge-empty-right-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "merge-composite-int-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        k j v w\n1 1000000 1 1 2\n"
+  },
+  {
+   "id": "merge-cross-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"matrix\" \"array\" \n"
+  },
+  {
+   "id": "merge-composite-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k j v w\n1 10 1 1 5\n2  2 1 3 6\n3  9 1 2 4\n  k  j v w\n1 1 10 1 5\n2 1  2 3 6\n3 1  9 2 4\n  k j v w\n1 a 1 2 4\n2 b 1 1 6\n3 B 1 3 5\n   k j v w\n1 -1 1 1 4\n2  2 1 2 3\n"
+  },
+  {
+   "id": "merge-composite-na-nan-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k j v w\n1   1 3 3 4\n2  NA 2 1 6\n3 NaN 1 2 5\n"
+  },
+  {
+   "id": "merge-composite-logical-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k j  v w\n1 0 1  2 4\n2 1 1  1 3\n3 2 1 NA 5\n"
+  },
+  {
+   "id": "merge-composite-outer-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k j v  w\n1  2 1 3 NA\n2  9 1 2  4\n3 10 1 1  5\n   k j  w v\n1  2 1 NA 3\n2  9 1  4 2\n3 10 1  5 1\n   k j v  w\n1  2 1 3 NA\n2  9 1 2  4\n3 10 1 1  5\n   k j v w\n1 10 1 1 6\n2  2 2 3 7\n3  9 1 2 5\n   k j  v  w\n1  1 3  4 NA\n2  2 2  3  7\n3  5 3 NA  8\n4  9 1  2  5\n5 10 1  1  6\n  k  j v  w\n1 1  2 3 NA\n2 1  9 2  4\n3 1 10 1  5\n    k j v w\n1   1 3 3 4\n2  NA 2 1 6\n3 NaN 1 2 5\n  k j v  w\n1 a 1 2  4\n2 b 1 1  5\n3 B 1 3 NA\n"
+  },
+  {
+   "id": "merge-na-nan-joins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k v w\n1   2 1 6\n2 NaN 2 5\n3  NA 3 4\n    k w v\n1   2 6 1\n2  NA 4 3\n3 NaN 5 2\n    k j v w\n1   2 3 3 4\n2  NA 1 2 5\n3 NaN 2 1 6\n    k j v w\n1   2 3 3 4\n2  NA 1 2 5\n3 NaN 2 1 6\n    k  v w\n1   2  3 4\n2   7 NA 7\n3 NaN  1 6\n4  NA  2 5\n    k v w\n1   2 3 4\n2 NaN 1 6\n3  NA 2 5\n"
+  },
+  {
+   "id": "merge-composite-outer-unmatched-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  3 10\n[1] 10  2\n"
+  },
+  {
+   "id": "merge-composite-outer-all-matched-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10  2\n[1] 10  2\n[1] 10  2\n[1] 10  2\n[1]  2  3 10\n[1]  2  3 10\n[1] 10  2\n[1]  2  9 10 NA\n"
+  },
+  {
+   "id": "merge-composite-na-nan-next-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k  j\n1   1  0\n2   2  1\n3 NaN  0\n4  NA  9\n5  NA 10\n    k j\n1   1 0\n2   2 1\n3  NA 0\n4 NaN 9\n    k j\n1   1 0\n2   2 1\n3 NaN 5\n4  NA 5\n  k   j\n1 1   0\n2 2   1\n3 3   2\n4 3 NaN\n5 3  NA\n    k j\n1   2 1\n2   4 1\n3  NA 2\n4 NaN 2\n"
+  },
+  {
+   "id": "merge-composite-scipen-no-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n[1] 2\n"
+  }
+ ],
+ "file": "rill-tests/df/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

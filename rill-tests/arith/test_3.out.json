@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "decimal-literal-correctly-rounded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "as-character-15-digits-correctly-rounded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"8.0383074817841e-11\"\n"
+  }
+ ],
+ "file": "rill-tests/arith/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

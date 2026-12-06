@@ -34,6 +34,15 @@ export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'"
   ].join("; ");
 }
 
+// The desktop app's pages (app/src-tauri/tauri.conf.json "csp": Tauri sends it with each of the app's pages, adding
+// the page's inline scripts' hashes, app/src-tauri/src/lib.rs serve_page): the site's page policy, and Tauri's IPC,
+// which a page of the app reaches by a request to ipc://localhost (macOS, Linux) or http://ipc.localhost (Windows):
+// connect-src ipc: and that origin (http: already admits it; named, so it holds were http: ever narrowed).
+// web/test-app-frontend.mjs checks the conf holds exactly this.
+export function appPolicy(): string {
+  return pagePolicy().replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ipc: http://ipc.localhost`);
+}
+
 // A space in 3D (/space/, web/space): the page's policy, narrowed. It reads and shows this site's files (the viewer,
 // its chunks, the engine's worker and modules, a space and a file's text), and one other place: a file's text of
 // Sagebrush's own repository, under https://raw.githubusercontent.com/sagemathinc/sagebrush/ (a path, which holds
