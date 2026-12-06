@@ -12,8 +12,9 @@ import { join } from "node:path";
 import type { S3Config } from "../r2-s3";
 
 /** A loopback port free now, whose +10000 (SeaweedFS's gRPC offset) is free too, both below Linux's ephemeral range
- * (32768 up), where an outbound connection could take one before SeaweedFS binds it. */
-async function freePort(): Promise<number> {
+ * (32768 up), where an outbound connection could take one before SeaweedFS binds it; never one in `taken` (the same
+ * server's other ports: two of its five drawn alike made its filer fail to bind, a merge-group flake, Dec 6). */
+async function freePort(taken: Set<number> = new Set()): Promise<number> {
   const probe = (port: number) => new Promise<number>((resolve, reject) => {
     const s = createServer();
     s.once("error", reject);
@@ -24,6 +25,7 @@ async function freePort(): Promise<number> {
   });
   for (;;) {
     const p = 20000 + Math.floor(Math.random() * 2760);
+    if (taken.has(p)) continue;
     try {
       await probe(p);
       await probe(p + 10000);
@@ -39,11 +41,30 @@ export interface TestS3 {
   stop(): Promise<void>;
 }
 
+/** Five distinct free ports for one server (each with its +10000 also distinct, as freePort only draws below 22760) */
+export async function serverPorts(): Promise<number[]> {
+  const taken = new Set<number>();
+  for (let i = 0; i < 5; i++) taken.add(await freePort(taken));
+  return [...taken];
+}
+
+// (a port taken by another process between the probe and SeaweedFS's bind: the server exits at once saying so, and a
+//  new server on new ports is started, at most twice more)
 export async function startTestS3(root: string, bucket = "sagebrush-test"): Promise<TestS3> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await startOnce(root, bucket);
+    } catch (e) {
+      if (attempt >= 3 || !/address already in use/.test((e as Error).message)) throw e;
+    }
+  }
+}
+
+async function startOnce(root: string, bucket: string): Promise<TestS3> {
   const bin = process.env.SAGEBRUSH_TEST_S3_BIN ?? join(import.meta.dir, "../../../../tools/seaweedfs-4.53/bin/weed");
   if (!existsSync(bin)) throw new Error(`no test S3 server at ${bin}`);
   const dir = mkdtempSync(join(root, "s3-"));
-  const [master, volume, filer, s3, admin] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
+  const [master, volume, filer, s3, admin] = await serverPorts();
   const accessKeyId = "test" + randomBytes(8).toString("hex");
   const secretAccessKey = randomBytes(24).toString("hex");
   const env: Record<string, string> = { ...(process.env as Record<string, string>), AWS_ACCESS_KEY_ID: accessKeyId, AWS_SECRET_ACCESS_KEY: secretAccessKey };
@@ -61,7 +82,10 @@ export async function startTestS3(root: string, bucket = "sagebrush-test"): Prom
   const b = new PortableS3Bucket(config);
   const end = Date.now() + 90_000;
   for (;;) {
-    if (proc.exitCode !== null) throw new Error(`test S3 server exited: ${err.slice(-1500)}`);
+    if (proc.exitCode !== null) {
+      rmSync(dir, { recursive: true, force: true });
+      throw new Error(`test S3 server exited: ${err.slice(-1500)}`);
+    }
     try {
       await b.createBucket();
       break;
