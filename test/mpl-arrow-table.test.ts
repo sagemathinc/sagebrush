@@ -250,3 +250,17 @@ t0 = time.time(); fig.canvas.draw(); print(e.get_fontsize(), time.time() - t0 < 
 `);
   assert.equal(out, ["10.0", "1.0 True", ""].join("\n"));
 });
+
+test("review row: a measurement override in a class after Cell in the MRO (a mixin) stepped as matplotlib's loop", () => {
+  const out = py(pre + `
+from matplotlib.table import Cell
+from matplotlib.patches import Rectangle
+class W(Rectangle):
+    def get_width(self): return .1 if self.get_fontsize() == 9 else .001
+class C(Cell, W): pass
+fig, ax = plt.subplots(); t = ax.table(cellText=[['y']])
+c = C((0, 0), .1, .2, text='x'); c.set_fontsize(10); t[0, 0] = c
+fig.canvas.draw(); print(c.get_fontsize())
+`);
+  assert.equal(out, ["9.0", ""].join("\n"));
+});

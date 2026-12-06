@@ -119,19 +119,17 @@ class Cell(Rectangle):
     def _builtin_measure(self):
         # (the size steps measured by Sagebrush's own methods, none overridden on the class or the instance, and a
         # Text of its own: then fitting is monotone in the size and the steps can be binary searched)
-        # (looked up in each class's own __dict__ along the MRO, never through getattr, so a descriptor that raises
-        # on class access can't raise here; anything unexpected counts as overridden: matplotlib's loop)
+        # (each name's first definer along the whole MRO, read from the class __dict__s, never through getattr, so a
+        # descriptor that raises on class access can't raise here, and a class after Cell in the MRO is seen; it must
+        # be Sagebrush's own definer of that name; anything unexpected counts as overridden: matplotlib's loop)
         try:
             own = object.__getattribute__(self, "__dict__")
-            for klass in type(self).__mro__:
-                if klass is Cell:
-                    break
-                if any(n in vars(klass) for n in self._MEASURE):
-                    return False
-            else:
-                return False
             if any(n in own for n in self._MEASURE):
                 return False
+            mro = type(self).__mro__
+            for n in self._MEASURE:
+                if next((k for k in mro if n in vars(k)), None) is not _BUILTIN_DEFINER[n]:
+                    return False
         except Exception:
             return False
         pad = self.PAD
@@ -220,6 +218,9 @@ class Cell(Rectangle):
     def __str__(self):
         return "Cell(xy=(%g, %g), width=%g, height=%g)" % (self._x, self._y, self._width, self._height)
 
+
+# (Sagebrush's own definer of each measurement name: Cell, or the built-in Rectangle/Patch it ships)
+_BUILTIN_DEFINER = {n: next(k for k in Cell.__mro__ if n in vars(k)) for n in Cell._MEASURE}
 
 class Table:
     """A table of cells, keyed (row, column), (0, 0) at the top left; row
