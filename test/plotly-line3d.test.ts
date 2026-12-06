@@ -67,7 +67,7 @@ px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1]).show()
   assert.match(lines[6], /3D plot: curve through 2 points|^Graphics3d Object$/);
 });
 
-test("errors as plotly's; facets, and the rest of plotly, refused by name", () => {
+test("errors as plotly's; facets refused by name, and the rest of plotly not in Sagebrush yet (the _not_yet module)", () => {
   const out = py(`
 import plotly
 import plotly.express as px
@@ -85,12 +85,13 @@ for kw in ({"facet_col": "color"}, {"facet_row": "color"}, {"facet_col_wrap": 2}
 for name in ("scatter", "line"):
     try:
         getattr(px, name)
-    except NotImplementedError as e:
-        print("NotImplementedError", e)
+    except AttributeError as e:
+        print("AttributeError", e)
 try:
     plotly.graph_objects
-except NotImplementedError as e:
-    print("NotImplementedError", e)
+except AttributeError as e:
+    print("AttributeError", e)
+print(hasattr(px, "scatter"), hasattr(plotly, "graph_objects"))
 `);
   assert.equal(out, [
     "ValueError Value of 'x' is not the name of a column in 'data_frame'. Expected one of ['R', 'J', 'T'] but received: Q",
@@ -98,9 +99,10 @@ except NotImplementedError as e:
     "NotImplementedError line_3d(facet_col=...): facets are not in Sagebrush's plotly",
     "NotImplementedError line_3d(facet_row=...): facets are not in Sagebrush's plotly",
     "NotImplementedError line_3d(facet_col_wrap=...): facets are not in Sagebrush's plotly",
-    "NotImplementedError plotly.express.scatter is not in Sagebrush's plotly (it has line_3d)",
-    "NotImplementedError plotly.express.line is not in Sagebrush's plotly (it has line_3d)",
-    "NotImplementedError plotly.graph_objects is not in Sagebrush's plotly (it has plotly.express.line_3d)",
+    "AttributeError module 'plotly.express' has no attribute 'scatter': plotly.express.scatter is not in Sagebrush yet (to find what is: sagebrush --search scatter --mode python, or the search box)",
+    "AttributeError module 'plotly.express' has no attribute 'line': plotly.express.line is not in Sagebrush yet (to find what is: sagebrush --search line --mode python, or the search box)",
+    "AttributeError module 'plotly' has no attribute 'graph_objects': plotly.graph_objects is not in Sagebrush yet (to find what is: sagebrush --search graph_objects --mode python, or the search box)",
+    "False False",
     "",
   ].join("\n"));
 });

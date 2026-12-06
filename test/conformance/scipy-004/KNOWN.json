@@ -6,7 +6,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'brentq' from 'scipy.optimize'",
+        "message": "cannot import name 'brentq' from 'scipy.optimize': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -21,7 +21,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -36,7 +36,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -51,7 +51,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -66,7 +66,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -81,7 +81,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -96,7 +96,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -111,7 +111,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -126,7 +126,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -141,7 +141,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -156,7 +156,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -171,7 +171,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -186,7 +186,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -201,7 +201,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'brentq'",
+        "message": "module 'scipy.optimize' has no attribute 'brentq': scipy.optimize.brentq is not in Sagebrush yet (to find what is: sagebrush --search brentq --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -216,7 +216,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -231,7 +231,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -246,7 +246,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -261,7 +261,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -276,7 +276,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -291,7 +291,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -306,7 +306,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -321,7 +321,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -336,7 +336,7 @@
     "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "module 'scipy.optimize' has no attribute 'root_scalar'",
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
         "phase": "expression",
         "type": "builtins.AttributeError"
       },
@@ -351,7 +351,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -366,7 +366,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -381,7 +381,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -396,7 +396,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -411,7 +411,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -426,7 +426,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -441,7 +441,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -456,7 +456,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -471,7 +471,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -486,7 +486,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -501,7 +501,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -516,7 +516,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -531,7 +531,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -546,7 +546,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -561,7 +561,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -576,7 +576,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -591,7 +591,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -606,7 +606,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -621,7 +621,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -636,7 +636,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -651,7 +651,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -666,7 +666,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -681,7 +681,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -696,7 +696,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -711,7 +711,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -726,7 +726,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -741,7 +741,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -756,7 +756,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -771,7 +771,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -786,7 +786,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -801,7 +801,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
@@ -816,7 +816,7 @@
     "reason": "Missing scipy.linalg module/API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
     "observed": {
       "error": {
-        "message": "cannot import name 'linalg' from 'scipy'",
+        "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
         "phase": "setup",
         "type": "builtins.ImportError"
       },
