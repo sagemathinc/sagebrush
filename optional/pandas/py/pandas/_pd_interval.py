@@ -1,0 +1,246 @@
+"""Intervals, as qcut's categories hold them (pandas' Interval, IntervalDtype
+and IntervalIndex, as pandas 3.1 makes them from a float64 array of bin
+edges).
+
+- Interval(left, right, closed): a bounded interval of two numbers, prints as
+  '(0.5, 1.0]', and tests membership with `in`;
+- IntervalDtype: 'interval[float64, right]', as an IntervalIndex reports it;
+- IntervalIndex: the intervals between consecutive edges
+  (_pd_from_breaks), each an Interval of numpy float64 ends, as pandas boxes
+  them.
+
+Building an IntervalIndex or an IntervalDtype directly, and the interval
+methods pandas has beyond these (overlaps, set operations, interval_range,
+cut), are not in the subset.
+"""
+
+import numpy as np
+
+from ._pd_column import Column
+from ._pd_index import Index
+
+__all__ = ["Interval", "IntervalDtype", "IntervalIndex"]
+
+_CLOSED = ("right", "left", "both", "neither")
+
+
+def _refuse(what):
+    return NotImplementedError("pandas.%s is not in Sagebrush's pandas 0.x subset" % what)
+
+
+def _number(v):
+    return isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_))
+
+
+class Interval(object):
+    """An interval between two numbers, closed on the right by default."""
+
+    __slots__ = ("_pd_left", "_pd_right", "_pd_closed")
+
+    def __init__(self, left, right, closed="right"):
+        if closed not in _CLOSED:
+            raise ValueError("invalid option for 'closed': %s" % (closed,))
+        if not (_number(left) and _number(right)):
+            raise _refuse("Interval of %s and %s ends (numbers only)" % (type(left).__name__, type(right).__name__))
+        if not left <= right:
+            raise ValueError("left side of interval must be <= right side")
+        self._pd_left = left
+        self._pd_right = right
+        self._pd_closed = closed
+
+    @property
+    def left(self):
+        return self._pd_left
+
+    @property
+    def right(self):
+        return self._pd_right
+
+    @property
+    def closed(self):
+        return self._pd_closed
+
+    @property
+    def closed_left(self):
+        return self._pd_closed in ("left", "both")
+
+    @property
+    def closed_right(self):
+        return self._pd_closed in ("right", "both")
+
+    @property
+    def open_left(self):
+        return not self.closed_left
+
+    @property
+    def open_right(self):
+        return not self.closed_right
+
+    @property
+    def mid(self):
+        try:
+            return 0.5 * (self._pd_left + self._pd_right)
+        except OverflowError:
+            return self._pd_left + 0.5 * (self._pd_right - self._pd_left)
+
+    @property
+    def length(self):
+        return self._pd_right - self._pd_left
+
+    @property
+    def is_empty(self):
+        return self._pd_left == self._pd_right and self._pd_closed != "both"
+
+    def __contains__(self, key):
+        if isinstance(key, Interval) or not _number(key):
+            raise TypeError("__contains__ not defined for two intervals")
+        lo = self._pd_left <= key if self.closed_left else self._pd_left < key
+        hi = key <= self._pd_right if self.closed_right else key < self._pd_right
+        return bool(lo and hi)
+
+    def __eq__(self, other):
+        if not isinstance(other, Interval):
+            return NotImplemented
+        return bool(self._pd_left == other._pd_left and self._pd_right == other._pd_right
+                    and self._pd_closed == other._pd_closed)
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
+
+    def __hash__(self):
+        return hash((self._pd_left, self._pd_right, self._pd_closed))
+
+    def __repr__(self):
+        return "Interval(%s, %s, closed=%r)" % (self._pd_left, self._pd_right, self._pd_closed)
+
+    def __str__(self):
+        return "%s%s, %s%s" % ("[" if self.closed_left else "(", self._pd_left, self._pd_right,
+                               "]" if self.closed_right else ")")
+
+
+class IntervalDtype(object):
+    """The dtype of an IntervalIndex: its ends' dtype and closed side."""
+
+    name = "interval"
+    kind = "O"
+    str = "|O08"
+
+    def __init__(self, subtype=None, closed=None):
+        raise _refuse("IntervalDtype(...)")
+
+    @classmethod
+    def _pd_new(cls, subtype, closed):
+        d = cls.__new__(cls)
+        d._pd_subtype = np.dtype(subtype)
+        d._pd_closed = closed
+        return d
+
+    @property
+    def subtype(self):
+        return self._pd_subtype
+
+    @property
+    def closed(self):
+        return self._pd_closed
+
+    def __str__(self):
+        return "interval[%s, %s]" % (self._pd_subtype, self._pd_closed)
+
+    __repr__ = __str__
+
+    def __eq__(self, other):
+        if isinstance(other, str):
+            return other in ("interval", str(self))
+        return isinstance(other, IntervalDtype) and other._pd_subtype == self._pd_subtype and other._pd_closed == self._pd_closed
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(str(self))
+
+
+class IntervalIndex(Index):
+    """An Index of Intervals between consecutive bin edges, all closed on
+    one side."""
+
+    __slots__ = ("_pd_closed",)
+
+    def __init__(self, data=None, closed=None, dtype=None, copy=False, name=None, verify_integrity=True):
+        raise _refuse("IntervalIndex(...)")
+
+    @classmethod
+    def _pd_new(cls, intervals, closed, name=None):
+        ix = object.__new__(cls)
+        ix._pd_col = Column("object", list(intervals))
+        ix._pd_name = name
+        ix._pd_map = None
+        ix._pd_budget = None
+        ix._pd_closed = closed
+        return ix
+
+    @classmethod
+    def _pd_from_breaks(cls, breaks, closed="right", name=None):
+        """IntervalIndex.from_breaks of numbers, as float64 ends (pandas'
+        checks and messages for ends out of order or missing on one side)."""
+        b = np.array([float(v) for v in breaks], dtype=np.float64)
+        left, right = b[:-1], b[1:]
+        n = max(len(b) - 1, 0)
+        lmask = [left[i] == left[i] for i in range(n)]
+        rmask = [right[i] == right[i] for i in range(n)]
+        if lmask != rmask:
+            raise ValueError("missing values must be missing in the same location both left and right sides")
+        bad = [i for i in range(n) if lmask[i] and left[i] > right[i]]
+        if bad:
+            raise ValueError("left side of interval must be <= right side; offending intervals (position: interval): "
+                             + ", ".join("%d: (%s, %s)" % (i, left[i], right[i]) for i in bad[:5]))
+        nan = float("nan")
+        return cls._pd_new([Interval(left[i], right[i], closed) if lmask[i] else nan for i in range(n)], closed, name)
+
+    @property
+    def dtype(self):
+        return IntervalDtype._pd_new("float64", self._pd_closed)
+
+    @property
+    def closed(self):
+        return self._pd_closed
+
+    @property
+    def left(self):
+        return Index(np.array([v.left if isinstance(v, Interval) else np.nan for v in self.tolist()], dtype=np.float64))
+
+    @property
+    def right(self):
+        return Index(np.array([v.right if isinstance(v, Interval) else np.nan for v in self.tolist()], dtype=np.float64))
+
+    def copy(self, name=None):
+        return IntervalIndex._pd_new(self.tolist(), self._pd_closed, self._pd_name if name is None else name)
+
+    def _pd_take(self, positions):
+        vals = self.tolist()
+        return IntervalIndex._pd_new([vals[i] for i in positions], self._pd_closed, self._pd_name)
+
+    def __getitem__(self, i):
+        r = Index.__getitem__(self, i)
+        if isinstance(r, Index):
+            return IntervalIndex._pd_new(r.tolist(), self._pd_closed, self._pd_name)
+        return r
+
+    def equals(self, other):
+        return isinstance(other, IntervalIndex) and self.tolist() == other.tolist() and self._pd_closed == other._pd_closed
+
+    def __repr__(self):
+        from ._pd_repr import _opt
+        strs = ["NaN" if not isinstance(v, Interval) else str(v) for v in self.tolist()]
+        head = "IntervalIndex(["
+        attrs = "dtype='%s'" % self.dtype
+        if self._pd_name is not None:
+            attrs += ", name=%r" % (self._pd_name,)
+        body = head + ", ".join(strs) + "],"
+        width = _opt("width") or 80
+        if len(body) + 1 + len(attrs) + 1 <= width:
+            return body + " " + attrs + ")"
+        return body + "\n" + " " * len("IntervalIndex(") + attrs + ")"
+
+    __str__ = __repr__
