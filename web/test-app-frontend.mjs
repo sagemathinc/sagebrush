@@ -77,9 +77,13 @@ ok(!Object.keys(policies).some((k) => k.startsWith("signer/")), "the approvals w
   ok(!!r && pages.length > 0 && pages.every((k) => sortedIn(r.with[k])) && !r.with["*"].includes(shell) && pages.every((k) => r.without[k] === r.with[k].replace(" " + shell, "").replace("'wasm-unsafe-eval' " + shell, "'wasm-unsafe-eval'")) && r.refused,
     `the output shell's script hash on every app page, sorted in, not on "*"; without it each page's policy as before; a bad hash file refused: ${r ? pages.length + " pages" : probe.stderr.slice(0, 300)}`);
 }
-const sendsCsp = (rs) => rs.includes(`if asset.mime_type.starts_with("text/html") {\n                headers.push(("Content-Security-Policy", csp.of(&path).to_string()));`) &&
+// (by the response's type, PageCsp::for_response: an HTML page its own policy; an SVG or XML document the one that runs
+// nothing; anything else none, lib.rs's own test covers each)
+const sendsCsp = (rs) => rs.includes(`if let Some(policy) = csp.for_response(&path, &asset.mime_type) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
+  rs.includes(`if m == "text/html" {\n            Some(self.of(path))`) &&
   rs.includes(`let csp = PageCsp::from_json(&assets.get("/page-csp.json".into())`);
-ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`starts_with("text/html")`, `starts_with("text/plain")`)), "the app's server sends each page its policy (lib.rs), and a change to it is seen");
+ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &asset.mime_type)`, `csp.for_response("/", &asset.mime_type)`)),
+  "the app's server sends each page its policy (lib.rs), and a change to it is seen");
 const conf = (p) => JSON.parse(readFileSync(join(here, "..", "app", "src-tauri", p), "utf8"));
 ok(conf("tauri.conf.json").app.withGlobalTauri === false && conf("tauri.android.conf.json").app.withGlobalTauri === true && conf("tauri.ios.conf.json").app.withGlobalTauri === true,
   "no window.__TAURI__ in the desktop app's pages (tauri.conf.json); the phone apps keep it");

@@ -25,7 +25,9 @@ data = tempfile.mkdtemp(prefix="sagebrush-jupyter-")
 os.environ["JUPYTER_DATA_DIR"] = data
 os.environ["JUPYTER_PATH"] = data
 out = subprocess.run(cmd + ["--install-jupyter-kernel", "--mode", "all"], capture_output=True, text=True, check=True).stdout
-assert out.count("installed the Jupyter kernel") == 4, out
+# (every kernel of src/modes.ts KERNEL_MODES, each once, in that order: R since #3828)
+DISPLAYS = ["Sagebrush (Sage)", "Sagebrush (Python)", "Sagebrush (Magma)", "Sagebrush (MATLAB)", "Sagebrush (R)"]
+assert [l.split('"')[1] for l in out.splitlines() if l.startswith("installed the Jupyter kernel")] == DISPLAYS, out
 
 failures = []
 
@@ -177,7 +179,7 @@ r, m = run(kc, "from _interact import button\n@interact\ndef a_function_whose_na
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: each control's value as Python writes it", r["status"] == "ok" and out ==
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so " + "a_function_whose_name_is_longer_than_forty_characters"[:40] + " ran once with its default values: "
-      "a=yy, b=3, r=(2, 5), s='it\\'s']\n", (r["status"], out))
+      "a=yy, b=2, r=(2, 5), s='it\\'s']\n", (r["status"], out))  # (an integer slider truncates its default, #2698)
 # (past 12 values, the rest counted; a button there is not one of them)
 r, m = run(kc, "from _interact import button\ninteract(lambda **kw: None, **{**{'c%d' % i: True for i in range(12)}, 'go': button('Go'), 'c12': True})")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
@@ -272,7 +274,7 @@ check("matlab complete: nothing inside a character vector", c["matches"] == [], 
 km.shutdown_kernel(now=True)
 
 out = subprocess.run(cmd + ["--uninstall-jupyter-kernel", "--mode", "all"], capture_output=True, text=True).stdout
-check("uninstall", out.count("removed the Jupyter kernel") == 4, out)
+check("uninstall", out.count("removed the Jupyter kernel") == len(DISPLAYS), out)
 shutil.rmtree(data, ignore_errors=True)
 print("%d failures" % len(failures))
 sys.exit(1 if failures else 0)
