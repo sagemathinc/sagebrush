@@ -58,3 +58,30 @@ try:
     plt.plot([1, 2, 3], [1, 2])
 except ValueError as e:
     print("pyplot", repr(str(e)), tuple(float(v) for v in plt.gca().get_xlim()))
+
+
+# a later pair refused: the earlier pairs' lines took the cycle's colors, so the next line is the color after them
+def next_color(first_call):
+    fig, ax = plt.subplots()
+    try:
+        first_call(ax)
+    except ValueError:
+        pass
+    ax.plot([0, 10], [0, 10])
+    import io
+    import re
+    buf = io.StringIO()
+    fig.savefig(buf, format="svg")
+    plt.close(fig)
+    # (the cycle's colors the drawing uses: only the new line takes one)
+    tab10 = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"]
+    used = set(re.findall(r"#[0-9a-fA-F]{6}", buf.getvalue().lower()))
+    return [c for c in tab10 if c in used]
+
+
+print("next color after a refused pair", next_color(lambda ax: ax.plot([1, 2], [3, 4], [0, 1, 2], [0, 1])))
+print("next color, two before", next_color(lambda ax: ax.plot([1], [3], [2], [4], [0, 1, 2], [0, 1])))
+print("next color, 2-D before", next_color(lambda ax: ax.plot([1, 2], np.zeros((2, 3)), [0, 1, 2], [0, 1])))
+print("next color, colored before", next_color(lambda ax: ax.plot([1, 2], [3, 4], "r", [0, 1, 2], [0, 1])))
+print("next color, color keyword", next_color(lambda ax: ax.plot([1, 2], [3, 4], [0, 1, 2], [0, 1], color="k")))
+print("next color, first pair refused", next_color(lambda ax: ax.plot([0, 1, 2], [0, 1])))
