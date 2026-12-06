@@ -17,10 +17,11 @@
 // Optional packages are reviewed first-party code (§5.1): this is a loader's
 // integrity and ownership check, not a sandbox for the Python they contain.
 import { sha256Hex } from "./runtime/sha256";
+import { expandLineMap } from "./linemap";
 
 /** The Core API contract (§6): the major version, and the feature level, which rises with every addition. */
 export const CORE_API = 1;
-export const CORE_API_LEVEL = 63;
+export const CORE_API_LEVEL = 112;
 
 const KiB = 1024, MiB = 1024 * KiB;
 /** Hard limits of set format v1 (§3.4), the same in every host and in the publisher. */
@@ -239,6 +240,8 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const DIR = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ID = /^@sagebrush\/([a-z0-9][a-z0-9-]{0,63})@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// (a distribution's project name, as PyPI allows it: letters and digits, with . _ - inside)
+const DIST = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$/;
 const BUILD = /^[0-9a-f]{16}$/;
 /** A path inside a package: no "..", no absolute or empty parts, plain characters (scripts/packages.mjs's rule). */
 export const safePath = (p: unknown): p is string =>
@@ -274,6 +277,8 @@ export interface PackagePlan {
   requires: string[];
   core_req: { api: number; level: number };
   provides: Record<string, Record<string, string[]>>;
+  /** the distribution it stands for (importlib.metadata.version answers its version), or null */
+  distribution: { name: string; version: string } | null;
   src: ChunkRef;
   pre: Record<string, ChunkRef>; // core build id -> chunk
   cost: Record<string, { src: Cost; pre?: Cost }>; // core build id -> measured costs
@@ -344,6 +349,7 @@ export function admitIndex(S: string, bytes: Uint8Array, build: string, reserved
   const modules = new Map<string, string>();
   const dirs = new Set<string>();
   const names = new Set<string>();
+  const distributions = new Map<string, string>(); // normalized distribution name -> package id
   let edges = 0;
   for (const id of ids.sort()) {
     const what = `package ${id.slice(0, 80)}`;
@@ -368,7 +374,7 @@ export function admitIndex(S: string, bytes: Uint8Array, build: string, reserved
       js.set(id, { id, dir: p.dir, js: { ...ref, host_req: nat(p.js.host_req, `${what}.js.host_req`, 1_000_000) } });
       continue;
     }
-    exactKeys(p, ["dir", "root", "files", "modules", "requires", "core_req", "src", "pre", "cost"], ["provides"], what);
+    exactKeys(p, ["dir", "root", "files", "modules", "requires", "core_req", "src", "pre", "cost"], ["provides", "distribution"], what);
     // (one version per package name, distinct directories: rule 5)
     if (p.dir !== m![1] || !DIR.test(p.dir)) fail(`${what}: dir must be its id's name`);
     const name = id.slice(0, id.lastIndexOf("@"));
@@ -430,6 +436,19 @@ export function admitIndex(S: string, bytes: Uint8Array, build: string, reserved
         }
       }
     }
+    // (the distribution it stands for: a project name, its own id's version, one package per name in a set)
+    let distribution: { name: string; version: string } | null = null;
+    if (p.distribution !== undefined) {
+      if (!isObj(p.distribution)) fail(`${what}: distribution must be {name, version}`);
+      exactKeys(p.distribution, ["name", "version"], [], `${what}.distribution`);
+      const dn = p.distribution.name, dv = p.distribution.version;
+      if (typeof dn !== "string" || !DIST.test(dn)) fail(`${what}: distribution.name must be a project name`);
+      if (dv !== id.slice(id.lastIndexOf("@") + 1)) fail(`${what}: distribution.version must be the package's own version`);
+      const norm = dn.toLowerCase().replace(/[-_.]+/g, "-");
+      if (distributions.has(norm)) fail(`${what}: distribution ${dn} is also ${distributions.get(norm)}'s`);
+      distributions.set(norm, id);
+      distribution = { name: dn, version: dv };
+    }
     const src = chunkRef(p.src, `${what}.src`);
     if (!isObj(p.pre)) fail(`${what}: pre must map build ids to chunks`);
     const pre: Record<string, ChunkRef> = Object.create(null);
@@ -448,7 +467,7 @@ export function admitIndex(S: string, bytes: Uint8Array, build: string, reserved
     }
     packages.set(id, {
       id, dir: p.dir, root: p.root, files: Object.assign(Object.create(null), p.files), modules: [...p.modules], requires: [...p.requires],
-      core_req: { api, level }, provides, src, pre, cost: costs,
+      core_req: { api, level }, provides, distribution, src, pre, cost: costs,
     });
   }
   if (edges > L.requiresEdges) fail(`a package set has at most ${L.requiresEdges} requires edges`);
@@ -577,11 +596,14 @@ export function checkChunk(plan: SetPlan, id: string, kind: "src" | "pre", build
     exactKeys(e as any, ["code", "lineMap", "path"], [], `${id}'s pre entry ${key}`);
     const ee = e as any;
     if (typeof ee.code !== "string" || !Array.isArray(ee.lineMap)) fail(`${id}: pre entry ${key} has code and lineMap`);
+    // (its lineMap as stored, run-length encoded: src/linemap.ts; malformed runs refuse the chunk)
+    const lineMap = expandLineMap(ee.lineMap, ee.code);
+    if (lineMap === null) fail(`${id}: pre entry ${key}'s lineMap doesn't cover its code`);
     // (its own file, by its path in the package: never a core path)
     if (typeof ee.path !== "string" || !Object.hasOwn(p.files, ee.path)) fail(`${id}: pre entry ${key}'s path is not one of its files`);
     const rel = p.root + "/" + m![2].split(".").join("/");
     if (ee.path !== rel + ".py" && ee.path !== rel + "/__init__.py") fail(`${id}: pre entry ${key}'s path is not its module's file`);
-    entries.push({ key, module: m![2], sage: m![1] === "sage", path: ee.path, code: ee.code, lineMap: ee.lineMap });
+    entries.push({ key, module: m![2], sage: m![1] === "sage", path: ee.path, code: ee.code, lineMap: lineMap! });
   }
   return { kind: "pre", entries };
 }
@@ -640,6 +662,7 @@ export const GRADER_BUDGET = Object.freeze({ cpuMs: 4000, mb: 72, prodFactor: 1.
 // allowance is armed, at import (src/compile.ts mountOptional).
 const GRADING_EXCLUDED: ReadonlyMap<string, string> = new Map([
   ["@sagebrush/pandas", "not admitted for grading yet: its memory and timing gates are still to be measured"],
+  ["@sagebrush/sklearn", "not admitted for grading yet: its memory and timing gates are still to be measured"],
 ]);
 /** Why package `id` (name@version) may not run in a grading context, or null if it may. */
 export function gradingExcluded(id: string): string | null {

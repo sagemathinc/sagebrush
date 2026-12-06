@@ -13,6 +13,7 @@ const KERNELSPEC = {
   sage: { name: "sagemath", display_name: "SageMath", language: "sage" },
   magma: { name: "magma", display_name: "Magma", language: "magma" },
   matlab: { name: "matlab", display_name: "MATLAB", language: "matlab" },
+  r: { name: "ir", display_name: "R", language: "R" },
 };
 /** The .ipynb text of a document.  What Sagebrush does not use (notebook and
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was
@@ -50,7 +51,9 @@ export function fromFile(name, text, mode = "python") {
     const j = JSON.parse(text);
     if (!j || typeof j !== "object" || !(Array.isArray(j.cells) || Array.isArray(j.worksheets))) throw new Error(`${name} is not a Jupyter notebook`);
     // nbformat 3: the cells of every worksheet, in order (not only the first)
-    const cells = (j.cells ?? (j.worksheets ?? []).flatMap((w) => w?.cells ?? [])).map(cellOf);
+    // (and its outputs as nbformat 4's: the document is exported as 4)
+    const v3 = Array.isArray(j.worksheets) || (typeof j.nbformat === "number" && j.nbformat < 4);
+    const cells = (j.cells ?? (j.worksheets ?? []).flatMap((w) => w?.cells ?? [])).map((c) => cellOf(c, v3));
     const extra = j.metadata && Object.keys(j.metadata).length ? { metadata: j.metadata } : {};
     return { name: base, mode: modeOf(j.metadata), cells, ...extra, ...(j.nbformat === 4 && j.nbformat_minor > 5 ? { nbformat_minor: j.nbformat_minor } : {}) };
   }

@@ -1,0 +1,815 @@
+[
+  {
+    "name": "PIL.Image.open",
+    "kind": "function",
+    "signature": "(fp, mode='r', formats=None)",
+    "summary": "Open an image file (a file name, path or binary file object); Sagebrush reads PNG files.",
+    "doc": "Returns the image with `format` 'PNG', `mode`, `size` and `info` as Pillow fills them (text chunks, `dpi`, `gamma`, `transparency`, ...). Modes: 1, L, LA, RGB, RGBA, P (palette) and I;16 (16-bit gray); 16-bit color keeps the high bytes and 2- and 4-bit gray is scaled to 8 bits, as in Pillow. The pixels are read when the file is opened.",
+    "examples": [
+      {
+        "code": "import io\nfrom PIL import Image\nb = io.BytesIO()\nImage.new('RGB', (3, 2), 'red').save(b, 'PNG')\nim = Image.open(b)\nprint(im.format, im.mode, im.size, im.getpixel((0, 0)))",
+        "expected": "PNG RGB (3, 2) (255, 0, 0)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "PNG files only: JPEG, GIF, BMP, TIFF, WebP and Pillow's other formats raise NotImplementedError (the format named as Pillow's tests of the file's first bytes name it); animated PNG files too, and PNG images over 16384 pixels on a side or 16777216 in all.",
+      "The file is read at once (Pillow reads it lazily); text chunks after the image data are in info from the start.",
+      "A palette (P) image whose palette repeats a color the image uses can't give its indices (getpixel, np.asarray, save raise NotImplementedError); convert('RGB') works.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.Image.Image.save",
+      "PIL.Image.fromarray"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.new",
+    "kind": "function",
+    "signature": "(mode, size, color=0)",
+    "summary": "A new image of a mode and (width, height) size, filled with a color (int, tuple or CSS color string).",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.new('RGBA', (4, 3), '#ff000080')\nprint(im.mode, im.size, im.getpixel((0, 0)))",
+        "expected": "RGBA (4, 3) (255, 0, 0, 128)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Modes 1, L, LA, RGB, RGBA and I;16; P, I, F, CMYK and Pillow's other modes raise NotImplementedError.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.ImageColor.getrgb"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.fromarray",
+    "kind": "function",
+    "signature": "(obj, mode=None)",
+    "summary": "An image from a NumPy array: uint8 (h, w) is L, (h, w, 2) LA, (h, w, 3) RGB, (h, w, 4) RGBA; bool (h, w) is mode 1.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom PIL import Image\nim = Image.fromarray(np.zeros((2, 3, 3), dtype=np.uint8))\nprint(im.mode, im.size)",
+        "expected": "RGB (3, 2)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Arrays Pillow makes I or F images from (int8, int16, uint16, int32, uint32, float32, float64) raise NotImplementedError; convert them to uint8 first, e.g. (a * 255).astype(np.uint8).",
+      "mode= is accepted only when it is the array's own mode.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.Image.Image.convert"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.frombytes",
+    "kind": "function",
+    "signature": "(mode, size, data, decoder_name='raw', *args)",
+    "summary": "An image from raw pixel bytes in Pillow's layout (packed bits for mode 1).",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.frombytes('L', (2, 2), bytes([0, 64, 128, 255]))\nprint(im.getpixel((1, 1)))",
+        "expected": "255\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Only the raw decoder with the image's own mode; other decoders and raw modes raise NotImplementedError.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.merge",
+    "kind": "function",
+    "signature": "(mode, bands)",
+    "summary": "One image of a mode from single-band L images, one per band.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nr, g, b = Image.new('RGB', (1, 1), (1, 2, 3)).split()\nprint(Image.merge('RGB', (b, g, r)).getpixel((0, 0)))",
+        "expected": "(3, 2, 1)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Modes L, LA, RGB and RGBA.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Pillow's image class: size, width, height, mode, format, info, and the methods for converting, resizing and saving.",
+    "doc": "`np.asarray(im)` gives the pixels as Pillow's do: uint8 (h, w) for L and P, (h, w, bands) for LA, RGB and RGBA, bool for mode 1, uint16 for I;16; read-only, as with Pillow (`np.array(im)` is a copy). In the notebook an image shows as a PNG (`_repr_png_`), and `im.show()` displays it.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom PIL import Image\nim = Image.new('L', (4, 2), 9)\nprint(isinstance(im, Image.Image), im.width, im.height, np.asarray(im).shape)",
+        "expected": "True 4 2 (2, 4)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Pillow's other methods (filter, paste, point, getdata, histogram, quantize, transform, putalpha, ...) raise NotImplementedError naming them.",
+      "show() displays the image in the notebook rather than opening a viewer.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.Image.open",
+      "PIL.Image.new",
+      "PIL.Image.fromarray"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.convert",
+    "kind": "method",
+    "signature": "(mode=None, matrix=None, dither=None, palette=Palette.WEB, colors=256)",
+    "summary": "The image in another mode: 1, L, LA, RGB or RGBA, with Pillow's ITU-R 601-2 luma and Floyd-Steinberg dithering.",
+    "doc": "To L: L = R * 299/1000 + G * 587/1000 + B * 114/1000 in Pillow's fixed point form; to 1: Floyd-Steinberg dithering, or a threshold at 128 with `dither=Image.Dither.NONE`. A transparency in `info` becomes alpha for LA and RGBA, as in Pillow; palette (P) and 16-bit (I;16) images convert to all five modes.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.new('RGB', (1, 1), (255, 128, 0))\nprint(im.convert('L').getpixel((0, 0)), im.convert('1').getpixel((0, 0)))",
+        "expected": "151 255\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Conversions to P, PA, I, F, CMYK, YCbCr, HSV, LAB and RGBX, and matrix=, raise NotImplementedError.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.Image.Image.resize"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.resize",
+    "kind": "method",
+    "signature": "(size, resample=None, box=None, reducing_gap=None)",
+    "summary": "The image resized to (width, height) with Pillow's filters (NEAREST, BOX, BILINEAR, HAMMING, BICUBIC, LANCZOS), pixel for pixel as Pillow.",
+    "doc": "BICUBIC by default; modes 1 and P always use NEAREST; LA and RGBA are resized with premultiplied alpha. `box` selects the source region (C floats, as in Pillow); `reducing_gap` reduces by an integer factor first.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.new('RGB', (40, 30), 'navy').resize((20, 15), Image.Resampling.BILINEAR)\nprint(im.size, im.getpixel((5, 5)))",
+        "expected": "(20, 15) (0, 0, 128)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.Image.Image.thumbnail",
+      "PIL.Image.Image.reduce"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.reduce",
+    "kind": "method",
+    "signature": "(factor, box=None)",
+    "summary": "The image reduced by an integer factor (or (x, y) factors): each pixel the rounded mean of a block.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint(Image.new('L', (5, 4), 100).reduce(2).size)",
+        "expected": "(3, 2)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.Image.Image.resize"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.thumbnail",
+    "kind": "method",
+    "signature": "(size, resample=Resampling.BICUBIC, reducing_gap=2.0)",
+    "summary": "Shrink the image in place to fit in (width, height), keeping its aspect ratio.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.new('RGB', (400, 300))\nim.thumbnail((100, 100))\nprint(im.size)",
+        "expected": "(100, 75)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.Image.Image.resize"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.crop",
+    "kind": "method",
+    "signature": "(box=None)",
+    "summary": "The rectangle (left, upper, right, lower) of the image; parts outside it are black.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint(Image.new('L', (10, 10)).crop((2, 3, 7, 5)).size)",
+        "expected": "(5, 2)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.copy",
+    "kind": "method",
+    "signature": "()",
+    "summary": "A copy of the image, with its own pixels.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.new('L', (2, 2))\nc = im.copy()\nc.putpixel((0, 0), 5)\nprint(im.getpixel((0, 0)), c.getpixel((0, 0)))",
+        "expected": "0 5\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.transpose",
+    "kind": "method",
+    "signature": "(method)",
+    "summary": "The image flipped or turned by quarter turns (Image.Transpose.FLIP_LEFT_RIGHT, FLIP_TOP_BOTTOM, ROTATE_90, ...).",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.frombytes('L', (2, 1), bytes([1, 2]))\nprint(im.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())",
+        "expected": "b'\\x02\\x01'\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.Image.Image.rotate"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.rotate",
+    "kind": "method",
+    "signature": "(angle, resample=Resampling.NEAREST, expand=0, center=None, translate=None, fillcolor=None)",
+    "summary": "The image rotated counterclockwise by a multiple of 90 degrees.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint(Image.new('L', (4, 2)).rotate(90, expand=True).size)",
+        "expected": "(2, 4)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Only angles that are multiples of 90 degrees, without center or translate; 90 and 270 for a non-square image only with expand=True. Other rotations raise NotImplementedError.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.Image.Image.transpose"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.getpixel",
+    "kind": "method",
+    "signature": "(xy)",
+    "summary": "The pixel at (x, y): an int for single-band modes, a tuple otherwise; negative coordinates count from the end.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint(Image.new('RGB', (3, 3), (1, 2, 3)).getpixel((-1, 0)))",
+        "expected": "(1, 2, 3)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.Image.Image.putpixel"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.putpixel",
+    "kind": "method",
+    "signature": "(xy, value)",
+    "summary": "Set the pixel at (x, y) to an int or tuple, with Pillow's rules for clipping and short tuples.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.new('RGBA', (2, 2))\nim.putpixel((1, 1), (9, 8, 7))\nprint(im.getpixel((1, 1)))",
+        "expected": "(9, 8, 7, 255)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "An RGB tuple for a palette (P) image raises NotImplementedError; give the palette index.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.save",
+    "kind": "method",
+    "signature": "(fp, format=None, **params)",
+    "summary": "Write the image to a file name or binary file object as PNG (the format from the extension or format=).",
+    "doc": "Options `transparency`, `dpi`, `icc_profile` (and the profile in `info`), `compress_level` and `optimize` are checked and used as Pillow uses them; options Pillow's PNG writer ignores are ignored. The bytes differ from Pillow's file (Sagebrush's zlib doesn't compress, so `compress_level` and `optimize` don't change the size), the image read back is the same.",
+    "examples": [
+      {
+        "code": "import io\nfrom PIL import Image\nb = io.BytesIO()\nImage.new('L', (2, 2), 7).save(b, format='PNG')\nprint(b.getvalue()[:4])",
+        "expected": "b'\\x89PNG'\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "PNG only: JPEG and Pillow's other formats raise NotImplementedError, as do the options pnginfo, exif and save_all.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "PIL.Image.open"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.split",
+    "kind": "method",
+    "signature": "()",
+    "summary": "The image's bands as single-band L images (the image itself for single-band modes).",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint([b.mode for b in Image.new('RGBA', (1, 1)).split()])",
+        "expected": "['L', 'L', 'L', 'L']\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.Image.merge"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.tobytes",
+    "kind": "method",
+    "signature": "(encoder_name='raw', *args)",
+    "summary": "The pixels as bytes in Pillow's raw layout (packed bits for mode 1, little-endian for I;16).",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint(Image.new('LA', (1, 1), (5, 6)).tobytes())",
+        "expected": "b'\\x05\\x06'\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Only the raw encoder with the image's own mode.",
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.load",
+    "kind": "method",
+    "signature": "()",
+    "summary": "A pixel access object: px[x, y] reads and writes pixels.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nim = Image.new('L', (2, 2))\npx = im.load()\npx[1, 0] = 200\nprint(im.getpixel((1, 0)))",
+        "expected": "200\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Resampling",
+    "kind": "class",
+    "signature": "",
+    "summary": "The resampling filters for resize: NEAREST, BOX, BILINEAR, HAMMING, BICUBIC, LANCZOS (also Image.NEAREST, ...).",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint(Image.Resampling.LANCZOS == Image.LANCZOS, int(Image.Resampling.BICUBIC))",
+        "expected": "True 3\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Transpose",
+    "kind": "class",
+    "signature": "",
+    "summary": "The flips and quarter turns for transpose: FLIP_LEFT_RIGHT, FLIP_TOP_BOTTOM, ROTATE_90, ROTATE_180, ROTATE_270, TRANSPOSE, TRANSVERSE.",
+    "examples": [
+      {
+        "code": "from PIL import Image\nprint(int(Image.Transpose.ROTATE_90), Image.FLIP_TOP_BOTTOM)",
+        "expected": "2 1\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageColor.getrgb",
+    "kind": "function",
+    "signature": "(color)",
+    "summary": "A color string (a CSS3 name, #rgb, #rrggbb, rgb(), hsl(), hsv()) as an (r, g, b) or (r, g, b, a) tuple.",
+    "examples": [
+      {
+        "code": "from PIL import ImageColor\nprint(ImageColor.getrgb('orange'), ImageColor.getrgb('#11223344'))",
+        "expected": "(255, 165, 0) (17, 34, 51, 68)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.ImageColor.getcolor"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageColor.getcolor",
+    "kind": "function",
+    "signature": "(color, mode)",
+    "summary": "A color string as a pixel value for a mode: a gray level for L, RGB(A) for color modes.",
+    "examples": [
+      {
+        "code": "from PIL import ImageColor\nprint(ImageColor.getcolor('red', 'L'), ImageColor.getcolor('red', 'RGBA'))",
+        "expected": "76 (255, 0, 0, 255)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "see_also": [
+      "PIL.ImageColor.getrgb"
+    ],
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageDraw",
+    "kind": "module",
+    "signature": "",
+    "summary": "Pillow's module for drawing shapes and text on an image: not in Sagebrush yet; importing it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "try:\n    from PIL import ImageDraw\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "matplotlib.pyplot (draw on a figure, then savefig)",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageFont",
+    "kind": "module",
+    "signature": "",
+    "summary": "Pillow's module for fonts for drawing text: not in Sagebrush yet; importing it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "try:\n    from PIL import ImageFont\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "matplotlib.pyplot.text",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageOps",
+    "kind": "module",
+    "signature": "",
+    "summary": "Pillow's module for ready-made image operations (fit, pad, grayscale, invert, ...): not in Sagebrush yet; importing it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "try:\n    from PIL import ImageOps\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "PIL.Image.Image.resize, crop, transpose and convert, or NumPy on np.asarray(im)",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageFilter",
+    "kind": "module",
+    "signature": "",
+    "summary": "Pillow's module for filters such as blur and sharpen: not in Sagebrush yet; importing it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "try:\n    from PIL import ImageFilter\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "NumPy on np.asarray(im) (or scipy.ndimage where Sagebrush has it)",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.ImageEnhance",
+    "kind": "module",
+    "signature": "",
+    "summary": "Pillow's module for contrast, brightness and color adjustment: not in Sagebrush yet; importing it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "try:\n    from PIL import ImageEnhance\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "NumPy on np.asarray(im), then Image.fromarray",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.paste",
+    "kind": "method",
+    "signature": "(...)",
+    "summary": "Pillow's Image.paste: not in Sagebrush yet; it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "from PIL import Image\ntry:\n    Image.new('L', (1, 1)).paste\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "NumPy: modify np.array(im), then Image.fromarray",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.filter",
+    "kind": "method",
+    "signature": "(...)",
+    "summary": "Pillow's Image.filter: not in Sagebrush yet; it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "from PIL import Image\ntry:\n    Image.new('L', (1, 1)).filter\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "NumPy on np.asarray(im)",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  },
+  {
+    "name": "PIL.Image.Image.getdata",
+    "kind": "method",
+    "signature": "(...)",
+    "summary": "Pillow's Image.getdata: not in Sagebrush yet; it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "from PIL import Image\ntry:\n    Image.new('L', (1, 1)).getdata\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "stub-error",
+    "alternative": "np.asarray(im) or im.tobytes()",
+    "upstream_version": "Pillow 12.3.0",
+    "tags": [
+      "images"
+    ]
+  }
+]

@@ -99,7 +99,21 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (161,926 / 58,770: Nov 21 2026, every way out of the LaTeX page by the hosting page's leaveTo (the page module's
 //  leaveThen and home link), on its merge with master 97da53af: 161,862 / 58,706 measured on the shipped build (bun
 //  1.4.4, node 24.21.0), + 64)
-const AGG_RAW = 161926, AGG_GZIP = 58770;
+// (161,779 / 58,956: Nov 27 2026, a sageblock whose last line is a plot (the Run chunk's cell mode and display hook):
+//  161,715 / 58,892 measured by CI on the shipped build of its merge with master 5963e768 (+478 / +123 over master's
+//  161,237 / 58,769), + 64)
+// (161,940 / 59,032: Dec 2 2026, latex_check's message for a length assigned by \\dimexpr or \\glueexpr: 161,876 / 58,968
+//  measured on the shipped build of its merge with master 908c769c (+161 / +76 over 161,715 / 58,892), + 64)
+// (161,667 / 58,992: Nov 27 2026, a .bib read when there is no .bbl: the expander's request for each \bibliography
+//  name's .bib, the inputs' .bib lookup and the "?" mark, in the page module and the worker (the .bib's own reading is its
+//  lazy chunk, outside this aggregate): 161,603 / 58,928 measured by CI on the shipped build of its merge with master
+//  bd4a014f (+366 / +159 over master's 161,237 / 58,769), + 64)
+// (162,391 / 59,227: Dec 2 2026, the .bib read above, its .bbl made for the keys the render cites (the render's cited
+//  keys, bounded, a second render when they differ, the inputs' version with the .bbl's hash): 162,327 / 59,163 measured
+//  on the shipped build over master 0f42e0b8 (+612 / +271 over master's 161,715 / 58,892), + 64)
+// (162,601 / 59,321: Dec 4 2026, the .bib read above on the merge with master 20fa7425, after the length registers:
+//  162,537 / 59,257 measured on its shipped build (+661 / +289 over master's 161,876 / 58,968), + 64)
+const AGG_RAW = 162601, AGG_GZIP = 59321;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

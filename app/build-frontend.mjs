@@ -29,7 +29,7 @@ const out = checkOnly ? process.argv[3] : join(here, "dist");
 if (!checkOnly) {
   // (everything below comes from a complete `bun web/build.ts`: it can stop part way, with index.html written but
   // not the notices or the icons, when web/js-dependencies.json changed; scripts/build-all.sh handles that)
-  const FILES = ["index.html", "sagebrush-app.js", "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-gitpush-worker.js", "sagebrush-latex.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js", "sagebrush-latex-run.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-graphview.js", "sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt", "katex", "icons", "lib"];
+  const FILES = ["index.html", "sagebrush-app.js", "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-gitpush-worker.js", "sagebrush-latex.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js", "sagebrush-latex-run.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-graphview.js", "sagebrush-selftest.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js", "sagebrush-desktop.js", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt", "katex", "icons", "lib"];
   const missing = [...FILES, "shell", "pkg", "pkgset", "pkgmeta", "board", "sagebrush-notebook.js"].filter((f) => !existsSync(join(src, f)));
   if (missing.length) throw new Error(`web/dist is missing ${missing.join(", ")}: run \`bun web/build.ts\` to the end (if it stops with "web/js-dependencies.json changed", run node scripts/third-party-notices.mjs and build again), or scripts/build-all.sh, which does both`);
   if (!existsSync(join(here, "THIRD-PARTY-NOTICES-native.txt"))) throw new Error("app/THIRD-PARTY-NOTICES-native.txt is missing: run node scripts/third-party-notices.mjs (or git checkout -- app/THIRD-PARTY-NOTICES-native.txt)");
@@ -54,15 +54,27 @@ if (!checkOnly) {
   if (ex.status !== 0) throw new Error(`app/build-examples.ts failed (${ex.error?.message ?? "exit " + ex.status}): the gallery isn't in app/dist`);
   // the app's native code's notices (scripts/third-party-notices.mjs), beside the page's
   cpSync(join(here, "THIRD-PARTY-NOTICES-native.txt"), join(out, "THIRD-PARTY-NOTICES-native.txt"));
+  // the approvals window's page (app/signer/, app/src-tauri/src/signer.rs): shown on the app protocol only, never
+  // served at the page's origin (lib.rs serve_page refuses /signer/)
+  cpSync(join(here, "signer"), join(out, "signer"), { recursive: true });
+  // each page's Content-Security-Policy, which the app's server sends with it (app/page-csp.ts; lib.rs serve_page):
+  // written last, from the pages as they are here
+  const csp = spawnSync("bun", [join(here, "page-csp.ts"), out], { stdio: "inherit" });
+  if (csp.status !== 0) throw new Error(`app/page-csp.ts failed (${csp.error?.message ?? "exit " + csp.status}): app/dist has no page-csp.json`);
 }
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+
+// Every page's policy, exactly as its pages are now (a page changed after page-csp.json was written, or one added,
+// and the app would send it a policy that refuses its own inline scripts)
+const cspCheck = spawnSync("bun", [join(here, "page-csp.ts"), "--check", out], { encoding: "utf8" });
+const cspBad = cspCheck.status === 0 ? null : `page-csp.json: ${(cspCheck.stderr || cspCheck.error?.message || "exit " + cspCheck.status).trim()}`;
 
 // The worker's chunks, as its manifest names them ({file: "lib/...", sha256: "..."}
 // in the bundle), each in app/dist with exactly that SHA-256
 const worker = readFileSync(join(out, "sagebrush-worker.js"), "utf8");
 const named = new Map([...worker.matchAll(/file:\s*"(lib\/[a-z0-9-]+\.(?:src|pre)\.[0-9a-f]{16}\.json)",\s*sha256:\s*"([0-9a-f]{64})"/g)].map((m) => [m[1], m[2]]));
 const mentioned = new Set(worker.match(/lib\/[a-z0-9-]+\.(?:src|pre)\.[0-9a-f]{16}\.json/g) ?? []);
-const bad = [];
+const bad = cspBad ? [cspBad] : [];
 if (named.size === 0) bad.push("the worker names no library chunk with its SHA-256 (has web/lib-lazy.ts's manifest changed shape?)");
 for (const f of mentioned) if (!named.has(f)) bad.push(`${f}: the worker names it without its SHA-256`);
 for (const [f, want] of named) {
@@ -110,9 +122,10 @@ const pageFiles = [...readdirSync(out).filter((f) => /\.(html|m?js)$/.test(f)), 
 const refs = new Set();
 for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").matchAll(/\b(sagebrush-[a-z0-9-]+\.(?:m?js|wasm)|docs-index(?:-[a-z]+)?\.json)\b/g)) refs.add(m[1]);
 // (the site's only, though the page names them: the notebook page's agent chunk, fetched only by its Agent button, which
-// the page never shows in the app (window.__TAURI__): a page there is one the agent's program doesn't accept; and an
-// agent's runs of code, which the app refuses (no sandbox there: chat plan PR 4a))
-const SITE_ONLY = new Set(["sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js"]);
+// the page never shows in the app (web/tauri-ipc.ts): a page there is one the agent's program doesn't accept; and an
+// agent's runs of code, which the app refuses (no sandbox there: chat plan PR 4a); and the 3D view's hooks, offered only
+// on the hosts web/build.ts lists for them)
+const SITE_ONLY = new Set(["sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"]);
 for (const r of [...refs].sort()) if (!SITE_ONLY.has(r) && !existsSync(join(out, r))) bad.push(`${r}: the page names it, but app/dist has no ${r}`);
 for (const r of SITE_ONLY) if (existsSync(join(out, r))) bad.push(`${r}: the site's only, but it is in app/dist`);
 // ...and every module or wasm the page names by a path from its own directory
@@ -127,7 +140,7 @@ for (const r of [...relRefs].sort()) if (!existsSync(join(out, r))) bad.push(`./
 // app's server answers no other path (lib.rs serve_page): a page the app doesn't have gets a short one with a way
 // back to the files; before, it was the notebook at that path, broken until a restart.  A new one fails here.
 const NOT_IN_APP = new Map([
-  ["agents", "the Agents switch (web/workspace/mode-switch.ts, and the board's): to be hidden in the app; meanwhile the server's short page, with a way back"],
+  ["agents", "the Agents switch and Agents… (web/workspace/browser.ts): hidden in the app (#1542), whose pages give no way there; reached anyway, the server's short page, with a way back"],
   ["blog", "the landing page's links to the site: the server's short page, with a way back"],
   ["articles", "the landing page's links to the site: the server's short page, with a way back"],
   ["atlas", "the landing page's links to the site: the server's short page, with a way back"],
@@ -135,6 +148,7 @@ const NOT_IN_APP = new Map([
   ["gh", "a GitHub notebook's address: the site's"],
   ["nb", "the local server's notebook addresses (sagebrush notebook), not the app's"],
   ["tmp", "a path in the interpreter's own file system, not a page"],
+  ["space", "3D view examples (web/workspace/browser.ts): offered only on the site's listed hosts (web/build.ts SPACE_HOSTS), never in the app"],
 ]);
 const goesTo = new Set();
 for (const f of pageFiles) for (const m of readFileSync(join(out, f), "utf8").matchAll(/["'`]\/([a-z][a-z0-9-]*)\/(?:\?|["'`])/g)) goesTo.add(m[1]);

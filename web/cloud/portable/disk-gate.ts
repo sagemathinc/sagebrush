@@ -1,0 +1,481 @@
+// The site's disk gate: one per server process (one site).  After a write whose outcome on disk is unknown, nothing is
+// read or written again until the machine has rebooted and every database has passed integrity_check.
+//
+// - The record, state/disk-state.json (written whole: temp file, fsync, rename, directory fsync), says "clean",
+//   "armed" or "poisoned", with the boot it was written in.  A server starts only on a readable record that says
+//   "clean" (recovery() below): a missing or unreadable one counts as unclean, so deleting it clears nothing.
+// - Armed before the first statement after idle (any statement on any of the site's databases, and any bucket write):
+//   if a process dies while armed, a write may have been in flight.  Cleared ("clean") after 2 s with no statement and
+//   no open transaction.  If the record can't be armed, the statement doesn't run.
+// - Poisoned on a disk error: SQLite's I/O, full, corrupt and not-a-database results, a failed fsync, ENOSPC, EDQUOT,
+//   EIO, EROFS; and on any BEGIN or COMMIT failure but a lock conflict (actor.ts).  From then on every statement and
+//   every request is refused, and no database is closed, rolled back or checkpointed: the handles stay open in
+//   `held` until the process ends, which it does by SIGKILL (an exit would close them, and SQLite checkpoints on
+//   close: measured with Bun 1.4.4).  A full disk first gives back state/reserve (made at init), so the record fits.
+// - recovery(): a record that isn't "clean" is accepted only in a later boot (/proc/sys/kernel/random/boot_id), and
+//   then only after every database passes PRAGMA integrity_check in a child process (cli.ts integrity).
+import { Database, type Statement } from "bun:sqlite";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+export type DiskState = "clean" | "armed" | "poisoned";
+export interface DiskRecord {
+  state: DiskState;
+  boot_id: string;
+  at: string;
+  reason?: string;
+}
+
+/** The site stopped after a disk error: every request is refused (503) until a reboot and a clean integrity check. */
+export class DiskPoisoned extends Error {
+  readonly retryable = true;
+  constructor(readonly reason: string) {
+    super(`the site stopped after a disk error: ${reason}`);
+  }
+}
+
+const RESERVE_BYTES = 1 << 20;
+const IDLE_MS = 2000;
+// (SQLite's primary result codes: SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB)
+const SQLITE_DISK = new Set([10, 11, 13, 26]);
+const ERRNO_DISK = new Set(["ENOSPC", "EDQUOT", "EIO", "EROFS"]);
+const FULL = /^(SQLITE_FULL|ENOSPC|EDQUOT)/;
+
+/** Whether an error is the disk's: its outcome on disk unknown, so the site must stop */
+export function isDiskError(e: unknown): boolean {
+  const x = e as { code?: unknown; errno?: unknown; syscall?: unknown };
+  if (typeof x?.code === "string") {
+    if (/^SQLITE_(IOERR|CORRUPT|FULL|NOTADB)/.test(x.code)) return true;
+    if (ERRNO_DISK.has(x.code)) return true;
+    if (x.syscall === "fsync" || x.syscall === "fdatasync") return true;
+  }
+  return typeof x?.errno === "number" && typeof x?.code === "string" && x.code.startsWith("SQLITE_") && SQLITE_DISK.has(x.errno & 0xff);
+}
+
+/** This boot's id; tests may set another, but only from source, never in the compiled server */
+export function bootId(): string {
+  const test = process.env.SAGEBRUSH_TEST_BOOT_ID;
+  if (test && !Bun.main.startsWith("/$bunfs/")) return test;
+  return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+}
+
+function fsyncPath(path: string): void {
+  const fd = openSync(path, "r");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Written whole: temp file, fsync, rename, directory fsync */
+export function writeRecord(stateDir: string, r: DiskRecord): void {
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  const file = join(stateDir, "disk-state.json");
+  const tmp = file + ".tmp";
+  const fd = openSync(tmp, "w", 0o600);
+  try {
+    writeSync(fd, JSON.stringify(r) + "\n");
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(tmp, file);
+  fsyncPath(stateDir);
+}
+
+/** The record, or null if there is none or it can't be read */
+export function readRecord(stateDir: string): DiskRecord | null {
+  try {
+    const r = JSON.parse(readFileSync(join(stateDir, "disk-state.json"), "utf8")) as DiskRecord;
+    return r && ["clean", "armed", "poisoned"].includes(r.state) && typeof r.boot_id === "string" ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The space a full disk gives back for the record: made at init (and at start if missing), zeros, fsynced */
+export function makeReserve(stateDir: string): void {
+  const file = join(stateDir, "reserve");
+  if (existsSync(file)) return;
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  const fd = openSync(file + ".tmp", "w", 0o600);
+  try {
+    writeSync(fd, new Uint8Array(RESERVE_BYTES));
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(file + ".tmp", file);
+  fsyncPath(stateDir);
+}
+
+/** A fresh site's record ("clean", this boot) and reserve: init, and a start on a directory with no database yet */
+export function freshSite(stateDir: string): void {
+  makeReserve(stateDir);
+  writeRecord(stateDir, { state: "clean", boot_id: bootId(), at: new Date().toISOString() });
+}
+
+export interface GateTestHooks {
+  /** before a statement or a bucket write: may throw an error, as the disk would (tests only) */
+  fault?(where: "statement" | "bucket" | "record", sql?: string): void;
+  /** instead of the SIGKILL that ends a poisoned or failed process (tests in-process) */
+  kill?(why: string): void;
+}
+
+export class DiskGate {
+  state: DiskState = "clean";
+  reason = "";
+  /** every database the site opened: held until the process ends, never collected (or closed) once poisoned */
+  readonly held: Database[] = [];
+  private last = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  readonly metrics = { arms: 0, clears: 0 };
+
+  constructor(
+    readonly stateDir: string,
+    readonly hooks: GateTestHooks = {},
+  ) {}
+
+  get poisoned(): boolean {
+    return this.state === "poisoned";
+  }
+
+  /** Before a statement, or a bucket write: refused once poisoned; the record armed first after idle */
+  enter(where: "statement" | "bucket" = "statement", sql?: string): void {
+    if (this.poisoned) throw new DiskPoisoned(this.reason);
+    this.last = performance.now();
+    if (this.state !== "armed") {
+      try {
+        this.hooks.fault?.("record");
+        writeRecord(this.stateDir, { state: "armed", boot_id: bootId(), at: new Date().toISOString() });
+      } catch (e) {
+        throw this.poison(`the record couldn't be armed: ${(e as Error).message}`, e);
+      }
+      this.state = "armed";
+      this.metrics.arms++;
+    }
+    if (!this.timer) this.timer = setTimeout(() => this.idle(), IDLE_MS);
+    try {
+      this.hooks.fault?.(where, sql);
+    } catch (e) {
+      throw this.observe(e);
+    }
+  }
+
+  /** An error from a statement or a bucket write: poisons the site if it is the disk's; returns what to throw */
+  observe(e: unknown): unknown {
+    return isDiskError(e) ? this.poison((e as Error).message ?? String(e), e) : e;
+  }
+
+  private idle(): void {
+    this.timer = null;
+    if (this.state !== "armed") return;
+    const wait = IDLE_MS - (performance.now() - this.last);
+    if (wait > 0 || this.held.some((d) => d.inTransaction)) {
+      this.timer = setTimeout(() => this.idle(), Math.max(wait, 50));
+      return;
+    }
+    try {
+      this.hooks.fault?.("record");
+      writeRecord(this.stateDir, { state: "clean", boot_id: bootId(), at: new Date().toISOString() });
+    } catch (e) {
+      this.poison(`the record couldn't be cleared: ${(e as Error).message}`, e);
+      return;
+    }
+    this.state = "clean";
+    this.metrics.clears++;
+  }
+
+  /**
+   * Stop the site: recorded durably (a full disk first gives back the reserve), then every statement and request is
+   * refused.  Nothing is closed.  If even the record can't be written, the process ends now (SIGKILL).
+   */
+  poison(reason: string, cause?: unknown): DiskPoisoned {
+    if (this.poisoned) return new DiskPoisoned(this.reason);
+    this.state = "poisoned";
+    this.reason = reason;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    console.error(`sagebrush: the site stopped after a disk error: ${reason}`);
+    const code = String((cause as { code?: unknown })?.code ?? "");
+    try {
+      if (FULL.test(code) && existsSync(join(this.stateDir, "reserve"))) {
+        unlinkSync(join(this.stateDir, "reserve"));
+        fsyncPath(this.stateDir);
+      }
+      writeRecord(this.stateDir, { state: "poisoned", boot_id: bootId(), at: new Date().toISOString(), reason });
+    } catch (e) {
+      this.kill(`the disk error couldn't be recorded (${(e as Error).message}) after: ${reason}`);
+    }
+    return new DiskPoisoned(reason);
+  }
+
+  /** The process ends without closing (so without checkpointing) any database */
+  kill(why: string): void {
+    console.error(`sagebrush: stopping at once: ${why}`);
+    if (this.hooks.kill) return this.hooks.kill(why);
+    process.kill(process.pid, "SIGKILL");
+  }
+
+  /**
+   * A clean shutdown (SIGTERM, after every pending commit): each database closed, its errors seen, then "clean".  A
+   * gate that never armed the record leaves it as it found it (a command that refused before writing anything).
+   */
+  closeAll(): void {
+    if (this.poisoned) return this.kill(`a shutdown after a disk error: ${this.reason}`);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    for (const d of this.held.splice(0)) {
+      try {
+        d.close(true);
+      } catch (e) {
+        this.poison(`a database didn't close cleanly: ${(e as Error).message}`, e);
+        return this.kill(this.reason);
+      }
+    }
+    if (this.metrics.arms === 0) return;
+    try {
+      writeRecord(this.stateDir, { state: "clean", boot_id: bootId(), at: new Date().toISOString() });
+    } catch (e) {
+      this.poison(`the record couldn't be cleared at shutdown: ${(e as Error).message}`, e);
+      this.kill(this.reason);
+    }
+  }
+
+  /**
+   * A database of the site, every statement through this gate.  `readonly`: never written (the engines), so never
+   * armed, but refused once poisoned like the rest.
+   */
+  open(file: string, opts: { readonly?: boolean } = {}): Database {
+    if (this.poisoned) throw new DiskPoisoned(this.reason);
+    // (opening read-write may create the file, its directory and its WAL: armed first, like any write)
+    if (!opts.readonly) this.enter("statement", `open ${file}`);
+    let db: Database;
+    try {
+      if (!opts.readonly) mkdirSync(dirname(file), { recursive: true });
+      db = opts.readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
+    } catch (e) {
+      throw this.observe(e);
+    }
+    this.held.push(db);
+    return gated(db, this, !!opts.readonly);
+  }
+}
+
+/** The process's gate (cli.ts serve, or a test's server): null until a site is served, and then every open goes through it */
+let current: DiskGate | null = null;
+// (whatever way the process ends after a disk error (an exit, a throw out of main, an unhandled rejection), Bun runs
+// these listeners before it closes, and so checkpoints, its databases: a poisoned process is killed here instead)
+process.on("exit", () => {
+  if (current?.poisoned) current.kill(`exiting after a disk error: ${current.reason}`);
+});
+export function setGate(g: DiskGate | null): void {
+  current = g;
+}
+export function gate(): DiskGate | null {
+  return current;
+}
+
+/** A site database: through the process's gate when there is one (a plain connection otherwise: tools, builds) */
+export function openDatabase(file: string, opts: { readonly?: boolean } = {}): Database {
+  if (current) return current.open(file, opts);
+  return opts.readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
+}
+
+const RUNS = new Set(["run", "all", "get", "values", "iterate"]);
+
+function gatedStatement(st: Statement, g: DiskGate, ro: boolean, sql: string): Statement {
+  return new Proxy(st, {
+    get(t, k) {
+      const v = (t as unknown as Record<string | symbol, unknown>)[k];
+      if (typeof v !== "function") return v;
+      if (!RUNS.has(k as string)) return v.bind(t);
+      return (...a: unknown[]) => {
+        if (ro) {
+          if (g.poisoned) throw new DiskPoisoned(g.reason);
+        } else g.enter("statement", sql);
+        try {
+          return (v as (...x: unknown[]) => unknown).apply(t, a);
+        } catch (e) {
+          throw g.observe(e);
+        }
+      };
+    },
+  });
+}
+
+function gated(db: Database, g: DiskGate, ro: boolean): Database {
+  return new Proxy(db, {
+    get(t, k) {
+      const v = (t as unknown as Record<string | symbol, unknown>)[k];
+      if (typeof v !== "function") return v;
+      switch (k) {
+        case "query":
+        case "prepare":
+          return (sql: string) => {
+            if (g.poisoned) throw new DiskPoisoned(g.reason);
+            let st: Statement;
+            try {
+              st = (v as (s: string) => Statement).call(t, sql);
+            } catch (e) {
+              throw g.observe(e);
+            }
+            return gatedStatement(st, g, ro, sql);
+          };
+        case "run":
+        case "exec":
+          return (sql: string, ...a: unknown[]) => {
+            if (ro) {
+              if (g.poisoned) throw new DiskPoisoned(g.reason);
+            } else g.enter("statement", sql);
+            try {
+              return (v as (...x: unknown[]) => unknown).call(t, sql, ...a);
+            } catch (e) {
+              throw g.observe(e);
+            }
+          };
+        case "transaction":
+          // (its BEGIN and COMMIT run inside, on the raw connection: the gate is entered, and its errors seen, around it)
+          return (fn: (...x: unknown[]) => unknown) => {
+            const tx = (v as (f: unknown) => ((...x: unknown[]) => unknown)).call(t, fn);
+            return (...a: unknown[]) => {
+              g.enter("statement", "transaction");
+              try {
+                return tx(...a);
+              } catch (e) {
+                throw g.observe(e);
+              }
+            };
+          };
+        case "close":
+          // (never once poisoned: closing checkpoints)
+          return (...a: unknown[]) => {
+            if (g.poisoned) return undefined;
+            const i = g.held.indexOf(t);
+            if (i >= 0) g.held.splice(i, 1);
+            try {
+              return (v as (...x: unknown[]) => unknown).apply(t, a);
+            } catch (e) {
+              throw g.observe(e);
+            }
+          };
+        default:
+          return v.bind(t);
+      }
+    },
+  });
+}
+
+// ---- recovery, before anything opens a database (startSyncServer)
+
+/** Every SQLite database under these directories */
+export function databasesUnder(dirs: string[]): string[] {
+  const out: string[] = [];
+  const visit = (p: string) => {
+    let names: string[];
+    try {
+      names = readdirSync(p);
+    } catch {
+      return;
+    }
+    for (const n of names.sort()) {
+      const f = join(p, n);
+      if (lstatSync(f).isDirectory()) visit(f);
+      else if (n.endsWith(".sqlite")) out.push(f);
+    }
+  };
+  for (const d of dirs) visit(d);
+  return out;
+}
+
+/** The newest change (ms) to any database or its WAL under these directories */
+function newestChange(dirs: string[]): number {
+  let t = 0;
+  for (const f of databasesUnder(dirs)) for (const g of [f, f + "-wal"]) if (existsSync(g)) t = Math.max(t, statSync(g).mtimeMs);
+  return t;
+}
+
+/** When this boot began (ms), from the kernel's btime; tests may set it from source only */
+function bootTime(): number {
+  const test = process.env.SAGEBRUSH_TEST_BOOT_TIME;
+  if (test && !Bun.main.startsWith("/$bunfs/")) return Number(test);
+  const m = /^btime (\d+)$/m.exec(readFileSync("/proc/stat", "utf8"));
+  return m ? Number(m[1]) * 1000 : Infinity;
+}
+
+/**
+ * Every database's PRAGMA integrity_check (opened read-only: nothing written, nothing checkpointed), and every object a
+ * disk bucket's index lists present at its size.  The problems found, none when all is well.
+ */
+export function integrityCheck(dirs: string[], buckets: string[]): string[] {
+  const problems: string[] = [];
+  for (const f of databasesUnder([...dirs, ...buckets])) {
+    try {
+      const d = new Database(f, { readonly: true });
+      try {
+        const r = d.query("PRAGMA integrity_check").all() as { integrity_check: string }[];
+        if (r.length !== 1 || r[0].integrity_check !== "ok") problems.push(`${f}: ${r.slice(0, 5).map((x) => x.integrity_check).join("; ")}`);
+      } finally {
+        d.close();
+      }
+    } catch (e) {
+      problems.push(`${f}: ${(e as Error).message}`);
+    }
+  }
+  for (const b of buckets) {
+    const idx = join(b, "index.sqlite");
+    if (!existsSync(idx)) continue;
+    try {
+      const d = new Database(idx, { readonly: true });
+      try {
+        for (const r of d.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
+          const f = join(b, "data", r.id);
+          const size = existsSync(f) ? statSync(f).size : -1;
+          if (size !== r.size) problems.push(`${f}: ${size < 0 ? "missing" : `${size} bytes, the index says ${r.size}`} (${new TextDecoder().decode(r.key)})`);
+        }
+      } finally {
+        d.close();
+      }
+    } catch (e) {
+      problems.push(`${idx}: ${(e as Error).message}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Whether the site may be served.  "clean": yes.  No record and no database yet: a new site (its record and reserve
+ * made now).  Anything else is an unknown disk outcome: refused in the boot it happened in, and in a later boot accepted
+ * only once `check` (integrityCheck, in a child process) finds nothing; the record is then "clean" again.  A missing or
+ * unreadable record with databases gives no boot: it counts as this boot's if any database changed since this boot
+ * began.
+ */
+export function recovery(stateDir: string, dirs: string[], buckets: string[], check: () => string[]): { ok: true; note: string } | { ok: false; message: string } {
+  const r = readRecord(stateDir);
+  if (r?.state === "clean") {
+    makeReserve(stateDir);
+    return { ok: true, note: "" };
+  }
+  const exists = databasesUnder([...dirs, ...buckets]).length > 0;
+  if (!r && !exists) {
+    freshSite(stateDir);
+    return { ok: true, note: "a new site" };
+  }
+  const why = !r
+    ? "has no readable state/disk-state.json"
+    : r.state === "poisoned"
+      ? `stopped after a disk error (${r.at}): ${r.reason}`
+      : `was writing when its server last stopped (${r.at})`;
+  const sameBoot = r ? r.boot_id === bootId() : newestChange([...dirs, ...buckets]) >= bootTime();
+  if (sameBoot)
+    return {
+      ok: false,
+      message: `this site ${why}.  What reached the disk can't be known until the machine restarts: reboot it, then start the server again, which checks every database first (RUNBOOK.md, "After a disk error").`,
+    };
+  const problems = check();
+  if (problems.length)
+    return { ok: false, message: `this site ${why}, and after a reboot its check found problems: ${problems.join("; ")}.  Restore it from a backup (RUNBOOK.md).` };
+  freshSite(stateDir);
+  return { ok: true, note: `this site ${why}; after a reboot every database passed integrity_check` };
+}

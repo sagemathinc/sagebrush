@@ -8,9 +8,10 @@
 //   pyjs --emit program.py    print the generated JavaScript
 
 import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, opendirSync, type Dirent } from "fs";
-import { dirname, resolve, join } from "path";
+import { dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
+import { isatty } from "tty";
 import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
@@ -24,14 +25,16 @@ import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-synt
 import { getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
 import { installKernel, runKernel, kernelWorker, Mode, FIGURE_MODES } from "./kernel";
+import { runGatewayFd } from "./gateway-fd";
 import { runNotebookServer, notebookWorker } from "./notebook";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
 import { setDataRoot } from "./runtime/modules";
-import { rillRefusal, rillSource } from "./rill";
+import { isRFile, rillBanner, rillRefusal, rillSource } from "./rill";
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
+import { PressGate, PRESS_GRACE } from "./prompt-press";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -48,6 +51,8 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            that assign with :=
   --matlab MATLAB: the program is MATLAB, translated to Python (src/matlab.ts)
            and run on lib/_matlab.py; implied for other .m files
+  --r      R: the program is R, run on lib/_rill (a subset of R so far:
+           what is not implemented yet says so); implied for .R files
   -q       no banner on the interactive prompt
   --limits FILE
            this run's engine limits (also SAGEBRUSH_LIMITS=FILE): a JSON
@@ -55,7 +60,8 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            every key (ff.work, ff.conway_work, ff.embed_max, ff.root_bits,
            poly.work, nf.relation_rounds, nf.certify_norm_max,
            nf.certify_index_max, padic.kedlaya_work, matlab.lu_work,
-           pandas.decoded_bytes) is
+           pandas.decoded_bytes, sklearn.matrix_cells,
+           sklearn.resample_samples) is
            "unlimited" by default: set finite values to opt in to work
            limits (grading, shared compute); memory guards always apply;
            invalid limits end the run with status 2 before it starts
@@ -77,12 +83,17 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            docstring): what Sagebrush can do; obj? in a session shows one.
            --mode: that language's functions (default: Sage's library,
            which Python mode imports too)
-  --install-jupyter-kernel [--user | --sys-prefix | --prefix DIR] [--mode sage|python|magma|matlab|all]
+  --install-jupyter-kernel [--user | --sys-prefix | --prefix DIR] [--mode sage|python|magma|matlab|r|all]
                            [--figures auto|svg|png|both]
            register Sagebrush as a Jupyter kernel (no Python needed); --figures:
            how its figures are shown (default auto: an SVG, or a sharp PNG
            when the SVG would be over 1 MiB; also SAGEBRUSH_FIGURES)
   --uninstall-jupyter-kernel [the same options]
+  --gateway-fd N [--dir DIR]
+           a kernel for one page over the stream inherited as fd N (the
+           agent host's kernel stream): the local gateway's protocol, all
+           four languages; run the installed sagebrush itself, not npx
+           (npx's child keeps only fds 0-2)
   notebook [DIR] [--port N] [--no-browser]
            the Sagebrush notebook in your browser, running Python here;
            notebooks are the .ipynb files in DIR
@@ -339,7 +350,7 @@ R.host = {
 let sage = false;
 let magma = false;
 let matlab = false;
-// --rill: R (src/rill.ts), hidden until design/rill.md's A1.7
+// --r (or --rill): R (src/rill.ts, lib/_rill); implied for .R files
 let rill = false;
 // --sprig: Sprig (src/sprig.ts), hidden until the S1 plan's S1.4
 let sprig = false;
@@ -353,6 +364,14 @@ const mFileIsMagma = (f: string) => {
 };
 const isMagma = (f: string | null) => magma || (!matlab && f !== null && (/\.(mag|magma)$/.test(f) || (/\.m$/.test(f) && mFileIsMagma(f))));
 const isMatlab = (f: string | null) => matlab || (!magma && f !== null && /\.m$/.test(f) && !mFileIsMagma(f));
+const isRill = (f: string | null) => rill || (!magma && !matlab && isRFile(f));
+
+/** The interactive prompt's first lines: the version, the language, and how to leave. */
+function promptBanner(mode: ReplMode): string {
+  if (mode === "python") return `${VERSION}\nType help(obj) for help, exit() or Ctrl-D to leave.\n`;
+  if (mode === "r") return rillBanner(VERSION);
+  return `${VERSION} (${mode === "magma" ? "Magma" : "MATLAB"})\nType ${mode === "magma" ? "quit;" : "exit"} or Ctrl-D to leave.\n`;
+}
 
 /** MATLAB source as Python, or null after reporting a syntax error. */
 function matlabSource(src: string, file: string, asFile = false): string | null {
@@ -388,7 +407,7 @@ function mainModule(file: string): any {
   m.__file__ = file;
   m.__builtins__ = R.builtins;
   R.dictSet(R.sysModules, "__main__", m);
-  if (sage) R.loader.exec("from sage_all import *\nimport _sage_lazy as _sage_lazy_; _sage_lazy_.bind(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
+  if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
   return m;
 }
 
@@ -435,10 +454,29 @@ function clearLine(rl: readline.Interface) {
   (rl as any).cursor = 0;
 }
 
+/** A disappearing terminal can report an I/O error before SIGHUP is delivered (in particular, readline writes
+ * its cursor after the visible prompt). Take the same exit path; other stream errors remain fatal. */
+function terminalHangup(hangup: () => void) {
+  const error = (e: NodeJS.ErrnoException) => {
+    if (e.code === "EIO" || e.code === "EPIPE" || e.code === "ECONNRESET") hangup();
+    else throw e;
+  };
+  process.stdin.on("error", error);
+  process.stdout.on("error", error);
+  return { error, dispose: () => {
+    process.stdin.off("error", error);
+    process.stdout.off("error", error);
+  } };
+}
+
 function repl(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<number> {
   removeFiguresOnSignal();
-  const leave = mode === "magma" ? "quit; or Ctrl-D to leave" : mode === "matlab" ? "exit or Ctrl-D to leave" : "exit() or Ctrl-D to leave";
-  if (!quiet) process.stdout.write(mode === "python" ? `${VERSION}\nType help(obj) for help, ${leave}.\n` : `${VERSION} (${mode === "magma" ? "Magma" : "MATLAB"})\nType ${leave}.\n`);
+  const terminal = terminalHangup(() => {
+    removeFigures();
+    process.removeAllListeners("SIGHUP");
+    process.kill(process.pid, "SIGHUP");
+  });
+  if (!quiet) process.stdout.write(promptBanner(mode));
   // (the session's step, shared with the Terminal's prompt: src/repl-step.ts; the language's library and
   // get_ipython() loaded before the first prompt rather than at the first input)
   const session = new PromptSession(main, mode, sage, {
@@ -462,6 +500,7 @@ function repl(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<num
   }
   // (completion in the prompt's language: src/interactive.ts completeIn)
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, completer: completer(main, mode), history, historySize: 1000, terminal: process.stdin.isTTY });
+  rl.on("error", terminal.error); // (readline forwards input errors too)
   const ps1 = () => session.ps1();
   const ps2 = () => session.ps2();
   let buf: string[] = [];
@@ -474,6 +513,7 @@ function repl(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<num
       done = true;
       R.stdout.flush();
       rl.close();
+      terminal.dispose();
       resolveExit(code);
     };
     rl.on("line", (line) => {
@@ -556,7 +596,8 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   // worker itself, so that its output and this thread's prompts come out in the order written)
   const entry = require.main?.filename ?? process.argv[1];
   const worker = new Worker(entry, { stdout: true, stderr: true, workerData: { sagebrushPrompt: { argv, limits } } });
-  let intr: Int32Array | null = null, last = 0, interrupted = false, busy = true;
+  const gate = new PressGate();
+  let interrupted = false, busy = true;
   let figures: { dir: string; kept: boolean } | null = null;
   const tty = process.stdin.isTTY === true;
   // (the terminal is in raw mode from the start to the end, as readline keeps it at the prompt: a Ctrl-C is the key's
@@ -568,26 +609,24 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   // (and out of it however this thread ends, an exception's end included)
   process.on("exit", () => raw(false));
   const removeFiguresHere = () => { if (figures !== null && !figures.kept) try { rmSync(figures.dir, { recursive: true, force: true }); } catch {} };
+  // Closing a pty does not invariably reach us as SIGHUP: a write to the
+  // vanished terminal can fail first and make Node exit with status 1.  The
+  // worker cannot then finish its own cleanup, so cover every ordinary exit
+  // in this front thread too (rmSync is deliberately safe to repeat).
+  process.on("exit", removeFiguresHere);
   const die = (sig: NodeJS.Signals) => {
     removeFiguresHere();
     raw(false);
+    void worker.terminate();
     process.removeAllListeners(sig);
     process.kill(process.pid, sig);
   };
-  // (Ctrl-C while an input runs, the key or a SIGINT: the flag, as the launcher sets it. Another while the first is
-  // still unseen: within GRACE of it, the same press (a double tap lands both before any call could have polled);
-  // from GRACE to 2 s, or one before the worker has handed over its flag: SIGINT's default action)
-  const GRACE = 1000; // (ms: four times the 250 ms in which a polling call honours a press)
+  const terminal = terminalHangup(() => die("SIGHUP"));
+  // (Ctrl-C while an input runs, the key or a SIGINT: the flag, as the launcher sets it. Another within PRESS_GRACE
+  // of it: the same press, seen or not (a double tap); after that, while the first is still unseen, or one before the
+  // worker has handed over its flag: SIGINT's default action. src/prompt-press.ts)
   const press = () => {
-    const now = Date.now();
-    if (intr === null) return die("SIGINT");
-    if ((Atomics.load(intr, 0) & 1) !== 0 && now - last < 2000) {
-      if (now - last < GRACE) return;
-      return die("SIGINT");
-    }
-    last = now;
-    Atomics.or(intr, 0, 1); // (bit 0, Ctrl-C: the word's other bits left, src/runtime/interrupt.ts)
-    Atomics.notify(intr, 0); // (a time.sleep waits on the flag)
+    if (gate.press(Date.now()) === "die") die("SIGINT");
   };
   // (a SIGINT while the prompt waits for an input comes from kill, not the key (readline has that): it ends the
   // process as before, its figures removed)
@@ -624,7 +663,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   const onData = (d: string) => {
     // (while an input runs, a Ctrl-C is the press; just after one stopped it, within the grace, the rest of a double
     // tap, not a Ctrl-C at the prompt)
-    if (tty && d.includes("\x03") && (busy || Date.now() - last < GRACE)) {
+    if (tty && d.includes("\x03") && (busy || Date.now() - gate.last < PRESS_GRACE)) {
       if (busy) press();
       d = d.replace(/\x03/g, "");
     }
@@ -648,7 +687,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   const started = new Promise<FrontMsg>((res) => (ready = res));
   worker.on("message", (m: FrontMsg) => {
     if (!m || typeof m !== "object") return;
-    if ("interrupt" in m) intr = m.interrupt ? new Int32Array(m.interrupt) : null;
+    if ("interrupt" in m) gate.intr = m.interrupt ? new Int32Array(m.interrupt) : null;
     else if (m.figures) figures = m.figures;
     else if (m.keyboardInterrupt) interrupted = true;
     else if (m.ready) ready(m);
@@ -663,6 +702,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
       process.stdin.pause();
       raw(false);
       removeFiguresHere();
+      terminal.dispose();
       if (interrupted) return die("SIGINT");
       resolveExit(code);
     };
@@ -699,14 +739,23 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
         ask({ complete: line }).then((m) => cb(null, m.complete ?? [[], line]));
       };
       rl = readline.createInterface({ input: inp, output: process.stdout, completer, history, historySize: 1000, terminal: tty });
+      rl.on("error", terminal.error);
       let buf: string[] = [];
+      // (the next prompt; once readline has closed at the input's end, while its last line ran, the prompt is
+      // written as readline would have, and the close below ends the session)
+      let closed = false;
+      const promptWith = (p: string) => {
+        if (!closed) {
+          rl!.setPrompt(p);
+          rl!.prompt();
+        } else if (!tty) process.stdout.write(p);
+      };
       // (one line at a time, from feed: the next is given once this one is done)
       const take = async (line: string) => {
         buf.push(line);
         const src = buf.join("\n");
         if ((await ask({ incomplete: src })).incomplete) {
-          rl!.setPrompt(ps2);
-          rl!.prompt();
+          promptWith(ps2);
           return;
         }
         buf = [];
@@ -718,9 +767,13 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
               // read-only home: no history
             }
           }
+          // (a Ctrl-C belongs to the input it was pressed in: none is left set for this one, and none it leaves set,
+          // unseen by a call that doesn't poll, reaches the next; at the prompt a Ctrl-C only redraws, as CPython's)
+          gate.inputStarts();
           busy = true;
           const m = await ask({ run: src });
           busy = false;
+          gate.inputEnded();
           const st = m.step!;
           ps1 = st.ps1;
           ps2 = st.ps2;
@@ -730,8 +783,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
             return close(st.end);
           }
         }
-        rl!.setPrompt(ps1);
-        rl!.prompt();
+        promptWith(ps1);
       };
       // (the line being taken: at the input's end, readline closes once it has its last line, which runs first)
       let taking: Promise<void> = Promise.resolve();
@@ -751,6 +803,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
         rl!.prompt();
       });
       rl.on("close", () => {
+        closed = true;
         taking.then(() => {
           if (done) return;
           if (tty) process.stdout.write("\n");
@@ -768,8 +821,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
 /** The worker's side of the prompt: the session, one message at a time from promptFront (is an input complete,
  * run it, complete a line, close), each answered in order. Resolves to the prompt's exit status. */
 function promptBack(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<number> {
-  const leave = mode === "magma" ? "quit; or Ctrl-D to leave" : mode === "matlab" ? "exit or Ctrl-D to leave" : "exit() or Ctrl-D to leave";
-  if (!quiet) process.stdout.write(mode === "python" ? `${VERSION}\nType help(obj) for help, ${leave}.\n` : `${VERSION} (${mode === "magma" ? "Magma" : "MATLAB"})\nType ${leave}.\n`);
+  if (!quiet) process.stdout.write(promptBanner(mode));
   const session = new PromptSession(main, mode, sage, {
     // (a KeyboardInterrupt at the prompt is reported and the prompt goes on, as CPython's: its status isn't the
     // session's, and it doesn't end the process when the prompt does)
@@ -909,6 +961,13 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     await runNotebookServer(argv.slice(1));
     return;
   }
+  // sagebrush --gateway-fd N [--dir DIR]: the local gateway for one page over fd N (the agent host's kernel stream;
+  // src/gateway-fd.ts)
+  if (argv[0] === "--gateway-fd") {
+    if (!(await serverLimits(lim))) return;
+    process.exitCode = await runGatewayFd(argv.slice(1));
+    process.exit();
+  }
   if (argv[0] === "--jupyter-kernel") {
     const i = argv.indexOf("--mode");
     // (an optional package set for its cells, as for a run: --pkgset ID|FILE, or SAGEBRUSH_PKGSET)
@@ -944,7 +1003,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     else if (a === "--sage") sage = true;
     else if (a === "--magma") magma = true;
     else if (a === "--matlab") matlab = true;
-    else if (a === "--rill") rill = true;
+    else if (a === "--r" || a === "--rill") rill = true;
     else if (a === "--sprig") sprig = true;
     else if (a === "--pkgset") {
       // (an optional package set for this run: src/pkgcache.ts)
@@ -1012,9 +1071,9 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     }
     argv.shift();
   }
-  // (--rill runs only -c until design/rill.md's A1.7: refused before any file is opened)
-  if (rill) {
-    const why = rillRefusal({ cmd, file, mod, inspect, emit });
+  // (R's -m and --emit: refused before any file is opened)
+  if (isRill(file)) {
+    const why = rillRefusal({ mod, emit });
     if (why !== null) {
       process.stderr.write(`sagebrush: ${why}\n`);
       process.exitCode = 2;
@@ -1072,9 +1131,14 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     process.exitCode = await promptFront(given, lim);
     return;
   }
+  // (a program's stdin that is a pipe or a file: input() reads its lines, as CPython's does; a terminal's isn't read.
+  // isatty(0), never process.stdin: opening that stream puts a pipe in non-blocking mode, and stdin's readSync then
+  // spins on EAGAIN while a slow writer has nothing to send)
+  if (!interactive && !isatty(0)) R.stdinInput = true;
   const sys = R.importModule("sys");
   sys.argv.length = 0;
   sys.argv.push(cmd !== null ? "-c" : mod !== null ? mod : file ?? "", ...argv);
+  const scriptAt = sys.path.length;
   if (file !== null && file !== "-") sys.path.push(dirname(resolve(file)));
   else sys.path.push(process.cwd());
   sys.path.push(libDir());
@@ -1092,17 +1156,28 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   if (!giveLimits(lim)) return;
   let code: number | null = null;
   let main: any = null;
+  // A startup warning option takes effect before the first statement.
+  // (as CPython's startup, the standard warnings module, imported before the program's directory is on
+  // sys.path: a warnings.py beside the program doesn't replace it)
+  if (sys._sagebrush_warnoptions.length !== 0) {
+    const [dir] = sys.path.splice(scriptAt, 1);
+    try {
+      code = guarded(() => void R.importModule("warnings"));
+    } finally {
+      sys.path.splice(scriptAt, 0, dir);
+    }
+  }
   // (the __main__ of a -c program or of one on stdin, made first: with --sage, its `from sage_all import *` may
   // raise, and that is reported as a program's own exception is, a traceback and exit status 1, never an
   // unhandled rejection; nothing else runs then)
   const named = cmd !== null ? "<string>" : mod === null && (file === null || file === "-") && !interactive ? "<stdin>" : null;
-  if (named !== null) code = guarded(() => void (main = mainModule(named)));
+  if (code === null && named !== null) code = guarded(() => void (main = mainModule(named)));
   const started = code === null;
   if (!started) {
     // (the startup raised: reported, and the program doesn't run)
   } else if (cmd !== null && sprig) {
     code = guarded(() => R.loader.exec(sprigSource(cmd!), main, "exec", "<string>", opts()));
-  } else if (cmd !== null && rill) {
+  } else if (cmd !== null && isRill(null)) {
     code = guarded(() => R.loader.exec(rillSource(cmd!), main, "exec", "<string>", opts()));
   } else if (cmd !== null && isMatlab(null)) {
     const py = matlabSource(cmd, "<string>");
@@ -1117,6 +1192,13 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     code = guarded(() => {
       main = execModuleAsMain(mod!);
     });
+  } else if (file !== null && file !== "-" && isRill(file)) {
+    // (an R program, run as Rscript runs it: up to its first error, which gives exit status 1)
+    const src = readFileSync(file, "utf8");
+    code = guarded(() => {
+      main = mainModule(file!);
+      R.loader.exec(rillSource(src), main, "exec", file!, opts());
+    });
   } else if (file !== null && file !== "-" && isMatlab(file)) {
     const py = matlabSource(readFileSync(file, "utf8"), file, true);
     code = py === null ? 1 : guarded(() => {
@@ -1129,10 +1211,21 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     });
   } else if (file !== null && file !== "-") {
     const source = readFileSync(file, "utf8");
+    const sageFile = sage || file.endsWith(".sage");
+    // As in CPython, keep the spelling of an absolute filename. POSIX
+    // relative filenames get the working-directory prefix, including ./ or ../.
+    let filename = file;
+    if (!sageFile && !isAbsolute(file)) {
+      filename = process.platform === "win32" ? resolve(file) : `${process.cwd().replace(/\/$/, "")}/${file}`;
+    }
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
-      main = execModule(source, file!, "__main__", false, sage || file!.endsWith(".sage"), (m) => (main = m));
+      main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
     });
+  } else if (!interactive && isRill(null)) {
+    // R on stdin (or `--r -`): a program, as `Rscript -` runs one
+    const src = readStdin();
+    code = src === null ? 1 : guarded(() => R.loader.exec(rillSource(src), main, "exec", "<stdin>", opts()));
   } else if (!interactive && isMatlab(null)) {
     // MATLAB on stdin (or `--matlab -`): a program, run as a file of it is, up to its first
     // error, which gives exit status 1, as `matlab -batch` does
@@ -1158,10 +1251,14 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     if (main === null) code = guarded(() => void (main = mainModule("<stdin>")));
     if (main !== null) {
       // (the prompt speaks the program's language: --magma or --matlab, or that of the file -i ran)
-      const mode: ReplMode = isMagma(file) ? "magma" : isMatlab(file) ? "matlab" : "python";
+      const mode: ReplMode = isRill(file) ? "r" : isMagma(file) ? "magma" : isMatlab(file) ? "matlab" : "python";
       code = await (promptHost ? promptBack(main, quiet || inspect, mode) : repl(main, quiet || inspect, mode));
     }
   }
+  // (the functions registered with atexit, last first, as CPython runs them at the interpreter's exit: lib/_atexit.py
+  // holds them, the builtin atexit module's code, whatever sys.modules["atexit"] is now)
+  const ax = R.sysModules.$m.get("_atexit");
+  if (ax?._run_exitfuncs) guarded(() => R.callObj(ax._run_exitfuncs, []));
   flushFiles();
   R.stdout.flush();
   R.stderr.flush();
@@ -1223,7 +1320,13 @@ function execModuleAsMain(name: string): any {
   return execModule(found[0], found[1], "__main__");
 }
 
-if (isMainThread) main();
+// (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine
+// claim per session; the variable is this child's only, not its Worker's)
+const sessionHostDir = isMainThread && typeof process.send === "function" ? process.env.SAGEBRUSH_SESSION_HOST : undefined;
+if (sessionHostDir) {
+  delete process.env.SAGEBRUSH_SESSION_HOST;
+  import("./local-gateway").then((m) => m.sessionHost(sessionHostDir));
+} else if (isMainThread) main();
 else if (workerData?.sagebrushCli) cliWorker(workerData.sagebrushCli.argv, workerData.sagebrushCli.limits);
 else if (workerData?.sagebrushPrompt) promptWorker(workerData.sagebrushPrompt.argv, workerData.sagebrushPrompt.limits);
 else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);

@@ -4,12 +4,13 @@
 # Sagebrush's; known.json names each case with its reason.
 import builtins
 import io
+import math
 import numpy as np
 import pandas as pd
 from _cases import case
 
 s = pd.Series([1, 2])
-ss = pd.Series(["a", "b"])
+ss = pd.Series(["a", None])
 so = pd.Series(["a", 1])
 df = pd.DataFrame({"a": [1, 2]})
 dfs = pd.DataFrame({"a": [1, 2], "s": ["x", "y"]})
@@ -55,13 +56,10 @@ case("c3.frame-str-values", lambda: dfs.values)
 case("c3.frame-numeric-to_numpy-object", lambda: df.to_numpy(dtype=object))
 case("c3.frame-int-bool-to_numpy", lambda: dfb.to_numpy())
 case("c3.series-array", lambda: s.array)
-case("c3.to_numpy-dtype", lambda: s.to_numpy(dtype="float64"))
-case("c3.to_numpy-na_value", lambda: s.to_numpy(na_value=0))
 case("c3.series-str-to_numpy-copy", lambda: ss.to_numpy(copy=True))
 
 # dtypes and values outside the subset
 case("dtype.string", lambda: pd.Series(["a"], dtype="string"))
-case("dtype.category", lambda: pd.Series(["a"], dtype="category"))
 case("dtype.Int64", lambda: pd.Series([1], dtype="Int64"))
 case("value.int-beyond-int64", lambda: pd.Series([2 ** 63]))
 case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
@@ -69,23 +67,146 @@ case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
 
 # names outside the subset
-for name in ["NA", "merge", "concat", "Timedelta", "Categorical", "MultiIndex", "read_parquet", "get_dummies"]:
+for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
-for name in ["groupby", "merge", "describe", "sort_values", "drop", "rename", "apply", "plot", "info", "value_counts", "to_csv", "where"]:
+for name in ["pivot", "merge", "cov", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
-for name in ["str", "rolling", "groupby", "value_counts", "apply", "map", "astype", "plot", "unique", "quantile"]:
+for name in ["str", "rolling", "cumsum", "mode", "rank", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
 case("name.DataFrame.unknown-is-AttributeError", lambda: df.no_such_name)
 
-# arithmetic and frame comparisons (M2)
-case("op.series-add", lambda: s + 1)
-case("op.series-radd", lambda: 1 + s)
-case("op.series-mul", lambda: s * s)
-case("op.series-neg", lambda: -s)
-case("op.frame-add", lambda: df + 1)
-case("op.frame-gt", lambda: df > 0)
+# Sorting and reshaping's refusals: forms of those methods outside the subset, and the dtypes they don't take yet
+su = pd.Series([1, 2]).astype("uint8")
+case("cast.astype-float-beyond-int32", lambda: pd.Series([1.5, 3e9], dtype="float32").astype("int32"))
+case("cast.astype-float-beyond-int64", lambda: pd.Series([1e19]).astype("int64"))
+case("cast.astype-float-below-int8", lambda: pd.Series([-200.0]).astype("int8"))
+case("cast.astype-float32-below-int32", lambda: pd.Series([-3e9], dtype="float32").astype("int32"))
+case("cast.astype-float-beyond-uint8", lambda: pd.Series([300.0]).astype("uint8"))
+case("d1.astype-errors", lambda: s.astype("float64", errors="ignore"))
+case("d1.small-int-from-values", lambda: pd.Series([1, 2], dtype="uint8"))
+case("d1.small-int-setitem", lambda: su.__setitem__(0, 5))
+case("d1.sort_values-key", lambda: s.sort_values(key=lambda v: v))
+case("d1.apply-func-name", lambda: s.apply("sum"))
+case("d1.apply-returns-series", lambda: s.apply(lambda v: pd.Series([v, v])))
+case("d1.frame-apply-raw", lambda: df.apply(sum, raw=True))
+case("d1.unique-str-missing", lambda: ss.unique())
+case("d1.frame-to_numpy-str-missing", lambda: pd.DataFrame({"x": ["a", None]}).to_numpy())
+case("d1.rename-level", lambda: df.rename(columns={"a": "b"}, level=0))
+case("d1.reset_index-level", lambda: df.reset_index(level=0))
+case("d1.fillna-limit", lambda: s.fillna(0, limit=1))
+case("d1.asarray-str", lambda: np.asarray(pd.Series(["a", "b"])))
+case("d1.frame-asarray-str", lambda: np.asarray(pd.DataFrame({"x": ["a"]})))
+
+# Counting, joining and reshaping's refusals: forms outside the subset (a MultiIndex, an IntervalIndex, the sizes of
+# Python objects) and conversions that need an object array or numpy's cast of NaN
+case("reshape.value_counts-bins", lambda: pd.Series([1.0, 2.0]).value_counts(bins=2))
+case("reshape.concat-keys", lambda: pd.concat([df, df], keys=["p", "q"]))
+case("reshape.concat-dict", lambda: pd.concat({"p": df}))
+case("reshape.concat-repeated-column", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=["a", "a"]), pd.DataFrame({"b": [1]})]))
+case("reshape.concat-union_categories", lambda: pd.concat([df, df], union_categories=True))
+case("reshape.drop-level", lambda: df.drop(0, level=0))
+case("reshape.series-drop-level", lambda: s.drop(0, level=0))
+case("reshape.melt-col_level", lambda: df.melt(col_level=0))
+case("reshape.melt-repeated-id", lambda: pd.DataFrame([[1, 2, 3]], columns=["a", "a", "b"]).melt(id_vars="a"))
+case("reshape.melt-series", lambda: pd.melt(s))
+case("reshape.memory_usage-deep-str", lambda: dfs.memory_usage(deep=True))
+case("reshape.series-memory_usage-deep-str", lambda: pd.Series(["a"]).memory_usage(deep=True))
+case("reshape.info-deep-str", lambda: dfs.info(memory_usage="deep"))
+case("reshape.to_numpy-datetime-to-int", lambda: sdt.to_numpy(dtype="int64"))
+case("reshape.to_numpy-kwargs", lambda: s.to_numpy(foo=1))
+
+# describe and corr's refusals: datetime columns, rank correlations, and the forms outside the subset
+case("stats.describe-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1, 2]}).describe())
+case("stats.series-describe-datetime", lambda: sdt.describe())
+case("stats.describe-include-unknown", lambda: df.describe(include=["timedelta"]))
+case("stats.corr-spearman", lambda: df.corr(method="spearman"))
+case("stats.corr-kendall", lambda: df.corr(method="kendall"))
+case("stats.series-corr-spearman", lambda: s.corr(s, method="spearman"))
+case("stats.corr-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1.0, 2.0]}).corr())
+case("stats.series-corr-frame", lambda: s.corr(df))
+case("stats.series-corr-repeated-labels", lambda: pd.Series([1.0, 2.0], index=[0, 0]).corr(pd.Series([1.0, 2.0])))
+
+# groupby's refusals: several keys and lists of functions need a MultiIndex; the methods outside the subset
+gdf = pd.DataFrame({"k": ["a", "a", "b"], "j": [1, 2, 1], "n": [1, 2, 3]})
+case("groupby.several-keys", lambda: gdf.groupby(["k", "j"]))
+case("groupby.frame-agg-list", lambda: gdf.groupby("k").agg(["sum", "mean"]))
+case("groupby.agg-dict-of-lists", lambda: gdf.groupby("k").agg({"n": ["sum", "max"]}))
+case("groupby.transform", lambda: gdf.groupby("k")["n"].transform("mean"))
+case("groupby.apply", lambda: gdf.groupby("k")["n"].apply(lambda v: v.sum()))
+case("groupby.frame-prod", lambda: gdf.groupby("k").prod())
+case("groupby.agg-name-outside", lambda: gdf.groupby("k")["n"].agg("prod"))
+case("groupby.by-function", lambda: gdf.groupby(len))
+case("groupby.observed", lambda: gdf.groupby("k", observed=False))
+case("groupby.series-other-labels", lambda: gdf["n"].groupby(pd.Series(["a", "b", "a"], index=[5, 6, 7])))
+case("groupby.mixed-keys", lambda: pd.Series([1, 2, 3]).groupby(pd.Series(["a", 1, "a"], dtype=object)).sum())
+case("groupby.uint8-sum-beyond", lambda: pd.Series([200, 100, 200]).astype("uint8").groupby(pd.Series([0, 1, 0])).sum())
+case("groupby.uint8-sum-beyond-sorted", lambda: pd.Series([200, 200, 5]).astype("uint8").groupby(pd.Series([0, 0, 1])).sum())
+case("groupby.datetime-sum", lambda: pd.Series(pd.to_datetime(["2020-01-01", "2020-01-02"])).groupby(pd.Series([0, 0])).sum())
+case("groupby.level-other", lambda: gdf.groupby(level=1))
+case("groupby.std-engine", lambda: gdf.groupby("k")["n"].std(engine="numba"))
+case("groupby.median-datetime", lambda: pd.Series(pd.to_datetime(["2020-01-01", "2020-01-03"])).groupby(pd.Series([0, 0])).median())
+
+# take, any/all and Index exports outside the subset
+case("reach.index-asarray-str", lambda: np.asarray(pd.Index(["a", "b"])))
+case("reach.index-asarray-dtype", lambda: np.asarray(pd.Index([1, 2]), dtype="float64"))
+case("reach.any-datetime", lambda: sdt.any())
+case("reach.frame-any-axis1", lambda: df.any(axis=1))
+case("reach.series-all-bool-only", lambda: s.all(bool_only=True))
+case("reach.take-kwargs", lambda: s.take([0], is_copy=False))
+
+# Series arithmetic outside the subset
+case("arith.repeated-labels", lambda: pd.Series([1, 2], index=["a", "a"]) + pd.Series([10], index=["a"]))
+case("arith.with-frame", lambda: s + df)
+case("arith.datetime", lambda: sdt - sdt)
+case("arith.level", lambda: s.add(s, level=0))
+case("arith.matmul", lambda: s @ s)
+case("arith.object-add", lambda: pd.Series([1, None], dtype=object) + 1)
+case("arith.object-radd", lambda: 1 + pd.Series([1, None], dtype=object))
+case("arith.object-str", lambda: pd.Series(["a", "b"], dtype=object) + "x")
+case("arith.object-nan", lambda: pd.Series([1, np.nan], dtype=object) + 1)
+case("arith.with-object-series", lambda: s + pd.Series([1, None], dtype=object))
+case("arith.object-neg", lambda: -pd.Series([1, None], dtype=object))
+
+# the frame arithmetic whose added all-missing columns take pandas' block-dependent dtype, and comparisons outside
+# the subset
+case("compare.repeated-columns", lambda: pd.DataFrame([[1, 2]], columns=["a", "a"]).eq(pd.DataFrame([[1]], columns=["a"])))
+cat = pd.Series(["b", "a", None]).astype("category")
+case("category.sort_values", lambda: cat.sort_values())
+case("category.value_counts", lambda: cat.value_counts())
+case("category.fillna", lambda: cat.fillna("a"))
+case("category.groupby", lambda: pd.DataFrame({"k": cat, "v": [1, 2, 3]}).groupby("k")["v"].sum())
+case("category.set_index", lambda: pd.DataFrame({"k": cat, "v": [1, 2, 3]}).set_index("k"))
+case("category.info", lambda: pd.DataFrame({"k": cat}).info())
+case("category.to_numpy", lambda: cat.to_numpy())
+case("category.describe", lambda: cat.describe())
+case("category.order-comparison-ordered", lambda: pd.Series(["b"]).astype(pd.CategoricalDtype(["a", "b"], ordered=True)) < "b")
+case("category.cat-method", lambda: cat.cat.add_categories("z"))
+case("category.float32", lambda: pd.Series([1.0], dtype="float32").astype("category"))
+case("category.int8", lambda: pd.Series([1, 2]).astype("int8").astype("category"))
+case("category.datetime", lambda: pd.to_datetime(pd.Series(["2020-01-01"])).astype("category"))
+case("category.key", lambda: pd.Series([1, 2], index=["u", "v"])[pd.Categorical(["v", "u"])])
+case("category.set-values", lambda: (lambda x: x.__setitem__(slice(None), pd.Categorical([7, 8])))(pd.Series([1, 2])))
+case("category.index", lambda: pd.Series([1, 2], index=pd.Categorical(["u", "v"])))
+case("category.compare-categorical", lambda: pd.Series(["u", "x"]) == pd.Categorical(["u", "v"]))
+case("get_dummies.sparse", lambda: pd.get_dummies(pd.Series(["a"]), sparse=True))
+case("get_dummies.series-list-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix=["p"]))
+case("get_dummies.series-dict-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix={"a": "p"}))
+case("get_dummies.series-list-prefix-sep", lambda: pd.get_dummies(pd.Series(["a"]), prefix="p", prefix_sep=["-"]))
+case("get_dummies.dtype", lambda: pd.get_dummies(pd.Series(["a"]), dtype="int8"))
+case("get_dummies.series-int8-labels", lambda: pd.get_dummies(pd.Series([1, 2]).astype("int8")))
+case("compare.series-repeated-labels", lambda: df.eq(pd.Series([1, 2], index=["a", "a"])))
+case("compare.level", lambda: df.eq(1, level=0))
+case("compare.series-level", lambda: s.eq(1, level=0))
+case("compare.3d", lambda: df == np.ones((2, 1, 1)))
+case("frame-arith.other-columns", lambda: df + pd.DataFrame({"b": [1, 2]}))
+case("frame-arith.series-other-labels", lambda: df + pd.Series({"a": 1, "z": 2}))
+case("frame-arith.repeated-columns", lambda: pd.DataFrame([[1, 2]], columns=["a", "a"]) + pd.DataFrame([[1, 2]], columns=["a", "a"]))
+case("frame-arith.level", lambda: df.add(1, level=0))
+case("frame-arith.3d", lambda: df + np.ones((2, 1, 1)))
+case("frame-arith.matmul", lambda: df @ df)
+case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, "x"])
 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
@@ -104,10 +225,23 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-case("csv.implicit-index", lambda: rc("a,b\n1,2,3\n"))
-case("csv.names-fewer", lambda: rc("1,2,3\n", names=["x", "y"]))
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
+# past the labels, pandas' results depend on its internals)
+case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
+case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
+case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
+case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, dtype={"a": "object"}))
+case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
+case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
+case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
+case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
+# (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
+for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
+    case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
+# (an integer beyond uint64 before a float's text: pandas' str of every text, a missing value's included)
+case("csv.beyond-uint64-before-float", lambda: rc("a\nNA\n18446744073709551616\n1.5\n"))
 case("csv.int64-beyond-2-53", lambda: rc("a\n9007199254740993\n"))
 case("csv.skip_blank_lines", lambda: rc("a\n1\n", skip_blank_lines=False))
 case("csv.engine", lambda: rc("a\n1\n", engine="python"))
@@ -117,9 +251,10 @@ case("csv.header-list", lambda: rc("a\nb\n1\n", header=[0, 1]))
 case("csv.index_col-list", lambda: rc("a,b\n1,2\n", index_col=[0, 1]))
 case("csv.na_values-dict", lambda: rc("a\nzz\n", na_values={"a": ["zz"]}))
 case("csv.dtype-category", lambda: rc("a\nx\n", dtype="category"))
-case("csv.usecols-mixed", lambda: rc("a,b\n1,2\n", usecols=["a", 1]))
 case("csv.binary-file", lambda: pd.read_csv(io.BytesIO(b"a\n1\n")))
-case("csv.quotechar-sep", lambda: rc("a\n1\n", quotechar=","))
+# (a separator or quote character of more than one UTF-8 byte: pandas' python engine, not its tokenizer)
+case("csv.sep-non-ascii", lambda: rc("a\u00e9b\n1\u00e92\n", sep="\u00e9"))
+case("csv.quotechar-non-ascii", lambda: rc("a\n\u00abx\u00ab\n", quotechar="\u00ab"))
 
 # read_excel's refusals (PR B), on workbooks this program writes (tests/_xlsx.py)
 from _xlsx import workbook as _wb, zip_bytes as _zb
@@ -164,3 +299,172 @@ try:
 finally:
     builtins.open = real_open
 case("csv.url-nothing-opened", lambda: opened)
+# (the smaller integers and float32 as read_csv's dtype: pandas parses into them; refused rather than mis-built)
+case("csv.dtype-uint8", lambda: rc("a,b\n1,2\n", dtype="uint8"))
+case("csv.dtype-dict-int32", lambda: rc("a,b\n1,2\n", dtype={"b": "int32"}))
+case("csv.dtype-dict-int8", lambda: rc("a,b\n1,2\n", dtype={"a": np.int8}))
+case("csv.dtype-dict-uint16", lambda: rc("a,b\n1,2\n", dtype={"a": "uint16"}))
+case("csv.dtype-int16", lambda: rc("a,b\n1,2\n", dtype="int16"))
+case("csv.dtype-dict-int16", lambda: rc("a,b\n1,2\n", dtype={"a": "int16"}))
+case("csv.dtype-uint32", lambda: rc("a,b\n1,2\n", dtype="uint32"))
+case("csv.dtype-dict-uint32", lambda: rc("a,b\n1,2\n", dtype={"b": "uint32"}))
+case("csv.dtype-float32", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}))
+
+# to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
+# dtype) or a value of another kind, so these raise rather than give another dtype
+from fractions import Fraction as _Fr
+case("num.int-beyond-int64-str", lambda: pd.to_numeric(["9223372036854775808", "1"]))
+case("num.int-beyond-int64", lambda: pd.to_numeric([2 ** 64, 1]))
+case("num.int-beyond-int64-coerce", lambda: pd.to_numeric(pd.Series(["-9223372036854775809", "x"]), errors="coerce"))
+case("num.complex", lambda: pd.to_numeric([1j, 2]))
+case("num.fraction", lambda: pd.to_numeric([_Fr(1, 2), 1]))
+case("num.nested", lambda: pd.to_numeric([[1, 2], [3, 4]]))
+case("num.dtype-backend", lambda: pd.to_numeric(["1"], dtype_backend="numpy_nullable"))
+case("num.timestamp", lambda: pd.to_numeric(pd.Timestamp("2020-01-01")))
+case("num.object", lambda: pd.to_numeric(object()))
+case("num.array-0d-downcast", lambda: pd.to_numeric(np.array(5), downcast="integer"))
+case("num.series-uint64", lambda: pd.to_numeric(pd.to_datetime(pd.Series(["2020-01-01"])), downcast="unsigned"))
+case("num.int64-beyond-2-53", lambda: pd.to_numeric(["9007199254740993"]))
+case("num.int64-beyond-2-53-integer", lambda: pd.to_numeric(pd.Series(["-9007199254740993", "1"]), downcast="integer"))
+case("num.frame-apply-axis1", lambda: pd.DataFrame({"a": ["1"], "b": ["x"]}).apply(pd.to_numeric, axis=1, errors="coerce"))
+
+
+# a func that changes the frame it is applied over (its columns, values, index, or the index's name): refused
+# after the call that changed it, since pandas reads some of the frame before the first call and some as it is then
+def changing(change, result, axis=0):
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=["a", "b"])
+    seen = []
+
+    def f(s):
+        seen.append(str(s.name))
+        if len(seen) == 1:
+            change(df)
+        return result(s)
+    return df.apply(f, axis=axis)
+
+
+def add_column(df):
+    df["extra"] = [5, 6]
+
+
+def delete_column(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(columns="b", inplace=True)
+
+
+def rename_columns(df):
+    df.columns = ["x", "y"]
+
+
+def replace_column(df):
+    df["b"] = [10, 20]
+
+
+def set_cell(df):
+    df.iloc[1, 0] = 100
+
+
+def rename_index(df):
+    df.index = [7, 8]
+
+
+def delete_row(df):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df.drop(index=1, inplace=True)
+
+
+for _name, _change in [("add-column", add_column), ("delete-column", delete_column), ("rename-columns", rename_columns),
+                       ("replace-column", replace_column), ("set-cell", set_cell), ("rename-index", rename_index),
+                       ("delete-row", delete_row)]:
+    case("apply.changing-frame-%s-other" % _name, lambda: changing(_change, lambda s: pd.Series(s.tolist(), index=[9, 8])))
+    case("apply.changing-frame-%s-same" % _name, lambda: changing(_change, lambda s: s * 1))
+    case("apply.changing-frame-%s-sum" % _name, lambda: changing(_change, lambda s: s.sum()))
+    case("apply.changing-frame-%s-axis1" % _name, lambda: changing(_change, lambda s: s.sum(), axis=1))
+
+
+def _index_name_new():
+    df = pd.DataFrame([[1, 2], [3, 4]], index=pd.Index(["i", "j"], name="old"))
+
+    def f(row):
+        df.index.name = "new"
+        return row.sum()
+    return df.apply(f, axis=1)
+
+
+def _index_replaced_restored():
+    df = pd.DataFrame({"a": ["first", "second"]}, index=["i", "j"])
+    calls = []
+
+    def f(row):
+        calls.append(row.name)
+        df.index = ["x", "y"] if len(calls) == 1 else ["i", "j"]
+        return row.name
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-index-name-axis1", _index_name_new)
+case("apply.changing-frame-index-replaced-restored-axis1", _index_replaced_restored)
+
+
+def _columns_name_signed_zero():
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["a", "b"], name=0.0))
+    calls = []
+
+    def f(row):
+        r = math.copysign(1.0, row.index.name)
+        calls.append(r)
+        if len(calls) == 1:
+            df.columns.name = -0.0
+        return r
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-columns-name-signed-zero-axis1", _columns_name_signed_zero)
+
+
+def _columns_name_signed_nan():
+    df = pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["a", "b"], name=math.copysign(math.nan, 1.0)))
+    calls = []
+
+    def f(row):
+        r = math.copysign(1.0, row.index.name)
+        calls.append(r)
+        if len(calls) == 1:
+            df.columns.name = math.copysign(math.nan, -1.0)
+        return r
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-columns-name-signed-nan-axis1", _columns_name_signed_nan)
+
+
+def _partial_write():
+    df = pd.DataFrame([[1, 2], [3, 4]])
+
+    def f(row):
+        try:
+            df.iloc[:, 0] = [99, float(2 ** 63)]
+        except (TypeError, OverflowError):
+            pass
+        return df.iloc[0, 0]
+    return df.apply(f, axis=1)
+
+
+case("apply.changing-frame-partial-write-axis1", _partial_write)
+
+# qcut's refusals: inputs whose bins pandas computes from types the subset doesn't hold here, and the interval
+# constructors beyond qcut's
+case("qcut.category", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("category"), 2))
+case("qcut.datetime", lambda: pd.qcut(pd.to_datetime(pd.Series(["2020-01-01", "2020-02-01"])), 2))
+case("qcut.object", lambda: pd.qcut(pd.Series([1, 2.5, True], dtype=object), 2))
+case("qcut.float32", lambda: pd.qcut(np.array([1, 2, 3], dtype="float32"), 2))
+case("qcut.int32-column", lambda: pd.qcut(pd.Series([1, 2, 3]).astype("int32"), 2))
+case("qcut.list-none", lambda: pd.qcut([1.0, None, 3.0], 2))
+case("interval.str-ends", lambda: pd.Interval("a", "b"))
+case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
+case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
+case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])

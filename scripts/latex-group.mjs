@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
+  BIB: "dist/sagebrush-latex-bib.js",
   RUN: "dist/sagebrush-latex-run.js",
   INTERACT: "dist/sagebrush-latex-interact.js",
   VIEW: "dist/sagebrush-latex-view.js",
@@ -104,7 +105,105 @@ export const LATEX_LAZY = {
 // (252,517 raw / 84,516 gzip: Nov 21 2026, the editor's own list of examples gone (the gallery's panel the only one):
 //  252,453 / 84,452 measured on the shipped build of its merge with master 68280840, with bun 1.4.4 and node 24.21.0,
 //  + 64)
-export const LATEX_CAPS = { raw: 252517, gzip: 84516 };
+// (252,762 raw / 84,654 gzip: Nov 23 2026, the preview's watchdog not counting the page's own blocking (watchdog.ts):
+//  252,698 / 84,590 measured on the shipped build of master 881d80a8 with it, with bun 1.4.4 and node 24.21.0, + 64)
+// (255,748 raw / 85,629 gzip: Nov 24 2026, amsart's front matter (every author, the abstract after the title, the first
+//  page's notes, the addresses at the end, \title[short] and \author[short]), a bibliography's label column as wide as its
+//  widest label, a \cite note typeset: 255,684 / 85,565 measured on the shipped build of its merge with master bf92ce4f,
+//  with bun 1.4.4 and node 24.21.0, + 64)
+// (255,840 raw / 85,653 gzip: Nov 24 2026, a block that fits is never "too large", the size said the one over the limit
+//  (web/latex/split.ts): 255,776 / 85,589 measured on the shipped build of its merge with master a1153559, with bun 1.4.4 and
+//  node 24.21.0 (+92 / +24 over master's 255,684 / 85,565), + 64)
+// (256,580 raw / 85,902 gzip: Nov 25 2026, amsthm's \qedhere (issue 1800), its symbol on its own row (KaTeX's tag):
+//  256,516 / 85,838 measured on the shipped build of its merge with master c0066039, with bun 1.4.4 and node 24.21.0
+//  (+740 / +249 over master's 255,776 / 85,589), + 64)
+// (287,627 raw / 97,060 gzip: Nov 25 2026, TikZ pictures drawn in the preview (paths, styles,
+//  transforms, \foreach: web/latex/engine/tikz.mjs, in the worker's bundle, with its bounds): 287,563 / 96,996 measured on the
+//  shipped build of its merge with master 3655725a, with bun 1.4.4 and node 24.21.0 (+31,047 / +11,158 over master's
+//  256,516 / 85,838), + 64)
+// (289,970 raw / 97,826 gzip: Nov 25 2026, \bibliography reading the .bbl BibTeX made beside the .tex, and natbib's
+//  numbers and sort&compress: 289,906 / 97,762 measured on the shipped build of its merge with master d4692ae4, with bun
+//  1.4.4 and node 24.21.0 (+2,343 / +766 over master's 287,563 / 96,996), + 64)
+// (291,697 raw / 98,473 gzip: Nov 25 2026, enumitem's label=, ref= and start= on a list: 291,633 / 98,409 measured on the
+//  shipped build of its merge with master 46d3a16f, with bun 1.4.4 and node 24.21.0 (+1,727 / +647 over master's
+//  289,906 / 97,762), + 64)
+// (292,864 raw / 98,922 gzip: Nov 25 2026, an accent before a font command with its argument, unbraced ($\bar\mathbb F$),
+//  braced before KaTeX: 292,800 / 98,858 measured on the shipped build of its merge with master 56958e3d, with bun 1.4.4 and
+//  node 24.21.0 (+1,167 / +449 over master's 291,633 / 98,409), + 64)
+// (293,229 raw / 99,054 gzip: Nov 25 2026, starred references read as such, \ref*{key} drawn without its link (natbib's
+//  starred citations keep theirs): 293,165 / 98,990 measured on the shipped build of its merge with master bff44e83, with
+//  bun 1.4.4 and node 24.21.0 (+365 / +132 over master's 292,800 / 98,858), + 64)
+// (294,144 raw / 99,370 gzip: Nov 25 2026, latex check naming an \input file and its line for a problem found there (the
+//  expander's file-line markers, the renderer's where()): 294,080 / 99,306 measured on the shipped build of its merge with
+//  master fb8a65b0, with bun 1.4.4 and node 24.21.0 (+915 / +316 over master's 293,165 / 98,990), + 64)
+// (294,217 raw / 99,416 gzip: Nov 25 2026, an element over PIECE_MAX split in turn (a theorem's long list, split.ts):
+//  294,153 / 99,352 measured on the shipped build of its merge with master b0b02122, with bun 1.4.4 and node 24.21.0
+//  (+73 / +46 over master's 294,080 / 99,306), + 64)
+// (309,826 raw / 105,261 gzip: Nov 26 2026, TikZ nodes drawn in the preview (their text typeset by KaTeX, sized from its
+//  layout tree; anchors, placement, labels, lines stopping at their borders), in the worker's bundle with the paths:
+//  309,762 / 105,197 measured on the shipped build of its merge with master 20030715, with bun 1.4.4 and node 24.21.0
+//  (+15,609 / +5,845 over master's 294,153 / 99,352), + 64)
+// (310,653 raw / 105,614 gzip: Nov 26 2026, a render over the preview's 16 MiB shown up to there, whole chunks, and a
+//  note where it stops, from its source line (split.ts's boundRender, the worker's caller): 310,589 / 105,550 measured
+//  on the shipped build of its merge with master 1ed271fd, with bun 1.4.4 and node 24.21.0 (+827 / +353 over master's
+//  309,762 / 105,197), + 64)
+// (311,297 raw / 105,855 gzip: Nov 26 2026, \input and \include in a shared or GitHub view (mountEditor's inputs,
+//  web/latex/component.ts): 311,233 / 105,791 measured on the shipped build of its merge with master 9063c669, with bun
+//  1.4.4 and node 24.21.0 (+644 / +241 over master's 310,589 / 105,550), + 64)
+// (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
+//  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
+//  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
+// (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
+//  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
+//  +48 over master's 311,337 / 105,829), + 64)
+// (313,887 raw / 106,768 gzip: Dec 2 2026, LaTeX's length registers met in the text show nothing, their assignments
+//  (\\textwidth=10pt, glue, a register) read whole as TeX reads them, and a register given as an amount said: 313,823 /
+//  106,704 measured on the shipped build of its merge with master (980b63b0), with bun 1.4.4 and node 24.21.0 (+2,486 / +875
+//  over master's 311,337 / 105,829), + 64)
+// (315,336 raw / 107,213 gzip: Dec 2 2026, and a \\dimen's assignment reading no glue, \\dimexpr and \\glueexpr read by
+//  their grammar (said, as their \\relax is gone; nested at most EXPR_DEPTH), scaled and signed register amounts said,
+//  \\the's register: 315,272 / 107,149 measured on the shipped build of its merge with master 908c769c, the same tools, + 64)
+// (315,444 raw / 107,263 gzip: Dec 3 2026, the length registers (above) on the merge with master 0875d4b7, after
+//  control return and tab: 315,380 / 107,199 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,941 /
+//  +1,322 over master's 311,439 / 105,877), + 64)
+// (313,386 raw / 106,615 gzip: Nov 27 2026, TikZ's plot (domain, samples, samples at, variable, smooth as pgf's curveto
+//  handler, plot coordinates) and pgfmath's stray ), in the worker's bundle with the paths: 313,322 / 106,551 measured on
+//  the shipped build of it on master 5963e768, with bun 1.4.4 and node 24.21.0 (+2,089 / +760 over master's 311,233 /
+//  105,791), + 64)
+// (314,080 raw / 106,944 gzip: Dec 2 2026, the plot after its review: TikZ's samples as \\foreach's "..." in TeX's fixed
+//  point (for \\foreach too), samples at written in as text, the plot's own transform, + points in plot coordinates,
+//  pgfmath's ^ left to right, braces grouping as TeX's in a point: 314,016 / 106,880 measured on the shipped build of its
+//  merge with master (bdcdb9ce), with bun 1.4.4 and node 24.21.0 (+2,679 / +1,051 over master's 311,337 / 105,829), + 64)
+// (315,039 raw / 107,288 gzip: Dec 2 2026, and a plot's variable shadowing an outer \\foreach's: 314,975 / 107,224
+//  measured on the same merge, the same tools (+3,638 / +1,395 over master's 311,337 / 105,829), + 64)
+// (315,390 raw / 107,427 gzip: Dec 2 2026, and a plot's variable= declaration read only in an option list (a node's
+//  text "variable=\\t" replaced as any text): 315,326 / 107,363 measured on the same build, + 64)
+// (315,574 raw / 107,503 gzip: Dec 2 2026, and a declaration read only from a path's or a plot's options, at their top
+//  level: 315,510 / 107,439 measured on the same build, + 64)
+// (315,715 raw / 107,553 gzip: Dec 3 2026, and "plot" in a value or text not an option list, an escaped brace not a
+//  group: 315,651 / 107,489 measured on the same build, + 64)
+// (319,880 raw / 108,957 gzip: Dec 4 2026, TikZ's plot (above) on the merge with master 20fa7425, after the length
+//  registers: 319,816 / 108,893 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+4,436 / +1,694 over
+//  master's 315,380 / 107,199), + 64)
+// (314,212 raw / 106,910 gzip: Dec 2 2026, a .bib read when there is no .bbl (the expander asks for each \bibliography
+//  name's .bib, inputs.ts gives the engine the .bbl the .bib chunk makes, the worker fetches that chunk; a \cite of a key
+//  with no entry "?"), made for the keys the render cites (a second render when they differ) and versioned by its hash:
+//  and the cited keys bounded (each once, the first past CITE_KEYS a problem, then every entry listed):
+//  314,148 / 106,846 measured on the shipped build over master 0f42e0b8, with bun 1.4.4 and node 24.21.0 (+2,811 / +1,017
+//  over master's 311,337 / 105,829), + 64)
+// (314,786 raw / 107,117 gzip: Dec 3 2026, the .bib read (above) on the merge with master 0875d4b7, after control return
+//  and tab, with \nocite{*} where it comes and a math operator's citations where it is used: 314,722 / 107,053 measured
+//  on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,283 / +1,176 over master's 311,439 / 105,877), + 64)
+// (318,725 raw / 108,425 gzip: Dec 4 2026, the .bib read (above) on the merge with master 20fa7425, after the length
+//  registers: 318,661 / 108,361 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,281 / +1,162 over
+//  master's 315,380 / 107,199), + 64)
+// (323,163 raw / 110,168 gzip: Dec 4 2026, the .bib read (above) on the merge with master after TikZ's plot (#2330):
+//  323,099 / 110,104 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,283 / +1,211 over master's
+//  319,816 / 108,893), + 64)
+// (323,236 raw / 110,196 gzip: Dec 4 2026, acmart's and IEEEtran's title block with no date, as their \maketitle:
+//  323,172 / 110,132 measured on the shipped build of its merge with master after #2308, with bun 1.4.4 and node
+//  24.21.0 (+73 / +28 over master's 323,099 / 110,104), + 64)
+export const LATEX_CAPS = { raw: 323236, gzip: 110196 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -202,14 +301,35 @@ export const LATEX_LAZY_CAPS = {
   // (65,566 / 22,526: Nov 22 2026, A1 (#1546): the agent's access as an icon in the composer's footer row, its CSS (a
   //  masked shield and the footer rules) in the pairing's chunk (agent-ui.ts), measured on the shipped build of the head
   //  on master e4c0b8c0 with bun 1.4.4 and node 24.21.0: 65,502 / 22,462, + 64)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 67404, gzip: 23063 },
+  // (68,867 / 23,606: Nov 25 2026, image reads: a raster image's read as an image for an agent that takes one, by its
+  //  bytes (isRaster, imageOut, agent-pair.ts), measured on the shipped build of the head merged with master 5fb549fa
+  //  with bun 1.4.4 and node 24.21.0: 68,803 / 23,542, + 64)
+  // (70,904 / 24,149: 2026-11-27: durable local grant cleanup and superseded reconnect ownership; CI eb19a26c
+  //  70840/24085 +64 (#2346; web-artifacts, the shipped build of the head merged with master 2a6ef128, bun 1.4.4))
+  // (71,735 / 24,521: Nov 28 2026, notebook images (#1962) merged with master: image-store.ts's helpers and its
+  //  owner-folder check, which this chunk carries; measured by CI on the shipped build of the merge 1e35108e (bun 1.4.4):
+  //  71,671 / 24,457, + 64; to be read again on the build where the workspace loads the image store lazily)
+  // (71,819 / 24,544: Dec 4 2026, board pictures as workspace files (#1964) merged with master f3dfe3e5: the board-pictures
+  //  helpers the agent pairing's copy carries; measured on a fresh build of the merge with bun 1.4.4 and node 24.21.0:
+  //  71,755 / 24,480, + 64)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71819, gzip: 24544 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
   //  page module rather than bundled again; measured 16,482 / 6,886 on master 4d4225f9, + 64. Was 16 / 6 KiB)
   // (17,335 / 7,231: renewed at the landing merge on master 14279164: 16,494 / 6,881 before it -> 17,271 / 7,167 after,
   //  +777 / +286 inherited from a shared check's and the tools' changes, none of it that change's own code; + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 17335, gzip: 7231 },
+  // (17,758 / 7,432: Nov 25 2026, latex_check naming a problem's \input file (check.ts's inputFileName): 17,694 / 7,368
+  //  measured on master 6e3a0f71 with it, + 64)
+  // (17,874 / 7,471: Nov 26 2026, latex_check's message for a document past the preview's 16 MiB (check.ts's
+  //  "toolong"): 17,810 / 7,407 measured on master 20030715 with it, + 64)
+  // (18,035 / 7,547: Dec 2 2026, latex_check's message for a length assigned by \\dimexpr or \\glueexpr ("lengthexpr"):
+  //  17,971 / 7,483 measured on master 908c769c with it, + 64)
+  // (18,018 / 7,546: Dec 2 2026, latex_check's message for citations past the preview's 4,096 different keys ("cites"):
+  //  17,954 / 7,482 measured over master 0f42e0b8 with it, + 64)
+  // (18,228 / 7,640: Dec 4 2026, both messages, "cites" and "lengthexpr": 18,164 / 7,576 measured on the merge with
+  //  master 20fa7425, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18228, gzip: 7640 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
@@ -226,6 +346,16 @@ export const LATEX_LAZY_CAPS = {
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
   PYTHONTEX: { label: "the LaTeX PythonTeX results chunk", raw: 5 * 1024, gzip: 2.25 * 1024 },
+  // (a .bib's reading, web/latex/bib.ts: the worker's, fetched when a document has a .bib read and no .bbl; inputs.ts
+  //  makes the .bbl from it. 8,147 / 3,368: Nov 26 2026, 8,083 / 3,304 measured on master 9063c669 with it (the same on its merge with master bd4a014f), + 64;
+  //  10,130 / 3,781: Nov 27 2026, 10,066 / 3,717 measured with plain.bst's output machine (sentences and blocks, every type's order, the sort
+  //  key by type: a BibTeX differential's 35 entries), + 64;
+  //  12,461 / 4,536: Dec 2 2026, 12,397 / 4,472 measured over master 0f42e0b8 with plain's journal macros, crossref's
+  //  min-crossrefs and formats, plain's sort key and the cited keys given by the render), + 64)
+  // (12,558 / 4,611: Dec 3 2026, 12,494 / 4,547 measured on its merge with master with a crossref'd parent cited as
+  //  listed and unclosed fields read in one pass, + 64)
+  // (12,712 / 4,670: Dec 3 2026, 12,648 / 4,606 measured with \nocite{*} where it comes, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 12712, gzip: 4670 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master
@@ -243,7 +373,9 @@ export const LATEX_LAZY_CAPS = {
   //  files and ended at once, a Run kept in the page, the run half shared with the editor's): measured + 64, 19,401 /
   //  7,715 on master 8431bd54 (+793 / +205 over 18,608 / 7,510); renewed after its review fixes (a session ended for
   //  good at every step, a Run admitted again just before its script): 19,580 / 7,748 measured on master 9534e419, + 64
-  RUN: { label: "the LaTeX Run chunk", raw: 19644, gzip: 7812 },
+  // (20,122 / 7,934: Nov 27 2026, a sageblock whose last line is a plot (the session script's cell mode and its display hook
+  //  collected): 20,058 / 7,870 (+478 / +123 over master's 19,580 / 7,747) measured on its merge with master 5963e768, + 64)
+  RUN: { label: "the LaTeX Run chunk", raw: 20122, gzip: 7934 },
   // (@interact, a Sagebrush extension (Nov 8): interact.ts, a Run's interacts checked and the preview's drawn,
   //  fetched only once a Run or a preview has one; a lazy split (Nov 8: the eager
   //  group near its cap); 5 KiB / 2.5 KiB: the measured 4,555 / 2,080 with modest room (the
@@ -259,7 +391,11 @@ export const LATEX_LAZY_CAPS = {
   // (a shared talk's view, loaded by the share page by URL for a .tex only (Nov 12): its
   //  measurement + 64, 3,688 / 1,957 on master 8431bd54)
   // (and its raw cap renewed Nov 13 with the editor's bar and math timing: 3,789 measured + 64; its gzip, 1,976, within)
-  SHARE: { label: "the LaTeX shared talk's chunk", raw: 3853, gzip: 2021 },
+  // (4,166 / 2,156: Nov 26 2026, a GitHub repository's files mounted for a talk's Run (mountIn: the /<repo>/ root taken
+  //  off, a git blob id taken as a SHA-256 is): 4,102 / 2,092 measured on master 30c8705d with it, + 64)
+  // (4,473 / 2,270: Nov 26 2026, \input and \include read from the share's files, the .tex's folder only (share.ts's
+  //  inputIn and read): 4,409 / 2,206 measured on its merge with master 9063c669, + 64)
+  SHARE: { label: "the LaTeX shared talk's chunk", raw: 4473, gzip: 2270 },
   // (the preview's code blocks coloured (hl.ts with the notebook's highlight.js), fetched once a preview has one: a lazy
   //  chunk, Nov 10: 4,410 / 2,355 measured on master e0b7306c,
   //  + 64 B each)

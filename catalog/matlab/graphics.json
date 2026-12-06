@@ -1,0 +1,142 @@
+[
+  {
+    "name": "slice",
+    "kind": "function",
+    "signature": "slice(X, Y, Z, V, xslice, yslice, zslice)\nslice(V, xslice, yslice, zslice)\nslice(X, Y, Z, V, Xi, Yi, Zi)\nslice(___, method)\nh = slice(___)",
+    "summary": "Draws planes through a 3-D volume, colored by the volume's values.",
+    "doc": "Each value of xslice is the plane x = xslice(k), and likewise for yslice and zslice ([] for none); the surfaces come in that order, x-planes first. Each plane is a surface on the volume's grid lines, colored by V interpolated there as interp3 does it (method 'linear', the default, 'nearest', 'cubic' or 'spline'); a plane outside the volume is all NaN. Matrices Xi, Yi and Zi of one size give one surface through those points instead. shading interp and colorbar make the planes easier to read.",
+    "examples": [
+      {
+        "code": "[X, Y, Z] = meshgrid(-2:0.5:2); V = X .* exp(-X.^2 - Y.^2 - Z.^2);\nslice(X, Y, Z, V, [-1.2 0.8], 2, [-2 0])",
+        "expected": ""
+      },
+      {
+        "code": "[X, Y, Z] = meshgrid(-2:2, -1:1, 0:3); V = X + 10*Z;\nh = slice(X, Y, Z, V, 0.5, [], []);\nh.CData",
+        "expected": "\nans =\n\n    0.5000   10.5000   20.5000   30.5000\n    0.5000   10.5000   20.5000   30.5000\n    0.5000   10.5000   20.5000   30.5000\n\n"
+      }
+    ],
+    "differs": [
+      "The 'makima' method is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "interp3",
+      "surf",
+      "contour",
+      "contourslice"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "isosurface",
+    "kind": "function",
+    "signature": "fv = isosurface(X, Y, Z, V, isovalue)\nfv = isosurface(V, isovalue)\nfvc = isosurface(___, colors)\n[f, v] = isosurface(___)\n[f, v, c] = isosurface(___)\nisosurface(___)\nisosurface(___, 'noshare')",
+    "summary": "The surface where a 3-D volume takes a given value, as faces and vertices for patch.",
+    "doc": "Marching cubes on V's grid: each vertex lies on a grid edge where V crosses isovalue, linearly between the edge's two values; faces are triangles (an F-by-3 array of indices into the N-by-3 vertices), wound so that their normals point toward higher values. Vertices are shared between faces, and a face whose corners meet at one point (where V equals isovalue at a grid point) is left out; with 'noshare', each face has its own three vertices and none is left out. Without X, Y and Z the vertices are in index units (x the column). colors, an array of V's size, is interpolated at the vertices (facevertexcdata). A face with a corner on a grid edge to a NaN in V is left out. With no output, the surface is drawn as a patch in the current axes. Pass the result to patch, then camlight and lighting gouraud to see its shape.",
+    "examples": [
+      {
+        "code": "[x, y, z] = meshgrid(-2:0.25:2); V = x.^2 + y.^2 + z.^2;\nfv = isosurface(x, y, z, V, 1);\nsize(fv.faces), size(fv.vertices)",
+        "expected": "\nans =\n\n   536     3\n\n\nans =\n\n   270     3\n\n"
+      },
+      {
+        "code": "[x, y, z] = meshgrid(-2:0.25:2); V = x.^2 + y.^2 + z.^2;\np = patch(isosurface(x, y, z, V, 1), 'FaceColor', 'red', 'EdgeColor', 'none');\nisonormals(x, y, z, V, p)\nview(3); axis equal; camlight; lighting gouraud",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "The isovalue is required: MATLAB picks one when it is left out, by a rule it does not document.",
+      "Faces are not in MATLAB's order, and where a cell's polygon can be cut into triangles along other diagonals the cut is Sagebrush's own: the vertices, counts and topology are MATLAB's, but area and volume can differ slightly where cells are ambiguous.",
+      "An Inf or -Inf in V is treated as a NaN (the faces with a corner on an edge to it are left out), where MATLAB gives NaN vertices."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isonormals",
+      "patch",
+      "slice",
+      "camlight",
+      "isocaps"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "isonormals",
+    "kind": "function",
+    "signature": "n = isonormals(X, Y, Z, V, vertices)\nn = isonormals(V, vertices)\nisonormals(___, p)\nisonormals(___, 'negate')",
+    "summary": "Normals at an isosurface's vertices, from the volume's gradient, for smooth lighting.",
+    "doc": "The gradient of V (central differences, one-sided at the ends, as gradient computes it), interpolated linearly at each vertex and made unit length; 'negate' reverses them. Given the patch p instead of vertices, sets p.VertexNormals.",
+    "examples": [
+      {
+        "code": "[x, y, z] = meshgrid(-2:0.5:2); V = x.^2 + y.^2 + z.^2;\n[f, v] = isosurface(x, y, z, V, 1);\nn = isonormals(x, y, z, V, v);\n[v(1,:); n(1,:)]",
+        "expected": "\nans =\n\n   -0.5000   -0.6667   -0.5000\n   -0.5145   -0.6860   -0.5145\n\n"
+      }
+    ],
+    "differs": [
+      "The normals point along V's gradient, toward higher values; that this is MATLAB's sign has not been checked against MATLAB yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isosurface",
+      "gradient",
+      "patch"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "isocaps",
+    "kind": "function",
+    "signature": "fvc = isocaps(X, Y, Z, V, isovalue)\nfvc = isocaps(V, isovalue)\nfvc = isocaps(___, enclose)\nfvc = isocaps(___, whichplane)\n[f, v, c] = isocaps(___)\nisocaps(___)",
+    "summary": "The faces that close an isosurface where it meets the volume's boundary, colored by the volume's values.",
+    "doc": "On each boundary plane of the volume, the region where V is above isovalue ('above', the default) or below it ('below'), as triangles: the plane's grid points on that side and the points where V crosses isovalue on its edges, computed as isosurface computes them, so that the caps meet isosurface's surface edge for edge and the two together close the solid. whichplane is 'all' (the default) or one of 'xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax'. The result has faces, vertices and facevertexcdata (V at the vertices); with no output, it is drawn as a patch with interpolated colors. Draw it with patch(..., 'FaceColor', 'interp', 'EdgeColor', 'none') next to the isosurface's patch.",
+    "examples": [
+      {
+        "code": "[x, y, z] = meshgrid(-2:0.5:2); V = x.^2 + y.^2 + z.^2;\nfvc = isocaps(x, y, z, V, 5);\nsize(fvc.faces), [min(fvc.facevertexcdata) max(fvc.facevertexcdata)]",
+        "expected": "\nans =\n\n   696     3\n\n\nans =\n\n     5    12\n\n"
+      }
+    ],
+    "differs": [
+      "The isovalue is required: MATLAB picks one when it is left out, by a rule it does not document.",
+      "Faces and vertices are not in MATLAB's order, and the faces' winding (toward the higher values, as isosurface's) has not been checked against MATLAB yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isosurface",
+      "patch",
+      "slice"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "contourslice",
+    "kind": "function",
+    "signature": "contourslice(X, Y, Z, V, Sx, Sy, Sz)\ncontourslice(V, Sx, Sy, Sz)\ncontourslice(___, n)\ncontourslice(___, levels)\ncontourslice(___, method)\nh = contourslice(___)",
+    "summary": "Contour lines on planes through a 3-D volume, colored by their levels.",
+    "doc": "Each value of Sx is the plane x = Sx(k), and likewise for Sy and Sz ([] for none), as slice's planes are; on each, V interpolated as interp3 does it (method 'linear', the default, 'nearest', 'cubic' or 'spline') is contoured. The levels: n of them evenly inside V's range, the vector levels ([v v] for the one level v), or by default as contour chooses them, from V's range, the same on every plane. Each line is a patch, its points down XData, YData and ZData and ended by a NaN, its edges colored by its level (EdgeColor 'flat', its CData the level).",
+    "examples": [
+      {
+        "code": "[x, y, z] = meshgrid(-2:0.5:2); V = x.^2 + y.^2 + z.^2;\nh = contourslice(x, y, z, V, 0, [], [-1 1], [1 2 3]);\nnumel(h), h(1).CData(1)",
+        "expected": "\nans =\n\n     7\n\n\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Contours on a surface given by matrices Xi, Yi and Zi are refused.",
+      "The default levels are contour's (Sagebrush's rule, which MATLAB doesn't document), and the lines' order and their patches' properties have not been checked against MATLAB yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "slice",
+      "contour",
+      "interp3"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

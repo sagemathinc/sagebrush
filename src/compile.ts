@@ -1,6 +1,6 @@
 // Compile and run Python modules.
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from "fs";
 import { join, posix, sep, resolve as resolvePath, dirname } from "path";
 import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
@@ -10,11 +10,13 @@ import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
+import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
-import { cwdPath, isBuiltinModule, isConfined, oserr as fsOSError } from "./runtime/modules";
+import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete } from "./runtime/object";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 
@@ -133,6 +135,14 @@ function libPath(filename: string): string | null {
   const dir = libDir();
   return filename.startsWith(dir + "/") ? filename.slice(dir.length + 1) : null;
 }
+// (a library file's path in lib/, with a Windows source build's backslashes too: for the module loader's own checks)
+export function libRelPath(filename: string, dir: string = libDir()): string | null {
+  // (backslashes are separators only in a Windows path, a drive letter's or a UNC share's; on POSIX one is a
+  // character of a name, and an application directory holding one must not pass for lib/)
+  const win = /^([A-Za-z]:\\|\\\\)/.test(dir);
+  const f = win ? filename.replace(/\\/g, "/") : filename, d = win ? dir.replace(/\\/g, "/") : dir;
+  return f.startsWith(d + "/") ? f.slice(d.length + 1) : null;
+}
 // (a module's path for precompiled code: a library file's path in lib/, or
 // a mounted package file's "pkg:<dir>/<path>" (its checked bytes); else null)
 function precompiledPath(filename: string): string | null {
@@ -149,7 +159,9 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   if (optKeys.has(filename)) {
     if (mounted.get(filename) !== source) return null;
     const e = optPre.get(filename + (sage ? "\0sage" : "\0py"));
-    return e === undefined || e.module !== name ? null : { code: e.code, lineMap: e.lineMap as any };
+    if (e === undefined || e.module !== name) return null;
+    const lineMap = expandLineMap(e.lineMap, e.code);
+    return lineMap === null ? null : { code: e.code, lineMap };
   }
   const g = globalThis as any;
   const p: Precompiled | undefined = g.__SAGEBRUSH_PRECOMPILED__;
@@ -162,8 +174,34 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   } else if (lib === undefined || !Object.hasOwn(lib, rel) || lib[rel] !== source) return null;
   const key = precompiledKey(name, sage);
   const m = Object.hasOwn(p.modules, key) ? p.modules[key] : undefined;
-  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string" || !Array.isArray(m.lineMap)) return null;
-  return { code: m.code, lineMap: m.lineMap };
+  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string") return null;
+  // (stored run-length encoded, src/linemap.ts: malformed runs refuse the entry)
+  const lineMap = expandLineMap(m.lineMap, m.code);
+  return lineMap === null ? null : { code: m.code, lineMap };
+}
+// (the library modules recorded without their docstrings: the path prefixes web/build.ts lists in
+// SAGEBRUSH_PRECOMPILE_NODOC, comma-separated, each a front end whose functions' __doc__ nothing reads; their sources
+// keep the docstrings, and a module compiled at run time has them)
+const NO_DOCSTRINGS = (process.env?.SAGEBRUSH_PRECOMPILE_NODOC ?? "").split(",").filter((p) => p !== "");
+const strippedDocs = (rel: string) => NO_DOCSTRINGS.some((p) => rel.startsWith(p));
+/** Removes the docstrings from CPython's tree: each class and function body's becomes a pass in its place (so the
+ * body keeps its shape and no later string literal becomes the docstring), and a module's is removed (so a following
+ * `from __future__` import stays first; a module docstring isn't compiled into the code in any case). */
+export function stripDocstrings(node: any): void {
+  if (node === null || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const n of node) stripDocstrings(n);
+    return;
+  }
+  const t = node._type;
+  if ((t === "Module" || t === "FunctionDef" || t === "AsyncFunctionDef" || t === "ClassDef") && Array.isArray(node.body)) {
+    const first = node.body[0];
+    if (first?._type === "Expr" && first.value?._type === "Constant" && typeof first.value.value === "string") {
+      if (t === "Module") node.body.shift();
+      else node.body[0] = { _type: "Pass", lineno: first.lineno, col_offset: first.col_offset, end_lineno: first.end_lineno, end_col_offset: first.end_col_offset };
+    }
+  }
+  for (const k of Object.keys(node)) if (k !== "_type") stripDocstrings(node[k]);
 }
 // (making them: every library module compiled in this process, written at exit)
 const recording: Record<string, Compiled & { path: string }> | null = process.versions?.node && process.env.SAGEBRUSH_PRECOMPILE_OUT ? {} : null;
@@ -185,8 +223,8 @@ function compileCached(source: string, filename: string, name: string, sage: boo
   const pre = precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
-    const compiled = compile(source, filename, name, false, false, { sage });
-    recording[precompiledKey(name, sage)] = { ...compiled, path: precompiledPath(filename)! };
+    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, transform: stripDocstrings } : { sage });
+    recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
   // (a package's module too, by its checked bytes, which the key covers)
@@ -202,13 +240,12 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     let compiled: Compiled | null = null;
     try {
       const c = JSON.parse(readFileSync(jsonPath, "utf8"));
-      if (typeof c?.code === "string" && Array.isArray(c.lineMap) && c.sum === sum(c.code)) {
-        compiled = { code: c.code, lineMap: c.lineMap };
-      }
+      const lineMap = typeof c?.code === "string" && c.sum === sum(c.code) ? expandLineMap(c.lineMap, c.code) : null;
+      if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
       compiled = compile(source, filename, name, false, false, { sage });
-      writeAtomic(jsonPath, JSON.stringify({ ...compiled, sum: sum(compiled.code) }));
+      writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     let cachedData: Buffer | undefined;
     try {
@@ -250,14 +287,16 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 // whatever its code does with it, aliases included, even if it then raises,
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
-export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void): any {
+// (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
+// when that isn't its name's: the library's own sagebrush package, libraryPackage)
+export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
   const m = R.newModule(name);
   made?.(m);
   m.__file__ = filename;
-  m.__package__ = isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
+  m.__package__ = pkg ?? (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
   if (isPackage) m.__path__ = [dirname(filename)];
   m.__builtins__ = R.builtins;
-  R.dictSet(R.sysModules, name, m);
+  for (const k of keys) R.dictSet(R.sysModules, k, m);
   // (a file run again, by reload or imported under a second name, is a
   // script of its own: the first run's functions keep their own globals)
   let jsName = scriptName(resolvePath(filename));
@@ -270,15 +309,16 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m) });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
   const fn = script.runInThisContext();
   try {
-    if (sage) R.loader.exec("from sage_all import *\nimport _sage_lazy as _sage_lazy_; _sage_lazy_.bind(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
+    if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
     pyEntry(fn, m, R, frameState);
   } catch (e) {
-    dictDelete(R.sysModules, name);
+    for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
   }
+  libraryModuleRan(m, libRelPath(filename));
   return m;
 }
 
@@ -408,6 +448,38 @@ const dirExists = (p: string) => {
     return false;
   }
 };
+// CPython's FileFinder: a directory of the user's files is listed once and its listing kept while the directory's
+// mtime, importlib.invalidate_caches()'s generation and the listing epoch (runtime/listing-epoch.ts) stay the same.
+// Only an absence is taken from it: a directory listing neither `leaf` nor `leaf.py` is passed over, and one listing
+// either is searched as before, so a user's module still shadows the library's.  (In a Terminal command each probe
+// of the workspace is a request to the page: one stat of the directory replaces a stat, a stat and a listing.)
+const listings = new Map<string, { mtime: number; gen: number; epoch: number; names: Set<string> }>();
+function absentFrom(d: string, leaf: string): boolean {
+  if (mountedBases.some((b) => d === b || d.startsWith(b + "/"))) return false;
+  if (embedded !== undefined && (d === LIB_VIRTUAL || d.startsWith(LIB_VIRTUAL + "/"))) return false;
+  const at = resolvePath(process.cwd(), cwdPath(d || "."));
+  let mtime: number;
+  try {
+    const st = statSync(at);
+    if (!st.isDirectory()) return true;
+    mtime = st.mtimeMs;
+  } catch {
+    // (not there, or a sandboxed runtime refusing to look: as safeExists, nothing to find)
+    return true;
+  }
+  let c = listings.get(at);
+  if (c === undefined || c.mtime !== mtime || c.gen !== R.importEpoch.n || c.epoch !== listingEpoch.n) {
+    let names: string[];
+    try {
+      names = readdirSync(at);
+    } catch {
+      return false;
+    }
+    c = { mtime, gen: R.importEpoch.n, epoch: listingEpoch.n, names: new Set(names) };
+    listings.set(at, c);
+  }
+  return !c.names.has(leaf) && !c.names.has(leaf + ".py");
+}
 const fileRead = (p: string) => {
   const checked = mounted.get(p);
   if (checked !== undefined) return checked;
@@ -435,7 +507,75 @@ export function libDir(): string {
 
 // Import search: directories in sys.path, `name.py` or `name/__init__.py`; failing those anywhere (and in the
 // registry's and optional packages), a namespace package (PEP 420) of every directory `name` found on the way.
+// The library's own package, sagebrush (lib/sagebrush/), which the library imports by a private name,
+// _sagebrush_lib (`from _sagebrush_lib._engine import call`): that name is bound here to the library's files, before
+// any search, so a user's sagebrush.py or sagebrush/ folder never stands in for it, whatever sys.path holds.  Each file
+// is one module object: named "sagebrush[.x]" (its reprs, pickles and tracebacks as ever), its __package__ the private
+// name (so its relative imports stay the library's), kept in sys.modules under the private name, and under the public
+// one too unless that would hide a user's own sagebrush.  A user's import that finds the library's file gets that same
+// object (scripts/library-imports check: the library never imports the public name).
+export const LIB_PACKAGE = "_sagebrush_lib";
+const PUBLIC_PACKAGE = "sagebrush";
+const libraryModules: Map<string, any> = new Map(); // "" or ".x" -> the library's module
+function libraryPackageDir(): string {
+  return pathJoin(libDir(), PUBLIC_PACKAGE);
+}
+// (`name`, a public import, found `file`: is that the library's own sagebrush?)
+function isLibraryPackageFile(name: string, file: string): boolean {
+  if (name !== PUBLIC_PACKAGE && !name.startsWith(PUBLIC_PACKAGE + ".")) return false;
+  const dir = libraryPackageDir();
+  return file === pathJoin(dir, "__init__.py") || file.startsWith(dir + "/") || file.startsWith(dir + "\\");
+}
+// (whether the public name may name the library's module: nothing holds it yet, and a user's import would find the
+// library's file anyway, no sagebrush of theirs first on sys.path; for a submodule, the package there is the library's)
+function publicNameFree(rest: string): boolean {
+  const pub = PUBLIC_PACKAGE + rest;
+  if (R.sysModules.$m.get(pub) !== undefined) return false;
+  if (rest !== "") return R.sysModules.$m.get(PUBLIC_PACKAGE) === libraryModules.get("");
+  const lib = libDir();
+  for (const d of R.toArray(R.importModule("sys").path) as string[]) {
+    if (d === lib) return true;
+    if (fileExists(pathJoin(d, PUBLIC_PACKAGE, "__init__.py")) || fileExists(pathJoin(d, PUBLIC_PACKAGE + ".py")) || dirExists(pathJoin(d, PUBLIC_PACKAGE))) return false;
+  }
+  return true;
+}
+// The library's module sagebrush<rest> ("" or ".x.y"), loaded once; `also`: the public name a user's import asked by
+function libraryPackage(rest: string, also: string | null): any {
+  let m = libraryModules.get(rest);
+  if (m === undefined && rest !== "") {
+    // (its package first, which may import it)
+    R.importModule(LIB_PACKAGE + rest.slice(0, rest.lastIndexOf(".")));
+    m = libraryModules.get(rest);
+  }
+  if (m === undefined) {
+    const at = pathJoin(libraryPackageDir(), ...rest.split(".").filter(Boolean));
+    const init = pathJoin(at, "__init__.py"), isPackage = fileExists(init);
+    const file = isPackage ? init : at + ".py";
+    if (!isPackage && !fileExists(file)) return null;
+    const keys = [LIB_PACKAGE + rest];
+    if (also !== null) keys.push(also);
+    else if (publicNameFree(rest)) keys.push(PUBLIC_PACKAGE + rest);
+    const pkg = isPackage ? LIB_PACKAGE + rest : LIB_PACKAGE + rest.slice(0, rest.lastIndexOf("."));
+    try {
+      // (its submodules imported by the private name too, `from . import x` and `from _sagebrush_lib import x`)
+      const made = (m: any) => {
+        libraryModules.set(rest, m);
+        Object.defineProperty(m, R.IMPORT_NAME, { value: LIB_PACKAGE + rest, enumerable: false });
+      };
+      return execModule(fileRead(file), file, PUBLIC_PACKAGE + rest, isPackage, false, made, keys, pkg);
+    } catch (e) {
+      // (one that raised is gone from sys.modules, execModule, and from here: the next import runs it again)
+      libraryModules.delete(rest);
+      throw e;
+    }
+  }
+  // (already loaded: kept under the name asked for too)
+  R.dictSet(R.sysModules, also ?? LIB_PACKAGE + rest, m);
+  return m;
+}
 R.loader.load = (name: string) => {
+  // (the library's own package by its private name: bound to the library's files, never looked for on sys.path)
+  if (name === LIB_PACKAGE || name.startsWith(LIB_PACKAGE + ".")) return libraryPackage(name.slice(LIB_PACKAGE.length), null);
   const sys = R.importModule("sys");
   const parts = name.split(".");
   let dirs: string[];
@@ -455,10 +595,12 @@ R.loader.load = (name: string) => {
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
+    if (absentFrom(d, leaf)) continue;
     const pkg = pathJoin(d, leaf, "__init__.py");
-    if (fileExists(pkg)) return execFile(fileRead(pkg), pkg, name, true);
+    // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
+    if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);
     const file = pathJoin(d, leaf + ".py");
-    if (fileExists(file)) return execFile(fileRead(file), file, name, false);
+    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(file), file, name, false);
     // (absolute, as CPython's: a relative sys.path entry against the current directory)
     if (dirExists(pathJoin(d, leaf))) portions.push(resolvePath(cwdPath(pathJoin(d, leaf))));
   }
@@ -672,6 +814,14 @@ R.builtins.__pyjs_package_file__ = (p: any) => {
 R.builtins.__pyjs_package_registry__ = () => {
   const reg = packageRegistry();
   return reg === null ? null : JSON.stringify(reg);
+};
+// (the active optional set's distributions as JSON, {name: version}, or null without a set: importlib.metadata.version
+// answers for them, lib/importlib/metadata)
+R.builtins.__pyjs_optional_distributions__ = () => {
+  if (optional === null) return null;
+  const out: Record<string, string> = {};
+  for (const p of optional.plan.packages.values()) if (p.distribution !== null) out[p.distribution.name] = p.distribution.version;
+  return JSON.stringify(out);
 };
 /** Tests only: replace the registry (null: none). */
 export function setPackageRegistry(r: Registry | null): void {

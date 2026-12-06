@@ -31,14 +31,17 @@
 //   or state, or the person's resume().
 import { COPIES, LEGACY_MAX, type Workspace } from "./api";
 import { inTx, req } from "./db";
-import { Outbox, Fenced, switchTo, renewLease, sender, obligate, rebuildKey, wireOf, ownedSeq, type Lease, type OutboxRecord, type WireOp } from "./sync-outbox";
+import { Outbox, Fenced, switchTo, renewLease, sender, obligate, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
+import type * as SealMod from "./sync-seal";
 import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
-import { cursorOf, applyOps, genPrefix, drainConfirmed } from "./sync-confirmed";
+import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey } from "./sync-confirmed";
 import { capture as captureAdoption } from "./sync-adopt";
 import { SENDER_HOLD, ReplayHalted, runReplay } from "./sync-replay";
 import { Halt } from "./sync-overlay";
+import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
 import { rewriting } from "./sync-rewrite";
+import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
 import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid } from "./sync-rebuild";
 import type { SyncOp } from "./sync-reduce";
 import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed } from "./sync-fetch";
@@ -49,6 +52,9 @@ import type { DocSync } from "./doc-sync";
 /** (syncReady) refresh tokens: at most this many waiting, and as many answered kept in the status; each a short
  * random word (the status message's bound, sync-owner STATUS_PUB, holds them) */
 export const READY = { tokens: 8, form: /^[0-9a-z]{12}$/ };
+/** (e2e PR 5d) the sweep of the adds due: at most every `everyMs` (plus up to `jitterMs`), that times up to
+ * `maxBackoff` after each release race; tests lower them, and `hold` (tests only) holds a refusal's check and the sweep. */
+export const SWEEP = { everyMs: 10 * 60_000, jitterMs: 60_000, maxBackoff: 32, hold: false };
 
 export const CLIENT = {
   /** ops in one `ops` message (the server's opsPerMessage) */
@@ -155,7 +161,12 @@ export type SyncStatus = {
 /** An op of the server's log, as an `index` message carries it. */
 export type IndexOp = WireOp & { seq: number; device: string };
 /** A page of the server's log: step 4's confirmed index takes it (C3); step 3 gives it to no one. */
-export type IndexPage = { ns: string; ops: IndexOp[]; more: boolean };
+/** A page of the server's log; `sealed` (e2e PR 5c): what pull had verified after each sealed op in it, by seq, which
+ * whoever applies the page keeps with the cursor (sync-confirmed.ts applyConfirmed) */
+/** A declare waiting (sync-dockeys.ts): its declaration, and its record's dseq once admitted. */
+type DkWait = { k: string; ns: string; decl: KeyDeclaration; dseq?: number; p: Promise<KeyDeclaration>; ok: (d: KeyDeclaration) => void; no: (e: Error) => void };
+/** (`docKeys`: each sealed declaration's verdict, as verifying its row found it (sync-dockeys.ts), never stored) */
+export type IndexPage = { ns: string; ops: IndexOp[]; more: boolean; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> };
 /** A refusal kept for the Sync panel; `n` counts them, 1, 2, 3, … in the order they came (the panel's "seen" mark is
  * an n: neither a clock nor a dseq, which a rebuild may start again).  Older entries have none. */
 export type Refusal = { dseq: number; code: string; path: string; at: number; n?: number };
@@ -186,10 +197,32 @@ export type ClientOptions = {
   docs?: DocSync;
   /** (P0 #3) the network's state and its return: the browser's unless given (tests) */
   net?: NetWatch;
+  /** (e2e PR 5c) index ops sealed and signed at send time, sent as `sops`: given only with a key provider, which no
+   * page gives yet, and the sealing module itself (sync-seal.ts, the `kit`), passed in rather than imported, so a page
+   * without end-to-end encryption carries none of its code. Another device's sealed ops halt the pull until they can
+   * be verified (5c-2) */
+  e2e?: { keys: SealMod.OpKeys; kit: Pick<typeof SealMod, "sealOps" | "sopsItem" | "envHashOf" | "verifyRow" | "PULL_START" | "SealedHalt" | "sealFile" | "openFile" | "sealedSize"> };
 };
 
 const key = (ns: string, what: string) => `sync:${ns}:${what}`;
+/**
+ * (M2b) The index halts under which notebooks' sync goes on, on the same connection. A sealed op that doesn't verify
+ * (sealed-halt), or the sealed log full (sealed-log-full), stops the index, but the documents' keys this device holds
+ * are the ledger's, which only verified pages ever wrote and the halt freezes: a declaration newer than the halt is
+ * never read (an exact lookup's catch-up and a declare both reject "halted"), so every patch is sealed and opened
+ * only under keys verified before the halt. Every other halt (not a current device, an account sealed against a
+ * plaintext client, a rebuild, a conflict) stops notebooks too.
+ */
+const DOCS_UNDER_HALT: ReadonlySet<string> = new Set(["sealed-halt", "sealed-log-full"]);
 const mismatchKey = (ns: string, dseq: number) => key(ns, "mismatch:" + String(dseq).padStart(16, "0"));
+/** (e2e PR 3b-2) A file's blob address and the epoch it is under, by the file's SHA-256: written only from a verified
+ * op (verifyRow derives it), read by a download, which an end-to-end client makes from nothing else. */
+const addrKey = (ns: string, sha: string) => key(ns, "addr:" + sha);
+/** (e2e PR 3b-2) the copies a sealed upload or download holds at once, by its size: the bytes, the sealing's or the
+ * opening's own buffers, and the frame */
+const SEALED_COPIES = COPIES + 4;
+const A1 = /^a1:[0-9a-f]{64}$/;
+const shaBytes = (h: string) => Uint8Array.from({ length: 32 }, (_, i) => parseInt(h.slice(2 * i, 2 * i + 2), 16));
 /** this workspace's stored bytes were once found longer or shorter than their metadata (LIMIT-PR58-2) */
 const UNTRUSTED = "sync:bytes-untrusted";
 /** a narrow upload read in progress (cleared in the transaction that reads; left by a page killed in it) */
@@ -198,6 +231,9 @@ const META = "meta";
 /** why sync is off when another page's upgrade closed the workspace here (Workspace.closed) */
 const CLOSED_ELSEWHERE = "your files were upgraded by a newer Sagebrush page: reload this page to sync";
 const isNat = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+/** The largest sealed envelope's base64 (the server's LIMITS.sealedOpBytes, 64 KiB, as base64): a longer one is no
+ * envelope of this device's, and isn't hashed. */
+const SEALED_ENV_B64_MAX = Math.ceil((64 << 10) / 3) * 4;
 // (the fields of an op that make it this op: what an echo must repeat of its record)
 const SAME = ["dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent"] as const;
 const sameOp = (a: WireOp, b: Record<string, unknown>) => SAME.every((k) => (a as Record<string, unknown>)[k] === b[k]);
@@ -247,6 +283,9 @@ type Conn = {
   rebuildRunning?: boolean;
   /** (D11) a large move's view stopped, stable (failed, or late before its plan's publication): pages held, why said */
   largeHalt?: string;
+  /** (e2e PR 5d) when the next sweep may run, and its backoff after release races */
+  sweepAt?: number;
+  sweepBackoff?: number;
   /** (r5, CORR-D11-R4-1) a pull or an ops run asked for while the announce was pending: run once it is settled */
   deferPull?: boolean;
   deferOps?: boolean;
@@ -290,6 +329,9 @@ export class SyncClient {
   /** the server's log as far as this page has read it: in memory only (step 3, D2) */
   private cursor = 0;
   private cursorNs = "";
+  /** (e2e PR 5c) what pull has verified (sync-seal.ts PullState): kept with the cursor when pages are applied
+   * (applyConfirmed), read back at each connection; in memory only without onIndex, as the cursor is */
+  private pullState: unknown = undefined;
   private subs = new Set<(s: SyncStatus) => void>();
   private unwatch: (() => void) | null = null;
   status: SyncStatus = { state: "off" };
@@ -297,9 +339,14 @@ export class SyncClient {
    * given: a pull numbered above it answers it), and those answered */
   private pullsAsked = 0;
   private barriers = new Map<string, number>();
+  /** (e2e: the index's key declarations, sync-dockeys.ts) the declares waiting, one per (document, keyEpoch), each with
+   * its record's dseq once admitted; and the one catch-up a missed exact lookup waits for */
+  private dk = new Map<string, DkWait>();
+  private dkCatch: { ns: string; token: string; p: Promise<void>; ok: () => void; no: (e: Error) => void } | null = null;
+  private dkAdmitting = false;
   private answered: string[] = [];
   /** (tests: what the client did) */
-  readonly stats = { connects: 0, opsMessages: 0, opsSent: 0, checks: 0, puts: 0, putsAtOnce: 0, maxPutsAtOnce: 0, pulls: 0, maxInflight: 0, maxOps: 0, wakesFired: 0, maxWakes: 0, mismatches: 0, pages: 0, readsAtOnce: 0, maxReadsAtOnce: 0, wideReads: 0, rebuildPasses: 0, rebuildPhase: "" as string, rebuildDoneAt: 0, rebuildResumedAt: 0, rebuildError: "" as string, resetUnsupported: 0, deferred: 0, resumed: 0, urls: 0, fetches: 0, fetchesAtOnce: 0, maxFetchesAtOnce: 0, installed: 0, stale: 0, fetchFailed: 0, liveChecks: 0, liveFails: 0, ends: {} as Record<string, number> };
+  readonly stats = { connects: 0, opsMessages: 0, opsSent: 0, checks: 0, puts: 0, putsAtOnce: 0, maxPutsAtOnce: 0, pulls: 0, maxInflight: 0, maxOps: 0, wakesFired: 0, maxWakes: 0, mismatches: 0, blobConflicts: 0, sealedHalt: "" as string, releasesDropped: 0, releaseChecks: 0, releaseCheckFailures: 0, dkCatchUps: 0, docsRefused: 0, pages: 0, readsAtOnce: 0, maxReadsAtOnce: 0, wideReads: 0, rebuildPasses: 0, rebuildPhase: "" as string, rebuildDoneAt: 0, rebuildResumedAt: 0, rebuildError: "" as string, resetUnsupported: 0, deferred: 0, resumed: 0, urls: 0, fetches: 0, fetchesAtOnce: 0, maxFetchesAtOnce: 0, installed: 0, stale: 0, fetchFailed: 0, liveChecks: 0, liveFails: 0, ends: {} as Record<string, number> };
 
   constructor(readonly w: Workspace, private opts: ClientOptions = {}) {
     this.clock = opts.clock ?? realClock;
@@ -345,6 +392,10 @@ export class SyncClient {
     const { ready: _was, ...base } = s;
     this.status = this.answered.length ? { ...base, ready: this.answered.slice() } : base;
     for (const f of this.subs) try { f(this.status); } catch (e) { console.warn("sync status:", e); }
+    // (the key declarations' waits: a catch-up's token answered; sync off, or another namespace, ends the rest)
+    if (this.dkCatch && this.answered.includes(this.dkCatch.token)) this.dkCatch.ok();
+    if (s.state === "off") this.dkFail(() => true, "ended", "sync is off");
+    else if (s.ns) this.dkFail((ns) => ns !== s.ns, "ended", "sync moved to another namespace");
   }
 
   /** Runs until stop(), or until the server says sync is off for this account, or the session ends. */
@@ -405,6 +456,7 @@ export class SyncClient {
       try { c.ws.close(1000, "stopped"); } catch {}
     }
     if (this.status.state !== "off") this.say({ ...this.status, state: "off" });
+    this.dkFail(() => true, "ended", "sync stopped");
   }
 
   /** The person's action: a storage_full pause lifted, and every timer of this namespace ended. */
@@ -418,6 +470,143 @@ export class SyncClient {
   }
 
   /** (tests) the in-memory cursor, and what is in flight */
+  /**
+   * The sealed index's document key declarations (sync-dockeys.ts), keyed by DocSync's document id: what a page's
+   * document keys read and declare. Only with the sealing module. `current` and `exact` read the confirmed ledger;
+   * `exact` on a miss waits for one catch-up (the log read to the end the server had when it was asked) and answers
+   * null only after it. `declare` waits, offline too, until its record is confirmed, and answers the generation then
+   * current for its document in its epoch (another device's, if it came first); a declare for a (document, keyEpoch)
+   * already waiting joins it. Each rejects (DocKeyError) only on a definite outcome: "stale", "refused", "ended",
+   * "halted".
+   */
+  docDeclarations(): DocDeclarations {
+    if (!this.opts.e2e) throw new DocKeyError("invalid", "key declarations need the sealing module");
+    const keys = this.opts.e2e.keys;
+    return {
+      current: async (doc, head) => {
+        const ns = this.dkNs();
+        let chain = await keys.chain(), e = chain.epochAt(head);
+        if (e === null) {
+          chain = await keys.chain(true);
+          e = chain.epochAt(head);
+        }
+        if (e === null) throw new DocKeyError("unknown_head", "a head this device's verified chain doesn't hold");
+        const epoch = e;
+        return this.dkRead(ns, (meta, gen) => currentDecl(meta, gen, doc, epoch));
+      },
+      exact: async (doc, cekId, keyEpoch) => {
+        const ns = this.dkNs();
+        const hit = await this.dkRead(ns, (meta, gen) => exactDecl(meta, gen, doc, cekId, keyEpoch));
+        if (hit) return hit;
+        await this.dkCatchUp(ns);
+        return this.dkRead(ns, (meta, gen) => exactDecl(meta, gen, doc, cekId, keyEpoch));
+      },
+      declare: (d) => {
+        if (!isDeclaration(d)) return Promise.reject(new DocKeyError("invalid", "not a declaration this device can make"));
+        let ns: string;
+        try {
+          ns = this.dkNs();
+        } catch (e) {
+          return Promise.reject(e);
+        }
+        const k = d.document + "\u0000" + d.keyEpoch;
+        const had = this.dk.get(k);
+        if (had && had.ns === ns) return had.p;
+        if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+        let ok!: (x: KeyDeclaration) => void, no!: (e: Error) => void;
+        const p = new Promise<KeyDeclaration>((a, b) => { ok = a; no = b; });
+        // (no unhandled rejection when nobody awaits it any more)
+        p.catch(() => {});
+        const decl: KeyDeclaration = { document: d.document, cekId: d.cekId, keyEpoch: d.keyEpoch, wrappedCek: d.wrappedCek.slice(), head: d.head };
+        this.dk.set(k, { k, ns, decl, p, ok, no });
+        void this.dkAdmit();
+        return p;
+      },
+    };
+  }
+  /** (key declarations) the namespace sync runs in now, or "ended" */
+  private dkNs(): string {
+    const ns = this.conn?.ns ?? this.status.ns;
+    if (this.stopped || !ns || this.status.state === "off") throw new DocKeyError("ended", "sync is off");
+    return ns;
+  }
+  private async dkRead<T>(ns: string, f: (meta: IDBObjectStore, gen: string) => Promise<T>): Promise<T> {
+    const gen = genPrefix(ns, (await this.metaGet<number>(genKey(ns))) ?? 0);
+    return inTx(this.w.ws, META, "readonly", (tx) => f(tx.objectStore(META), gen));
+  }
+  /** One catch-up for every missed exact lookup that waits on it: the log read to its end (refresh), its pages applied.
+   * Waits while there is no connection; rejected on a halt or when sync ends. */
+  private dkCatchUp(ns: string): Promise<void> {
+    if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+    if (this.dkCatch?.ns === ns) return this.dkCatch.p;
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const token = Array.from(bytes, (b) => "0123456789abcdefghijklmnopqrstuvwxyz"[b % 36]).join("");
+    let ok!: () => void, no!: (e: Error) => void;
+    const p = new Promise<void>((a, b) => { ok = a; no = b; });
+    p.catch(() => {});
+    const entry = { ns, token, p, ok: () => { if (this.dkCatch === entry) this.dkCatch = null; ok(); }, no: (e: Error) => { if (this.dkCatch === entry) this.dkCatch = null; no(e); } };
+    this.dkCatch = entry;
+    this.stats.dkCatchUps++;
+    this.refresh(token);
+    return p;
+  }
+  /** Each declare without a record yet given one, while there is a connection and the outbox has room. */
+  private async dkAdmit() {
+    const c = this.conn;
+    if (this.dkAdmitting || !c?.welcomed || c.halted) return;
+    this.dkAdmitting = true;
+    try {
+      let made = false;
+      for (const w of [...this.dk.values()]) {
+        if (w.dseq !== undefined || w.ns !== c.ns) continue;
+        const dseq = await c.ob.addDocKey((n) => docKeyOp(n, Date.now(), "person", w.decl) as unknown as WireOp);
+        if (dseq === null) break;
+        w.dseq = dseq;
+        made = true;
+      }
+      if (made) this.kick();
+    } finally {
+      this.dkAdmitting = false;
+    }
+  }
+  /** Declares whose records are gone from the outbox after a page applied (confirmed: a refusal was told when it came):
+   * each answered with its document's current generation in its epoch, from the ledger now. */
+  private async dkSettle(c: Conn) {
+    for (const w of [...this.dk.values()]) {
+      if (w.dseq === undefined || w.ns !== c.ns) continue;
+      if ((await c.ob.records(w.dseq, 1)).some((r) => r.dseq === w.dseq)) continue;
+      const now = await this.dkRead(c.ns, (meta, gen) => currentDecl(meta, gen, w.decl.document, w.decl.keyEpoch));
+      if (this.dk.get(w.k) !== w) continue;
+      this.dk.delete(w.k);
+      if (now) w.ok(now);
+      else w.no(new DocKeyError("refused", "the declaration was confirmed but declares nothing"));
+    }
+    if (this.dk.size) void this.dkAdmit();
+  }
+  /** The waits `which` picks rejected with `code` (and the catch-up, unless it is a single declare's refusal). */
+  private dkFail(which: (ns: string, w: DkWait | null) => boolean, code: "stale" | "refused" | "ended" | "halted", why: string) {
+    for (const w of [...this.dk.values()]) {
+      if (!which(w.ns, w)) continue;
+      this.dk.delete(w.k);
+      w.no(new DocKeyError(code, why));
+    }
+    if ((code === "ended" || code === "halted") && this.dkCatch && which(this.dkCatch.ns, null)) this.dkCatch.no(new DocKeyError(code, why));
+  }
+
+  /** Tests only (e2e PR 5d): release records for exactly `pairs`, as a current device that doesn't check them would
+   * make them: what every other device's check of a release op is for. Their last dseq, or null. */
+  async testRelease(pairs: RefPair[]): Promise<number | null> {
+    for (let i = 0; i < 100 && !this.conn; i++) {
+      this.kick();
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    const c = this.conn;
+    if (!c) return null;
+    const d = await c.ob.addReleases(pairs);
+    this.kick();
+    return d;
+  }
+
   debug() {
     const c = this.conn;
     return { cursor: this.cursor, wakes: this.wakes.size, target: c?.target, pages: c?.pages, ns: c?.ns, inflight: c?.pending.size ?? 0, next: c?.next, writable: c?.writable, halted: c?.halted, paused: this.paused };
@@ -478,6 +667,7 @@ export class SyncClient {
     if (this.cursorNs !== ns) {
       // (another namespace: its own log, read from its start)
       this.cursor = 0;
+      this.pullState = undefined;
       this.cursorNs = ns;
       this.paused = null;
     }
@@ -517,6 +707,7 @@ export class SyncClient {
     }
     this.opts.onLease?.(lease);
     const ob = new Outbox(this.w, lease);
+    ob.sealing = !!this.opts.e2e;
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
     // without it (step 3): the scan starts at the latest op)
     if (this.opts.onIndex) await captureAdoption(this.w, ns);
@@ -537,6 +728,8 @@ export class SyncClient {
     const start = this.opts.onIndex
       ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, await cursorOf(this.w, ns))
       : awaiting ? awaiting.lo - 1 : this.cursor;
+    // (what pull had verified, as of the durable cursor: read with it, never defaulted below it)
+    if (this.opts.onIndex && this.opts.e2e) this.pullState = await this.metaGet(sealedPullKey(ns));
     // (stopped while this connection was being prepared: no socket is opened)
     if (this.stopped) return "stopped";
     const url = this.origin.replace(/^http/, "ws") + "/api/sync/v1/account";
@@ -582,7 +775,7 @@ export class SyncClient {
       };
       ws.onmessage = (ev) => {
         c.heard = this.clock.now();
-        c.chain = c.chain.then(() => this.message(c, ev.data)).catch((e) => {
+        c.chain = c.chain.then(async () => { await this.message(c, ev.data); }).catch((e) => {
           if (e instanceof Fenced) return c.end("fenced");
           console.warn("sync:", e);
           c.end("closed");
@@ -658,6 +851,8 @@ export class SyncClient {
     if (this.opts.onIndex && isNat(m.index_head)) c.target = Math.max(c.target, m.index_head);
     // (a refresh asked for before this connection: read to the log's end on it)
     if (this.barriers.size) c.discover = true;
+    // (declares made while there was no connection: their records made now)
+    if (this.dk.size) void this.dkAdmit();
     c.writable = m.state === "active";
     // (storage_full lifts on a welcome with another generation or state than when it began)
     if (this.paused && (this.paused.generation !== m.generation || this.paused.state !== m.state)) {
@@ -681,11 +876,16 @@ export class SyncClient {
     this.fetchKick(c);
     this.kick();
     // (2c-3: notebooks' contents on this connection, once it is writable and not halted)
-    if (this.opts.docs && c.writable && !c.halted) void this.opts.docs.connected({
+    // (an end-to-end client never connects notebooks that would go unsealed: a DocSync made without keys is refused here,
+    // the one place it is given a connection, before any patch is sent; its notebooks wait, said in the stats)
+    if (this.opts.docs && this.opts.e2e && !this.opts.docs.sealed) {
+      this.stats.docsRefused++;
+      console.warn("sync: an end-to-end client was given notebooks' sync without keys: not connected");
+    } else if (this.opts.docs && c.writable && !c.halted) void this.opts.docs.connected({
       owner: c.account,
       reserve: () => ++c.req,
       ask: (req, msg) => new Promise((answer) => {
-        if (this.conn !== c || !c.writable || c.halted) return answer({ t: "error", code: "busy", detail: { message: "not connected" } });
+        if (this.conn !== c || !c.writable || (c.halted && !DOCS_UNDER_HALT.has(c.halted))) return answer({ t: "error", code: "busy", detail: { message: "not connected" } });
         c.pending.set(req, { kind: "doc", answer });
         this.send(c, { ...msg, req });
       }),
@@ -719,9 +919,9 @@ export class SyncClient {
     c.probing = false;
     if (this.conn !== c || this.stopped) return;
     const t0 = this.clock.now();
-    // (a pull only where pull() itself would send one now: never past the server's timer (retry_after), the bucket,
-    // a slice's rest, a rebuild or its announce, a large move's halt, or the cap on requests in flight)
-    const may = !c.pulling && !c.rebuilding && !c.largeHalt && !this.announcing(c) && c.pages < CLIENT.replayPages && c.pending.size < CLIENT.inflight && this.left(c.ns, "index") <= 0;
+    // (a pull only where pull() itself would send one now: never under a halt, past the server's timer (retry_after),
+    // the bucket, a slice's rest, a rebuild or its announce, a large move's halt, or the cap on requests in flight)
+    const may = !c.halted && !c.pulling && !c.rebuilding && !c.largeHalt && !this.announcing(c) && c.pages < CLIENT.replayPages && c.pending.size < CLIENT.inflight && this.left(c.ns, "index") <= 0;
     if (may && this.pullBucket.take(1, t0) <= 0) {
       c.pulling = true;
       this.stats.pulls++;
@@ -778,6 +978,10 @@ export class SyncClient {
       if (c.logMode && isNat(m.req)) return this.logPage(c, m.ops as Record<string, unknown>[], m.more);
       return;
     }
+    // (halted: nothing of a page applied, one asked for before the halt included; the index stays where it stopped.
+    // Every halt notebooks go on under (a sealed op, the sealed log full) is set on this chain, so none is set while
+    // a page is being applied)
+    if (c.halted) return;
     c.pages++;
     this.stats.pages++;
     const ops: IndexOp[] = [];
@@ -788,27 +992,141 @@ export class SyncClient {
       last = o.seq;
       ops.push(o as unknown as IndexOp);
     }
-    // (this device's echoes: their records confirmed, if each is the very op of its record)
+    // (sealed ops: none read without the sealing module; with it, every one verified and opened, in the log's order,
+    // before anything of the page is applied (e2e PR 5c): one that doesn't verify stops the pull at it, the cursor where
+    // it was, so every device reading this log against the same verified chain stops at the same op)
+    const sealedRow = (o: IndexOp) => typeof (o as unknown as { env?: unknown }).env === "string";
+    let pullAfter: unknown = this.pullState;
+    const pageStates = new Map<number, unknown>(), opened = new Map<number, WireOp>(), docKeys = new Map<number, DocKeyVerdict>();
+    if (ops.some(sealedRow)) {
+      if (!this.opts.e2e) {
+        c.halted = "sealed-unverified";
+        this.showWaiting(c, (await c.ob.status()).count);
+        return;
+      }
+      const { keys, kit } = this.opts.e2e;
+      let st = (pullAfter ?? kit.PULL_START) as SealMod.PullState;
+      for (const o of ops) {
+        // (verified already: read again from an earlier cursor to match an echo; what it opened to was applied then)
+        if (!sealedRow(o) || o.seq <= st.seq) continue;
+        try {
+          const r = await kit.verifyRow(keys, c.generation, o as unknown as Record<string, unknown>, st);
+          st = r.state;
+          pageStates.set(o.seq, st);
+          opened.set(o.seq, r.op);
+          // (a declaration's verdict, as this verification found it: carried to the page's ledger, never stored)
+          if (r.docKey) docKeys.set(o.seq, r.docKey);
+        } catch (e) {
+          if (!(e instanceof kit.SealedHalt)) throw e;
+          c.halted = "sealed-halt";
+          this.stats.sealedHalt = e.message.slice(0, 300);
+          this.showWaiting(c, (await c.ob.status()).count);
+          return;
+        }
+      }
+      pullAfter = st;
+    }
+    // (this device's echoes: their records confirmed, if each is the very op of its record; a sealed echo is its record's
+    // if it is the envelope this device kept for that dseq, and goes on as the record's own op)
     const mine = ops.filter((o) => o.device === this.w.device);
+    // (a sealed echo of this device's with no sealing module to check it by: not read, the pull stops, said)
+    if (!this.opts.e2e && mine.some(sealedRow)) {
+      c.halted = "sealed-unverified";
+      this.showWaiting(c, (await c.ob.status()).count);
+      return;
+    }
     if (mine.length) {
       const lo = mine[0].dseq, hi = mine[mine.length - 1].dseq;
       const recs = new Map((await c.ob.records(lo, Math.max(1, hi - lo + 1))).map((r) => [r.dseq, r]));
-      const ok: number[] = [];
+      const kept = mine.some(sealedRow) ? await c.ob.sealed(mine.filter(sealedRow).map((o) => o.dseq)) : new Map();
+      const ok: number[] = [], echoed = new Map<number, string>(), passed = new Set<number>(), seqs = new Map<number, number>();
+      let sealedTop: number | undefined;
       for (const o of mine) {
         const r = recs.get(o.dseq);
-        if (!r) continue;
+        if (!r) {
+          // (a sealed echo whose record is gone: one this device already confirmed (at or before its chain's last link)
+          // is read again from an earlier cursor, and is passed over, not read (its op was applied here when made); any
+          // other is no op of this device's)
+          if (sealedRow(o)) {
+            if (sealedTop === undefined) sealedTop = (await c.ob.sealedLast())?.dseq ?? 0;
+            if (o.dseq > sealedTop) {
+              await this.halt(c, "diverged", `the server's sealed op ${o.seq} for dseq ${o.dseq} has no record here`);
+              return;
+            }
+            passed.add(o.seq);
+          }
+          continue;
+        }
+        if (sealedRow(o)) {
+          const s = kept.get(o.dseq), env = (o as unknown as { env: string }).env;
+          // (its hash, bounded first: an envelope past the largest the server takes, or that isn't base64, is no
+          // envelope of this device's)
+          let h: string | null = null;
+          if (env.length <= SEALED_ENV_B64_MAX) {
+            try {
+              h = await this.opts.e2e!.kit.envHashOf(env);
+            } catch {
+              h = null;
+            }
+          }
+          if (!s || h === null || h !== s.envHash) {
+            await this.halt(c, "diverged", `the server's sealed op ${o.seq} for dseq ${o.dseq} isn't the envelope this device sealed`);
+            return;
+          }
+          // (e2e PR 3b-2: a file op's blob address, from this device's own seal, the envelope the server holds being it)
+          const own = r.op.kind === "file" && r.op.sha256 !== undefined && s.adds.length === 1 && A1.test(s.adds[0]) && Number.isSafeInteger(s.epoch) ? { address: s.adds[0], addressEpoch: s.epoch } : {};
+          ops[ops.indexOf(o)] = { ...r.op, seq: o.seq, device: o.device, dseq: o.dseq, ...own } as unknown as IndexOp;
+          ok.push(o.dseq);
+          seqs.set(o.dseq, o.seq);
+          echoed.set(o.dseq, h);
+          continue;
+        }
         if (!sameOp(r.op, o as unknown as Record<string, unknown>)) {
           await this.halt(c, "diverged", `the server's op ${o.seq} for dseq ${o.dseq} isn't this device's record`);
           return;
         }
         ok.push(o.dseq);
+        seqs.set(o.dseq, o.seq);
       }
-      if (ok.length) await c.ob.confirmed(ok);
+      if (passed.size) for (let i = ops.length - 1; i >= 0; i--) if (passed.has(ops[i].seq)) ops.splice(i, 1);
+      if (ok.length) {
+        try {
+          await c.ob.confirmed(ok, echoed, seqs);
+        } catch (e) {
+          if (!(e instanceof SealedMismatch)) throw e;
+          await this.halt(c, "diverged", e.message);
+          return;
+        }
+      }
+    }
+    // (another device's sealed ops go on as the ops they opened to, at their place in the log)
+    for (let i = 0; i < ops.length; i++) {
+      const op = opened.get(ops[i].seq);
+      if (op && ops[i].device !== this.w.device) ops[i] = { ...op, seq: ops[i].seq, device: ops[i].device, dseq: ops[i].dseq } as unknown as IndexOp;
+    }
+    // (e2e PR 3b-2: each file op's blob address under its epoch, as verifyRow derived it or this device sealed it, kept by
+    // the file's SHA-256 before anything of the page is applied: a download finds its blob there, and only there)
+    if (this.opts.e2e) {
+      const found: [string, { address: string; epoch: number }][] = [];
+      for (const op of ops) {
+        const a = op as unknown as { kind?: string; sha256?: string; address?: string; addressEpoch?: number };
+        if (a.kind === "file" && typeof a.sha256 === "string" && typeof a.address === "string" && A1.test(a.address) && Number.isSafeInteger(a.addressEpoch)) found.push([a.sha256, { address: a.address, epoch: a.addressEpoch! }]);
+      }
+      if (found.length) await inTx(this.w.ws, META, "readwrite", async (tx) => { for (const [sha, at] of found) tx.objectStore(META).put(at, addrKey(c.ns, sha)); });
     }
     if (this.opts.onIndex && ops.length) {
       try {
-        await this.opts.onIndex({ ns: c.ns, ops, more: m.more });
+        // (with the sealing module, every page carries its map, empty or not: the index's references (e2e PR 5d) are kept
+        // from every page alike, however the log was cut into pages)
+        await this.opts.onIndex({ ns: c.ns, ops, more: m.more, ...(this.opts.e2e || pageStates.size ? { sealed: pageStates, docKeys } : {}) });
       } catch (e) {
+        // (a release op this device can't accept (e2e PR 5d): stopped at it, as at a sealed op that doesn't verify)
+        if (e instanceof ReleaseHalt) {
+          c.halted = "sealed-halt";
+          this.stats.sealedHalt = e.message.slice(0, 300);
+          this.showWaiting(c, (await c.ob.status()).count);
+          return;
+        }
         // (D11: a large move's rewrite stuck, or its view's replay stopped: the pages held (nothing past them is
         // read), sending goes on, the person told; a reload tries once more)
         if (e instanceof ReplayHalted || e instanceof Halt) {
@@ -820,9 +1138,12 @@ export class SyncClient {
         throw e;
       }
     }
+    // (declares whose records this page confirmed: answered from the ledger it just applied)
+    if (this.dk.size) await this.dkSettle(c);
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
     this.cursor = last;
+    this.pullState = pullAfter;
     // (an idle pull's discovery: each page raises the target; a page that ends the log ends it, D8b r2)
     if (c.discover) {
       c.target = Math.max(c.target, last);
@@ -830,6 +1151,13 @@ export class SyncClient {
     }
     // (no further than the target: past it, pages are another time's, LIMIT-PR58-3)
     if (!m.more && c.target > last) c.target = last;
+    // (the log read to its end: a release refusal checked against it, or a sweep of the adds due; e2e PR 5d)
+    if (!m.more && this.opts.e2e && this.opts.onIndex) {
+      await this.releases(c);
+      if (c.halted) return;
+      // (and the scan, which waits at a "delete old versions" until the ledger has this device's own ops: e2e PR 5d)
+      this.kick();
+    }
     // (syncReady: the log's end, read by a pull asked after a token was given, its pages applied: that token answered;
     // a token given after this pull was asked: once more, to the end)
     if (!m.more && this.barriers.size) {
@@ -879,7 +1207,11 @@ export class SyncClient {
   /** The next page of the log, if the cursor is short of the target: one pull at a time, paced (a bucket), at
    * most CLIENT.replayPages pages a slice, then a rest of CLIENT.replayRestMs before the next slice. */
   private pull(c: Conn) {
-    if (this.conn !== c || c.pulling || c.largeHalt || (this.cursor >= c.target && !c.discover)) return;
+    // (a halt, of any kind, freezes the index where it stopped: no page asked for, however the pull was asked (a notice,
+    // the idle pull, a page, a catch-up), so what notebooks read under a sealed halt is what was verified before it.
+    // A rebuild's own log, read under the halt that asked for it, is the one exception, and only without the sealing
+    // module, where the rebuild is itself a halt (sealed-rebuild): a log read under it never reopens the index)
+    if (this.conn !== c || (c.halted && !(c.logMode && !this.opts.e2e)) || c.pulling || c.largeHalt || (this.cursor >= c.target && !c.discover)) return;
     // (nothing else is sent on this connection while the announce is pending: the pull waits for its answer, its
     // target and discovery kept (r5, CORR-D11-R4-1))
     if (this.announcing(c)) return this.defer(c, "pull");
@@ -949,11 +1281,19 @@ export class SyncClient {
     c.pending.delete(m.req);
     hubOf(this.w.ws).answered(c.ns, c.ob.lease.gen, p.recs.map(ownedSeq).filter((x): x is number => x !== undefined));
     if (!Array.isArray(m.ops)) return c.end("closed");
-    const results = m.ops as ({ dseq: number; seq: number } | { dseq: number; code: string })[];
-    await c.ob.acked(results);
+    const results = m.ops as ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[];
+    try {
+      await c.ob.acked(results);
+    } catch (e) {
+      if (!(e instanceof SealedMismatch)) throw e;
+      await this.halt(c, "diverged", e.message);
+      return;
+    }
     // (the server decides in dseq order with no gaps: its decided prefix, D6's server_next, follows each ack, so a
-    // rebuild starting now knows which records it has decided)
-    for (const d of results) if (isNat(d.dseq)) c.serverNext = Math.max(c.serverNext ?? 1, d.dseq + 1);
+    // rebuild starting now knows which records it has decided; an undecided op isn't decided)
+    for (const d of results) if (isNat(d.dseq) && !("undecided" in d)) c.serverNext = Math.max(c.serverNext ?? 1, d.dseq + 1);
+    // (undecided ones, after a refusal in their message: sealed again, from the lowest, once nothing is in flight)
+    if (results.some((d) => "undecided" in d)) c.resync = true;
     await this.timerOk(c.ns, "ops");
     const byDseq = new Map(p.recs.map((r) => [r.dseq, r]));
     const refused = results.filter((d): d is { dseq: number; code: string } => "code" in d);
@@ -969,6 +1309,10 @@ export class SyncClient {
     }
     // (accepted ones wait for their echo: the log is read on, to the newest of them, and no further)
     for (const d of results) if ("seq" in d && isNat(d.seq)) c.target = Math.max(c.target, d.seq);
+    // (a release refused (e2e PR 5d): the log read to its end, where its check runs (releases))
+    if (refused.some((d) => byDseq.get(d.dseq)?.op.op === RELEASE)) c.discover = true;
+    // (a declaration refused: its declare told; the provider mints again)
+    for (const d of refused) if (byDseq.get(d.dseq)?.op.op === DOC_KEY_OP) this.dkFail((_ns, w) => w.dseq === d.dseq, "refused", `the server refused the declaration (${String(d.code).slice(0, 64)})`);
     this.pull(c);
     this.kick();
   }
@@ -986,7 +1330,7 @@ export class SyncClient {
   }
   private async errorOf(c: Conn, m: Record<string, unknown>) {
     const code = String(m.code ?? "");
-    const detail = (m.detail && typeof m.detail === "object" ? m.detail : {}) as { message?: string; retry_after?: number; next_dseq?: number };
+    const detail = (m.detail && typeof m.detail === "object" ? m.detail : {}) as { message?: string; retry_after?: number; next_dseq?: number; reason?: string; limit?: string };
     const ra = isNat(detail.retry_after) ? detail.retry_after : undefined;
     const p = isNat(m.req) ? c.pending.get(m.req) : undefined;
     // (an announce's refusal stays pending until it is handled, as its answer does (r4): deleted by error())
@@ -1046,6 +1390,33 @@ export class SyncClient {
     if (code === "readonly" || code === "deleting") {
       c.writable = false;
       this.say({ state: "paused", ns: c.ns, reason: code === "readonly" ? "read-only" : "deleting" });
+    }
+    // (an account whose index log is sealed takes no plaintext op: this client, sending plaintext, stops and says so,
+    // its records kept, rather than trying again)
+    if (code === "conflict" && detail.reason === "sealed_account") {
+      c.halted = "sealed-account";
+      this.showWaiting(c, (await c.ob.status()).count);
+      return;
+    }
+    if (this.opts.e2e) {
+      // (sealed: the key chain moved (or the server has none yet) for the whole message, so nothing was decided: every
+      // record not yet accepted is sealed again under the chain as it is now, with its dseq)
+      if (code === "conflict" && (detail.reason === "stale_head" || detail.reason === "no_chain")) {
+        await c.ob.dropSealed();
+        await this.opts.e2e.keys.chain(true);
+      }
+      // (the sealed log is full: no resend can fit, so it stops and says so, rather than trying again)
+      if (code === "limit" && detail.limit === "sealed_log") {
+        c.halted = "sealed-log-full";
+        this.showWaiting(c, (await c.ob.status()).count);
+        return;
+      }
+      // (a signature the server doesn't take: this device isn't a current device of the account's key chain)
+      if (code === "forbidden") {
+        c.halted = "not-a-device";
+        this.showWaiting(c, (await c.ob.status()).count);
+        return;
+      }
     }
     if (code === "forbidden") return c.end("closed");
     // (order: a gap, after an earlier message failed; resent from the lowest, so no timer of its own beyond the first)
@@ -1107,6 +1478,13 @@ export class SyncClient {
         // (the refusal limit, already found unliftable on this server for this very obligation: halted, no rebuild)
         const un = await this.metaGet<{ n: number }>(key(c.ns, "resetUnsupported"));
         if (ob.why === "invalid" && un?.n === ob.n) return this.haltUnsupported(c);
+        // (sealed: a rebuild reads the server's log back, which this device can't do until it verifies and opens sealed
+        // ops (e2e PR 5c's pull half): halted, said, the obligation kept for then)
+        if (this.opts.e2e) {
+          c.halted = "sealed-rebuild";
+          this.showWaiting(c, (await c.ob.status()).count);
+          return;
+        }
         c.rebuilding = true;
       }
     }
@@ -1156,7 +1534,18 @@ export class SyncClient {
         return;
       }
       this.showWaiting(c, (await c.ob.status()).count);
-      const n = await this.blobsFor(c, recs);
+      // (sealed sends: each record's sealed form, kept before it first goes, then the same bytes on every resend; sealed
+      // first (e2e PR 3b-2), so each file's blob goes up at the address its sealed op names, under the epoch it names)
+      let sealedItems: unknown[] | null = null;
+      if (this.opts.e2e) {
+        sealedItems = await this.sealFor(c, recs);
+        if (this.conn !== c || c.resync) return;
+        if (!sealedItems) {
+          this.again = true;
+          return;
+        }
+      }
+      const n = this.opts.e2e ? await this.sealedBlobsFor(c, recs) : await this.blobsFor(c, recs);
       if (this.conn !== c || c.resync) return;
       if (n === 0) {
         // (waiting on bytes: a pause or a timer an upload just set is said)
@@ -1164,6 +1553,7 @@ export class SyncClient {
         return;
       }
       const batch = recs.slice(0, n);
+      if (sealedItems) sealedItems = sealedItems.slice(0, n);
       const wait = this.bucket.take(batch.length, this.clock.now());
       if (wait === Infinity) throw new Error("sync: a message larger than the pace allows");
       if (wait > 0) {
@@ -1175,7 +1565,7 @@ export class SyncClient {
       this.stats.opsMessages++;
       this.stats.opsSent += batch.length;
       this.stats.maxOps = Math.max(this.stats.maxOps, batch.length);
-      this.ask(c, { t: "ops", ops: batch.map((r) => r.op) }, { kind: "ops", recs: batch });
+      this.ask(c, sealedItems ? { t: "sops", ops: sealedItems } : { t: "ops", ops: batch.map((r) => r.op) }, { kind: "ops", recs: batch });
       // (sent: in memory only, fenced by this connection's lease generation (task #14))
       hubOf(this.w.ws).sent(c.ns, c.epoch, c.ob.lease.gen, batch.map(ownedSeq).filter((x): x is number => x !== undefined));
       c.next = batch[batch.length - 1].dseq + 1;
@@ -1195,9 +1585,26 @@ export class SyncClient {
     }
   }
 
+  /** The server holds other bytes at an address one of this device's records names (e2e PR 3a): nothing more is sent
+   * on this connection, since an op naming that address would publish those bytes as this file's. */
+  private async blobConflict(c: Conn) {
+    this.stats.blobConflicts++;
+    c.halted = "blob-conflict";
+    this.showWaiting(c, (await c.ob.status()).count);
+  }
+
   private showWaiting(c: Conn, count: number, resumesAt?: number) {
+    // (a halt: the key declarations' waits rejected, never left waiting on a client that has stopped)
+    if (c.halted) this.dkFail((ns) => ns === c.ns, "halted", `sync stopped here (${c.halted})`);
     if (!c.writable) return this.say({ ...this.status, ns: c.ns, waiting: count });
     if (c.halted === "reset-unsupported") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
+    if (c.halted === "sealed-unverified") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device can't verify another device's encrypted changes yet" });
+    if (c.halted === "sealed-halt") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "the server's log doesn't verify: sync stopped at the first change that doesn't" });
+    if (c.halted === "sealed-rebuild") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device can't rebuild its sync from encrypted changes yet" });
+    if (c.halted === "sealed-account") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's sync is end-to-end encrypted, and this browser can't sync it in the clear" });
+    if (c.halted === "sealed-log-full") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's encrypted change log is full" });
+    if (c.halted === "not-a-device") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device isn't one of this account's encryption devices any more" });
+    if (c.halted === "blob-conflict") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server holds other bytes for one of this device's files. Delete my synced data to start again" });
     if (c.halted === "stuck") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's queue can't continue here: Delete my synced data to start again" });
     if (c.rebuilding) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "rebuilding sync", stuck: true });
     if (c.largeHalt) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.largeHalt, stuck: true });
@@ -1217,13 +1624,15 @@ export class SyncClient {
     const files = recs.filter((r) => r.op.kind === "file" && r.op.sha256 !== undefined);
     const known = (sha: string) => c.have.has(sha) || c.final.has(sha) || c.gone.has(sha);
     // (checked: what this connection hasn't asked about, in pages of at most 1,000)
-    const ask: { sha256: string; size: number }[] = [];
+    // (a blob's address and its bytes' SHA-256 are the same here: the bytes are stored as they are, until end-to-end
+    // encryption (design/e2e-encryption.md §3.3), whose addresses are keyed and whose bytes are ciphertext)
+    const ask: { address: string; ct_sha256: string; size: number }[] = [];
     const seen = new Set<string>();
     for (const r of files) {
       const sha = r.op.sha256!;
       if (known(sha) || c.missing.has(sha) || seen.has(sha)) continue;
       seen.add(sha);
-      ask.push({ sha256: sha, size: r.op.size ?? 0 });
+      ask.push({ address: sha, ct_sha256: sha, size: r.op.size ?? 0 });
     }
     for (let i = 0; i < ask.length && this.conn === c; i += CLIENT.checkItems) {
       // (a check timer, persisted, maybe from before a reload: woken at its end, CORR-PR58-2)
@@ -1243,7 +1652,13 @@ export class SyncClient {
       }
       await this.timerOk(c.ns, "check");
       const missing = new Set(Array.isArray((r.body as { missing?: unknown }).missing) ? ((r.body as { missing: string[] }).missing) : []);
-      for (const b of page) (missing.has(b.sha256) ? c.missing : c.have).add(b.sha256);
+      // (held as other bytes than these: never "have", so no op naming that address is sent; this connection halts)
+      const conflicts = Array.isArray((r.body as { conflicts?: unknown }).conflicts) ? (r.body as { conflicts: { sha256?: unknown }[] }).conflicts : [];
+      if (conflicts.length) {
+        await this.blobConflict(c);
+        break;
+      }
+      for (const b of page) (missing.has(b.address) ? c.missing : c.have).add(b.address);
     }
     // (uploads: those missing, in the records' order, at most CLIENT.uploadsAtOnce at once)
     const todo: OutboxRecord[] = [];
@@ -1278,11 +1693,46 @@ export class SyncClient {
     return n;
   }
 
+  /**
+   * (e2e PR 3b-2) blobsFor for an end-to-end client: each data file's blob goes up sealed, at the address its kept
+   * sealed op names, under that op's epoch (rules 1-2 of the plan); a file's plaintext SHA-256 is never asked about
+   * or sent. No check first: the frame's own SHA-256 is known only once the file is read and sealed, and the PUT
+   * answers "have" for bytes already held. Returns how many of `recs`, from the first, may be sent.
+   */
+  private async sealedBlobsFor(c: Conn, recs: OutboxRecord[]): Promise<number> {
+    const kept = await c.ob.sealed(recs.map((r) => r.dseq));
+    const at = (r: OutboxRecord): { address: string; epoch: number } | null => {
+      const s = kept.get(r.dseq);
+      return s && s.adds.length === 1 && A1.test(s.adds[0]) && Number.isSafeInteger(s.epoch) ? { address: s.adds[0], epoch: s.epoch! } : null;
+    };
+    const isFile = (r: OutboxRecord) => r.op.op !== "release" && r.op.kind === "file" && r.op.sha256 !== undefined;
+    const known = (a: string) => c.have.has(a) || c.final.has(a) || c.gone.has(a);
+    let n = 0;
+    for (const r of recs) {
+      if (!isFile(r)) { n++; continue; }
+      const where = at(r);
+      // (a file op sealed without its address and epoch: never sent from here as anything else)
+      if (!where) throw new Error("sync: a sealed file op without its blob's address");
+      if (!known(where.address)) {
+        const out = await this.upload(c, r, where);
+        if (out === "wait") break;
+        (out === "have" ? c.have : out === "gone" ? c.gone : c.final).add(where.address);
+      }
+      if (this.conn !== c) break;
+      n++;
+    }
+    return n;
+  }
+
   /** One data file's bytes uploaded: "have" (the server holds them), "gone" (this device no longer has them),
-   * "final" (the server will never take them: too large, or not these bytes), or "wait" (not now). */
-  private async upload(c: Conn, r: OutboxRecord): Promise<"have" | "gone" | "final" | "wait"> {
+   * "final" (the server will never take them: too large, or not these bytes), or "wait" (not now). `sealed`: an
+   * end-to-end client's, the blob sealed under that epoch and sent at that address (e2e PR 3b-2). */
+  private async upload(c: Conn, r: OutboxRecord, sealed?: { address: string; epoch: number }): Promise<"have" | "gone" | "final" | "wait"> {
     const size = r.op.size ?? 0;
     if (size > CLIENT.maxPut) return "final";
+    // (a sealed file's frame is a little larger than the file: one over the largest PUT stays here, said by the server's
+    // answer to its op, never sent in pieces (plan rule 7))
+    if (sealed && this.opts.e2e!.kit.sealedSize(size) > CLIENT.maxPut) return "final";
     if (!c.writable) return "wait";
     // (a storage_full pause with an end: over once it has passed, durably; else woken at its end, CORR-PR58-2)
     if (this.paused?.until !== undefined && this.paused.until <= this.clock.now()) {
@@ -1310,7 +1760,7 @@ export class SyncClient {
     // workspace's whole life at most one value is ever held beyond what its reader reserved (LIMIT-PR58-2))
     let wide = await this.untrusted();
     for (;;) {
-      const need = wide ? Math.max(size, LEGACY_MAX) * COPIES : size * COPIES;
+      const need = (wide ? Math.max(size, LEGACY_MAX) : size) * (sealed ? SEALED_COPIES : COPIES);
       const token = await reserve(need);
       try {
         if (this.conn !== c) return "wait";
@@ -1340,12 +1790,27 @@ export class SyncClient {
         if (bytes.length !== size || bytes.length > CLIENT.maxPut) return "gone";
         // (the connection still the one these bytes are for: never sent under another lease, CORR-PR58-1)
         if (this.conn !== c) return "wait";
+        // (sealed: the frame under the op's own epoch, which must give the address the op names; then it, never the file.
+        // An address goes into the path as it is, never percent-encoded: the server's routes match the raw path, so
+        // "a1%3A…" would be no address there (a 404))
+        let path = `/api/sync/v1/blob/${r.op.sha256}`, body: Uint8Array = bytes, ct = r.op.sha256!;
+        if (sealed) {
+          const keys = await this.opts.e2e!.keys.epochKeys(sealed.epoch);
+          if (!keys) throw new Error("sync: this device doesn't hold the keys of the epoch a file was sealed under");
+          const f = await this.opts.e2e!.kit.sealFile(keys, shaBytes(r.op.sha256!), bytes);
+          bytes.fill(0);
+          if (f.address !== sealed.address) throw new Error("sync: a sealed file's address isn't the one its op names");
+          path = `/api/sync/v1/blob/${f.address}`;
+          body = f.body;
+          ct = f.ctSha256;
+        }
+        if (this.conn !== c) return "wait";
         this.stats.puts++;
         this.stats.putsAtOnce++;
         this.stats.maxPutsAtOnce = Math.max(this.stats.maxPutsAtOnce, this.stats.putsAtOnce);
         let res;
         try {
-          res = await this.http("PUT", `/api/sync/v1/blob/${r.op.sha256}`, bytes, this.binding(c));
+          res = await this.http("PUT", path, body, { ...this.binding(c), "x-sb-ct-sha256": ct });
         } finally {
           this.stats.putsAtOnce--;
         }
@@ -1366,6 +1831,11 @@ export class SyncClient {
         if (res.status === 409 && (res.code === "readonly" || res.code === "deleting")) {
           c.writable = false;
           this.say({ state: "paused", ns: c.ns, reason: res.code === "readonly" ? "read-only" : "deleting" });
+          return "wait";
+        }
+        // (other bytes held at this address: never "have"; this connection halts, and nothing naming it is sent)
+        if (res.status === 409 && res.code === "conflict" && (res.body as { held?: unknown })?.held !== undefined) {
+          await this.blobConflict(c);
           return "wait";
         }
         if (res.status === 401 || res.status === 403 || (res.status === 409 && res.code === "conflict")) {
@@ -1478,10 +1948,28 @@ export class SyncClient {
       await finalize(this.w, c.ns, it, "too large to sync");
       return "done";
     }
-    const token = await reserve(it.size * COPIES);
+    // (e2e PR 3b-2: an end-to-end client downloads a file only from the address a verified op gave it, under that op's
+    // epoch, and only as a sealed frame of exactly the file's sealed size; with no such address it is set apart, never
+    // fetched by its plaintext SHA-256)
+    let sealed: { address: string; epoch: number } | null = null;
+    if (this.opts.e2e) {
+      const at = await this.metaGet<{ address?: unknown; epoch?: unknown }>(addrKey(c.ns, it.sha256));
+      if (!at || typeof at.address !== "string" || !A1.test(at.address) || !Number.isSafeInteger(at.epoch)) {
+        await finalize(this.w, c.ns, it, "no encrypted copy of this file is known here");
+        return "done";
+      }
+      sealed = { address: at.address, epoch: at.epoch as number };
+    }
+    const wire = sealed ? this.opts.e2e!.kit.sealedSize(it.size) : it.size;
+    if (wire > CLIENT.maxPut) {
+      await finalize(this.w, c.ns, it, "too large to sync");
+      return "done";
+    }
+    const need = sealed ? wire * SEALED_COPIES : it.size * COPIES;
+    const token = await reserve(need);
     try {
       if (this.conn !== c) return "wait";
-      if (token.n < it.size * COPIES) throw new Error("sync: a reservation that doesn't cover a download");
+      if (token.n < need) throw new Error("sync: a reservation that doesn't cover a download");
       this.stats.fetches++;
       this.stats.fetchesAtOnce++;
       this.stats.maxFetchesAtOnce = Math.max(this.stats.maxFetchesAtOnce, this.stats.fetchesAtOnce);
@@ -1495,7 +1983,10 @@ export class SyncClient {
           // (no binding headers: the server's GET reads none (it answers by the session alone), and the 303 takes a
           // request's headers across to the files origin, whose CORS allows none of them: every download failed there,
           // William's "on another device", Nov 1 2026)
-          res = await this.fetch(this.origin + `/api/sync/v1/blob/${it.sha256}`, { credentials: "same-origin", redirect: "follow" });
+          // (the address as it is in the path, never percent-encoded: the routes match the raw path)
+          const path = `/api/sync/v1/blob/${sealed ? sealed.address : it.sha256}`;
+          this.guard("GET", path);
+          res = await this.fetch(this.origin + path, { credentials: "same-origin", redirect: "follow" });
           if (res.redirected && res.url) {
             const exp = Number(new URL(res.url).searchParams.get("exp"));
             if (Number.isSafeInteger(exp)) await keepUrl(this.w, c.ns, it, res.url, exp);
@@ -1528,12 +2019,22 @@ export class SyncClient {
       }
       // (D9: the length declared canonically and equal to the size, before the body is read)
       const cl = res.headers.get("content-length");
-      if (cl === null || !CANONICAL_LENGTH.test(cl) || Number(cl) !== it.size) {
+      if (cl === null || !CANONICAL_LENGTH.test(cl) || Number(cl) !== wire) {
         try { await res.body?.cancel(); } catch {}
         return this.fetchFail(c, it, undefined, "the download wasn't the file's size");
       }
-      const bytes = await this.readCapped(res, it.size);
-      if (!bytes) return this.fetchFail(c, it, undefined, "the download was cut short or too long");
+      const got = await this.readCapped(res, wire);
+      if (!got) return this.fetchFail(c, it, undefined, "the download was cut short or too long");
+      let bytes = got;
+      if (sealed) {
+        const keys = await this.opts.e2e!.keys.epochKeys(sealed.epoch);
+        if (!keys) return this.fetchFail(c, it, undefined, "this device doesn't hold the keys this file was encrypted under");
+        try {
+          bytes = await this.opts.e2e!.kit.openFile(keys, shaBytes(it.sha256), sealed.address, got, { maxPlaintext: cap, maxCompressed: cap, maxRatio: 1 });
+        } catch {
+          return this.fetchFail(c, it, undefined, "the encrypted download didn't open as the file");
+        }
+      }
       const sha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)));
       if (sha !== it.sha256) return this.fetchFail(c, it, undefined, "the bytes downloaded weren't the file's");
       const out = await install(this.w, c.ns, it, bytes);
@@ -1791,6 +2292,107 @@ export class SyncClient {
     // (the obligation, its counter incremented in the same transaction (D7 r2); a halt is never lowered to a refusal)
     await inTx(this.w.ws, META, "readwrite", async (tx) => { await obligate(tx.objectStore(META), ns, why, detail); });
   }
+  /** The `sops` items for `batch`: each record's kept sealed form, sealed and kept now for those that have none (in
+   * runs, each chained from the record before it), or null if a sealing couldn't be kept (an ack or a drop came
+   * meanwhile: sealed again on the next run). */
+  private async sealFor(c: Conn, batch: OutboxRecord[]): Promise<unknown[] | null> {
+    const { keys, kit } = this.opts.e2e!;
+    const have = await c.ob.sealed(batch.map((r) => r.dseq));
+    for (let i = 0; i < batch.length; ) {
+      if (have.has(batch[i].dseq)) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < batch.length && !have.has(batch[j].dseq)) j++;
+      const prev = await c.ob.chainAfter(batch[i].dseq - 1);
+      const fresh = await kit.sealOps(keys, c.generation, this.w.device, batch.slice(i, j).map((r) => r.op), prev);
+      if (!(await c.ob.keepSealed(fresh, prev))) return null;
+      // (a declaration sealed under a head of another epoch than its own (the chain moved on after it was made): it goes
+      // up, its dseq taken, and declares nothing anywhere; its declare is told now, "stale", and the provider mints again)
+      if (batch.slice(i, j).some((r) => r.op.op === DOC_KEY_OP)) {
+        const now = await keys.chain();
+        for (let k = i; k < j; k++) {
+          const r = batch[k], f = fresh[k - i];
+          if (r.op.op === DOC_KEY_OP && now.epochAt(f.head) !== r.op.keyEpoch) this.dkFail((_ns, w) => w.dseq === r.dseq, "stale", "the chain began another epoch before the declaration went up");
+        }
+      }
+      for (const s of fresh) have.set(s.dseq, s);
+      i = j;
+    }
+    return batch.map((r) => kit.sopsItem(have.get(r.dseq)!));
+  }
+
+  /**
+   * The index's references (e2e PR 5d), once the log has been read to its end. A release refusal first: against this
+   * newer verified prefix, each refused release's pairs are either ended now by another device's release (a race: the
+   * pairs still live and still eligible are sent again, at fresh dseqs) or not one of them is (the log isn't what this
+   * device verified: it stops, said); a pair still live but no longer eligible stops it too. Otherwise, at most every
+   * SWEEP.everyMs (jittered, backing off after a race) and with no release in flight: a sweep of the adds due.
+   */
+  private async releases(c: Conn) {
+    if (SWEEP.hold) return;
+    const refused = await c.ob.releaseRefused();
+    const gen = genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0);
+    if (refused.length) {
+      // (each refusal not yet checked: each pair ended by a release after the cursor it was sent at (another device's, a
+      // race), or how it is held now, or "gone": not live, and not ended since; then refusalVerdict decides)
+      const held = await inTx(this.w.ws, [META, "syncIndex"], "readonly", async (tx) => {
+        const meta = tx.objectStore(META), store = idbStore(tx, gen);
+        const out: (string[] | null)[] = [];
+        for (const r of refused) {
+          if (r.checked) { out.push(null); continue; }
+          const h: string[] = [];
+          for (const p of r.pairs) {
+            const row = await addRow(meta, gen, p);
+            h.push(row?.rel !== undefined && row.rel > r.at ? "ended" : ((await heldAs(meta, store, gen, p)) ?? "gone"));
+          }
+          out.push(h);
+        }
+        return out;
+      });
+      const resends: ReleaseResend[] = [];
+      for (let i = 0; i < refused.length; i++) {
+        const r = refused[i], h = held[i];
+        // (checked already, and left over for want of room: only made now)
+        if (!h) { resends.push({ pairs: r.pairs, retried: r.retried, person: r.person, at: r.at }); continue; }
+        const v = refusalVerdict(h, r.pairs, r.person, r.retried);
+        if ("halt" in v) {
+          c.halted = "sealed-halt";
+          this.stats.sealedHalt = v.halt.slice(0, 300);
+          this.showWaiting(c, (await c.ob.status()).count);
+          return;
+        }
+        this.stats.releasesDropped += v.dropped;
+        resends.push({ pairs: v.resend, retried: r.retried, person: r.person, at: r.at });
+      }
+      // (its transaction failing (storage, a crash's abort) leaves every refusal as it was, for the next read of the log
+      // to its end: never an error out of the pull)
+      try {
+        await c.ob.releaseChecked(resends, refused.length);
+      } catch (e) {
+        if (e instanceof Fenced) throw e;
+        this.stats.releaseCheckFailures++;
+        console.warn("sync: a release refusal's check couldn't be kept; it runs again:", e);
+        return;
+      } finally {
+        this.stats.releaseChecks++;
+      }
+      c.sweepBackoff = Math.min((c.sweepBackoff ?? 1) * 2, SWEEP.maxBackoff);
+      this.kick();
+      return;
+    }
+    const now = this.clock.now();
+    if (now < (c.sweepAt ?? 0) || (await c.ob.releaseOut())) return;
+    c.sweepAt = now + SWEEP.everyMs * (c.sweepBackoff ?? 1) + Math.floor(Math.random() * SWEEP.jitterMs);
+    const due = await inTx(this.w.ws, [META, "syncIndex"], "readwrite", (tx) => duePairs(tx.objectStore(META), idbStore(tx, gen), gen, now, REFS.page));
+    if (!due.length) {
+      c.sweepBackoff = 1;
+      return;
+    }
+    if ((await c.ob.addReleases(due)) !== null) this.kick();
+  }
+
   private async halt(c: Conn, why: "invalid" | "diverged", detail: string) {
     c.halted = why;
     // (tests: between the halt, in memory, and its flag's write: the window a crash can fall in)
@@ -1935,7 +2537,36 @@ export class SyncClient {
     return { "x-sync-account": c.account, "x-sync-generation": String(c.generation) };
   }
 
+  /**
+   * (e2e PR 3b-2, plan rule 6, D5) The one check every request to the sync API passes before it is made, from http()
+   * and a download's GET: with `e2e`, a blob is named only by an a1: address (a path, a check's items, a PUT's ct being
+   * its frame's), a PUT's body is a sealed frame, and the chunked files' routes aren't used. Anything else throws here,
+   * before the request: a plaintext SHA-256 never leaves as a blob's name, and a plain file never as a body.
+   */
+  private guard(method: string, path: string, body?: unknown) {
+    if (!this.opts.e2e) return;
+    const bad = (why: string): never => { throw new Error(`sync: an end-to-end client never sends ${why}`); };
+    // (checked as fetch will send it: the path resolved against the origin, with no query or fragment, and exactly its
+    // own normalized form, so a "..", a "." or an encoded segment can't carry a request past these checks to a route)
+    if (path.includes("?") || path.includes("#")) bad("a request with a query or fragment");
+    let resolved: string;
+    try {
+      resolved = new URL(path, this.origin || "http://origin.invalid").pathname;
+    } catch {
+      return bad("a request to a path that isn't one");
+    }
+    if (resolved !== path) bad("a path that isn't its own normalized form");
+    if (path.startsWith("/api/sync/v1/manifest")) bad("a chunked file's manifest");
+    const m = path.match(/^\/api\/sync\/v1\/blob\/([^/?]*)$/);
+    if (m && !A1.test(m[1])) bad("a blob named by anything but its keyed address");
+    if (m && method === "PUT" && !(body instanceof Uint8Array && body.length >= 4 && body[0] === 0x53 && body[1] === 0x42 && body[2] === 0x42 && body[3] === 0x31)) bad("a file's bytes as they are");
+    if (path === "/api/sync/v1/blobs/check") {
+      const items = (body as { blobs?: unknown })?.blobs;
+      if (!Array.isArray(items) || !items.every((b) => A1.test((b as { address?: unknown })?.address as string))) bad("a check naming anything but keyed addresses");
+    }
+  }
   private async http(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ ok: boolean; status: number; body: unknown; code?: string; retryAfter?: number }> {
+    this.guard(method, path, body);
     let res: Response;
     try {
       const init: RequestInit = { method, credentials: "same-origin", headers: { ...headers } };

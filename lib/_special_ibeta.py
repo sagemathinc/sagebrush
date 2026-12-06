@@ -17,15 +17,30 @@ docstring states is measured against mpmath in test/special.test.ts.
 
 import math as _math
 
-from _special import (NotCovered, _B2K, _PI, _STIRLING_R, _betaln_pos, _elementwise, _exp_or_inf, _gammainc1, _gammainc_logd, _isnan, _lgamma_diff, _log1pmx, _stirling_mu)
+from _special import (NotCovered, _B2K, _PI, _STIRLING_R, _betaln_pos, _elementwise, _exp_or_inf, _gammainc1, _gammainc_logd, _gammainc_pq, _isnan, _lgamma_diff, _log1pmx, _stirling_mu)
 
 
 def _gammainc_deriv(a, x):
     """dP/dx = x^(a-1) e^-x / Gamma(a), from log D (x^a e^-x / Gamma(a+1)): a D / x"""
-    return _exp_or_inf(_gammainc_logd(a, x) + _math.log(a) - _math.log(x))
+    return _exp_or_inf(_gammainc_logdx(a, x))
 
 
-def _tail_root(tail, slope, target, x, lo, hi):
+def _gammainc_logdx(a, x):
+    """log dP/dx"""
+    return _gammainc_logd(a, x) + _math.log(a) - _math.log(x)
+
+
+def _gammainc_logtail(a, x, upper):
+    """log P(a, x) or log Q(a, x), 0 < x < inf: the smaller tail as its scaled value (formed directly, never an
+    underflowed value over D) plus log D, the larger as its log"""
+    p, q, ps, qs = _gammainc_pq(a, x)
+    v, sc = (q, qs) if upper else (p, ps)
+    if 0 < sc < _math.inf:
+        return _math.log(sc) + _gammainc_logd(a, x)
+    return _math.log(v) if v > 0 else -_math.inf
+
+
+def _tail_root(tail, ltail, slope, target, x, lo, hi):
     """the x in (lo, hi) with tail(x) = target, for a monotone tail (a
     distribution's smaller tail, increasing in x when slope > 0): Newton's
     method on log tail(x) in log x, where a tail's power or exponential
@@ -33,16 +48,32 @@ def _tail_root(tail, slope, target, x, lo, hi):
     a step out of the bracket bisects it (geometrically).  Converged at the
     residual's rounding floor, a few ulps of log target, or when x stops
     moving: where the root is ill-conditioned (P ~ x^a for small a), x's
-    last steps are rounding noise, not progress"""
+    last steps are rounding noise, not progress.  For a target below the
+    normal doubles, the tail's rounded value is a staircase (the root would
+    stop on the target's plateau, B29 F2): there, where the tail at x is
+    below the normal doubles too, the tail is ltail(x), its log formed
+    without the value, and the last step at the residual's floor is one more
+    Newton step (its log slope by _log_slope).  A normal target's iteration is
+    the value's alone"""
     lt = _math.log(target)
+    sub_target = target < _TINY
     for _ in range(400):
         t = tail(x)
-        if not (t > 0):
-            # (the tail underflowed: x is too far out on its small side)
-            g = -_math.inf
+        if t >= _TINY or not sub_target:
+            l = None
+            # (0: the tail underflowed, x is too far out on its small side)
+            g = _math.log(t) - lt if t > 0 else -_math.inf
         else:
-            g = _math.log(t) - lt
+            l = ltail(x)
+            # (-inf: the tail underflowed even in logs, x is too far out on its small side)
+            g = l - lt if l > -_math.inf else -_math.inf
         if abs(g) <= 8 * 2.220446049250313e-16 * max(1.0, abs(lt)):
+            if l is not None and l > -_math.inf and g != 0:
+                dl = _log_slope(slope, x, l)
+                if dl != 0 and dl == dl and abs(dl) < _math.inf:
+                    nx = x * _exp_or_inf(-g / dl)
+                    if lo <= nx <= hi:
+                        return nx
             return x
         below = (g < 0) == (slope > 0)
         if below:
@@ -50,8 +81,13 @@ def _tail_root(tail, slope, target, x, lo, hi):
         else:
             hi = x
         nx = _math.nan
-        if t > 0:
-            dl = slope * x * abs(_dtail[0](x)) / t
+        if l is None:
+            if t > 0:
+                dl = slope * x * abs(_exp_or_inf(_dtail[0](x))) / t
+                if dl != 0 and dl == dl and abs(dl) < _math.inf:
+                    nx = x * _exp_or_inf(-g / dl)
+        elif l > -_math.inf:
+            dl = _log_slope(slope, x, l)
             if dl != 0 and dl == dl and abs(dl) < _math.inf:
                 nx = x * _exp_or_inf(-g / dl)
         if abs(nx - x) <= 4e-16 * x:
@@ -71,7 +107,21 @@ def _tail_root(tail, slope, target, x, lo, hi):
     raise NotCovered("no convergence at target %r" % target)
 
 
-# (the derivative of the tail solved for, set by the caller: a one-slot cell, so _tail_root stays one function)
+def _log_slope(slope, x, l):
+    """d log tail / d log x = slope x tail'(x) / tail(x) from l = log tail(x): x exp(log tail' - l), or where that
+    factor overflows (a subnormal x, whose tail'/tail is about a/x), exp(log x + log tail' - l), one exponential
+    of the logs"""
+    d = _dtail[0](x)
+    dl = slope * x * _exp_or_inf(d - l)
+    if abs(dl) == _math.inf:
+        dl = slope * _exp_or_inf(_math.log(x) + d - l)
+    return dl
+
+
+_TINY = 2.2250738585072014e-308
+
+# (the log of the absolute derivative of the tail solved for, set by the caller: a one-slot cell, so _tail_root
+# stays one function)
 _dtail = [None]
 
 
@@ -104,9 +154,9 @@ def _gammaincinv1(a, p, q):
             x = 1 - _math.log(q / (1 - t)) if q > 0 else _math.inf
     if not (0 < x < _math.inf):
         x = a if a > 0 else 1.0
-    _dtail[0] = lambda x: _gammainc_deriv(a, x)
+    _dtail[0] = lambda x: _gammainc_logdx(a, x)
     try:
-        return _tail_root(lambda x: _gammainc1(a, x, upper=upper), -1 if upper else 1, target, x, 0.0, _math.inf)
+        return _tail_root(lambda x: _gammainc1(a, x, upper=upper), lambda x: _gammainc_logtail(a, x, upper), -1 if upper else 1, target, x, 0.0, _math.inf)
     except NotCovered:
         raise NotCovered("gammaincinv: no convergence at a = %r, p = %r" % (a, p)) from None
 
@@ -238,7 +288,7 @@ def _betainc_frac(z, k):
     raise NotCovered("betainc: the continued fraction didn't converge")
 
 
-def _betainc_series(a, b, x):
+def _betainc_series(a, b, x, log=False):
     """Cephes's pseries: I_x(a, b) for b x <= 1 and x <= 0.95, as
     x^a / B(a, b) times 1/a + sum_n (1 - b)_n x^n / (n! (a + n))"""
     ai = 1.0 / a
@@ -254,6 +304,8 @@ def _betainc_series(a, b, x):
         n += 1.0
     s += t1 + ai
     lp = a * _math.log(x) - _betaln_pos(a, b)
+    if log:
+        return lp + _math.log(s) if s > 0 else -_math.inf
     if lp < -746:
         return 0.0
     return _math.exp(lp) * s
@@ -275,7 +327,7 @@ def _sinhc_power_coeffs(c, n):
 _NTERMS = 20
 
 
-def _betainc_large_a_series(a, b, x, y):
+def _betainc_large_a_series(a, b, x, y, log=False):
     """I_x(a, b) for large a and 0 < b <= 1, from the integral with t = e^-s:
     I_x(a, b) = 1/B(a, b) int_u^inf e^(-nu s) s^(b-1) (sinh(s/2)/(s/2))^(b-1) ds,
     u = -log x, nu = a + (b - 1)/2 (DiDonato and Morris 1992, section 4's
@@ -295,7 +347,7 @@ def _betainc_large_a_series(a, b, x, y):
         return None
     # (the prefactor Gamma(a+b) r / (Gamma(a) nu^b), in logs; r's own scale kept out of h_0, gammaincc scaled)
     logpre = b * _math.log(z) - z - _math.lgamma(b) - _lgamma_diff(a, b) - b * _math.log(nu)
-    if logpre < -745:
+    if logpre < -745 and not log:
         return 0.0
     e = _sinhc_power_coeffs(b - 1.0, _NTERMS)
     h = _gammainc1(b, z, upper=True, scaled=True) / b
@@ -311,20 +363,27 @@ def _betainc_large_a_series(a, b, x, y):
         if total <= 0:
             return None
         if abs(term) <= 1e-16 * total:
-            return _math.exp(logpre) * total
+            return logpre + _math.log(total) if log else _math.exp(logpre) * total
     return None
 
 
-def _betainc_large_a(a, b, x, y):
+def _betainc_large_a(a, b, x, y, log=False):
     """I_x(a, b) for a >= 15 and 0 < b <= 40: the series above at b0 = b - n
     in (0, 1], then DLMF 8.17.21 upward, I_x(a, b) = I_x(a, b0) +
     sum_{k < n} x^a y^(b0+k) / ((b0 + k) B(a, b0 + k)), all its terms
     positive.  None where the series is"""
     n = int(_math.ceil(b) - 1) if b > 1 else 0
     b0 = b - n
-    w = _betainc_large_a_series(a, b0, x, y)
+    w = _betainc_large_a_series(a, b0, x, y, log)
     if w is None:
         return None
+    if log:
+        # (the same sum in logs: its largest term factored out)
+        logs = [w] + [_betainc_logpre(a, b0 + k, x, y) - _math.log(b0 + k) for k in range(n)]
+        m = max(logs)
+        if m == -_math.inf:
+            return m
+        return m + _math.log(_math.fsum(_math.exp(l - m) for l in logs))
     if n:
         terms = []
         for k in range(n):
@@ -335,7 +394,7 @@ def _betainc_large_a(a, b, x, y):
     return w
 
 
-def _betainc_cf_lambda(a, b, x, y, lam):
+def _betainc_cf_lambda(a, b, x, y, lam, log=False):
     """I_x(a, b) for a > 1, b > 0 below the mean, lambda = (a + b) y - b >= 0:
     the even contraction of DLMF 8.17.22's continued fraction (DiDonato and
     Morris 1992's section 3 uses its form in lambda), I_x(a, b) = pre / (a f),
@@ -348,7 +407,7 @@ def _betainc_cf_lambda(a, b, x, y, lam):
     ((a+2m-2)(a+2m-1)^2 (a+2m)); by Lentz's method, until a convergent moves
     by less than eps.  None if it doesn't converge"""
     lp = _betainc_logpre(a, b, x, y)
-    if lp < -746:
+    if lp < -746 and not log:
         return 0.0
     tiny = 1e-300
     s_ab = a + b
@@ -369,6 +428,8 @@ def _betainc_cf_lambda(a, b, x, y, lam):
         delta = cc * dd
         f *= delta
         if abs(delta - 1.0) <= 1e-16:
+            if log:
+                return lp - _math.log(a * f) if a * f > 0 else None
             return _math.exp(lp) / (a * f)
     return None
 
@@ -381,30 +442,50 @@ def _betainc_pq(a, b, x, y):
     fraction (DLMF 8.17.22) or incbd's, in x/(1 - x), by the sign of
     x (a + b - 2) - (a - 1); and the prefactor x^a y^b / B(a, b) by
     _betainc_logpre"""
+    swap, t = _betainc_direct(a, b, x, y)
+    t = min(max(t, 0.0), 1.0)
+    return (1 - t, t) if swap else (t, 1 - t)
+
+
+def _betainc_direct(a, b, x, y, log=False):
+    """(swap, t): t the tail below the mean, I_x(a, b) or (swap) 1 - I_x(a, b), computed directly (_betainc_pq);
+    with log, log t, never an underflowed value's log"""
     swap = x > a / (a + b)
     if swap:
         a, b, x, y = b, a, y, x
     t = None
     if b * x <= 1.0 and x <= 0.95:
-        t = _betainc_series(a, b, x)
+        t = _betainc_series(a, b, x, log)
     elif a >= _STIRLING_R and b <= 40:
         # (a large, b small, x near 1: there Cephes's continued fractions are ill-conditioned in doubles (1e-11 at
         # a = 8e4, b = 0.13, x = 1 - 1.4e-5), and DiDonato and Morris's expansion is accurate)
-        t = _betainc_large_a(a, b, x, y)
+        t = _betainc_large_a(a, b, x, y, log)
     elif a > 1 and b > 1:
         # (Algorithm 708's choice for a, b > 1 below the mean: Temme's expansion near the mean for both above 100,
         # else their continued fraction in lambda; lambda computed from whichever of x, y is the smaller)
         lam = (a + b) * y - b if a > b else a - (a + b) * x
-        t = _betainc_cf_lambda(a, b, x, y, max(lam, 0.0))
+        t = _betainc_cf_lambda(a, b, x, y, max(lam, 0.0), log)
     if t is None:
         if x * (a + b - 2.0) - (a - 1.0) < 0:
             w = _betainc_frac(x, [a, a + b, a, a + 1.0, 1.0, b - 1.0, a + 1.0, a + 2.0, 1.0, -1.0])
         else:
             w = _betainc_frac(x / y, [a, b - 1.0, a, a + 1.0, 1.0, a + b, a + 1.0, a + 2.0, -1.0, 1.0]) / y
         lp = _betainc_logpre(a, b, x, y)
-        t = 0.0 if lp < -746 else _math.exp(lp) * w / a
-    t = min(max(t, 0.0), 1.0)
-    return (1 - t, t) if swap else (t, 1 - t)
+        if log:
+            t = lp + _math.log(w) - _math.log(a) if w > 0 else -_math.inf
+        else:
+            t = 0.0 if lp < -746 else _math.exp(lp) * w / a
+    return swap, t
+
+
+def _betainc_logtail(a, b, x, upper):
+    """log I_x(a, b) or (upper) log(1 - I_x(a, b)), 0 < x < 1: the directly computed tail in logs, the other as
+    log1p of minus it (at least about 0.3 there)"""
+    swap, lt = _betainc_direct(a, b, x, 1 - x, True)
+    lt = min(lt, 0.0)
+    if swap == upper:
+        return lt
+    return _math.log1p(-_math.exp(lt)) if lt < 0 else -_math.inf
 
 
 def _betainc_check(name, a, b, x):
@@ -466,7 +547,12 @@ def betaincc(a, b, x):
 
 def _betainc_deriv(a, b, x):
     """dI_x/dx = x^(a-1) (1 - x)^(b-1) / B(a, b)"""
-    return _exp_or_inf(_betainc_logpre(a, b, x, 1 - x) - _math.log(x) - _math.log1p(-x))
+    return _exp_or_inf(_betainc_logdx(a, b, x))
+
+
+def _betainc_logdx(a, b, x):
+    """log dI_x/dx"""
+    return _betainc_logpre(a, b, x, 1 - x) - _math.log(x) - _math.log1p(-x)
 
 
 def _betaincinv1(a, b, p, q, side=None):
@@ -500,11 +586,11 @@ def _betaincinv1(a, b, p, q, side=None):
         x = xs
     if not (0 < x <= 0.5):
         x = min(0.25, a / (a + b))
-    _dtail[0] = lambda x: _betainc_deriv(a, b, x)
+    _dtail[0] = lambda x: _betainc_logdx(a, b, x)
     try:
         if p <= q:
-            return _tail_root(lambda x: _betainc_pq(a, b, x, 1 - x)[0], 1, p, x, 0.0, 0.5 + 1e-16)
-        return _tail_root(lambda x: _betainc_pq(a, b, x, 1 - x)[1], -1, q, x, 0.0, 0.5 + 1e-16)
+            return _tail_root(lambda x: _betainc_pq(a, b, x, 1 - x)[0], lambda x: _betainc_logtail(a, b, x, False), 1, p, x, 0.0, 0.5 + 1e-16)
+        return _tail_root(lambda x: _betainc_pq(a, b, x, 1 - x)[1], lambda x: _betainc_logtail(a, b, x, True), -1, q, x, 0.0, 0.5 + 1e-16)
     except NotCovered:
         raise NotCovered("betaincinv: no convergence at a = %r, b = %r, p = %r" % (a, b, p)) from None
 

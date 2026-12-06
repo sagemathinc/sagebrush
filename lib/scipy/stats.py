@@ -2,9 +2,9 @@
 QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
 1.18's: frozen or not, loc and scale, NumPy's broadcasting, SciPy's values at
 the support's ends and nan for an invalid parameter.  The statistics
-functions (skew, kurtosis, pearsonr, spearmanr, rankdata, ttest_ind, levene,
-jarque_bera, describe, zscore) are lib/_scipy_stats_py.py's, a chunk of its
-own, imported at the first call of one of them.  (Under CPython, use SciPy
+functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
+ttest_ind, levene, jarque_bera, describe, zscore) are lib/_scipy_stats_py.py's,
+a chunk of its own, imported at the first call of one of them.  (Under CPython, use SciPy
 itself.)
 
 The values come from scipy.special (lib/_special.py and
@@ -13,6 +13,11 @@ the other: a cdf of 1e-300 or an sf of 1e-300 keeps its digits.  Where
 Sagebrush computes no value (levy_stable, the fit methods, ...) it raises
 NotImplementedError, never a guess."""
 
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 import math as _math
 
 import numpy as np
@@ -21,8 +26,8 @@ import scipy.special as _sc
 
 __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
-           "skew", "kurtosis", "pearsonr", "spearmanr", "rankdata", "ttest_ind", "levene", "jarque_bera",
-           "describe", "zscore"]
+           "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "jarque_bera",
+           "describe", "zscore", "bootstrap", "BootstrapResult", "DegenerateDataWarning"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -460,14 +465,29 @@ class t_gen(rv_continuous):
     function, I_(df/(df+x^2))(df/2, 1/2)/2 in the tails, and
     1/2 + I_(x^2/(df+x^2))(1/2, df/2)/2 near 0, where the first argument
     would round to 1 (DLMF 8.17.4's symmetry, each form where its argument
-    keeps its digits); the quantile by the inverse of the same form"""
+    keeps its digits); the quantile by the inverse of the same form; df = inf
+    is the standard normal, the limit, as SciPy's"""
     name = "t"
     shapes = ("df",)
+
+    def _by_df(self, finite, normal, z, df):
+        # (df = inf is the standard normal, its limit, as SciPy's; the other elements by the finite formulas)
+        inf = df == _INF
+        if not np.any(inf):
+            return finite(z, df)
+        out = np.empty(df.shape)
+        out[inf] = normal(z[inf])
+        if not np.all(inf):
+            out[~inf] = finite(z[~inf], df[~inf])
+        return out
 
     def _pdf(self, z, df):
         return np.exp(self._logpdf(z, df))
 
     def _logpdf(self, z, df):
+        return self._by_df(self._logpdf_finite, norm._logpdf, z, df)
+
+    def _logpdf_finite(self, z, df):
         # (Gamma((df+1)/2) / (sqrt(df pi) Gamma(df/2)) = 1 / (sqrt(df) B(df/2, 1/2)))
         return -0.5 * np.log(df) - _sc.betaln(df / 2, 0.5) - (df + 1) / 2 * np.log1p(z * z / df)
 
@@ -486,14 +506,23 @@ class t_gen(rv_continuous):
         return w
 
     def _cdf(self, z, df):
+        return self._by_df(self._cdf_finite, norm._cdf, z, df)
+
+    def _cdf_finite(self, z, df):
         w = self._tail(z, df)
         return np.where(z < 0, w, 1 - w)
 
     def _sf(self, z, df):
+        return self._by_df(self._sf_finite, norm._sf, z, df)
+
+    def _sf_finite(self, z, df):
         w = self._tail(z, df)
         return np.where(z > 0, w, 1 - w)
 
     def _ppf(self, q, df):
+        return self._by_df(self._ppf_finite, norm._ppf, q, df)
+
+    def _ppf_finite(self, q, df):
         # (the two tails 2 min(q, 1 - q) = I_v(df/2, 1/2), v = df/(df + x^2), so x = sqrt(df (1 - v)/v), v and 1 - v
         # each to its precision (_ibeta_root), and through log v where v underflows; near the centre,
         # |1 - 2q| = I_u(1/2, df/2), u = x^2/(df + x^2), x = sqrt(df u/(1 - u)))
@@ -516,10 +545,12 @@ class t_gen(rv_continuous):
         return -self._ppf(q, df)
 
     def _stats(self, df):
+        # (df = inf: the standard normal's 0, 1, 0, 0)
+        fin = np.where(df == _INF, 5.0, df)
         m = np.where(df > 1, 0.0, _INF)
-        v = np.where(df > 2, df / np.where(df > 2, df - 2, 1.0), np.where(df > 1, _INF, _NAN))
+        v = np.where(df == _INF, 1.0, np.where(df > 2, fin / np.where(df > 2, fin - 2, 1.0), np.where(df > 1, _INF, _NAN)))
         s = np.where(df > 3, 0.0, _NAN)
-        k = np.where(df > 4, 6.0 / np.where(df > 4, df - 4, 1.0), np.where(df > 2, _INF, _NAN))
+        k = np.where(df == _INF, 0.0, np.where(df > 4, 6.0 / np.where(df > 4, fin - 4, 1.0), np.where(df > 2, _INF, _NAN)))
         return m, v, s, k
 
     _rvs = _no_sampler("t", "standard_t")
@@ -529,6 +560,364 @@ t = t_gen()
 
 
 # ------------------------------------------------------------------ F
+
+def _f_logpdf(z, n, m, old):
+    """the F density's log at 0 < z < inf (old: SciPy's formula's value, n/2 log(n/m) + (n/2 - 1) log z -
+    (n + m)/2 log1p(u) - log B(n/2, m/2), u = n z/m).  As the beta density's: with w = n z/(n z + m), f(z) =
+    w^(n/2) (1 - w)^(m/2) / (B(n/2, m/2) z).  For n/2, m/2 >= 15 near the mean, w within half of
+    a/(a + b) of it, by DiDonato and Morris's cancellation-free prefactor (lib/_special_ibeta.py's
+    _betainc_logpre): there n/2 log w and log B(n/2, m/2) are large and cancel.  Else for u > 1 from 1/u:
+    -(n + m)/2 log1p(1/u) - m/2 log u - log B - log z, with log u from logs where u or n/m leaves the
+    doubles' normal range, so that n z/m doesn't overflow (B29 F3) and the large terms (n/2) log u don't
+    cancel; for u <= 1 SciPy's formula, whose (n/2 - 1) log z keeps a small z's digits, from logs where n/m or u
+    leaves the normal doubles.  A degree of freedom below 2^-1021, whose half rounds (or is 0), by _f_logpdf_tiny;
+    one below 1e-200 (_DOF_TINY) by it too where log B(n/2, m/2) and log z, about the tiny dof's log and z's,
+    cancel (F(1.9, 2.5e-306) at z = 1e-310: 1294 ulps by log B)"""
+    if n < _HALF_EXACT or m < _HALF_EXACT:
+        return _f_logpdf_tiny(z, n, m)
+    v = _f_logpdf_main(z, n, m, old)
+    if min(n, m) < _DOF_TINY:
+        # (the tiny-dof form where its rounding bound is below an eighth of the general one's, whose log B and log z
+        # are each about the tiny dof's log and z's)
+        vt, bt = _f_logpdf_tiny(z, n, m, True)
+        if not abs(v) < _INF or bt * _F_SWITCH < _bound(_math.log(min(n, m)), _math.log(min(n, m)), _math.log(z), v):
+            return vt
+    return v
+
+
+def _f_logpdf_main(z, n, m, old):
+    """_f_logpdf for both dofs at least 2^-1021"""
+    a, b = n / 2, m / 2
+    q = n / m
+    u = q * z
+    if _TINY <= q < _INF and _TINY <= u < _INF:
+        lu = _math.log(u)
+        w, c = (u / (1 + u), 1 / (1 + u)) if u <= 1 else (1 / (1 + 1 / u), (1 / u) / (1 + 1 / u))
+    else:
+        # (u = n z/m by whichever order keeps it and its intermediate normal doubles, (n z)/m or n (z/m), so that
+        # log u keeps its digits (a subnormal n z has lost them already: z = 5e-324); else from the logs)
+        exact_u = True
+        for p, f in ((n * z, lambda p: p / m), (z / m, lambda p: n * p)):
+            if _TINY <= p < _INF:
+                u = f(p)
+                if _TINY <= u < _INF:
+                    lu = _math.log(u)
+                    break
+        else:
+            exact_u = False
+            lu = _math.log(n) - _math.log(m) + _math.log(z)
+            u = _math.exp(lu) if lu < 709 else _INF
+        w = c = None
+    if a >= 15 and b >= 15 and w is not None:
+        x0, y0 = a / (a + b), b / (a + b)
+        d = w - x0 if w <= 0.5 else y0 - c
+        if abs(d) <= 0.5 * min(x0, y0):
+            # (_betainc_logpre's form, log(ab/(a+b))/2 - log(2 pi)/2 + a (log1p(e1) - e1) + b (log1p(e2) - e2) - (mu(a)
+            # + mu(b) - mu(a + b)), with e1 = (w - x0)/x0 = (z - 1)/(u + 1) and e2 = (c - y0)/y0 = -(n/m) e1 formed
+            # from z - 1, a double's one rounding, not from the rounded w, whose last bit times a's size would be
+            # the error near z = 1)
+            import _special
+            e1 = (z - 1) / (u + 1)
+            e2 = -q * e1
+            s = a + b
+            mu = _special._stirling_mu
+            return (0.5 * _math.log(a / s * b) - 0.5 * _math.log(2 * _math.pi) + a * _special._log1pmx(e1)
+                    + b * _special._log1pmx(e2) - (mu(a) + mu(b) - mu(s)) - _math.log(z))
+    if w is not None:
+        # (n/m and u normal doubles: the formula of the smallest rounding bound, _f_logpdf_best)
+        return _f_logpdf_best(z, a, b, q, u, lu, old)
+    if u <= 1:
+        if w is not None:
+            return old
+        # (n/m or u out of the normal doubles, where SciPy's formula takes log 0: the same formula from logs, and
+        # (n + m)/2 log1p(u) as (n + m)/2 u from its log where u is that small)
+        if u >= 1e-300:
+            big = (a + b) * _math.log1p(u)
+        elif _TINY <= n * z < _INF and n / m < _INF:
+            # ((n + m)/2 u = (n z)(1 + n/m)/2, its parts doubles)
+            big = 0.5 * (n * z) * (1 + n / m)
+        else:
+            big = _math.exp(_math.log(a + b) + lu)
+        if n == 2:
+            # (F(2, m): a log(n/m) - log B(1, m/2) = log(2/m) + log(m/2) = 0 exactly, so log f = -(1 + m/2) log1p(u),
+            # with (1 + m/2) u = z (1 + 2/m) where u is below 1e-300: no Stirling remainder of 3e-20 for -5e-324
+            # (F(2, 1600) at z = 5e-324), nor a log B that rounds for m/2 below 15 m/2's size)
+            return -(z * (1 + q)) if u < 1e-300 else -big
+        if b >= 15 and b >= 100 * a:
+            # (m/2 far above n/2: a log(n/m) - log B(a, b) = a log a - log Gamma(a) + D, D = log Gamma(a + b)
+            # - log Gamma(b) - a log b, by Stirling's series with its large terms cancelled analytically:
+            # D = (a - 1/2) log1p(t) + a g(t) - (mu(b) - mu(a + b)), t = a/b, g(t) = (log1p(t) - t)/t, so that no
+            # term of a's size cancels (F(2, m) is -(m/2 + 1) log1p(2x/m) to its last bit at x = 5e-324))
+            d = _lgamma_shift(a, b)
+            head = _f_head(a)
+            return head + d + (a - 1) * _math.log(z) - big
+        if exact_u:
+            # (a log(n/m) + (a - 1) log z as a log u - log z, u a double: no a log z to cancel)
+            return a * lu - _math.log(z) - big - _special_betaln(a, b)
+        return a * (_math.log(n) - _math.log(m)) + (a - 1) * _math.log(z) - big - _special_betaln(a, b)
+    r = 1 / u if u < _INF else _math.exp(-lu)
+    lz, lb = _math.log(z), _special_betaln(a, b)
+    t1 = (a + b) * _math.log1p(r)
+    v = -t1 - b * lu - lb - lz
+    # (its rounding bound (_bound): the terms' sizes, log B's counted twice, and b times log u's rounding, log u's
+    # size if u is a double, else the sizes of the three logs it is formed from)
+    lerr = abs(lu) if exact_u else abs(_math.log(n)) + abs(_math.log(m)) + abs(lz)
+    size = _bound(t1, b * lerr, lb, lb, lz)
+    if not (a >= 15 and a >= 100 * b) or (abs(v) < _INF and size <= _F_KEEP * _BS * max(1.0, abs(v))):
+        return v
+    # (n/2 far above m/2, where -b log u and log B cancel to the value's size (F(1e308, 2) at z = 10: the logs' 711
+    # against log B's 709): -b log u - log B(a, b) = b log b - log Gamma(b) - b log z + D(b, a), its large terms
+    # b log a cancelled analytically, as in _f_logpdf_best; and (a + b) log1p(1/u), where 1/u is subnormal or below,
+    # as ((a + b)/n)(m/z), its parts doubles)
+    if r < 1e-300:
+        t1 = ((a + b) / n) * (m / z)
+        if not (0 < t1 < _INF):
+            t1 = _math.exp(_math.log(a + b) - lu)
+    head, d = _f_head(b, z, -1), _lgamma_shift(b, a)
+    v2 = _fsum((-t1, head, -lz, d))
+    # (kept only where its bound is below an eighth of the first's (_F_SWITCH), as in _f_logpdf_best: at a tiny
+    # m/2, log Gamma(m/2) and log z cancel in both)
+    return v2 if not abs(v) < _INF or _bound(t1, head, lz, d) * _F_SWITCH < size else v
+
+
+def _bound(*terms):
+    """a rounding bound in units of 2^60 eps: the sum of the terms' sizes, each scaled by 2^-60 (exactly), so that
+    the bound of a value near the largest double is finite"""
+    return _math.fsum([abs(t) * _BS for t in terms])
+
+
+_BS = 2.0 ** -60
+_EPS = 2.0 ** -52
+
+
+def _fsum(xs):
+    """math.fsum, or the plain sum where a partial sum overflows (fsum raises there): an infinite log density is
+    -inf, never an error that discards the array"""
+    try:
+        return _math.fsum(xs)
+    except OverflowError:
+        return sum(xs)
+
+
+def _f_logpdf_best(z, a, b, q, u, lu, old):
+    """log f for q = n/m and u = q z normal doubles, by whichever of these formulas has the smallest rounding
+    bound, each bound eps times the sum of its terms' sizes (log B's counted twice, its own error a unit or two of
+    its size) and its arguments' propagated roundings, SciPy's formula (old) kept where its bound is within
+    the tolerance (_F_KEEP) or no other's is below an eighth of its (_F_SWITCH): at F(67.4, 22.4) near z = 1
+    SciPy's terms are 62 and the 1/u form's 25, for a value 0.14, where DiDonato and Morris's form's are 1.
+    - for a, b >= 2, DiDonato and Morris's form (_f_logpdf_dm);
+    - for u <= 1, SciPy's formula (old), and the same with a log(n/m) + (a - 1) log z as a log u - log z, so that
+      no a log z cancels;
+    - for u > 1, from 1/u: -(a + b) log1p(1/u) - b log u - log B - log z;
+    - for u <= 1, b >= 15 and b >= 100 a, b far above a: a log a - log Gamma(a) + D(a, b) + (a - 1) log z
+      - (a + b) log1p(u), D(a, b) = log Gamma(a + b) - log Gamma(b) - a log b (_lgamma_shift), as for n/m out of
+      the doubles, with a + a log z as a log(e z) (_f_head);
+    - for u > 1, a >= 15 and a >= 100 b, a far above b: -(a + b) log1p(1/u) + b log b - log Gamma(b) - (b + 1)
+      log z + D(b, a), where -b log u - log B's large terms, b log a, cancel analytically (u = a z/b), with
+      b - b log z as b log(e/z)"""
+    lz = _math.log(z)
+    lb = _special_betaln(a, b)
+    l1 = _math.log1p(u)
+    # (each bound in units of 2^60 eps (_bound), so that a sum of terms each below the largest double doesn't overflow)
+    size = _bound(a * _math.log(q), (a - 1) * lz, (a + b) * l1, lb, lb)
+    # (old is inf or nan where SciPy's n z/m overflows though u = (n/m) z doesn't: then not a candidate)
+    finite = abs(old) < _INF
+    if finite and size <= _F_KEEP * _BS * max(1.0, abs(old)):
+        return old
+    cands = [(size, old)] if finite else []
+    if min(a, b) >= 2:
+        cands.append(_f_logpdf_dm(z, a, b, q, u)[::-1])
+    if u <= 1:
+        cands.append((_bound(a * lu, lz, (a + b) * l1, lb, lb), a * lu - lz - (a + b) * l1 - lb))
+        if b >= 15 and b >= 100 * a:
+            d, head = _lgamma_shift(a, b), _f_head(a, z, 1)
+            cands.append((_bound(head, d, lz, (a + b) * l1), _fsum((head, d, -lz, -(a + b) * l1))))
+    else:
+        t1 = (a + b) * _math.log1p(1 / u)
+        cands.append((_bound(t1, b * lu, lb, lb, lz), -t1 - b * lu - lb - lz))
+        if a >= 15 and a >= 100 * b:
+            d, head = _lgamma_shift(b, a), _f_head(b, z, -1)
+            cands.append((_bound(t1, head, lz, d), _fsum((-t1, head, -lz, d))))
+    # (a formula whose value is nan, its terms inf - inf or its deviation e1 at -1, is not a candidate: where the
+    # value is beyond the doubles another's is -inf, f = 0, not nan)
+    cands = [c for c in cands if c[1] == c[1]]
+    if not cands:
+        return old
+    best = min(cands, key=lambda c: c[0])
+    if finite and best[0] * _F_SWITCH >= size:
+        return old
+    return best[1]
+
+
+# (SciPy's formula is kept where its bound is at most this many eps of max(1, |log f|), the 4e-15 tolerance, or
+# where no other formula's bound is below 1/_F_SWITCH of its: bounds within a small factor of each other say
+# nothing of which value is closer, and a switch there moved values by a unit or two either way)
+_F_KEEP = 18
+_F_SWITCH = 8
+
+
+def _f_head(a, z=None, sign=0):
+    """a log a - log Gamma(a), by Stirling's series from 15: 1/2 log a - 1/2 log(2 pi) + a - mu(a); with z, plus
+    sign a log z, where for a >= 15 a + sign a log z is a log(e z) or a log(e/z), one log of a product, so that a
+    huge a's two large terms round once"""
+    import _special
+    if a < 15:
+        h = a * _math.log(a) - _math.lgamma(a)
+        return h if z is None else h + sign * a * _math.log(z)
+    if z is None:
+        return 0.5 * _math.log(a) - 0.5 * _math.log(2 * _math.pi) + a - _special._stirling_mu(a)
+    rest = 0.5 * _math.log(a) - 0.5 * _math.log(2 * _math.pi) - _special._stirling_mu(a)
+    ez = _math.e * z if sign > 0 else _math.e / z
+    big = a * _math.log(ez) if _TINY <= ez < _INF else a + sign * a * _math.log(z)
+    return big + rest
+
+
+def _lgamma_shift(a, b):
+    """D = log Gamma(a + b) - log Gamma(b) - a log b for b >= 15 and b >= 100 a, by Stirling's series with its large
+    terms cancelled analytically: D = (a - 1/2) log1p(t) + a g(t) - (mu(b) - mu(a + b)), t = a/b, g(t) = (log1p(t) -
+    t)/t, so that no term of a's size cancels"""
+    import _special
+    mu = _special._stirling_mu
+    if max(a, 1.0) / b < 1e-3:
+        # (b far above a and 1: D's asymptotic series, sum_k (-1)^(k+1) (B_(k+1)(a) - B_(k+1)) / (k (k + 1) b^k)
+        # (Bernoulli polynomials; DLMF 5.11.13 and 24.2.3), its terms to k = 5 each with the factor a (a - 1),
+        # so that D is 0 exactly at a = 1, where log Gamma(b + 1) - log Gamma(b) = log b)
+        # (in ratios that stay small: t = a/b, v = (a - 1)/b, w = (2a - 1)/b, so no coefficient overflows)
+        t, v, w = a / b, (a - 1) / b, (2 * a - 1) / b
+        q, q2 = t * v - 1 / (3 * b * b), t * v - 1 / (2 * b * b)
+        return a * v * (0.5 - w / 12 + t * v / 12 - w * q / 40 + t * v * q2 / 30)
+    t = a / b
+    g = _special._log1pmx(t) / t if t > 1e-4 else t * (-1 / 2 + t * (1 / 3 + t * (-1 / 4 + t * (1 / 5 - t / 6))))
+    dmu = mu(b) - mu(a + b) if b < 1e10 else t / (12 * (a + b))
+    return (a - 0.5) * _math.log1p(t) + a * g - dmu
+
+
+def _f_logpdf_dm(z, a, b, q, u):
+    """(log f, the sum of its terms' sizes and its arguments' propagated roundings, in units of 2^60 eps (_bound)) by
+    DiDonato and Morris's form, log(ab/(a+b))/2 - log(2 pi)/2 + a (log1p(e1) - e1) + b (log1p(e2) - e2) - (mu(a)
+    + mu(b) - mu(a + b)) - log z, e1 = (z - 1)/(u + 1), e2 = -q e1, for a, b >= 2 and q = n/m, u = q z normal doubles"""
+    import _special
+    e1 = (z - 1) / (u + 1)
+    e2 = -q * e1
+    if not (e1 > -1 and e2 > -1):
+        return _NAN, _INF
+    s = a + b
+    # (e1, e2 a few roundings each, log1pmx's slope -e/(1 + e): a e1^2/(1 + e1) and b e2^2/(1 + e2) more, large where w
+    # is far below or above the mean, where 1 + e1 = w/x0 is formed by cancellation)
+    if 1 + e1 < 64 * _EPS * abs(e1) or 1 + e2 < 64 * _EPS * abs(e2):
+        # (1 + e1 or 1 + e2 formed by a cancellation that leaves none of its digits, beyond the first-order bound
+        # below: not a candidate, its value finite but meaningless, e.g. F(7.6e303, 6.8e306) at z = 3.8e100, -1.24e308
+        # for a log density below -1.8e308)
+        return _NAN, _INF
+    prop = 4 * (a * _BS * e1 * e1 / (1 + e1) + b * _BS * e2 * e2 / (1 + e2))
+    terms = (0.5 * _math.log(a / s * b), -0.5 * _math.log(2 * _math.pi), a * _special._log1pmx(e1),
+             b * _special._log1pmx(e2), -(_stirling_mu_ext(a) + _stirling_mu_ext(b) - _stirling_mu_ext(s)),
+             -_math.log(z))
+    return (terms[0] + terms[1] + terms[2] + terms[3] + terms[4] + terms[5]), _bound(*terms) + prop
+
+
+def _stirling_mu_ext(x):
+    """log Gamma(x) - ((x - 1/2) log x - x + log(2 pi)/2) for x >= 2: Stirling's series (_stirling_mu) from 15, below
+    by mu(y) = mu(y + 1) + g(y), g(y) = (y + 1/2) log1p(1/y) - 1 = sum_{j >= 2} (-1)^j (j - 1)/(2 j (j + 1)) y^-j, the
+    series summed (t = 1/y <= 1/2), so that no term of the size of log Gamma cancels"""
+    import _special
+    if x >= 15:
+        return _special._stirling_mu(x)
+    k = int(_math.ceil(15 - x))
+    total = _special._stirling_mu(x + k)
+    for i in range(k):
+        t = 1 / (x + i)
+        tj, g = t * t, 0.0
+        for j in range(2, 200):
+            term = (j - 1) / (2 * j * (j + 1)) * tj
+            g += term if j % 2 == 0 else -term
+            if term < 1e-18 * g:
+                break
+            tj *= t
+        total += g
+    return total
+
+
+def _f_logpdf_tiny(z, n, m, bound=False):
+    """the F density's log at 0 < z < inf for n or m below 1e-200, where n/2 or m/2 may round (5e-324/2 is 0) and
+    -log B(n/2, m/2), near log(2/s), cancels against log z: log f =
+    a log w - b log1p(u) - log B(a, b) - log z, a, b = n/2, m/2, u = n z/m, w = u/(1 + u), with log B from n and
+    m themselves: B(a, b) = 1/s + O(1) for the smaller half s, log 2 - log of the smaller dof (the O(1) is psi
+    and Euler's constant, below the doubles' resolution of 1/s where the other dof is at least 1e-150), and
+    for both below 1e-150, B(a, b) = 1/a + 1/b, log 2 + log(n + m) - log n - log m (s below 1e-200: the O(1),
+    at most 711 + Euler's constant, is below 1e-190 of 1/s, and 1/(other half) within 1e-50 of it or in the second
+    form), with log X = -log B - log z as one log of a ratio (_log_ratio).  The small half's terms are below the
+    rounding of |log B| > 460, so its rounding doesn't matter.  With bound, (log f, its rounding bound, _bound)"""
+    a, b = n / 2, m / 2
+    lu = None
+    # (u by an order whose intermediate is a normal double, so that u keeps its digits; else from the logs)
+    for p, f in ((n * z, lambda p: p / m), (z / m, lambda p: n * p), (n / m, lambda p: p * z)):
+        if _TINY <= p < _INF:
+            u = f(p)
+            if _TINY <= u < _INF:
+                lu = _math.log(u)
+                break
+    exact_u = lu is not None
+    if lu is None:
+        lu = _math.log(n) - _math.log(m) + _math.log(z)
+        u = _math.exp(lu) if lu < 709 else _INF
+    # (-log B(a, b) - log z = log X, X = s/(2 z) or n m/(2 (n + m) z), as one log of its mantissas' product plus its
+    # power of 2, so that the large logs of the tiny dof and z don't cancel in rounding (z = 1e-300))
+    if max(n, m) >= 1e-150:
+        hi, lo = _log_ratio((min(n, m),), (z,), -1)
+    else:
+        hi, lo = _log_ratio((n, m), (n + m, z), -1)
+    # (a log w - b log1p(u), w = u/(1 + u), by terms each rounded once and summed exactly with log X's two parts:
+    # for u > 1, a log w - b log1p(u), log w = -log1p(1/u); else a log u - a log1p(u) - b log1p(u), with
+    # b log1p(u) = b u, from logs, where u underflows: n z/2, up to a few units for n near 2^-1021 and z near the
+    # doubles' top)
+    if u > 1:
+        r = 1 / u if u < _INF else _math.exp(-lu)
+        lw = -_math.log1p(r)
+        aw = a * lw
+        if r < 1e-300 and _TINY <= m / z < _INF:
+            # (a log w = -a/u = -(a/n)(m/z), its parts doubles, not a times a subnormal 1/u or exp(-log u), whose
+            # error is log u's times 709: F(1e308, 1e-250) at z = 2e-250, 175 ulps)
+            aw = -(a / n) * (m / z)
+        t = (hi, lo, aw, -b * (_math.log1p(u) if u < _INF else lu - lw))
+        return (_fsum(t), _bound(hi + lo, *t[2:])) if bound else _fsum(t)
+    l1 = _math.log1p(u)
+    big = b * l1 if u >= 1e-300 or b == 0 else _math.exp(_math.log(b) + lu)
+    if exact_u and m <= n and n >= 1e-150:
+        # (m the tiny dof: X = m/(2 z) = a/u, so log f = log a + (a - 1) log u - (a + b) log1p(u), where log X and
+        # a log u cancel to the value's size: F(2, 3e-308) at z = 5e-324 is -u to its last bit, not 1e-15 off; taken
+        # where its large terms are smaller than log X's and a log u's: at a tiny a, log a and log u cancel instead)
+        la = _math.log(a)
+        if abs(la) + abs((a - 1) * lu) < abs(hi + lo) + abs(a * lu):
+            t = (la, (a - 1) * lu, -a * l1, -big)
+            return (_fsum(t), _bound(*t)) if bound else _fsum(t)
+    t = (hi, lo, a * lu, -a * l1, -big)
+    return (_fsum(t), _bound(hi + lo, *t[2:])) if bound else _fsum(t)
+
+
+def _log_ratio(num, den, e):
+    """log(prod num / prod den * 2^e), positive finite doubles, as hi + lo: the mantissas' ratio (near 1, one
+    rounding a factor) and the exponents' sum k, with log 2 in two parts, hi = k log 2's first part (exact) and lo
+    the rest, so a caller adds its small terms to lo before the one rounding of hi + lo"""
+    r, k = 1.0, e
+    for v in num:
+        mv, ev = _math.frexp(v)
+        r, k = r * mv, k + ev
+    for v in den:
+        mv, ev = _math.frexp(v)
+        r, k = r / mv, k - ev
+    return k * 0.6931471803691238, k * 1.9082149292705877e-10 + _math.log(r)
+
+
+_TINY = 2.2250738585072014e-308
+_HALF_EXACT = 4.450147717014403e-308
+_DOF_TINY = 1e-200
+
+
+def _special_betaln(a, b):
+    import _special
+    return _special._betaln_pos(a, b)
+
 
 class f_gen(rv_continuous):
     """the F distribution: cdf I_w(dfn/2, dfd/2), w = dfn x/(dfn x + dfd), and
@@ -541,10 +930,18 @@ class f_gen(rv_continuous):
         return 0.0, _INF
 
     def _logpdf(self, z, dfn, dfd):
-        # (n/2 log(n/m) + (n/2 - 1) log z - (n + m)/2 log1p(n z/m) - log B(n/2, m/2): the large terms
-        # m/2 log m and (n + m)/2 log(m + n z) cancelled analytically)
-        n, m = dfn, dfd
-        return _sc.xlogy(n / 2, n / m) + _sc.xlogy(n / 2 - 1, z) - (n + m) / 2 * np.log1p(n * z / m) - _sc.betaln(n / 2, m / 2)
+        # (at the support's ends, 0 and inf, SciPy's formula, n/2 log(n/m) + (n/2 - 1) log z - (n + m)/2
+        # log1p(n z/m) - log B(n/2, m/2), whose values there are SciPy's; inside, _f_logpdf)
+        n, m = np.broadcast_arrays(*[np.asarray(v, dtype=float) for v in (dfn, dfd)])
+        z = np.broadcast_to(np.asarray(z, dtype=float), n.shape)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            out = _sc.xlogy(n / 2, n / m) + _sc.xlogy(n / 2 - 1, z) - (n + m) / 2 * np.log1p(n * z / m) - _sc.betaln(n / 2, m / 2)
+        out = np.array(out, dtype=float)
+        inner = (z > 0) & (z < _INF) & (n > 0) & (n < _INF) & (m > 0) & (m < _INF)
+        if np.any(inner):
+            out[inner] = [_f_logpdf(zi, ni, mi, oi) for zi, ni, mi, oi in
+                          zip(z[inner].tolist(), n[inner].tolist(), m[inner].tolist(), out[inner].tolist())]
+        return out[()] if out.ndim == 0 else out
 
     def _pdf(self, z, dfn, dfd):
         return np.exp(self._logpdf(z, dfn, dfd))
@@ -652,7 +1049,12 @@ class cauchy_gen(rv_continuous):
     name = "cauchy"
 
     def _pdf(self, z):
-        return 1.0 / (np.pi * (1.0 + z * z))
+        # (SciPy's 1/pi/(1 + z^2), which keeps pdf(1e154) = 3.183098861837906e-309, a subnormal, where
+        # 1/(pi (1 + z^2)) overflowed; and (1/pi)/|z|/|z| where z^2 itself overflows, pdf(1e155) about 3.18e-311)
+        az = np.abs(z)
+        with np.errstate(over="ignore"):
+            z2 = z * z
+            return np.where(z2 < _INF, 1.0 / np.pi / (1.0 + z2), (1.0 / np.pi) / az / az)
 
     def _logpdf(self, z):
         # (-log(pi (1 + z^2)), through log|z| where z^2 overflows)
@@ -829,13 +1231,146 @@ class rv_discrete(_Dist):
         return _scalar_or(np.asarray(np.asarray(z) + np.asarray(loc), dtype=np.int64).reshape(shape))
 
 
+# (the exact sum's work, in bit operations, run at once below _BINOM_EXACT_EASY (about 10 ms) and refused above
+# _BINOM_EXACT_WORK (about 3 s, measured: 6.6e9 at n = 20000, p = 0.3 took 1.4 s, 1e10 at n = 99999, p = 1/2 1.2 s); a true tie, where the
+# bounds never separate, is the only case that needs it above the first)
+_BINOM_EXACT_EASY = 2 ** 26
+_BINOM_EXACT_WORK = 2 ** 34
+
+
+def _binom_lower(k, n, a, c, B):
+    """A lower bound L = m 2^x on S = sum over j <= k of C(n, j) a^j c^(n - j), k < n: Horner's rule from j = k
+    down, every product, quotient and sum floored to B bits, all quantities positive (no cancellation). Each term
+    of S passes through at most 13 n + 128 floors counted with their multiplicity (C(n, k)'s k quotients, the
+    comb, cpow and acc chains' 3 per step, A's floor j times and c's n - j times, and c^(n - k) by squaring,
+    whose floors are used at most 2 (n - k) times over), each a factor at least 1 - 2^(1 - B)."""
+
+    def fl(m, x):
+        # (normalized to exactly B bits: shifted left exactly, or floored)
+        b = m.bit_length() - B
+        return (m >> b, x + b) if b > 0 else (m << -b, x + b)
+
+    def mul(u, v):
+        return fl(u[0] * v[0], u[1] + v[1])
+
+    def add(u, v):
+        # (the smaller-exponent operand floored onto the larger's exponent: below 2^(1 - B) of the larger, which
+        # has B bits; then the sum floored)
+        if u[1] < v[1]:
+            u, v = v, u
+        return fl(u[0] + (v[0] >> (u[1] - v[1])), u[1])
+
+    def pw(u, t):
+        r = fl(1, 0)
+        while t:
+            if t & 1:
+                r = mul(r, u)
+            t >>= 1
+            if t:
+                u = mul(u, u)
+        return r
+
+    sh = B + n.bit_length() + 2
+    A, Cc = fl(a, 0), fl(c, 0)
+    comb = fl(1, 0)
+    for i in range(k):
+        comb = fl((comb[0] << sh) * (n - i) // (i + 1), comb[1] - sh)
+    acc, cpow = None, fl(1, 0)
+    for j in range(k, -1, -1):
+        t = mul(comb, cpow)
+        acc = t if acc is None else add(mul(acc, A), t)
+        cpow = mul(cpow, Cc)
+        if j:
+            comb = fl((comb[0] << sh) * j // (n - j + 1), comb[1] - sh)
+    return mul(acc, pw(Cc, n - k))
+
+
+def _binom_cdf_cmp(k, n, p, q, upper=False):
+    """The sign of (exact cdf(k) - q), or of (exact sf(k) - q) (upper), for the binomial of n trials of
+    probability p, p and q the doubles they are (exact binary fractions p = a / 2^e, r = u / 2^s). cdf(k) 2^(en)
+    is S = sum over j <= k of C(n, j) a^j (2^e - a)^(n - j), compared with r 2^(en): first through rigorous
+    bounds on S at 128 bits, then 4x the bits while they straddle, then exactly (a tie: S equal to it). The
+    smaller tail is summed: cdf(k; n, p) = 1 - cdf(n - k - 1; n, 1 - p)."""
+    a, d = float(p).as_integer_ratio()
+    e = d.bit_length() - 1
+    u, qd = float(q).as_integer_ratio()
+    s = qd.bit_length() - 1
+    if upper:
+        # (sf(k) <= q is cdf(k) >= 1 - q: compare with r = 1 - q, sign reversed)
+        u, sign = qd - u, -1
+    else:
+        sign = 1
+    c = d - a
+    if k < 0:
+        return sign * (0 > u) - sign * (0 < u)
+    if k >= n:
+        return sign * ((qd > u) - (qd < u))
+    if 2 * a == d and 2 * k + 1 == n:
+        # (p = 1/2, n odd: cdf(k) + cdf(n - 1 - k) = 1, so cdf((n - 1)/2) is exactly 1/2, the tie median and
+        # interval meet at any n; no sum)
+        return sign * ((qd > 2 * u) - (qd < 2 * u))
+    if k > n // 2:
+        # (cdf(k) vs r is, through the other tail, cdf(n - k - 1; 1 - p) vs 1 - r, the sign reversed)
+        k, a, c, u, sign = n - k - 1, c, a, qd - u, -sign
+    en = e * n
+    # (the exact sum's work, in bit operations: k + 1 Horner steps on numbers of up to n (e + 1) bits)
+    work = (k + 1) * n * (e + 1)
+    if work <= _BINOM_EXACT_EASY:
+        return sign * _binom_exact_cmp(k, n, a, c, u, s, en)
+    M = 13 * n + 128
+    B = 128
+    while B <= 2048:
+        # (S in [L, L (1 + M 2^(2 - B))]: (1 - 2^(1 - B))^-M <= 1 + M 2^(2 - B) while M 2^(1 - B) <= 1/2; the
+        # target T = u 2^(en - s))
+        if M <= 2 ** (B - 2):
+            m, x = _binom_lower(k, n, a, c, B)
+            if _cmp2(m, x, u, en - s) > 0:
+                return sign
+            if _cmp2(m * (2 ** (B - 2) + M), x - (B - 2), u, en - s) < 0:
+                return -sign
+        B *= 4
+    # (a tie, or within 2^-2000 of one: the exact sum, refused past its measured budget, never guessed)
+    if work > _BINOM_EXACT_WORK:
+        raise NotImplementedError(
+            "scipy.stats.binom: q = %r is within 2^-2000 of cdf(%d) for n = %d, p = %r; deciding it exactly takes "
+            "about %d bit operations, above Sagebrush's %d" % (q, k, n, p, work, _BINOM_EXACT_WORK))
+    return sign * _binom_exact_cmp(k, n, a, c, u, s, en)
+
+
+def _binom_exact_cmp(k, n, a, c, u, s, en):
+    """The sign of S - u 2^(en - s), S = sum over j <= k of C(n, j) a^j c^(n - j), exactly (Horner's rule)."""
+    acc, cpow, comb = 0, 1, _math.comb(n, k)
+    for j in range(k, -1, -1):
+        acc = acc * a + comb * cpow
+        cpow *= c
+        if j:
+            comb = comb * j // (n - j + 1)
+    lhs, rhs = (acc * c ** (n - k)) << s, u << en
+    return (lhs > rhs) - (lhs < rhs)
+
+
+def _cmp2(m, x, u, y):
+    """The sign of m 2^x - u 2^y, m and u nonnegative integers."""
+    if m == 0 or u == 0:
+        return (m > 0) - (u > 0)
+    bm, bu = m.bit_length() + x, u.bit_length() + y
+    if bm != bu:
+        return 1 if bm > bu else -1
+    z = min(x, y)
+    l, r = m << (x - z), u << (y - z)
+    return (l > r) - (l < r)
+
+
 class binom_gen(rv_discrete):
     """the binomial distribution: its pmf through log C(n, k) =
     -log(n + 1) - betaln(n - k + 1, k + 1), its cdf and sf by the incomplete
     beta function, P(X <= k) = I_(1-p)(n - k, k + 1) and P(X > k) =
     I_p(k + 1, n - k), each computed directly (betaincc and betainc of p);
     the quantile by a search from the normal approximation, the least k with
-    cdf(k) >= q"""
+    cdf(k) >= q, the exact cdf deciding where the computed one is within its
+    error of q (rigorous bounds, then exact sums at a tie, for any n). The cdf is a few ulps from the exact value, so
+    ppf(cdf(k)) is not always k: where the computed cdf(k) is above the exact
+    one, the least k with the exact cdf(k) >= q is k + 1 (#2533)"""
     name = "binom"
     shapes = ("n", "p")
 
@@ -869,8 +1404,17 @@ class binom_gen(rv_discrete):
             z = float(_sc.ndtri(1 - qi if upper else qi))
             start = mu + z * sd if sd > 0 and _math.isfinite(z) else mu
             k = min(max(_math.floor(start), 0.0), ni)
-            hit = (lambda k: float(self._sf(np.asarray(k), np.asarray(ni), np.asarray(pi_))) <= qi) if upper else \
-                (lambda k: float(self._cdf(np.asarray(k), np.asarray(ni), np.asarray(pi_))) >= qi)
+            def hit(k):
+                c = float((self._sf if upper else self._cdf)(np.asarray(k), np.asarray(ni), np.asarray(pi_)))
+                # (within the computed cdf's error of q, the exact cdf decides: P(X <= 1) for n = 3, p = 1/2 is
+                # exactly 1/2, which a cdf rounded below 1/2 would step past, and P(X <= 2) for n = 4, p = 7/8 is
+                # 323/4096, below the next double, which a cdf rounded above it would stop at. So q = cdf(k) as
+                # computed here may give k + 1 while that cdf is a few ulps above the exact one, #2533)
+                if abs(c - qi) <= 1e-9 * qi and ni == int(ni):
+                    d = _binom_cdf_cmp(int(k), int(ni), pi_, qi, upper)
+                    return d <= 0 if upper else d >= 0
+                return c <= qi if upper else c >= qi
+
             if hit(k):
                 while k > 0 and hit(k - 1):
                     k -= 1
@@ -882,7 +1426,6 @@ class binom_gen(rv_discrete):
 
     def _ppf(self, q, n, p):
         return self._search(q, n, p, False)
-
 
     def _stats(self, n, p):
         q = 1 - p
@@ -896,7 +1439,9 @@ class binom_gen(rv_discrete):
             g2 = 1.0 / var - 6.0 / n
         return mu, var, g1, g2
 
-    _rvs = _no_sampler("binom", "binomial")
+    def _rvs(self, rs, shape, n, p):
+        # (SciPy's: the random state's binomial, NumPy's draws)
+        return rs.binomial(n, p, shape)
 
     def _support_raw(self, n, p):
         return np.zeros_like(n), n
@@ -941,10 +1486,27 @@ skew = _py("skew")
 kurtosis = _py("kurtosis")
 pearsonr = _py("pearsonr")
 spearmanr = _py("spearmanr")
+linregress = _py("linregress")
 rankdata = _py("rankdata")
 ttest_ind = _py("ttest_ind")
 levene = _py("levene")
 jarque_bera = _py("jarque_bera")
 describe = _py("describe")
 zscore = _py("zscore")
+bootstrap = _py("bootstrap")
 
+
+def __getattr__(name):
+    # (the bootstrap's result and warning classes, from the statistics chunk when first asked for)
+    if name in ("BootstrapResult", "DegenerateDataWarning"):
+        import _scipy_stats_py
+        return getattr(_scipy_stats_py, name)
+    msg = "module 'scipy.stats' has no attribute %r" % (name,)
+    raise _missing(msg, name, __name__)
+
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

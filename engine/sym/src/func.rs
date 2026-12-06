@@ -52,6 +52,7 @@ impl Fun {
             Fun::ImagPart => "imag_part",
             Fun::Arg => "arg",
             Fun::Heaviside => "heaviside",
+            Fun::DiracDelta => "dirac_delta",
             Fun::Psi => "psi",
             Fun::LogGamma => "log_gamma",
             Fun::Zeta => "zeta",
@@ -118,6 +119,7 @@ impl Fun {
             "imag_part" | "imag" => Fun::ImagPart,
             "arg" => Fun::Arg,
             "heaviside" | "unit_step" => Fun::Heaviside,
+            "dirac_delta" => Fun::DiracDelta,
             "psi" => Fun::Psi,
             "log_gamma" => Fun::LogGamma,
             "zeta" => Fun::Zeta,
@@ -155,6 +157,19 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
             value_error(format!("{}() takes exactly {} argument{} ({} given)", f.name(), n, if n == 1 { "" } else { "s" }, args.len()));
         }
     }
+    // a real of RealField(p) among numbers: the value in its field is the
+    // front end's (mp_calls), as Sage's RealNumber methods compute it; only
+    // the identities of a real (abs, conjugate, real and imaginary parts)
+    // are the engine's
+    if args.iter().any(|a| a.is_mp()) && args.iter().all(|a| a.is_num()) {
+        let nan = args.iter().any(|a| a.as_num().is_some_and(|n| n.mp_nan()));
+        if !nan && matches!(f, Fun::Abs | Fun::Conjugate | Fun::RealPart | Fun::ImagPart) {
+            if let Some(v) = exact(&f, &args) {
+                return v;
+            }
+        }
+        return raw(Kind::Fun(f, args));
+    }
     if crate::special::is_special(&f) {
         return crate::special::eval(f, args);
     }
@@ -176,7 +191,9 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
         // (a real-valued function is over the real parent: abs(SR(CDF(3, 4))) is RDF's 5.0)
         let k = if matches!(f, Fun::Abs | Fun::RealPart | Fun::ImagPart | Fun::Arg) { k.to_real() } else { k };
         if let Some((re, im)) = float_eval(&f, &v) {
-            return num(Num::fl(re, im, k));
+            let r = Num::fl(re, im, k);
+            check_float_value(&f, &v, &r);
+            return num(r);
         }
     }
     if let Some(v) = exact(&f, &args) {
@@ -429,6 +446,9 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
                     Num::Exact(a, b) => sqrt(&qnum(a * a + b * b)),
                     // (a float is float_eval's, which eval runs first)
                     Num::Float(..) => return None,
+                    Num::Mp(m) => num(Num::mp(if m.signbit() { m.neg() } else { (**m).clone() })),
+                    // (Sage's abs_c, the front end's: mp_calls)
+                    Num::Mpc(_) => return None,
                 });
             }
             if let Kind::Fun(Fun::Abs, _) = &x.kind {
@@ -585,6 +605,11 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
                 Num::Exact(a, b) => Num::Exact(a.clone(), -b.clone()),
                 // (a float is float_eval's, which eval runs first)
                 Num::Float(..) => return None,
+                Num::Mp(_) => n.clone(),
+                // (a zero imaginary part: the number itself, as Sage's real
+                // numeric)
+                Num::Mpc(z) if z.im.is_zero() => n.clone(),
+                Num::Mpc(z) => Num::mpc(z.conjugate()),
             }))
         }
         Fun::RealPart => {
@@ -592,6 +617,11 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             Some(num(match n {
                 Num::Exact(a, _) => Num::rat(a.clone()),
                 Num::Float(a, _, k) => Num::Float(*a, 0.0, k.to_real()),
+                Num::Mp(_) => n.clone(),
+                // (an element of RealField(p), as Sage's real(); with a zero
+                // imaginary part the number itself, as Sage's real numeric)
+                Num::Mpc(z) if z.im.is_zero() => n.clone(),
+                Num::Mpc(z) => Num::mp(z.re.clone()),
             }))
         }
         Fun::ImagPart => {
@@ -599,6 +629,11 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             Some(num(match n {
                 Num::Exact(_, b) => Num::rat(b.clone()),
                 Num::Float(_, b, k) => Num::Float(*b, 0.0, k.to_real()),
+                // (an exact 0, as Sage: imag_part(SR(RealField(100)(2))) is 0)
+                Num::Mp(_) => Num::zero(),
+                // (the exact 0 for a zero one, as Sage's real numeric)
+                Num::Mpc(z) if z.im.is_zero() => Num::zero(),
+                Num::Mpc(z) => Num::mp(z.im.clone()),
             }))
         }
         Fun::Arg => {
@@ -630,6 +665,16 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
                 return None;
             }
             Some(int(if n.is_negative() { 0 } else { 1 }))
+        }
+        // (0 at a nonzero real number or constant, as Sage: dirac_delta(pi) is 0; dirac_delta(0) stays)
+        Fun::DiracDelta => {
+            if let Some(n) = x.as_num() {
+                return (n.is_real() && !n.is_zero()).then(zero);
+            }
+            if free_symbols(x).is_empty() && matches!(crate::domain::const_sign(x), Some(1) | Some(-1)) {
+                return Some(zero());
+            }
+            None
         }
         Fun::Atan2 => {
             let (y, xx) = (&a[0], &a[1]);
@@ -674,13 +719,41 @@ fn cdiv(a: C, b: C) -> C {
     let d = b.0 * b.0 + b.1 * b.1;
     ((a.0 * b.0 + a.1 * b.1) / d, (a.1 * b.0 - a.0 * b.1) / d)
 }
-fn clog(a: C) -> C {
-    ((a.0 * a.0 + a.1 * a.1).sqrt().ln(), a.1.atan2(a.0))
+/// |a|: sqrt(x^2 + y^2), or hypot where the squares leave the doubles
+/// (|CC(2^600, 1)| is not infinite, nor |CC(1e-300, 1e-300)| 0)
+fn cabs(a: C) -> f64 {
+    let n = (a.0 * a.0 + a.1 * a.1).sqrt();
+    if n.is_normal() || (a.0 == 0.0 && a.1 == 0.0) || !n.is_finite() && !(a.0.is_finite() && a.1.is_finite()) {
+        n
+    } else {
+        a.0.hypot(a.1)
+    }
 }
+// (|a| by hypot: the squared magnitude of a representable a can overflow or
+// underflow; on the real axis hypot is exact, so real results are unchanged)
+// (ln |a| from the larger part m and the smaller s: ln m + log1p((s/m)^2)/2,
+// or log1p((m - 1)(m + 1) + s^2)/2 for m near 1, where ln |a| is small; on
+// the real axis ln |re a| itself)
+fn clog(a: C) -> C {
+    let (m, s) = if a.0.abs() >= a.1.abs() { (a.0.abs(), a.1.abs()) } else { (a.1.abs(), a.0.abs()) };
+    let re = if s == 0.0 || m == 0.0 {
+        m.ln()
+    } else if (0.5..=2.0).contains(&m) {
+        ((m - 1.0) * (m + 1.0) + s * s).ln_1p() / 2.0
+    } else {
+        m.ln() + ((s / m) * (s / m)).ln_1p() / 2.0
+    };
+    (re, a.1.atan2(a.0))
+}
+// sqrt by the half-sum of |a| and |re a|, the other part divided from it (no
+// cancellation; the same values on the real axis, and the same sign rule:
+// a negative imaginary part, not -0, takes the lower root)
 fn csqrt(a: C) -> C {
-    let r = (a.0 * a.0 + a.1 * a.1).sqrt();
-    let re = ((r + a.0) / 2.0).sqrt();
-    let im = ((r - a.0) / 2.0).sqrt();
+    let t = (a.0.abs() / 2.0 + (a.0 / 2.0).hypot(a.1 / 2.0)).sqrt();
+    if t == 0.0 {
+        return (0.0, 0.0);
+    }
+    let (re, im) = if a.0 >= 0.0 { (t, a.1.abs() / (2.0 * t)) } else { (a.1.abs() / (2.0 * t), t) };
     (re, if a.1 < 0.0 { -im } else { im })
 }
 fn csin(a: C) -> C {
@@ -703,18 +776,208 @@ fn cadd(a: C, b: C) -> C {
 fn csub(a: C, b: C) -> C {
     (a.0 - b.0, a.1 - b.1)
 }
-// asin z = -i log(i z + sqrt(1 - z^2))
+// 1/z without overflow or underflow of |z|^2
+fn crecip(z: C) -> C {
+    if z.0.abs() >= z.1.abs() {
+        let r = z.1 / z.0;
+        let d = 1.0 + r * r;
+        ((1.0 / z.0) / d, -(r / z.0) / d)
+    } else {
+        let r = z.0 / z.1;
+        let d = 1.0 + r * r;
+        ((r / z.1) / d, -(1.0 / z.1) / d)
+    }
+}
+// |z| past which the inverse functions take their leading asymptotic terms:
+// asinh z = ln(2z) + O(z^-2) (for re z >= 0), acosh z = ln(2z) + O(z^-2),
+// atanh z = 1/z + sign(im z) i pi/2 + O(z^-3); the next terms are below a
+// double's precision there, and the general forms overflow near the top of
+// the double range
+const HUGE: f64 = 1e100;
+fn huge(z: C) -> bool {
+    z.0.abs() > HUGE || z.1.abs() > HUGE
+}
+// ln(2z), its parts kept apart so that 2z can't overflow
+fn cln2z(z: C) -> C {
+    let l = clog(z);
+    (l.0 + std::f64::consts::LN_2, l.1)
+}
+
+// asin z = -i log(i z + sqrt(1 - z^2)) on the real axis (its cut values are
+// Sage's there); off it, Kahan's form (Branch cuts for complex elementary
+// functions, 1987) of the same principal branch, which neither squares z nor
+// subtracts nearly equal terms
 fn casin(z: C) -> C {
-    let w = clog(cadd(cmul(I, z), csqrt(csub(ONE, cmul(z, z)))));
-    cmul((0.0, -1.0), w)
+    if z.1 == 0.0 {
+        // (past +-1 on the real axis Sage's values, which the log form gave
+        // there too, without its cancellation: sign(x) pi/2 - i sign(x) acosh |x|)
+        let x = z.0;
+        if x.abs() > 1.0 {
+            return (std::f64::consts::FRAC_PI_2.copysign(x), -x.abs().acosh().copysign(x));
+        }
+        let w = clog(cadd(cmul(I, z), csqrt(csub(ONE, cmul(z, z)))));
+        return cmul((0.0, -1.0), w);
+    }
+    if huge(z) {
+        let w = casinh((-z.1, z.0));
+        return (w.1, -w.0);
+    }
+    let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
+    (z.0.atan2(a.0 * b.0 - a.1 * b.1), (a.0 * b.1 - a.1 * b.0).asinh())
 }
 fn cacos(z: C) -> C {
-    csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z))
+    if z.1 == 0.0 {
+        // (past +-1: i acosh x for x > 1, pi - i acosh(-x) for x < -1, Sage's)
+        let x = z.0;
+        if x > 1.0 {
+            return (0.0, x.acosh());
+        }
+        if x < -1.0 {
+            return (std::f64::consts::PI, -(-x).acosh());
+        }
+        return csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z));
+    }
+    if huge(z) {
+        // (acos z = -i ln(2z) for im z >= 0, its conjugate's conjugate below:
+        // the real part is arg z itself, which pi/2 - asin z would cancel)
+        if z.1 >= 0.0 {
+            let l = cln2z(z);
+            return (l.1, -l.0);
+        }
+        let l = cln2z((z.0, -z.1));
+        return (l.1, l.0);
+    }
+    let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
+    (2.0 * a.0.atan2(b.0), (b.0 * a.1 - b.1 * a.0).asinh())
 }
-// atan z = i/2 (log(1 - i z) - log(1 + i z))
+// acosh z = log(z + sqrt(z + 1) sqrt(z - 1)), Kahan's form (off the real axis)
+fn cacosh(z: C) -> C {
+    if huge(z) {
+        return cln2z(z);
+    }
+    let (a, b) = (csqrt(csub(z, ONE)), csqrt(cadd(z, ONE)));
+    ((a.0 * b.0 + a.1 * b.1).asinh(), 2.0 * a.1.atan2(b.0))
+}
+// asinh z = -i asin(i z); on the imaginary axis (where i z is real, and
+// asin's real-axis form would cancel) Sage's values: i asin(y) for |y| <= 1,
+// sign(y) (acosh |y| + i pi/2) past the branch points
+fn casinh(z: C) -> C {
+    if z.0 == 0.0 {
+        let y = z.1;
+        if y.abs() <= 1.0 {
+            return (0.0, y.asin());
+        }
+        return ((y.abs()).acosh().copysign(y), std::f64::consts::FRAC_PI_2.copysign(y));
+    }
+    if huge(z) {
+        // (asinh is odd: ln(2z) on the right half-plane)
+        if z.0 > 0.0 {
+            return cln2z(z);
+        }
+        let w = cln2z((-z.0, -z.1));
+        return (-w.0, -w.1);
+    }
+    let w = casin((-z.1, z.0));
+    (w.1, -w.0)
+}
+// atanh z = (log(1 + z) - log(1 - z)) / 2, as Kahan (off the real axis): the
+// imaginary part by one atan2; the real part, log(|1 + z| / |1 - z|) / 2, by
+// log1p of 4x/|1 - z|^2 where that quotient is small (far from +-1, where the
+// two logs would cancel), else as the difference of the two logs by hypot
+// (near +-1, where the quotient rounds to -1 or blows up)
+fn catanh(z: C) -> C {
+    let (x, y) = z;
+    if x.abs() > 1e10 || y.abs() > 1e10 {
+        // (1/z + sign(y) i pi/2: the O(z^-3) rest is below precision here, and
+        // 2y and |1 - z|^2 below would overflow near the top of the range)
+        let r = crecip(z);
+        return (r.0, std::f64::consts::FRAC_PI_2.copysign(y) + r.1);
+    }
+    let d = (1.0 - x) * (1.0 - x) + y * y;
+    let q = 4.0 * x / d;
+    let re = if q.abs() <= 0.5 { q.ln_1p() / 4.0 } else { ((1.0 + x).hypot(y).ln() - (1.0 - x).hypot(y).ln()) / 2.0 };
+    (re, (2.0 * y).atan2((1.0 - x) * (1.0 + x) - y * y) / 2.0)
+}
+// atan z = -i atanh(i z); on the imaginary axis Sage's values: i atanh(y)
+// for |y| < 1, sign(y) pi/2 + i atanh(1/y) past the branch points (+-i
+// themselves are poles, as before)
 fn catan(z: C) -> C {
-    let iz = cmul(I, z);
-    cmul((0.0, 0.5), csub(clog(csub(ONE, iz)), clog(cadd(ONE, iz))))
+    if z.0 == 0.0 {
+        let y = z.1;
+        if y.abs() < 1.0 {
+            return (0.0, y.atanh());
+        }
+        if y.abs() > 1.0 {
+            return (std::f64::consts::FRAC_PI_2.copysign(y), (1.0 / y).atanh());
+        }
+        let iz = cmul(I, z);
+        return cmul((0.0, 0.5), csub(clog(csub(ONE, iz)), clog(cadd(ONE, iz))));
+    }
+    let w = catanh((-z.1, z.0));
+    (w.1, -w.0)
+}
+// tanh z: sinh z / cosh z, except where both overflow (|re z| > 20, where
+// tanh z is sign(re z) to double precision, with an exponentially small
+// imaginary part sin(2y) / cosh(2x))
+fn ctanh(z: C) -> C {
+    if z.0.abs() > 20.0 {
+        return (1.0f64.copysign(z.0), 4.0 * z.1.sin() * z.1.cos() * (-2.0 * z.0.abs()).exp());
+    }
+    cdiv(csinh(z), ccosh(z))
+}
+// tan z = -i tanh(i z) where its imaginary part passes 20 (else sin z / cos z)
+fn ctan(z: C) -> C {
+    if z.1.abs() > 20.0 {
+        let w = ctanh((-z.1, z.0));
+        return (w.1, -w.0);
+    }
+    cdiv(csin(z), ccos(z))
+}
+
+/// Refuses f's RR or CC value r at v where its doubles may have left the
+/// normal ones (Sage's has MPFR's exponents): a 0 part is kept where Sage's
+/// value has an exact 0 there, infinities at a pole (a real argument 0, 1
+/// or -1: log(0), atanh(1), cot(0)); the functions whose values are exact
+/// (floor, sign, the parts, ...) and binomial's exact 0s keep theirs.
+fn check_float_value(f: &Fun, v: &[C], r: &Num) {
+    let (x, y) = v[0];
+    let real = v.iter().all(|z| z.1 == 0.0);
+    let special = real && v.len() == 1 && (x == 0.0 || x == 1.0 || x == -1.0);
+    let zero_ok = |i: usize| match f {
+        Fun::Sign | Fun::Floor | Fun::Ceil | Fun::Conjugate | Fun::RealPart | Fun::ImagPart | Fun::Heaviside | Fun::Binomial => true,
+        // (real-valued; arg and atan2 are 0 on the positive real axis only)
+        Fun::Arg => i == 1 || y == 0.0,
+        Fun::Atan2 => i == 1 || x == 0.0,
+        Fun::Abs => i == 1 || (x == 0.0 && y == 0.0),
+        // (the exact 0s of Sage's values, as the front end's tables for an
+        // element of CC, lib/_sage_expr.py's _CC_REAL_ON_REALS and the
+        // others: real on the real line; the real part of the odd functions
+        // and the imaginary part of the even ones on the imaginary axis;
+        // arccos(2) and arccosh(1/2) imaginary; and at 0, 1 or -1, as
+        // log(1) and log(-1)'s real part)
+        _ => {
+            let n = f.name();
+            let n = n.as_str();
+            if v.len() != 1 {
+                false
+            } else if i == 1 {
+                real || (x == 0.0 && matches!(n, "cos" | "cosh" | "sec" | "sech")) || special
+            } else {
+                special
+                    || (x == 0.0 && matches!(n, "sin" | "tan" | "sinh" | "tanh" | "cot" | "csc" | "coth" | "csch" | "arcsin"))
+                    || (x == 0.0 && n == "arctan" && y.abs() < 1.0)
+                    || (x == 0.0 && matches!(n, "arcsinh" | "arctanh") && y.abs() <= 1.0)
+                    || (real && n == "arccos" && x >= 1.0)
+                    || (real && n == "arccosh" && x.abs() <= 1.0)
+                    || (n == "log" && x == 0.0 && y.abs() == 1.0)
+            }
+        }
+    };
+    let copies = matches!(f, Fun::Conjugate | Fun::RealPart | Fun::ImagPart);
+    if copies {
+        return;
+    }
+    crate::num::check_float_value(&f.name(), v, r, special, zero_ok);
 }
 
 /// f at complex floats (real arguments in the real domain stay real).
@@ -726,8 +989,8 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
     match f {
         Fun::Sin => if real { r(x.sin()) } else { Some(csin(z)) },
         Fun::Cos => if real { r(x.cos()) } else { Some(ccos(z)) },
-        Fun::Tan => if real { r(x.tan()) } else { Some(cdiv(csin(z), ccos(z))) },
-        Fun::Cot => if real { r(1.0 / x.tan()) } else { Some(cdiv(ccos(z), csin(z))) },
+        Fun::Tan => if real { r(x.tan()) } else { Some(ctan(z)) },
+        Fun::Cot => if real { r(1.0 / x.tan()) } else { Some(cdiv(ONE, ctan(z))) },
         Fun::Sec => if real { r(1.0 / x.cos()) } else { Some(cdiv(ONE, ccos(z))) },
         Fun::Csc => if real { r(1.0 / x.sin()) } else { Some(cdiv(ONE, csin(z))) },
         Fun::Asin => if real && x.abs() <= 1.0 { r(x.asin()) } else { Some(casin(z)) },
@@ -745,18 +1008,22 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         }
         Fun::Sinh => if real { r(x.sinh()) } else { Some(csinh(z)) },
         Fun::Cosh => if real { r(x.cosh()) } else { Some(ccosh(z)) },
-        Fun::Tanh => if real { r(x.tanh()) } else { Some(cdiv(csinh(z), ccosh(z))) },
-        Fun::Coth => if real { r(1.0 / x.tanh()) } else { Some(cdiv(ccosh(z), csinh(z))) },
+        Fun::Tanh => if real { r(x.tanh()) } else { Some(ctanh(z)) },
+        Fun::Coth => if real { r(1.0 / x.tanh()) } else { Some(cdiv(ONE, ctanh(z))) },
         Fun::Sech => if real { r(1.0 / x.cosh()) } else { Some(cdiv(ONE, ccosh(z))) },
         Fun::Csch => if real { r(1.0 / x.sinh()) } else { Some(cdiv(ONE, csinh(z))) },
-        Fun::Asinh => if real { r(x.asinh()) } else { Some(clog(cadd(z, csqrt(cadd(cmul(z, z), ONE))))) },
-        Fun::Acosh => if real && x >= 1.0 { r(x.acosh()) } else { Some(clog(cadd(z, cmul(csqrt(cadd(z, ONE)), csqrt(csub(z, ONE)))))) },
-        Fun::Atanh => if real && x.abs() < 1.0 { r(x.atanh()) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
+        Fun::Asinh => if real { r(x.asinh()) } else { Some(casinh(z)) },
+        // (on the real axis below 1, Sage's branch: arccosh(x) = i arccos(x) for
+        // |x| <= 1, and I*pi - arccosh(-x) for x < -1)
+        Fun::Acosh => if !real { Some(cacosh(z)) } else if x >= 1.0 { r(x.acosh()) } else if x < -1.0 { Some((-(-x).acosh(), std::f64::consts::PI)) } else { Some((0.0, x.acos())) },
+        // (on the real axis past +-1, Sage's branch: arctanh(1/x) + sign(x) I*pi/2)
+        Fun::Atanh => if !real { Some(catanh(z)) } else if x.abs() < 1.0 { r(x.atanh()) } else if x.abs() > 1.0 { Some(((1.0 / x).atanh(), std::f64::consts::FRAC_PI_2.copysign(x))) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
         Fun::Acoth => if real && x.abs() > 1.0 { r((1.0 / x).atanh()) } else { None },
         Fun::Asech => if real && x > 0.0 && x <= 1.0 { r((1.0 / x).acosh()) } else { None },
         Fun::Acsch => if real { r((1.0 / x).asinh()) } else { None },
         Fun::Log => if real && x > 0.0 { r(x.ln()) } else { Some(clog(z)) },
-        Fun::Abs => r((z.0 * z.0 + z.1 * z.1).sqrt()),
+        // (|x| itself on the real line: x^2 leaves the doubles first)
+        Fun::Abs => r(if real { x.abs() } else { cabs(z) }),
         Fun::Sign => if real { r(if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }) } else { None },
         Fun::Floor => if real { r(x.floor()) } else { None },
         Fun::Ceil => if real { r(x.ceil()) } else { None },
@@ -768,6 +1035,7 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         Fun::ImagPart => r(z.1),
         Fun::Arg => r(z.1.atan2(z.0)),
         Fun::Heaviside => if real && x != 0.0 { r(if x > 0.0 { 1.0 } else { 0.0 }) } else { None },
+        Fun::DiracDelta => if real && x != 0.0 { r(0.0) } else { None },
         Fun::Binomial => {
             if real && v[1].1 == 0.0 {
                 let (n, k) = (x, v[1].0);
@@ -802,7 +1070,13 @@ pub fn gamma(z: f64) -> f64 {
         a += ci / (z + i as f64);
     }
     let t = z + 7.5;
-    (2.0 * std::f64::consts::PI).sqrt() * t.powf(z + 0.5) * (-t).exp() * a
+    // (t^(z + 1/2) overflows from about z = 143 while gamma still fits up to
+    // about 171.6: there the power is split in halves around exp(-t))
+    if (z + 0.5) * t.ln() < 700.0 {
+        return (2.0 * std::f64::consts::PI).sqrt() * t.powf(z + 0.5) * (-t).exp() * a;
+    }
+    let h = t.powf((z + 0.5) / 2.0);
+    (2.0 * std::f64::consts::PI).sqrt() * a * h * (h * (-t).exp())
 }
 
 /// erf (Abramowitz-Stegun 7.1.26 is too coarse; use the series / continued
@@ -811,18 +1085,25 @@ pub fn erf(x: f64) -> f64 {
     if x < 0.0 {
         return -erf(-x);
     }
+    // (erf(0) is 0, of 0's sign: the series below never met its stopping test
+    // there, 0 < 1e-17 * 0, and n(erf(arg(e))) ran forever, past Stop)
+    if x == 0.0 {
+        return x;
+    }
     if x < 2.5 {
-        // Taylor series
+        // Taylor series: under 60 terms for x < 2.5; at most 200, each a poll
+        // of Stop
         let mut sum = x;
         let mut term = x;
         let x2 = x * x;
         let mut n = 0.0;
-        loop {
+        for _ in 0..200 {
+            sagebrush_interrupt::check();
             n += 1.0;
             term *= -x2 / n;
             let t = term / (2.0 * n + 1.0);
             sum += t;
-            if t.abs() < 1e-17 * sum.abs() {
+            if t.abs() <= 1e-17 * sum.abs() {
                 break;
             }
         }

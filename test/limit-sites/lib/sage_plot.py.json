@@ -1,0 +1,147 @@
+{
+ "lib/sage_plot.py :: Graphics._bound :: return ar[k] if k in ar else self.get_minmax_data()[k] #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)) #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: lims = [float(o[k]) if o.get(k) is not None else float(v) for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)] #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: p.update(xmin=xa, xmax=xb, ymin=ya, ymax=yb, fit_aspect=True) #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._svg :: xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side=\"right\", frame=True) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max))) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: return {\"xmin\": -1, \"xmax\": 1, \"ymin\": -1, \"ymax\": 1} #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: return {\"xmin\": x0, \"xmax\": x1, \"ymin\": y0, \"ymax\": y1} #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics.xmax :: def xmax(self, xmax=None): #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics.xmax :: return self._bound(\"xmax\", xmax) #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics.xmin :: sage: G.xmin(-1); G.xmin(), G.get_minmax_data()['xmin'] #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics.ymax :: def ymax(self, ymax=None): #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics.ymax :: return self._bound(\"ymax\", ymax) #0": {
+  "class": "none",
+  "owner": "Sage graphics (@sagebrush-matlab)",
+  "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: _admit_samples :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: _admit_samples :: need, limit = count * _SAMPLE_BYTES, _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: _admit_samples :: raise _memguard.memory_guard(\"%d plot samples\" % count, need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, 1), (2, float('nan'))]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('inf')), (2, float('-inf'))]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('nan')), (2, 1)]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 1, 'ymin': -1} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 2.0, 'ymin': 0.0} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': inf, 'ymin': -inf} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: a, b = float(gopts.pop(\"xmin\", -1)), float(gopts.pop(\"xmax\", 1)) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: base = 0.0 if fill in (True, \"axis\") else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: if (\"xmin\" in options or \"xmax\" in options) and not args: #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: sage: list(plot(lambda z: z, xmax=2, **K)[0].xdata) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ }
+}

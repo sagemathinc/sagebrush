@@ -129,6 +129,31 @@ def _is_poly(x, R):
         return False
 
 
+def _foreign_nf_operand(o, R):
+    """Whether o is another number field's element, or something nonzero over
+    one (a zero series or polynomial converts, as on master), while R is over
+    QQ, ZZ or a number field: its rational entries convert (K['t'](z) for a
+    vector z over E), but arithmetic doesn't, as Sage and master (z / t)."""
+    def nf(k):
+        return type(k).__name__.startswith("NumberField")
+    try:
+        k = R.base_ring()
+    except Exception:
+        return False
+    sa = _sa()
+    if not (k is sa.QQ or k is sa.ZZ or nf(k)):
+        return False
+    import _sage_nf
+    if isinstance(o, _sage_nf.NumberFieldElement):
+        return o._K is not k
+    try:
+        kb = o.parent().base_ring()
+    except Exception:
+        return False
+    from _sage_nfpoly import _is_zero_elt
+    return kb is not k and nf(kb) and not _is_zero_elt(o)
+
+
 def _over_zz(R):
     from _sage_poly import ZZ
     return getattr(R, "_base", None) is ZZ
@@ -150,9 +175,13 @@ def _plain_repr(p):
     takes a global's name (Magma: ($.1 + 1)/($.1 - 1), even after
     F := Parent(f)).  In Sage mode the two names are always the same."""
     r = getattr(p, "_ring", None)
-    if r is not None and hasattr(p, "_c") and hasattr(r, "_repr_name") and r._repr_name() != r._name:
-        from _sage_poly import _poly_repr
-        return _poly_repr(p._c, r._name) if p._c else "0"
+    if r is not None and hasattr(p, "_c") and hasattr(r, "_repr_name"):
+        # (the name given to the variable, R<x> := ..., else $.1: Magma mode's
+        # shared rings keep a given name apart from _name, variable_name())
+        name = r.variable_name() if hasattr(r, "variable_name") else r._name
+        if r._repr_name() != name:
+            from _sage_poly import _poly_repr
+            return _poly_repr(p._c, name) if p._c else "0"
     return repr(p)
 
 
@@ -256,6 +285,8 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
+        if _foreign_nf_operand(o, R):
+            return None
         try:
             return FractionFieldElement(R(o), R(1), False)
         except (TypeError, ValueError, ArithmeticError):

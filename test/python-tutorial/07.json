@@ -1,0 +1,500 @@
+{
+  "chapter": 7,
+  "source": "https://docs.python.org/3.14/tutorial/inputoutput.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "07.001",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#fancier-output-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "year = 2016",
+        "event = 'Referendum'",
+        "f'Results of the {year} {event}'"
+      ],
+      "reference": {
+        "stdout": "'Results of the 2016 Referendum'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.002",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#fancier-output-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "yes_votes = 42_572_654",
+        "total_votes = 85_705_149",
+        "percentage = yes_votes / total_votes",
+        "'{:-9} YES votes  {:2.2%}'.format(yes_votes, percentage)"
+      ],
+      "reference": {
+        "stdout": "' 42572654 YES votes  49.67%'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.003",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#fancier-output-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "s = 'Hello, world.'",
+        "str(s)",
+        "repr(s)",
+        "str(1/7)",
+        "x = 10 * 3.25",
+        "y = 200 * 200",
+        "s = 'The value of x is ' + repr(x) + ', and y is ' + repr(y) + '...'",
+        "print(s)",
+        "# The repr() of a string adds string quotes and backslashes:",
+        "hello = 'hello, world\\n'",
+        "hellos = repr(hello)",
+        "print(hellos)",
+        "# The argument to repr() may be any Python object:",
+        "repr((x, y, ('spam', 'eggs')))"
+      ],
+      "reference": {
+        "stdout": "'Hello, world.'\n\"'Hello, world.'\"\n'0.14285714285714285'\nThe value of x is 32.5, and y is 40000...\n'hello, world\\n'\n\"(32.5, 40000, ('spam', 'eggs'))\"\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.004",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#formatted-string-literals",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import math",
+        "print(f'The value of pi is approximately {math.pi:.3f}.')"
+      ],
+      "reference": {
+        "stdout": "The value of pi is approximately 3.142.\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.005",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#formatted-string-literals",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "table = {'Sjoerd': 4127, 'Jack': 4098, 'Dcab': 7678}",
+        "for name, phone in table.items():\n    print(f'{name:10} ==> {phone:10d}')\n"
+      ],
+      "reference": {
+        "stdout": "Sjoerd     ==>       4127\nJack       ==>       4098\nDcab       ==>       7678\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.006",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#formatted-string-literals",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "animals = 'eels'",
+        "print(f'My hovercraft is full of {animals}.')",
+        "print(f'My hovercraft is full of {animals!r}.')"
+      ],
+      "reference": {
+        "stdout": "My hovercraft is full of eels.\nMy hovercraft is full of 'eels'.\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.007",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#formatted-string-literals",
+      "language": "literal",
+      "mode": "repl",
+      "input": [
+        "bugs = 'roaches'",
+        "count = 13",
+        "area = 'living room'",
+        "print(f'Debugging {bugs=} {count=} {area=}')"
+      ],
+      "reference": {
+        "stdout": "Debugging bugs='roaches' count=13 area='living room'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.008",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "print('We are the {} who say \"{}!\"'.format('knights', 'Ni'))"
+      ],
+      "reference": {
+        "stdout": "We are the knights who say \"Ni!\"\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.009",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "print('{0} and {1}'.format('spam', 'eggs'))",
+        "print('{1} and {0}'.format('spam', 'eggs'))"
+      ],
+      "reference": {
+        "stdout": "spam and eggs\neggs and spam\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.010",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "print('This {food} is {adjective}.'.format(\n      food='spam', adjective='absolutely horrible'))"
+      ],
+      "reference": {
+        "stdout": "This spam is absolutely horrible.\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.011",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "print('The story of {0}, {1}, and {other}.'.format('Bill', 'Manfred',\n                                                   other='Georg'))"
+      ],
+      "reference": {
+        "stdout": "The story of Bill, Manfred, and Georg.\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.012",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "table = {'Sjoerd': 4127, 'Jack': 4098, 'Dcab': 8637678}",
+        "print('Jack: {0[Jack]:d}; Sjoerd: {0[Sjoerd]:d}; '\n      'Dcab: {0[Dcab]:d}'.format(table))"
+      ],
+      "reference": {
+        "stdout": "Jack: 4098; Sjoerd: 4127; Dcab: 8637678\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.013",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "table = {'Sjoerd': 4127, 'Jack': 4098, 'Dcab': 8637678}",
+        "print('Jack: {Jack:d}; Sjoerd: {Sjoerd:d}; Dcab: {Dcab:d}'.format(**table))"
+      ],
+      "reference": {
+        "stdout": "Jack: 4098; Sjoerd: 4127; Dcab: 8637678\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.014",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "table = {k: str(v) for k, v in vars().items()}",
+        "message = \" \".join([f'{k}: ' + '{' + k +'};' for k in table.keys()])",
+        "print(message.format(**table))"
+      ],
+      "reference": null,
+      "skip": "The displayed namespace includes runtime-specific built-ins and metadata."
+    },
+    {
+      "id": "07.015",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#the-string-format-method",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for x in range(1, 11):\n    print('{0:2d} {1:3d} {2:4d}'.format(x, x*x, x*x*x))\n"
+      ],
+      "reference": {
+        "stdout": " 1   1    1\n 2   4    8\n 3   9   27\n 4  16   64\n 5  25  125\n 6  36  216\n 7  49  343\n 8  64  512\n 9  81  729\n10 100 1000\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.016",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#manual-string-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for x in range(1, 11):\n    print(repr(x).rjust(2), repr(x*x).rjust(3), end=' ')\n    # Note use of 'end' on previous line\n    print(repr(x*x*x).rjust(4))\n"
+      ],
+      "reference": {
+        "stdout": " 1   1    1\n 2   4    8\n 3   9   27\n 4  16   64\n 5  25  125\n 6  36  216\n 7  49  343\n 8  64  512\n 9  81  729\n10 100 1000\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.017",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#manual-string-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "'12'.zfill(5)",
+        "'-3.14'.zfill(7)",
+        "'3.14159265359'.zfill(5)"
+      ],
+      "reference": {
+        "stdout": "'00012'\n'-003.14'\n'3.14159265359'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.018",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#old-string-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import math",
+        "print('The value of pi is approximately %5.3f.' % math.pi)"
+      ],
+      "reference": {
+        "stdout": "The value of pi is approximately 3.142.\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.019",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#reading-and-writing-files",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "f = open('workfile', 'w', encoding=\"utf-8\")"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "",
+        "written": {
+          "workfile": {
+            "kind": "file",
+            "text": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "07.020",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#reading-and-writing-files",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "with open('workfile', encoding=\"utf-8\") as f:\n    read_data = f.read()",
+        "# We can check that the file has been automatically closed.",
+        "f.closed"
+      ],
+      "reference": {
+        "stdout": "True\n",
+        "stderr": ""
+      },
+      "files": {
+        "workfile": "Example text.\n"
+      }
+    },
+    {
+      "id": "07.021",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#reading-and-writing-files",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "f.close()",
+        "f.read()"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "ValueError: I/O operation on closed file.\n"
+      },
+      "setup": "with open('workfile', encoding=\"utf-8\") as f:\n    read_data = f.read()\n# We can check that the file has been automatically closed.\nf.closed",
+      "files": {
+        "workfile": "Example text.\n"
+      }
+    },
+    {
+      "id": "07.022",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#methods-of-file-objects",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "f.read()",
+        "f.read()"
+      ],
+      "reference": {
+        "stdout": "'This is the entire file.\\n'\n''\n",
+        "stderr": ""
+      },
+      "setup": "f = open('workfile', encoding='utf-8')",
+      "files": {
+        "workfile": "This is the entire file.\n"
+      }
+    },
+    {
+      "id": "07.023",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#methods-of-file-objects",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "f.readline()",
+        "f.readline()",
+        "f.readline()"
+      ],
+      "reference": {
+        "stdout": "'This is the first line of the file.\\n'\n'Second line of the file\\n'\n''\n",
+        "stderr": ""
+      },
+      "setup": "f = open('workfile', encoding='utf-8')",
+      "files": {
+        "workfile": "This is the first line of the file.\nSecond line of the file\n"
+      }
+    },
+    {
+      "id": "07.024",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#methods-of-file-objects",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for line in f:\n    print(line, end='')\n"
+      ],
+      "reference": {
+        "stdout": "This is the first line of the file.\nSecond line of the file\n",
+        "stderr": ""
+      },
+      "setup": "f = open('workfile', encoding='utf-8')",
+      "files": {
+        "workfile": "This is the first line of the file.\nSecond line of the file\n"
+      }
+    },
+    {
+      "id": "07.025",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#methods-of-file-objects",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "f.write('This is a test\\n')"
+      ],
+      "reference": {
+        "stdout": "15\n",
+        "stderr": "",
+        "written": {
+          "workfile": {
+            "kind": "file",
+            "text": "This is a test\n"
+          }
+        }
+      },
+      "setup": "f = open('workfile', 'w', encoding='utf-8')"
+    },
+    {
+      "id": "07.026",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#methods-of-file-objects",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "value = ('the answer', 42)",
+        "s = str(value)  # convert the tuple to string",
+        "f.write(s)"
+      ],
+      "reference": {
+        "stdout": "18\n",
+        "stderr": "",
+        "written": {
+          "workfile": {
+            "kind": "file",
+            "text": "('the answer', 42)"
+          }
+        }
+      },
+      "setup": "f = open('workfile', 'w', encoding='utf-8')"
+    },
+    {
+      "id": "07.027",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#methods-of-file-objects",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "f = open('workfile', 'rb+')",
+        "f.write(b'0123456789abcdef')",
+        "f.seek(5)      # Go to the 6th byte in the file",
+        "f.read(1)",
+        "f.seek(-3, 2)  # Go to the 3rd byte before the end",
+        "f.read(1)"
+      ],
+      "reference": {
+        "stdout": "16\n5\nb'5'\n13\nb'd'\n",
+        "stderr": "",
+        "written": {
+          "workfile": {
+            "kind": "file",
+            "text": "0123456789abcdef"
+          }
+        }
+      },
+      "files": {
+        "workfile": ""
+      }
+    },
+    {
+      "id": "07.028",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#saving-structured-data-with-json",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import json",
+        "x = [1, 'simple', 'list']",
+        "json.dumps(x)"
+      ],
+      "reference": {
+        "stdout": "'[1, \"simple\", \"list\"]'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "07.029",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#saving-structured-data-with-json",
+      "language": "python3",
+      "mode": "script",
+      "input": "json.dump(x, f)",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": "",
+        "written": {
+          "workfile": {
+            "kind": "file",
+            "text": "[1, \"simple\", \"list\"]"
+          }
+        }
+      },
+      "setup": "import json\n\nx = [1, 'simple', 'list']\n\nf = open('workfile', 'w', encoding='utf-8')"
+    },
+    {
+      "id": "07.030",
+      "source": "https://docs.python.org/3.14/tutorial/inputoutput.html#saving-structured-data-with-json",
+      "language": "python3",
+      "mode": "script",
+      "input": "x = json.load(f)",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "setup": "import json\n\nf = open('workfile', encoding='utf-8')",
+      "files": {
+        "workfile": "[1, \"simple\", \"list\"]\n"
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, callObj, getattr, hasInstanceDict, isType } from "./object";
 import * as O from "./ops";
 import { repr } from "./format";
 import * as Ty from "./types";
@@ -100,7 +100,10 @@ export function arrayGetitem(o: PyArray, k: any): any {
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, o.n);
     const r = new (Object.getPrototypeOf(o).constructor === PyArray ? PyArray : PyArray)(o.tc, n);
-    for (let i = 0, j = start; i < n; i++, j += step) r.a[i] = o.a[j];
+    // (a contiguous slice copies the stored bytes, as CPython's memcpy, so a
+    // float array's signaling NaNs stay signaling)
+    if (step === 1) r.a.set(o.a.subarray(start, start + n) as any);
+    else for (let i = 0, j = start; i < n; i++, j += step) r.a[i] = o.a[j];
     r.n = n;
     return r;
   }
@@ -147,9 +150,14 @@ export function arrayDelitem(o: PyArray, k: any): void {
   o.n--;
 }
 
+// (CPython 3.13's 'w' typecode, a UCS-4 str array, is a capability gap:
+// refused by name rather than as a bad typecode)
+const wideUnavailable = (): never => raise(T.NotImplementedError, 'array typecode "w" is unavailable');
+
 newBuiltinModule("array", (m) => {
   const make = (tc: any, init: any = undefined) => {
     if (typeof tc !== "string" || tc.length !== 1) raise(T.TypeError, `array() argument 1 must be a unicode character, not ${typeof tc === "string" ? "a string of length " + tc.length : typeName(tc)}`);
+    if (tc === "w") wideUnavailable();
     if (!(tc in SIZES)) raise(T.ValueError, "bad typecode (must be b, B, u, h, H, i, I, l, L, q, Q, f or d)");
     const r = new PyArray(tc);
     if (init !== undefined) {
@@ -177,11 +185,14 @@ newBuiltinModule("array", (m) => {
   M("__setitem__", (r: PyArray, k: any, v: any) => (arraySetitem(r, k, v), null));
   M("__delitem__", (r: PyArray, k: any) => (arrayDelitem(r, k), null));
   M("__iter__", (r: PyArray) => new O.ListIter(r.items()));
-  M("__contains__", (r: PyArray, v: any) => r.items().some((x) => O.eqBool(x, v)));
+  // (an array's items are made fresh at each read, as CPython's getarrayitem: compared by value alone, never by
+  // identity, so a NaN is never equal, even to itself)
+  const same = (x: any, v: any) => O.truth(O.eq(x, v));
+  M("__contains__", (r: PyArray, v: any) => r.items().some((x) => same(x, v)));
   for (const op of ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"]) {
     M(op, (r: PyArray, o: any) => {
       const b = items(o);
-      return b === undefined ? NotImplemented : O.seqCmp(r.items(), b, op);
+      return b === undefined ? NotImplemented : O.seqCmp(r.items(), b, op, false);
     });
   }
   A.$dict.set("__hash__", null);
@@ -267,16 +278,16 @@ newBuiltinModule("array", (m) => {
     return v;
   });
   M("remove", (r: PyArray, v: any) => {
-    const i = r.items().findIndex((x) => O.eqBool(x, v));
+    const i = r.items().findIndex((x) => same(x, v));
     if (i < 0) raise(T.ValueError, "array.remove(x): x not in array");
     r.a.copyWithin(i, i + 1, r.n);
     r.n--;
     return null;
   });
   M("tolist", (r: PyArray) => r.items());
-  M("count", (r: PyArray, v: any) => r.items().filter((x) => O.eqBool(x, v)).length);
+  M("count", (r: PyArray, v: any) => r.items().filter((x) => same(x, v)).length);
   M("index", (r: PyArray, v: any) => {
-    const i = r.items().findIndex((x) => O.eqBool(x, v));
+    const i = r.items().findIndex((x) => same(x, v));
     if (i < 0) raise(T.ValueError, "array.index(x): x not in array");
     return i;
   });
@@ -288,7 +299,41 @@ newBuiltinModule("array", (m) => {
   });
   M("buffer_info", (r: PyArray) => tuple([O.id(r), r.n]));
   M("__copy__", (r: PyArray) => arrayGetitem(r, new O.PySlice(null, null, null)));
+  M("__deepcopy__", (r: PyArray, _memo: any) => arrayGetitem(r, new O.PySlice(null, null, null)));
+  // CPython's machine format codes. Typed array storage is little endian.
+  const nativeFormat: Record<string, number> = table({ B: 0, b: 1, H: 2, h: 4, I: 6, i: 8, L: 10, Q: 10, l: 12, q: 12, f: 14, d: 16, u: 20 });
+  const formatTypes = ["B", "b", "H", "H", "h", "h", "I", "I", "i", "i", "Q", "Q", "q", "q", "f", "f", "d", "d"];
+  const allocate = (cls: any, tc: string, data: any): PyArray => callObj(getattr(A, "__new__"), [cls, tc, data]);
+  const reconstruct = builtin((cls: any, tc: any, format: any, data: any) => {
+    if (!isType(cls) || !cls.$mro.includes(A)) raise(T.TypeError, "expected an array type");
+    if (tc === "w") wideUnavailable();
+    if (typeof tc !== "string" || !(tc in nativeFormat)) raise(T.ValueError, "invalid array typecode");
+    const code = Number(O.index(format));
+    if (code < 0 || code > 21) raise(T.ValueError, "invalid array machine format code");
+    if (!(data instanceof PyBytes) || data instanceof PyByteArray) raise(T.TypeError, "expected bytes");
+    if (nativeFormat[tc] === code) return allocate(cls, tc, data);
+    if (code >= 18) {
+      const width = code < 20 ? 16 : 32;
+      if (data.n % (width / 8)) raise(T.ValueError, "bytes length is not a multiple of item size");
+      const text = callObj(getattr(data, "decode"), [`utf-${width}-${code % 2 ? "be" : "le"}`]);
+      return allocate(cls, tc, text);
+    }
+    const result = allocate(cls, formatTypes[code], data);
+    if (code >= 2 && code % 2) callObj(getattr(A, "byteswap"), [result]);
+    return code < 14 || result.tc === tc ? result : allocate(cls, tc, result.items());
+  }, "_array_reconstructor");
+  reconstruct.__module__ = "array";
+  M("__reduce_ex__", (r: PyArray, proto: any) => {
+    if (!typeOf(proto).$mro.includes(T.int)) raise(T.TypeError, "__reduce_ex__ argument should be an integer");
+    // (the protocol is a C long there, as CPython's PyLong_AsLong)
+    const p = O.index(proto);
+    if (p < -(2n ** 63n) || p >= 2n ** 63n) raise(T.OverflowError, "Python int too large to convert to C long");
+    const cls = typeOf(r), state = hasInstanceDict(r) ? getattr(r, "__dict__") : null;
+    if (p < 3) return tuple([cls, tuple([r.tc, r.items()]), state]);
+    return tuple([m._array_reconstructor, tuple([cls, r.tc, nativeFormat[r.tc], new PyBytes(r.bytes().slice())]), state]);
+  });
   m.array = A;
   m.ArrayType = A;
+  m._array_reconstructor = reconstruct;
   m.typecodes = "bBuhHiIlLqQfd";
 });

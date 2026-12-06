@@ -122,11 +122,26 @@ pub struct FactorLimit {
     pub memory_source: MemorySource,
 }
 
+thread_local! {
+    // set when a failed invariant's refusal is made into its message: the
+    // provenance of an internal error, which text alone (it may be wrapped,
+    // and a caller's text may contain the same words) cannot give
+    static INTERNAL_RAISED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether a failed invariant's message was made on this thread since the
+/// last call (which clears it): a public call clears it on entry and reads
+/// it to type its error.
+pub fn take_internal_raised() -> bool {
+    INTERNAL_RAISED.with(|c| c.replace(false))
+}
+
 impl FactorLimit {
     /// The refusal's message, naming the operation `op` refused.
     pub fn message(&self, op: &Op) -> String {
         use std::fmt::Write;
         if self.kind == Kind::Internal {
+            INTERNAL_RAISED.with(|c| c.set(true));
             return format!("{} ({} in {}); please report it; {}", op.internal, self.what, self.phase.name(), op.outcome);
         }
         let mut m = format!("{}: resource limit exceeded ({} in {}: {} > {}", op.name, self.what, self.phase.name(), self.need, self.remaining);
@@ -483,6 +498,32 @@ pub struct Reservation<'a> {
 impl Reservation<'_> {
     pub fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// Take `other`'s bytes (of the same Budget) into this one: they are
+    /// added here and `other` is emptied (its drop then releases nothing),
+    /// so the Budget's live bytes do not change; in tests each tag's
+    /// reserved bytes move with them. Another Budget's reservation, or a sum
+    /// past u64, is an internal error with both reservations as they were.
+    pub fn merge(&mut self, other: &mut Reservation<'_>) -> FResult<()> {
+        if !std::ptr::eq(self.b, other.b) {
+            return Err(self.b.internal("budget: a reservation merged across budgets"));
+        }
+        let Some(sum) = self.bytes.checked_add(other.bytes) else {
+            return Err(self.b.internal("budget: a merged reservation overflowed"));
+        };
+        self.bytes = sum;
+        #[cfg(test)]
+        {
+            if let Some(t) = other.tag {
+                crate::alloc_spy::tag_reserved(t, -(other.bytes as i64));
+            }
+            if let Some(t) = self.tag {
+                crate::alloc_spy::tag_reserved(t, other.bytes as i64);
+            }
+        }
+        other.bytes = 0;
+        Ok(())
     }
 
     /// Release all but `bytes` of it (at most what it holds).

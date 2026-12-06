@@ -230,6 +230,36 @@ def diff(a, b, show=20):
     return 1 if bad or len(la) != len(lb) else 0
 
 
+def judge_pow(path):
+    """For each line "key<TAB>python<TAB>core" of path, a dunder power row ("53u neg.__rpow__(intbig)"),
+    print "pass" where fuzz.py's rule passes it (the core's value is the certified directed rounding of s^t
+    and the python backend's is not, #2411), else "fail": the operands rebuilt as gen() makes them."""
+    import re
+    import fuzz
+    from mpmath import mp
+    from mpmath.libmp import from_int
+    K = r"^(\d+)([fu]) (\w+)\.(__pow__|__rpow__)\((\w+)\)$"
+    V = r"^mpf\((\w+),(\w+),(-?\w+),(\w+)\)$"
+    tup = lambda v: (lambda m: m and tuple(int(g, 16) for g in m.groups()))(re.match(V, v))
+    text = lambda t: "(%d,%x,%d,%d)" % t
+    for line in open(path).read().splitlines():
+        key, python, core = line.split("\t")
+        k, p, c, verdict = re.match(K, key), tup(python), tup(core), "fail"
+        if k and p and c:
+            mp.prec = int(k[1])
+            xs, others = values(mp)
+            a, b = xs.get(k[3]), xs.get(k[5], others.get(k[5]))
+            s, t = (a, b) if k[4] == "__pow__" else (b, a)
+            # (an int as mpmath converts it, exactly; another type is outside the rule)
+            s, t = [from_int(v) if type(v) is int else getattr(v, "_mpf_", None) for v in (s, t)]
+            if s is not None and t is not None:
+                case = "mpf_pow %s %s %s %s" % (text(s), text(t), k[1], k[2])
+                if fuzz.pow_directed("0\t%s\t%s" % (case, text(p)), "0\t%s\t%s" % (case, text(c))):
+                    verdict = "pass"
+            mp.prec = 53
+        print(verdict, key)
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["gen"]:
@@ -244,6 +274,8 @@ if __name__ == "__main__":
         expected_loads()
     elif a[:1] == ["diff"]:
         sys.exit(diff(a[1], a[2]))
+    elif a[:1] == ["judge-pow"]:
+        judge_pow(a[1])
     else:
         print(__doc__)
         sys.exit(2)

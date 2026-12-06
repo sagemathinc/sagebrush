@@ -1,0 +1,40 @@
+== text.frame
+!! NotImplementedError: sklearn.utils.check_array of a DataFrame with text is not in Sagebrush's sklearn 0.x subset
+== text.frame-mixed
+!! NotImplementedError: sklearn.utils.check_array of a DataFrame with text is not in Sagebrush's sklearn 0.x subset
+== text.series
+!! NotImplementedError: sklearn.utils.check_array of a Series with text is not in Sagebrush's sklearn 0.x subset
+== feature-names.dtype
+dtype('<U2')
+== missing.svm
+!! NotImplementedError: sklearn.svm.SVC is not in Sagebrush's sklearn 0.x subset
+== missing.utils
+!! NotImplementedError: sklearn.utils.compute_class_weight is not in Sagebrush's sklearn 0.x subset
+== missing.unknown
+!! AttributeError: module 'sklearn.utils' has no attribute 'no_such_name'
+== missing.experimental
+!! NotImplementedError: sklearn.experimental.enable_iterative_imputer is not in Sagebrush's sklearn 0.x subset
+== dummy.stratified
+!! NotImplementedError: sklearn.dummy.DummyClassifier(strategy='stratified') is not in Sagebrush's sklearn 0.x subset (it needs numpy.random.RandomState.multinomial)
+== scaler.set_output-pandas
+!! NotImplementedError: sklearn's set_output(transform='pandas') is not in Sagebrush's sklearn 0.x subset
+== scaler.names-out-dtype
+dtype('<U2')
+== pipeline.memory
+!! NotImplementedError: sklearn.pipeline.Pipeline(memory=...) is not in Sagebrush's sklearn 0.x subset
+== pipeline.routing
+!! NotImplementedError: sklearn's metadata routing is not in Sagebrush's sklearn 0.x subset
+== cm.int-weights-past-2**53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== cm.int-weights-running-sum-past-2**53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== onehot.sparse-output
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(sparse_output=True) (a SciPy sparse matrix) is not in Sagebrush's sklearn 0.x subset: set sparse_output=False
+== onehot.infrequent
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(min_frequency=..., max_categories=...) (infrequent categories) is not in Sagebrush's sklearn 0.x subset
+== onehot.inverse-transform
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder.inverse_transform is not in Sagebrush's sklearn 0.x subset
+== onehot.structured-dtype
+!! TypeError: Cannot interpret '[('a', 'f8')]' as a data type
+== onehot.string-dtype
+!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64

@@ -60,7 +60,7 @@ EXAMPLES::
     Hilbert modular forms of dimension 20, level 31 (of norm 961=31^2) over QQ(sqrt(5))
 """
 
-from sagebrush._engine import call as _call
+from _sagebrush_lib._engine import call as _call
 from _sage_lang import _CallableInt
 
 
@@ -183,6 +183,24 @@ class SqrtFiveIdeal:
         Fractional ideal (2)
         sage: I.norm()  # sagebrush only
         4
+
+    Equality and set membership in either order agree with Sage 10.10::
+
+        sage: from _sage_hmf import SqrtFiveIdeal  # sagebrush only
+        sage: J = SqrtFiveIdeal([[0, 2]]); K = J.gen().parent()  # sagebrush only
+        sage: I = K.ideal(2)  # sagebrush only
+        sage: I == J, J == I, I != J, J != I, I in {J}, J in {I}  # sagebrush only
+        (True, True, False, False, True, True)
+        sage: P = K.prime_above(2)  # sagebrush only
+        sage: P == J, J == P, P in {J}, J in {P}  # sagebrush only
+        (True, True, True, True)
+        sage: L = SqrtFiveIdeal([[3, 1]])  # sagebrush only
+        sage: sorted((P == L, L == P, P in {L}, L in {P}) for P in K.primes_above(11))  # sagebrush only
+        [(False, False, False, False), (True, True, True, True)]
+        sage: for I in [K.ideal(0), QuadraticField(5).ideal(2)]:  # sagebrush only
+        ....:     print(I == J, J == I, I in {J}, J in {I})
+        False False False False
+        False False False False
 
     Coordinates and exponents must be integers; nothing is truncated::
 
@@ -378,6 +396,15 @@ class SqrtFiveIdeal:
     __rmul__ = __mul__
 
     def __eq__(self, other):
+        from _sage_nf import NumberFieldIdeal, PrimeIdeal
+        if isinstance(other, (NumberFieldIdeal, PrimeIdeal)):
+            if other.number_field() is not _field() or other.norm() != self._norm:
+                return False
+            # Equal-index lattices coincide if they contain the generators.
+            # The HNF basis is (a, 0), (b, c).
+            a, b, c = self._hnf
+            return all(v % c == 0 and (u - (v // c) * b) % a == 0
+                       for u, v in map(_elt_pair, other.gens()))
         try:
             other = _ideal(other)
         except (TypeError, ValueError):
@@ -388,7 +415,7 @@ class SqrtFiveIdeal:
         return not self == other
 
     def __hash__(self):
-        return hash(("SqrtFiveIdeal", self._hnf))
+        return hash(("ideal", self.norm()))
 
 
 def primes_of_bounded_norm(B):
@@ -503,6 +530,16 @@ class HilbertModularForms:
         Traceback (most recent call last):
         ...
         TypeError: HilbertModularForms() got unexpected arguments wieght
+
+    The discriminant of NumberField(2*x^2 - 5) is 40 in Sage 10.10.
+    The published level-one Hilbert series and the LMFDB newspace at
+    level (16) give the following weight-two dimensions::
+
+        sage: x = polygen(QQ, 'x'); F = NumberField(2*x^2 - 5, 'b')
+        sage: HilbertModularForms(F, 1).cuspidal_dimension()  # sagebrush only
+        2
+        sage: HilbertModularForms(F, 16).new_dimension()  # sagebrush only
+        112
     """
 
     def __new__(cls, *args, **kwds):
@@ -607,6 +644,21 @@ class HilbertModularForms:
             sage: H.hecke_matrix(H.level()).charpoly().factor()  # sagebrush only
             (x - 389) * (x - 1)^2 * (x + 1)^4
 
+        Cached Hecke matrices are immutable, as for Sage 10.10 modular
+        symbols. At level one, the row sum is 1 + N((2)) = 5::
+
+            sage: from copy import copy
+            sage: H1 = HilbertModularForms(1); A = H1.T(2)  # sagebrush only
+            sage: A.is_immutable(), A.base_ring() is QQ, list(A[0])  # sagebrush only
+            (True, True, [5])
+            sage: A[0, 0] = 0  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+            sage: B = copy(A); B[0, 0] = 0  # sagebrush only
+            sage: B[0, 0], list(H1.T(2)[0]), H1.hecke_operator_on_basis_element(2, 0)  # sagebrush only
+            (0, [5], [5])
+
         Matrices are dense, so their dimension is limited::
 
             sage: HilbertModularForms(1000).hecke_matrix(3)  # sagebrush only
@@ -628,7 +680,9 @@ class HilbertModularForms:
             for i, r in enumerate(rows):
                 for j, c in r:
                     dense[i][j] = c
-            self._hecke[P] = matrix(QQ, dense)
+            T = matrix(QQ, dense)
+            T.set_immutable()
+            self._hecke[P] = T
         return self._hecke[P]
 
     T = hecke_matrix
@@ -1500,9 +1554,10 @@ def _squarefree_part(n):
 
 class _QuadraticField:
     """The isomorphism between a real quadratic number field K of Sagebrush
-    (defining polynomial x^2 + b x + c, generator alpha) and the engine's
+    (primitive integral defining polynomial a x^2 + b x + c, a > 0,
+    generator alpha) and the engine's
     Q(sqrt d) with O_F = Z[w], w = (1 + sqrt d)/2 if d = 1 mod 4 and sqrt d
-    otherwise: alpha = (-b + m sqrt d)/2 with b^2 - 4c = m^2 d, m > 0. This
+    otherwise: alpha = (-b + m sqrt d)/(2a) with b^2 - 4ac = m^2 d, m > 0. This
     is one of the two isomorphisms; the other is its conjugate.
 
     The choice matters in weights other than (2, 2), where the two real
@@ -1516,24 +1571,28 @@ class _QuadraticField:
 
     def __init__(self, K):
         from fractions import Fraction
+        from math import lcm
         if not (hasattr(K, "polynomial") and hasattr(K, "degree") and hasattr(K, "ideal")):
             raise TypeError("the field must be a number field, not %r" % (K,))
         if K.degree() != 2:
             raise ValueError("Hilbert modular forms are implemented over real quadratic fields only, not %r" % (K,))
         f = [Fraction(int(c.numerator), int(c.denominator)) if hasattr(c, "denominator") else Fraction(c) for c in K.polynomial().list()]
-        c, b = f[0], f[1]
-        disc = b * b - 4 * c
-        if disc.denominator != 1 or disc <= 0:
+        c, b, a = f
+        b, c = b / a, c / a
+        a = lcm(b.denominator, c.denominator)
+        b, c = int(a * b), int(a * c)
+        disc = b * b - 4 * a * c
+        if disc <= 0:
             raise ValueError("%r is not a real quadratic field" % (K,))
-        d, m = _squarefree_part(int(disc))
+        d, m = _squarefree_part(disc)
         info = _call("hmfq_field", d=d)
         self.K, self.d, self.t, self.n = K, d, info["t"], info["n"]
         self.disc = info["disc"]
         self.h, self.narrow_h = info["h"], info["narrow_h"]
         # sqrt d = s0 + s1 w
         s0, s1 = (-1, 2) if self.t == 1 else (0, 1)
-        self.a0 = (-b + m * s0) / 2
-        self.a1 = Fraction(m * s1, 2)
+        self.a0 = Fraction(-b + m * s0, 2 * a)
+        self.a1 = Fraction(m * s1, 2 * a)
         self._primes = {}
 
     def elt(self, x):
@@ -1551,6 +1610,23 @@ class _QuadraticField:
             Traceback (most recent call last):
             ...
             ValueError: 1/2*b is not an algebraic integer
+
+        Sage 10.10 gives discriminants 40, 28 and 8, and ideal norms
+        10, 3 and 2 for the respective integral multiples of the generator::
+
+            sage: for f, n in [(-2*x^2 + 5, 2), (3*x^2 - 4*x - 1, 3), (x^2 - 2/9, 3)]:  # sagebrush only
+            ....:     K = NumberField(f, 'b')
+            ....:     Q = _QuadraticField(K)
+            ....:     uv = Q.elt(n*K.gen())
+            ....:     beta = Q.to_K(*uv)
+            ....:     print(Q.disc, int(Q.ideal([uv])["norm"]), beta == n*K.gen(), beta.parent() is K)
+            40 10 True True
+            28 3 True True
+            8 2 True True
+            sage: _QuadraticField(NumberField(-x^2 - 2, 'i'))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: Number Field in i with defining polynomial -x^2 - 2 is not a real quadratic field
         """
         from fractions import Fraction
         if type(x) is int or type(x) is _CallableInt:
@@ -1878,6 +1954,20 @@ class QuadraticHilbertModularForms:
             sage: H = HilbertModularForms(F, F.primes_above(13)[0])  # sagebrush only
             sage: H.hecke_matrix(F.primes_above(2)[0]).charpoly().factor()  # sagebrush only
             (x - 3) * (x + 3) * (x^2 - 2)
+
+        The matrix is immutable, and the row sum at level one is 10
+        since 3 is inert over Q(sqrt(2)) in Sage 10.10::
+
+            sage: F = QuadraticField(2); H = HilbertModularForms(F, 1)  # sagebrush only
+            sage: P = F.prime_above(3); A = H.T(P)  # sagebrush only
+            sage: A.is_immutable(), A.base_ring() is QQ, sum(A[0])  # sagebrush only
+            (True, True, 10)
+            sage: A[0, 0] = 0  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+            sage: sum(H.T(P)[0])  # sagebrush only
+            10
         """
         Pg = self._F.gens(P)
         key = tuple(map(tuple, Pg))
@@ -1892,7 +1982,9 @@ class QuadraticHilbertModularForms:
             for i, r in enumerate(rows):
                 for j, c in r:
                     dense[i][j] = c
-            self._hecke[key] = matrix(QQ, dense)
+            T = matrix(QQ, dense)
+            T.set_immutable()
+            self._hecke[key] = T
         return self._hecke[key]
 
     T = hecke_matrix

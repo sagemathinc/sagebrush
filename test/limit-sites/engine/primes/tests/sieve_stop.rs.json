@@ -1,0 +1,7 @@
+{
+ "engine/primes/tests/sieve_stop.rs :: stop_inside_a_pass_and_a_segment :: assert_eq!(marking_polls(n, 1 << 20) - marking_polls(n, u64::MAX), 5); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "src/magma.ts :: arrow :: const MAX_CHAIN = 40; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Magma translator",
+  "reason": "the Magma translator's parser protection: a chain of calls or indexes nests its translation one level each; past the cap it is refused in words, within what the generated Python's bound allows"
+ },
+ "src/magma.ts :: constructor :: const PRINT_LEVELS = new Set([\"Default\", \"Minimal\", \"Maximal\", \"Magma\", \"Hex\", \"Latex\", \"Debug\"]); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the word Maximal (the print level's name), not a limit: nothing is refused"
+ },
+ "src/magma.ts :: constructor :: export const MAX_NESTING = 100, MAX_PY_NEST = 50, MAX_PY_BLOCKS = 90, CHAIN_FLAT = 32, MAX_OPS = 2000; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Magma translator",
+  "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
+ },
+ "src/magma.ts :: deeper :: if (++this.depth > MAX_NESTING) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Magma translator",
+  "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
+ },
+ "src/magma.ts :: postfix :: if ((this.at(\"(\") || this.at(\"[\")) && ++links > MAX_CHAIN) { #0": {
+  "class": "2",
+  "owner": "Magma translator",
+  "row": "src-15"
+ },
+ "src/magma.ts :: postfix :: this.reject(this.peek(), `a chain of more than ${MAX_CHAIN} calls or indexes is not supported yet`); #0": {
+  "class": "2",
+  "owner": "Magma translator",
+  "row": "src-15"
+ },
+ "src/magma.ts :: program :: const u = e instanceof MagmaSyntaxError && !e.verbatim ? this.unsupported(i0, this.i) : null; #0": {
+  "class": "none",
+  "owner": "Magma translator",
+  "reason": "matches 'unsupported' as a method name: chooses whether to say a construct is not supported yet, refusing nothing new"
+ },
+ "src/magma.ts :: refuse :: if (steps.length > MAX_OPS) this.refuse(TOO_LONG); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Magma translator",
+  "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
+ },
+ "src/magma.ts :: tooDeep :: const room = MAX_PY_NEST - Math.ceil(level / 5); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Magma translator",
+  "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
+ },
+ "src/magma.ts :: tooDeep :: if (level > MAX_PY_BLOCKS) return true; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Magma translator",
+  "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
+ }
+}

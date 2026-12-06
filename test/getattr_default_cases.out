@@ -1,0 +1,213 @@
+plain hit instance hasattr -> True
+plain hit instance getattr -> 2
+plain hit class attr hasattr -> True
+plain hit class attr getattr -> 1
+plain miss hasattr -> False
+plain miss getattr -> <default>
+plain method -> 3
+class hit hasattr -> True
+class hit getattr -> 1
+class miss hasattr -> False
+class miss getattr -> <default>
+class method is function hasattr -> True
+class method is function getattr -> <callable>
+class instance-only attr hasattr -> False
+class instance-only attr getattr -> <default>
+getattr None default -> None
+getattr no default -> raises AttributeError 'Plain' object has no attribute 'nope'
+hasattr non-str -> raises TypeError attribute name must be string, not 'int'
+getattr non-str -> raises TypeError attribute name must be string, not 'int'
+getattr non-str no default -> raises TypeError attribute name must be string, not 'NoneType'
+property ok hasattr -> True
+property ok getattr -> 'fine'
+property AttributeError hasattr -> False
+property AttributeError getattr -> <default>
+property AttributeError subclass hasattr -> False
+property AttributeError subclass getattr -> <default>
+property ValueError hasattr -> raises ValueError not an attribute error
+property ValueError getattr -> raises ValueError not an attribute error
+property KeyError hasattr -> raises KeyError 'k'
+property KeyError getattr -> raises KeyError 'k'
+property on class hasattr -> True
+property on class getattr -> <property>
+non-data descriptor raising hasattr -> False
+non-data descriptor raising getattr -> <default>
+data descriptor raising hasattr -> False
+data descriptor raising getattr -> <default>
+non-data descriptor on class -> 'NonDataDesc'
+data descriptor on class hasattr -> False
+data descriptor on class getattr -> <default>
+__getattr__ hit hasattr -> True
+__getattr__ hit getattr -> 'dynamic'
+__getattr__ miss hasattr -> False
+__getattr__ miss getattr -> <default>
+__getattr__ RuntimeError hasattr -> raises RuntimeError boom from __getattr__
+__getattr__ RuntimeError getattr -> raises RuntimeError boom from __getattr__
+__getattr__ subclass error hasattr -> False
+__getattr__ subclass error getattr -> <default>
+property falling back to __getattr__ hasattr -> False
+property falling back to __getattr__ getattr -> <default>
+__getattr__ calls 10
+__getattr__ not used for class hasattr -> False
+__getattr__ not used for class getattr -> <default>
+__getattr__ ZeroDivisionError hasattr -> raises ZeroDivisionError division by zero
+__getattr__ ZeroDivisionError getattr -> raises ZeroDivisionError division by zero
+__getattribute__ hit hasattr -> True
+__getattribute__ hit getattr -> 'via __getattribute__'
+__getattribute__ to __getattr__ hasattr -> True
+__getattribute__ to __getattr__ getattr -> 'via __getattr__'
+__getattribute__ miss hasattr -> False
+__getattribute__ miss getattr -> <default>
+__getattribute__ TypeError hasattr -> raises TypeError bad from __getattribute__
+__getattribute__ TypeError getattr -> raises TypeError bad from __getattribute__
+__getattribute__ always raising hasattr -> False
+__getattribute__ always raising getattr -> <default>
+slot set hasattr -> True
+slot set getattr -> 1
+slot unset hasattr -> False
+slot unset getattr -> <default>
+slot not declared hasattr -> False
+slot not declared getattr -> <default>
+slot class hasattr -> True
+slot class getattr -> <member_descriptor>
+slot unset plain getattr -> raises AttributeError 'Slotted' object has no attribute 'b'
+slot unset __getstate__ -> "(None, {'a': 1})"
+slots set __getstate__ -> "(None, {'a': 1, 'b': 2})"
+slot after del hasattr -> False
+slot after del getattr -> <default>
+slot after del __getstate__ -> "(None, {'b': 2})"
+slot unset, __getattr__ raising hasattr -> False
+slot unset, __getattr__ raising getattr -> <default>
+slot unset, __getattr__ answering hasattr -> True
+slot unset, __getattr__ answering getattr -> 'hook b'
+class pattern, slots unset -> 'neither'
+class pattern, x set -> 'x'
+class pattern, x and y set -> 'x and y'
+class pattern, x deleted -> 'neither'
+slot x deleted hasattr -> False
+slot x deleted getattr -> <default>
+property() without getter hasattr -> False
+property() without getter getattr -> <default>
+property() without getter plain getattr -> raises AttributeError property 'x' of 'NoGetter' object has no getter
+property without getter, named by __set_name__ hasattr -> False
+property without getter, named by __set_name__ getattr -> <default>
+property without getter, named, plain getattr -> raises AttributeError property 'named' of 'NoGetter' object has no getter
+property without getter, __getattr__ hasattr -> True
+property without getter, __getattr__ getattr -> 'hook x'
+property subclass without getter hasattr -> False
+property subclass without getter getattr -> <default>
+property getter raising AttributeError hasattr -> False
+property getter raising AttributeError getattr -> <default>
+property without getter on the class hasattr -> True
+property without getter on the class getattr -> <property>
+property without getter, name's __repr__ raising hasattr -> raises RuntimeError repr of the name
+property without getter, name's __repr__ raising getattr -> raises RuntimeError repr of the name
+property without getter, name's __repr__ counted, then __getattr__ -> 1
+metaclass own hasattr -> True
+metaclass own getattr -> 'own'
+metaclass attr hasattr -> True
+metaclass attr getattr -> 'from meta'
+metaclass __getattr__ hasattr -> True
+metaclass __getattr__ getattr -> 'meta __getattr__'
+metaclass miss hasattr -> False
+metaclass miss getattr -> <default>
+metaclass LookupError hasattr -> raises LookupError meta lookup
+metaclass LookupError getattr -> raises LookupError meta lookup
+metaclass instance miss hasattr -> False
+metaclass instance miss getattr -> <default>
+metaclass __getattribute__ hiding hasattr -> False
+metaclass __getattribute__ hiding getattr -> <default>
+metaclass __getattribute__ shown hasattr -> True
+metaclass __getattribute__ shown getattr -> 2
+super hit hasattr -> True
+super hit getattr -> <callable>
+super class attr hasattr -> True
+super class attr getattr -> 'battr'
+super miss hasattr -> False
+super miss getattr -> <default>
+super unbound miss hasattr -> False
+super unbound miss getattr -> <default>
+int hit hasattr -> True
+int hit getattr -> 5
+int miss hasattr -> False
+int miss getattr -> <default>
+str hit hasattr -> True
+str hit getattr -> <callable>
+str miss hasattr -> False
+str miss getattr -> <default>
+list miss hasattr -> False
+list miss getattr -> <default>
+dict hit hasattr -> True
+dict hit getattr -> <callable>
+dict miss hasattr -> False
+dict miss getattr -> <default>
+None miss hasattr -> False
+None miss getattr -> <default>
+float miss hasattr -> False
+float miss getattr -> <default>
+tuple miss hasattr -> False
+tuple miss getattr -> <default>
+type int hit hasattr -> True
+type int hit getattr -> <callable>
+type int miss hasattr -> False
+type int miss getattr -> <default>
+type type miss hasattr -> False
+type type miss getattr -> <default>
+object miss hasattr -> False
+object miss getattr -> <default>
+function hit hasattr -> True
+function hit getattr -> 'show'
+function miss hasattr -> False
+function miss getattr -> <default>
+function attr set -> 7
+builtin function miss hasattr -> False
+builtin function miss getattr -> <default>
+dunder miss hasattr -> False
+dunder miss getattr -> <default>
+dunder hit hasattr -> True
+dunder hit getattr -> <dict>
+dunder class hasattr -> True
+dunder class getattr -> <type>
+slots dict hasattr -> False
+slots dict getattr -> <default>
+module hit hasattr -> True
+module hit getattr -> 'here'
+module __getattr__ hit hasattr -> True
+module __getattr__ hit getattr -> 'lazy value'
+module __getattr__ miss hasattr -> False
+module __getattr__ miss getattr -> <default>
+module __getattr__ ImportError hasattr -> raises ImportError import failed in __getattr__
+module __getattr__ ImportError getattr -> raises ImportError import failed in __getattr__
+module plain miss hasattr -> False
+module plain miss getattr -> <default>
+module sys hit hasattr -> True
+module sys hit getattr -> <version_info>
+module sys miss hasattr -> False
+module sys miss getattr -> <default>
+module subclass __getattr__ hasattr -> True
+module subclass __getattr__ getattr -> 'submodule __getattr__'
+module subclass miss hasattr -> False
+module subclass miss getattr -> <default>
+exception hit hasattr -> True
+exception hit getattr -> <tuple>
+exception miss hasattr -> False
+exception miss getattr -> <default>
+default 0 -> 0
+default False -> False
+default empty -> ''
+exc_info kept KeyError('outer')
+match x matched
+match_args A
+no match_args TypeError Plain() accepts 0 positional sub-patterns (1 given)
+ndarray hit hasattr -> True
+ndarray hit getattr -> <tuple>
+ndarray miss hasattr -> False
+ndarray miss getattr -> <default>
+ndarray T hasattr -> True
+ndarray T getattr -> <ndarray>
+numpy module hit hasattr -> True
+numpy module hit getattr -> <type>
+numpy module miss hasattr -> False
+numpy module miss getattr -> <default>
+numpy scalar miss hasattr -> False
+numpy scalar miss getattr -> <default>

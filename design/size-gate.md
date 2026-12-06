@@ -64,6 +64,51 @@ queue the label is read from the queued pull request (`gh-readonly-queue/.../pr-
 so a track pull goes into the queue alone. Only the merger applies the label,
 only to a track's pull into master (decided by William, Nov 22 2026).
 
+### Accepted growth
+
+Growth that the merger accepts after the size checklist (the ruling on #1697,
+Nov 23 2026) is excused the same way, but only for one exact head. The acceptance
+is a comment on the pull request whose whole text is `size-accepted <sha>`, with
+the head's full 40-hex sha. It must be made by a user with write, maintain or
+admin permission on the repository. The gate reads each commenter's permission
+from the collaborators permission API with the job's token; a lookup that fails
+is not an acceptance. It doesn't use the comment's `author_association`, which
+reads a private member of the organization as `CONTRIBUTOR` (Nov 30 2026: the
+organization has no public members, so no acceptance ever passed). The
+gate reads the comments from the API when it runs, never from the event's
+payload, and matches them against the head that run measures: the pull request's
+head, or, in the merge queue, the queued pull request's head. A new push needs a
+new acceptance. In the queue, an acceptance counts only for a group of that one
+pull request. Its entry must be built on the target branch's head, and the
+queued commit's tree must be the accepted head merged onto it. The queue builds
+cumulative groups, so an acceptance in a later entry would otherwise cover an
+earlier entry's growth too. A size-accepted pull request therefore merges alone,
+as a track pull does. The `size-accepted` label is only a marker for people and no
+longer counts, because it carried over to a later push (#2315, Nov 28 2026). If
+the comments or the head can't be read, the gate fails.
+
+### Master merges into a track
+
+The other direction: a change into a track (a pull request, a queue entry or a
+push onto `track/*`) that merges master in brings every master pull request
+since the track's last sync, and each of those already passed this backstop on
+master. So such a change is also measured against the master commit it merges
+(its "side": the newest commit on `origin/master`'s first-parent line that the
+tested commit contains, when the track's base doesn't already contain it; track
+work that master merged in turn is never a side), and a bundle fails only when its
+growth is over the limit against **both** the track's base and that master
+commit. A byte present in either parent was gated where it landed. A bundle the
+master side doesn't have is the track's own, gated against the base alone.
+The size-base job builds and records the side (`side-record.json`) beside the
+base, under the same recipe and pins; a missing or mismatched side record fails
+closed, as a base record does. A change into a track that brings no new master
+commits has no side and is gated as before. When one bundle's growth is over the
+limit against both parents (the track's own growth and master's each too large
+for it), the sync fails: sync master in smaller steps, or ask the merger for a
+ruling. (Ruling by @sagebrush, Nov 26 2026,
+after a master sync into `track/numeric` carried 85 master pull requests' growth
+as one transition.)
+
 There are no stored budgets, growth markers, tightness rules, epochs, or
 old-toolchain migration builds. No allowance is carried forward or refilled.
 

@@ -3,7 +3,7 @@
 // (fromNbformat), the same cells as reading the same .ipynb file (ipynb.js fromFile); Sagebrush's own documents, and
 // anything not a notebook, left exactly as they are; a document's mode from its kernel (kernelMode).
 //   bun web/notebook/test-nbformat.mjs
-import { fromNbformat, kernelMode, cellOf } from "./nbformat.js";
+import { fromNbformat, kernelMode, cellOf, cellIdFor, withCellIds, upgradeV3Output } from "./nbformat.js";
 import { fromFile, toIpynb } from "./ipynb.js";
 
 const results = [];
@@ -66,6 +66,95 @@ check(kernelMode(nb) === "python" && kernelMode({ metadata: { kernelspec: { name
   "kernelMode: the mode a document's kernel names (sage, matlab, python), none when it names none", null);
 const back = fromNbformat(JSON.parse(toIpynb({ ...got, mode: "python" })));
 check(J(back.cells.map((c) => [c.id, c.type ?? "code", c.code])) === J(got.cells.map((c) => [c.id, c.type ?? "code", c.code])), "written as .ipynb (toIpynb) and made Sagebrush's again: the same cells", back.cells);
+
+// ---- a stored cell without an id (cellIdFor, withCellIds): given one, the same for the same notebook and place on every
+// device and load, valid for nbformat, never one the notebook already uses; cells with ids kept as they are
+{
+  const REF = "8a35a43a-a3b7-4a6a-87e1-b5d5507e1753";
+  const idless = [{ code: "a" }, { code: "b", id: "keep-me" }, { code: "c" }, { code: "d", id: 7 }, { code: "e", id: "not valid" }];
+  const once = withCellIds(REF, idless), again = withCellIds(REF, idless.map((c) => ({ ...c })));
+  check(J(once) === J(again), "the same notebook's cells given the same ids each time (another load, another device)", { once, again });
+  check(once.every((c) => /^[a-zA-Z0-9_-]{1,64}$/.test(c.id)) && new Set(once.map((c) => c.id)).size === once.length, "every id valid for nbformat, and all different", once);
+  check(once[1].id === "keep-me" && J(once.map((c) => c.code)) === J(idless.map((c) => c.code)), "a valid id kept, and every cell's text and order kept", once);
+  check(once[3].id !== 7 && once[4].id !== "not valid", "an id nbformat wouldn't take (a number, a space) replaced", once);
+  check(J(idless[0]) === J({ code: "a" }), "the cells given are not changed (a new array, new cells)", idless[0]);
+  const all = [{ id: "x1", code: "" }, { id: "x2", code: "" }];
+  check(withCellIds(REF, all) === all && withCellIds(REF, "not cells") === "not cells", "cells that all have ids, or anything not a list, given back as they are");
+  // (an id the next one would be, already taken by another cell: never given twice)
+  // (two cells with one id: the second given its own, the first keeping it; what isn't a cell left as it is)
+  const dup = withCellIds(REF, [{ code: "a", id: "same" }, { code: "b", id: "same" }]);
+  check(dup[0].id === "same" && /^[0-9a-f]{12}$/.test(dup[1].id) && dup[1].id !== "same" && dup[1].id === withCellIds(REF, [{ code: "a", id: "same" }, { code: "b", id: "same" }])[1].id, "a repeated id: the later cell given its own (the same on every load), the first keeping it", dup);
+  const odd = withCellIds(REF, [null, "ab", { code: "c" }]);
+  check(odd[0] === null && odd[1] === "ab" && /^[0-9a-f]{12}$/.test(odd[2].id), "what isn't a cell (null, a string) left as it is", odd);
+  const next = cellIdFor(REF, 0, new Set());
+  const taken = withCellIds(REF, [{ code: "first" }, { code: "second", id: next }]);
+  check(taken[1].id === next && taken[0].id !== next && /^[0-9a-f]{12}$/.test(taken[0].id), "an id another cell already has is never given: the next one is", taken);
+  const otherRef = withCellIds("another-notebook", [{ code: "a" }]);
+  check(otherRef[0].id !== once[0].id, "another notebook's first cell gets another id", { otherRef, once });
+  const used = new Set();
+  const many = Array.from({ length: 2000 }, (_, i) => cellIdFor(REF, i, used));
+  check(new Set(many).size === 2000 && used.size === 2000, "2000 cells of one notebook: 2000 different ids, each taken into `used`");
+}
+
+// nbformat 3's outputs as nbformat 4's (Codex B06-p2 F2: they were copied unchanged into a 4.5 export, schema-invalid,
+// and pyout/pyerr didn't show). The source: a notebook nbformat 5.10.4 writes and validates as 3; the reference:
+// nbformat.convert(nb, 4)'s outputs, validated as 4, but for application/json: 5.10.4 returns the v3 JSON text unparsed
+// (its upgrade_output parses it into a copy it doesn't return); Sagebrush keeps the parsed value, on purpose (v3Json).
+// Compared as JSON with keys in any order.
+{
+  const canonOf = (v) => (Array.isArray(v) ? v.map(canonOf) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonOf(v[k])])) : v);
+  const same = (a, b) => J(canonOf(a)) === J(canonOf(b));
+  const V3 = {"nbformat": 3, "nbformat_minor": 0, "worksheets": [{"cells": [{"cell_type": "code", "language": "python", "input": "x", "prompt_number": 3, "outputs": [{"output_type": "stream", "text": "warn\n", "stream": "stderr"}, {"output_type": "pyout", "metadata": {"png": {"width": 10}}, "text": "42", "png": "iVBORw0KGgo=", "html": "<b>42</b>", "latex": "$42$", "json": "{\"a\": [1, 2]}", "prompt_number": 3}, {"output_type": "display_data", "metadata": {}, "text": "pic", "svg": "<svg/>", "javascript": "1"}, {"output_type": "pyerr", "ename": "ValueError", "evalue": "bad", "traceback": ["line 1", "line 2"]}], "collapsed": false, "metadata": {}}], "metadata": {}}], "metadata": {}};
+  const REF = [{"output_type": "stream", "text": "warn\n", "name": "stderr"}, {"output_type": "execute_result", "metadata": {"image/png": {"width": 10}}, "execution_count": 3, "data": {"text/plain": "42", "text/html": "<b>42</b>", "image/png": "iVBORw0KGgo=", "text/latex": "$42$", "application/json": {"a": [1, 2]}}}, {"output_type": "display_data", "metadata": {}, "data": {"text/plain": "pic", "image/svg+xml": "<svg/>", "application/javascript": "1"}}, {"output_type": "error", "ename": "ValueError", "evalue": "bad", "traceback": ["line 1", "line 2"]}];
+  const doc = fromFile("old.ipynb", J(V3));
+  check(same(doc.cells[0].outputs, REF), "nbformat 3: each output as nbformat 4's, as nbformat's own upgrade makes it (stream name, pyout to execute_result with its data by MIME type and parsed JSON, display_data's data, pyerr to error)", doc.cells[0].outputs);
+  const out = JSON.parse(toIpynb(doc));
+  // (a stream's text exported as nbformat's list of lines, one of its two forms: joined to compare)
+  const joined = (os) => os.map((o) => (o.output_type === "stream" && Array.isArray(o.text) ? { ...o, text: o.text.join("") } : o));
+  check(out.nbformat === 4 && same(joined(out.cells[0].outputs), REF), "nbformat 3: …and exported as 4 with those outputs", out.cells[0].outputs);
+  const viaNb = fromNbformat({ nbformat: 3, nbformat_minor: 0, metadata: {}, cells: V3.worksheets[0].cells });
+  check(same(viaNb.cells[0].outputs, REF), "nbformat 3 written as cells (fromNbformat): the same outputs", viaNb.cells[0].outputs);
+  // (nbformat 4's outputs untouched: display_data and execute_result already keep their data)
+  const v4 = fromFile("new.ipynb", J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", id: "a", metadata: {}, source: "x", execution_count: 1, outputs: REF }] }));
+  check(same(v4.cells[0].outputs, REF), "nbformat 4: the outputs exactly as written (not upgraded again)", v4.cells[0].outputs);
+}
+
+// nbformat 3 outputs nbformat's way in the corners (Codex review of the above: HOLD H1, H2). Each reference is nbformat
+// 5.10.4's upgrade_output of the same output (application/json parsed, as above), the inputs a valid v3 notebook's unless
+// said.
+{
+  const canonOf = (v) => (Array.isArray(v) ? v.map(canonOf) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonOf(v[k])])) : v);
+  const same = (a, b) => J(canonOf(a)) === J(canonOf(b));
+  const nb3 = (outputs) => J({ nbformat: 3, nbformat_minor: 0, metadata: {}, worksheets: [{ metadata: {}, cells: [{ cell_type: "code", language: "python", input: "1", prompt_number: 1, collapsed: false, metadata: {}, outputs }] }] });
+  const outOf = (o) => fromFile("old.ipynb", nb3([o])).cells[0].outputs[0];
+  for (const t of ["pyout", "display_data"]) {
+    const n = t === "pyout" ? { prompt_number: 1 } : {}, top = (data, md = {}) => (t === "pyout" ? { output_type: "execute_result", metadata: md, execution_count: 1, data } : { output_type: "display_data", metadata: md, data });
+    // (H1: a short key and its MIME type both given: the short one's value, in either order, as to_mime_key's pass after)
+    for (const o of [{ output_type: t, ...n, metadata: { png: { width: 1 }, "image/png": { width: 2 } }, text: "SHORT", "text/plain": "FULL" }, { output_type: t, ...n, metadata: { "image/png": { width: 2 }, png: { width: 1 } }, "text/plain": "FULL", text: "SHORT" }])
+      check(same(outOf(o), top({ "text/plain": "SHORT" }, { "image/png": { width: 1 } })), `nbformat 3 ${t}: given text and text/plain (and png and image/png in its metadata), the short key's value, in either order`, [Object.keys(o), outOf(o)]);
+    // (H2: JSON that isn't refused, as nbformat's json.loads raises; JSON with NaN, as Python writes it, kept as its text)
+    for (const json of ["{broken", "", "[1,]"]) {
+      let msg = "";
+      try { fromFile("old.ipynb", nb3([{ output_type: t, ...n, metadata: {}, json }])); } catch (e) { msg = e.message; }
+      check(/^an nbformat 3 output's json is not JSON: /.test(msg), `nbformat 3 ${t}: json ${J(json)} refused, as nbformat refuses it`, msg);
+    }
+    check(same(outOf({ output_type: t, ...n, metadata: {}, json: '{"x": NaN, "y": [-Infinity, "NaN"]}' }), top({ "application/json": '{"x": NaN, "y": [-Infinity, "NaN"]}' })), `nbformat 3 ${t}: json with NaN and -Infinity (Python's json) kept as its text`);
+    for (const json of ["1e400", "-1e400", '{"v": 1e400}', '[1, [-1e400]]'])
+      check(same(outOf({ output_type: t, ...n, metadata: {}, json }), top({ "application/json": json })), `nbformat 3 ${t}: json ${json} (past a double's range) kept as its text, not written as null`, outOf({ output_type: t, ...n, metadata: {}, json }));
+    check(same(outOf({ output_type: t, ...n, metadata: {}, json: '"word"' }), top({ "application/json": "word" })), `nbformat 3 ${t}: json of a string, the string`);
+    // (an unknown key into data, as nbformat moves every key but output_type, execution_count and metadata)
+    check(same(outOf({ output_type: t, ...n, metadata: {}, text: "x", custom: "KEEP" }), top({ "text/plain": "x", custom: "KEEP" })), `nbformat 3 ${t}: an unknown key kept, in data`);
+  }
+  // (not valid v3, but nbformat's answer: prompt_number is pyout's; execution_count is never data, pyout's its prompt_number)
+  check(same(upgradeV3Output({ output_type: "display_data", metadata: {}, text: "x", prompt_number: 17, execution_count: 9 }), { output_type: "display_data", metadata: {}, execution_count: 9, data: { "text/plain": "x", prompt_number: 17 } }), "nbformat 3 display_data: its prompt_number in data, an execution_count kept outside it");
+  check(same(upgradeV3Output({ output_type: "pyout", metadata: {}, text: "x", prompt_number: 3, execution_count: 9 }), { output_type: "execute_result", metadata: {}, execution_count: 3, data: { "text/plain": "x" } }), "nbformat 3 pyout: the execution_count its prompt_number");
+  let msg = "";
+  try { upgradeV3Output({ output_type: "pyout", metadata: {}, json: { x: 1 } }); } catch (e) { msg = e.message; }
+  check(msg === "an nbformat 3 output's json is JSON text, not object", "nbformat 3: json that isn't text refused, as nbformat refuses it", msg);
+  check(same(upgradeV3Output({ output_type: "display_data", metadata: {}, png: new TextEncoder().encode("AQID") }), { output_type: "display_data", metadata: {}, data: { "image/png": "AQID" } }), "nbformat 3: a PNG as bytes (v2's) as its text");
+  // (a stream's name its stream's, as nbformat pops it; no stream, stdout)
+  check(same(upgradeV3Output({ output_type: "stream", text: "x", name: "stdout", stream: "stderr" }), { output_type: "stream", text: "x", name: "stderr" }) && same(upgradeV3Output({ output_type: "stream", text: "x" }), { output_type: "stream", text: "x", name: "stdout" }), "nbformat 3 stream: its name its stream's (none, stdout)");
+}
 
 const bad = results.filter(([ok]) => !ok);
 if (bad.length) { console.log(`FAIL: ${bad.length} of ${results.length}`); process.exit(1); }

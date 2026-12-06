@@ -1,0 +1,345 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== int-q
+[(-0.001, 8.0], (-0.001, 8.0], (-0.001, 8.0], (8.0, 16.0], (8.0, 16.0],
+ (16.0, 24.0], (16.0, 24.0], (24.0, 32.0], (24.0, 32.0]]
+Categories (4, interval[float64, right]): [(-0.001, 8.0] < (8.0, 16.0] <
+                                           (16.0, 24.0] < (24.0, 32.0]]
+== int-q-repr-str
+'[(-0.001, 8.0], (-0.001, 8.0], (-0.001, 8.0], (8.0, 16.0], (8.0, 16.0],\n (16.0, 24.0], (16.0, 24.0], (24.0, 32.0], (24.0, 32.0]]\nCategories (4, interval[float64, right]): [(-0.001, 8.0] < (8.0, 16.0] <\n                                           (16.0, 24.0] < (24.0, 32.0]]'
+== int-q-parts
+([0, 0, 0, 1, 1, 2, 2, 3, 3], ['(-0.001, 8.0]', '(8.0, 16.0]', '(16.0, 24.0]', '(24.0, 32.0]'], True, 'int8')
+== int-q-ends
+[('float64', '-0x1.0624dd2f1a9fcp-10', '0x1.0000000000000p+3', 'right'), ('float64', '0x1.0000000000000p+3', '0x1.0000000000000p+4', 'right'), ('float64', '0x1.0000000000000p+4', '0x1.8000000000000p+4', 'right'), ('float64', '0x1.8000000000000p+4', '0x1.0000000000000p+5', 'right')]
+== quantile-list
+([0, 1, 1, 1, 1, 2, 2, 2, 3], ['(-0.001, 3.2]', '(3.2, 16.0]', '(16.0, 28.8]', '(28.8, 32.0]'], True, 'int8')
+== quantile-array
+([0, 0, 0, 0, 0, 1, 1, 1, 1], ['(-0.001, 16.0]', '(16.0, 32.0]'], True, 'int8')
+== quantile-tuple
+([0, 0, 0, 0, 0, 0, 0, 0, 0], ['(-0.001, 32.0]'], True, 'int8')
+== many-q
+[('float64', '-0x1.0624dd2f1a9fcp-10', '0x1.3cccccccccccdp+3', 'right'), ('float64', '0x1.3cccccccccccdp+3', '0x1.3cccccccccccdp+4', 'right'), ('float64', '0x1.3cccccccccccdp+4', '0x1.db33333333333p+4', 'right'), ('float64', '0x1.db33333333333p+4', '0x1.3cccccccccccdp+5', 'right'), ('float64', '0x1.3cccccccccccdp+5', '0x1.8c00000000000p+5', 'right'), ('float64', '0x1.8c00000000000p+5', '0x1.db33333333333p+5', 'right'), ('float64', '0x1.db33333333333p+5', '0x1.1533333333333p+6', 'right'), ('float64', '0x1.1533333333333p+6', '0x1.3cccccccccccdp+6', 'right'), ('float64', '0x1.3cccccccccccdp+6', '0x1.6466666666666p+6', 'right'), ('float64', '0x1.6466666666666p+6', '0x1.8c00000000000p+6', 'right')]
+== q-7
+(['0x0.0p+0', '0x1.ecccccccccccep+2', '0x1.ecccccccccccep+3', '0x1.719999999999ap+4', '0x1.ecccccccccccep+4', '0x1.3400000000000p+5', '0x1.719999999999ap+5', '0x1.af33333333334p+5'], 'float64')
+== q-100
+['0x0.0p+0', '0x1.d9205bc01a36fp+1', '0x1.d9205bc01a36fp+2', '0x1.62d844d013a92p+3', '0x1.d9205bc01a36fp+3', '0x1.27b4395810625p+4', '0x1.62d844d013a92p+4', '0x1.9dfc504816f02p+4', '0x1.d9205bc01a36fp+4', '0x1.0a22339c0ebedp+5', '0x1.27b4395810625p+5', '0x1.45463f141205cp+5']
+== thirds-edges
+(['0x0.0p+0', '0x1.fffffffffffffp+1', '0x1.9555555555554p+3', '0x1.7000000000000p+4'], 'float64')
+== negative-floats
+[('float64', '-0x1.c020c49ba5e35p+1', '-0x1.ab020c49ba5e3p-2', 'right'), ('float64', '-0x1.ab020c49ba5e3p-2', '0x1.eac083126e979p+0', 'right'), ('float64', '0x1.eac083126e979p+0', '0x1.2000000000000p+3', 'right')]
+== small-floats
+[('float64', '0x0.0p+0', '0x1.54c985f06f694p-10', 'right'), ('float64', '0x1.54c985f06f694p-10', '0x1.0624dd2f1a9fcp-8', 'right')]
+== tiny-spread
+[('float64', '0x1.fff2e48e8a71ep-1', '0x1.00068db8bac71p+0', 'right'), ('float64', '0x1.00068db8bac71p+0', '0x1.000d1b71758e2p+0', 'right'), ('float64', '0x1.000d1b71758e2p+0', '0x1.0013a92a30553p+0', 'right')]
+== large
+[('float64', '0x1.e847fff7ced91p+19', '0x1.4fb1800000000p+21', 'right'), ('float64', '0x1.4fb1800000000p+21', '0x1.ba81400000000p+22', 'right')]
+== precision-1
+[(-0.1, 0.3], (-0.1, 0.3], (0.3, 0.7], (0.3, 0.7], (0.7, 1.0], (0.7, 1.0]]
+Categories (3, interval[float64, right]): [(-0.1, 0.3] < (0.3, 0.7] < (0.7, 1.0]]
+== precision-0
+[('float64', '-0x1.0000000000000p+0', '0x1.e000000000000p+3', 'right'), ('float64', '0x1.e000000000000p+3', '0x1.e000000000000p+4', 'right')]
+== zero-edge
+[('float64', '-0x1.0020c49ba5e35p+1', '0x0.0p+0', 'right'), ('float64', '0x0.0p+0', '0x1.0000000000000p+1', 'right')]
+== tuple-input
+([0, 0, 1, 1], ['(0.999, 2.5]', '(2.5, 4.0]'], True, 'int8')
+== range-input
+([0, 0, 1, 2, 3], ['(-0.001, 1.0]', '(1.0, 2.0]', '(2.0, 3.0]', '(3.0, 4.0]'], True, 'int8')
+== bool-input
+[(-0.001, 1.0], (-0.001, 1.0], (-0.001, 1.0], (-0.001, 1.0]]
+Categories (1, interval[float64, right]): [(-0.001, 1.0]]
+== float-nan-list
+[(0.999, 3.0], NaN, (0.999, 3.0], NaN, (3.0, 5.0]]
+Categories (2, interval[float64, right]): [(0.999, 3.0] < (3.0, 5.0]]
+== float-nan-codes
+([0, -1, 0, -1, 1], ['(0.999, 3.0]', '(3.0, 5.0]'], True, 'int8')
+== unsorted
+([4, 0, 3, 1, 2], ['(0.999, 1.8]', '(1.8, 2.6]', '(2.6, 3.4]', '(3.4, 4.2]', '(4.2, 5.0]'], True, 'int8')
+== outside-partial
+([-1, -1, 0, 0, 0, 0, 0, 0, -1, -1], ['(1.7990000000000002, 7.2]'], True, 'int8')
+== index-input
+[(1.999, 6.0], (1.999, 6.0], (1.999, 6.0], (6.0, 10.0], (6.0, 10.0]]
+Categories (2, interval[float64, right]): [(1.999, 6.0] < (6.0, 10.0]]
+== series
+
+a    (0.999, 4.333]
+b    (0.999, 4.333]
+c    (4.333, 7.667]
+d    (4.333, 7.667]
+e     (7.667, 11.0]
+f     (7.667, 11.0]
+Name: x, dtype: category
+Categories (3, interval[float64, right]): [(0.999, 4.333] < (4.333, 7.667] <
+                                           (7.667, 11.0]]
+== series-dtype
+CategoricalDtype(categories=[(0.999, 4.333], (4.333, 7.667], (7.667, 11.0]], ordered=True, categories_dtype=interval[float64, right])
+== series-categories
+IntervalIndex([(0.999, 4.333], (4.333, 7.667], (7.667, 11.0]],
+              dtype='interval[float64, right]')
+== series-codes
+
+a    0
+b    0
+c    1
+d    1
+e    2
+f    2
+dtype: int8
+== series-labels
+
+a    lo
+b    lo
+c    lo
+d    hi
+e    hi
+f    hi
+Name: x, dtype: category
+Categories (2, str): ['lo' < 'hi']
+== series-labels-false
+
+a    0
+b    0
+c    0
+d    1
+e    1
+f    1
+Name: x, dtype: int64
+== series-missing
+
+0             NaN
+1    (0.999, 2.0]
+2    (0.999, 2.0]
+3      (2.0, 3.0]
+4             NaN
+dtype: category
+Categories (2, interval[float64, right]): [(0.999, 2.0] < (2.0, 3.0]]
+== series-missing-false
+
+0    NaN
+1    0.0
+2    0.0
+3    1.0
+4    NaN
+dtype: float64
+== series-unchanged
+
+a     1
+b     3
+c     5
+d     7
+e     9
+f    11
+Name: x, dtype: int64
+== series-retbins
+(a    (0.999, 6.0]
+b    (0.999, 6.0]
+c    (0.999, 6.0]
+d     (6.0, 11.0]
+e     (6.0, 11.0]
+f     (6.0, 11.0]
+Name: x, dtype: category
+Categories (2, interval[float64, right]): [(0.999, 6.0] < (6.0, 11.0]], array([ 1.,  6., 11.]))
+== frame-column
+
+   v             b
+0  3    (2.5, 5.0]
+1  1  (0.999, 2.5]
+2  2  (0.999, 2.5]
+3  5    (2.5, 5.0]
+== frame-column-dtypes
+
+v       int64
+b    category
+dtype: object
+== labels-false
+array([0, 0, 0, 1, 1, 2, 2, 3, 3])
+== labels-false-dtype
+'int64'
+== labels-false-nan
+array([ 0., nan,  1.])
+== labels-strings
+['a', 'a', 'a', 'b', 'b', 'b', 'c', 'c', 'c']
+Categories (3, str): ['a' < 'b' < 'c']
+== labels-ints
+[20, 20, 20, 20, 20, 10, 10, 10, 10]
+Categories (2, int64): [20 < 10]
+== labels-floats
+Index([0.5, 1.5], dtype='float64')
+== labels-array
+([0, 0, 0, 0, 0, 1, 1, 1, 1], ['7', '8'], True, 'int8')
+== labels-index
+([0, 0, 0, 0, 0, 1, 1, 1, 1], ['x', 'y'], True, 'int8')
+== labels-tuple
+([0, 0, 0, 0, 0, 1, 1, 1, 1], ['x', 'y'], True, 'int8')
+== labels-retbins
+(['x', 'x', 'x', 'x', 'x', 'y', 'y', 'y', 'y']
+Categories (2, str): ['x' < 'y'], array([ 0., 16., 32.]))
+== interval
+Interval(-0.001, 8.0, closed='right')
+== interval-str
+'(-0.001, 8.0]'
+== interval-fields
+(np.float64(-0.001), np.float64(8.0), 'right', np.float64(3.9995), np.float64(8.001), False, True, True, False)
+== interval-contains
+(False, True, True, False)
+== interval-eq
+True
+== interval-hash
+True
+== interval-new
+Interval(0, 5, closed='both')
+== interval-new-str
+'[0, 5)'
+== interval-new-bad
+!! ValueError: left side of interval must be <= right side
+== interval-new-closed
+!! ValueError: invalid option for 'closed': up
+== interval-isinstance
+True
+== intervalindex
+IntervalIndex([(-0.001, 8.0], (8.0, 16.0], (16.0, 24.0], (24.0, 32.0]],
+              dtype='interval[float64, right]')
+== intervalindex-type
+<class 'pandas.IntervalIndex'>
+== intervalindex-closed
+'right'
+== intervalindex-left
+Index([-0.001, 8.0, 16.0, 24.0], dtype='float64')
+== intervalindex-right
+Index([8.0, 16.0, 24.0, 32.0], dtype='float64')
+== intervalindex-slice
+IntervalIndex([(8.0, 16.0], (16.0, 24.0]], dtype='interval[float64, right]')
+== intervalindex-len
+4
+== intervaldtype
+interval[float64, right]
+== intervaldtype-str
+'interval[float64, right]'
+== intervaldtype-subtype
+dtype('float64')
+== intervaldtype-eq
+True
+== categorical-getitem
+(nan, Interval(24.0, 32.0, closed='right'))
+== categorical-slice
+[(-0.001, 8.0], (8.0, 16.0], (8.0, 16.0]]
+Categories (4, interval[float64, right]): [(-0.001, 8.0] < (8.0, 16.0] <
+                                           (16.0, 24.0] < (24.0, 32.0]]
+== categorical-shape
+(9,)
+== categorical-dtype
+CategoricalDtype(categories=[(-0.001, 8.0], (8.0, 16.0], (16.0, 24.0], (24.0, 32.0]], ordered=True, categories_dtype=interval[float64, right])
+== dup-raise
+!! ValueError: Bin edges must be unique: Index([1.0, 1.0, 1.0, 1.75, 3.0], dtype='float64').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== dup-drop
+([(0.999, 1.75], (0.999, 1.75], (0.999, 1.75], (0.999, 1.75], (1.75, 3.0],
+ (1.75, 3.0]]
+Categories (2, interval[float64, right]): [(0.999, 1.75] < (1.75, 3.0]], array([1.  , 1.75, 3.  ]))
+== dup-two-edges
+([(4.999, 5.0], (4.999, 5.0], (4.999, 5.0]]
+Categories (1, interval[float64, right]): [(4.999, 5.0]], array([5., 5.]))
+== dup-constant-drop
+([NaN, NaN, NaN]
+Categories (0, interval[float64, right]): [], array([5.]))
+== empty-raise
+!! ValueError: Bin edges must be unique: Index([nan, nan, nan], dtype='float64').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== empty-drop
+([], Categories (0, interval[float64, right]): [], array([nan]))
+== all-nan-drop
+
+0    NaN
+1    NaN
+dtype: category
+Categories (0, interval[float64, right]): []
+== one-value
+!! ValueError: Bin edges must be unique: Index([1.5, 1.5, 1.5], dtype='float64').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== bad-duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== bad-labels-true
+!! ValueError: Bin labels must either be False, None or passed in as a list-like argument
+== bad-labels-str
+!! ValueError: Bin labels must either be False, None or passed in as a list-like argument
+== bad-labels-count
+!! ValueError: Bin labels must be one fewer than the number of bin edges
+== bad-labels-dup
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-q-zero
+!! ValueError: `q` should be a positive integer.
+== bad-q-float
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== bad-q-str
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== bad-q-bool
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== bad-quantile-range
+!! ValueError: percentiles should all be in the interval [0, 1]
+== bad-quantile-nan
+!! ValueError: percentiles should all be in the interval [0, 1]
+== bad-quantile-order
+!! ValueError: left side of interval must be <= right side; offending intervals (position: interval): 1: (24.0, 8.0)
+== bad-quantile-orders
+!! ValueError: left side of interval must be <= right side; offending intervals (position: interval): 1: (4.0, 2.0), 3: (5.5, 1.5)
+== bad-quantile-order-false
+array([0, 0, 0, 2, 2, 2, 2, 2, 2])
+== bad-2d
+!! ValueError: Input array must be 1 dimensional
+== bad-nested
+!! ValueError: Input array must be 1 dimensional
+== bad-strings
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== bad-strings-series
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== bad-strings-q
+!! ValueError: `q` should be a positive integer.
+== bad-scalar
+!! ValueError: Input array must be 1 dimensional
+== bad-str-x
+!! ValueError: Input array must be 1 dimensional
+== bad-set
+!! ValueError: Input array must be 1 dimensional
+== pickle-str-series
+['x']
+== pickle-str-series-dtype
+'str'
+== pickle-cat-accessor-class
+True
+== pickle-qcut-cat-accessor-class
+True
+== pickle-dtype-class
+True
+== pickle-str-dtype-class
+[True, True, True]
+== pickle-str-dtype-instances
+(True, True, True)
+== pickle-str-series-ops
+['x!', 'y!']
+== pickle-str-dtype-own-dispatch-table
+(True, True, ['q'])
+== str-dtype-abc-mixin
+True
+== str-dtype-constructor
+(True, True, True)
+== str-dtype-bad-storage
+!! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
+== str-dtype-bad-na
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 0
+== str-dtype-no-args
+(['x'], True)

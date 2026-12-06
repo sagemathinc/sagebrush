@@ -192,7 +192,9 @@ for label, v in [
     roundtrip("Magma " + label, v, "magma")
 roundtrip("Magma a tuple", M.MTuple((1, "a")), "magma", {"magma": Exception("universe")})
 refused("Magma a real of RealField(30) a double can't hold", M.MReal.of(S.QQ(1) / 3, 30), "magma", "RealField(15)")
-refused("Magma a polynomial in an unnamed variable", M.PolynomialRing(M.Rationals()).gen(), "magma", "name the ring's variables")
+# (a ring of its own, never named: PolynomialRing(Rationals()) and PolynomialRing(Integers()) are the session's one
+# ring each, as Magma's are, and by now named, w above and t by the Sage rows decoded into Magma)
+refused("Magma a polynomial in an unnamed variable", M._MPolyRingZQ(S.QQ, "$.1").gen(), "magma", "name the ring's variables")
 
 # ---- MATLAB's (arrays stored with their axes reversed: [1 2 3; 4 5 6] is stored (3, 2))
 A = L._box(np.ascontiguousarray(np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]).T))
@@ -340,15 +342,51 @@ report(work <= 2 * nodes + 64, "its work linear: %d node visits for %d nodes (at
 # any machine (on the test VMs the ratio is 10 to 11, and 10 to 12 with 4 or
 # 8 copies sharing 2 CPUs, whose CPU times stay 5 to 6 s; the coercion into Q
 # made 3 times as costly gives 29, 10 times 92).
-# Absolute: a ceiling for a hang, 60 s scaled by SAGEBRUSH_TIME_SCALE as the
+# The bound stays 25 everywhere, never scaled (a scaled bound let a nearly 2x
+# slower coercion pass at SAGEBRUSH_TIME_SCALE=2: Codex on #3762).  A shared CI
+# runner's noise is met by measuring again instead: GitHub's runners measured
+# 20.0 passing and 25.7 failing (merge group 47319457709), where the ratio's two
+# decodes share the CPUs with the other shards' tests; so a ratio above the bound
+# is measured twice more, flat decodes around the nested one each time, and the
+# lowest ratio is the one bounded.  A slower step is slower every time; noise
+# isn't.
+# Absolute: a ceiling for a hang (the first decode's), 60 s scaled by SAGEBRUSH_TIME_SCALE as the
 # other limits are.  (It was 60 s of wall-clock time: on GitHub's 4-CPU
 # runners, where the test runner runs this beside catalog gate 3 and other
 # tests, the decode took up to 62.6 s of wall-clock time, against 3.8 s on
 # the test VMs.)
 import os
-limit = 60 * (float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1))
-report(took <= 25 * base, "and at most 25 times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (took, took / base, base))
-report(took < limit, "and within %d s of CPU time (here %.1f s)" % (limit, took))
+scale = float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1)
+limit = 60 * scale
+ratio_bound = 25
+# (the hang ceiling is the first decode's own time, never a later one's; each
+# measurement again decodes integers it hasn't seen, N * again onward, so that
+# nothing the first decode left behind, a cache of conversions say, makes a
+# later one fast: Codex on #3762)
+first = took
+
+
+def flat_time(xs):
+    t = time.process_time()
+    _sbx.decode(xs, "magma")
+    return time.process_time() - t
+
+
+for again in (1, 2):
+    if took <= ratio_bound * base:
+        break
+    ints_k = {"t": "list", "v": [{"t": "int", "v": str(N * again + k)} for k in range(N)]}
+    data_k = {"t": "list", "v": [nest(30, ints_k), nest(30, {"t": "list", "v": [{"t": "rat", "v": "1/3"}]})]}
+    b1 = flat_time(ints_k)
+    t0 = time.process_time()
+    _sbx.decode(data_k, "magma")
+    t = time.process_time() - t0
+    b = (b1 + flat_time(ints_k)) / 2
+    print("SBXAGAIN " + json.dumps({"again": again, "took_s": t, "base_s": b, "ratio": t / b}))
+    if t / b < took / base:
+        took, base = t, b
+report(took <= ratio_bound * base, "and at most %g times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (ratio_bound, took, took / base, base))
+report(first < limit, "and within %d s of CPU time (here %.1f s)" % (limit, first))
 # (a list refused early: its first two elements already have no universe, the rest never visited)
 bad = {"t": "list", "v": [{"t": "int", "v": "1"}, {"t": "str", "v": "a"}, ints]}
 try:

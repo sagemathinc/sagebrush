@@ -1,0 +1,7 @@
+{
+ "engine/group/src/embed.rs :: maximal_transitive :: pub fn maximal_transitive(a: &Ambient, candidates: &[Group], gens: &[Vec<Perm>], counts: &[Vec<(Vec<usize>, usize)>]) -> Result<Vec<(usize, Perm)>, String> { #0": {
+  "class": "none",
+  "owner": "permutation groups (engine/group)",
+  "reason": "maximal_transitive's signature and an example's call (re-spelled for the fallible group API): the word maximal, not a limit"
+ }
+}

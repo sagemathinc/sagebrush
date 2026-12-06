@@ -12,8 +12,9 @@ MATLAB is a registered trademark of The MathWorks, Inc.
 :::
 
 *Code: `src/matlab.ts` (the translator), `lib/_matlab.py` (the runtime),
-`lib/_matlab_plot.py` (graphics), `lib/_matlab_mat.py` (`.mat` files).
-Design notes: `design/matlab.md`. About 13,700 lines in all.*
+`lib/_matlab_plot.py` (graphics), `lib/_matlab_mat.py` (`.mat` files),
+and the other `lib/_matlab_*.py` modules (ODE solvers, sparse matrices
+and more). Design notes: `design/matlab.md`. About 32,700 lines in all.*
 
 Type this into a Sagebrush notebook in MATLAB mode:
 
@@ -107,6 +108,15 @@ not, which is correct but sometimes slower.
 **Growing arrays.** `x(end+1) = v` in a loop is quadratic if done
 naively. Sagebrush grows such arrays into a buffer that doubles, as a
 Python list does.
+
+**Array size.** As in MATLAB, a request for an array of $2^{48}$ bytes or
+more is refused (`MATLAB:pmaxsize`) before anything is allocated. Below
+that, an array is made if the host's memory allows it, so Sagebrush sets no
+size limit of its own. When an array of 5 GB or more doesn't fit, the error
+carries the identifier and message MATLAB gives for its default array-size
+preference (`MATLAB:array:SizeLimitExceeded`), so code written to catch
+that still works. A smaller array that doesn't fit is out of memory
+(`MATLAB:nomem`).
 
 **Classes.**
 - Character vectors, `string` arrays, cells, structs and function handles
@@ -209,7 +219,7 @@ it prints differently (`x = 5` on one line, narrower columns), so the
 tests print values through a small neutral printer:
 
 - class, size, and `mat2str(x, 17)`, exact to the last bit;
-- 12 test files are compared with Octave this way, and 3 more, of
+- 38 test files are compared with Octave this way, and 14 more, of
   MATLAB's own output, are checked by hand.
 
 Where MATLAB and Octave disagree, Sagebrush follows MATLAB:
@@ -243,8 +253,7 @@ yet. The most common are:
 - `table` and `readtable`;
 - `graph` and `digraph`;
 - `datetime` and `categorical`;
-- `polarplot`;
-- ODE solvers.
+- `polarplot`.
 
 Many of the rest belong to toolboxes. Of the runnable examples that fail,
 most use syntax not yet supported (`classdef`, `!` shell commands) or need
@@ -252,7 +261,8 @@ sample data files that come with MATLAB.
 
 **Not yet:**
 - `classdef`, tables, `datetime` and `categorical`;
-- ODE solvers;
+- ODE solvers other than `ode45` and `ode23`: `ode113`, `ode78`, `ode89`,
+  and the stiff `ode15s` and `ode23s`;
 - lighting in 3-D.
 
 Speed has not been benchmarked: vectorized code runs on Sagebrush's numpy,

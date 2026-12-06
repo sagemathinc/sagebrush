@@ -1,0 +1,32 @@
+{
+ "engine/web/tests/series_ops.rs :: caps_name_the_limit_and_the_way_around :: fn caps_name_the_limit_and_the_way_around() { #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/series_ops.rs :: closed_forms_at_the_corners :: assert!(sp <= sigma_op.peak && sw <= zseries::WORK_MAX); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/series_ops.rs :: closed_forms_at_the_corners :: assert!(work <= zseries::WORK_MAX); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/series_ops.rs :: closed_forms_at_the_corners :: if req > mul_op.max_request as u64 { #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/series_ops.rs :: closed_forms_at_the_corners :: let csv = |t: usize, d: usize| Csv { text: \"\", tokens: t, max_digits: d, limbs: (t * d.div_ceil(16)) as u64, all_zero: false, valuation: 0 }; #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/series_ops.rs :: closed_forms_at_the_corners :: let den = |d: usize| Csv { text: \"\", tokens: 1, max_digits: d, limbs: d.div_ceil(16) as u64, all_zero: false, valuation: 0 }; #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ }
+}

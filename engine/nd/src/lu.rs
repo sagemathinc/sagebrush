@@ -58,7 +58,7 @@ fn swap_rows(a: &mut [f64], lda: usize, cols: usize, i: usize, p: usize) {
 
 /// Apply interchanges `ipiv[k0..k1]` (row k with row ipiv[k], in order) to `cols` columns (dlaswp): column by
 /// column, so each column's swaps touch contiguous memory; the same result as swapping whole rows in order.
-fn laswp(a: &mut [f64], lda: usize, cols: usize, ipiv: &[usize], k0: usize, k1: usize) {
+pub(crate) fn laswp(a: &mut [f64], lda: usize, cols: usize, ipiv: &[usize], k0: usize, k1: usize) {
     for j in 0..cols {
         let col = &mut a[j * lda..];
         for k in k0..k1 {
@@ -317,15 +317,17 @@ pub(crate) fn lower_unit_col(l: &[f64], ldl: usize, n: usize, col: &mut [f64]) {
 }
 
 /// One column of X := U^-1 X (non-unit upper) by back substitution, blocked by four from the bottom: each
-/// block's rows by plain substitution (a zero x_k skips its division and update, as dtrsm), the rows above by
-/// one fused update over the block's columns in decreasing order. The bits are plain back substitution's.
+/// block's rows by plain substitution (a zero x_k skips its division and update, as dtrsm, except over a zero
+/// u_kk: there 0 / 0 is the NaN [`Status::Singular`] promises, carried up as OpenBLAS's dgetrs carries it), the
+/// rows above by one fused update over the block's columns in decreasing order. The bits are plain back
+/// substitution's.
 #[inline(always)]
 pub(crate) fn upper_col(u: &[f64], ldu: usize, n: usize, col: &mut [f64]) {
     let mut kend = n;
     while kend > 0 {
         let k0 = kend.saturating_sub(SMALL_NB);
         for k in (k0..kend).rev() {
-            if col[k] != 0.0 {
+            if col[k] != 0.0 || u[k + k * ldu] == 0.0 {
                 col[k] /= u[k + k * ldu];
                 let xk = col[k];
                 for i in k0..k {
@@ -384,7 +386,7 @@ fn trsm_lower_unit(kern: Kernel, l: &[f64], ldl: usize, n: usize, x: &mut [f64],
 
 /// X := U^-1 X for the n x n upper triangle of `u` (non-unit diagonal) and the n x r X: bottom first, then the
 /// top updated, then the top (dtrsm, left, upper, no transpose, non-unit; a zero x_k skips its division, as
-/// the reference BLAS does). `tmp` holds at least (n - n / 2) * r elements.
+/// the reference BLAS does, unless u_kk is 0: [`upper_col`]). `tmp` holds at least (n - n / 2) * r elements.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn trsm_upper(kern: Kernel, u: &[f64], ldu: usize, n: usize, x: &mut [f64], ldx: usize, r: usize, tmp: &mut [f64], scratch: &mut [f64]) {
     if n == 0 || r == 0 {
@@ -650,7 +652,7 @@ fn upper_pairs2(u: &[f64], ldu: usize, n: usize, x: &mut [f64], ldx: usize, r: u
             let k0 = kend.saturating_sub(SMALL_NB);
             for col in [&mut *c, &mut *d] {
                 for k in (k0..kend).rev() {
-                    if col[k] != 0.0 {
+                    if col[k] != 0.0 || u[k + k * ldu] == 0.0 {
                         col[k] /= u[k + k * ldu];
                         let xk = col[k];
                         for i in k0..k {
@@ -1171,12 +1173,12 @@ pub(crate) mod tests {
             assert!(p.iter().zip(&q).all(|(a, b)| a.to_bits() == b.to_bits()), "lower n={n}");
             // upper non-unit: plain
             let mut p = x0.clone();
-            for k in (0..n).rev() { if p[k] != 0.0 { p[k] /= t[k + k * n]; let xk = p[k]; for i in 0..k { p[i] -= xk * t[i + k * n]; } } }
+            for k in (0..n).rev() { if p[k] != 0.0 || t[k + k * n] == 0.0 { p[k] /= t[k + k * n]; let xk = p[k]; for i in 0..k { p[i] -= xk * t[i + k * n]; } } }
             let mut q = x0.clone();
             upper_col(&t, n, n, &mut q);
             if n > 6 {
-                // (and the case where the skip decides: a zero diagonal at row 4 with x_4 = 0 and nothing above it
-                // to change that; plain substitution leaves x_4 = 0, a division would make it 0 / 0 = NaN)
+                // (and the case where the skip would decide: a zero diagonal at row 4 with x_4 = 0 and nothing above
+                // it to change that; a singular solve's X has division's result there, 0 / 0 = NaN, B157 #5)
                 let mut tz = t.clone();
                 for k in 5..n {
                     tz[4 + k * n] = 0.0;
@@ -1185,7 +1187,7 @@ pub(crate) mod tests {
                 xz[4] = 0.0;
                 let mut q2 = xz.clone();
                 upper_col(&tz, n, n, &mut q2);
-                assert_eq!(q2[4], 0.0, "upper n={n}: x_4 must stay 0");
+                assert!(q2[4].is_nan(), "upper n={n}: x_4 must be 0 / 0");
             }
             assert!(p.iter().zip(&q).all(|(a, b)| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())), "upper n={n}");
         }
@@ -1228,12 +1230,13 @@ pub(crate) mod tests {
         y
     }
 
-    /// Plain back substitution, non-unit upper (a zero x_k skips its division and column, as dtrsm).
+    /// Plain back substitution, non-unit upper (a zero x_k skips its division and column, as dtrsm, unless u_kk
+    /// is 0: then 0 / 0 is NaN, as a singular solve promises).
     fn plain_upper(u: &[f64], n: usize, x: &[f64], r: usize) -> Vec<f64> {
         let mut y = x.to_vec();
         for j in 0..r {
             for k in (0..n).rev() {
-                if y[k + j * n] != 0.0 {
+                if y[k + j * n] != 0.0 || u[k + k * n] == 0.0 {
                     y[k + j * n] /= u[k + k * n];
                     let yk = y[k + j * n];
                     for i in 0..k {
@@ -1294,16 +1297,17 @@ pub(crate) mod tests {
                         x0[n - 1 + j * n] = 0.0;
                     }
                 }
-                // (grader Q8: rows 5 and 8 of U zero to the right of their diagonals, which are 0 and -1.5, and
+                // (grader Q8: rows 5 and 8 of U zero to the right of their diagonals, which are 0.5 and -1.5, and
                 // x_5 = x_8 = +0 in every column: both stay +0, and back substitution must skip their divisions, in
-                // pairs as single; a division would give 0 / 0 = NaN and +0 / -1.5 = -0)
+                // pairs as single; a division would give +0 / -1.5 = -0. A zero diagonal is divided through, 0 / 0 =
+                // NaN, as a singular solve promises: a_zero_right_hand_side_over_a_zero_pivot_is_divided_through)
                 for k in 6..n {
                     u[5 + k * n] = 0.0;
                 }
                 for k in 9..n {
                     u[8 + k * n] = 0.0;
                 }
-                u[5 + 5 * n] = 0.0;
+                u[5 + 5 * n] = 0.5;
                 u[8 + 8 * n] = -1.5;
                 for j in 0..r {
                     x0[5 + j * n] = 0.0;
@@ -1495,6 +1499,59 @@ pub(crate) mod tests {
         assert_eq!(p, [0, 1]);
         assert!(a[1].is_nan());
         assert_eq!(a[3], 3.0);
+    }
+
+    /// A compatible singular right-hand side (audit B157 #5): the zero x_k over a zero pivot is divided through
+    /// (0 / 0 = NaN), as [`Status::Singular`] promises and OpenBLAS's dgetrs gives, not skipped. [[1, 1], [1, 1]]
+    /// \\ [1, 1]: U = [[1, 1], [0, 0]], y = [1, 0], x = [NaN, NaN] (it was [1, 0]); and through getrs directly with
+    /// the factors of [[1, 1], [0, 0]] and b = [1, 0]. Every kernel, the pairs and quads of right-hand sides too; a
+    /// nonzero x_k over the zero pivot still gives Inf.
+    #[test]
+    fn a_zero_right_hand_side_over_a_zero_pivot_is_divided_through() {
+        for k in kernels() {
+            for r in [1usize, 2, 4, 5] {
+                let (x, st, _, _) = run(k, &[1.0, 1.0, 1.0, 1.0], &vec![1.0; 2 * r], 2, r, 2, 2);
+                assert_eq!(st, Status::Singular(1), "{}", k.name());
+                assert!(x.iter().all(|v| v.is_nan()), "{} r={r}: {x:?}", k.name());
+            }
+            let mut work = vec![0.0; solve_work_len(2, 1).unwrap()];
+            let mut b = [1.0, 0.0];
+            getrs(k, &[1.0, 0.0, 1.0, 0.0], 2, 2, &[0, 1], &mut b, 1, 2, &mut work).unwrap();
+            assert!(b[0].is_nan() && b[1].is_nan(), "{}: {b:?}", k.name());
+            let mut b = [1.0, 2.0];
+            getrs(k, &[1.0, 0.0, 1.0, 0.0], 2, 2, &[0, 1], &mut b, 1, 2, &mut work).unwrap();
+            assert_eq!(b[1], f64::INFINITY);
+            assert_eq!(b[0], f64::NEG_INFINITY);
+        }
+    }
+
+    /// Overflow before cancellation in the recursive LU (audit B157 #1): the identity of order n with
+    /// A[n-1, 0..2] = 1, A[0..2, n-1] = h and A[n-1, n-1] = h (h = 2^1023), b = A's last column. U(n-1, n-1) =
+    /// h - h - h = -h, and x is the last unit vector exactly (the reference LAPACK's answer). Above LU_SMALL the
+    /// trailing update's GEMM block sum h + h overflowed: U(n-1, n-1) was -Inf and x [h, h, 0, ..., 0].
+    #[test]
+    fn an_overflowing_trailing_update_that_cancels_is_exact() {
+        let h = 2f64.powi(1023);
+        for k in kernels() {
+            for n in [3usize, 63, 64, 65, 66, 128, 129] {
+                let mut a = vec![0.0; n * n];
+                for i in 0..n {
+                    a[i + i * n] = 1.0;
+                }
+                a[n - 1] = 1.0;
+                a[(n - 1) + n] = 1.0;
+                a[(n - 1) * n] = h;
+                a[1 + (n - 1) * n] = h;
+                a[(n - 1) + (n - 1) * n] = h;
+                let b = a[(n - 1) * n..].to_vec();
+                let (x, st, _, lu) = run(k, &a, &b, n, 1, n, n);
+                assert_eq!(st, Status::Solved, "{} n={n}", k.name());
+                assert_eq!(lu[(n - 1) + (n - 1) * n], -h, "{} n={n}: U(n-1, n-1)", k.name());
+                let mut e = vec![0.0; n];
+                e[n - 1] = 1.0;
+                assert_eq!(x, e, "{} n={n}", k.name());
+            }
+        }
     }
 
     #[test]
