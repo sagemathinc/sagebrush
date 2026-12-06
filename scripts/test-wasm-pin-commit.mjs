@@ -96,6 +96,11 @@ try {
       return pr;
     }
     if (args[0] === "api" && /^repos\/o\/r\/pulls\?state=open&base=master&head=o:pins\/auto/.test(args[1])) return hub.prs;
+    // (the pull request itself: its commit count, as GitHub gives it, the head's commits not on master)
+    if (args[0] === "api" && /^repos\/o\/r\/pulls\/\d+$/.test(args[1])) {
+      const R = gitIn(remote), head = hub.prs[0].head.sha;
+      return { number: hub.prs[0].number, commits: Number(R("rev-list", "--count", `master..${head}`)) };
+    }
     if (args[0] === "api" && /^repos\/o\/r\/pulls\/\d+\/files\?per_page=100$/.test(args[1])) {
       // (the pull request's files: its head's diff from its merge base with master, as GitHub lists them; or a list a
       // row sets, for shapes a local diff can't produce, such as GitHub's one-entry rename)
@@ -131,7 +136,7 @@ try {
   const rerun = { ...run, GITHUB_RUN_ID: "46" };
   const again = pinCommit(artifact(rerun), { root: repo, env: rerun, gh });
   ok(git("rev-parse", "HEAD") !== pin, "(the re-run's pin commit is another commit with the same pins)");
-  ok(again.action === "current" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pin && hub.calls.filter((a) => a[1] !== "graphql" && a[1] !== "-X").length === 2 && mutations().length === 0, "the same pins already in the open pull request: nothing pushed, nothing queued again (two reads: the list, the pull request's files)");
+  ok(again.action === "current" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pin && hub.calls.filter((a) => a[1] !== "graphql" && a[1] !== "-X").length === 3 && mutations().length === 0, "the same pins already in the open pull request: nothing pushed, nothing queued again (three reads: the list, the pull request's files, its commit count)");
 
   // the same pins in the pull request's head, but with another file too (a writer's push to pins/auto): not reused,
   // replaced by this run's pins-only commit (SEC N1)
@@ -283,6 +288,39 @@ try {
   try { rm = pinCommit(artifact(runM), { root: repo, env: runM, gh, sleep: () => {} }); } catch (e) { rm.why = e.message; }
   ok(rm.action === "queued" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === git("rev-parse", "HEAD") && hub.prs[0].queued === git("rev-parse", "HEAD"), `a pin head whose parent lacks wasm/pins.json: replaced by the pin commit (${rm.action}${rm.why ? ": " + rm.why : ""})`);
   hub.files = undefined;
+
+  // a pins-only branch of two commits that conflicts with master though its head's parent has master's pins (A to X to C
+  // there, A to X on master): never left to land, never "nothing to do"; replaced (Codex round 2 on #4604)
+  const twoCommitPin = (cPins, state) => {
+    const M = gitIn(remote)("rev-parse", "master");
+    git("reset", "-q", "--hard", M);
+    const X = formatPins(want, String(state.length % 10).repeat(64));
+    writeFileSync(join(repo, "wasm", "pins.json"), X);
+    git("commit", "-qam", "master's pins move to X");
+    git("push", "-q", "origin", "HEAD:refs/heads/master");
+    const runK = engineChange(`fn f() { ${state.length}; }\n`, "6" + state.length);
+    const C = cPins === "build" ? formatPins(want, sourceOf(repo)) : formatPins(want, "2".repeat(64));
+    git("checkout", "-q", "-B", "two", M);
+    writeFileSync(join(repo, "wasm", "pins.json"), X);
+    git("commit", "-qam", "the branch moves to X too");
+    writeFileSync(join(repo, "wasm", "pins.json"), C);
+    git("commit", "-qam", "then to C");
+    git("push", "-q", "--force", "origin", "HEAD:refs/heads/pins/auto");
+    hub.prs[0].head = { sha: git("rev-parse", "HEAD") };
+    git("checkout", "-q", "--detach", runK.GITHUB_SHA);
+    hub.inQueue = true;
+    hub.queueState = state;
+    hub.calls = [];
+    let r = { action: "threw" };
+    try { r = pinCommit(artifact(runK), { root: repo, env: runK, gh, sleep: () => {} }); } catch (e) { r.why = e.message; }
+    hub.inQueue = false;
+    hub.queueState = "QUEUED";
+    return r;
+  };
+  const t1 = twoCommitPin("older", "AWAITING_CHECKS");
+  ok(t1.action === "queued" && mutations().includes("dequeuePullRequest") && hub.prs[0].queued === gitIn(remote)("rev-parse", "refs/heads/pins/auto"), `a queued older pin on a two-commit branch conflicting with master: replaced, not left to land (${t1.action}${t1.why ? ": " + t1.why : ""})`);
+  const t2 = twoCommitPin("build", "UNMERGEABLE");
+  ok(t2.action === "queued" && mutations().includes("dequeuePullRequest"), `this build's pins on a two-commit branch conflicting with master, UNMERGEABLE: replaced, not "nothing to do" (${t2.action}${t2.why ? ": " + t2.why : ""})`);
 
   // the older pin already in a merge group (the dequeue refused): the force-update and the new queueing still land it
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 3; }\n");

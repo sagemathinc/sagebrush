@@ -127,7 +127,11 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     // (a parent without wasm/pins.json, or no parent, reads as a different base: replaced, never a job that fails at every
     // run on that branch: Codex on #4604)
     const blobAt = (rev) => { try { return git(["rev-parse", `${rev}:wasm/pins.json`]); } catch { return null; } };
-    const baseSame = blobAt(`${head}^`) !== null && blobAt(`${head}^`) === blobAt(sha);
+    // (and only for a pull request of one commit: then that commit's parent is its merge base with master; a longer
+    // branch can end on a parent with master's pins and still conflict with master (A to B to C there, A to B on
+    // master): Codex on #4604.  The count is GitHub's, so a shallow checkout needs no more history)
+    const one = gh(["api", `repos/${repo}/pulls/${pr.number}`])?.commits === 1;
+    const baseSame = one && blobAt(`${head}^`) !== null && blobAt(`${head}^`) === blobAt(sha);
     if (pinsOnly && baseSame && git(["rev-parse", `${head}:wasm/pins.json`]) === pinsBlob) {
       // (these pins already: queued, or waiting for their checks with auto-merge on; else queued now, as that head,
       // so a run whose queueing failed is completed by the next one)
