@@ -180,3 +180,11 @@ for a in [(RR(_sage_const_5 ), RealField(_sage_const_80 )(_sage_const_2 )), (RR(
     r = binomial(*a)
     print(r, parent(r))
 print(Word([GF(_sage_const_4 , 'a')(_sage_const_1 )], alphabet=_sage_const_3 ))
+# an integral real n from the exact integer, rounded once; a letter with no
+# int() in a large integer alphabet; a bytearray k; an infinite real k
+print(int(binomial(RealField(_sage_const_4 )(_sage_const_11 ), RealField(_sage_const_80 )(_sage_const_7 ))), Word([GF(_sage_const_4 , 'a')(_sage_const_1 ), Integer(_sage_const_2 )], alphabet=_sage_const_65537 ).is_lyndon())
+for f in [lambda: binomial(Integer(_sage_const_5 ), bytearray(b'0x2')), lambda: binomial(RR(_sage_const_5 ), RealField(_sage_const_80 )('+infinity')), lambda: binomial(RDF(_sage_const_5 ), RealField(_sage_const_80 )('+infinity'))]:
+    try:
+        f()
+    except Exception as e:
+        print(type(e).__name__)

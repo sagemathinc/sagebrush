@@ -3441,10 +3441,13 @@ def _binom_general(n, k):
         ch = getattr(par(), "characteristic", None)
         if callable(ch) and ch() > 0:
             raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
-    if isinstance(k, (bytes, bytearray)):
+    if isinstance(k, bytearray):
+        # (a bytearray is no integer, as Sage's binomial(5, bytearray(b'2')))
+        raise TypeError("unable to convert %r to an integer" % (k,))
+    if isinstance(k, bytes):
         # (bytes as their text, as Sage's Integer reads them: binomial(5,
         # b'0x2') is 10)
-        k = bytes(k).decode("ascii", "replace")
+        k = k.decode("ascii", "replace")
     if isinstance(k, str):
         # (integer text is its integer, read as Integer reads it, with an
         # integer n: Sage's binomial(3, '0x2') is 3; with a real or rational
@@ -3463,6 +3466,12 @@ def _binom_general(n, k):
         one = par()(1) if callable(par) else 1.0
         if n in (float("inf"), float("-inf")):
             raise ValueError("cannot convert NaN or infinity to Pari float")
+        if _real_kind(k) and (k != k or k in (float("inf"), float("-inf"))):
+            # (an infinite or NaN real k: Sage's TypeError with an RR n, int()'s
+            # OverflowError with an RDF's or a float's)
+            if _real_kind(n) == "rr":
+                raise TypeError("either m or x-m must be an integer")
+            int(float(k))
         # (k's exact value: a RealField(80) k too, as Sage's binomial(RR(5),
         # RealField(80)(2)) is 10.0000000000000)
         kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
@@ -3497,10 +3506,11 @@ def _binom_general(n, k):
                 raise OverflowError("m must fit in an unsigned long")
             if ni < 0 and -ni - 1 < k:
                 exact, reflection = (k - ni - 1, -ni - 1, (-1) ** (k & 1)), True
-            if exact is None and _real_kind(n) != "rr" and 0 <= k <= ni:
-                # (a float's or RDF's from the exact integer, correctly
-                # rounded: the product's intermediates overflow,
-                # binomial(RDF(400), 235) is 2.2160491725671934e+116)
+            if exact is None and 0 <= k <= ni:
+                # (from the exact integer, rounded once into n's field: the
+                # product's intermediates overflow or round, binomial(RDF(400),
+                # 235) is 2.2160491725671934e+116 and binomial(RealField(4)(11),
+                # 7) is 320, as Sage's)
                 exact = (ni, k, 1)
             if exact is not None:
                 N, m, sign = exact

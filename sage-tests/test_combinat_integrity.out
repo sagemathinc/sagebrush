@@ -180,3 +180,7 @@ OverflowError cannot convert float infinity to integer
 1 Symbolic Ring
 10 Integer Ring
 1
+320 True
+TypeError
+TypeError
+OverflowError

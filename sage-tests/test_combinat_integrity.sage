@@ -179,3 +179,11 @@ for a in [(RR(5), RealField(80)(2)), (RR(7)/2, RealField(80)(1)/2), (2**25, RR(2
     r = binomial(*a)
     print(r, parent(r))
 print(Word([GF(4, 'a')(1)], alphabet=3))
+# an integral real n from the exact integer, rounded once; a letter with no
+# int() in a large integer alphabet; a bytearray k; an infinite real k
+print(int(binomial(RealField(4)(11), RealField(80)(7))), Word([GF(4, 'a')(1), Integer(2)], alphabet=65537).is_lyndon())
+for f in [lambda: binomial(Integer(5), bytearray(b'0x2')), lambda: binomial(RR(5), RealField(80)('+infinity')), lambda: binomial(RDF(5), RealField(80)('+infinity'))]:
+    try:
+        f()
+    except Exception as e:
+        print(type(e).__name__)

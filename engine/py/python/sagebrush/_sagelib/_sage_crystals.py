@@ -186,23 +186,32 @@ class _FiniteWords:
             # (an integer alphabet 1..n: a letter equal to one of its integers,
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
-            try:
-                i = int(letter)
-            except (TypeError, ValueError, OverflowError):
-                # (a letter with no int(), as GF(4, 'a')(1): equal to one of the
-                # integers, as Sage's alphabet 3 takes it; by comparison, so only
-                # for an alphabet small enough to compare against)
-                return len(self._letters) <= 1 << 16 and letter in self._letters
-            return i == letter and i in self._letters
+            i = _integer_value(letter)
+            return i is not None and i in self._letters
         return letter in self._ranks
 
     def rank(self, letter):
         if self._ranks is not None:
             return self._ranks[letter]
+        return self._letters.index(_integer_value(letter))
+
+
+def _integer_value(letter):
+    """The integer a letter equals, or None: its int(), or for a letter with
+    no int() (GF(4, 'a')(1)) the integer its text reads as, when the letter
+    equals it, as Sage's integer alphabets take it; never a scan of the
+    alphabet."""
+    try:
+        i = int(letter)
+    except (TypeError, ValueError, OverflowError):
         try:
-            return self._letters.index(int(letter))
+            i = int(str(letter))
         except (TypeError, ValueError, OverflowError):
-            return self._letters.index(letter)
+            return None
+    try:
+        return i if i == letter else None
+    except TypeError:
+        return None
 
 
 _ALL_WORDS = _FiniteWords(None)
