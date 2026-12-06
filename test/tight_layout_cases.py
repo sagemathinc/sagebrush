@@ -205,4 +205,44 @@ ax.set_title("Title", pad=18)
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (a twin (twinx) in its host's grid cell: its y axis on the right, its tick labels and label right of the box)
+    ("twinx_right_axis", """
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 4, 9])
+ax.set_xlabel("time (s)")
+ax.set_ylabel("speed")
+ax2 = ax.twinx()
+ax2.plot([1, 2, 3], [-12000, 3500, 25000])
+ax2.set_ylabel("dollars")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("twinx_grid", """
+fig, axs = plt.subplots(2, 2)
+for ax in axs.flat:
+    ax.plot([0, 1, 2], [0, 10, 5])
+t = axs[0, 0].twinx()
+t.plot([0, 2], [0, 12345])
+t.set_ylabel("big")
+axs[1, 1].twinx().plot([0, 1], [5, 6])
+fig.tight_layout()
+out = layout(fig)
+"""),
+    # (a twin's hidden right tick labels take no room; its label's pad does)
+    ("twinx_labelright_off", """
+fig, ax = plt.subplots()
+t = ax.twinx()
+t.set_yticks([0, 1], ["a very long label", "another long label"])
+t.tick_params(axis="y", labelright=False)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("twinx_labelpad", """
+fig, ax = plt.subplots()
+t = ax.twinx()
+t.set_yticks([10])
+t.set_ylabel("twin label", labelpad=15)
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
-import { planCycle, inputsFrom, versionFromLog, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
+import { planCycle, inputsFrom, versionFromLog, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS, QUEUE_PREFIX } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
 
 const REPO = "sagemathinc/sagebrush";
@@ -81,7 +81,7 @@ function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC], older = {},
   };
   const at = { ...Object.fromEntries(ORDER.map((c) => [c, []])), ...older, [M]: runs };
   for (const [c, rs] of Object.entries(at)) {
-    lists[`/repos/${REPO}/actions/runs?head_sha=${c}&event=push&branch=master`] = { items: rs, key: "workflow_runs" };
+    lists[`/repos/${REPO}/actions/runs?head_sha=${c}`] = { items: rs, key: "workflow_runs" };
     for (const r of rs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/1/jobs`] = { items: jobsOf[r.id] ?? jobs, key: "jobs" };
   }
   for (const r of records) routes[`/repos/${REPO}/deployments/${r.id}/statuses?per_page=1`] = [{ state: r.state }];
@@ -97,11 +97,11 @@ test("plan: master green over the seed deploys master's head, with its n; the de
   assert.equal(d.enabled, true);
 });
 
-test("plan: only master's own push run of ci counts, read from the API: a pull request's, another branch's, another workflow's or another commit's isn't one", async () => {
+test("plan: a push run of ci counts only as master's own, read from the API: a pull request's, another branch's, another workflow's or another commit's isn't one", async () => {
   for (const o of [{ event: "pull_request" }, { head_branch: "feature" }, { name: "app" }, { head_sha: OLD }]) {
     const d = await plan(world({ runs: [run(o)] }));
     assert.equal(d.deploy.action, "skip", JSON.stringify(o));
-    assert.match(d.deploy.reason, /no push run of ci/);
+    assert.match(d.deploy.reason, /no push or merge-queue run of ci/);
   }
 });
 test("plan: a re-run, a run still going, a red run, or a required job missing or red: no deploy", async () => {
@@ -110,6 +110,69 @@ test("plan: a re-run, a run still going, a red run, or a required job missing or
   assert.match((await plan(world({ runs: [run({ conclusion: "failure" })] }))).deploy.reason, /concluded failure/);
   assert.match((await plan(world({ jobs: JOBS.slice(1) }))).deploy.reason, new RegExp(`job ${REQUIRED_JOBS[0].replace(/[()]/g, "\\$&")} x0`));
   assert.match((await plan(world({ jobs: JOBS.map((j, i) => (i === 2 ? { ...j, conclusion: "failure" } : j)) }))).deploy.reason, /failure/);
+});
+// (the merge queue's run of ci at a commit: GitHub's own branch for the group, in this repository)
+const mq = (o) => run({ id: 70, event: "merge_group", path: ".github/workflows/ci.yml", head_branch: `${QUEUE_PREFIX}pr-4731-${S("9")}`, head_repository: { full_name: REPO }, ...o });
+test("plan: the merge queue's green run at M counts as M's ci, M's push run pending or absent (the queue's tip, before its push run)", async () => {
+  for (const runs of [[mq({})], [run({ status: "pending", conclusion: null }), mq({})], [mq({}), run({ id: 51, status: "queued", conclusion: null })]]) {
+    const d = await plan(world({ runs }));
+    assert.equal(d.deploy.action, "deploy", `${JSON.stringify(runs.map((r) => [r.event, r.status]))}: ${d.deploy.reason}`);
+    assert.deepEqual([d.main, d.candidate.behind], [M, 0]);
+  }
+});
+test("plan: a merge-queue run counts only as GitHub's own group in this repository, of ci, at that commit", async () => {
+  for (const o of [{ head_branch: "gh-readonly-queue/other/pr-1-x" }, { head_branch: "master" }, { head_repository: { full_name: "someone/sagebrush" } }, { head_repository: undefined }, { name: "app" }, { path: ".github/workflows/experimental.yml" }, { head_sha: OLD }]) {
+    const d = await plan(world({ runs: [mq(o)] }));
+    assert.equal(d.deploy.action, "skip", JSON.stringify(o));
+    assert.match(d.deploy.reason, /no push or merge-queue run of ci at 33333333/, JSON.stringify(o));
+  }
+});
+test("plan: a merge-queue run cancelled (a superseded group) is no answer; red, re-run or a required job red is red, over a green run too", async () => {
+  const c = await plan(world({ runs: [mq({ conclusion: "cancelled" })] }));
+  assert.equal(c.deploy.action, "skip");
+  assert.match(c.deploy.reason, /cancelled \(a superseded merge group\)/);
+  assert.equal((await plan(world({ runs: [mq({ conclusion: "cancelled" }), run({})] }))).deploy.action, "deploy");
+  // (a push run cancelled, replaced by a newer push, is no answer either: the queue's green run at M decides)
+  const p = await plan(world({ runs: [run({ conclusion: "cancelled" })] }));
+  assert.equal(p.deploy.action, "skip");
+  assert.match(p.deploy.reason, /cancelled \(replaced by a newer push\)/);
+  assert.equal((await plan(world({ runs: [run({ conclusion: "cancelled" }), mq({})] }))).deploy.action, "deploy");
+  // (a merge group's run red on a job outside the deploy's still lands the commit: no answer, and a green push decides)
+  const q = await plan(world({ runs: [mq({ conclusion: "failure" })] }));
+  assert.equal(q.deploy.action, "skip");
+  assert.match(q.deploy.reason, /\(merge queue\) concluded failure: only a green merge-queue run counts/);
+  for (const runs of [[run({}), mq({ conclusion: "failure" })], [mq({ conclusion: "failure" }), run({})]]) assert.equal((await plan(world({ runs }))).deploy.action, "deploy", JSON.stringify(runs.map((r) => r.event)));
+  for (const [runs, re] of [[[mq({}), run({ conclusion: "failure" })], /concluded failure/], [[mq({ run_attempt: 2 })], /re-run/]]) {
+    const d = await plan(world({ runs }));
+    assert.notEqual(d.deploy.action, "deploy", JSON.stringify(runs));
+    assert.match(d.deploy.reason, re);
+  }
+  const j = await plan(world({ runs: [mq({})], jobsOf: { 70: JOBS.map((x, i) => (i === 1 ? { ...x, conclusion: "failure" } : x)) } }));
+  assert.notEqual(j.deploy.action, "deploy");
+  assert.match(j.deploy.reason, /run 70: job .* failure/);
+  // (a merge group's run without a required job, its change not affecting it: no answer; with M's push run green, M)
+  const k = await plan(world({ runs: [mq({})], jobsOf: { 70: JOBS.slice(1) } }));
+  assert.equal(k.deploy.action, "skip");
+  assert.match(k.deploy.reason, /\(merge queue\) didn't run job/);
+  assert.equal((await plan(world({ runs: [mq({}), run({})], jobsOf: { 70: JOBS.slice(1) } }))).deploy.action, "deploy");
+  // (a merge group's run with a required job skipped: no answer, the green push decides)
+  const sk = { 70: JOBS.map((x, i) => (i === 0 ? { ...x, conclusion: "skipped" } : x)) };
+  assert.match((await plan(world({ runs: [mq({})], jobsOf: sk }))).deploy.reason, /\(merge queue\) didn't run job/);
+  assert.equal((await plan(world({ runs: [mq({}), run({})], jobsOf: sk }))).deploy.action, "deploy");
+  // (a merge group's run with a required job twice is red, not no answer)
+  assert.match((await plan(world({ runs: [mq({}), run({})], jobsOf: { 70: [...JOBS, JOBS[0]] } }))).deploy.reason, /run 70: job .* x2/);
+  // (a push run without one is red, as before)
+  assert.match((await plan(world({ runs: [mq({}), run({})], jobsOf: { 50: JOBS.slice(1) } }))).deploy.reason, /run 50: job .* x0/);
+});
+test("plan, the candidate: M's pins pending and no green run before it but the queue's: the newest commit with its own pins and a green merge-queue run is deployed", async () => {
+  const stale = JSON.stringify({ v: 1, source: "0".repeat(64), modules: {} });
+  const d = await plan(world({ runs: [mq({})], older: { [DEP]: [mq({ id: 71, head_sha: DEP, conclusion: "cancelled" })], [OLD]: [mq({ id: 72, head_sha: OLD }), run({ id: 62, head_sha: OLD, status: "pending", conclusion: null })] } }), {
+    git: { show: (rev, path) => (path === "wasm/pins.json" && rev !== OLD ? stale : git().show(rev, path)) },
+  });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.main, d.deploy.n, d.candidate.behind], [OLD, 70, 2]);
+  assert.match(d.candidate.skipped[0].reason, /wasm pins at 33333333 are pending/);
+  assert.match(d.candidate.skipped[1].reason, /superseded merge group/);
 });
 test("plan: master's runs not all read (N3) waits", async () => {
   const w = world({ runs: Array.from({ length: 1001 }, (_, i) => run({ id: 100 + i, name: "other" })) });
@@ -138,7 +201,7 @@ test("plan, the candidate: past a red run and a commit with no run (its pending 
     const e = await plan(world({ runs: [], older, jobsOf: { 61: JOBS.slice(1) } }));
     assert.equal(e.main, M, JSON.stringify(older));
     assert.equal(e.deploy.action, "skip");
-    assert.match(e.deploy.reason, /no push run of ci at 33333333/);
+    assert.match(e.deploy.reason, /no push or merge-queue run of ci at 33333333/);
   }
 });
 
