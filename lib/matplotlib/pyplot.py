@@ -149,6 +149,54 @@ def _first_dim_shape(v):
     return tuple(np.atleast_1d(a).shape)
 
 
+def _ragged(v):
+    """None when NumPy can make a rectangular array of v, else the shape it detected before the inhomogeneous part
+    (sequences mixed with other values, None too, or rows of different lengths, at any depth); a 0-d array is a
+    value"""
+    import numpy as np
+
+    def seq(e):
+        return isinstance(e, (list, tuple)) or (isinstance(e, np.ndarray) and e.ndim >= 1)
+
+    memo = {}
+
+    def shape(e, seen=()):
+        # (the shape, and whether it is whole; a sequence holding itself is ragged; one shared by several rows is
+        # looked at once)
+        if not seq(e):
+            return (), True
+        if isinstance(e, np.ndarray) and e.dtype != object:
+            return tuple(e.shape), True
+        if id(e) in seen:
+            return (), False
+        if id(e) in memo:
+            return memo[id(e)]
+        memo[id(e)] = r = _shape_of(e, [shape(t, seen + (id(e),)) for t in e])
+        return r
+
+    def _shape_of(e, subs):
+        if all(ok for _, ok in subs) and len({s for s, _ in subs}) <= 1:
+            return (len(subs),) + (subs[0][0] if subs else ()), True
+        common = subs[0][0]
+        for s, _ in subs[1:]:
+            k = 0
+            while k < min(len(common), len(s)) and common[k] == s[k]:
+                k += 1
+            common = common[:k]
+        return (len(subs),) + common, False
+
+    if not isinstance(v, np.ndarray) and hasattr(v, "__array__"):
+        # (an array-like NumPy reads through __array__, as matplotlib's asarray does)
+        try:
+            v = np.asarray(v)
+        except (TypeError, ValueError):
+            pass
+    if not seq(v):
+        return None
+    s, ok = shape(v)
+    return None if ok else s
+
+
 def _step_vertex(v):
     """a step line's vertex as plot draws it: a float, None for a missing or non-finite value, else as given"""
     if v is None:
@@ -168,7 +216,8 @@ def _column(rows, j):
     return [float(v) if numeric else v for v in (r[j if len(r) > 1 else 0] for r in rows)]
 
 
-def _list(v):
+def _list(v, keep_none=False):
+    """v as a list of floats (its rows kept as lists); keep_none keeps a None in it (plot's coordinates, a gap)"""
     if v is None:
         return None
     if isinstance(v, (int, float)):
@@ -176,7 +225,10 @@ def _list(v):
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
         v = tolist()
-    return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
+        if not isinstance(v, list):
+            # (a 0-d array: its one value)
+            v = [v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
 
 
 def _given_data(given, drawn):
@@ -1416,10 +1468,14 @@ class Axes:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
         args = list(args)
         groups = []
+        none_x = set()
         while args:
             a = args.pop(0)
             if args and not isinstance(args[0], str):
                 x, y = a, args.pop(0)
+                if x is None:
+                    # (an x given as None: matplotlib's ValueError, not the indices)
+                    none_x.add(len(groups))
             else:
                 x, y = None, a
             fmt = args.pop(0) if args and isinstance(args[0], str) else ""
@@ -1439,8 +1495,16 @@ class Axes:
             raise ValueError(message)
 
         for k, (x, y, fmt) in enumerate(groups):
-            if y is None:
+            if y is None or k in none_x:
                 refused(k, "x, y, and format string must not be None")
+            # (a ragged x or y, a None among sequences too, NumPy's ValueError as matplotlib's asarray raises it)
+            for v in ((x, y) if x is not None else (y,)):
+                detected = _ragged(v)
+                if detected is not None:
+                    refused(k, "setting an array element with a sequence." if hasattr(v, "dtype") else
+                            "Input could not be cast to an at-least-1D NumPy array" if x is None else
+                            "setting an array element with a sequence. The requested array has an inhomogeneous shape "
+                            "after %d dimensions. The detected shape was %r + inhomogeneous part." % (len(detected), detected))
             if x is not None:
                 sx, sy = _first_dim_shape(x), _first_dim_shape(y)
                 if sx[:1] != sy[:1]:
@@ -1461,14 +1525,15 @@ class Axes:
                         g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         out = []
         for x, y, fmt in groups:
-            ys = _list(y)
+            # (a None among the coordinates kept, as matplotlib's object array, read back as given and drawn as a gap)
+            ys = _list(y, keep_none=True)
             if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
                 cols = list(zip(*ys))
-                xs0 = _list(x) if x is not None else list(range(len(ys)))
+                xs0 = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
                 for col in cols:
                     out.extend(self.plot(xs0, list(col), fmt, **kw))
                 continue
-            xs = _list(x) if x is not None else list(range(len(ys)))
+            xs = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
             fc, fm, fl = _parse_fmt(fmt)
             ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))
