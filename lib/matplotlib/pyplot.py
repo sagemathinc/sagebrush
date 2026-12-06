@@ -1776,12 +1776,17 @@ class Axes:
         # (a NaN is dropped with its weight, as matplotlib's: each value keeps its own weight; the values are read
         # in place, no list of the kept ones, so a long sample needs no more memory than before)
         data = _list(x)
-        ws = _list(weights) if weights is not None else None
+        ws, wkind = _hist_weights(weights)
+        if ws is not None and len(ws) != len(data):
+            raise ValueError("weights should have the same shape as x")
         lo = hi = None
         for v in data:
             if v == v:
                 lo = v if lo is None or v < lo else lo
                 hi = v if hi is None or v > hi else hi
+        if range is None and lo is None and data and isinstance(bins, int):
+            # (values, none of them a number: NumPy's histogram can't place its bins, as matplotlib passes it on)
+            raise ValueError("autodetected range of [nan, nan] is not finite")
         lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
@@ -1789,14 +1794,24 @@ class Axes:
             edges = [lo + (hi - lo) * i / bins for i in builtin_range(bins + 1)]
         else:
             edges = [float(b) for b in bins]
-        nb = len(edges) - 1
-        counts = [0.0] * nb
-        for i, v in enumerate(data):
-            v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
-            if v != v or v < edges[0] or v > edges[-1]:
-                continue
-            k = _bisect(edges, v)
-            counts[k] += ws[i] if ws else 1.0
+            if any(edges[i] > edges[i + 1] for i in builtin_range(len(edges) - 1)):
+                raise ValueError("`bins` must increase monotonically, when an array")
+        nb = max(len(edges) - 1, 0)
+        if ws is not None and not isinstance(bins, int):
+            # (weights over bins given as edges: NumPy's sums of the weights in value order, in the weights' own
+            # type, differenced at the edges, so a small weight beside a large one is lost as NumPy loses it)
+            counts = _hist_cumulative_sums(data, ws, wkind, edges)
+        else:
+            counts = [0.0] * nb
+            for i, v in enumerate(data):
+                v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
+                if nb == 0 or v != v or v < edges[0] or v > edges[-1]:
+                    continue
+                k = _bisect(edges, v)
+                counts[k] += ws[i] if ws else 1.0
+            if wkind == "f4":
+                # (NumPy's sums in blocks of doubles, kept in float32, the weights' type)
+                counts = [_f32(c) for c in counts]
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
             # total is IEEE's inf or nan, not an error)
@@ -1804,7 +1819,10 @@ class Axes:
                 if b:
                     return a / b
                 return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
-            total = sum(counts)
+            # (the total summed in float32 for float32 weights, as NumPy's counts are float32 then)
+            total = 0.0
+            for c in counts:
+                total = _f32(total + c) if wkind == "f4" else total + c
             counts = [fdiv(fdiv(c, edges[i + 1] - edges[i]), total) for i, c in enumerate(counts)]
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
@@ -3524,6 +3542,60 @@ def _write(fname, data, text=False):
         return
     with open(fname, "w" if text else "wb") as f:
         f.write(data)
+
+
+def _f32(v):
+    """v rounded to float32, NumPy's float32 (back as a Python float)"""
+    import struct
+    try:
+        return struct.unpack("f", struct.pack("f", v))[0]
+    except OverflowError:
+        return math.copysign(math.inf, v)
+
+
+def _hist_weights(weights):
+    """hist's weights as a list and their kind: "i" (integers, summed exactly, NumPy's int64), "f4" (float32,
+    summed in float32 where NumPy keeps that type), "f8" (doubles); (None, None) without weights"""
+    if weights is None:
+        return None, None
+    kind = "f8"
+    dt = getattr(weights, "dtype", None)
+    if dt is not None:
+        name = str(dt)
+        kind = "f4" if name == "float32" else ("i" if name.startswith(("int", "uint")) or name == "bool" else "f8")
+        vals = weights.ravel().tolist() if hasattr(weights, "ravel") else list(weights)
+    else:
+        vals = list(weights) if not isinstance(weights, (int, float)) else [weights]
+        if vals and all(isinstance(w, int) for w in vals):
+            kind = "i"
+    if kind == "i":
+        return [int(w) for w in vals], kind
+    return [float(w) for w in vals], kind
+
+
+def _hist_cumulative_sums(data, ws, kind, edges):
+    """NumPy's histogram of weights over explicit edges: in blocks of 65536 values, the values sorted (a NaN
+    last), their weights' running sums (rounded to float32 for float32 weights, exact for integers), each edge's
+    sum found (the last edge inclusive) and added up, the bins the differences of the edges' sums"""
+    import bisect
+    rnd = _f32 if kind == "f4" else (lambda v: v)
+    zero = 0 if kind == "i" else 0.0
+    cum = [zero] * len(edges)
+    block = 65536
+    for b in builtin_range(0, len(data), block):
+        pairs = [(float(data[i]), ws[i]) for i in builtin_range(b, min(b + block, len(data)))]
+        pairs.sort(key=lambda p: (p[0] != p[0], p[0] if p[0] == p[0] else 0.0))
+        vals = [p[0] for p in pairs]
+        nan_at = next((k for k, v in enumerate(vals) if v != v), len(vals))
+        run, acc = [zero], zero
+        for _, w in pairs:
+            acc = rnd(acc + w)
+            run.append(acc)
+        finite = vals[:nan_at]
+        for j, e in enumerate(edges):
+            k = bisect.bisect_right(finite, e) if j == len(edges) - 1 else bisect.bisect_left(finite, e)
+            cum[j] = rnd(cum[j] + run[k])
+    return [float(rnd(cum[j + 1] - cum[j])) for j in builtin_range(len(edges) - 1)]
 
 
 def _bisect(edges, v):
