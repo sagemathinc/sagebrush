@@ -49,12 +49,18 @@ export async function preflight(o) {
   let ok = true;
   const line = (n, what, r, pass, tail = "") => { if (!pass) ok = false; print(`${pass ? "PASS" : "FAIL"} ${n}. ${what}: HTTP ${r.status}${reason(r) ? ` ${reason(r)}` : ""}${tail}${pass ? "" : said(r)}`); };
 
-  // (a pretest-w-* name a check made: deleted while it exists, polled until GCP says it's gone; false if it never is)
-  async function gone(name) {
+  // (a pretest-w-* name a check made: gone only when GCP says the instance is 404 AND its insert's operation, when there
+  //  is one, is DONE (a still-pending insert can make the VM after a 404; a DELETE cancels it, as on Dec 6). DELETE is
+  //  sent on every round until then; a call that throws is one more round; false if that never happens within 30)
+  async function gone(name, opName) {
     for (let i = 0; i < 30; i++) {
-      const g = await api("GET", `/zones/${zone}/instances/${name}`);
-      if (g.status === 404) return true;
-      if (g.status === 200) await api("DELETE", `/zones/${zone}/instances/${name}`);
+      try {
+        const g = await api("GET", `/zones/${zone}/instances/${name}`);
+        const op = opName ? await api("GET", `/zones/${zone}/operations/${opName}`) : null;
+        const settled = !op || (op.status === 200 && op.json?.status === "DONE");
+        if (g.status === 404 && settled) return true;
+        if (g.status === 200 || !settled) await api("DELETE", `/zones/${zone}/instances/${name}`);
+      } catch { /* (the next round asks again) */ }
       await sleep(2000);
     }
     return false;
@@ -85,9 +91,17 @@ export async function preflight(o) {
     if (r.status === 200) {
       // (accepted: only the insert's operation can say whether GCP then refused it. Check 4 expects IAM's refusal at
       //  once, so its 200 is a FAIL whatever follows)
-      const out = byPolicy ? await outcome(name, r.json) : { refused: false, why: "accepted, where IAM should have refused it" };
-      line(n, what, r, out.refused, `, then ${out.why}`);
-      if (!(await gone(name))) { ok = false; print(`  !! ${name} still exists in ${zone}: an admin must delete it`); }
+      // (whatever happens while it waits, a throw included, the VM it may have made is cleaned up)
+      const opName = typeof r.json?.name === "string" && /^[a-z0-9-]{1,100}$/.test(r.json.name) ? r.json.name : null;
+      let out = { refused: false, why: "accepted, where IAM should have refused it" };
+      try {
+        if (byPolicy) out = await outcome(name, r.json);
+      } catch (e) {
+        out = { refused: false, why: `waiting on it failed (${safeWord(String(e?.name ?? "")) || "error"})` };
+      } finally {
+        line(n, what, r, out.refused, `, then ${out.why}`);
+        if (!(await gone(name, opName))) { ok = false; print(`  !! ${name} may still exist in ${zone}: an admin must check and delete it`); }
+      }
       return;
     }
     // (refused at once for the right reason: IAM (403), or for check 5 the trusted-image policy (412, or 400 naming the

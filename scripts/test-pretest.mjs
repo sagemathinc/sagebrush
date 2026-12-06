@@ -493,21 +493,23 @@ try {
   // (a fake Compute API: checks 1-3 and 4 refused as designed; check 5 as `five` says; every call recorded)
   const fake = (five = {}) => {
     const calls = [], vms = new Map();
-    let polls = 0;
+    let polls = 0, cancelled = false;
     const api = async (method, path) => {
       calls.push(`${method} ${path}`);
       const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
       if (method === "POST" && path === `/zones/${Z}/instances`) {
         if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
         if (five.insert) return five.insert;
-        vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
+        if (!five.noVm) vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
         return { status: 200, json: { name: "operation-123-abc", status: "RUNNING" } };
       }
       if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
-      if (method === "DELETE" && name) { if (!five.stuck) vms.delete(name); return { status: 200, json: {} }; }
+      if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
       if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
       if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
         polls++;
+        if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
+        if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
         if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
         if (polls < 3 || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
         const done = five.op ?? refusedOp;
@@ -542,7 +544,14 @@ try {
   r = await run({ op: "never" }, 10_000);
   ok(!r.okAll && r.five.includes("no answer within 10 s"), `no answer in time: FAIL (${r.five})`);
   r = await run({ op: { status: "DONE" }, stuck: true });
-  ok(!r.okAll && r.left === "  !! pretest-w-preflight-1 still exists in us-central1-a: an admin must delete it", "a VM that won't go away is reported for an admin");
+  ok(!r.okAll && r.left === "  !! pretest-w-preflight-1 may still exist in us-central1-a: an admin must check and delete it", "a VM that won't go away is reported for an admin");
+  // (Codex on #4927: a throw while waiting, and an insert still pending at the timeout with no VM yet, both left the
+  //  cleanup undone)
+  r = await run({ opThrows: 1 });
+  ok(!r.okAll && r.five.includes("waiting on it failed (TypeError)") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `a throw while waiting: FAIL, and the VM is still deleted (${r.five})`);
+  r = await run({ op: "never", noVm: true }, 4000);
+  const del = r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`);
+  ok(!r.okAll && r.five.includes("no answer within 4 s") && del > 0 && r.calls.slice(del).some((c) => c === `GET /zones/${Z}/operations/operation-123-abc`) && !r.left, "an insert still pending at the timeout, no VM yet: a DELETE is sent and the insert's operation is followed to DONE before it counts as gone");
   r = await run({ insert: { status: 412, json: { error: { message: `Constraint ${TRUSTED} violated`, errors: [{ reason: "conditionNotMet" }] } } } });
   ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes("HTTP 412"), `a refusal at once (412) still passes (${r.five})`);
   r = await run({ four: { status: 200, json: { name: "operation-4" } } });
