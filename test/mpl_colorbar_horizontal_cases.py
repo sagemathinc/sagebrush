@@ -55,3 +55,17 @@ def short():
 
 
 case("shrink=.2: ticks for its length", short)
+
+
+def widened():
+    fig, ax = plt.subplots()
+    fig.subplots_adjust(left=.45, right=.55)
+    cb = fig.colorbar(ax.imshow([[0, 5]]), orientation="horizontal")
+    fig.canvas.draw()
+    narrow = [float(t) for t in cb.ax.get_xticks()]
+    fig.subplots_adjust(left=.125, right=.9)
+    fig.canvas.draw()
+    return [narrow, [float(t) for t in cb.ax.get_xticks()]]
+
+
+case("ticks for its length after the subplot widens", widened)

@@ -3168,6 +3168,10 @@ class Axes:
         subplots_adjust or tight_layout set)."""
         W, H = self.figure._size
         _, _, w, h = self._rect
+        if getattr(self, "_cb_exact", False):
+            # (a colorbar placed by its geometry: its length there now, the subplot parameters as they are when drawn)
+            b = self.get_position(original=True)
+            w, h = b.width, b.height
         grid = getattr(self, "_grid", None)
         fig = self.figure
         if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
@@ -4334,7 +4338,9 @@ class Colorbar:
     def set_label(self, label="", labelpad=None, **kw):
         self.ax._opts[self._long() + "label"] = str(label)
         if labelpad is not None:
-            self.ax._opts[self._long() + "label_pad"] = float(labelpad) * PT
+            # (an x label's pad beyond matplotlib's default 4 points, which its place already holds)
+            pad = float(labelpad) - (4 if self._long() == "x" else 0)
+            self.ax._opts[self._long() + "label_pad"] = pad * PT
 
     def set_ticks(self, ticks, labels=None, **kw):
         getattr(self.ax, "set_%sticks" % self._long())(ticks, labels)
@@ -4387,10 +4393,6 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
-        if getattr(cax, "_cb_exact", False):
-            # (its rect where its geometry puts it, so its ticks are as many as its length holds, as matplotlib's)
-            b = cax.get_position(original=True)
-            cax._rect = (b.x0, 1 - b.y1, b.width, b.height)
         fig.axes.append(cax)
     orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
     cb = Colorbar(mappable, cax, orientation)
