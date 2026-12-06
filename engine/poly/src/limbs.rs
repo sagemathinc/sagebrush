@@ -27,6 +27,29 @@ fn negate(c: &mut [u64]) {
     }
 }
 
+/// a b + c as (low, high) 64-bit words. On wasm32 from four 32 x 32 -> 64
+/// products, which the target has: its u128 product is a call to a library
+/// routine for every limb, and the row operations are mostly these products.
+#[inline(always)]
+fn mul_add_wide(a: u64, b: u64, c: u64) -> (u64, u64) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let (a0, a1, b0, b1) = (a & 0xffff_ffff, a >> 32, b & 0xffff_ffff, b >> 32);
+        let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+        // the middle column: each term below 2^64, their sum below 3 * 2^32 * 2^32
+        let mid = (p00 >> 32) + (p01 & 0xffff_ffff) + (p10 & 0xffff_ffff);
+        let lo = (p00 & 0xffff_ffff) | (mid << 32);
+        let hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+        let (lo, carry) = lo.overflowing_add(c);
+        (lo, hi + carry as u64)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let p = a as u128 * b as u128 + c as u128;
+        (p as u64, (p >> 64) as u64)
+    }
+}
+
 /// An upper bound of the bits of |c| (exact for c >= 0, one more for c < 0).
 fn entry_bits(c: &[u64]) -> u64 {
     let m = if (c[c.len() - 1] as i64) < 0 { u64::MAX } else { 0 };
@@ -184,9 +207,8 @@ impl WRow {
             let (mut mc, mut bc) = (0u64, false);
             for (i, ui) in u.iter_mut().enumerate() {
                 let vi = o.limb(e, i);
-                let p = vi as u128 * xa as u128 + mc as u128;
-                let lo = p as u64;
-                mc = (p >> 64) as u64;
+                let (lo, hi) = mul_add_wide(vi, xa, mc);
+                mc = hi;
                 if sub {
                     let (r1, b1) = ui.overflowing_sub(lo);
                     let (r2, b2) = r1.overflowing_sub(bc as u64);
@@ -330,6 +352,39 @@ mod tests {
 
     /// sub_mul, widen, shifted and the conversions agree with big integers
     /// on random rows of mixed signs, widths and multipliers.
+    /// The wasm32 formula of `mul_add_wide`, run here on the host against u128
+    /// arithmetic: the edge words and random ones.
+    #[test]
+    fn mul_add_wide_split_agrees_with_u128() {
+        fn split(a: u64, b: u64, c: u64) -> (u64, u64) {
+            let (a0, a1, b0, b1) = (a & 0xffff_ffff, a >> 32, b & 0xffff_ffff, b >> 32);
+            let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+            let mid = (p00 >> 32) + (p01 & 0xffff_ffff) + (p10 & 0xffff_ffff);
+            let lo = (p00 & 0xffff_ffff) | (mid << 32);
+            let hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+            let (lo, carry) = lo.overflowing_add(c);
+            (lo, hi + carry as u64)
+        }
+        let edge = [0u64, 1, 2, 0xffff_ffff, 1 << 32, u64::MAX - 1, u64::MAX, 1 << 63, (1 << 63) - 1];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut words: Vec<u64> = edge.to_vec();
+        for _ in 0..200 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            words.push(seed);
+        }
+        for &a in &words {
+            for &b in &words[..40] {
+                for &c in &edge {
+                    let p = a as u128 * b as u128 + c as u128;
+                    assert_eq!(split(a, b, c), (p as u64, (p >> 64) as u64), "{a} {b} {c}");
+                    assert_eq!(mul_add_wide(a, b, c), (p as u64, (p >> 64) as u64));
+                }
+            }
+        }
+    }
+
     /// The largest entry's bits by scanning, against which the kept value is checked.
     fn scan(r: &WRow) -> u64 {
         r.v.chunks_exact(r.w).map(entry_bits).max().unwrap_or(0)
