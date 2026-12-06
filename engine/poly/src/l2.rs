@@ -1390,12 +1390,12 @@ impl<F: Flt> L2<F> {
         EXACT_CHECKS.with(|c| c.set(c.get() + 1));
         let rows: Vec<Vec<BigInt>> = self.basis.iter().map(|r| r.to_big()).collect();
         // (its own Gram matrix and integral Gram-Schmidt data, bounded by the
-        // rows as they are now, reduced, not by the entry cap: the admission,
-        // `l2_bytes`, covers the state and the Gram stage alive beside them)
+        // rows as they are now, reduced, not by the entry cap, less the
+        // admitted stage that the Gram matrix and this clone reuse)
         let _held = match m.budget {
             Some(b) => {
                 let bits = rows.iter().flatten().map(|x| x.bits()).max().unwrap_or(0);
-                match b.reserve(exact_check_bytes(d, self.row_len() as usize, bits)) {
+                match b.reserve(exact_check_bytes(d, self.row_len() as usize, m.bits_cap, bits)) {
                     Ok(r) => Some(r),
                     Err(e) => {
                         m.refused = Some(e);
@@ -1729,16 +1729,15 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
     }
 }
 
-/// Bytes live at the peak of `l2_budgeted` on a d-row basis of length-n rows
-/// with the entry cap `bits`, its admission: the reducer's state plus the
-/// largest proof stage (a conservative bound: each term is the most its
-/// objects hold, a big integer counted at `big_bytes`). The exact check, the
-/// last of them, reserves the rest of its memory itself when it runs
-/// (`exact_check_bytes`, for the reduced rows' actual size), and a refusal
-/// there ends the call; nothing falls back.
-/// Every sum and product here is checked: a shape whose bound doesn't fit in
-/// u64 gives None (fails closed), never a wrapped, smaller figure.
-pub fn l2_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
+/// `l2_budgeted`'s memory on a d-row basis of length-n rows with the entry
+/// cap `bits`, in three terms: the reducer's state; the largest proof stage
+/// bounded by the input (the row stage, or the Gram stage); and what of the
+/// Gram stage is still alive during the exact check (the exact Gram matrix
+/// and the rows' clone). A conservative bound: each term is the most its
+/// objects hold, a big integer counted at `big_bytes`. Every sum and product
+/// is checked: a shape whose bound doesn't fit in u64 gives None (fails
+/// closed), never a wrapped, smaller figure.
+fn l2_parts(d: usize, n: usize, bits: u64) -> Option<(u64, u64, u64)> {
     use crate::budget::{big_bytes, limbs};
     // a Vec's header
     const V: u64 = 24;
@@ -1787,21 +1786,51 @@ pub fn l2_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
     let iv = max(iv_md, iv_p);
     let stage_gram = max(clone.checked_add(mag)?.checked_add(g2)?, g2.checked_add(iv)?);
     // - the exact check: with the Gram matrix still held, a clone of the rows
-    //   (both within the Gram stage's term), then the rest of it, reserved
-    //   when it runs, for the rows as they are then (`exact_check_bytes`)
-    state.checked_add(max(stage_rows, stage_gram))
+    //   (both within the Gram stage's term), then its own data, reserved when
+    //   it runs (`exact_check_bytes`)
+    Some((state, max(stage_rows, stage_gram), g2.checked_add(clone)?))
 }
 
-/// Bytes the exact check of a d-row basis of length-n rows adds, when it
-/// runs, to `l2_bytes` (which holds the state, the Gram matrix and the rows'
-/// clone alive beside it): its own full Gram matrix and the integral
+/// The admission of `l2_budgeted` (reserved by its caller first): the
+/// reducer's state plus the largest proof stage bounded by the input. The
+/// exact check, the last stage, reserves what it needs beyond that itself
+/// when it runs (`exact_check_bytes`, for the reduced rows' actual size); a
+/// refusal there ends the call, and nothing falls back.
+pub fn l2_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
+    let (state, stage, _) = l2_parts(d, n, bits)?;
+    state.checked_add(stage)
+}
+
+/// The whole peak of `l2_budgeted`, its exact check counted at the cap: the
+/// state plus the larger of the admitted stage and the exact check's (the
+/// Gram matrix and rows' clone it reads, with its own data at the cap). The
+/// figure the routes compare with the exact LLL's; at run time the admission
+/// plus the exact check's reservation never exceeds it.
+pub fn l2_peak_bytes(d: usize, n: usize, cap: u64) -> Option<u64> {
+    let (state, stage, gc) = l2_parts(d, n, cap)?;
+    state.checked_add(stage.max(gc.checked_add(exact_stage_bytes(d, n, cap)?)?))
+}
+
+/// What the exact check reserves when it runs, beyond the admission
+/// `l2_bytes(d, n, cap)`: the Gram matrix and rows' clone it reads (at the
+/// cap, as admitted) with its own data for the rows' actual largest entry
+/// (`exact_stage_bytes(d, n, bits)`), less the admitted stage those reuse
+/// (its other objects are gone by then). With bits at most cap, the
+/// admission plus this is at most `l2_peak_bytes(d, n, cap)`.
+pub(crate) fn exact_check_bytes(d: usize, n: usize, cap: u64, bits: u64) -> Option<u64> {
+    let (_, stage, gc) = l2_parts(d, n, cap)?;
+    Some(gc.checked_add(exact_stage_bytes(d, n, bits)?)?.saturating_sub(stage))
+}
+
+/// Bytes of the exact check's own data on a d-row basis of length-n rows
+/// (`lll_cert::reduced`): its own full Gram matrix and the integral
 /// Gram-Schmidt data (d + 1 determinants and the lambda triangle, each at
 /// most d (2 bits + lg + 1) + 64 bits by Hadamard's inequality, `bits` being
 /// the rows' largest entry), with a few temporaries twice that. Sized by
 /// the reduced rows it checks, not by the reducer's entry cap: their entries
 /// are typically far below it (an integer-relation lattice's ~e/d bits
 /// against e), and those values grow with them. Checked like `l2_bytes`.
-pub(crate) fn exact_check_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
+pub(crate) fn exact_stage_bytes(d: usize, n: usize, bits: u64) -> Option<u64> {
     use crate::budget::big_bytes;
     const V: u64 = 24;
     let (d, n) = (d as u64, n as u64);
@@ -1903,7 +1932,13 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             let t1 = clock::start();
             let by = match s.proved_by_with(wide, m) {
                 Ok(by) => by,
-                Err(e) => return Step::Stopped(e, s.into_basis()),
+                Err(e) => {
+                    // (the exact check's memory refused: every stage before
+                    // it ran, the Gram matrix's included, and is debited)
+                    let ran = stages.iter().filter(|(st, _)| *st != "exact").fold(0u64, |a, (_, c)| a.saturating_add(*c));
+                    m.left = m.left.saturating_sub(ran);
+                    return Step::Stopped(e, s.into_basis());
+                }
             };
             rep.check_secs += clock::secs(&t1);
             let used = match &by {
@@ -1985,8 +2020,8 @@ mod tests {
     /// The production ways into the reducer (LLL design r2, section 1). In
     /// the engine's sources, outside test modules, tests, examples and this
     /// module, `l2` is reached only for `l2_budgeted_typed` (and its
-    /// `L2Err`), `l2_bytes` and `exact_check_bytes` (the route's sizes) and
-    /// the `Fe` number type; here, the unbudgeted
+    /// `L2Err`), `l2_bytes` and `l2_peak_bytes` (the routes' sizes) and the
+    /// `Fe` number type; here, the unbudgeted
     /// entries (`l2`, `l2_proof`, `l2_report`, `l2_with`, `l2_run`) and the
     /// state's own entry points beyond the metered run are compiled only in
     /// tests or with the `bench` feature, and the state is crate-private
@@ -2015,7 +2050,7 @@ mod tests {
                 rs_files(&src, &mut files);
             }
         }
-        let allowed = ["l2_budgeted_typed", "L2Err", "l2_bytes", "exact_check_bytes", "Fe"];
+        let allowed = ["l2_budgeted_typed", "L2Err", "l2_bytes", "l2_peak_bytes", "Fe"];
         let mut seen = std::collections::BTreeSet::new();
         for f in &files {
             let rel = f.strip_prefix(engine).unwrap().to_string_lossy().replace('\\', "/");
@@ -2446,7 +2481,7 @@ mod tests {
             assert!(ok, "{name}: proved by {:?}, expected {stage}", rep.check);
             let bound = b.peak() as i64;
             if stage == "exact" {
-                assert!(b.peak() > admitted, "{name}: the exact check reserved nothing");
+                assert!(b.peak() >= admitted, "{name}");
             } else {
                 assert_eq!(b.peak(), admitted, "{name}: a path other than the exact check reserved more");
             }
@@ -2471,7 +2506,9 @@ mod tests {
         // the reduced rows' size, from an unbudgeted run (deterministic)
         let out = l2(m.clone()).map_err(|e| e.0).unwrap();
         let bits = out.iter().flatten().map(|x| x.bits()).max().unwrap();
-        let need = admitted + exact_check_bytes(d, n, bits).unwrap();
+        let extra = exact_check_bytes(d, n, cap, bits).unwrap();
+        assert!(extra > 0, "the shape must make the exact check reserve something");
+        let need = admitted + extra;
         for (limit, admits) in [(need, true), (need - 1, false)] {
             let b = Budget::unlimited();
             b.set_memory_limit(limit);
@@ -2505,7 +2542,7 @@ mod tests {
         }
     }
 
-    /// `exact_check_bytes` bounds what the exact check allocates on the rows
+    /// `exact_stage_bytes` bounds what the exact check allocates on the rows
     /// it checks (the allocator spy's peak during `lll_cert::reduced`), and
     /// its integral Gram-Schmidt term is needed. On reduced rows of a few
     /// bits that data is small; on dense rows (Gram determinants of ~2 i b
@@ -2513,7 +2550,7 @@ mod tests {
     /// above the full Gram matrix's part of the bound alone, so a bound
     /// without the determinants and lambdas would be exceeded.
     #[test]
-    fn exact_check_bytes_bounds_the_exact_check_and_needs_its_integral_term() {
+    fn exact_stage_bytes_bounds_the_exact_check_and_needs_its_integral_term() {
         use crate::budget::big_bytes;
         let mut seed = 0x0e_7a_c7_c4_u64;
         let mut word = || {
@@ -2530,22 +2567,88 @@ mod tests {
             let b = rows.iter().flatten().map(|x| x.bits()).max().unwrap();
             let (r, peak) = crate::alloc_spy::peak_during(|| crate::lll_cert::reduced(&rows, (51, 100), (99, 100)).map(|_| ()));
             assert_ne!(r, Err(crate::lll_cert::Refusal::Dependent), "d {d}");
-            let bound = exact_check_bytes(d, n, b).unwrap() as i64;
-            // (the full Gram matrix's part of the bound, as exact_check_bytes counts it)
+            let bound = exact_stage_bytes(d, n, b).unwrap() as i64;
+            // (the full Gram matrix's part of the bound, as exact_stage_bytes counts it)
             let lg = crate::clog2(n as u64) + 1;
             let full_only = (d * d) as i64 * big_bytes(2 * b + lg + 1).unwrap() as i64 + 24 * d as i64;
-            assert!(peak <= bound, "d {d}: the exact check's peak {peak} > exact_check_bytes {bound}");
+            assert!(peak <= bound, "d {d}: the exact check's peak {peak} > exact_stage_bytes {bound}");
             assert!(peak > full_only, "d {d}: peak {peak} within the full Gram matrix's part {full_only} alone: the integral term goes untested");
             eprintln!("d {d}, {b}-bit rows: exact check peak {peak}, bound {bound} ({:.1}%), full Gram part {full_only}", 100.0 * peak as f64 / bound as f64);
         }
     }
 
     #[test]
-    fn exact_check_bytes_fails_closed_and_grows() {
-        assert_eq!(exact_check_bytes(usize::MAX, 1, 1), None);
-        assert_eq!(exact_check_bytes(1, 1, u64::MAX), None);
-        let base = exact_check_bytes(40, 41, 200).unwrap();
-        assert!(exact_check_bytes(41, 41, 200).unwrap() > base && exact_check_bytes(40, 41, 201).unwrap() >= base);
+    fn exact_check_sizes_fail_closed_and_grow() {
+        assert_eq!(exact_stage_bytes(usize::MAX, 1, 1), None);
+        assert_eq!(exact_stage_bytes(1, 1, u64::MAX), None);
+        assert_eq!(exact_check_bytes(1, 1, u64::MAX, 1), None);
+        assert_eq!(l2_peak_bytes(1, 1, u64::MAX), None);
+        let base = exact_stage_bytes(40, 41, 200).unwrap();
+        assert!(exact_stage_bytes(41, 41, 200).unwrap() > base && exact_stage_bytes(40, 41, 201).unwrap() >= base);
+        // the admission plus the run-time reservation, for any rows within the
+        // cap, never exceeds the routed peak, and meets it at the cap
+        for (d, n, cap) in [(3usize, 6usize, 191u64), (16, 17, 184), (40, 41, 256), (101, 102, 8471)] {
+            let (adm, peak) = (l2_bytes(d, n, cap).unwrap(), l2_peak_bytes(d, n, cap).unwrap());
+            for bits in [1, cap / 3, cap / 2, cap] {
+                assert!(adm + exact_check_bytes(d, n, cap, bits).unwrap() <= peak, "{d} {n} {cap} {bits}");
+            }
+            assert_eq!(adm + exact_check_bytes(d, n, cap, cap).unwrap(), peak, "{d} {n} {cap}");
+        }
+    }
+
+    /// The routes compare `l2_peak_bytes`, which is master's whole-peak
+    /// figure before the exact check reserved its own memory (its exact stage
+    /// counted at the cap, beside the Gram matrix and rows' clone it reads):
+    /// the same route as before on every shape. The values are that formula's.
+    #[test]
+    fn l2_peak_bytes_is_the_whole_peak_figure_the_routes_had() {
+        for (d, n, cap, want) in [
+            (3usize, 6usize, 191u64, 17160u64),
+            (175, 176, 363, 534506456),
+            (3, 4, 363, 24024),
+            (101, 102, 8471, 2429639496),
+            (5, 6, 269, 48600),
+            (40, 41, 256, 5909296),
+            (16, 17, 184, 433008),
+        ] {
+            assert_eq!(l2_peak_bytes(d, n, cap), Some(want), "{d} x {n}, cap {cap}");
+        }
+    }
+
+    /// A refused exact check (its memory) is debited the stages that ran
+    /// before it, the Gram matrix's included: the same work as a run whose
+    /// exact check succeeds, less the exact check's own stage.
+    #[test]
+    fn exact_check_refusal_debits_the_stages_that_ran() {
+        use crate::budget::Budget;
+        let mut seed = 0x7265_6675_7365_6421u64;
+        let m = knapsack(16, 120, &mut seed);
+        let (d, n) = (m.len(), m[0].len());
+        let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
+        let admitted = l2_bytes(d, n, cap).unwrap();
+        let run = |limit: Option<u64>| {
+            let b = Budget::unlimited();
+            if let Some(l) = limit {
+                b.set_memory_limit(l);
+            }
+            let held = b.reserve(Some(admitted)).unwrap();
+            let w0 = b.work_left();
+            let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Exact, &mut Report::default());
+            drop(held);
+            assert_eq!(b.live(), 0);
+            (r, w0 - b.work_left())
+        };
+        let (ok, used_ok) = run(None);
+        let out = ok.map_err(|_| ()).unwrap();
+        let bits = out.iter().flatten().map(|x| x.bits()).max().unwrap();
+        assert!(exact_check_bytes(d, n, cap, bits).unwrap() > 0, "the exact check must need more than the admission");
+        let (refused, used_ref) = run(Some(admitted));
+        match refused {
+            Err(L2Err::Refused(e)) => assert_eq!(e.what, "memory", "{e}"),
+            other => panic!("expected a memory refusal, got {:?}", other.map(|v| v.len())),
+        }
+        let exact = L2::<Fe>::new_fast(out).check_stages(false).into_iter().find(|(st, _)| *st == "exact").unwrap().1;
+        assert_eq!(used_ref, used_ok - exact, "the refusal's debit: every stage but the exact check");
     }
 
     #[test]

@@ -301,9 +301,8 @@ pub struct L2Route {
 /// most `e` bits, when the caller's rows are charged `held` bytes and a
 /// kept row set of entries of at most c bits is charged `rows(d, w, c)`;
 /// None for the exact LLL. Chosen when its whole peak (the rows held with
-/// L^2's state and its exact check's reservation at the cap; that state with
-/// the kept rows and the cut's; those with the cut's exact stage) is at most
-/// the exact LLL's (the rows held with its
+/// L^2's peak, `l2_peak_bytes`; that with the kept rows and the cut's; those
+/// with the cut's exact stage) is at most the exact LLL's (the rows held with its
 /// state; its state with the kept rows and determinants), so a memory limit
 /// that admits the exact LLL admits it. Every term is checked: one that
 /// doesn't fit in u64 gives the exact LLL (its own terms then refuse as
@@ -314,14 +313,14 @@ pub fn l2_route(d: usize, w: usize, e: u64, held: u64, rows: impl Fn(usize, usiz
         return None;
     }
     let cap = l2_cap(d, e)?;
+    // (the admission reserved, `state`; the route compared at L^2's whole
+    // peak, its exact check counted at the cap, which the admission plus the
+    // check's own run-time reservation never exceeds)
     let state = crate::l2::l2_bytes(d, w, cap)?;
-    // (the exact check reserves its own memory when it runs, with the rows
-    // held and the state alive: the route is compared at its worst, its rows
-    // at the cap, so a limit that admits the exact LLL admits it too)
-    let ex = crate::l2::exact_check_bytes(d, w, cap)?;
+    let peak = crate::l2::l2_peak_bytes(d, w, cap)?;
     let kept = rows(d, w, cap)?.checked_add(cut_bytes(d, w, cap)?)?;
     let cx = cut_exact_bytes(d, w, cap)?;
-    let p2 = held.checked_add(state)?.checked_add(ex)?.max(state.checked_add(kept)?).max(kept.checked_add(cx)?);
+    let p2 = held.checked_add(peak)?.max(peak.checked_add(kept)?).max(kept.checked_add(cx)?);
     let capx = cap_bits(d, e)?;
     let lx = lattice_bytes(d, w, capx)?;
     let kx = rows(d, w, capx)?.checked_add(big_bytes(capx)?.checked_mul((d as u64).checked_add(1)?)?)?;
@@ -334,7 +333,7 @@ pub fn l2_route(d: usize, w: usize, e: u64, held: u64, rows: impl Fn(usize, usiz
 
 /// The L^2 route for a caller with no cut (`reduce`), or None for the exact
 /// LLL. The caller's rows stay charged through either route, so their whole
-/// peaks are the rows with L^2's state (with its exact check's reservation,
+/// peaks are the rows with L^2's peak (`l2_peak_bytes`, its exact check
 /// counted at the cap) and the rows with the exact LLL's state: L^2 is
 /// chosen when its whole peak is no larger. The choice is made
 /// before L^2 runs, never by retrying after a refusal. Every term is
@@ -346,12 +345,11 @@ pub fn l2_route_plain(d: usize, w: usize, e: u64) -> Option<L2Route> {
         return None;
     }
     let cap = l2_cap(d, e)?;
+    // (compared at L^2's whole peak, as in `l2_route`; only `state`, the
+    // admission, is reserved)
     let state = crate::l2::l2_bytes(d, w, cap)?;
-    // (compared with the exact check's own reservation at its worst, as in
-    // `l2_route`; only `state` is reserved at admission)
-    let ex = crate::l2::exact_check_bytes(d, w, cap)?;
     let lx = lattice_bytes(d, w, cap_bits(d, e)?)?;
-    if state.checked_add(ex)? > lx {
+    if crate::l2::l2_peak_bytes(d, w, cap)? > lx {
         return None;
     }
     forced(L2Route { cap, state, kept: 0 }, e)
@@ -992,6 +990,30 @@ mod tests {
         assert_eq!(b.live(), 0);
     }
 
+    /// A basis that L^2 reduces within a limit on master still does: rows
+    /// (1, 0, 0 | 0 0 0), (0, 1, 0 | ...), (0, 0, 2^339 | ...) under exactly
+    /// master's need, the rows plus L^2's whole peak. Its peak (29,448 bytes
+    /// with the rows' cap) is within the exact LLL's lattice (29,568), so the
+    /// route is L^2, as on master. A route figure counting the exact check's
+    /// stage beside the whole admitted stage (31,050) sent it to the exact
+    /// LLL, which this limit refuses (the review's case, at another size).
+    #[test]
+    fn a_basis_reduced_within_a_limit_on_master_still_is() {
+        let m: Vec<Vec<BigInt>> = (0..3)
+            .map(|i| (0..6).map(|j| if j != i { BigInt::zero() } else if i == 2 { BigInt::from(1u8) << 339usize } else { BigInt::from(1u8) }).collect())
+            .collect();
+        let (d, w) = (3, 6);
+        let e = m.iter().map(|x| crate::maxbits(x)).max().unwrap();
+        let rt = l2_route_plain(d, w, e).expect("the L^2 route, as on master");
+        let peak = crate::l2::l2_peak_bytes(d, w, rt.cap).unwrap();
+        assert!(peak <= lattice_bytes(d, w, cap_bits(d, e).unwrap()).unwrap());
+        let limit = basis_bytes(d, w, e).unwrap() + peak;
+        let b = Budget::new(Limits { memory: limit, ..Limits::UNLIMITED });
+        let out = reduce(&b, m.clone()).unwrap_or_else(|e| panic!("limit {limit}: {e}"));
+        assert_eq!(out, m);
+        assert_eq!(b.live(), 0);
+    }
+
     /// The route's promise, with the exact check's own reservation: where
     /// L^2 is chosen, a memory limit that admits the exact LLL (the rows held
     /// with its lattice) admits L^2 even when its result goes through the
@@ -1013,7 +1035,7 @@ mod tests {
             let (r, rep) = crate::l2::l2_budgeted_path(&b, m.clone(), rt.cap, crate::l2::ProofPath::Exact);
             let out = r.unwrap_or_else(|e| panic!("d {d}: {e}"));
             assert!(rep.check.ends_with("exact"), "d {d}: proved by {:?}", rep.check);
-            assert!(b.peak() > h + rt.state, "d {d}: the exact check reserved nothing");
+            assert!(b.peak() >= h + rt.state, "d {d}");
             drop((state, held));
             assert_eq!(b.live(), 0);
             assert_eq!(crate::lll_cert::certify(&m, &out, (51, 100), (99, 100)), Ok(()), "d {d}");
