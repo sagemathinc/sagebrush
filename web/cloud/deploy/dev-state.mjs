@@ -3,7 +3,8 @@
 // Editor token (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID), the site's public floors and stamp with no credential.
 //   node web/cloud/deploy/dev-state.mjs prior <decision.json> <prior.json>
 //     the deployed version id, the served n and the stamp, written down before cf deploy; refused (exit 1) when they
-//     aren't the baseline's (a person deployed in between: this workflow never overwrites what it didn't make)
+//     aren't the baseline's (a person deployed in between: this workflow never overwrites what it didn't make); for an
+//     adopt_run input, instead unless the live version is positively the adopted run's own deploy
 //   node web/cloud/deploy/dev-state.mjs after <prior.json> <after.json>
 //     after cf deploy (whatever it exited), before any recovery: the version THIS run deployed, proved positively by
 //     the version id its own cf deploy reported (DEPLOY_LOG's "Current Version ID"), cross-checked against any
@@ -128,19 +129,37 @@ export async function siteState({ fetchImpl = fetch, needStamp = false } = {}) {
   return { served: f.floors.served, stamp };
 }
 
-/** Before the deploy: the prior state, refused unless it is the baseline's (r3 §6). */
+/** Before the deploy: the prior state, refused unless it is the baseline's (r3 §6), or, for this run's adopt_run input
+ * (decision.deploy.adoption, plan.mjs adoptionFor), unless it is positively the adopted run's own deploy. */
 export async function prior({ decision, cf, fetchImpl }) {
   const b = decision?.deploy?.baseline;
   if (!b) throw new Error("the decision has no baseline");
   const version = await cf.activeVersion();
   const s = await siteState({ fetchImpl });
   const diff = [];
-  if (b.worker_version && b.worker_version !== version) diff.push(`version ${version}, the baseline's ${b.worker_version}`);
-  if (Number.isSafeInteger(b.n) && b.n !== s.served) diff.push(`served n${s.served}, the baseline's n${b.n}`);
-  if (s.stamp && s.stamp.core !== b.core) diff.push(`stamp core ${s.stamp.core.slice(0, 8)}, the baseline's ${b.core.slice(0, 8)}`);
-  if (s.stamp && Number.isSafeInteger(b.n) && s.stamp.n !== b.n) diff.push(`stamp n${s.stamp.n}, the baseline's n${b.n}`);
-  if (b.stamp && !s.stamp) diff.push("no stamp, where the baseline had one");
-  if (diff.length) throw new Error(`stop: DEV isn't the baseline (${diff.join("; ")}): a person deployed in between, or the baseline is stale; this workflow never overwrites what it didn't make`);
+  const ad = decision.deploy.adoption;
+  if (ad) {
+    // (adopt_run, keyed only to this run's own input: the live version is the one the adopted run deployed (from the
+    // workflow's own record or job log), it serves that run's derived n, and a stamp with that run's core and n; a
+    // deployment carrying that run's message, if Cloudflare annotated one, must be that same version, as `after` checks)
+    if (!UUID.test(ad.version ?? "") || !Number.isSafeInteger(ad.n) || !SHA.test(ad.core ?? "") || !/^auto-dev run \d+ attempt \d+$/.test(ad.message ?? "")) diff.push("the adoption isn't {version, n, core, message}");
+    else {
+      if (version !== ad.version) diff.push(`version ${version}, not run ${ad.run_id}'s ${ad.version}`);
+      if (s.served !== ad.n) diff.push(`served n${s.served}, run ${ad.run_id}'s n${ad.n}`);
+      if (!s.stamp) diff.push("no stamp: an adopted version is identified by its stamp too");
+      else if (s.stamp.core !== ad.core || s.stamp.n !== ad.n) diff.push(`stamp core ${s.stamp.core.slice(0, 8)} n${s.stamp.n}, run ${ad.run_id}'s ${ad.core.slice(0, 8)} n${ad.n}`);
+      let annotated = null;
+      try { annotated = await cf.ownedBy(ad.message); } catch (e) { diff.push(`the cross-check against run ${ad.run_id}'s message failed: ${e.message}`); }
+      if (annotated && annotated !== version) diff.push(`the deployment carrying "${ad.message}" is ${annotated}, not the live ${version}`);
+    }
+  } else {
+    if (b.worker_version && b.worker_version !== version) diff.push(`version ${version}, the baseline's ${b.worker_version}`);
+    if (Number.isSafeInteger(b.n) && b.n !== s.served) diff.push(`served n${s.served}, the baseline's n${b.n}`);
+    if (s.stamp && s.stamp.core !== b.core) diff.push(`stamp core ${s.stamp.core.slice(0, 8)}, the baseline's ${b.core.slice(0, 8)}`);
+    if (s.stamp && Number.isSafeInteger(b.n) && s.stamp.n !== b.n) diff.push(`stamp n${s.stamp.n}, the baseline's n${b.n}`);
+    if (b.stamp && !s.stamp) diff.push("no stamp, where the baseline had one");
+  }
+  if (diff.length) throw new Error(`stop: DEV isn't ${ad ? `run ${ad.run_id}'s adopted deploy` : "the baseline"} (${diff.join("; ")}): a person deployed in between, or the baseline is stale; this workflow never overwrites what it didn't make`);
   return { version, served: s.served, stamp: s.stamp };
 }
 
@@ -203,8 +222,9 @@ export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) 
   if (now === priorState.version) return { outcome: "unknown", deployed: ours ? "true" : "unknown", halt: true, reason: `the prior version is live${ours ? `, but this run's ${ours} exists` : ""}: a request may yet land` };
   if (!ours) return { outcome: "unknown", deployed: "unknown", halt: true, reason: `${now} is live and this run has no positive proof it deployed it: left alone` };
   // (a version this run didn't deploy is never touched: a person or another deploy acted since)
-  if (now !== ours) return { outcome: "not ours", deployed: "true", halt: true, reason: `${now} is live, not this run's ${ours}: left alone` };
-  try { await cf.rollbackTo(priorState.version); } catch (e) { return { outcome: "rollback failed", deployed: "true", halt: true, reason: e.message }; }
+  if (now !== ours) return { outcome: "not ours", deployed: "true", halt: true, version: ours, reason: `${now} is live, not this run's ${ours}: left alone` };
+  // (from here the version this run deployed goes in its failure record, deployed_version: what adopt_run identifies)
+  try { await cf.rollbackTo(priorState.version); } catch (e) { return { outcome: "rollback failed", deployed: "true", halt: true, version: ours, reason: e.message }; }
   const why = [];
   try {
     const v = await cf.activeVersion();
@@ -214,8 +234,8 @@ export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) 
     if (priorState.stamp && !sameStamp(s.stamp, priorState.stamp)) why.push(`the stamp isn't the old one (${JSON.stringify(priorState.stamp)}): ${JSON.stringify(s.stamp)}`);
     if (!(await smoke())) why.push("the smoke checks failed");
   } catch (e) { why.push(e.message); }
-  if (why.length) return { outcome: "restore check failed", deployed: "true", halt: true, reason: why.join("; ") };
-  return { outcome: "rolled back, restore verified", deployed: "true", halt: true };
+  if (why.length) return { outcome: "restore check failed", deployed: "true", halt: true, version: ours, reason: why.join("; ") };
+  return { outcome: "rolled back, restore verified", deployed: "true", halt: true, version: ours };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

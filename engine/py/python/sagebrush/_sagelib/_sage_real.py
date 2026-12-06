@@ -1738,6 +1738,9 @@ class RealNumberMP:
             (1, 786432, -18)
         """
         Z = _sa().Integer
+        if self._special:
+            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's)
+            return Z(-1 if self._special == "-inf" else 1), Z(0), Z(_EMIN)
         return Z(-1 if self._signbit() else 1), Z(abs(self._m)), Z(self._e)
 
     # ---- printing
@@ -2330,25 +2333,79 @@ class RealNumberMP:
             return True
         return -e <= abs(m).bit_length() and m % (1 << -e) == 0
 
+    def _normal(self):
+        """(m, e) with m of exactly the field's precision in bits (a finite nonzero number)."""
+        m, e, p = self._m, self._e, self._R._prec
+        k = abs(m).bit_length() - p
+        return (m >> k, e + k) if k >= 0 else (m << -k, e + k)
+
     def ulp(self):
-        """The unit in the last place.
+        """The unit in the last place: for 0 the smallest positive number, +infinity for an infinity, as MPFR's.
 
         EXAMPLES::
 
-            sage: RealField(20)(1).ulp()
-            1.9073e-6
+            sage: RealField(20)(1).ulp(), RealField(3)(-1).ulp()
+            (1.9073e-6, 0.25)
+            sage: RealField(3)(0).ulp().sign_mantissa_exponent(), RealField(3)('-infinity').ulp()
+            ((1, 4, -4611686018427387906), +infinity)
         """
-        return RealNumberMP(self._R, 1 << (self._R._prec - 1), self._e - self._R._prec + 1)
+        p = self._R._prec
+        if self._special:
+            return RealNumberMP(self._R, 0, 0, "nan" if self._special == "nan" else "+inf")
+        e = self._normal()[1]
+        if not self._m or e < _EMIN - 1:
+            # (never below the smallest positive number, 2^(EMIN - 1), as MPFR's)
+            return RealNumberMP(self._R, 1 << (p - 1), _EMIN - p)
+        return RealNumberMP(self._R, 1 << (p - 1), e - p + 1)
 
     def nextabove(self):
-        """The next representable number above.
+        """The next representable number above, as MPFR's: above a negative power of two the step halves
+        (RealField(3)(-1).nextabove() is -7/8), above 0 the smallest positive number, above -infinity the most
+        negative finite number.
 
         EXAMPLES::
 
-            sage: RealField(3)(1).nextabove()
-            1.2
+            sage: RealField(3)(1).nextabove(), RealField(3)(-1).nextabove()
+            (1.2, -0.88)
+            sage: RealField(3)(0).nextabove().sign_mantissa_exponent(), RealField(3)('+infinity').nextabove()
+            ((1, 4, -4611686018427387906), +infinity)
         """
-        return self._R._fixed((self._m + 1), -self._e) if self._m else self._R(0)
+        R, p = self._R, self._R._prec
+        if self._special == "nan" or self._special == "+inf":
+            return self
+        if self._special == "-inf":
+            return RealNumberMP(R, -((1 << p) - 1), _EMAX - p)
+        if not self._m:
+            return RealNumberMP(R, 1 << (p - 1), _EMIN - p)
+        m, e = self._normal()
+        if m > 0:
+            # (past the largest number: +infinity)
+            if m == (1 << p) - 1:
+                # (the top of a binade: the next power of two, its mantissa normalized, 2^(p-1) 2^(e+1), as MPFR's;
+                # past the largest number, +infinity)
+                return RealNumberMP(R, 0, 0, "+inf") if e == _EMAX - p else RealNumberMP(R, 1 << (p - 1), e + 1)
+            return RealNumberMP(R, m + 1, e)
+        if m == -(1 << (p - 1)):
+            # (at a negative power of two the binade below has half the step; past the smallest, -0)
+            if e == _EMIN - p:
+                return RealNumberMP(R, 0, 0, None, True)
+            return RealNumberMP(R, -((1 << p) - 1), e - 1)
+        return RealNumberMP(R, m + 1, e)
+
+    def nextbelow(self):
+        """The next representable number below: -(-self).nextabove().
+
+        EXAMPLES::
+
+            sage: RealField(3)(1).nextbelow(), RealField(3)(-1).nextbelow()
+            (0.88, -1.2)
+
+        At the top of a binade the mantissa is normalized, as MPFR's::
+
+            sage: RealField(3)('1.75').nextabove().sign_mantissa_exponent(), RealField(3)('-1.75').nextbelow().sign_mantissa_exponent()
+            ((1, 4, -1), (-1, 4, -1))
+        """
+        return -((-self).nextabove())
 
     # ---- functions
     def sqrt(self, extend=True, all=False):
@@ -2358,15 +2415,28 @@ class RealNumberMP:
 
             sage: RealField(100)(2).sqrt(), RealField(30)(-4).sqrt()
             (1.4142135623730950488016887242, 2.0000000*I)
+
+        Both roots with all=True; a negative number's is in the complex field, its parts rounded to nearest whatever
+        this field's rounding, as Sage's; and at 53 bits it keeps MPFR's exponent range::
+
+            sage: RealField(3)(4).sqrt(all=True), RealField(3)('-infinity').sqrt(all=True)
+            ([2.0, -2.0], [+infinity*I, -infinity*I])
+            sage: RealField(3, rnd='RNDU')(-3).sqrt().real().parent().rounding_mode()
+            'RNDN'
+            sage: RR('-1e-800').sqrt().imag(), RR('-1e800').sqrt().imag()
+            (1.00000000000000e-400, 1.00000000000000e400)
         """
         R = self._R
-        if self._m < 0:
+        if self._special == "-inf" or self._m < 0:
             if not extend:
                 raise ValueError("negative number has no real square root")
-            r = (-self).sqrt()
-            return ComplexNumberMP(ComplexField(R._prec), R(0), r)
+            # (in the complex field, rounded to nearest whatever this field's rounding: RealField(2, rnd='RNDU')(-3)'s
+            # is 3/2*I, not 2*I; sqrt(-infinity) is +infinity*I, not -infinity)
+            r = (-RealField_(R._prec)(self)).sqrt()
+            z = _complex_result(R._prec, R(0), r)
+            return [z, -z] if all else z
         if self._m == 0:
-            return self
+            return [self] if all else self
         m, e = self._m, self._e
         if e % 2:
             m <<= 1
@@ -2380,7 +2450,8 @@ class RealNumberMP:
         # s 2^((e - shift)/2), with a sticky bit for the rounding
         mm = 2 * s + (0 if exact else 1)
         mo, eo = _round_q(mm, 1, p, R._rnd, (e - shift) // 2 - 1)
-        return RealNumberMP(R, mo, eo)
+        r = RealNumberMP(R, mo, eo)
+        return [r, -r] if all else r
 
     def _fix(self, W):
         return _fx(self._m, self._e, W)
@@ -2466,6 +2537,11 @@ class RealNumberMP:
         R = self._R
         if base is not None and (self._m < 0 or self._special == "-inf"):
             return _negative_real_log(self, base)
+        if self._special == "-inf":
+            # (log(-infinity) is +infinity + pi*I, as Sage's, not NaN; to a base, pi/log(base) as the angle)
+            H = RealField_(R._prec)
+            im = H.pi() if base is None else H(H.pi() / RealField_(R._prec + 20)(base).log())
+            return _complex_result(R._prec, RealNumberMP(R, 0, 0, "+inf"), im)
         if self._special:
             return self if self._special == "+inf" else self._nan()
         if self._m <= 0:
@@ -2730,7 +2806,9 @@ class RealNumberMP:
     def _arctan2(self, x):
         """atan2(self, x)."""
         R = self._R
-        H = RealField(R._prec + 30)
+        # (always this class: RealField(53) is RR, of doubles, which _m below does not reach; RealField(3)(-1).log()
+        # took this path at 23 + 30 bits)
+        H = RealField_(R._prec + 30)
         y, x = H(self), H(x)
         if x._m == 0:
             if y._m == 0:
@@ -4038,6 +4116,23 @@ def _bernoulli_list(n):
 _CFIELDS = {}
 
 
+def _complex_result(prec, re, im):
+    """re + im*I in ComplexField(prec): for 53 bits an element of CC (of doubles), which CC's own numbers compare with
+    and add to; otherwise of this module's field."""
+    # (the parts in the complex field's own real field, rounded to nearest, as Sage's: a RNDU field's negative square
+    # root has RNDN parts; and at 53 bits an MPFR-backed element, with MPFR's exponent range, not a pair of doubles,
+    # which made RR('-1e-800').sqrt() 0 and RR('-1e800').sqrt() +infinity*I)
+    C = _complex_mp_field(prec)
+    z = ComplexNumberMP(C, C._R(re), C._R(im))
+    if prec == 53:
+        from _sage_matrix import ComplexNumber
+        try:
+            return ComplexNumber._from_mp(z)
+        except NotImplementedError:
+            return z  # (past the double range: this module's element, which has MPFR's)
+    return z
+
+
 def ComplexField(prec=53, names=None):
     """The field of complex numbers with prec bits of precision.
 
@@ -4058,6 +4153,102 @@ def _complex_mp_field(prec):
     if prec not in _CFIELDS:
         _CFIELDS[prec] = ComplexField_(prec)
     return _CFIELDS[prec]
+
+
+_REAL_TEXT = None
+
+
+def _complex_part(t, prec):
+    """A part of ComplexNumber, read as Sage reads it: spaces and underscores anywhere are dropped, other blanks only
+    at the start; then the text of a real number in ASCII digits, with an optional point and an exponent after e, E
+    or @; NaN (or @nan@, either followed by a parenthesized tag of letters, digits and underscores), or an infinity: inf in any case, signed or not, infinity in any case only signed (an
+    unsigned one is refused, as in Sage). It is rounded to prec bits; any other text is refused, in Sage's words."""
+    global _REAL_TEXT
+    if _REAL_TEXT is None:
+        import re
+        _REAL_TEXT = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE@][+-]?[0-9]+)?")
+        globals()["_NAN_TEXT"] = re.compile(r"[+-]?(?:nan|@nan@)(?:\([0-9a-z_]*\))?")
+    s = t.replace(" ", "").replace("_", "").lstrip("\t\n\v\f\r")
+    low = s.lower()
+    R = RealField(prec)
+    if _NAN_TEXT.fullmatch(low):
+        return R(float("nan"))
+    if low == "infinity":
+        raise ValueError("can only convert signed infinity to RR")
+    if low in ("inf", "+inf", "+infinity", "-inf", "-infinity"):
+        return R(float("-inf") if low.startswith("-") else float("inf"))
+    if not _REAL_TEXT.fullmatch(s):
+        raise TypeError("unable to coerce to a ComplexNumber: <class 'str'>")
+    return R(s.replace("@", "e"))
+
+
+def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
+    """The complex number real + imag*I, as Sage's ComplexNumber, which the preparser makes of an imaginary literal
+    (2j is ComplexNumber(0, '2')).  Each part is read through its text, as Sage reads it: a number through its
+    printed form, so 0.1 is the decimal 0.1 at any precision, and QQ(1)/3, printed 1/3, is refused.  The precision
+    is as many bits as the longest part's text holds as decimal digits, floor(length * log2(10)), plus pad, and at
+    least min_prec.
+
+    EXAMPLES::
+
+        sage: ComplexNumber(0, '2'), ComplexNumber(1, 2), 2j, 1.5j + 1/2
+        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 2.00000000000000*I, 0.500000000000000 + 1.50000000000000*I)
+        sage: z = 1.0000000000000000000000000001j; z, z.parent()
+        (1.0000000000000000000000000001*I, Complex Field with 99 bits of precision)
+        sage: (2j).norm(), 2jr
+        (4.00000000000000, 2j)
+        sage: ComplexNumber(1, 2, min_prec=100).parent(), ComplexNumber(0, '2', min_prec=20).parent()
+        (Complex Field with 100 bits of precision, Complex Field with 20 bits of precision)
+        sage: ComplexNumber(0, '1.' + '0'*787).prec()
+        2621
+        sage: ComplexNumber(QQ(2), QQ(3)), ComplexNumber(RealField(100)(1)/3, 0).parent()
+        (2.00000000000000 + 3.00000000000000*I, Complex Field with 102 bits of precision)
+        sage: ComplexNumber(QQ(1)/3, QQ(2)/7)
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+        sage: 1e400j  # sagebrush only (Sage: 1.00000000000000e400*I)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e400): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1e-400j  # sagebrush only (Sage: 1.00000000000000e-400*I)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1e-400j == 0  # sagebrush only (Sage: False)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1e-320j  # sagebrush only (Sage: 1.00000000000000e-320*I; a subnormal double has fewer bits)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e-320): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: CC('1e-320')  # sagebrush only (Sage: 1.00000000000000e-320)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC('1e-320'): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1.5e-30j, 1e-300j == 0
+        (1.50000000000000e-30*I, False)
+        sage: ComplexNumber(0.1, 0, min_prec=100).real() == RealField(100)('0.1'), ComplexNumber(RR(1.5), 0, min_prec=20).prec()
+        (True, 53)
+        sage: [ComplexNumber(0, t).imag() for t in ['NAN', '+Infinity', '1@2', ' 1.5 ', '1e1_0']]
+        [NaN, +infinity, 100.000000000000, 1.50000000000000, 1.00000000000000e10]
+        sage: ComplexNumber(1, 2, 100).prec(), ComplexNumber(1, 2, pad=60).prec(), ComplexNumber(s_real=1, s_imag=2, pad=100, min_prec=200).prec()
+        (103, 63, 200)
+    """
+    texts = [x if isinstance(x, str) else str(x) for x in ((s_real,) if s_imag is None else (s_real, s_imag))]
+    # (a text of n characters: the largest b with 2^b <= 10^n, exactly)
+    prec = max(int(min_prec), max((10 ** len(t)).bit_length() - 1 for t in texts) + int(pad))
+    parts = [_complex_part(t, prec) for t in texts]
+    if prec == 53:
+        # (an element of CC, of doubles: a part written as a subnormal that no
+        # double holds exactly, 1e-320j's '1e-320', is refused, as CC('1e-320')
+        # is; a number part already a double, subnormal or not, is CC's own)
+        import _sage_matrix
+        for x, part in zip((s_real,) if s_imag is None else (s_real, s_imag), parts):
+            if isinstance(x, str) and _sage_matrix._beyond_doubles(x):
+                raise NotImplementedError("CC(%s): complex numbers beyond the range of doubles are not available in sagebrush yet" % (part,))
+    return ComplexField(prec)(*parts)
 
 
 class ComplexField_:

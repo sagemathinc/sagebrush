@@ -22,6 +22,7 @@ import "./engine";
 import "./progress-module";
 import * as Prog from "./progress";
 import "./raster";
+import "./plot3d";
 import "./mpcore";
 import "./skltree";
 import "./ld80";
@@ -1582,7 +1583,10 @@ M.sysExtras._sagebrush_tb_entries = Obj.builtin((e: any) => entryLines(Obj.isins
 // message; a SyntaxError's with where it was found above (syntaxErrorLines).
 function exceptionOnly(e: any): string[] {
   const t = Obj.typeOf(e);
-  const mod = t.$module === "builtins" || t.$module === "__main__" ? "" : t.$module + ".";
+  // (the module as CPython's reads it: the class's __module__, assigned in its body or later, else where it was made)
+  const dm = t.$dict?.get("__module__");
+  const m = typeof dm === "string" ? dm : t.$module;
+  const mod = m === "builtins" || m === "__main__" ? "" : m + ".";
   const stype = `${mod}${t.$qualname}`;
   if (Obj.isinstance(e, T.SyntaxError)) return syntaxErrorLines(e, stype);
   let msg: string;

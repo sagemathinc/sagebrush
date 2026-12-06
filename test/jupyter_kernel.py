@@ -25,7 +25,9 @@ data = tempfile.mkdtemp(prefix="sagebrush-jupyter-")
 os.environ["JUPYTER_DATA_DIR"] = data
 os.environ["JUPYTER_PATH"] = data
 out = subprocess.run(cmd + ["--install-jupyter-kernel", "--mode", "all"], capture_output=True, text=True, check=True).stdout
-assert out.count("installed the Jupyter kernel") == 4, out
+# (every kernel of src/modes.ts KERNEL_MODES, each once, in that order: R since #3828)
+DISPLAYS = ["Sagebrush (Sage)", "Sagebrush (Python)", "Sagebrush (Magma)", "Sagebrush (MATLAB)", "Sagebrush (R)"]
+assert [l.split('"')[1] for l in out.splitlines() if l.startswith("installed the Jupyter kernel")] == DISPLAYS, out
 
 failures = []
 
@@ -177,7 +179,12 @@ r, m = run(kc, "from _interact import button\n@interact\ndef a_function_whose_na
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: each control's value as Python writes it", r["status"] == "ok" and out ==
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so " + "a_function_whose_name_is_longer_than_forty_characters"[:40] + " ran once with its default values: "
-      "a=yy, b=3, r=(2, 5), s='it\\'s']\n", (r["status"], out))
+      "a=yy, b=2, r=(2, 5), s='it\\'s']\n", (r["status"], out))  # (an integer slider truncates its default, #2698)
+# (a negative default truncated toward zero, as Sage's: -2.6 gives -2, both in the note and to the function, never -3)
+r, m = run(kc, "@interact\ndef neg(b=slider(-10, 10, 1, -2.6)):\n    print(b)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: a negative integer slider default truncated toward zero", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so neg ran once with its default values: b=-2]\n-2\n", (r["status"], out))
 # (past 12 values, the rest counted; a button there is not one of them)
 r, m = run(kc, "from _interact import button\ninteract(lambda **kw: None, **{**{'c%d' % i: True for i in range(12)}, 'go': button('Go'), 'c12': True})")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
@@ -271,8 +278,26 @@ c = kc.complete("disp('ra", 8, reply=True)["content"]
 check("matlab complete: nothing inside a character vector", c["matches"] == [], c)
 km.shutdown_kernel(now=True)
 
+# ---- R mode (Rill): cells run, state persists, an error fails the cell
+km, kc = kernel("sagebrush-r")
+info = kc.kernel_info(reply=True)["content"]
+check("r kernel_info", info["language_info"]["name"] == "R" and info["language_info"]["file_extension"] == ".r", info)
+r, m = run(kc, "x <- c(1, 2, 3)")
+check("r assignment: no output", r["status"] == "ok" and not of(m, "stream") and not of(m, "error"), (r, m))
+r, m = run(kc, "sum(x)")
+s = "".join(c["text"] for c in of(m, "stream"))
+check("r state persists and prints as R's", r["status"] == "ok" and s == "[1] 6\n", (r["status"], repr(s)))
+r, m = run(kc, "stop('boom')")
+e = of(m, "error")
+check("r error", r["status"] == "error" and e and e[0]["traceback"] == ["Error: boom"], (r, e))
+km.shutdown_kernel(now=True)
+
 out = subprocess.run(cmd + ["--uninstall-jupyter-kernel", "--mode", "all"], capture_output=True, text=True).stdout
-check("uninstall", out.count("removed the Jupyter kernel") == 4, out)
+check("uninstall", out.count("removed the Jupyter kernel") == len(DISPLAYS), out)
+# (each kernel's directory goes whole: its copied bundle too, about 25 MB each, not only kernel.json)
+left = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(data, "kernels")) for f in fs] + [
+    d for d in os.listdir(os.path.join(data, "kernels"))]
+check("uninstall leaves no kernel directory or bundle copy", left == [], left)
 shutil.rmtree(data, ignore_errors=True)
 print("%d failures" % len(failures))
 sys.exit(1 if failures else 0)

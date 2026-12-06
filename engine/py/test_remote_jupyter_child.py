@@ -118,6 +118,37 @@ def test_ready_output_values_errors():
     assert "ZeroDivisionError" in err and "\x1b[" not in err, err  # (the traceback, its colours taken out)
 
 
+def test_error_and_value_marked():
+    # (as child.py's (#2577): the kernel's error said apart, each traceback chunk with exception {ename, evalue} and
+    #  one mark; its execute_result a display with result; display_data and print without)
+    k = kernel()
+
+    def msgs(rid):
+        with k.cv:
+            return [m for m in k.msgs if m.get("id") == rid and ("stream" in m or "display" in m)]
+
+    k.run("from IPython.display import display\ndisplay(7)\nprint('p')\n40 + 2")
+    ms = msgs("r%d" % k.n)
+    assert [m.get("result") for m in ms if "display" in m] == [None, True], ms
+    assert all("result" not in m and "exception" not in m for m in ms if "stream" in m), ms
+    k.run("1/0")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    assert ms and all(m["exception"]["ename"] == "ZeroDivisionError" and "division by zero" in m["exception"]["evalue"] for m in ms), ms
+    assert len({m["mark"] for m in ms}) == 1, ms
+    first = ms[0]["mark"]
+    k.run("1/0")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    assert ms and ms[0]["mark"] > first, ms  # (two errors: two outputs)
+    # (a tagged traceback cut as an untagged one is, OUT_PIECE characters a piece; the evalue in the first piece only)
+    k.run("raise ValueError('\\U0001F600' * 70000)")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    text = "".join(m["out"] for m in ms)
+    assert [len(m["out"]) for m in ms] == [len(text[i:i + 64 * 1024]) for i in range(0, len(text), 64 * 1024)], [len(m["out"]) for m in ms]
+    assert len(ms) > 1 and ms[0]["exception"]["evalue"] == "\U0001F600" * 4096
+    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:]), len(ms)
+    assert len({m["mark"] for m in ms}) == 1
+
+
 def test_ipython_syntax():
     k = kernel()
     out, err, _, done = k.run("x = %time 6 * 7\n!echo from-the-shell\nprint(x)")

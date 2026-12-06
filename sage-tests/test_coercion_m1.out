@@ -1,0 +1,403 @@
+ZZ.has_coerce_map_from(ZZ) | True
+ZZ.coerce_map_from(ZZ) | Identity endomorphism of Integer Ring
+ZZ.has_coerce_map_from(QQ) | False
+ZZ.coerce_map_from(QQ) | None
+ZZ.has_coerce_map_from(int) | True
+ZZ.coerce_map_from(int) | Native morphism:\n  From: Set of Python objects of class 'int'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(bool) | True
+ZZ.coerce_map_from(bool) | Coercion map:\n  From: Set of Python objects of class 'bool'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(float) | False
+ZZ.coerce_map_from(float) | None
+ZZ.has_coerce_map_from(complex) | False
+ZZ.coerce_map_from(complex) | None
+ZZ.has_coerce_map_from(str) | False
+ZZ.coerce_map_from(str) | None
+ZZ.has_coerce_map_from(np.int8) | True
+ZZ.coerce_map_from(np.int8) | Coercion map:\n  From: Set of Python objects of class 'int8'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.int16) | True
+ZZ.coerce_map_from(np.int16) | Coercion map:\n  From: Set of Python objects of class 'int16'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.int32) | True
+ZZ.coerce_map_from(np.int32) | Coercion map:\n  From: Set of Python objects of class 'int32'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.int64) | True
+ZZ.coerce_map_from(np.int64) | Coercion map:\n  From: Set of Python objects of class 'int64'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.uint8) | True
+ZZ.coerce_map_from(np.uint8) | Coercion map:\n  From: Set of Python objects of class 'uint8'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.uint16) | True
+ZZ.coerce_map_from(np.uint16) | Coercion map:\n  From: Set of Python objects of class 'uint16'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.uint32) | True
+ZZ.coerce_map_from(np.uint32) | Coercion map:\n  From: Set of Python objects of class 'uint32'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.uint64) | True
+ZZ.coerce_map_from(np.uint64) | Coercion map:\n  From: Set of Python objects of class 'uint64'\n  To:   Integer Ring
+ZZ.has_coerce_map_from(np.bool_) | False
+ZZ.coerce_map_from(np.bool_) | None
+ZZ.has_coerce_map_from(np.float32) | False
+ZZ.coerce_map_from(np.float32) | None
+ZZ.has_coerce_map_from(np.float64) | False
+ZZ.coerce_map_from(np.float64) | None
+ZZ.has_coerce_map_from(np.complex128) | False
+ZZ.coerce_map_from(np.complex128) | None
+QQ.has_coerce_map_from(ZZ) | True
+QQ.coerce_map_from(ZZ) | Natural morphism:\n  From: Integer Ring\n  To:   Rational Field
+QQ.has_coerce_map_from(QQ) | True
+QQ.coerce_map_from(QQ) | Identity endomorphism of Rational Field
+QQ.has_coerce_map_from(int) | True
+QQ.coerce_map_from(int) | Native morphism:\n  From: Set of Python objects of class 'int'\n  To:   Rational Field
+QQ.has_coerce_map_from(bool) | True
+QQ.coerce_map_from(bool) | Composite map:\n  From: Set of Python objects of class 'bool'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'bool'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(float) | False
+QQ.coerce_map_from(float) | None
+QQ.has_coerce_map_from(complex) | False
+QQ.coerce_map_from(complex) | None
+QQ.has_coerce_map_from(str) | False
+QQ.coerce_map_from(str) | None
+QQ.has_coerce_map_from(np.int8) | True
+QQ.coerce_map_from(np.int8) | Composite map:\n  From: Set of Python objects of class 'int8'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'int8'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.int16) | True
+QQ.coerce_map_from(np.int16) | Composite map:\n  From: Set of Python objects of class 'int16'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'int16'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.int32) | True
+QQ.coerce_map_from(np.int32) | Composite map:\n  From: Set of Python objects of class 'int32'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'int32'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.int64) | True
+QQ.coerce_map_from(np.int64) | Composite map:\n  From: Set of Python objects of class 'int64'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'int64'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.uint8) | True
+QQ.coerce_map_from(np.uint8) | Composite map:\n  From: Set of Python objects of class 'uint8'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'uint8'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.uint16) | True
+QQ.coerce_map_from(np.uint16) | Composite map:\n  From: Set of Python objects of class 'uint16'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'uint16'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.uint32) | True
+QQ.coerce_map_from(np.uint32) | Composite map:\n  From: Set of Python objects of class 'uint32'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'uint32'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.uint64) | True
+QQ.coerce_map_from(np.uint64) | Composite map:\n  From: Set of Python objects of class 'uint64'\n  To:   Rational Field\n  Defn:   Coercion map:\n          From: Set of Python objects of class 'uint64'\n          To:   Integer Ring\n        then\n          Natural morphism:\n          From: Integer Ring\n          To:   Rational Field
+QQ.has_coerce_map_from(np.bool_) | False
+QQ.coerce_map_from(np.bool_) | None
+QQ.has_coerce_map_from(np.float32) | False
+QQ.coerce_map_from(np.float32) | None
+QQ.has_coerce_map_from(np.float64) | False
+QQ.coerce_map_from(np.float64) | None
+QQ.has_coerce_map_from(np.complex128) | False
+QQ.coerce_map_from(np.complex128) | None
+QQ.has_coerce_map_from(RR) | False
+QQ.has_coerce_map_from(QQ['x']) | False
+QQ.has_coerce_map_from(GF(5)) | False
+ZZ.has_coerce_map_from(1) | False
+ZZ.coerce_map_from(None) | None
+QQ._coerce_map_from_(ZZ) | Natural morphism:\n  From: Integer Ring\n  To:   Rational Field
+f(3), f(3).parent() | (3, Rational Field)
+f.domain(), f.codomain() | (Integer Ring, Rational Field)
+f(1/2) | ERR TypeError | 1/2 fails to convert into the map's domain Integer Ring, but a `pushforward` method is not properly implemented
+f.is_injective(), f.is_surjective() | (True, False)
+f == QQ.coerce_map_from(ZZ) | True
+str(f) | 'Natural morphism:\n  From: Integer Ring\n  To:   Rational Field'
+QQ.coerce_map_from(int)(5) | 5
+QQ.coerce_map_from(int)(5).parent() | Rational Field
+QQ.coerce_map_from(int)('a') | ERR ValueError | invalid literal for int() with base 10: 'a'
+ZZ.coerce_map_from(int)(5).parent() | Integer Ring
+ZZ.coerce_map_from(int)(1/2) | 0
+QQ.coerce_map_from(bool).domain() | Set of Python objects of class 'bool'
+QQ.coerce_map_from(bool)(True) | 1
+QQ.coerce_map_from(bool)(True).parent() | Rational Field
+QQ.coerce_map_from(np.int64)(np.int64(-7)) | -7
+ZZ.coerce_map_from(np.uint8)(np.uint8(200)).parent() | Integer Ring
+ZZ.coerce(2) | (2, Integer Ring)
+ZZ(2) == ZZ.coerce(2) | True
+QQ.coerce(2) | (2, Rational Field)
+QQ(2) == QQ.coerce(2) | True
+ZZ.coerce(int(2)) | (2, Integer Ring)
+ZZ(int(2)) == ZZ.coerce(int(2)) | True
+QQ.coerce(int(2)) | (2, Rational Field)
+QQ(int(2)) == QQ.coerce(int(2)) | True
+ZZ.coerce(True) | (1, Integer Ring)
+ZZ(True) == ZZ.coerce(True) | True
+QQ.coerce(True) | (1, Rational Field)
+QQ(True) == QQ.coerce(True) | True
+ZZ.coerce(np.int64(3)) | (3, Integer Ring)
+ZZ(np.int64(3)) == ZZ.coerce(np.int64(3)) | True
+QQ.coerce(np.int64(3)) | (3, Rational Field)
+QQ(np.int64(3)) == QQ.coerce(np.int64(3)) | True
+ZZ.coerce(np.uint8(3)) | (3, Integer Ring)
+ZZ(np.uint8(3)) == ZZ.coerce(np.uint8(3)) | True
+QQ.coerce(np.uint8(3)) | (3, Rational Field)
+QQ(np.uint8(3)) == QQ.coerce(np.uint8(3)) | True
+ZZ.coerce(4/2) | ERR TypeError | no canonical coercion from <class 'float'> to Integer Ring
+ZZ(4/2) == ZZ.coerce(4/2) | 'no coercion'
+QQ.coerce(4/2) | ERR TypeError | no canonical coercion from <class 'float'> to Rational Field
+QQ(4/2) == QQ.coerce(4/2) | 'no coercion'
+ZZ.coerce(1/2) | ERR TypeError | no canonical coercion from <class 'float'> to Integer Ring
+ZZ(1/2) == ZZ.coerce(1/2) | 'no coercion'
+QQ.coerce(1/2) | ERR TypeError | no canonical coercion from <class 'float'> to Rational Field
+QQ(1/2) == QQ.coerce(1/2) | 'no coercion'
+ZZ.coerce(0.5) | ERR TypeError | no canonical coercion from <class 'float'> to Integer Ring
+ZZ(0.5) == ZZ.coerce(0.5) | 'no coercion'
+QQ.coerce(0.5) | ERR TypeError | no canonical coercion from <class 'float'> to Rational Field
+QQ(0.5) == QQ.coerce(0.5) | 'no coercion'
+ZZ.coerce(float(0.5)) | ERR TypeError | no canonical coercion from <class 'float'> to Integer Ring
+ZZ(float(0.5)) == ZZ.coerce(float(0.5)) | 'no coercion'
+QQ.coerce(float(0.5)) | ERR TypeError | no canonical coercion from <class 'float'> to Rational Field
+QQ(float(0.5)) == QQ.coerce(float(0.5)) | 'no coercion'
+ZZ.coerce(float(2)) | ERR TypeError | no canonical coercion from <class 'float'> to Integer Ring
+ZZ(float(2)) == ZZ.coerce(float(2)) | 'no coercion'
+QQ.coerce(float(2)) | ERR TypeError | no canonical coercion from <class 'float'> to Rational Field
+QQ(float(2)) == QQ.coerce(float(2)) | 'no coercion'
+ZZ.coerce(complex(1)) | ERR TypeError | no canonical coercion from <class 'complex'> to Integer Ring
+ZZ(complex(1)) == ZZ.coerce(complex(1)) | 'no coercion'
+QQ.coerce(complex(1)) | ERR TypeError | no canonical coercion from <class 'complex'> to Rational Field
+QQ(complex(1)) == QQ.coerce(complex(1)) | 'no coercion'
+ZZ.coerce('3') | ERR TypeError | no canonical coercion from <class 'str'> to Integer Ring
+ZZ('3') == ZZ.coerce('3') | 'no coercion'
+QQ.coerce('3') | ERR TypeError | no canonical coercion from <class 'str'> to Rational Field
+QQ('3') == QQ.coerce('3') | 'no coercion'
+ZZ.coerce(np.bool_(True)) | ERR TypeError | no canonical coercion from <class 'numpy.bool'> to Integer Ring
+ZZ(np.bool_(True)) == ZZ.coerce(np.bool_(True)) | 'no coercion'
+QQ.coerce(np.bool_(True)) | ERR TypeError | no canonical coercion from <class 'numpy.bool'> to Rational Field
+QQ(np.bool_(True)) == QQ.coerce(np.bool_(True)) | 'no coercion'
+ZZ.coerce(np.float64(2)) | ERR TypeError | no canonical coercion from <class 'numpy.float64'> to Integer Ring
+ZZ(np.float64(2)) == ZZ.coerce(np.float64(2)) | 'no coercion'
+QQ.coerce(np.float64(2)) | ERR TypeError | no canonical coercion from <class 'numpy.float64'> to Rational Field
+QQ(np.float64(2)) == QQ.coerce(np.float64(2)) | 'no coercion'
+ZZ.coerce(None) | ERR TypeError | no canonical coercion from <class 'NoneType'> to Integer Ring
+ZZ(None) == ZZ.coerce(None) | 'no coercion'
+QQ.coerce(None) | ERR TypeError | no canonical coercion from <class 'NoneType'> to Rational Field
+QQ(None) == QQ.coerce(None) | 'no coercion'
+ZZ.coerce(QQ['x'](3)) | ERR TypeError | no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Integer Ring
+ZZ(QQ['x'](3)) == ZZ.coerce(QQ['x'](3)) | 'no coercion'
+QQ.coerce(QQ['x'](3)) | ERR TypeError | no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Rational Field
+QQ(QQ['x'](3)) == QQ.coerce(QQ['x'](3)) | 'no coercion'
+ZZ(np.bool_(True)) | ERR TypeError | unable to coerce <class 'numpy.bool'> to an integer
+QQ(np.bool_(True)) | ERR TypeError | unable to convert np.True_ to a rational
+ZZ(np.int64(3)).parent() | Integer Ring
+ZZ(np.uint64(2^63)).parent() | Integer Ring
+QQ.coerce(1/2) is | True
+QQ.construction(), ZZ.construction() | ((FractionField, Integer Ring), None)
+F.rank, F(ZZ), F.merge(F), str(F) | (5, Rational Field, FractionField, 'FractionField')
+F(ZZ['x']) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+pushout(ZZ, QQ) | Rational Field
+pushout(QQ, ZZ) | Rational Field
+pushout(ZZ, ZZ) | Integer Ring
+pushout(QQ, QQ) | Rational Field
+pushout(QQ, int) | Rational Field
+pushout(int, QQ) | Rational Field
+pushout(ZZ, int) | Integer Ring
+pushout(int, int) | <class 'int'>
+pushout(ZZ, np.int64) | Integer Ring
+pushout(np.int8, QQ) | Rational Field
+pushout(bool, ZZ) | Integer Ring
+pushout(QQ, str) | ERR TypeError | not a scalar type
+pushout(str, QQ) | ERR TypeError | not a scalar type
+issubclass(CoercionException, TypeError) | True
+QQ(1/2) + 'a' | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'str'>'
+QQ(1/2) - 'a' | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'str'>'
+QQ(1/2) * 'a' | ERR TypeError | unable to convert rational 1/2 to an integer
+QQ(1/2) / 'a' | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'str'>'
+QQ(1/2) + [1] | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'list'>'
+QQ(1/2) - [1] | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'list'>'
+QQ(1/2) * [1] | ERR TypeError | unable to convert rational 1/2 to an integer
+QQ(1/2) / [1] | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'list'>'
+QQ(1/2) + (1,) | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'tuple'>'
+QQ(1/2) - (1,) | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'tuple'>'
+QQ(1/2) * (1,) | ERR TypeError | unable to convert rational 1/2 to an integer
+QQ(1/2) / (1,) | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'tuple'>'
+QQ(1/2) + None | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'NoneType'>'
+QQ(1/2) - None | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'NoneType'>'
+QQ(1/2) * None | ERR TypeError | unsupported operand parent(s) for *: 'Rational Field' and '<class 'NoneType'>'
+QQ(1/2) / None | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'NoneType'>'
+QQ(1/2) + {} | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'dict'>'
+QQ(1/2) - {} | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'dict'>'
+QQ(1/2) * {} | ERR TypeError | unsupported operand parent(s) for *: 'Rational Field' and '<class 'dict'>'
+QQ(1/2) / {} | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'dict'>'
+QQ(1/2) + set() | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'set'>'
+QQ(1/2) - set() | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'set'>'
+QQ(1/2) * set() | ERR TypeError | unsupported operand parent(s) for *: 'Rational Field' and '<class 'set'>'
+QQ(1/2) / set() | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'set'>'
+QQ(3) + 'a' | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'str'>'
+QQ(3) - 'a' | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'str'>'
+QQ(3) * 'a' | ('aaa', <class 'str'>)
+QQ(3) / 'a' | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'str'>'
+QQ(3) + [1] | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'list'>'
+QQ(3) - [1] | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'list'>'
+QQ(3) * [1] | ([1, 1, 1], <class 'list'>)
+QQ(3) / [1] | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'list'>'
+QQ(2) + (1, 2) | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'tuple'>'
+QQ(2) - (1, 2) | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'tuple'>'
+QQ(2) * (1, 2) | ((1, 2, 1, 2), <class 'tuple'>)
+QQ(2) / (1, 2) | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'tuple'>'
+QQ(2) + b'a' | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'bytes'>'
+QQ(2) - b'a' | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'bytes'>'
+QQ(2) * b'a' | (b'aa', <class 'bytes'>)
+QQ(2) / b'a' | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'bytes'>'
+QQ(1/2) + b'a' | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'bytes'>'
+QQ(1/2) - b'a' | ERR TypeError | unsupported operand parent(s) for -: 'Rational Field' and '<class 'bytes'>'
+QQ(1/2) * b'a' | ERR TypeError | unable to convert rational 1/2 to an integer
+QQ(1/2) / b'a' | ERR TypeError | unsupported operand parent(s) for /: 'Rational Field' and '<class 'bytes'>'
+'a' + QQ(1/2) | ERR TypeError | unsupported operand parent(s) for +: '<class 'str'>' and 'Rational Field'
+'a' - QQ(1/2) | ERR TypeError | unsupported operand parent(s) for -: '<class 'str'>' and 'Rational Field'
+'a' * QQ(1/2) | ERR TypeError | unsupported operand parent(s) for *: '<class 'str'>' and 'Rational Field'
+'a' / QQ(1/2) | ERR TypeError | unsupported operand parent(s) for /: '<class 'str'>' and 'Rational Field'
+[1] + QQ(1/2) | ERR TypeError | unsupported operand parent(s) for +: '<class 'list'>' and 'Rational Field'
+[1] - QQ(1/2) | ERR TypeError | unsupported operand parent(s) for -: '<class 'list'>' and 'Rational Field'
+[1] * QQ(1/2) | ERR TypeError | unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'
+[1] / QQ(1/2) | ERR TypeError | unsupported operand parent(s) for /: '<class 'list'>' and 'Rational Field'
+None + QQ(1/2) | ERR TypeError | unsupported operand parent(s) for +: '<class 'NoneType'>' and 'Rational Field'
+None - QQ(1/2) | ERR TypeError | unsupported operand parent(s) for -: '<class 'NoneType'>' and 'Rational Field'
+None * QQ(1/2) | ERR TypeError | unsupported operand parent(s) for *: '<class 'NoneType'>' and 'Rational Field'
+None / QQ(1/2) | ERR TypeError | unsupported operand parent(s) for /: '<class 'NoneType'>' and 'Rational Field'
+{} + QQ(1/2) | ERR TypeError | unsupported operand parent(s) for +: '<class 'dict'>' and 'Rational Field'
+{} - QQ(1/2) | ERR TypeError | unsupported operand parent(s) for -: '<class 'dict'>' and 'Rational Field'
+{} * QQ(1/2) | ERR TypeError | unsupported operand parent(s) for *: '<class 'dict'>' and 'Rational Field'
+{} / QQ(1/2) | ERR TypeError | unsupported operand parent(s) for /: '<class 'dict'>' and 'Rational Field'
+QQ(1/2) + True | (3/2, Rational Field)
+QQ(1/2) - True | (-1/2, Rational Field)
+QQ(1/2) * True | (1/2, Rational Field)
+QQ(1/2) / True | (1/2, Rational Field)
+QQ(1/2) + float(1) | (1.5, <class 'float'>)
+QQ(1/2) - float(1) | (-0.5, <class 'float'>)
+QQ(1/2) * float(1) | (0.5, <class 'float'>)
+QQ(1/2) / float(1) | (0.5, <class 'float'>)
+float(1) + QQ(1/2) | (1.5, <class 'float'>)
+float(1) - QQ(1/2) | (0.5, <class 'float'>)
+float(1) * QQ(1/2) | (0.5, <class 'float'>)
+float(1) / QQ(1/2) | (2.0, <class 'float'>)
+QQ(1/2) + complex(1) | ((1.5+0j), <class 'complex'>)
+QQ(1/2) * complex(1) | ((0.5+0j), <class 'complex'>)
+complex(1) + QQ(1/2) | ((1.5+0j), <class 'complex'>)
+complex(1) - QQ(1/2) | ((0.5+0j), <class 'complex'>)
+complex(1) * QQ(1/2) | ((0.5+0j), <class 'complex'>)
+complex(1) / QQ(1/2) | ((2+0j), <class 'complex'>)
+QQ(1/2) + np.int64(3) | (7/2, Rational Field)
+QQ(1/2) - np.int64(3) | (-5/2, Rational Field)
+QQ(1/2) * np.int64(3) | (3/2, Rational Field)
+QQ(1/2) / np.int64(3) | (1/6, Rational Field)
+QQ(1/2) + np.uint8(3) | (7/2, Rational Field)
+QQ(1/2) - np.uint8(3) | (-5/2, Rational Field)
+QQ(1/2) * np.uint8(3) | (3/2, Rational Field)
+QQ(1/2) / np.uint8(3) | (1/6, Rational Field)
+QQ(1/2) + np.float64(1) | (np.float64(1.5), <class 'numpy.float64'>)
+QQ(1/2) - np.float64(1) | (np.float64(-0.5), <class 'numpy.float64'>)
+QQ(1/2) * np.float64(1) | (np.float64(0.5), <class 'numpy.float64'>)
+QQ(1/2) / np.float64(1) | (np.float64(0.5), <class 'numpy.float64'>)
+QQ(1/2) + object() raises | ERR TypeError | unsupported operand parent(s) for +: 'Rational Field' and '<class 'object'>'
+QQ(1/3) == float(1/3) | True
+QQ(1/3) != float(1/3) | False
+QQ(1/3) < float(1/3) | False
+QQ(1/3) <= float(1/3) | True
+QQ(1/3) > float(1/3) | False
+QQ(1/3) >= float(1/3) | True
+QQ(1/10) == float(0.1) | True
+QQ(1/10) != float(0.1) | False
+QQ(1/10) < float(0.1) | False
+QQ(1/10) <= float(0.1) | True
+QQ(1/10) > float(0.1) | False
+QQ(1/10) >= float(0.1) | True
+QQ(2/3) == float(2/3) | True
+QQ(2/3) != float(2/3) | False
+QQ(2/3) < float(2/3) | False
+QQ(2/3) <= float(2/3) | True
+QQ(2/3) > float(2/3) | False
+QQ(2/3) >= float(2/3) | True
+QQ(1/2) == float(0.5) | True
+QQ(1/2) != float(0.5) | False
+QQ(1/2) < float(0.5) | False
+QQ(1/2) <= float(0.5) | True
+QQ(1/2) > float(0.5) | False
+QQ(1/2) >= float(0.5) | True
+QQ(10^400) == float('inf') | False
+QQ(10^400) != float('inf') | True
+QQ(10^400) < float('inf') | True
+QQ(10^400) <= float('inf') | True
+QQ(10^400) > float('inf') | False
+QQ(10^400) >= float('inf') | False
+QQ(-10^400) == float('-inf') | False
+QQ(-10^400) != float('-inf') | True
+QQ(-10^400) < float('-inf') | False
+QQ(-10^400) <= float('-inf') | False
+QQ(-10^400) > float('-inf') | True
+QQ(-10^400) >= float('-inf') | True
+QQ(1/3) == complex(1/3) | True
+QQ(1/3) != complex(1/3) | False
+QQ(1/3) < complex(1/3) | ERR TypeError | '<' not supported between instances of 'complex' and 'complex'
+QQ(1/3) <= complex(1/3) | ERR TypeError | '<=' not supported between instances of 'complex' and 'complex'
+QQ(1/3) > complex(1/3) | ERR TypeError | '>' not supported between instances of 'complex' and 'complex'
+QQ(1/3) >= complex(1/3) | ERR TypeError | '>=' not supported between instances of 'complex' and 'complex'
+QQ(1/2) == None | False
+QQ(1/2) != None | True
+QQ(1/2) < None | False
+QQ(1/2) <= None | False
+QQ(1/2) > None | True
+QQ(1/2) >= None | True
+None == QQ(1/2) | False
+None != QQ(1/2) | True
+None < QQ(1/2) | True
+None <= QQ(1/2) | True
+None > QQ(1/2) | False
+None >= QQ(1/2) | False
+QQ(1/2) == 'a' | False
+QQ(1/2) != 'a' | True
+QQ(1/2) < 'a' | ERR TypeError | unsupported operand parent(s) for <: 'Rational Field' and '<class 'str'>'
+QQ(1/2) <= 'a' | ERR TypeError | unsupported operand parent(s) for <=: 'Rational Field' and '<class 'str'>'
+QQ(1/2) > 'a' | ERR TypeError | unsupported operand parent(s) for >: 'Rational Field' and '<class 'str'>'
+QQ(1/2) >= 'a' | ERR TypeError | unsupported operand parent(s) for >=: 'Rational Field' and '<class 'str'>'
+'a' == QQ(1/2) | False
+'a' != QQ(1/2) | True
+'a' < QQ(1/2) | ERR TypeError | unsupported operand parent(s) for >: 'Rational Field' and '<class 'str'>'
+'a' <= QQ(1/2) | ERR TypeError | unsupported operand parent(s) for >=: 'Rational Field' and '<class 'str'>'
+'a' > QQ(1/2) | ERR TypeError | unsupported operand parent(s) for <: 'Rational Field' and '<class 'str'>'
+'a' >= QQ(1/2) | ERR TypeError | unsupported operand parent(s) for <=: 'Rational Field' and '<class 'str'>'
+QQ(1/2) == [1] | False
+QQ(1/2) != [1] | True
+QQ(1/2) < [1] | ERR TypeError | unsupported operand parent(s) for <: 'Rational Field' and '<class 'list'>'
+QQ(1/2) <= [1] | ERR TypeError | unsupported operand parent(s) for <=: 'Rational Field' and '<class 'list'>'
+QQ(1/2) > [1] | ERR TypeError | unsupported operand parent(s) for >: 'Rational Field' and '<class 'list'>'
+QQ(1/2) >= [1] | ERR TypeError | unsupported operand parent(s) for >=: 'Rational Field' and '<class 'list'>'
+QQ(1/2) == complex(1) | False
+QQ(1/2) != complex(1) | True
+QQ(1/2) < complex(1) | ERR TypeError | '<' not supported between instances of 'complex' and 'complex'
+QQ(1/2) <= complex(1) | ERR TypeError | '<=' not supported between instances of 'complex' and 'complex'
+QQ(1/2) > complex(1) | ERR TypeError | '>' not supported between instances of 'complex' and 'complex'
+QQ(1/2) >= complex(1) | ERR TypeError | '>=' not supported between instances of 'complex' and 'complex'
+QQ(0) == None | False
+QQ(0) != None | True
+QQ(0) < None | False
+QQ(0) <= None | False
+QQ(0) > None | True
+QQ(0) >= None | True
+hash(QQ(2)) == hash(2), hash(QQ(1/2)) == hash(1/2) | (True, True)
+{QQ(2): 1}[2] | 1
+parent(float(1)) | <class 'float'>
+parent(complex(1)) | <class 'complex'>
+parent(True) | <class 'bool'>
+parent(np.float64(1)) | <class 'numpy.float64'>
+parent(np.float32(1)) | <class 'numpy.float32'>
+parent(np.int8(1)) | <class 'numpy.int8'>
+parent(np.int32(1)) | <class 'numpy.int32'>
+parent(np.int64(1)) | <class 'numpy.int64'>
+parent(np.uint64(1)) | <class 'numpy.uint64'>
+parent(np.bool_(True)) | <class 'numpy.bool'>
+parent(np.complex128(1)) | <class 'numpy.complex128'>
+parent(1.5) | <class 'float'>
+parent(ZZ(2)) | Integer Ring
+parent(1/2) | <class 'float'>
+parent('a') | <class 'str'>
+parent([1]) | <class 'list'>
+parent(None) | <class 'NoneType'>
+QQ(2) + Legacy() | (Rational Field, '2')
+QQ and ZZ integer maps share their domain | True
+QQ(2) * L() | (Rational Field, '2')
+QQ(1/2) * L() | (Rational Field, '1/2')
+QQ(1/2) * Inherited() | (Rational Field, '1/2')
+QQ(2) * Plain([1]) | [1, 1]
+QQ(1/2) * Plain([1]) | ERR TypeError | unable to convert rational 1/2 to an integer
+QQ(1/2) * Refuses() | ERR TypeError | unsupported operand parent(s) for *: 'Rational Field' and '<class '__main__.Refuses'>'
+QQ(2) == Both() | True
+QQ(2) != Both() | True
+QQ(2) != EqOnly() | False
+QQ(2) != NeOnly() | 'custom'
+ordinary result
+False False
+[1, 1]
+(Rational Field, '2') (Rational Field, '1/2')
+True True False False
+[1, 1]
+0
+1
+ok
+ok
+True False
+True False
+True True False False

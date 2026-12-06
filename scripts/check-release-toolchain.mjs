@@ -85,6 +85,7 @@ export const REVIEWED = {
   "scripts/wasm-artifact.mjs": "checks and copies an artifact this run built",
   "scripts/wasm-fetch.mjs": "downloads the pinned modules and checks each sha256 against wasm/pins.json",
   "scripts/release-versions.mjs": "reads package and project files",
+  "scripts/nightly-red.mjs": "reads the nightly run's failed jobs and their logs, and opens or comments on one issue, through gh; runs and fetches no code",
   "scripts/build-cli.mjs": "bundles with the lockfile's tools; deno compile with the pinned deno (its runtimes are that deno's version)",
   "web/build.ts": "bundles with the lockfile's tools and the bundle just built",
   "web/test-cli-assets.mjs": "runs the bundle just built",
@@ -206,6 +207,8 @@ export const ENV_REVIEWED = {
   PROFILE: "read by the Windows signing check's own pwsh script",
   ALLOW_FRESH: "read by the wasm-modules action's own install step",
   RELEASE: "read by the wasm-modules action's own fetch step (its release input: add --release)",
+  SAGEBRUSH_CPUS_OVERRIDE: "ci.yml's workflow env: read by scripts/ci-cpus.sh, which ci.yml's nightly-red job doesn't run",
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "ci.yml's workflow env: the Actions cache toolkit's download timeout; a job that can write restores no cache",
   // (cloud-dev.yml and cloud-prod.yml, the hosted service's deploys: read by their own steps and the hosted service's deploy scripts)
   GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (attempt.mjs, record.mjs, issue.mjs)",
   REPO: "the repository those records are in (the same scripts)",

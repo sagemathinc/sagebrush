@@ -2,6 +2,11 @@
 renderer in _graphics.  Figures display inline in the notebook and save as
 SVG; see matplotlib.pyplot for what is supported."""
 
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 import re as _re
 
 __version__ = "3.10.0+sagebrush"
@@ -271,7 +276,8 @@ def _v_figsize(key, v):
 
 def _v_titleloc(key, v):
     # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
-    # location's own str, whatever the value's __str__ says)
+    # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
+    # ValidateInStrings, matplotlib License)
     for loc in ("left", "center", "right"):
         if v == loc:
             return loc
@@ -384,4 +390,11 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
-    raise AttributeError("module 'matplotlib' has no attribute %r" % name)
+    msg = "module 'matplotlib' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

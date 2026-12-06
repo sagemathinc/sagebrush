@@ -1,0 +1,1323 @@
+{
+  "schema": 1,
+  "batch": "conf-r-001",
+  "inputs_sha256": "9290ca2851e1ab98ff51d2d4443e2403e94623921e98ad469cb8359c83b0f10c",
+  "recorder_sha256": "d5d259355d5f043212caafb74c49609e021250afac71d7b775771ace7bd6da05",
+  "environment": {
+    "LC_ALL": "C.UTF-8",
+    "TZ": "UTC",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_CORETYPE": "Haswell"
+  },
+  "blas_scope": "No BLAS-dependent operations in this batch; Haswell requested, no runtime-core claim.",
+  "normalization": [],
+  "provenance_observation": "Runtime file names only; full mapped paths are retained in the private raw recording. Public transcripts are unchanged.",
+  "provenance": {
+    "version": "R version 4.5.3 (2026-03-11)",
+    "platform": "x86_64-conda-linux-gnu",
+    "locale": "LC_CTYPE=C.UTF-8;LC_NUMERIC=C;LC_TIME=C.UTF-8;LC_COLLATE=C.UTF-8;LC_MONETARY=C.UTF-8;LC_MESSAGES=C.UTF-8;LC_PAPER=C.UTF-8;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=C.UTF-8;LC_IDENTIFICATION=C",
+    "timezone": "UTC",
+    "namespace_versions": {
+      "base": "4.5.3",
+      "compiler": "4.5.3",
+      "datasets": "4.5.3",
+      "graphics": "4.5.3",
+      "grDevices": "4.5.3",
+      "methods": "4.5.3",
+      "stats": "4.5.3",
+      "utils": "4.5.3"
+    },
+    "loaded_runtime_files": [
+      "LC_CTYPE",
+      "libc.so.6",
+      "libicudata.so.78.3",
+      "libicui18n.so.78.3",
+      "libicuuc.so.78.3",
+      "libm.so.6",
+      "libopenblasp-r0.3.34.so"
+    ]
+  },
+  "cases": [
+    {
+      "id": "conf-r-001/promotion-logical-int-add",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1]  3 -3 NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-logical-int-sub",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -1  3 NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-logical-int-mul",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1]  2  0 NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-logical-int-div",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0.5 0.0  NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1]  7.5 -2.0   NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-sub",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1]  6.5 -6.0   NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1]  3.5 -8.0   NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-double-div",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 14 -2 NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-add",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] NA -1\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "Warning message:\nIn (c(2147483647L, 2L)) + (c(1L, -3L)) : NAs produced by integer overflow\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-sub",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 2147483646          5\nNULL\n[1] FALSE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-mul",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 2147483647         -6\nNULL\n[1] FALSE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-int-overflow-div",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1]  2.147484e+09 -6.666667e-01\nNULL\n[1] FALSE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1]   1 Inf NaN\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE  TRUE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-sub",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1]    1 -Inf   NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1]   0 NaN  NA\nNULL\n[1] FALSE  TRUE  TRUE\n[1] FALSE  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-logical-double-div",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -Inf    0   NA\nNULL\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-add",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] NA  0\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "Warning message:\nIn (c(-2147483647L, 0L)) + (c(-1L, 0L)) : NAs produced by integer overflow\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-sub",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -2147483646           0\nNULL\n[1] FALSE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-mul",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 2147483647          0\nNULL\n[1] FALSE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/promotion-integer-min-div",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 2147483647        NaN\nNULL\n[1] FALSE  TRUE\n[1] FALSE  TRUE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-1-by-3-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 2 4\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-1-by-3-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -1  1  3\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-3-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 3 4\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L) + c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-3-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -1  2  3\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L) * c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-2-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 3 2\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L, 3L) + c(-1, 1) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-2-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -1  2 -3\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L, 3L) * c(-1, 1) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-5-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 3 4 7 8\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L) + c(-1, 1, 3, 5, 7) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-2-by-5-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -1  2  3 10  7\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L) * c(-1, 1, 3, 5, 7) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-4-by-2-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 3 2 5\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-4-by-2-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -1  2 -3  4\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-5-by-3-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 3 6 3 6\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L, 3L, 4L, 5L) + c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-5-by-3-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -1  2  9 -4  5\nNULL\n",
+        "stderr": "Warning message:\nIn c(1L, 2L, 3L, 4L, 5L) * c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-0-by-3-add",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-0-by-3-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-0-add",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/recycle-3-by-0-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-logical-int-add",
+      "expected": {
+        "stdout": "[1] \"integer\"\ninteger(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-logical-int-mul",
+      "expected": {
+        "stdout": "[1] \"integer\"\ninteger(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-int-double-add",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-int-double-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-double-logical-add",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-double-logical-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\nnumeric(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-null-int-add",
+      "expected": {
+        "stdout": "[1] \"integer\"\ninteger(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-null-int-mul",
+      "expected": {
+        "stdout": "[1] \"integer\"\ninteger(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-int-character-add",
+      "expected": {
+        "stdout": "",
+        "stderr": "Error in integer(0) + \"x\" : non-numeric argument to binary operator\nExecution halted\n",
+        "status": 1
+      }
+    },
+    {
+      "id": "conf-r-001/empty-int-character-mul",
+      "expected": {
+        "stdout": "",
+        "stderr": "Error in integer(0) * \"x\" : non-numeric argument to binary operator\nExecution halted\n",
+        "status": 1
+      }
+    },
+    {
+      "id": "conf-r-001/empty-null-null-add",
+      "expected": {
+        "stdout": "[1] \"integer\"\ninteger(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/empty-null-null-mul",
+      "expected": {
+        "stdout": "[1] \"integer\"\ninteger(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-na-na-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  3\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-na-na-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  2\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-na-nan-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   3\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-na-nan-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  2\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-na-zero-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  3\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-na-zero-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  2\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-nan-na-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  3\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-nan-na-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   2\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-nan-nan-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   3\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-nan-nan-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   2\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-nan-zero-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   3\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-nan-zero-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   2\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-inf-na-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  3\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-inf-na-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  2\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-inf-nan-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   3\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-inf-nan-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   2\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-inf-zero-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] Inf   3\nNULL\n[1] FALSE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-inf-zero-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   2\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-na-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  3\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-na-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA  2\nNULL\n[1]  TRUE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-nan-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   3\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-nan-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   2\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-zero-add",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -Inf    3\nNULL\n[1] FALSE FALSE\n[1] FALSE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/missing-neg-inf-zero-mul",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN   2\nNULL\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-plus-zero",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0\nNULL\n[1] Inf Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-minus-zero",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0\nNULL\n[1] -Inf  Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-multiply",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0\nNULL\n[1] -Inf -Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-divide",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0\nNULL\n[1] Inf Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-negative",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0\nNULL\n[1]  Inf -Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-sort",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0 0\nNULL\n[1] -Inf  Inf -Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-subset",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0\nNULL\n[1] -Inf -Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-sum",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0\nNULL\n[1] Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-prod",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0\nNULL\n[1] -Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-min",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0\nNULL\n[1] -Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-max",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0\nNULL\n[1] -Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/zero-abs",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0 0\nNULL\n[1] Inf Inf\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-empty-int",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 0\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-empty-logical",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 0\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-missing-na-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA\nNULL\n[1] TRUE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-missing-nan-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN\nNULL\n[1] TRUE\n[1] TRUE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-remove-all",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-mixed-infinity",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN\nNULL\n[1] TRUE\n[1] TRUE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-int-range",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 2147483647\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-sum-logical",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 2\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-empty-int",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 1\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-empty-logical",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 1\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-missing-na-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA\nNULL\n[1] TRUE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-missing-nan-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN\nNULL\n[1] TRUE\n[1] TRUE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-remove-all",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 1\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-mixed-infinity",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NaN\nNULL\n[1] TRUE\n[1] TRUE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-int-range",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -2147483647\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-prod-logical",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 0\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-empty-int",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "Warning message:\nIn min(integer(0)) : no non-missing arguments to min; returning Inf\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-empty-logical",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "Warning message:\nIn min(logical(0)) : no non-missing arguments to min; returning Inf\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-missing-na-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA\nNULL\n[1] TRUE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-missing-nan-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA\nNULL\n[1] TRUE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-remove-all",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "Warning message:\nIn min(c(NA_real_, NaN), na.rm = TRUE) :\n  no non-missing arguments to min; returning Inf\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-mixed-infinity",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-int-range",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -1\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-min-logical",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 0\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-empty-int",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "Warning message:\nIn max(integer(0)) : no non-missing arguments to max; returning -Inf\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-empty-logical",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "Warning message:\nIn max(logical(0)) : no non-missing arguments to max; returning -Inf\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-missing-na-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA\nNULL\n[1] TRUE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-missing-nan-first",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] NA\nNULL\n[1] TRUE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-remove-all",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] -Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "Warning message:\nIn max(c(NA_real_, NaN), na.rm = TRUE) :\n  no non-missing arguments to max; returning -Inf\n",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-mixed-infinity",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] Inf\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-int-range",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 2147483647\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/reduce-max-logical",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 1\nNULL\n[1] FALSE\n[1] FALSE\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-zero",
+      "expected": {
+        "stdout": "[1] \"integer\"\nnamed integer(0)\ncharacter(0)\nnamed logical(0)\nnamed logical(0)\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-zeros",
+      "expected": {
+        "stdout": "[1] \"integer\"\nnamed integer(0)\ncharacter(0)\nnamed logical(0)\nnamed logical(0)\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-negative",
+      "expected": {
+        "stdout": "[1] \"integer\"\n b  d \n22 44 \n[1] \"b\" \"d\"\n    b     d \nFALSE FALSE \n    b     d \nFALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-neg-duplicate",
+      "expected": {
+        "stdout": "[1] \"integer\"\n a  c  d \n11 33 44 \n[1] \"a\" \"c\" \"d\"\n    a     c     d \nFALSE FALSE FALSE \n    a     c     d \nFALSE FALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-neg-far",
+      "expected": {
+        "stdout": "[1] \"integer\"\n a  b  c  d \n11 22 33 44 \n[1] \"a\" \"b\" \"c\" \"d\"\n    a     b     c     d \nFALSE FALSE FALSE FALSE \n    a     b     c     d \nFALSE FALSE FALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-zero-negative",
+      "expected": {
+        "stdout": "[1] \"integer\"\n a  c  d \n11 33 44 \n[1] \"a\" \"c\" \"d\"\n    a     c     d \nFALSE FALSE FALSE \n    a     c     d \nFALSE FALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-missing",
+      "expected": {
+        "stdout": "[1] \"integer\"\n<NA> \n  NA \n[1] NA\n<NA> \nTRUE \n <NA> \nFALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-missing-positive",
+      "expected": {
+        "stdout": "[1] \"integer\"\n<NA>    b \n  NA   22 \n[1] NA  \"b\"\n <NA>     b \n TRUE FALSE \n <NA>     b \nFALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-far-positive",
+      "expected": {
+        "stdout": "[1] \"integer\"\n<NA>    b \n  NA   22 \n[1] NA  \"b\"\n <NA>     b \n TRUE FALSE \n <NA>     b \nFALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-mixed-sign",
+      "expected": {
+        "stdout": "",
+        "stderr": "Error in c(a = 11L, b = 22L, c = 33L, d = 44L)[c(-1L, 2L)] : \n  only 0's may be mixed with negative subscripts\nExecution halted\n",
+        "status": 1
+      }
+    },
+    {
+      "id": "conf-r-001/index-negative-missing",
+      "expected": {
+        "stdout": "",
+        "stderr": "Error in c(a = 11L, b = 22L, c = 33L, d = 44L)[c(-1L, NA_integer_)] : \n  only 0's may be mixed with negative subscripts\nExecution halted\n",
+        "status": 1
+      }
+    },
+    {
+      "id": "conf-r-001/index-fractional",
+      "expected": {
+        "stdout": "[1] \"integer\"\n a  c \n11 33 \n[1] \"a\" \"c\"\n    a     c \nFALSE FALSE \n    a     c \nFALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-nan",
+      "expected": {
+        "stdout": "[1] \"integer\"\n<NA>    b \n  NA   22 \n[1] NA  \"b\"\n <NA>     b \n TRUE FALSE \n <NA>     b \nFALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-inf",
+      "expected": {
+        "stdout": "[1] \"integer\"\n<NA>    b \n  NA   22 \n[1] NA  \"b\"\n <NA>     b \n TRUE FALSE \n <NA>     b \nFALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-logical-short",
+      "expected": {
+        "stdout": "[1] \"integer\"\n a  c \n11 33 \n[1] \"a\" \"c\"\n    a     c \nFALSE FALSE \n    a     c \nFALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-logical-long",
+      "expected": {
+        "stdout": "[1] \"integer\"\n   a <NA>    d <NA> \n  11   NA   44   NA \n[1] \"a\" NA  \"d\" NA \n    a  <NA>     d  <NA> \nFALSE  TRUE FALSE  TRUE \n    a  <NA>     d  <NA> \nFALSE FALSE FALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-character",
+      "expected": {
+        "stdout": "[1] \"integer\"\n   d    a <NA> <NA> \n  44   11   NA   NA \n[1] \"d\" \"a\" NA  NA \n    d     a  <NA>  <NA> \nFALSE FALSE  TRUE  TRUE \n    d     a  <NA>  <NA> \nFALSE FALSE FALSE FALSE \n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/index-empty",
+      "expected": {
+        "stdout": "[1] \"integer\"\nnamed integer(0)\ncharacter(0)\nnamed logical(0)\nnamed logical(0)\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-left",
+      "expected": {
+        "stdout": "[1] \"integer\"\na b \n4 5 \n[1] \"a\" \"b\"\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-right",
+      "expected": {
+        "stdout": "[1] \"integer\"\na b \n4 5 \n[1] \"a\" \"b\"\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-equal",
+      "expected": {
+        "stdout": "[1] \"integer\"\na b \n4 6 \n[1] \"a\" \"b\"\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-long-right",
+      "expected": {
+        "stdout": "[1] \"integer\"\nx y \n4 5 \n[1] \"x\" \"y\"\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-zero",
+      "expected": {
+        "stdout": "[1] \"integer\"\ninteger(0)\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-reduce",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 3\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-subset-repeat",
+      "expected": {
+        "stdout": "[1] \"integer\"\nb b a \n2 2 1 \n[1] \"b\" \"b\" \"a\"\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/names-coerce",
+      "expected": {
+        "stdout": "[1] \"double\"\n[1] 1 2\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/dimension-add-left",
+      "expected": {
+        "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/dimension-add-right",
+      "expected": {
+        "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/dimension-logical",
+      "expected": {
+        "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,]  TRUE FALSE\nNULL\n[1] 2 2\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/dimension-nan",
+      "expected": {
+        "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,] FALSE FALSE\nNULL\n[1] 2 2\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/dimension-empty",
+      "expected": {
+        "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\nNULL\n[1] 0 3\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/dimension-vector-recycle",
+      "expected": {
+        "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]    4    6    8\nNULL\n[1] 2 3\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-00",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1]  1 -7 -5\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-01",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1]  -3 -16 -14\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-02",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1]  7  8 10\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-03",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 19 15 17\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-04",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -11   5   7\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-05",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1]  1  9 11\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-06",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -13   9  11\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-07",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -1 -9 -7\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-08",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -12   3   5\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-09",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -9  5  7\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-10",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] 19 -6 -4\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    },
+    {
+      "id": "conf-r-001/seeded-11",
+      "expected": {
+        "stdout": "[1] \"integer\"\n[1] -5 10 12\nNULL\n",
+        "stderr": "",
+        "status": 0
+      }
+    }
+  ]
+}
