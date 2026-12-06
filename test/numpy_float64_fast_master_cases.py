@@ -34,3 +34,8 @@ np.float64 = np.float32
 np.float32.__add__ = _add
 print(float(np.float32(16777216.0) + 1.0))
 np.float64 = _f64
+# (np.True_ rebound in the module: comparisons keep NumPy's booleans)
+_t = np.True_
+np.True_ = "rebound"
+print(repr(np.float64(1.0) < np.float64(2.0)), repr(np.float64(1.0).__lt__(2.0)))
+np.True_ = _t

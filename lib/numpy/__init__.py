@@ -315,7 +315,7 @@ def _f64_truediv_fast(_cls=float64):
 float64.__truediv__, float64.__rtruediv__ = _f64_truediv_fast()
 
 
-def _f64_cmp_fast(op, _cls=float64):
+def _f64_cmp_fast(op, _t, _f, _cls=float64):
     fwd = getattr(_F, op)
     slow = float64.__dict__[op]
 
@@ -323,15 +323,12 @@ def _f64_cmp_fast(op, _cls=float64):
         t = type(other)
         if type(self) is _cls and (t is _cls or t is _F or
                                       (t is int and -9007199254740992 <= other <= 9007199254740992)):
-            return True_ if fwd(self, other) else False_
+            return _t if fwd(self, other) else _f
         return slow(self, other)
     f.__name__ = op
     return f
 
 
-for _op in ("__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"):
-    setattr(float64, _op, _f64_cmp_fast(_op))
-float64.__hash__ = float.__hash__
 
 
 def _f64_unop(fast, slow, _cls=float64):
@@ -6139,4 +6136,8 @@ del _warnings
 
 # (last: the runtime's operator fast path for np.float64 (ops.ts), now that float64's methods are final; a later
 # change to the class turns it off, #4191)
+# (the comparisons' fast methods, bound to np.True_ and np.False_ as made here, not to the module's names)
+for _op in ("__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"):
+    setattr(float64, _op, _f64_cmp_fast(_op, True_, False_))
+float64.__hash__ = float.__hash__
 _np.register_float64_fast(float64, True_, False_)
