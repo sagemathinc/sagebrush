@@ -1579,7 +1579,9 @@ jobs:
               node scripts/web-tests.mjs run web-browser/terminal.4
               ;;
             board-a)
-              node web/board/bench.mjs
+              # (first paint gated only in the nightly run, where the runner isn't shared with a merge group's load:
+              # reported in the others, #4611)
+              BOARD_PAINT_GATE=${{ github.event_name == 'schedule' && '1' || '0' }} node web/board/bench.mjs
               node scripts/web-tests.mjs run web-browser/board-a
               ;;
             board-b)
