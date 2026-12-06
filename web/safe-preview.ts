@@ -16,7 +16,7 @@ const MATHML = new Set(("math semantics annotation mrow mi mn mo ms mtext mspace
   "munderover mmultiscripts mprescripts none mtable mtr mtd mlabeledtr mstyle mpadded mphantom menclose merror").split(" "));
 const MATHML_ATTRS = new Set(("display mathvariant fence separator stretchy symmetric largeop movablelimits accent accentunder lspace rspace " +
   "minsize maxsize width height depth voffset linethickness displaystyle scriptlevel columnalign rowalign columnspacing rowspacing " +
-  "columnlines rowlines frame framespacing equalrows equalcolumns notation encoding class mathcolor mathbackground").split(" "));
+  "columnlines rowlines frame framespacing equalrows equalcolumns notation encoding class mathcolor mathbackground mathsize").split(" "));
 const PREVIEW_SVG = new Set("svg g path line polyline polygon circle ellipse rect defs marker clipPath linearGradient radialGradient stop".split(" "));
 // (the data-* attributes the renderer and the slides write, read by the preview's own code: never one it doesn't)
 const PREVIEW_DATA = new Set(("data-box data-c data-edges data-name data-frame data-steps data-ov data-ovm data-pause data-ia data-stale " +
@@ -25,7 +25,7 @@ const PREVIEW_DATA = new Set(("data-box data-c data-edges data-name data-frame d
 // read as CSS escapes; position only relative or absolute, inside the preview's own boxes)
 const PREVIEW_PROPS = new Set([...PROPS, "top", "left", "right", "bottom", "position", "aspect-ratio", "gap", "align-items", "justify-content",
   "flex", "flex-direction", "flex-wrap", "overflow", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
-  "border-top-style", "border-bottom-style", "border-left-style", "border-right-style", "background", "--sfs", "--spx"]);
+  "border-top-style", "border-bottom-style", "border-left-style", "border-right-style", "background", "column-count", "--sfs", "--spx"]);
 const POSITION = new Set(["relative", "absolute", "static"]);
 // (KaTeX repeats a few styles and class lists thousands of times: each checked once, the answers kept. Bounded in
 //  what they hold, not only in how many: each cache at most CACHE_LIMITS.entries entries and CACHE_LIMITS.chars UTF-16
@@ -38,9 +38,12 @@ const remember = <T>(c: Cache<T>, k: string, v: T): T => {
   const n = k.length + (typeof v === "string" ? v.length : 0);
   if (n > CACHE_LIMITS.entry) return v;
   if (c.m.size >= CACHE_LIMITS.entries || c.chars + n > CACHE_LIMITS.chars) { c.m.clear(); c.chars = 0; }
-  c.m.set(k, v); c.chars += n;
+  c.m.set(own(k), (typeof v === "string" ? own(v) : v) as T); c.chars += n;
   return v;
 };
+// (a string kept as a copy of its own: a key read out of a large reply is a slice of it, and kept as is it would keep the
+//  whole reply alive, a replaced 0.5 MiB plot with it, while the cache counts only the key's few units)
+const own = (s: string): string => JSON.parse(JSON.stringify(s));
 /** The caches' sizes, for the tests of their bounds: entries and UTF-16 units held, each. */
 export function cacheSizes(): { entries: number; chars: number }[] {
   return [seenStyles, seenClasses, seenTags].map((c) => ({ entries: c.m.size, chars: c.chars }));

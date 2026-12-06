@@ -29,7 +29,7 @@ const pieces = (text) => new Engine({ images: { "pic.png": BLOB, pic: BLOB, "x\"
 
 // ---- the renderer's own output: nothing dropped, and the pass is stable
 const STRESS = String.raw`\documentclass{article}
-\usepackage{amsmath,amssymb,amsthm,hyperref,graphicx,xcolor,cancel,tikz}
+\usepackage{amsmath,amssymb,amsthm,hyperref,graphicx,xcolor,cancel,tikz,multicol}
 \newtheorem{theorem}{Theorem}
 \begin{document}
 \title{Stress}\author{A. Person}\date{today}\maketitle
@@ -56,6 +56,8 @@ a verbatim & block
 \begin{theorem}[Name] A theorem. \end{theorem}
 \begin{proof} A proof. \end{proof}
 \begin{center} centered \end{center}\begin{flushright} right \end{flushright}
+\begin{multicols}{2} One. \par Two. \end{multicols}\begin{multicols*}{3} A. \par B. \par C. \end{multicols*}
+$\Huge x\ \small y\ \Large z$
 \begin{minipage}{0.4\textwidth} mini \end{minipage}
 \begin{tabular}{|l|c|r|}\hline a & b & c \\ \hline \multicolumn{2}{c}{m} & x \\ \hline\end{tabular}
 \begin{figure}[h]\centering\includegraphics[width=3cm]{pic.png}\caption{A figure}\end{figure}
@@ -77,6 +79,9 @@ a verbatim & block
     const once = safePreviewHtml(h, (w) => drops.push(name + ": " + w));
     if (safePreviewHtml(once) !== once) unstable.push(name);
   }
+  // (multicols' column-count and MathML's mathsize among them: \Huge in math, Codex's R0 r2 #1 and #2)
+  const st = pieces(STRESS).join("");
+  check("preview-sanitize-keeps-columns-and-math-sizes", /style="column-count:2"/.test(safePreviewHtml(st)) && /style="column-count:3"/.test(safePreviewHtml(st)) && /mathsize="2\.488em"/.test(safePreviewHtml(st)), null);
   check("preview-sanitize-keeps-the-renderers-output", drops.length === 0 && bench.length >= 50 && n > 150 && svgs > 50 && maths > 20, { drops: drops.slice(0, 20), n, svgs, maths, bench: bench.length });
   check("preview-sanitize-stable", unstable.length === 0, unstable.slice(0, 10));
 }
@@ -186,6 +191,9 @@ const inert = (html) => whyActive(html) === null;
   check("interact-outs-latest-kept", parts[parts.length - 1] === piece(5999) && keepOuts([], "x".repeat(OUTS_MAX + 1)).length === 0, null);
   const src = readFileSync(new URL("./interact.ts", import.meta.url), "utf8");
   check("interact-outs-never-sliced-as-html", !/outs[^;\n]*\.slice\(-/.test(src) && /st\.parts = keepOuts\(st\.parts, h\)/.test(src), null);
+  // (a display with nothing the page shows is an empty piece: never kept, so thousands of them in one update add no
+  //  entries for each later piece to copy and join; Codex's R0 r2 #3)
+  check("interact-outs-empty-not-kept", /if \(!h\) return; st\.parts = keepOuts\(st\.parts, h\)/.test(src), null);
 }
 
 // ---- both places that put the preview into the page go through the pass
@@ -216,6 +224,10 @@ const inert = (html) => whyActive(html) === null;
   const short = (k) => `<span class="d${k}">z</span>`;
   const f2 = Array.from({ length: CACHE_LIMITS.entries * 2 + 7 }, (_, k) => safePreviewHtml(short(k)));
   check("preview-cache-entries-bound", within() && f2.every((x, k) => x === safePreviewHtml(short(k))) && f2[5] === '<span class="d5">z</span>', { sizes: cacheSizes(), f: f2[5] });
+  // (what a cache keeps is a copy of its own, never a slice of the reply it was read from: a replaced plot's markup is
+  //  let go, not kept alive by a style key read out of it; Codex's R0 r2 #4)
+  const pv = readFileSync(new URL("../safe-preview.ts", import.meta.url), "utf8");
+  check("preview-cache-keeps-own-copies", /c\.m\.set\(own\(k\), \(typeof v === "string" \? own\(v\) : v\)/.test(pv) && /const own = \(s: string\): string => JSON\.parse\(JSON\.stringify\(s\)\)/.test(pv), null);
 }
 
 console.log(failures ? `FAIL: ${failures} of ${checks}` : `ok: the LaTeX preview's last pass, ${checks} checks`);

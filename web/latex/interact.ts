@@ -229,7 +229,9 @@ function sinkFor(iid: number) {
   const st = cur?.iid === iid && hooked && ours(hooked, iid, cur.st) ? cur.st : null;
   if (!st) return null;
   // (each piece whole: its text bounded before it is escaped, the pieces kept bounded as pieces, keepOuts)
-  const add = (h: string) => { if (st.fresh) { st.parts = []; st.fresh = false; } st.parts = keepOuts(st.parts, h); st.outs = st.parts.join(""); showOuts(iid); };
+  // (an empty piece, a display with nothing the page shows, still ends the last update's output as master did, but is
+  //  never kept: thousands of them would make the pieces' list, and each join of it, grow for nothing)
+  const add = (h: string) => { if (st.fresh) { st.parts = []; st.outs = ""; st.fresh = false; if (!h) showOuts(iid); } if (!h) return; st.parts = keepOuts(st.parts, h); st.outs = st.parts.join(""); showOuts(iid); };
   return {
     start() {}, interact() {}, input(_p: string, reply: (v: null) => void) { reply(null); },
     out(t: string) { add(pre(String(t).slice(0, INTERACT_LIMITS.text))); },
