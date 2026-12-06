@@ -765,6 +765,37 @@ def _fmt_num(v):
     return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
+
+def _scalar_lw(v):
+    """A scalar edge width as a float (a numeric string too, as matplotlib takes it); None for none given or
+    anything that isn't one number."""
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _lw_each(v):
+    """Edge widths, one per artist, from a sequence (bar's per-bar linewidth), a None entry taking matplotlib's
+    default patch width; None for anything else."""
+    if v is None or isinstance(v, str) or _scalar_lw(v) is not None:
+        return None
+    try:
+        return [_patch_lw() if w is None else float(w) for w in v]
+    except (TypeError, ValueError):
+        return None
+
+
+def _patch_lw():
+    # (a None entry of a per-bar linewidth sequence: rcParams["patch.linewidth"] as it is set now)
+    try:
+        return float(rcParams["patch.linewidth"])
+    except (KeyError, TypeError, ValueError, NameError):
+        return 1.0
+
+
 # matplotlib's Quiver.set properties (its PolyCollection's): those that change nothing drawn here, and the rest,
 # which quiver refuses when they are not among its own keywords; any other keyword is matplotlib's AttributeError
 _QUIVER_PROPS = {"UVC", "aa", "agg_filter", "alpha", "animated", "antialiased", "antialiaseds", "array", "capstyle", "clim",
@@ -1385,7 +1416,8 @@ class Axes:
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None)
+                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
+                   linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
@@ -1431,8 +1463,14 @@ class Axes:
         col = colors[0] if colors else self._color(color, True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
+        # (a scalar edge width; a per-bar sequence isn't drawn per bar here: the default width, as before)
+        lwv = kw.get("linewidth", kw.get("lw"))
+        # (a per-bar sequence of widths, each bar its own, as matplotlib's)
+        lw = _scalar_lw(lwv)
+        lws = _lw_each(lwv)
         p = Rects(rects, color=col, colors=colors, label=label,
-                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
+                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container",
+                  linewidth=lw, linewidths=lws)
         if tick_label is not None:
             # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
             labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]

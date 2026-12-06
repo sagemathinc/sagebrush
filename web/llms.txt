@@ -89,6 +89,7 @@ Sagebrush has its own code for these libraries. It keeps each library's API: its
 - NumPy: the NumPy 2 API, checked byte for byte against NumPy 2.5.1.
 - SciPy, in part: `scipy.integrate`, `scipy.optimize`, `scipy.special`, `scipy.stats` and `scipy.io`'s MATLAB files (`loadmat`, `savemat`, `whosmat`), checked against SciPy 1.18.1.
 - SymPy, a small part: `sympy.abc`'s symbols, arithmetic with integer and float powers, `diff`, `subs` and `Matrix` (`jacobian`, `subs`, NumPy arrays), printed and shown as SymPy 1.14 prints them. Its other functions (`solve`, `symbols`, `simplify`, ...) aren't implemented yet.
+- seaborn, the plots a statistics course calls (`histplot`, `displot`, `kdeplot`, `boxplot`, `violinplot`, `stripplot`, `swarmplot`, `lineplot`, `jointplot`, `set`), drawn with Sagebrush's matplotlib from seaborn 0.13.2's statistics; hue, facets and the other functions raise NotImplementedError.
 - Subsets of matplotlib.pyplot (following matplotlib 3.10.0), ipywidgets (8.1.0), k3d (2.16.0), marimo and plotly (only `plotly.express.line_3d`, drawn in Sagebrush's 3D viewer), and IPython's magics, written to their APIs.
 
 sortedcontainers and tabulate are different: they run the packages' own Python code (see "Curated PyPI packages" above). So does mpmath, with its arithmetic and elementary functions in Sagebrush's own multiprecision core; moving the rest of mpmath onto that core is under way.
