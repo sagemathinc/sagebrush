@@ -2277,7 +2277,10 @@ class Axes:
                     ys += [base[i], base[i - 1]]
                 xs.append(xs[0])
                 ys.append(ys[0])
-                self._add(Polygon(xs, ys, color=col, alpha=alpha, label=label))
+                # (an edgecolor given outlines it, at the patch's alpha, as matplotlib's; none by default)
+                edge = to_color(edgecolor) if edgecolor is not None else None
+                self._add(Polygon(xs, ys, color=col, alpha=alpha, label=label, edgecolor=edge,
+                                  edge_alpha=alpha if edge else None))
         else:
             if rects is None:
                 rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
