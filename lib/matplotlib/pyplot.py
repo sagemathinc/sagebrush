@@ -1607,13 +1607,6 @@ class Axes:
                     ax._drop_unheld_view(a)
         return p
 
-    def _twin_yrotation(self, r):
-        # (a twin's y tick labels are drawn on the right without a rotation: refused rather than dropped from
-        # what is drawn)
-        if r and "_twin_host" in self.__dict__:
-            raise NotImplementedError("matplotlib's rotation of a twinx Axes' y tick labels is not in Sagebrush yet")
-        return r
-
     def _child(self):
         # (matplotlib's label of an artist given none: '_child<n>', n the artists the Axes holds, a LineCollection
         # one whatever lines draw it (_lcx: the lines more than one))
@@ -2242,15 +2235,190 @@ class Axes:
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
+        stacked = kw.pop("stacked", False)
+        if label is not None:
+            # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
+            # (as np.asarray reads it: a NumPy array by its dimensions; any other object with a length and
+            # items (a list, a UserList, an array.array, a list subclass whatever its attributes) a sequence;
+            # a string, a dict, a number or anything else one label)
+            if isinstance(label, (str, bytes)):
+                many = False
+            elif type(label).__name__ == "ndarray":
+                many = label.ndim >= 1
+            else:
+                # (np.asarray asks PySequence_Check: the C mappings, a dict (or a subclass) and a mappingproxy,
+                # are one object, their str the label; a mapping class written in Python, a UserDict or a
+                # ChainMap, is a sequence of its keys)
+                import types
+                many = (hasattr(label, "__len__") and hasattr(label, "__getitem__")
+                        and not isinstance(label, (dict, types.MappingProxyType)))
+            label = [str(v) for v in label] if many else [str(label)]
+        sets = _hist_datasets(x)
+        if sets == []:
+            sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
+        if sets is not None and len(sets) > 1:
+            return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
+                                   edgecolor, histtype, stacked or histtype == "barstacked")
+        if sets is not None:
+            # (one dataset in a list, as matplotlib's [[...]]: its weights unwrapped by _hist_weights)
+            x = sets[0]
+        counts, edges = self._hist_counts(x, bins, range, density, cumulative, weights)
+        col = self._color(color) if alpha is None else _opaque(self._color(color))
+        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype)
+        import sys
+        np = sys.modules.get("numpy")
+        if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
+            counts, edges = np.array(counts), np.array(edges)
+        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+
+    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None):
+        """a histogram's bars (rects as (x, y, width, height), the full bins unless given), its step outline, or
+        its filled step (stepfilled); base: the heights a stacked step stands on (the previous dataset's tops)"""
+        nb = len(counts)
+        if histtype in ("step", "stepfilled"):
+            # (matplotlib's step path: from the base at the first edge, along the tops, down to the base at the
+            # last; a filled step closes back along the base)
+            base = base or [0.0] * nb
+            xs, ys = [edges[0]], [base[0] if nb else 0.0]
+            for i in builtin_range(nb):
+                xs += [edges[i], edges[i + 1]]
+                ys += [counts[i], counts[i]]
+            xs.append(edges[-1])
+            ys.append(base[-1] if nb else 0.0)
+            if histtype == "step":
+                self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
+            else:
+                for i in builtin_range(nb - 1, 0, -1):
+                    xs += [edges[i], edges[i]]
+                    ys += [base[i], base[i - 1]]
+                xs.append(xs[0])
+                ys.append(ys[0])
+                # (an edgecolor given outlines it, at the patch's alpha, as matplotlib's; none by default)
+                edge = to_color(edgecolor) if edgecolor is not None else None
+                self._add(Polygon(xs, ys, color=col, alpha=alpha, label=label, edgecolor=edge,
+                                  edge_alpha=alpha if edge else None))
+        else:
+            if rects is None:
+                rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
+            # (matplotlib's: the label on the first bar, and a BarContainer)
+            self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
+                            legend_role="both" if label is not None else "container"))
+        self._opts.setdefault("_bars", True)
+        self._opts.setdefault("_ysticky", []).append(0.0)
+
+    def _hist_many(self, sets, bins, range, density, cumulative, weights, color, alpha, label, edgecolor,
+                   histtype, stacked):
+        """several datasets in one hist, as matplotlib's (ported from Matplotlib 3.11.1's Axes.hist, matplotlib
+        License; NOTICE.md): one set of bins from all of them, each counted over those edges (its own density
+        unless stacked), stacked as running sums; bars side by side in 0.8 of a bin, or stacked; a step outline
+        each.  Returns the counts (one row a dataset), the edges and a list of the BarContainers."""
+        import numbers
+        nx = len(sets)
+        wsets = [None] * nx if weights is None else (_hist_datasets(weights) or [weights])
+        if len(wsets) != nx or any(w is not None and len(_list(w)) != len(_list(xi)) for xi, w in zip(sets, wsets)):
+            raise ValueError("weights should have the same shape as x")
+        if color is None:
+            cols = [self._color() for _ in sets]
+        else:
+            given = [color] if isinstance(color, str) or _color_like(color) else list(color)
+            cols = [to_color(c) for c in given] * (nx if len(given) == 1 and _color_like(color) else 1)
+            if len(cols) != nx:
+                raise ValueError("The 'color' keyword argument must have one color per dataset, but %d datasets "
+                                 "and %d colors were provided" % (nx, len(cols)))
+        # (the bins from every dataset together; with no values at all, the first one's, from the range)
+        f32 = all(_hist_is_f32(xi) for xi in sets)
+        if any(len(_list(xi)) for xi in sets):
+            joined = [v for xi in sets for v in (xi.tolist() if hasattr(xi, "tolist") else list(xi))]
+            if f32:
+                import numpy as np
+                joined = np.array(joined, dtype="float32")
+            # (matplotlib's range ends are the datasets' own minimum and maximum, the first found on a tie: when
+            # both are float32 values, NumPy's linspace runs in float32 even over float64 data)
+            ends32 = None
+            if range is None and isinstance(bins, int):
+                lo = hi = None
+                for xi in sets:
+                    vals = [v for v in _list(xi) if v == v]
+                    if vals:
+                        a, b = min(vals), max(vals)
+                        if lo is None or a < lo[0]:
+                            lo = (a, _hist_is_f32(xi))
+                        if hi is None or b > hi[0]:
+                            hi = (b, _hist_is_f32(xi))
+                ends32 = lo is not None and lo[1] and hi[1]
+            _, edges = self._hist_counts(joined, bins, range, False, False, None, ends32=ends32)
+        else:
+            _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
+        e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
+        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+                for xi, wi in zip(sets, wsets)]
+        nb = len(edges) - 1
+        widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
+        if stacked:
+            for k in builtin_range(1, nx):
+                tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
+            if density:
+                total = _pairwise_sum(tops[-1], float)
+                tops = [[(c / widths[i]) / total for i, c in enumerate(row)] for row in tops]
+        if cumulative:
+            back = isinstance(cumulative, numbers.Number) and cumulative < 0
+            order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
+            for k, row in enumerate(tops):
+                shares = [c * widths[i] for i, c in enumerate(row)] if density else row
+                acc, out = 0.0, [0.0] * nb
+                for i in order:
+                    acc += shares[i]
+                    out[i] = acc
+                tops[k] = out
+        labels = label or []
+        prims = []
+        if histtype == "step" or histtype == "stepfilled":
+            # (drawn last dataset first, as matplotlib's; returned in order; a stacked one on the one before)
+            for k in builtin_range(nx - 1, -1, -1):
+                col = cols[k] if alpha is None or histtype == "step" else _opaque(cols[k])
+                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
+                                histtype, base=tops[k - 1] if stacked and k else None)
+                prims.append(self._prims[-1])
+            prims.reverse()
+        else:
+            dr = 1.0 if stacked else 0.8
+            bottom = [0.0] * nb
+            for k in builtin_range(nx):
+                if stacked:
+                    rects = [(edges[i], bottom[i], widths[i], tops[k][i] - bottom[i]) for i in builtin_range(nb)]
+                    bottom = tops[k]
+                else:
+                    # (each bar dr / nx of its bin, centred at its offset from the bin's left edge)
+                    rects = []
+                    for i in builtin_range(nb):
+                        w = dr * widths[i] / nx
+                        centre = edges[i] + (-0.5 * dr * widths[i] * (1 - 1 / nx) + 0.5 * widths[i]) + k * w
+                        rects.append((centre - w / 2, 0.0, w, tops[k][i]))
+                col = cols[k] if alpha is None else _opaque(cols[k])
+                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
+                                histtype, rects)
+                prims.append(self._prims[-1])
+        import numpy as np
+        return np.array(tops, dtype=float), np.array(edges, dtype=float), [
+            _Artist(q, "container.BarContainer") for q in prims]
+
+    def _hist_counts(self, x, bins, range, density, cumulative, weights, edges32=False, ends32=None):
+        """one dataset's counts and its bins, as NumPy's histogram makes them under matplotlib; edges32: the
+        edges given are a float32 array's (a density's widths their float32 differences); ends32: the range's
+        ends are float32 values, so a bin count's edges are made in float32 whatever the data's type"""
         # (a NaN is dropped with its weight, as matplotlib's: each value keeps its own weight; the values are read
         # in place, no list of the kept ones, so a long sample needs no more memory than before)
         data = _list(x)
         ws, wkind, wrap = _hist_weights(weights, len(data))
         # (float32 data: NumPy's edges for a bin count are float32 and the bin index is found in float32, from the
         # data's own limits, or with an explicit range in double from the float32 offset)
-        f32 = str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
-            str(getattr(v, "dtype", "")) == "float32" for v in x)
-        kind = ("f32data" if range is None else "f32range") if f32 else None
+        f32 = _hist_is_f32(x)
+        if ends32 is None and range is not None:
+            # (range ends given as float32 values: NumPy's linspace runs in float32, whatever the data's type)
+            ends32 = all(str(getattr(r, "dtype", "")) == "float32" for r in range)
+        # (the edges' arithmetic, and the bin index's: float32 only for float32 data)
+        ekind = "f32data" if ends32 or f32 and range is None else "f32range" if f32 else None
+        kind = ("f32data" if range is None or ends32 else "f32range") if f32 else "f32ends" if ends32 else None
         lo = hi = None
         for v in data:
             if v == v:
@@ -2272,11 +2440,11 @@ class Axes:
         lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
-            if kind == "f32data":
+            if ekind == "f32data":
                 lo, hi = _f32(lo), _f32(hi)
         if isinstance(bins, int):
             # (NumPy's linspace edges, the last exactly hi, so the largest value is counted)
-            edges = _linspace_edges(float(lo), float(hi), bins, kind)
+            edges = _linspace_edges(float(lo), float(hi), bins, ekind)
             # (values kept between the range's own ends, not the edges: an overflowing range's first edge is NaN)
             first, last = (_f32(lo), _f32(hi)) if f32 else (float(lo), float(hi))
         else:
@@ -2321,8 +2489,8 @@ class Axes:
                 total = wrap.total(sum(counts))
             else:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
-            width = (lambda i: _f32(edges[i + 1] - edges[i])) if f32 and isinstance(bins, int) else (
-                lambda i: edges[i + 1] - edges[i])
+            w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
+            width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
             counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
@@ -2336,27 +2504,7 @@ class Axes:
             for i in order:
                 acc += shares[i]
                 counts[i] = acc
-        col = self._color(color) if alpha is None else _opaque(self._color(color))
-        if histtype == "step":
-            xs, ys = [edges[0]], [0.0]
-            for i in builtin_range(nb):
-                xs += [edges[i], edges[i + 1]]
-                ys += [counts[i], counts[i]]
-            xs.append(edges[-1])
-            ys.append(0.0)
-            self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
-        else:
-            rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
-            # (matplotlib's: the label on the first bar, and a BarContainer)
-            self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
-                            legend_role="both" if label is not None else "container"))
-        self._opts.setdefault("_bars", True)
-        self._opts.setdefault("_ysticky", []).append(0.0)
-        import sys
-        np = sys.modules.get("numpy")
-        if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
-            counts, edges = np.array(counts), np.array(edges)
-        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+        return counts, edges
 
     def fill_between(self, x, y1, y2=0, alpha=None, color=None, label=None, where=None, **kw):
         xs, a = _list(x), _list(y1)
@@ -3005,16 +3153,31 @@ class Axes:
         which = kw.get("which", "major")
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+        rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if labelsize is not None:
             # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
                 if axis in (a, "both"):
                     self._opts["_%stick_size" % a] = self._opts["tick_size"]
-        if kw.get("labelrotation") is not None and axis in ("x", "both"):
-            self._opts["xtick_rotation"] = float(kw["labelrotation"])
-        if kw.get("labelrotation") is not None and axis in ("y", "both"):
-            self._opts["_ytick_rotation"] = self._twin_yrotation(float(kw["labelrotation"]))
+        # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
+        # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
+        # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
+        # is lost, another kind's labelrotation stays)
+        for a in ("x", "y"):
+            if axis not in (a, "both"):
+                continue
+            for kind, key in (("major", a + "tick_rotation"), ("minor", "_" + a + "minor_rotation")):
+                kept = "_" + key.lstrip("_") + "_kw"
+                if kw.get("reset") and which in (kind, "both"):
+                    self._opts.pop(kept, None)
+                if kw.get("reset"):
+                    if self._opts.get(kept) is None:
+                        self._opts.pop(key, None)
+                    else:
+                        self._opts[key] = self._opts[kept]
+                if rot is not None and which in (kind, "both"):
+                    self._opts[key] = self._opts[kept] = rot
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
@@ -3383,14 +3546,12 @@ class Axes:
                 ax._opts["_" + a + "minorfmt"] = fmt
             # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
             if kw.get("rotation") is not None:
-                r = _rotation(kw["rotation"])
-                self._opts["_" + a + "minor_rotation"] = self._twin_yrotation(r) if a == "y" else r
+                self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
             return
         self._opts["_" + a + "fmt"] = fmt
         # (Text properties for the labels: rotation=45)
         if kw.get("rotation") is not None:
-            r = _rotation(kw["rotation"])
-            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = r if a == "x" else self._twin_yrotation(r)
+            self._opts[a + "tick_rotation"] = _rotation(kw["rotation"])
         self._apply_tick_format(a)
         self._share_ticks(a)
 
@@ -3826,6 +3987,8 @@ class Axes:
                 o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = _GroupWarned(self)
+        # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
+        o["text_measure"] = _tick_text_extent
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
@@ -3883,6 +4046,29 @@ def _rotation(r):
     if isinstance(r, str):
         return {"horizontal": 0.0, "vertical": 90.0}[r]
     return float(r) % 360
+
+
+def _labelrotation(r):
+    # tick_params' labelrotation as matplotlib's Tick takes it: an angle, a mode ('default' or 'auto', upright on an
+    # Axes such as these, as matplotlib's) or (mode, angle); the angle mod 360, as Text.get_rotation reports it (1e20 is
+    # 280, nan stays nan; None upright, as Text.set_rotation takes it)
+    if isinstance(r, str):
+        mode, angle = r, 0
+    elif isinstance(r, (tuple, list)):
+        mode, angle = r
+    else:
+        mode, angle = "default", r
+    if mode not in ("auto", "default"):
+        raise ValueError("%r is not a valid value for labelrotation. Supported values are 'auto', 'default'" % (mode,))
+    return float(angle if angle is not None else 0) % 360
+
+
+def _tick_text_extent(s, px):
+    # (width, ascent, height) in pixels of a tick label s at size px (pixels at 100 dpi), as matplotlib's Agg renderer
+    # measures DejaVu Sans (_tight_layout's measure)
+    from matplotlib._tight_layout import _line_extents
+    w, a, below, _ = _line_extents(s, px / PT, 100)
+    return w, a, a + below
 
 
 class _AxesFraction:
@@ -4464,6 +4650,9 @@ def _uniform_bin(v, edges, n, lo, hi, kind=None):
         f = _f32(_f32(_f32(v - lo) / _f32(hi - lo)) * n)
     elif kind == "f32range":
         f = _f32(v - _f32(lo)) / (hi - lo) * n
+    elif kind == "f32ends":
+        # (float64 data over float32 range ends: the ends' difference is float32's)
+        f = (v - lo) / _f32(hi - lo) * n
     else:
         f = (v - lo) / (hi - lo) * n
     if not math.isfinite(f):
@@ -4538,6 +4727,39 @@ def _hist_weights(weights, n):
     if not all(type(w) is float for w in vals):
         vals = [float(w) for w in vals]
     return vals, kind, None
+
+
+def _hist_is_f32(x):
+    """x float32 data as NumPy takes it: a float32 array, or a list of float32 scalars"""
+    return str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
+        str(getattr(v, "dtype", "")) == "float32" for v in x)
+
+
+def _hist_datasets(x):
+    """hist's datasets as matplotlib's _reshape_2D finds them: a 2-D array's columns, a list's items when any of
+    them is a sequence (a number among them a dataset of one); None for one flat dataset"""
+    nd = getattr(x, "ndim", None)
+    if nd is not None:
+        if nd == 2:
+            return [x[:, i] for i in builtin_range(x.shape[1])]
+        return None
+    def seq(v):
+        # (a dataset when it has a dimension, as np.ndim finds it: a 0-d array is a number)
+        nd = getattr(v, "ndim", None)
+        return nd >= 1 if nd is not None else hasattr(v, "__len__") and not isinstance(v, str)
+    if isinstance(x, (list, tuple)) and any(seq(v) for v in x):
+        return [v if seq(v) else [v] for v in x]
+    return None
+
+
+def _color_like(c):
+    """c one color (a name, or an RGB(A) tuple of numbers), not a list of them"""
+    if isinstance(c, str):
+        return True
+    try:
+        return len(c) in (3, 4) and all(isinstance(v, (int, float)) for v in c)
+    except TypeError:
+        return False
 
 
 def _pairwise_sum(vals, rnd):
@@ -4930,7 +5152,7 @@ def yticks(ticks=None, labels=None, **kw):
     if ticks is not None:
         gca().set_yticks(ticks, labels)
     if kw.get("rotation") is not None:
-        gca()._opts["_ytick_rotation"] = gca()._twin_yrotation(_rotation(kw["rotation"]))
+        gca()._opts["ytick_rotation"] = _rotation(kw["rotation"])
     if ticks is None and labels is None and not kw:
         from matplotlib._axes_geometry import ticks_now
         return ticks_now(gca(), "y")

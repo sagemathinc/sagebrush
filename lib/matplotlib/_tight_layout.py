@@ -297,16 +297,23 @@ def _layout_input(ax, dpi):
     title = o.get("title")
     # (a twin (twinx): its x axis not shown, its y axis on the right, as matplotlib's)
     twin = ax.__dict__.get("_twin_host") is not None
+    # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
+    # and the axis label it places from their (nan) boxes with them)
+    xrot, yrot = (float(o.get(a + "tick_rotation") or 0) % 360 for a in ("x", "y"))
+    xticks, yticks = [] if twin else _drawn_ticks(ax, "x", box), _drawn_ticks(ax, "y", box)
+    lost = lambda a, rot, ticks: o.get(a + "tick_labels", True) is not False and not math.isfinite(rot) and any(t for _, t in ticks)
     return dict(
         box=box, axison=o.get("axes", True) is not False, yright=twin,
-        xticks=[] if twin else _drawn_ticks(ax, "x", box), yticks=_drawn_ticks(ax, "y", box),
-        xtick_labels=o.get("xtick_labels", True) is not False, ytick_labels=o.get("ytick_labels", True) is not False,
+        xticks=xticks, yticks=yticks,
+        xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
+        ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
         xtick_marks=True, ytick_marks=True,
         xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
         xtick_size=xtick, ytick_size=ytick,
-        xrot=float(o.get("xtick_rotation") or 0), yrot=float(o.get("_ytick_rotation") or 0),
-        xlabel="" if twin else o.get("xlabel") or "", ylabel=o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
+        xrot=xrot, yrot=yrot,
+        xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
+        ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
         titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
