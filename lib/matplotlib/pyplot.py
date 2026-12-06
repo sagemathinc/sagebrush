@@ -1083,18 +1083,23 @@ class Axes:
             groups.append((x, y, fmt))
         # (every x, y pair checked first, as matplotlib's _plot_args: a pair whose first dimensions differ is its
         # ValueError before any line is added or any limit held)
+        def refused(k, message):
+            # (matplotlib makes the earlier groups' lines, unadded, before this group's error: each one that would
+            # take the cycle's color has taken it)
+            explicit = kw.get("color", kw.get("c")) is not None
+            for x0, y0, fmt0 in groups[:k]:
+                if not explicit and _parse_fmt(fmt0)[0] is None:
+                    s0 = _first_dim_shape(y0)
+                    self._ci += s0[1] if len(s0) > 1 else 1
+            raise ValueError(message)
+
         for k, (x, y, fmt) in enumerate(groups):
+            if y is None:
+                refused(k, "x, y, and format string must not be None")
             if x is not None:
                 sx, sy = _first_dim_shape(x), _first_dim_shape(y)
                 if sx[:1] != sy[:1]:
-                    # (matplotlib makes the earlier pairs' lines, unadded, before this pair's error: each one that
-                    # would take the cycle's color has taken it)
-                    explicit = kw.get("color", kw.get("c")) is not None
-                    for x0, y0, fmt0 in groups[:k]:
-                        if not explicit and _parse_fmt(fmt0)[0] is None:
-                            s0 = _first_dim_shape(y0)
-                            self._ci += s0[1] if len(s0) > 1 else 1
-                    raise ValueError("x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
+                    refused(k, "x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
         # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
         # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
