@@ -16,7 +16,10 @@ import { join } from "node:path";
 const ROOT = join(__dirname, "../..");
 const run = (code: string) => execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
 
-const FACADES = ["matplotlib", "numpy", "plotly", "scipy", "sympy"];
+const FACADES = ["matplotlib", "numpy", "plotly", "scipy", "seaborn", "sympy"];
+// (a facade module whose own __getattr__ answers every name it lacks, as before the hook: seaborn's NotImplementedError
+// naming what it has; its classes have the hook)
+const OWN_MISS = ["seaborn"];
 const OTHER: Record<string, string[]> = {
   // (CPython's standard library, written or kept for Sagebrush: not a library it stands in for)
   stdlib: ["abc", "base64", "bisect", "calendar", "codecs", "collections", "colorsys", "contextlib", "copy", "copyreg", "csv", "ctypes",
@@ -86,7 +89,7 @@ test("each facade module: a missing public name says it is not in Sagebrush yet;
   const out = run(`
 import builtins, importlib
 N = "sagebrush_no_such_name"
-for mod in ${JSON.stringify(MODULES)}:
+for mod in ${JSON.stringify(MODULES.filter((m) => !OWN_MISS.includes(m)))}:
     m = importlib.import_module(mod)
     hint = "%s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python, or the search box)" % (mod, N, N)
     try:
@@ -111,9 +114,98 @@ for mod in ${JSON.stringify(MODULES)}:
             print(mod, "private:", type(e), repr(str(e)))
     if hasattr(m, "_" + N) or getattr(m, "_" + N, "d") != "d":
         print(mod, "private hasattr/getattr default")
-print("done", len(${JSON.stringify(MODULES)}))
+print("done", len(${JSON.stringify(MODULES.filter((m) => !OWN_MISS.includes(m)))}))
 `);
-  assert.equal(out, `done ${MODULES.length}\n`);
+  assert.equal(out, `done ${MODULES.filter((m) => !OWN_MISS.includes(m)).length}\n`);
+});
+
+test("seaborn: a name the module lacks is its NotImplementedError, as before; a FacetGrid's or JointGrid's missing attribute has the hint", () => {
+  const out = run(`
+import builtins
+import seaborn as sns
+for n in ("sagebrush_no_such_name", "_sagebrush_no_such_name"):
+    try:
+        getattr(sns, n)
+    except NotImplementedError as e:
+        print(str(e).split(" (")[0])
+try:
+    sns.__sagebrush_no_such_name__
+except AttributeError as e:
+    print(type(e) is builtins.AttributeError, e)
+try:
+    from seaborn import sagebrush_no_such_name
+except NotImplementedError as e:
+    print(str(e).split(" (")[0])
+for c in (sns.FacetGrid, sns.JointGrid):
+    print(c.__sagebrush_missing__("sagebrush_no_such_name"))
+`);
+  const hint = (p: string) => `: ${p}.sagebrush_no_such_name is not in Sagebrush yet (to find what is: sagebrush --search sagebrush_no_such_name --mode python, or the search box)`;
+  assert.equal(out, ["seaborn.sagebrush_no_such_name is not in Sagebrush yet", "seaborn._sagebrush_no_such_name is not in Sagebrush yet",
+    "True __sagebrush_no_such_name__", "seaborn.sagebrush_no_such_name is not in Sagebrush yet",
+    hint("seaborn.FacetGrid"), hint("seaborn.JointGrid"), ""].join("\n"));
+});
+
+test("matplotlib's Axes, Figure and pyplot: a name of lib/matplotlib/_names.py keeps the wording its hint had before; another has the new one", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+for f in (lambda: ax.lines, lambda: fig.ginput, lambda: plt.xkcd, lambda: ax.sagebrush_no_such_name, lambda: plt.sagebrush_no_such_name):
+    try:
+        f()
+    except AttributeError as e:
+        print(e)
+`);
+  const tail = (n: string) => ` is not in Sagebrush yet (to find what is: sagebrush --search ${n} --mode python, or the search box)`;
+  assert.equal(out, [`'Axes' object has no attribute 'lines': matplotlib's Axes.lines${tail("lines")}`,
+    `'Figure' object has no attribute 'ginput': matplotlib's Figure.ginput${tail("ginput")}`,
+    `module 'matplotlib.pyplot' has no attribute 'xkcd': matplotlib's pyplot.xkcd${tail("xkcd")}`,
+    `'Axes' object has no attribute 'sagebrush_no_such_name': matplotlib.axes.Axes.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
+    `module 'matplotlib.pyplot' has no attribute 'sagebrush_no_such_name': matplotlib.pyplot.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
+    ""].join("\n"));
+});
+
+test("a facade error keeps an attribute set on it and its notes through pickle, copy.copy and copy.deepcopy", () => {
+  const out = run(`
+import builtins, copy, pickle
+import numpy as np
+try:
+    np.sagebrush_no_such_name
+except AttributeError as e:
+    err = e
+err.extra = 1
+err.add_note("n")
+for r in (pickle.loads(pickle.dumps(err)), copy.copy(err), copy.deepcopy(err)):
+    print(type(r) is builtins.AttributeError, r.args == (str(err),), r.extra, r.__notes__, r.name, sorted(r.__dict__))
+`);
+  const row = "True True 1 ['n'] sagebrush_no_such_name ['__notes__', 'args', 'extra', 'name']";
+  assert.equal(out, [row, row, row, ""].join("\n"));
+});
+
+test("an AttributeError subclass pickles and copies as before the hook: a slotted one, one with its own __init__, a pickle the build before wrote", () => {
+  const out = run(`
+import copy, pickle
+class E(AttributeError):
+    __slots__ = ("code",)
+e = E("missing")
+e.code = 42
+for p in (2, 3, 4, 5):
+    r = pickle.loads(pickle.dumps(e, protocol=p))
+    print(p, type(r).__name__, r.args, r.code)
+print(copy.copy(e).code, copy.deepcopy(e).code)
+class F(AttributeError):
+    def __init__(self, code, field):
+        super().__init__(f"{code}: {field}")
+        self.code = code
+        self.field = field
+f = F(1, "x")
+for r in (pickle.loads(pickle.dumps(f)), copy.copy(f), copy.deepcopy(f)):
+    print(type(r).__name__, r.args, r.code, r.field)
+# (protocol 4, as the build before the hook wrote E("q") with its name set: the name in the instance dict)
+r = pickle.loads(b'\\x80\\x04\\x953\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x8c\\x08__main__\\x94\\x8c\\x01E\\x94\\x93\\x94)\\x81\\x94}\\x94(\\x8c\\x04args\\x94\\x8c\\x01q\\x94\\x85\\x94\\x8c\\x04name\\x94\\x8c\\x02nm\\x94ub.')
+print(type(r).__name__, r.args, r.name)
+`);
+  assert.equal(out, ["2 E ('missing',) 42", "3 E ('missing',) 42", "4 E ('missing',) 42", "5 E ('missing',) 42", "42 42",
+    "F ('1: x',) 1 x", "F ('1: x',) 1 x", "F ('1: x',) 1 x", "E ('q',) nm", ""].join("\n"));
 });
 
 test("a package's submodule it doesn't import itself, not imported yet: CPython's plain AttributeError, then the module", () => {

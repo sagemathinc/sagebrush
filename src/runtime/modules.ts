@@ -1844,12 +1844,15 @@ export function libraryModuleRan(m: any, path: string | null): void {
 // The runtime raises it for the others (object.ts raiseMissing) and adds the
 // hint to `from numpy import fill_diagonal`'s ImportError (importFrom).  A name
 // with a leading underscore keeps CPython's plain AttributeError.
-function notYetHint(what: string, submodules: any[]): any {
+// (a hint made before this one, as matplotlib's Axes, Figure and pyplot had (lib/matplotlib/_names.py): those names
+// keep its wording, `known` the label they are shown under, so a message pinned then still reads the same)
+function notYetHint(what: string, submodules: any[], known?: { label: string; names: Set<any> }): any {
   const h = builtin((name: any) => (submodules.includes(name) ? "" :
-    `: ${what}.${name} is not in Sagebrush yet (to find what is: sagebrush --search ${name} --mode python, or the search box)`), "hint");
+    `: ${known !== undefined && known.names.has(name) ? known.label : what}.${name} is not in Sagebrush yet (to find what is: sagebrush --search ${name} --mode python, or the search box)`), "hint");
   // (the error the runtime raises with it; the submodules, whose miss is CPython's plain AttributeError)
   h.$attrs = new Map([["error", Ty.NotYetError]]);
   h.$submodules = submodules;
+  h.$notYet = true;
   return h;
 }
 // (the error for `name`, missing from module `mod`, with CPython's message, name and obj (the module): a plain
@@ -1860,7 +1863,11 @@ export function notYetMissing(msg: any, name: any, mod: any): any {
   const plain = typeof name !== "string" || h === undefined || h === null || name.startsWith("_") || h.$submodules?.includes(name);
   const e = plain ? T.AttributeError(msg) : Ty.NotYetError(msg);
   missingNameObj(e, name, mod ?? null);
-  if (!plain) e._hint = h;
+  // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _hint)
+  if (!plain) {
+    if (h.$notYet === true) Object.defineProperty(e, "$hint", { value: h, writable: true, enumerable: false, configurable: true });
+    else e._hint = h;
+  }
   return e;
 }
 newBuiltinModule("_not_yet", (m) => {
@@ -1868,6 +1875,10 @@ newBuiltinModule("_not_yet", (m) => {
   // (missing(message, name, __name__): the error a module's own __getattr__ raises for `name`)
   m.missing = builtin((msg: any, name: any, mod: any) => notYetMissing(msg, name, typeof mod === "string" ? dictGet(sysModules, mod) : undefined), "missing");
   m.hint = builtin((what: any, ...submodules: any[]) => notYetHint(String(what), submodules), "hint");
+  // (hint_known(what, label, names): what's hint, but a name in `names` shown as `label`.name, the wording a hint
+  // had before; lib/matplotlib/pyplot.py's Axes, Figure and pyplot)
+  m.hint_known = builtin((what: any, label: any, names: any) =>
+    notYetHint(String(what), [], { label: String(label), names: new Set(O.toArray(names)) }), "hint_known");
   m.install = builtin((name: any, ...submodules: any[]) => {
     const mod = dictGet(sysModules, name);
     if (mod === undefined || mod === null) raise(T.ImportError, `_not_yet.install: no module ${name}`);

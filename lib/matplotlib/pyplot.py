@@ -26,10 +26,11 @@ from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, 
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
+from matplotlib import _names
 try:
-    from _not_yet import hint as _hint, missing as _missing
+    from _not_yet import hint_known as _hint_known, missing as _missing
 except ImportError:  # (this file under CPython, loaded by path: no hook, the plain AttributeError)
-    def _hint(what, *submodules):
+    def _hint_known(what, label, names):
         return None
 
     def _missing(msg, name, mod):
@@ -1118,7 +1119,7 @@ def _rgba_css(r):
 
 
 class Axes:
-    __sagebrush_missing__ = _hint("matplotlib.axes.Axes")
+    __sagebrush_missing__ = _hint_known("matplotlib.axes.Axes", "matplotlib's Axes", _names.AXES)
 
     def __init__(self, fig, rect):
         self.figure = fig
@@ -3123,7 +3124,7 @@ class _AxesArray:
 
 
 class Figure:
-    __sagebrush_missing__ = _hint("matplotlib.figure.Figure")
+    __sagebrush_missing__ = _hint_known("matplotlib.figure.Figure", "matplotlib's Figure", _names.FIGURE)
 
     def __init__(self, figsize=None, dpi=None, facecolor=None, **kw):
         fs = figsize or rcParams["figure.figsize"]
@@ -3971,6 +3972,11 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     if kw.get("label"):
         cb.set_label(kw["label"])
     return cb
+
+
+# (a name of matplotlib.pyplot's that Sagebrush lacks: its AttributeError says so, those of _names.PYPLOT with the
+# wording they had before the _not_yet module)
+__sagebrush_missing__ = _hint_known(__name__, "matplotlib's pyplot", _names.PYPLOT)
 
 
 def __getattr__(name):

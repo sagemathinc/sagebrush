@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 // (test/mpl_invert_cases.py, against what CPython with matplotlib printed:
 // test/mpl-oracle.json), and the AttributeError for a public name of
 // matplotlib's Axes, Figure or pyplot that Sagebrush lacks: it says so, and
-// where to search (the _not_yet module, src/runtime/modules.ts).
+// where to search (the _not_yet module, src/runtime/modules.ts; a name of
+// lib/matplotlib/_names.py, from test/mpl_names_gen.py, as it said before).
 const TEST = __dirname + "/../../test/";
 const oracle = JSON.parse(readFileSync(TEST + "mpl-oracle.json", "utf8"));
 const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
@@ -37,10 +38,11 @@ print(getattr(ax, "acorr", "default"), hasattr(ax, "acorr"), hasattr(plt, "xkcd"
   ]).split("\n");
   const hint = (what: string, n: string) => `: ${what}.${n} is not in Sagebrush yet (to find what is: sagebrush --search ${n} --mode python, or the search box)`;
   const want = [
-    ["'Axes' object has no attribute 'set_facecolor'", "matplotlib.axes.Axes", "set_facecolor"],
-    ["'Axes' object has no attribute 'acorr'", "matplotlib.axes.Axes", "acorr"],
-    ["'Figure' object has no attribute 'add_artist'", "matplotlib.figure.Figure", "add_artist"],
-    ["module 'matplotlib.pyplot' has no attribute 'xkcd'", "matplotlib.pyplot", "xkcd"],
+    // (a name of lib/matplotlib/_names.py: the wording its hint had before the _not_yet module)
+    ["'Axes' object has no attribute 'set_facecolor'", "matplotlib's Axes", "set_facecolor"],
+    ["'Axes' object has no attribute 'acorr'", "matplotlib's Axes", "acorr"],
+    ["'Figure' object has no attribute 'add_artist'", "matplotlib's Figure", "add_artist"],
+    ["module 'matplotlib.pyplot' has no attribute 'xkcd'", "matplotlib's pyplot", "xkcd"],
     ["'Axes' object has no attribute 'plott'", "matplotlib.axes.Axes", "plott"],
     ["'Figure' object has no attribute 'plott'", "matplotlib.figure.Figure", "plott"],
     ["module 'matplotlib.pyplot' has no attribute 'plott'", "matplotlib.pyplot", "plott"],
