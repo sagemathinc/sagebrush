@@ -65,7 +65,7 @@
    "old": "(self, label=, labelpad=, **kw=)",
    "new": "(self, label, *, loc=, labelpad=, **kw=)",
    "reason": "Matplotlib's own Colorbar.set_label signature (3.11.1, inspect.signature: (self, label, *, loc=None, **kwargs)): the label is required, so cb.set_label() is Matplotlib's TypeError instead of silently clearing the label (#5031); loc is keyword-only and checked along the long axis (#5032); labelpad is one of Matplotlib's **kwargs (the axis label's), so a positional labelpad, cb.set_label('v', 10), is refused as Matplotlib refuses it.",
-   "pr": 0
+   "pr": 5064
   }
  ]
 }
