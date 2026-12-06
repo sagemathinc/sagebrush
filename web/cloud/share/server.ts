@@ -57,7 +57,7 @@
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
-import { grantTotals, handleGrantsAdmin } from "./grants.ts";
+import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeMirror, mirrorGone } from "../mirror/server.ts";
 import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
@@ -178,7 +178,7 @@ export const MAX_VERSIONS = 1000;
 export const MAX_AUTHOR = 200;
 const DEV_LIMITS: Limits = { tier: "dev", storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, private_links: false };
 /** Sagebrush's own free plan, the only plan with AUTH_PROVIDER "workos" until grants arrive (no CoCalc tier counts) */
-export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: 256 * 1024 * 1024, max_file_bytes: MAX_PUT, private_links: false };
+export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: FREE_STORAGE_BYTES, max_file_bytes: MAX_PUT, private_links: false };
 /**
  * A WorkOS session's life here (identity plan, sessions):
  * - It ends SESSION_DAYS after it began (abs_expires), whatever else happens; nothing moves that end.

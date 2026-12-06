@@ -183,16 +183,24 @@ if (process.argv[2] === "--serve-bound") {
   // class's list (2 GiB per student): the plan, at the class's storage.  T is on no list, U5's listed address is 40 days
   // unconfirmed, and OTHER's address is on a revoked class's list: each is let ask, and none has a plan
   const classes = async ({ db, t }) => {
-    for (const [id, revoked, email] of [["c".repeat(26), null, "class@example.test"], ["d".repeat(26), t - 60, "revoked@example.test"]]) {
+    // (REAL is on two active classes, 2 GiB and 3 GiB: the larger; U4's only class gives 16 bytes: the free plan's 256 MiB
+    // floor, as sharing gives it; OTHER's class is revoked)
+    for (const [id, revoked, email, bytes] of [["c".repeat(26), null, "class@example.test", 2 * 1024 ** 3], ["e".repeat(26), null, "class@example.test", 3 * 1024 ** 3],
+      ["f".repeat(26), null, "tiny@example.test", 16], ["d".repeat(26), t - 60, "revoked@example.test", 2 * 1024 ** 3]]) {
       await db.prepare("INSERT INTO accounts (account_id, created) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind("holder-" + id, t).run();
       await db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by, revoked_at, revoked_by) VALUES (?1, ?2, 5, ?3, ?4, 'admin', ?1, ?3, 'admin', ?5, ?6)")
         .bind(id, "holder-" + id, t - 600, t + 86400, revoked, revoked === null ? null : "admin").run();
-      await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, ?2)").bind(id, t, 2 * 1024 ** 3).run();
+      await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, ?2)").bind(id, t, bytes).run();
       await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, ?2, ?3, 'admin', 'seed')").bind(id, email, t).run();
     }
   };
-  await run("e5", { SYNC_ADMIT: "all", SYNC_ACCOUNTS: "", SYNC_EMAILS: "" }, [REAL, T, U5, OTHER], { workos: true, before: classes, emails: {
+  await run("e5", { SYNC_ADMIT: "all", SYNC_ACCOUNTS: "", SYNC_EMAILS: "" }, [REAL, T, U5, OTHER, U4], { workos: true, before: classes, emails: {
     [REAL]: { email: "class@example.test", at: 60 }, [T]: { email: "other@example.test", at: 60 }, [U5]: { email: "class@example.test", at: 40 * 86400 }, [OTHER]: { email: "revoked@example.test", at: 60 },
+    [U4]: { email: "tiny@example.test", at: 60 },
+  }, after: async ({ ask, sameSite, cookies, db }) => {
+    // (REAL, registered with sync on, loses both its classes: read-only, as a lapsed membership)
+    await db.prepare("UPDATE grants SET revoked_at = ?1, revoked_by = 'admin' WHERE id IN (?2, ?3)").bind(Math.floor(Date.now() / 1000) - 1, "c".repeat(26), "e".repeat(26)).run();
+    await ask("lapsed status", "/api/sync/v1/status", sameSite(cookies[REAL]));
   } });
   console.log(JSON.stringify(out));
   process.exit(0);
@@ -311,7 +319,10 @@ for (const { method, path, status, body } of answers)
   available(`e5 ${REAL} status`);
   is(`e5 ${REAL} enable`, 200);
   ok(a[`e5 ${REAL} admitted`]?.row === 1, `classes, e5: an account on an active class's list is admitted with no SYNC_ACCOUNTS entry (${JSON.stringify(a[`e5 ${REAL} admitted`])})`);
-  ok(a[`e5 ${REAL} status`]?.body.includes(String(2 * 1024 ** 3)), `classes, e5: its plan's storage is the class's 2 GiB (${a[`e5 ${REAL} status`]?.body})`);
+  ok(a[`e5 ${REAL} status`]?.body.includes(`"limit_bytes":${3 * 1024 ** 3}`), `classes, e5: on classes of 2 and 3 GiB, its plan's storage is the larger (${a[`e5 ${REAL} status`]?.body})`);
+  available(`e5 ${U4} status`);
+  ok(a[`e5 ${U4} status`]?.body.includes(`"limit_bytes":${256 * 1024 * 1024}`), `classes, e5: a class of 16 bytes gives sync the free plan's 256 MiB floor, as sharing has it (${a[`e5 ${U4} status`]?.body})`);
+  is("e5 lapsed status", 200, '"state":"readonly"');
   noPlan("e5", T, "on no list, though every account may ask");
   noPlan("e5", U5, "a class-listed address WorkOS hasn't confirmed for 40 days");
   noPlan("e5", OTHER, "on a revoked class's list");
@@ -326,9 +337,10 @@ for (const { method, path, status, body } of answers)
   is("e3 unregistered newly listed enable", 200);
   for (const k of ["changed", "unverified"]) {
     available(`e3 ${k} before`);
-    is(`e3 ${k} status`, 200, '"reason":"plan_has_no_sync"');
-    is(`e3 ${k} status`, 200, NOT_YET);
-    is(`e3 ${k} enable`, 403, NOT_YET);
+    // (a registered account listed no longer keeps its plan with sync off, as a lapsed membership does: read-only, its
+    // downloads still served (sagebrush#4692); "before" in the next round shows it writable again once relisted)
+    is(`e3 ${k} status`, 200, '"state":"readonly"');
+    is(`e3 ${k} enable`, 200, '"state":"readonly"');
   }
   const unreachable = Object.entries(a).filter(([k, v]) => /^e\d/.test(k) && JSON.stringify(v).includes("cocalc_unreachable"));
   ok(Object.keys(a).some((k) => /^e\d/.test(k)) && unreachable.length === 0, `interim plan: no answer says CoCalc can't be reached (${unreachable.map(([k]) => k).join(", ")})`);

@@ -14,8 +14,9 @@
 //
 // Both sites have sync (web/cloud/sync, web/cloud/design/sync-server.md): its two object
 // classes (SQLite storage), their bindings and limits, for the accounts in
-// SYNC_ACCOUNTS (a secret: comma-separated CoCalc account ids; unset or
-// empty, nobody: the kill switch) only, each from its own entry: src/dev.ts
+// SYNC_ACCOUNTS (a secret: comma-separated account ids), or with production's
+// SYNC_ADMIT "all" every signed-in account with a plan (the kill switch: unset
+// SYNC_ADMIT and empty SYNC_ACCOUNTS), each from its own entry: src/dev.ts
 // and src/prod.ts.  The dev site alone also lets DEV's synthetic accounts
 // sync (SYNC_TEST_ACCOUNTS, a reviewed text binding below) and has the
 // databaseSize probe; production binds neither, nor any dev or test binding

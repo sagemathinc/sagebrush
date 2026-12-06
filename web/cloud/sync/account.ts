@@ -1817,7 +1817,23 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       return plan;
     }
     if (r === "not") {
-      if (this.get("limits")) this.dropPlan();
+      // (listed no longer, by either source: a registered account that held an interim plan keeps it with sync off, as
+      // a lapsed membership does (§6.2): read-only, its downloads still served, the retention clock started; listed
+      // again before the deadline, writes return.  With SYNC_ADMIT "all" admission never closes, so this is what ends
+      // writes (Codex #4692 r1 item 1).  Any other plan stored goes, as before.)
+      const prev = this.get("limits");
+      if (prev && this.get("limits_source") === "email" && this.exists()) {
+        const p = JSON.parse(prev) as Limits;
+        const lapsed: Limits = { ...p, sync: { ...p.sync, enabled: false, retention_days: p.sync.retention_days ?? 90 } };
+        if (prev !== JSON.stringify(lapsed)) {
+          this.storeLimits(lapsed, Date.now(), Date.now(), "email");
+          this.set("limits_issued", 0);
+          this.arm();
+        }
+        this.set("limits_fetched", Date.now());
+        return lapsed;
+      }
+      if (prev) this.dropPlan();
       return null;
     }
     return this.get("limits_source") === "email" ? this.limitsNow() : null;
