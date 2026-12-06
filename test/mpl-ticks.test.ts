@@ -395,3 +395,22 @@ for minor in (False, True):
     plt.close("all")`]);
   assert.equal(out, "[15.0] 541.33 20.0 True ['567.33']\n[15.0] 541.33 20.0 True ['567.33', '567.33']\n");
 });
+
+test("a turned left label beside a twin's label overflowing the figure is moved onto the canvas, no further: drawn whole, as matplotlib's", () => {
+  // (the review of #4926 at 72bd390a: on a 3x3-inch figure, a minor '1' turned 90 degrees on the left (no majors) and
+  // a twin's label longer than the figure; matplotlib 3.11.1 draws the whole '1' on the canvas. The twin's label
+  // overflows in master's place, so the turned label's extra room moves the plot only as far as brings the '1' onto
+  // the canvas: its turned box (at most the size, 10.5 px, left of its anchor) within the canvas, the plot whole)
+  const out = run(["-c", PANELS + `
+for rot in (90, 45, 15):
+    fig, ax = plt.subplots(figsize=(3, 3))
+    ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
+    ax.set_yticks([]); ax.set_yticks([.35], ["1"], minor=True, rotation=rot)
+    tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["Mean temperature during calibration (°C)"])
+    svg, (b, *_) = panels(fig)
+    m = re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="end" transform="rotate\\([-\\d.]+ [-\\d.]+ [-\\d.]+\\)">1</text>', svg)
+    x = float(m[1])
+    print(turned(svg, "1"), x - 10.5 >= 0, x <= b[0], b[2] >= 20 and b[0] + b[2] <= 300, b[0] <= 30)
+    plt.close("all")`]);
+  assert.equal(out, "[90.0] True True True True\n[45.0] True True True True\n[15.0] True True True True\n");
+});
