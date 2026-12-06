@@ -89,3 +89,5 @@ P transparency b'\x00\x01\x02': P (6, 5) {'transparency': b'\x00\x01'} (5, 6) ui
 P transparency b'': P (6, 5) {'transparency': b''} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
 L transparency np: !! ValueError: transparency for L must be an integer
 repr_png p_dup icc True [[[10, 20, 30, 255], [10, 20, 30, 255]]]
+repr_png p_dup icc memoryview True [[[10, 20, 30, 255], [10, 20, 30, 255]]]
+icc memoryview b'abc' True

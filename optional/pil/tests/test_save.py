@@ -121,3 +121,9 @@ dupicc = Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", extra=chunk(b"iCCP", b
                                    + chunk(b"PLTE", b"\x0a\x14\x1e" * 2))))
 back = Image.open(io.BytesIO(dupicc._repr_png_()))
 print("repr_png p_dup icc", back.info.get("icc_profile") == prof, np.asarray(back.convert("RGBA")).tolist())
+# the profile as a memoryview, in info or as the option: kept as Pillow keeps it
+dupicc.info["icc_profile"] = memoryview(prof)
+back = Image.open(io.BytesIO(dupicc._repr_png_()))
+print("repr_png p_dup icc memoryview", back.info.get("icc_profile") == prof, np.asarray(back.convert("RGBA")).tolist())
+print("icc memoryview", roundtrip(Image.new("L", (1, 1)), icc_profile=memoryview(b"abc")).info.get("icc_profile"),
+      roundtrip(icc.convert("RGB"), icc_profile=memoryview(prof)).info.get("icc_profile") == prof)

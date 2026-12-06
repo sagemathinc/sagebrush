@@ -282,8 +282,8 @@ def encode(mode, a, palette=None, transparency=None, dpi=None, compress_level=-1
         ctype = {"L": 0, "P": 3, "RGB": 2, "LA": 4, "RGBA": 6}[mode]
     out.append(_pil_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0)))
     if icc:
-        # (as Pillow's _save: the profile from the save option or info)
-        out.append(_pil_chunk(b"iCCP", b"ICC Profile\0\0" + zlib.compress(icc)))
+        # (as Pillow's _save: the profile from the save option or info, any bytes-like object, a memoryview too)
+        out.append(_pil_chunk(b"iCCP", b"ICC Profile\0\0" + zlib.compress(bytes(memoryview(icc)))))
     # (Pillow's palette size: the entries, 1 to 256; tRNS no longer)
     colors = max(min(len(palette or b"") // 3, 256), 1)
     if mode == "P":
