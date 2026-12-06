@@ -2114,7 +2114,12 @@ def _strfmt_labels(fmt, vals):
     try:
         fmt % 0
     except (TypeError, ValueError):
-        return [fmt.format(x=v, pos=i).replace("-", "\u2212") for i, v in enumerate(vals)]
+        try:
+            from matplotlib import rcParams
+            minus = "\u2212" if rcParams["axes.unicode_minus"] else "-"
+        except Exception:
+            minus = "\u2212"
+        return [fmt.format(x=v, pos=i).replace("-", minus) for i, v in enumerate(vals)]
     return [fmt % v for v in vals]
 
 
@@ -2433,6 +2438,14 @@ class Panel:
             labs = [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
             return [(t, s) for t, s in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         strfmt = self.options.get(axis + "tick_strfmt")
+        if log and strfmt is not None and self.options.get(axis + "tick_space") and lo > 0:
+            # (a colorbar's format= on a log axis: its LogLocator's decades, those just outside the view too, as the
+            # getters list them, each labelled by its position among them; those in the view drawn)
+            from matplotlib._axes_geometry import _log_decades
+            every = [10.0 ** k for k in _log_decades(lo, hi, self.options[axis + "tick_space"])]
+            self._majors[axis] = every
+            labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
+            return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log:
             t = _log_ticks(lo, hi)
             if len(t) >= 2:

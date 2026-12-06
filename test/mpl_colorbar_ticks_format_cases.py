@@ -5,6 +5,7 @@
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.colors import LogNorm
 def case(label, f):
     plt.close("all")
@@ -45,3 +46,62 @@ def setfmt():
     cb.set_ticks([1, 2]); fig.canvas.draw()
     return [t.get_text() for t in cb.ax.get_yticklabels()]
 case("format then set_ticks", setfmt)
+
+
+def labels_of(cb):
+    x = cb.orientation == "horizontal"
+    return [t.get_text() for t in (cb.ax.get_xticklabels() if x else cb.ax.get_yticklabels())]
+
+
+def limits(data, **kw):
+    def f():
+        import io
+        fig, ax = plt.subplots()
+        cb = fig.colorbar(ax.imshow(data, **({"norm": kw.pop("norm")} if "norm" in kw else {})), **kw)
+        fig.savefig(io.StringIO(), format="svg")
+        return [[round(float(v), 6) for v in cb.ax.get_ylim()], [float(t) for t in cb.ax.get_yticks()], labels_of(cb)]
+    return f
+
+
+case("ticks beyond the limits, format T%g", limits([[0, 10]], ticks=[-5, 5, 15], format="T%g"))
+case("LogNorm ticks with 0, saved", limits([[1, 100]], norm=LogNorm(1, 100), ticks=[0, 1, 10, 100]))
+case("integer ticks, format {x:d}", bar(ticks=[0, 5, 10], format="{x:d}"))
+case("integer ticks, format %s", bar(ticks=[0, 5, 10], format="%s"))
+def set_ticks_int():
+    fig, ax = plt.subplots()
+    cb = fig.colorbar(ax.imshow([[0, 10]]), format="{x:d}")
+    cb.set_ticks([0, 5, 10])
+    fig.canvas.draw()
+    return labels_of(cb)
+case("format {x:d} then set_ticks", set_ticks_int)
+case("LogNorm format T{pos}:{x:g}", bar([[1, 1000]], norm=LogNorm(1, 1000), format="T{pos}:{x:g}"))
+def no_unicode_minus():
+    with matplotlib.rc_context({"axes.unicode_minus": False}):
+        fig, ax = plt.subplots()
+        cb = fig.colorbar(ax.imshow([[-2, 2]]), ticks=[-2, 2], format="T{x:.1f}")
+        fig.canvas.draw()
+        return labels_of(cb)
+case("axes.unicode_minus False, format T{x:.1f}", no_unicode_minus)
+def reused_none():
+    fig, ax = plt.subplots()
+    cax = fig.add_axes([.85, .1, .05, .8])
+    fig.colorbar(ax.imshow([[0, 10]]), cax=cax, format="T%g")
+    cb = fig.colorbar(ax.imshow([[0, 10]]), cax=cax, format=None)
+    fig.canvas.draw()
+    return labels_of(cb)
+case("cax reused, format=None", reused_none)
+def reused_labels():
+    fig, ax = plt.subplots()
+    cax = fig.add_axes([.85, .1, .05, .8])
+    cax.set_yticks([0, 5, 10], ["A", "B", "C"])
+    cb = fig.colorbar(ax.imshow([[0, 10]]), cax=cax, ticks=[0, 5, 10], format="T%g")
+    fig.canvas.draw()
+    return labels_of(cb)
+case("cax with labels A B C, ticks and format T%g", reused_labels)
+def shared():
+    fig, (ax, cax) = plt.subplots(1, 2, sharey=True)
+    fig.colorbar(ax.imshow([[0, 10]]), cax=cax, ticks=[0., 5., 10.], format="T%.1f")
+    fig.canvas.draw()
+    return [t.get_text() for t in ax.get_yticklabels()]
+case("sharey: the other Axes' labels", shared)
+case("2-D ticks", bar(ticks=np.array([[1], [5]])))
