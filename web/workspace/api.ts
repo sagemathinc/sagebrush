@@ -1464,7 +1464,8 @@ export class Workspace {
   /** An entry and its contents read together, holding the workspace's lock (exclusive across tabs): what is returned
    * is one state of that entry (the export's capture). */
   async readLocked(p: string, signal?: AbortSignal): Promise<{ entry: Entry; content: any; rev: number; tag?: string }> {
-    // (`signal`: the wait for the lock ends at a Cancel (the export's, astra's E1-A4); a read already under way is short)
+    // (`signal`: the wait for the lock ends at a Cancel (the export's, astra's E1-A4); a read already under way runs to
+    // its end, and the export's capture stops without waiting for it: run.ts stoppable)
     return this.locked(() => this.readNow(p), signal);
   }
   /** Whether an entry's contents are in this browser, checked by key without reading them (the export's preflight:

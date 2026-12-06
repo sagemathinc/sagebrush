@@ -1,0 +1,193 @@
+{
+ "cases": [
+  {
+   "id": "pval-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "pval-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "pval-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing\" \"missing\" \"missing\"\n"
+  },
+  {
+   "id": "pval-na-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.2\" NA   \n"
+  },
+  {
+   "id": "pval-eps-below-equal-above",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2.22e-16\" \"< 2.22e-16\" \"2.2204e-16\" \"4.4409e-16\" \"0.25\"      \n"
+  },
+  {
+   "id": "pval-eps-short",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2e-16\"  \"1.29e-10\"\n"
+  },
+  {
+   "id": "pval-eps-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2.22e-16\" \"< 2.22e-16\" \"NA\"        \n"
+  },
+  {
+   "id": "pval-many-magnitudes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.2345600\"  \"0.0200000\"  \"0.0012346\"  \"9.8765e-05\" \"1.2346e-05\"\n[6] \"< 2.22e-16\" \"NA\"        \n"
+  },
+  {
+   "id": "pval-groups-in-original-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e-08\"  \"0.01\"   \"<2e-16\" \"1e-05\"  \"NA\"     \"0.20\"  \n"
+  },
+  {
+   "id": "pval-common-scientific",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<2e-16\" \"1e-04\"  \"2e-01\" \n"
+  },
+  {
+   "id": "pval-common-fixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.010\" \"0.002\" \"0.500\" \"1.000\"\n"
+  },
+  {
+   "id": "pval-digits-one-cutoff",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<2e-16\" \"0.001\"  \"0.001\"  \"0.120\" \n"
+  },
+  {
+   "id": "pval-digits-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2e-16\"  \"0.000123\" \"0.015877\" \"1e-12\"    \"NA\"      \n"
+  },
+  {
+   "id": "pval-digits-seven",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2.2204e-16\" \"0.0009876543\" \"0.0987654321\" \"< 2.2204e-16\" \"NA\"          \n"
+  },
+  {
+   "id": "pval-digits-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.1235\" \"0.0012\" \"<2e-16\"\n"
+  },
+  {
+   "id": "pval-digits-option-clamp",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.123\"  \"0.001\"  \"<2e-16\"\n"
+  },
+  {
+   "id": "pval-custom-eps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 0.00123\"  \"< 0.00123\"  \"0.00123456\" \"0.50000000\" \"NA\"        \n"
+  },
+  {
+   "id": "pval-zero-eps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"   \"<0\"  \"0.1\" \"NA\" \n"
+  },
+  {
+   "id": "pval-special-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"  Inf\"  \"<2e-16\" \"NA\"     \"NA\"     \"0.128\"  \"<2e-16\"\n"
+  },
+  {
+   "id": "pval-unnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.17\"  \"1e-08\" \"NA\"   \n"
+  },
+  {
+   "id": "pval-drop-dimensions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e-01\" \"1e-03\" \"1e-04\" \"NA\"   \n"
+  },
+  {
+   "id": "pval-nsmall",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2.22e-16\" \"0.0010000\"  \"0.0020000\"  \"0.1000000\"  \"1.0000000\" \n[6] \"NA\"        \n"
+  },
+  {
+   "id": "pval-field-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<   2.22e-16\" \"    0.0100\"   \"    0.2345\"   \"NA\"          \n"
+  },
+  {
+   "id": "pval-scientific",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2.22e-16\" \"1.000e-02\"  \"2.345e-01\" \n"
+  },
+  {
+   "id": "pval-scipen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 0.000000000000000222\" \"0.0000000001\"           \"0.5\"                   \n"
+  },
+  {
+   "id": "pval-out-dec",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"< 2,22e-16\" \"0,12\"       \"1,2346e-12\" \"NA\"        \n"
+  },
+  {
+   "id": "pval-digit-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid value 0 for 'digits' argument\nCalls: format.pval -> format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pval-named-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.00234\" \"0.18234\" \"< 2e-16\"\n"
+  },
+  {
+   "id": "pval-custom-eps-with-nsmall",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.010000000000\"   \"< 0.000010000000\" \"NA\"              \n"
+  },
+  {
+   "id": "pval-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE\"   \"<2e-16\" \"NA\"    \n"
+  },
+  {
+   "id": "pval-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"100\"    \"  1\"    \"<2e-16\" \"NA\"    \n"
+  }
+ ],
+ "file": "rill-tests/print/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

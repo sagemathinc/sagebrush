@@ -1,0 +1,22 @@
+{
+ "engine/arith/tests/estimate_u64.rs :: zero_factors_and_saturated_terms :: assert_eq!(size_product(&[0, usize::MAX, usize::MAX]), 0); #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: the work estimate's models in u64 at sizes past 32 bits (saturation and zero-factor checks of size_product and a model); refuses nothing itself"
+ },
+ "engine/arith/tests/estimate_u64.rs :: zero_factors_and_saturated_terms :: assert_eq!(size_product(&[usize::MAX, usize::MAX, 0]), 0); #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: the work estimate's models in u64 at sizes past 32 bits (saturation and zero-factor checks of size_product and a model); refuses nothing itself"
+ },
+ "engine/arith/tests/estimate_u64.rs :: zero_factors_and_saturated_terms :: assert_eq!(u.0[Family::ModArith as usize], u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: the work estimate's models in u64 at sizes past 32 bits (saturation and zero-factor checks of size_product and a model); refuses nothing itself"
+ },
+ "engine/arith/tests/estimate_u64.rs :: zero_factors_and_saturated_terms :: let u = cyclic_model(usize::MAX, 1, 1, 1, 2, true, 5); #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: the work estimate's models in u64 at sizes past 32 bits (saturation and zero-factor checks of size_product and a model); refuses nothing itself"
+ }
+}

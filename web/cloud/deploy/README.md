@@ -53,7 +53,9 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   with `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  A changed
   or removed file is never acknowledged.
 - **Drift.** A change since the baseline to what shapes a deploy stops the cycle for a person: the deploy machinery,
-  the workflows, CODEOWNERS, any cloudflare.config.ts, migrations or lockfile (`gates.mjs`, `DRIFT`).  After review,
+  the workflows, CODEOWNERS, any cloudflare.config.ts, migrations or lockfile, the keys Worker (`web/cloud/keys`) and
+  the site side of the signer (`web/cloud/site/src/{index,prod,dev}.ts`, `web/cloud/share/signer.ts`) (`gates.mjs`,
+  `DRIFT`).  After review,
   dispatch mode `deploy` with `ack_drift` set to exactly the files the stop listed, and `resume`.
 - **The sync protocol.** A change under `web/sync-protocol` or to `web/workspace/paths.ts` since the baseline's core
   (Markdown aside) stops the cycle for the DEV size probe and purge canary.  After reading it, dispatch mode
@@ -67,6 +69,36 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
+
+## The keys Worker
+
+When the commit has `web/cloud/keys`, the deploy also ships the keys Worker, the signer origin, to DEV:
+`sagebrush-keys-dev`.  PROD's `sagebrush-keys` stays a person's job, by hand.
+
+- **Built** by `build-keys.sh` (from `build-release.sh`, after the site's builds) from the committed
+  `web/cloud/keys`, installed from web/cloud/site's lockfile (its dependencies must be exactly the site's), into the
+  artifact's `keys-dev/output`, with its `domains` stripped like the site's: a second recorded transform,
+  `stripKeysDomains`.  The MANIFEST says `keys`: `built`, `absent` (not in this commit: nothing to do), or
+  `build failed` (no `keys-dev/`; the site's artifact is exactly as without it).
+- **Deployed** by the `keys-dev` job (`keys-dev.mjs`), only after the site's deploy job succeeded: its control data
+  exactly one of the two reviewed forms in `keys-dev-output.expected.json` (one text binding, its own origin; or that
+  plus exactly one service binding, `SITE`, to `sagebrush-site-dev`'s `SignerGate` entrypoint; `workersDev` and
+  `previewUrls` false in both, never stripped; no assets, no secret), then `cf deploy --prebuilt --mode dev` with the
+  DEV Worker token and no secrets file, then a read-back that the live version is the one this run's cf deploy
+  reported (dev-state.mjs's `after`, read-only), then `GET https://keys-dev.sagebrush.space/healthz`, which must
+  answer exactly `sagebrush-keys ok\n`.
+- **Fail-safe.**  A keys failure (build, check, deploy, read-back, health) never blocks the site's deploy, never
+  rolls anything back, never halts the automation and never touches a `dev-site` record, so it never stops a future
+  cycle.  It is reported only: the run's summary, a warning, and a line on the open `auto-dev` issue (it never opens
+  one).  The workflow lint holds the job to this.
+- **The token.**  It is the site's DEV Worker token: it must be allowed to edit `sagebrush-keys-dev` too (and,
+  for its first deploy, to create it).  Until it is, the keys deploy fails, and is reported, as above.
+- **Its domain**, `keys-dev.sagebrush.space`, is attached to `sagebrush-keys-dev` by hand, once, after its first
+  deploy (the automatic deploy never manages domains).  Until then the health check reports "keys domain not attached
+  yet", which is expected, not a failure.
+- A change to `web/cloud/keys` reaches DEV only through a person: it is a drift path (`gates.mjs`, `DRIFT`).  A
+  change to its control data needs a reviewed change to `keys-dev-output.expected.json`; until then the keys Worker
+  isn't deployed.
 
 ## The seed (once)
 

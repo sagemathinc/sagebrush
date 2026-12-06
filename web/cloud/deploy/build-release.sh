@@ -8,7 +8,9 @@
 # The artifact (web/cloud/deploy/artifact.mjs): dev/output and prod/output (cf build's Build Output for each mode),
 # files-prod/output (the files Worker's, for PROD), engine/<id>/ (the engine), RELEASE.json, STAMP.json, MANIFEST.json.
 # Its one change to cf build's output: `domains` removed from dev/'s worker.config.json (stripDomains), recorded with
-# both hashes.  The site serves what the build makes: KaTeX from node_modules and the icons from web/icons (web/build.ts),
+# both hashes.  When the commit has web/cloud/keys, also keys-dev/output (the keys Worker's DEV Build Output,
+# build-keys.sh), with its own domains removed the same way (stripKeysDomains); its build failing never fails this one
+# (the keys Worker is fail-safe).  The site serves what the build makes: KaTeX from node_modules and the icons from web/icons (web/build.ts),
 # and nothing under /atlas or /demo.
 set -euo pipefail
 REPO=${1:?checkout}; OUT=${2:?out-dir}; RUN_ID=${3:?run-id}
@@ -51,6 +53,9 @@ status_before=$(git status --porcelain --untracked-files=no)
 bun web/build.ts
 bun web/csp.ts
 node web/cloud/prepare-site.mjs
+# (every file the service worker precaches is in the site's public files: else its install fails and the math has no
+#  stylesheet, as DEV's katex/ and icons/ 404s on Dec 5 showed only after the deploy)
+node web/site-shell.mjs web/dist/sw.js web/cloud/site/public || die "the site lacks files the service worker precaches"
 for p in atlas demo; do [ ! -e "web/cloud/site/public/$p" ] || die "the site would serve /$p/ (it serves neither the atlas nor the demos)"; done
 # --- the Worker's served release, appended to the generated build-id.ts (web/build.ts writes it on every build, and
 # cf build consumes it): exactly one BUILD and no RELEASE before; the fixed serialization appended; read back, exactly
@@ -101,8 +106,18 @@ mkdir -p "$OUT/prod" && cp -a web/cloud/site/.cloudflare/output "$OUT/prod/outpu
 cfbuild web/cloud/files
 mkdir -p "$OUT/files-prod" && cp -a web/cloud/files/.cloudflare/output "$OUT/files-prod/output"
 mkdir -p "$OUT/engine" && cp -a "web/dist/engine/$E" "$OUT/engine/$E"
+
+# --- the keys Worker (DEV only), when the commit has web/cloud/keys: after the site's builds, in a process of its own
+# and bounded, so its failure is recorded (MANIFEST's keys: "build failed", no keys-dev/) and the site's artifact goes on
+# exactly as without it; the deploy's keys job reports it, after the site's deploy
+if [ "$(git ls-tree -d --name-only "$SHA" web/cloud/keys)" = web/cloud/keys ]; then
+  if timeout 900 bash web/cloud/deploy/build-keys.sh . "$SHA" web/cloud/site "$OUT/keys-dev"; then KEYS=built
+  else rm -rf "$OUT/keys-dev"; KEYS="build failed"; echo "keys Worker: its build failed; the artifact has no keys-dev/, and the site's goes on without it" >&2; fi
+else
+  KEYS=absent; echo "keys Worker: not in this commit"
+fi
 chmod -R a-x+X "$OUT"
 
-# --- the one transform, then the MANIFEST
-node web/cloud/deploy/make-artifact.mjs "$OUT" "$SHA" "$SHA" "$E" "$RUN_ID"
+# --- the transforms (the site's, and the keys Worker's when it was built), then the MANIFEST
+node web/cloud/deploy/make-artifact.mjs "$OUT" "$SHA" "$SHA" "$E" "$RUN_ID" "$KEYS"
 echo "artifact: $(du -sh "$OUT" | cut -f1), engine $E"

@@ -1,7 +1,7 @@
 // Read-only git on a full clone of sagebrush, for the cycle's decision and the deploy's checks (since the hosted
 // service moved into sagebrush, one repository: what was cloud and core is one commit).
-//   gitOps(dir) -> { has(rev), isAncestor(a, b), isFirstParentAncestor(a, b), show(rev, path), revParse(spec),
-//                    diffNames(a, b, paths), migrations(rev) }
+//   gitOps(dir) -> { has(rev), isAncestor(a, b), isFirstParentAncestor(a, b), firstParents(rev, max), show(rev, path),
+//                    revParse(spec), diffNames(a, b, paths), migrations(rev) }
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -22,6 +22,8 @@ export function gitOps(dir) {
     isAncestor: (a, b) => ok("merge-base", "--is-ancestor", a, b),
     // (a on b's first-parent line: master's own history, not a side branch merged into it)
     isFirstParentAncestor: (a, b) => SHA.test(a ?? "") && SHA.test(b ?? "") && git("rev-list", "--first-parent", b).split("\n").includes(a),
+    // (rev and the commits before it on its first-parent line, newest first, at most max of them)
+    firstParents: (rev, max) => (SHA.test(rev ?? "") && Number.isSafeInteger(max) && max > 0 ? git("rev-list", "--first-parent", `--max-count=${max}`, rev).split("\n").filter((c) => SHA.test(c)) : []),
     show: (rev, path) => git("show", `${rev}:${path}`),
     // (an object id, or "-" when absent: as core's sourceIds reads them)
     revParse: (spec) => { try { return git("rev-parse", "--verify", "--quiet", spec).trim(); } catch { return "-"; } },

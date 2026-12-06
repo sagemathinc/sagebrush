@@ -3,6 +3,8 @@
 // the Worker in Miniflare on a real D1 with every migration, the person's session given as the mounting Worker would
 // (test-entry.ts takes it from x-test-account), the host's requests signed with a real Sagebrush-Sig, the approval and
 // the certificate signed by the fleet's own native device, and the fleet built through the person's real chain route.
+// The approve and the append are the signer origin's alone (signer-session-gate-d1.md §3): they are sent with the
+// signer's deps (x-test-signer, as the site's SignerGate gives them), and G-0 holds the public path's refusal.
 //   node web/cloud/fleet/test-fleet-pairing.mjs
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, hkdfSync } from "node:crypto";
@@ -43,11 +45,13 @@ for (const m of MIGRATIONS) for (const stmt of readFileSync(join(here, "migratio
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const one = async (sql, ...v) => (await all(sql, ...v))[0] ?? null;
 
-/** A request; `headers` adds test seams and the session. */
-async function call(path, { body, headers = {}, method = "POST" } = {}) {
+/** A request; `headers` adds test seams and the session. The signed writes (an approve, an append) go with the signer's
+ * deps unless `publicPath`. */
+async function call(path, { body, headers = {}, method = "POST", publicPath = false } = {}) {
   // (the Worker's clock is the test's NOW unless a row moves it; each call comes from its own source address unless a
   // row names one, so the per-source limits only bind where a row tests them)
-  headers = { "x-test-now": String(NOW), "cf-connecting-ip": `198.51.100.${++sourceN % 250}.${sourceN}`, ...headers };
+  const signed = path === "/api/fleet/v1/pairings/approve" || path === "/api/fleet/v1/chain";
+  headers = { "x-test-now": String(NOW), "cf-connecting-ip": `198.51.100.${++sourceN % 250}.${sourceN}`, ...(signed && !publicPath ? { "x-test-signer": "1" } : {}), ...headers };
   const r = await dispatch(mf, SITE + path, { method, headers, ...(body !== undefined ? { body } : {}) });
   const bytes = new Uint8Array(await r.arrayBuffer());
   let json = null;
@@ -294,6 +298,28 @@ let happy;
   ok(errorOf(await pollOf(g.h, g.pairing, { K: await key() })) === "not_found", "Q-1: a poll signed by another key: not_found");
   ok(errorOf(await pollOf(other.h, g.pairing)) === "not_found", "Q-2: the right key for ANOTHER pairing: not_found");
   ok(errorOf(await pollOf(g.h, core.newId())) === "not_found", "Q-3: an unknown pairing: not_found");
+}
+
+// ---- G-0: the write gate on the public path (d1 §3): an approve is 403 signer_required before its body, the session or
+// any rate is read, so nothing is written; a lookup stays on the public path
+{
+  const f = await fleetOf();
+  const g = await asked("gate-box");
+  const cert = await certOf(f, g.h);
+  const approval = await approvalOf(f, g.h, g.pairing);
+  const state = async () => JSON.stringify([await all("SELECT * FROM fleet_pairings ORDER BY 1"), await all("SELECT * FROM fleet_pairing_approvals ORDER BY 1"), await all("SELECT * FROM fleet_host_certs ORDER BY 1"), await all("SELECT key FROM fleet_bucket_hits WHERE key LIKE 'pair-approve:%' ORDER BY 1")]);
+  const before = await state();
+  for (const [what, headers] of [["a fresh session", { "x-test-account": f.account, "x-test-reauth-ms": String(NOW) }], ["no session", {}], ["a session store that would fail", { "x-test-account": f.account, "x-test-session": "throw" }]]) {
+    const r = await call("/api/fleet/v1/pairings/approve", { body: JSON.stringify({ pairing: g.pairing, approval, cert }), headers, publicPath: true });
+    ok(r.status === 403 && errorOf(r) === "signer_required" && r.cache === "no-store", `G-0: a public approve with ${what}: 403 signer_required`, r);
+  }
+  ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: "x".repeat(P.APPROVE_BODY_MAX + 10), headers: { "x-test-account": f.account }, publicPath: true })) === "signer_required", "G-0: a public approve's body over APPROVE_BODY_MAX is never read (signer_required, not limit)");
+  ok(errorOf(await call("/api/fleet/v1/chain", { body: "{}", headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW) }, publicPath: true })) === "signer_required", "G-0: a public append: signer_required");
+  ok((await state()) === before && (await pollOf(g.h, g.pairing)).json?.state === "pending", "G-0: nothing written: the pairing still pending, no approval spent, no certificate, no rate hit");
+  const looked = await call("/api/fleet/v1/pairings/lookup", { body: JSON.stringify({ code: g.code }), headers: { "x-test-account": f.account }, publicPath: true });
+  ok(looked.status === 200 && looked.json?.pairing === g.pairing, "G-0: a lookup on the public path stands", looked);
+  const done = await approveAs(f, { pairing: g.pairing, approval, cert });
+  ok(done.status === 200 && (await pollOf(g.h, g.pairing)).json?.state === "approved", "G-0 (control): the same approve with the signer's deps: approved", done);
 }
 
 // ---- A: approve

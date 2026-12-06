@@ -9,14 +9,21 @@
 import { env } from "cloudflare:workers";
 import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import site from "./index.ts";
+import { publicSignedWriteRefusal } from "../../share/signer.ts";
 export { SyncAccount } from "../../sync/account.ts";
 export { SyncDoc } from "../../sync/doc.ts";
 // (connected computers: the relay's and the account's object classes, for the production config's bindings)
 export { RemoteRelay } from "../../remote/relay.ts";
 export { RemoteAccount } from "../../remote/account.ts";
+// (the signer origin's entrypoint, which only the keys Worker's service binding reaches: ./index.ts)
+export { SignerGate } from "./index.ts";
 
 export default {
   async fetch(request, e, ctx) {
+    // (the signed fleet writes are the signer origin's alone: refused first, before sync's and every other handler, as
+    // ./index.ts's own fetch also does (signer-session-gate-d1.md §3))
+    const signedWrite = publicSignedWriteRefusal(request);
+    if (signedWrite) return signedWrite;
     // (DEV's own sync routes, /api/sync/dev/ (the databaseSize probe's), don't exist here: a 404 before sync's gates,
     // whatever the request carries, so an unauthenticated check can see it)
     if (new URL(request.url).pathname.startsWith("/api/sync/dev/")) return Response.json({ error: "not found" }, { status: 404 });

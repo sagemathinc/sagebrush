@@ -1,0 +1,17 @@
+{
+ "src/runtime/str-unicode.ts ::  :: import { allocStr, MAX_STR } from \"./argconv\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: hostChanges :: if (t.length * MAX_GROWTH <= MAX_STR) return (mode === \"upper\" ? /\\p{CWU}/u : /\\p{CWL}/u).test(t); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: precededByCased :: const MAX_GROWTH = 3; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ }
+}

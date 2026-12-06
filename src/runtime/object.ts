@@ -530,7 +530,9 @@ export function constructPlain(cls: PyType, args: any[]): any {
   let init = c.init;
   let sub: any = null;
   if (nw !== undefined && nw !== objectNew) {
-    o = nw(cls, ...args);
+    // A staticmethod assigned after class creation (e.g. @warnings.deprecated)
+    // is still a descriptor object here, with its own callable protocol.
+    o = typeof nw === "function" ? nw(cls, ...args) : callObj(nw, [cls, ...args]);
     if (!isinstance(o, cls)) return o;
     // (an instance of a subclass is initialized by its own type's __init__,
     // as CPython's type.__call__ does: type(obj).__init__)

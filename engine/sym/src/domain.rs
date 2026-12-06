@@ -61,6 +61,8 @@ pub fn real_const(c: &Expr) -> bool {
     match &c.kind {
         Kind::Num(crate::num::Num::Exact(_, im)) => im.is_zero(),
         Kind::Num(crate::num::Num::Float(_, im, _)) => *im == 0.0,
+        Kind::Num(crate::num::Num::Mp(_)) => true,
+        Kind::Num(crate::num::Num::Mpc(x)) => x.im.is_zero(),
         Kind::Const(Const::Pi | Const::E | Const::EulerGamma) => true,
         Kind::Add(v) | Kind::Mul(v) => v.iter().all(real_const),
         Kind::Pow(b, n) if b.is_const(Const::E) => real_const(n),
@@ -155,7 +157,7 @@ pub fn cut_of(e: &Expr) -> Option<(Cut, &Expr)> {
                 Fun::Asech => Cut::RealOutsideZeroOne,
                 Fun::Asec | Fun::Acsc | Fun::Acoth => Cut::RealUnit,
                 Fun::Acot | Fun::Acsch => Cut::ImagUnit,
-                Fun::Sign | Fun::Heaviside => Cut::JumpAtZero,
+                Fun::Sign | Fun::Heaviside | Fun::DiracDelta => Cut::JumpAtZero,
                 Fun::Floor | Fun::Ceil => Cut::JumpAtIntegers,
                 Fun::Sin | Fun::Cos | Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc | Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Coth | Fun::Sech | Fun::Csch
                 | Fun::Erf | Fun::Gamma | Fun::Factorial | Fun::Abs | Fun::Conjugate | Fun::RealPart | Fun::ImagPart | Fun::User(_) => return None,

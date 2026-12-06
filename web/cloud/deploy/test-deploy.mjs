@@ -11,7 +11,8 @@ import { dirname, join } from "node:path";
 import { makeS3, sign } from "./s3.mjs";
 import { publishEngine, validate } from "./publish-engine.mjs";
 import { makeManifest, verifyArtifact } from "./artifact.mjs";
-import { checkDevOutput, stripDomains, ALLOWED } from "./worker-config.mjs";
+import { checkDevOutput, checkKeysOutput, stripDomains, ALLOWED, KEYS_ALLOWED, KEYS_DOMAIN } from "./worker-config.mjs";
+import { checkKeys, readback as keysReadback, health as keysHealth, keysReport, HEALTH_URL } from "./keys-dev.mjs";
 import { baselineOf, decideDeploy } from "./gates.mjs";
 import { readRecords } from "./records.mjs";
 import { hits, needles } from "./scan-log.mjs";
@@ -194,6 +195,105 @@ test("artifact: a path outside the roots, or a transform that isn't exactly stri
   assert.throws(() => verifyArtifact(a, { cloud: C, core: K, runId: 7 }), /transforms/);
 });
 
+// ---- the keys Worker in the artifact: keys-dev/ only with MANIFEST's keys "built" and exactly one stripKeysDomains on
+// its config, after the site's stripDomains; without it, the validation is exactly as before
+const KEYSCFG = "keys-dev/output/v0/workers/default/worker.config.json", KEYSW = '{"name":"sagebrush-keys-dev"}';
+const keysT = { name: "stripKeysDomains", file: KEYSCFG, before: "a".repeat(64), after: sha(KEYSW) };
+function keysArtifact({ keys = "built", transforms } = {}) {
+  const root = tmp();
+  put(root, "dev/output/v0/config.json", "{}");
+  put(root, DEVCFG, '{"name":"sagebrush-site-dev"}');
+  put(root, "prod/output/v0/config.json", "{}");
+  put(root, `engine/${ID}/manifest.json`, "{}");
+  put(root, "keys-dev/output/v0/config.json", "{}");
+  put(root, KEYSCFG, KEYSW);
+  const site = { name: "stripDomains", file: DEVCFG, before: "b".repeat(64), after: sha('{"name":"sagebrush-site-dev"}') };
+  writeFileSync(join(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { cloud: C, core: K, engine: ID, runId: 7, keys, transforms: transforms ?? [site, keysT] })));
+  return root;
+}
+const remanifest = (root, patch) => {
+  const m = JSON.parse(readFileSync(join(root, "MANIFEST.json"), "utf8"));
+  writeFileSync(join(root, "MANIFEST.json"), JSON.stringify(patch(m)));
+  return root;
+};
+const V7 = { cloud: C, core: K, runId: 7 };
+test("artifact, keys: without keys-dev/ (keys absent, or a MANIFEST from before the field) verifies exactly as before; with it, the two transforms", () => {
+  assert.equal(verifyArtifact(artifact(), V7).keys, "absent");
+  // (a MANIFEST without `keys`, as every artifact before the keys Worker: absent)
+  assert.equal(verifyArtifact(remanifest(artifact(), ({ keys, ...m }) => m), V7).engine, ID);
+  const a = keysArtifact();
+  const m = verifyArtifact(a, V7);
+  assert.equal(m.keys, "built");
+  assert.deepEqual(m.transforms.map((t) => [t.name, t.file]), [["stripDomains", DEVCFG], ["stripKeysDomains", KEYSCFG]]);
+  // (a failed keys build: no keys-dev/, the site's transform alone)
+  const f = artifact();
+  remanifest(f, (x) => ({ ...x, keys: "build failed" }));
+  assert.equal(verifyArtifact(f, V7).keys, "build failed");
+});
+test("artifact, keys: the keys transform missing, twice, on the wrong file, first, or without keys-dev/: refused", () => {
+  const ref = (root, re = /transforms/) => assert.throws(() => verifyArtifact(root, V7), re);
+  const site = (m) => m.transforms[0];
+  // (keys-dev/ with the site's transform alone)
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, transforms: [site(m)] })));
+  // (two keys transforms)
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, transforms: [site(m), m.transforms[1], m.transforms[1]] })));
+  // (on the wrong file: the site's config, or another keys file)
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, transforms: [site(m), { ...m.transforms[1], file: DEVCFG, after: m.files[DEVCFG].sha256 }] })));
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, transforms: [site(m), { ...m.transforms[1], file: "keys-dev/output/v0/config.json", after: m.files["keys-dev/output/v0/config.json"].sha256 }] })));
+  // (named as the site's, or in the other order, or a hash that isn't the file's)
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, transforms: [site(m), { ...m.transforms[1], name: "stripDomains" }] })));
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, transforms: [m.transforms[1], site(m)] })));
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, transforms: [site(m), { ...m.transforms[1], after: "0".repeat(64) }] })));
+  // (a keys transform with no keys-dev/: the site's artifact never carries one)
+  const a = artifact();
+  ref(remanifest(a, (m) => ({ ...m, transforms: [...m.transforms, keysT] })));
+  // (keys-dev/ that MANIFEST doesn't call built, or "built" with no keys-dev/, or a state that isn't one)
+  ref(remanifest(keysArtifact(), (m) => ({ ...m, keys: "absent" })), /keys is absent, but the artifact holds keys-dev/);
+  ref(remanifest(keysArtifact(), ({ keys, ...m }) => m), /keys is absent, but the artifact holds keys-dev/);
+  ref(remanifest(artifact(), (m) => ({ ...m, keys: "built" })), /keys is built, but the artifact has no keys-dev/);
+  ref(remanifest(artifact(), (m) => ({ ...m, keys: "yes" })), /keys is "yes"/);
+  assert.throws(() => makeManifest(tmp(), { cloud: C, core: K, engine: ID, runId: 7, keys: "maybe" }), /keys Worker's state/);
+  // (a keys-dev file tampered, added or missing is the artifact's, like any other)
+  let r = keysArtifact(); writeFileSync(join(r, "keys-dev/output/v0/config.json"), "{ }"); ref(r, /doesn't match/);
+  r = keysArtifact(); put(r, "keys-dev/output/v0/extra.js", "x"); ref(r, /isn't listed/);
+});
+test("make-artifact.mjs: the site's stripDomains, then the keys Worker's stripKeysDomains; keys-dev/ exactly when built", () => {
+  const make = (root, keys) => execFileSync(process.execPath, [fileURLToPath(new URL("./make-artifact.mjs", import.meta.url)), root, C, K, ID, "7", keys], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const site = (root) => {
+    put(root, "dev/output/v0/config.json", "{}");
+    put(root, DEVCFG, JSON.stringify({ name: "sagebrush-site-dev", domains: ["dev.sagebrush.space"] }));
+    put(root, `engine/${ID}/manifest.json`, "{}");
+    return root;
+  };
+  const withKeys = (root) => {
+    cpSync(new URL("./fixtures/keys-dev-output", import.meta.url).pathname, join(root, "keys-dev/output"), { recursive: true });
+    const w = JSON.parse(readFileSync(join(root, KEYSCFG), "utf8"));
+    writeFileSync(join(root, KEYSCFG), JSON.stringify({ ...w, domains: [KEYS_DOMAIN] }));
+    return root;
+  };
+  // (no keys Worker in the commit: exactly as before, one transform)
+  let r = site(tmp());
+  make(r, "absent");
+  let m = verifyArtifact(r, V7);
+  assert.deepEqual([m.keys, m.transforms.map((t) => t.name)], ["absent", ["stripDomains"]]);
+  // (built: both, each recorded; the keys output then passes its own check, domains gone)
+  r = withKeys(site(tmp()));
+  make(r, "built");
+  m = verifyArtifact(r, V7);
+  assert.deepEqual([m.keys, m.transforms.map((t) => t.name)], ["built", ["stripDomains", "stripKeysDomains"]]);
+  const kw = JSON.parse(readFileSync(join(r, KEYSCFG), "utf8"));
+  assert.deepEqual([kw.domains, kw.workersDev, kw.previewUrls], [undefined, false, false]);
+  assert.equal(checkKeysOutput(join(r, "keys-dev/output"), keysExpected).name, "sagebrush-keys-dev");
+  // (a state that doesn't match keys-dev/, or a keys Worker with another domain: refused, nothing written)
+  assert.throws(() => make(withKeys(site(tmp())), "absent"), /keys-dev exists/);
+  assert.throws(() => make(site(tmp()), "built"), /keys-dev doesn't exist/);
+  r = withKeys(site(tmp()));
+  writeFileSync(join(r, KEYSCFG), JSON.stringify({ name: "sagebrush-keys-dev", domains: ["keys.sagebrush.space"] }));
+  assert.throws(() => make(r, "built"), /DEV domains/);
+  assert.throws(() => readFileSync(join(r, "MANIFEST.json")), /ENOENT/);
+});
+
+
 // ---- the DEV Build Output's control data (a reviewer's AD-I3-1): the real build's control files, then mutations of them
 const expected = JSON.parse(readFileSync(new URL("./dev-output.expected.json", import.meta.url), "utf8"));
 const FIX = new URL("./fixtures/dev-output", import.meta.url).pathname;
@@ -289,6 +389,94 @@ test("output: domains, routes or any other field; PROD's name; a secret carrying
   refused(devOut(set("env.EXTRA", { type: "text", value: "1" })), /env.EXTRA/);
   assert.deepEqual(ALLOWED, ["assets", "compatibilityDate", "env", "exports", "manifest", "name", "triggers"]);
 });
+// ---- the keys Worker's DEV Build Output: its own reviewed control data, exactly (the real cf build's, domains stripped)
+const keysExpected = JSON.parse(readFileSync(new URL("./keys-dev-output.expected.json", import.meta.url), "utf8"));
+const KFIX = new URL("./fixtures/keys-dev-output", import.meta.url).pathname;
+function keysOut(w = (x) => x) {
+  const root = join(tmp(), "output");
+  cpSync(KFIX, root, { recursive: true });
+  const wp = join(root, "v0/workers/default/worker.config.json");
+  writeFileSync(wp, JSON.stringify(w(JSON.parse(readFileSync(wp, "utf8")))));
+  return root;
+}
+test("output, keys: the real build's DEV keys control data passes; assets, domains, another binding, a secret, PROD: refused", () => {
+  assert.deepEqual(checkKeysOutput(keysOut(), keysExpected), { name: "sagebrush-keys-dev", bindings: 1 });
+  assert.deepEqual(keysExpected.worker.env, { KEYS_ORIGIN: { type: "text", value: "https://keys-dev.sagebrush.space" } });
+  const no = (root, re) => assert.throws(() => checkKeysOutput(root, keysExpected), re);
+  // (no static assets, ever: the site's would be same-origin with the signer)
+  // (an assets dir, made by copying the bundle in: the copy is the dir, under keysOut's tmp() root)
+  let r = keysOut(); cpSync(join(r, "v0/workers/default/bundle"), join(r, "v0/workers/default/assets"), { recursive: true }); no(r, /holds .*assets/);
+  no(keysOut(set("assets", { notFoundHandling: "404-page" })), /takes only/);
+  for (const f of ["domains", "routes", "triggers", "exports"]) no(keysOut(set(f, [])), /takes only/);
+  no(keysOut(set("name", "sagebrush-keys")), /not sagebrush-keys-dev/);
+  no(keysOut(set("env.KEYS_ORIGIN.value", "https://keys.sagebrush.space")), /PROD keys origin/);
+  no(keysOut(set("env.SESSION_KEY", { type: "secret" })), /neither reviewed form/);
+  no(keysOut(set("env.SITE", { type: "service", service: "sagebrush-site-dev" })), /neither reviewed form/);
+  no(keysOut(set("compatibilityDate", "2099-01-01")), /neither reviewed form/);
+  r = keysOut(); cpSync(join(r, "v0/workers/default"), join(r, "v0/workers/other"), { recursive: true }); no(r, /holds .*other/);
+  // (an extra entry at v0/, as the site's check refuses: a containers dir, copied in, or another file)
+  r = keysOut(); cpSync(join(r, "v0/workers"), join(r, "v0/containers"), { recursive: true }); no(r, /holds .*containers/);
+  r = keysOut(); writeFileSync(join(r, "v0/extra.json"), "{}"); no(r, /holds .*extra.json/);
+  // (the site's check never takes the keys Worker, nor the keys check the site)
+  assert.throws(() => checkDevOutput(keysOut(), expected), /holds|not sagebrush-site-dev/);
+  assert.throws(() => checkKeysOutput(devOut(), keysExpected), /holds .*assets/);
+});
+// (form (b): the service binding SITE, exactly as cf build --mode dev wrote bindings.worker({ worker: "sagebrush-site-dev",
+// exportName: "SignerGate" }) for a copy of the keys config with it added)
+const SITE_BINDING = { type: "worker", worker: "sagebrush-site-dev", exportName: "SignerGate" };
+test("output, keys: the two reviewed forms pass, (a) one text binding and (b) plus SITE to sagebrush-site-dev's SignerGate; nothing else", () => {
+  const no = (root, re) => assert.throws(() => checkKeysOutput(root, keysExpected), re);
+  // (a) today's
+  assert.deepEqual(checkKeysOutput(keysOut(), keysExpected), { name: "sagebrush-keys-dev", bindings: 1 });
+  // (b) the expected file's second form is (a) plus exactly SITE
+  assert.deepEqual(keysExpected.workerWithSite, { ...keysExpected.worker, env: { ...keysExpected.worker.env, SITE: SITE_BINDING } });
+  assert.deepEqual(checkKeysOutput(keysOut(set("env.SITE", { ...SITE_BINDING })), keysExpected), { name: "sagebrush-keys-dev", bindings: 2 });
+  // (b) with PROD's site, another entrypoint, the default entrypoint, props, or another Worker: refused
+  no(keysOut(set("env.SITE", { ...SITE_BINDING, worker: "sagebrush-site" })), /PROD resource sagebrush-site/);
+  no(keysOut(set("env.SITE", { ...SITE_BINDING, exportName: "default" })), /neither reviewed form/);
+  no(keysOut(set("env.SITE", { ...SITE_BINDING, exportName: "SyncDoc" })), /neither reviewed form/);
+  no(keysOut(set("env.SITE", { type: "worker", worker: "sagebrush-site-dev" })), /neither reviewed form/);
+  no(keysOut(set("env.SITE", { ...SITE_BINDING, props: { admin: true } })), /neither reviewed form/);
+  no(keysOut(set("env.SITE", { ...SITE_BINDING, worker: "sagebrush-files-dev" })), /neither reviewed form/);
+  // (a second service binding, beside SITE or under another name; SITE without the origin)
+  no(keysOut((w) => set("env.SITE2", { ...SITE_BINDING })(set("env.SITE", { ...SITE_BINDING })(w))), /neither reviewed form/);
+  no(keysOut(set("env.FILES", { type: "worker", worker: "sagebrush-files-dev" })), /neither reviewed form/);
+  no(keysOut(set("env.SIGNER", { ...SITE_BINDING })), /neither reviewed form/);
+  no(keysOut((w) => set("env.KEYS_ORIGIN", undefined)(set("env.SITE", { ...SITE_BINDING })(w))), /neither reviewed form/);
+  // (an expected file missing either form refuses everything rather than accepting less)
+  assert.throws(() => checkKeysOutput(keysOut(), { ...keysExpected, workerWithSite: undefined }), /both reviewed forms/);
+});
+// (workersDev and previewUrls, each false, as cf build --mode dev writes them from web/cloud/keys/cloudflare.config.ts:
+// with --prebuilt a missing field is cf's default, which turns the workers.dev name and preview URLs on, so a form
+// without either, or with either true, is refused, and the domain strip never touches them)
+test("output, keys: workersDev and previewUrls are false in both forms; missing or true, refused; the strip leaves them byte-identical", () => {
+  const no = (root, re) => assert.throws(() => checkKeysOutput(root, keysExpected), re);
+  assert.deepEqual(KEYS_ALLOWED, ["compatibilityDate", "env", "manifest", "name", "previewUrls", "workersDev"]);
+  for (const f of ["worker", "workerWithSite"]) assert.deepEqual([keysExpected[f].workersDev, keysExpected[f].previewUrls], [false, false], f);
+  const site = set("env.SITE", { ...SITE_BINDING });
+  for (const form of [(w) => w, site]) {
+    no(keysOut((w) => set("workersDev", undefined)(form(w))), /neither reviewed form/);
+    no(keysOut((w) => set("workersDev", true)(form(w))), /neither reviewed form/);
+    no(keysOut((w) => set("previewUrls", undefined)(form(w))), /neither reviewed form/);
+    no(keysOut((w) => set("previewUrls", true)(form(w))), /neither reviewed form/);
+    no(keysOut((w) => set("previewUrls", undefined)(set("workersDev", undefined)(form(w)))), /neither reviewed form/);
+  }
+  // (cf build's text at 7895dc23, domains and all: the strip removes exactly the domains entry, byte for byte, and the
+  // result is the fixture's)
+  const built = '{"name":"sagebrush-keys-dev","compatibilityDate":"2026-10-01","domains":["keys-dev.sagebrush.space"],"workersDev":false,"previewUrls":false,"env":{"KEYS_ORIGIN":{"type":"text","value":"https://keys-dev.sagebrush.space"}},"manifest":{"type":"partial","mainModule":"index.js","modules":{}}}';
+  const stripped = stripDomains(built, KEYS_DOMAIN);
+  assert.equal(stripped, built.replace('"domains":["keys-dev.sagebrush.space"],', ""));
+  assert.ok(stripped.includes('"workersDev":false,"previewUrls":false'));
+  assert.equal(stripped, readFileSync(join(KFIX, "v0/workers/default/worker.config.json"), "utf8"));
+});
+test("output, keys: stripDomains with the keys domain removes exactly that one", () => {
+  const w = { name: "sagebrush-keys-dev", domains: [KEYS_DOMAIN] };
+  assert.deepEqual(JSON.parse(stripDomains(JSON.stringify(w), KEYS_DOMAIN)), { name: "sagebrush-keys-dev" });
+  assert.throws(() => stripDomains(JSON.stringify(w)), /DEV domains/);
+  assert.throws(() => stripDomains(JSON.stringify({ ...w, domains: ["keys.sagebrush.space"] }), KEYS_DOMAIN), /DEV domains/);
+  assert.throws(() => stripDomains(JSON.stringify({ ...w, domains: [KEYS_DOMAIN, "dev.sagebrush.space"] }), KEYS_DOMAIN), /DEV domains/);
+});
+
 test("output: stripDomains removes exactly domains, and only from the DEV domain", () => {
   const w = { name: "sagebrush-site-dev", domains: ["dev.sagebrush.space"], env: { A: { type: "text", value: "1" } } };
   assert.deepEqual(JSON.parse(stripDomains(JSON.stringify(w))), { name: "sagebrush-site-dev", env: { A: { type: "text", value: "1" } } });
@@ -326,6 +514,35 @@ test("gates: drift in doc.ts, charge.ts, the probe, migrations, config, manifest
     assert.equal(go({ drift: [f] }).action, "stop", f);
   }
   assert.equal(go({ drift: ["web/share/server.ts", "README.md", "web/cloud/sync/server.ts", ".github/workflows/ci.yml"] }).action, "deploy");
+});
+// (the signer: the keys Worker, the SignerGate entrypoint's exports and the session lookup the site and the signer share;
+// each changed alone stops the cycle for a person, as a config change does; the site's other files don't)
+const SIGNER = ["web/cloud/keys/keys.ts", "web/cloud/keys/cloudflare.config.ts", "web/cloud/keys/src/dev.ts", "web/cloud/site/src/index.ts", "web/cloud/site/src/prod.ts", "web/cloud/site/src/dev.ts", "web/cloud/share/signer.ts", "scripts/test-session-lookup-census.mjs", "scripts/test-signer-gate-census.mjs"];
+test("gates: a change to the keys Worker, SignerGate's exports or the share signer alone stops the cycle", () => {
+  for (const f of SIGNER) {
+    const d = go({ drift: [f] });
+    assert.equal(d.action, "stop", f);
+    assert.deepEqual(d.drift, [f], f);
+  }
+  for (const f of ["web/cloud/site/src/linux.ts", "web/cloud/site/src/admin/x.ts", "web/cloud/share/periods.ts", "web/cloud/keysx/a.ts", "web/share/server.ts", "web/cloud/site/src/index.tsx", "web/cloud/share/signer.tsx", "web/cloud/share/signers.ts", "scripts/session-lookup-census.mjs", "scripts/test-signer-gate-census.mjs.bak"]) assert.equal(go({ drift: [f] }).action, "deploy", f);
+  // (the share server itself no longer stops: its signer code lives in share/signer.ts, and server.ts keeps only call sites)
+  assert.equal(go({ drift: ["web/cloud/share/server.ts"] }).action, "deploy");
+});
+test("gates: git's own answer, on a real repository: each signer path changed alone is the drift, and stops", () => {
+  const repo = tmp();
+  const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
+  git("init", "-q");
+  const others = ["web/cloud/site/src/linux.ts", "web/cloud/share/periods.ts", "README.md"];
+  for (const f of [...SIGNER, ...others]) put(repo, f, "0\n");
+  git("add", "-A"); git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  const touch = (f) => { git("checkout", "-q", base); writeFileSync(join(repo, f), `${f}\n`); git("commit", "-qam", f); return git("rev-parse", "HEAD"); };
+  for (const f of SIGNER) {
+    const drift = gitOps(repo).diffNames(base, touch(f), []);
+    assert.deepEqual(drift, [f]);
+    assert.equal(go({ drift }).action, "stop", f);
+  }
+  for (const f of others) assert.equal(go({ drift: gitOps(repo).diffNames(base, touch(f), []) }).action, "deploy", f);
 });
 test("gates: a core sync-protocol change stops for the probe", () => {
   assert.match(go({ syncChanged: ["web/sync-protocol/protocol.ts"] }).reason, /probe/);
@@ -815,6 +1032,31 @@ test("REMOTE_TIERS: the DEV config's tiers, dev-output.expected.json's and the f
   assert.deepEqual(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), { type: "text", value: "admin" });
 });
 
+test("text bindings: every one the config gives DEV is in dev-output.expected.json and the fixture, with its DEV value, and no other", () => {
+  // (run 47136286685: the signer origin's SIGNER_ORIGIN was bound in the config but not added here, and the deploy
+  // stopped at check-artifact; this test sees such a change in CI, where the fixture alone never did)
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const cfg = readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8");
+  const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
+  assert.ok(envDev > 0 && envEnd > envDev);
+  // (each text binding before the production branch: a literal, or dev ? "<DEV's>" : "<PROD's>"; any other argument,
+  // filesOrigin("dev") say, is checked by name and type only)
+  const dev = new Map();
+  for (const m of cfg.matchAll(/\b([A-Z][A-Z0-9_]*): bindings\.text\(([^)]*\)?)\)/g)) {
+    if (m.index > envEnd) continue;
+    const v = /^"([^"]*)"$/.exec(m[2]) ?? /^dev \? "([^"]*)" : "[^"]*"$/.exec(m[2]);
+    assert.ok(!dev.has(m[1]), `${m[1]} is bound twice for DEV`);
+    dev.set(m[1], v ? v[1] : undefined);
+  }
+  assert.ok(dev.has("SIGNER_ORIGIN") && dev.has("FLEET_AUD") && dev.has("FILES_ORIGIN"), [...dev.keys()].join(", "));
+  const texts = (env) => new Map(Object.entries(env).filter(([, b]) => b.type === "text").map(([k, b]) => [k, b.value]));
+  const fixture = JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"));
+  for (const [what, got] of [["dev-output.expected.json", texts(expected.worker.env)], ["the fixture", texts(fixture.env)]]) {
+    assert.deepEqual([...got.keys()].sort(), [...dev.keys()].sort(), `${what}'s text bindings aren't the config's DEV ones`);
+    for (const [k, v] of dev) if (v !== undefined) assert.equal(got.get(k), v, `${what}'s ${k}`);
+  }
+});
+
 test("gitOps(core).migrations: core's two migration directories at a commit, merged by name; a name in both refused", async () => {
   const { gitOps } = await import("../auto-dev/git.mjs");
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
@@ -862,6 +1104,33 @@ test("gitOps(core).migrations: core's two migration directories at a commit, mer
     rmSync(join(repo, "web/cloud"), { recursive: true, force: true });
     git("add", "-A"); git("commit", "-q", "-m", "z");
     assert.deepEqual(gitOps(repo).migrations(git("rev-parse", "HEAD")).map((m) => m.name), ["web/share/migrations/0001_init.sql", "web/share/migrations/0003_c.sql"]);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("gitOps.firstParents: a commit and those before it on its first-parent line, newest first, at most max; a merged branch's commits never", async () => {
+  const { gitOps } = await import("../auto-dev/git.mjs");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { execFileSync } = await import("node:child_process");
+  const repo = mkdtempSync(join(tmpdir(), "first-parents-"));
+  const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" }).trim();
+  try {
+    git("init", "-q", "-b", "master");
+    git("commit", "-q", "--allow-empty", "-m", "a"); const a = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "b"); const b = git("rev-parse", "HEAD");
+    git("checkout", "-q", "-b", "side");
+    git("commit", "-q", "--allow-empty", "-m", "s"); const s = git("rev-parse", "HEAD");
+    git("checkout", "-q", "master");
+    git("merge", "-q", "--no-ff", "-m", "m", "side"); const m = git("rev-parse", "HEAD");
+    const g = gitOps(repo);
+    assert.deepEqual(g.firstParents(m, 10), [m, b, a]);
+    assert.ok(!g.firstParents(m, 10).includes(s));
+    assert.deepEqual(g.firstParents(m, 2), [m, b]);
+    // (no commit, or no positive max: none)
+    for (const [rev, max] of [["HEAD", 3], [m, 0], [m, -1], [m, 1.5], [m, undefined]]) assert.deepEqual(g.firstParents(rev, max), [], `${rev} ${max}`);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -945,4 +1214,120 @@ test("files key (token-check.mjs): the check passes only when the files Worker h
   assert.deepEqual((await run("k-dev", async () => ({ status: 404, text: "" }))).map((r) => r.ok), [false, false]);
   const res = await run("k-dev", worker("k-dev"));
   assert.ok(res.every((r) => !JSON.stringify(r).includes("k-dev")), "no check result carries the key");
+});
+
+// ---- the keys Worker's job (keys-dev.mjs): fail-safe, read-only, reported
+test("issue note: open: false comments on the open auto-dev issue, and with none open opens nothing", async () => {
+  const { note } = await import("./issue.mjs");
+  const world = (items) => {
+    const sent = [];
+    return { sent, gh: { list: async () => ({ complete: true, items }), send: async (method, path, body) => { sent.push([method, path, body]); return { status: 201, data: { number: 9 } }; } } };
+  };
+  let w = world([]);
+  assert.equal(await note({ gh: w.gh, repo: "o/r", title: "", body: "b", open: false }), null);
+  assert.deepEqual(w.sent, []);
+  w = world([{ number: 4 }]);
+  assert.equal(await note({ gh: w.gh, repo: "o/r", title: "", body: "b", open: false }), "commented #4");
+  assert.deepEqual(w.sent, [["POST", "/repos/o/r/issues/4/comments", { body: "b" }]]);
+  // (the site's notes, with no open: as before, one is opened)
+  w = world([]);
+  assert.equal(await note({ gh: w.gh, repo: "o/r", title: "t", body: "b" }), "opened #9");
+});
+test("keys-dev check: absent, a failed build, the reviewed keys Worker, and one that isn't: each its own report, never a throw", () => {
+  const exp = keysExpected;
+  assert.deepEqual(checkKeys(artifact(), { ...V7, expected: exp }), { keys: "absent", deploy: "no", ok: true, reason: "keys Worker: not in this commit" });
+  const f = remanifest(artifact(), (m) => ({ ...m, keys: "build failed" }));
+  assert.deepEqual({ ...checkKeys(f, { ...V7, expected: exp }), reason: "" }, { keys: "build failed", deploy: "no", ok: false, reason: "" });
+  // (the artifact's own keys Worker: a real build's output, then MANIFEST over it)
+  const real = (w = (x) => x) => {
+    const root = tmp();
+    put(root, "dev/output/v0/config.json", "{}");
+    put(root, DEVCFG, "{}");
+    put(root, `engine/${ID}/manifest.json`, "{}");
+    cpSync(keysOut(w), join(root, "keys-dev/output"), { recursive: true });
+    const t = [{ name: "stripDomains", file: DEVCFG, before: "b".repeat(64), after: sha("{}") }, { name: "stripKeysDomains", file: KEYSCFG, before: "a".repeat(64), after: sha(readFileSync(join(root, KEYSCFG))) }];
+    writeFileSync(join(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { cloud: C, core: K, engine: ID, runId: 7, keys: "built", transforms: t })));
+    return root;
+  };
+  assert.equal(checkKeys(real(), { ...V7, expected: exp }).deploy, "yes");
+  const bad = checkKeys(real(set("env.EXTRA", { type: "text", value: "x" })), { ...V7, expected: exp });
+  assert.deepEqual([bad.deploy, bad.ok], ["no", false]);
+  assert.match(bad.reason, /not the reviewed one, not deployed/);
+  const other = checkKeys(real(), { cloud: C, core: K, runId: 8, expected: exp });
+  assert.deepEqual([other.deploy, other.ok], ["no", false]);
+});
+test("keys-dev readback: the live version is the one this run's cf deploy reported; anything else is a keys failure; reads only", async () => {
+  const V = "4b51ff35-0000-4000-8000-000000000001", W = "4b51ff35-0000-4000-8000-000000000002";
+  const log = `│  Current Version ID: ${V}\n`;
+  const calls = [];
+  const cf = (live, annotated = null) => ({
+    activeVersion: async () => { calls.push("activeVersion"); if (live instanceof Error) throw live; return live; },
+    ownedBy: async () => { calls.push("ownedBy"); return annotated; },
+    rollbackTo: async () => { calls.push("rollbackTo"); },
+  });
+  const msg = "auto-dev run 1 attempt 1";
+  assert.equal((await keysReadback({ cf: cf(V, V), message: msg, deployLog: log })).ok, true);
+  assert.equal((await keysReadback({ cf: cf(V), message: msg, deployLog: log })).ok, true);
+  for (const [c, l] of [[cf(W, V), log], [cf(V, W), log], [cf(V, V), "no id here"], [cf(new Error("403")), log]]) {
+    const r = await keysReadback({ cf: c, message: msg, deployLog: l });
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /isn't positively this run's/);
+  }
+  assert.ok(!calls.includes("rollbackTo"), "the keys Worker is never rolled back");
+});
+test("keys-dev cfApi: the keys Worker's own script path; the site's stays the default; any other name refused", async () => {
+  const { cfApi } = await import("./dev-state.mjs");
+  const seen = [];
+  const fetchImpl = async (u) => { seen.push(new URL(u).pathname); return new Response(JSON.stringify({ success: true, result: { deployments: [{ created_on: "2026-12-01T00:00:00Z", versions: [{ version_id: "4b51ff35-0000-4000-8000-000000000001", percentage: 100 }] }] } }), { status: 200 }); };
+  const A = "0".repeat(32);
+  await cfApi({ token: "t", account: A, fetchImpl, worker: "sagebrush-keys-dev" }).activeVersion();
+  await cfApi({ token: "t", account: A, fetchImpl }).activeVersion();
+  assert.deepEqual(seen, [`/client/v4/accounts/${A}/workers/scripts/sagebrush-keys-dev/deployments`, `/client/v4/accounts/${A}/workers/scripts/sagebrush-site-dev/deployments`]);
+  for (const w of ["sagebrush-site", "sagebrush-keys", "sagebrush-files-dev"]) assert.throws(() => cfApi({ token: "t", account: A, fetchImpl, worker: w }), /not a Worker this deploy reads/);
+});
+test("keys-dev health: exactly the line; a name that doesn't resolve is 'not attached yet' (expected); anything else fails, bounded", async () => {
+  const seen = [];
+  const answer = (status, body) => async (u, init) => { seen.push([u, init.redirect]); return new Response(body, { status }); };
+  assert.equal((await keysHealth({ fetchImpl: answer(200, "sagebrush-keys ok\n"), pause: 0 })).state, "ok");
+  assert.deepEqual(seen[0], [HEALTH_URL, "error"]);
+  assert.equal(HEALTH_URL, "https://keys-dev.sagebrush.space/healthz");
+  const dns = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("getaddrinfo ENOTFOUND keys-dev.sagebrush.space"), { code: "ENOTFOUND" }) });
+  let n = 0;
+  const nx = await keysHealth({ fetchImpl: async () => { n++; throw dns; }, pause: 0 });
+  assert.equal(nx.state, "not attached");
+  assert.match(nx.reason, /^keys domain not attached yet/);
+  assert.equal(n, 1, "a name that doesn't resolve isn't retried");
+  for (const f of [answer(200, "sagebrush-keys ok"), answer(200, "sagebrush-keys ok\n\n"), answer(404, ""), answer(421, ""), answer(522, "origin"), async () => { throw new Error("The operation was aborted due to timeout"); }]) {
+    let k = 0;
+    const r = await keysHealth({ fetchImpl: async (...a) => { k++; return f(...a); }, tries: 3, pause: 0 });
+    assert.equal(r.state, "failed");
+    assert.equal(k, 3, "at most three tries");
+  }
+});
+test("keys-dev report: absent and 'not attached yet' are no failure; any other keys failure is, and only reported", () => {
+  const ok = { keys: "built", deploy: "yes", ok: true, reason: "checked" };
+  const rb = { ok: true, reason: "keys Worker: live version v, this run's" };
+  const healthy = { state: "ok", reason: "healthz ok" };
+  assert.deepEqual(keysReport({ check: { keys: "absent", deploy: "no", ok: true, reason: "keys Worker: not in this commit" }, npm: "skipped", deploy: "skipped" }), { failed: false, lines: ["keys Worker: not in this commit"] });
+  assert.equal(keysReport({ check: ok, npm: "success", deploy: "success", readback: rb, health: healthy }).failed, false);
+  const na = keysReport({ check: ok, npm: "success", deploy: "success", readback: rb, health: { state: "not attached", reason: "keys domain not attached yet (...)" } });
+  assert.equal(na.failed, false);
+  assert.ok(na.lines.some((l) => l.startsWith("keys domain not attached yet")));
+  for (const s of [
+    { check: null },
+    { check: { keys: "build failed", deploy: "no", ok: false, reason: "build failed" } },
+    { check: ok, npm: "failure", deploy: "skipped" },
+    { check: ok, npm: "success", deploy: "failure" },
+    { check: ok, npm: "success", deploy: "cancelled" },
+    { check: ok, npm: "success", deploy: "success", readback: { ok: false, reason: "not ours" }, health: healthy },
+    { check: ok, npm: "success", deploy: "success", readback: null, health: healthy },
+    { check: ok, npm: "success", deploy: "success", readback: rb, health: { state: "failed", reason: "404" } },
+    { check: ok, npm: "success", deploy: "success", readback: rb, health: null },
+  ]) assert.equal(keysReport(s).failed, true, JSON.stringify(s));
+});
+
+test("the release checks that the hosted site serves every file the service worker precaches, after prepare-site", () => {
+  const sh = readFileSync(new URL("./build-release.sh", import.meta.url), "utf8");
+  assert.match(sh, /node web\/site-shell\.mjs web\/dist\/sw\.js web\/cloud\/site\/public \|\| die/);
+  assert.ok(sh.indexOf("node web/site-shell.mjs") > sh.indexOf("node web/cloud/prepare-site.mjs"), "the check reads prepare-site's copy");
 });

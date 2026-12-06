@@ -33,3 +33,6 @@ Repository = "https://github.com/sagemathinc/sagebrush"
 module-name = "sagebrush._native"
 python-source = "python"
 features = ["pyo3/abi3-py310"]
+# (the documentation indexes are build outputs, git-ignored, written by scripts/sync-python-package.sh before maturin
+# runs; the wheel takes them from python-source, but the sdist leaves out git-ignored files unless they are named here)
+include = [{ path = "python/sagebrush/_sagelib/docs-index*.json", format = "sdist" }]

@@ -817,7 +817,8 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('Display', 'off');",
     "[x,f,e] = fzero(@(x) sqrt(x) - 10, 1, o); disp(mat2str([x f e]));",
-    "[x,f,e] = fzero(@(x) 1./x + 1, 0, o); disp(mat2str([x f e]));",
+    // (an Inf or NaN value at the starting guess is MATLAB's error, as R2026b records it: MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite)
+    "try, fzero(@(x) 1./x + 1, 0, o), catch err, disp([err.identifier ' ' err.message]), end",
     "[x,f,e] = fzero(@(x) x.^2 + 1, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@(x) 1 + 0*x, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@tan, [1 2], o); disp(mat2str([abs(x - pi/2) < 1e-15 abs(f) > 1e14 e]));",
@@ -835,7 +836,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "[NaN NaN -3]", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
+    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",

@@ -1,0 +1,197 @@
+{
+ "engine/web/src/lib.rs :: call :: if req.len() > op.max_request { #1": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/lib.rs :: call :: return json!({ \"error\": format!(\"{}: the request has {} bytes, more than {}\", op.name, req.len(), op.max_request) }).to_string(); #1": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-1"
+   }
+  },
+  "owner": "series ops",
+  "reason": "the series ops' fixed caps (series n <= 2^17, sigma and Euler n <= 2^20, input bits <= 2^12, output bits <= 2^14, n beta <= 2^26, work <= 2^34, request bytes), admitted before any allocation; each refusal names the cap and the way around it"
+ },
+ "engine/web/src/lib.rs :: dispatch :: Some(w) => sagebrush_poly::try_factor_with(&f, &sagebrush_poly::Budget::new(sagebrush_poly::Limits { work: w, ..sagebrush_poly::Limits::DEFAULT })), #0": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/web/src/lib.rs :: dispatch :: f if f == \"selftest_internal\" => Err(sagebrush_poly::Budget::unlimited().internal(\"a test's invariant\").to_string()), #0": {
+  "class": "none",
+  "owner": "web engine dispatch (engine/web)",
+  "reason": "a test-only op (cfg(test) guard arm) raising an internal factoring error for call()'s reply row; an unlimited budget refuses nothing"
+ },
+ "engine/web/src/lib.rs :: dispatch :: let b = typed(sagebrush_classgroup::api::bnf_certify(&bigs(v.get(\"f\"))?, opt(\"norm_max\")?, opt(\"index_max\")?))?; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/web/src/lib.rs :: dispatch :: let prec = size(v, \"prec\", None, sagebrush_modsym::linalg::MAX_HECKE_PRIME)?; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B5-3"
+   }
+  },
+  "owner": "cusp_hecke_matrix",
+  "reason": "the input domain of the Heilbronn matrices and mod-ell kernels: q and the q-expansion length below 2^30, refused up front naming the bound (FU-B5-3)"
+ },
+ "engine/web/src/lib.rs :: host_map_room :: h.reserve_exact((new - cap) as usize); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "engine/web/src/lib.rs :: host_map_room :: let cap = h.capacity() as u64; #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "engine/web/src/lib.rs :: host_map_room :: let new = (cap * 2).max(4); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "engine/web/src/lib.rs :: internal_factoring_errors_are_flagged :: assert!(r[\"error\"].as_str().unwrap().contains(\"resource limit exceeded\") && r.get(\"internal\").is_none(), \"{}\", r); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/web/src/lib.rs :: internal_factoring_errors_are_flagged :: let m = sagebrush_poly::Budget::unlimited().internal(\"x divides the residual after the pre-pass\").to_string(); #0": {
+  "class": "none",
+  "owner": "engine/web (calls)",
+  "reason": "a test's internal-error message, made to check its provenance flag: refuses nothing"
+ },
+ "engine/web/src/lib.rs :: keeping_internal :: factor: &(dyn Fn(&[BigInt]) -> Result<Factored, sagebrush_poly::FactorLimit> + Sync), #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/web/src/lib.rs :: li_op :: if xs.len() > LI_MAX { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "one li call's size: at most 2^16 values, so one message's work and reply stay bounded; a caller with more makes several calls"
+ },
+ "engine/web/src/lib.rs :: li_op :: return Err(format!(\"li: at most {LI_MAX} values a call, not {}\", xs.len())); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "one li call's size: at most 2^16 values, so one message's work and reply stay bounded; a caller with more makes several calls"
+ },
+ "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: Err(sagebrush_poly::Budget::unlimited().internal(\"an injected invariant\")) #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: Err(sagebrush_poly::Budget::unlimited().refuse(\"work\", 2, 1)) #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: let internal = |_: &[BigInt]| -> Result<super::Factored, sagebrush_poly::FactorLimit> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/web/src/lib.rs :: newspace_keeps_an_internal_factor_error :: let refusing = |_: &[BigInt]| -> Result<super::Factored, sagebrush_poly::FactorLimit> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/web/src/lib.rs :: nmod_square :: if n > NMOD_MAX_N { #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "engine/web/src/lib.rs :: nmod_square :: if s.len() > NMOD_MAX_BYTES { #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "engine/web/src/lib.rs :: nmod_square :: return Err(format!(\"nmod_charpoly: the matrix text has {} bytes, more than {}\", s.len(), NMOD_MAX_BYTES)); #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "engine/web/src/lib.rs :: nmod_square :: return Err(format!(\"nmod_charpoly: {} rows, more than {}\", n, NMOD_MAX_N)); #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "engine/web/src/lib.rs :: perm_group_named :: const LI_MAX: usize = 1 << 16; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "one li call's size: at most 2^16 values, so one message's work and reply stay bounded; a caller with more makes several calls"
+ },
+ "engine/web/src/lib.rs :: prime_pi_op :: const PRIMES_SPAN_MAX: u64 = 1 << 24; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "one primes call's size: a window of at most 2^24 numbers, so one message's work and reply stay bounded; a caller with more makes several calls"
+ },
+ "engine/web/src/lib.rs :: prime_pi_op :: const PRIMES_STOP_MAX: u64 = 1 << 53; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "protocol: the primes are JSON numbers, which JavaScript reads exactly only up to 2^53"
+ },
+ "engine/web/src/lib.rs :: prime_pi_op :: if x > sagebrush_primes::PRIME_PI_MAX { #0": {
+  "class": "coverage",
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "the range the prime_pi method is written and tested for (pi(10^k) checked up to 10^16); larger x is unsupported, not capped"
+ },
+ "engine/web/src/lib.rs :: primes_op :: if stop > PRIMES_STOP_MAX { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "protocol: the primes are JSON numbers, which JavaScript reads exactly only up to 2^53"
+ },
+ "engine/web/src/lib.rs :: primes_op :: if stop > start && stop - start > PRIMES_SPAN_MAX { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "one primes call's size: a window of at most 2^24 numbers, so one message's work and reply stay bounded; a caller with more makes several calls"
+ },
+ "engine/web/src/lib.rs :: primes_op :: return Err(format!(\"primes: stop - start must be at most {PRIMES_SPAN_MAX}, not {}\", stop - start)); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the primes engine (li, prime_pi, zeta zeros)",
+  "reason": "one primes call's size: a window of at most 2^24 numbers, so one message's work and reply stay bounded; a caller with more makes several calls"
+ },
+ "engine/web/src/lib.rs :: with_rounds :: Some(n) => sagebrush_classgroup::limits::with_round_limit(usize::try_from(n).unwrap_or(usize::MAX), f), #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ },
+ "engine/web/src/lib.rs :: zvec :: pub const NMOD_MAX_BYTES: usize = NMOD_MAX_N * NMOD_MAX_N * 20 + NMOD_MAX_N; #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "engine/web/src/lib.rs :: zvec :: pub const NMOD_MAX_N: usize = 512; #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ },
+ "engine/web/src/lib.rs :: zvec :: pub const NMOD_MAX_REQUEST: usize = NMOD_MAX_BYTES + 4096; #0": {
+  "class": "1+3",
+  "owner": "engine web + finite-field matrices",
+  "row": "inv-7"
+ }
+}

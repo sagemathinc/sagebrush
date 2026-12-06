@@ -1,5 +1,8 @@
 # sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md).
+
 Python 3.14 on a JavaScript runtime, aimed at research mathematics.
 
 ```

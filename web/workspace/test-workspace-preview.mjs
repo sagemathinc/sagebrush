@@ -2,7 +2,7 @@
 // A data file's preview, its versions, and the Storage panel
 // (web/workspace/preview.ts, design/workspace-files.md §4, §2.5, §6.3), in
 // headless Chromium against the built site: a table's first rows, a
-// picture, a text, a binary file not shown; a file's earlier versions,
+// picture (within its header's pixel limits; an SVG as an image, its script not run), a text, a binary file not shown; a file's earlier versions,
 // restored (what was there kept as a version too) and deleted by the
 // person after confirming; "Delete older versions in this folder"; the
 // Storage panel's numbers, Free (old versions), Trash, asking
@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { devtoolsPort } from "../test-port.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
@@ -27,10 +28,12 @@ let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
-let n = 0; const waiting = new Map(); const errors = []; const dialogs = [];
+let n = 0; const waiting = new Map(); const errors = []; const dialogs = []; const requests = [];
 ws.onmessage = (ev) => {
   const m = JSON.parse(ev.data);
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+  // (every request the page makes: an SVG preview's pictures from elsewhere must never be one)
+  if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url);
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   // (a confirmation: what it says kept, then accepted, or with `refuse` set, refused)
   if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params.message); send("Page.handleJavaScriptDialog", { accept: !refuse }); }
@@ -51,6 +54,14 @@ let checks = 0;
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
 const W = "window.sagebrush?.workspace";
 const S = "document.querySelector('#wssidebar')";
+// (PNGs: a real 80 x 40 one, and one whose header says 10000 x 10000 though its file is tiny)
+const crc32 = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+const chunk = (type, data) => { const t = Buffer.from(type), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, crc]); };
+const png = (w, h, real = true) => {
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const rows = real ? deflateSync(Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 0x60)])))) : Buffer.alloc(64);
+  return [...Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", rows), chunk("IEND", Buffer.alloc(0))])];
+};
 const P = "document.querySelector('.sbfprev')";
 const rowSel = (p) => `#wssidebar .frow[data-path=${JSON.stringify(p)}]`;
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error("no " + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
@@ -64,7 +75,7 @@ const openRow = async (p) => { await until(`!!document.querySelector(${JSON.stri
 const previewRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await ev(`(() => { document.querySelector(${JSON.stringify(rowSel(p))}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return 1; })()`); await until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Preview and versions")`); await menu("Preview and versions"); };
 
 try {
-  for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
+  for (const m of ["Page.enable", "Runtime.enable", "Network.enable"]) await send(m);
   await go(base);
   await until(`!!${W}`, 60000);
   // files to preview; primes.csv written over once (a version, by the page's agent)
@@ -75,6 +86,18 @@ try {
     await w.write("/data/primes.csv", "n,p\\n1,2\\n2,3\\n3,5\\n4,7\\n");
     await w.create("/data/notes.txt", { content: "Primes below ten: 2, 3, 5, 7." });
     await w.create("/pic.svg", { content: ${JSON.stringify(SVG)} });
+    // (SVGs: one with a script, an onload and pictures from elsewhere; one a byte past a preview's 2 MB; nested <use>,
+    // 7 levels of 10 (2.7 KB, minutes to draw); and one at the preview's budget, 14998 markers, 29999 elements drawn
+    // (web/workspace/test-svg-budget.mjs))
+    const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="80" height="40"';
+    await w.create("/inert.svg", { content: H + ' onload="window.__svgOnload = 1"><script>window.__svgRan = 1</script><rect width="80" height="40" fill="#4a6b49" onclick="window.__svgRan = 2"/><image href="' + location.origin + '/svg-probe-image.png" width="9" height="9"/><use href="' + location.origin + '/svg-probe-use.svg#a"/></svg>' });
+    await w.create("/big.svg", { content: H + "><!--" + "x".repeat(2 * 2 ** 20 - H.length - 1 - 4 - 9 + 1) + "--></svg>" });
+    let bomb = H + '><defs><rect id="l0" width="1" height="1"/>';
+    for (let k = 1; k <= 7; k++) bomb += '<g id="l' + k + '">' + ('<use xlink:href="#l' + (k - 1) + '"/>').repeat(10) + "</g>";
+    await w.create("/bomb.svg", { content: bomb + '</defs><use xlink:href="#l7"/></svg>' });
+    await w.create("/budget.svg", { content: H + '><defs><path id="m" d="M0 0 L4 4 L0 4 Z"/></defs>' + '<use href="#m"/>'.repeat(14998) + "</svg>" });
+    await w.create("/pic.png", { content: new Uint8Array(${JSON.stringify(png(80, 40))}) });
+    await w.create("/huge.png", { content: new Uint8Array(${JSON.stringify(png(10000, 10000, false))}) });
     await w.create("/blob.bin", { content: new Uint8Array([0, 1, 2, 0, 255]) });
     await w.create("/raw.txt", { content: new Uint8Array([104, 105, 0, 1, 2]) });
     await w.create("/Algebra.ipynb");
@@ -121,10 +144,58 @@ try {
   await openRow("/blob.bin");
   check(await until(`/No preview for this kind of file/.test(${P}?.textContent ?? "") && /Download/.test(${P}.textContent)`), "a kind of file with no preview says so, and offers Download");
   await closePanel();
-  await openRow("/pic.svg");
+  // (every Blob URL the page makes and lets go of, counted from here)
+  await ev(`(() => { const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL); window.__urls = { made: 0, revoked: 0 }; URL.createObjectURL = (b) => (window.__urls.made++, c(b)); URL.revokeObjectURL = (u) => (window.__urls.revoked++, r(u)); return 1; })()`);
+  await openRow("/pic.png");
   check(await until(`${P}?.querySelector("img")?.complete && ${P}.querySelector("img").naturalWidth === 80`), "a picture's preview: the picture");
-  check(await ev(`window.__svgRan === undefined && ${P}.querySelector("img").src.startsWith("blob:")`), "…as an image, so an SVG's script doesn't run");
+  check(await ev(`${P}.querySelector("img").src.startsWith("blob:")`), "…as an image, from a Blob URL");
   await shot("preview-image");
+  await closePanel();
+  check(await ev(`window.__urls.made === 1 && window.__urls.revoked === 1`), "…let go of when the preview closes", await ev(`window.__urls`));
+  // a picture whose header says it is too many pixels: refused from its header, before any URL is made or decoded
+  await openRow("/huge.png");
+  check(await until(`/can't be previewed here \\(it is 10000 × 10000 pixels\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img")`), "a picture of 10000 × 10000 pixels (a small file) isn't previewed: its size said, from its header", await ev(`${P}?.textContent`));
+  check(await ev(`window.__urls.made === 1`), "…and no URL is made for it", await ev(`window.__urls`));
+  await closePanel();
+  // an SVG: shown as an image, in an <img>, so its script doesn't run
+  await openRow("/pic.svg");
+  check(await until(`${P}?.querySelector("img")?.complete && ${P}.querySelector("img").naturalWidth === 80`), "an SVG's preview: the picture");
+  check(await ev(`window.__svgRan === undefined && ${P}.querySelector("img").src.startsWith("blob:")`), "…as an image, so an SVG's script doesn't run");
+  await closePanel();
+  check(await ev(`window.__urls.made === 2 && window.__urls.revoked === 2`), "…let go of when the preview closes", await ev(`window.__urls`));
+  // an SVG with a <script>, an onload, a handler and pictures from elsewhere: previewed, and none of it runs or loads
+  await openRow("/inert.svg");
+  check(await until(`${P}?.querySelector("img")?.complete && ${P}.querySelector("img").naturalWidth === 80`), "an SVG with a <script>, an onload and pictures from elsewhere: previewed, as an image");
+  await ev(`(() => { ${P}.querySelector("img").click(); return 1; })()`);
+  await sleep(500);
+  check(await ev(`window.__svgRan === undefined && window.__svgOnload === undefined`) && !requests.some((u) => /svg-probe-/.test(u)), "…its script, onload and onclick never run, and nothing is loaded from elsewhere", requests.filter((u) => /svg/.test(u)));
+  await closePanel();
+  // past the preview's budget: Download, no URL made
+  await openRow("/big.svg");
+  check(await until(`/isn't previewed here \\(it is larger than a preview's 2 MB\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG a byte past a preview's 2 MB: Download is offered", await ev(`${P}?.textContent`));
+  await closePanel();
+  await openRow("/bomb.svg");
+  check(await until(`/isn't previewed here \\(it is too complex to preview\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG of nested <use> (2.7 KB, minutes to draw): too complex to preview, Download is offered", await ev(`${P}?.textContent`));
+  check(await ev(`window.__urls.made === 3`), "…and no URL is made for either", await ev(`window.__urls`));
+  await closePanel();
+  // at the preview's budget: previewed, and drawn in well under a second (from its URL to two frames after it is in
+  // the page, measured in the page)
+  await openRow("/budget.svg");
+  check(await until(`${P}?.querySelector("img")?.complete`), "an SVG at the preview's budget (14998 markers, 29999 elements drawn): previewed");
+  const drawMs = await ev(`(async () => {
+    const t = performance.now(), img = new Image();
+    img.src = ${P}.querySelector("img").src;
+    img.style.cssText = "position:fixed;left:0;top:0;width:800px;height:400px";
+    document.body.append(img);
+    await img.decode();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const ms = performance.now() - t;
+    img.remove();
+    return Math.round(ms);
+  })()`);
+  console.log(`an SVG at the preview's budget drawn in ${drawMs} ms`);
+  // (210 ms on an idle machine, web/workspace/svg-budget.ts's table; a full-picture shape at the budget, up to 2 s)
+  check(drawMs < 1000, `…drawn at 800 x 400 in well under a second (${drawMs} ms)`, drawMs);
   await closePanel();
   // a folder's older versions, from its ⋯
   await ev(`(async () => { const w = ${W}; await w.write("/data/notes.txt", "v2"); await w.write("/data/notes.txt", "v3"); await w.write("/data/primes.csv", "n,p\\n"); return 1; })()`);
@@ -138,9 +209,11 @@ try {
   check(await until(`/ of /.test(document.querySelector("#wssidebar .fmeter")?.textContent ?? "")`), "the file browser's foot shows the storage meter: " + (await ev(`document.querySelector("#wssidebar .fmeter")?.textContent`)));
   await click("#wssidebar .fmeter");
   check(await until(`/Storage in this browser/.test(${P}?.textContent ?? "") && /used of/.test(${P}.textContent)`), "the meter opens the Storage panel, with the browser's estimate");
+  // (its numbers come after its estimate: counted from the files, which take longer the more there are)
+  await until(`${P}.querySelectorAll("dt").length >= 4`);
   const st = await ev(`Object.fromEntries([...${P}.querySelectorAll("dt")].map((d) => [d.textContent, d.nextElementSibling.textContent]))`);
   const docs = await ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => (e.kind === "notebook" || e.kind === "board") && !e.path.startsWith("/Trash")).length)`);
-  check(st["Notebooks and boards"] === String(docs) && docs >= 2 && /^4 · /.test(st["Data files"]) && /^2 · 4 B/.test(st["Old versions"]) && /^1 item · 5 B of files/.test(st["Trash"]), "…what this browser holds: " + JSON.stringify(st));
+  check(st["Notebooks and boards"] === String(docs) && docs >= 2 && /^10 · /.test(st["Data files"]) && /^2 · 4 B/.test(st["Old versions"]) && /^1 item · 5 B of files/.test(st["Trash"]), "…what this browser holds: " + JSON.stringify(st));
   check(await ev(`!!${P}.querySelector(".keep")`), "…and whether the browser keeps it");
   // (one short line each, the explanations in the docs: no list and no long note in the panel, and its link into /docs/storage)
   check(await ev(`!${P}.querySelector("ul") && [...${P}.querySelectorAll("p.note")].every((p) => p.textContent.length <= 90)`), "…no wall of text: every note one short line: " + JSON.stringify(await ev(`[...${P}.querySelectorAll("p.note")].map((p) => p.textContent)`)));

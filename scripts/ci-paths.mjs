@@ -79,6 +79,28 @@ function pinsStateOf(rev) {
 const files = process.env.CI_PATHS_FILES
   ? readFileSync(process.env.CI_PATHS_FILES, "utf8").split("\n").filter(Boolean)
   : changedFiles();
+
+// A merge queue group's whole change against its target branch: the group head's diff from its merge-base with
+// origin/<base_ref>.  A group's base_sha is the previous queue entry's head when entries are stacked, so its own diff
+// (files) can be one pull request's while the entries below it, untested by any group that passed, merge with it
+// (the queue merges every entry under a green head).  null where it can't be read: no fast path then.
+function targetFiles() {
+  if (process.env.CI_PATHS_TARGET_FILES) return readFileSync(process.env.CI_PATHS_TARGET_FILES, "utf8").split("\n").filter(Boolean);
+  if (process.env.CI_PATHS_FILES) return files;
+  try {
+    const ev = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+    const target = (ev.merge_group?.base_ref ?? "").replace(/^refs\/heads\//, "");
+    if (!target) return null;
+    // (the target by its exact ref, so no tag or branch of a similar name can stand in for it; the names NUL-separated
+    // and untrimmed, so every name is read as git wrote it, a whitespace-only one too)
+    // (show-ref --verify looks up exactly that ref, never a tag or branch git's revision lookup would also accept)
+    const tip = git("show-ref", "--verify", "--hash", `refs/remotes/origin/${target}`);
+    const mergeBase = git("merge-base", tip, head);
+    return execFileSync("git", ["diff", "--name-only", "-z", "--no-renames", mergeBase, head], { encoding: "utf8" }).split("\0").filter((name) => name !== "");
+  } catch {
+    return null;
+  }
+}
 const matches = (patterns) => files.some((file) => patterns.some((pattern) => pattern.test(file)));
 const every = (patterns) => files.length > 0 && files.every((file) => patterns.some((pattern) => pattern.test(file)));
 
@@ -124,6 +146,8 @@ const fullTierPaths = [
   // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
   /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
+  // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
+  /^web\/cloud\/(?:keys|fleet)\//,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
@@ -236,8 +260,9 @@ const runtimePaths = [
 const webPaths = [/^web\//, /^examples\//, /^packages\/sagebrush-board\//, /^app\/engine\//, /^articles\//, /^blog\//];
 const modePaths = [
   /^sage-tests\//, /^magma-tests\//, /^matlab-tests\//,
-  /^numpy-tests\//, /^scipy-tests\//, /^pypi-tests\//, /^bench\/mpmath\//,
+  /^pypi-tests\//, /^bench\/mpmath\//,
 ];
+const numericCorpusPaths = [/^numpy-tests\//, /^scipy-tests\//];
 const enginePaths = [
   /^engine\//, /^wasm\//, /^Cargo(?:\.lock|\.toml)$/,
   /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/,
@@ -262,12 +287,14 @@ const wasmBuildPaths = [
 // file the job reads belongs here, with a case in test/ci-paths.test.ts.
 const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites\.json$/, /^scripts\/clippy\//,
+  /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
   // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
   /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel|remote-terminal)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
   /^src\/wave-policy\.ts$/,
+  // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
+  /^bench\/core\//,
 ];
 // The WebKit job's inputs (plan-kedlaya-webkit-ci r4: detection, the
 // production refusal and Stop of Kedlaya's Frobenius matrix in Playwright's
@@ -320,9 +347,9 @@ const optionalOnly = !full && every(optionalPaths);
 // for the two narrow, audited classes above.
 // (the examples gallery: examples/ and its fixture corpus; which examples run is examples-lib.mjs select)
 const examplesPaths = [/^examples\//, /^test\/fixtures\/examples\//];
-const knownPaths = [...examplesPaths, ...docsPaths, ...workflowOrBuildPaths, ...runtimePaths, ...webPaths, ...modePaths, ...enginePaths, ...appPaths, ...optionalPaths];
+const knownPaths = [...examplesPaths, ...docsPaths, ...workflowOrBuildPaths, ...runtimePaths, ...webPaths, ...modePaths, ...numericCorpusPaths, ...enginePaths, ...appPaths, ...optionalPaths];
 const fallback = files.some((file) => !knownPaths.some((pattern) => pattern.test(file)));
-const node = full || workflowOrBuild || runtime || webChange || checksPythonTest || fallback;
+const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || fallback;
 const web = full || workflowOrBuild || runtime || webChange || fallback;
 const modes = full || workflowOrBuild || runtime || modeChange || fallback;
 const engineSmoke = full || workflowOrBuild || engineChange || fallback;
@@ -352,7 +379,7 @@ const webkit = event === "merge_group" || event === "workflow_dispatch" || event
 // its WEB set included, selects this job, and the files the job reads)
 const censusPaths = [
   /^engine\//, /^lib\//, /^src\//, /^web\/workspace\/sync-ledger\.ts$/, /^web\/notebook\/text-overlap\.ts$/, /^web\/stall-fetch\.js$/,
-  /^test\/limit-sites\.json$/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/,
+  /^test\/limit-sites(\.json$|\/)/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/, /^test\/limit-registry\.ts$/,
   // (the baseline sweep's files and tooling, which the census's check reads: plan-limit-sites-sweep-r3)
   /^test\/limit-sweep\//, /^test\/limit_sweep\.py$/, /^test\/limit_sweep_cases\.py$/,
   // (the unsafe boundary's check, C-2c-ii scope r4 section 1.3: every build input it scans, from the one
@@ -374,8 +401,8 @@ const unsafeSweepPaths = [
   /^\.github\/workflows\/ci\.yml$/,
 ];
 const unsafeSweep = full || matches(unsafeSweepPaths);
-// The engine's full passes (engine-node, engine-language, engine-modes: the Node, language and mode suites again, on the
-// engine built in this run): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
+// The engine's full passes (node-tests and language-node on the engine built in this run, with the CLI and engine-wasm's
+// smoke first; engine-modes: the mode suites again on it): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
 // long tier.  Another pull request's engine is byte-identical to the published pin its ordinary suites already ran on,
 // so the pass would repeat them.  engine-wasm, which they need, still runs where it did (engine_smoke: the engine's
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only
@@ -424,17 +451,22 @@ const webGroups = [
   ["remote-preview", webRuntime || suiteGroups.has("remote-preview")],
   ["space", webRuntime || inArea("space") || suiteGroups.has("space")],
 ].filter(([, selected]) => web && selected).map(([group]) => group);
-// (the web-browser jobs: the selected groups packed into at most four, the CI capacity ruling, Nov 22 2026, the org's 60
+// (the web-browser jobs: the selected groups packed into a few, the CI capacity ruling, Nov 22 2026, the org's 60
 // concurrent jobs; 13 before, most of each its setup.  A job runs its groups in this order, every one even after one
 // failed.  latex is alone: its build has the editor on loopback hosts.  terminal is last in its job: it rebuilds
 // web/dist with the bash set.  notebook and remote-preview are apart since Nov 24 2026: notebook, remote-preview, space
 // and terminal in one job took 21.5 min (10.1 + 7.6 + 0.5 + 3.3), the longest job of a merge_group run; split, notebook
-// with space and remote-preview with terminal are about 11 each.  Every group is in exactly one job:
-// test/ci-paths.test.ts)
+// with space and remote-preview with terminal are about 11 each.  Since Dec 1 2026 six jobs (the throughput plan:
+// the queue's wall time is its longest job).  Board's one job took 17.9 min of a merge_group run (median of 30; its
+// groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
+// and 9; remote-terminal's 13.1 (remote-preview 8.7, terminal 3.7 with its two rebuilds) two of about 9 and 6, space
+// before terminal; notebook, 10.0, alone, the longest.  Every group is in exactly one job: test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
-  ["board", ["board-a", "board-b", "board-c", "board-unit", "preload"]],
-  ["notebook", ["notebook", "space"]],
-  ["remote-terminal", ["remote-preview", "terminal"]],
+  ["board", ["board-a", "board-c"]],
+  ["board-b", ["board-b", "board-unit", "preload"]],
+  ["notebook", ["notebook"]],
+  ["remote-preview", ["remote-preview"]],
+  ["terminal", ["space", "terminal"]],
   ["latex", ["latex"]],
 ];
 const webMatrix = WEB_BUCKETS
@@ -476,11 +508,11 @@ const outputs = {
   long,
   // (mpmath's suite: the core backend always; the Python backend, a rollback path, the long tier's)
   mpmath_backends: JSON.stringify(long ? ["sagebrush", "python"] : ["sagebrush"]),
-  // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
+  // (web-sync's shards: core and core-b, web-sync.1 and .6 (one shard until Dec 5 2026); lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
   // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; hosted-portable, the portable
   // server's (web/cloud/ci-portable.sh); the share dialog's part 2, its
   // big listing and upload leaks, the long tier's)
-  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
+  web_sync_shards: JSON.stringify(["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
   wasm_build: wasmBuild,
   engine_cpython: engineCpython,
   webkit,
@@ -516,11 +548,14 @@ const queueTested = event === "push" && ref === "refs/heads/master" && process.e
 // and since its pins now record its own source, the wasm-modules job fails unless the build equals them.
 const pinCommitPush = event === "push" && ref === "refs/heads/master" && files.length === 1 && files[0] === "wasm/pins.json";
 // And the pin's own merge queue group (scripts/wasm-pin-commit.mjs opens the pin as a pull request and queues it, so
-// master moves only through the queue): a group whose whole diff from the queue's own base_sha (changedFiles, renames
-// as a deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
+// master moves only through the queue): a group whose whole diff from its target branch (targetFiles, renames as a
+// deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
 // checked against the pins (wasm_build is on for every merge_group run), so a pin of this source with other bytes
-// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).
-const pinGroup = event === "merge_group" && files.length === 1 && files[0] === "wasm/pins.json";
+// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).  Not its diff from
+// base_sha alone: a pin group stacked on entries whose own groups failed would skip every suite, pass, and merge them
+// all with it (a census failure reached master that way, Dec 2 2026); stacked, it runs the full tier like any group.
+const pinOnly = (list) => list !== null && list.length === 1 && list[0] === "wasm/pins.json";
+const pinGroup = event === "merge_group" && pinOnly(files) && pinOnly(targetFiles());
 if (queueTested || pinCommitPush || pinGroup) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests", "size_inputs"]) outputs[key] = false;
@@ -529,6 +564,14 @@ if (queueTested || pinCommitPush || pinGroup) {
 outputs.queue_tested = queueTested;
 outputs.pin_commit = pinCommitPush;
 outputs.pin_group = pinGroup;
+// The DEV deploy's gate: the cloud's deploy planner takes only a master commit whose own push run has these seven
+// web-sync shards green (its REQUIRED_JOBS; the planner's test checks that the two lists agree).  So a master push runs
+// them even where the rest of web-sync is off: a commit the merge queue tested, the pin commit, or one changing no web
+// path.  Only these shards: every other selection stays as it was.  (A queue-tested head skipped all of web-sync, so the
+// cutover's first plan found no commit to deploy, Dec 2 2026)
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
+outputs.deploy_gate = event === "push" && ref === "refs/heads/master" && !(outputs.web === true && outputs.full === true);
+if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SHARDS);
 // PR CI light (the checked-in switch .github/pr-ci-light, exactly "true", set by William while the merge queue is starved
 // of runners; ci.yml's changes job passes its first line as CI_PR_LIGHT, a file so that a fork's pull request reads it
 // too): a pull request runs only checks and the size gate (with its
@@ -548,6 +591,16 @@ if (prLight) {
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
+// node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
+// engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
+// affected-only run had skipped them, e.g. #3307's deleted file another suite read; it runs on GitHub's runners, free
+// for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
+// the engine runs it on the published pins, which are its engine byte for byte.
+outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
+// The census job on every pull request too, light or not (@sagebrush, Dec 3 2026): seconds, with no build, and it
+// was 33 of 80 failed merge groups on Dec 2-3, each a failure its pull request could have shown (a web/ test the
+// temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
+if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge

@@ -8,9 +8,13 @@ skipped), reading 64 KiB blocks.  The builders replace
 pandas/_libs/parsers.pyx's type inference, as measured on the oracle:
 
 - a column is int64 while every value is an integer, float64 once a value
-  is a float or missing, bool while every value is True/true/TRUE or
-  False/false/FALSE (object with a missing value), and str otherwise, with
-  every value's original text (spaces included);
+  is a float or missing, bool while every value is true or false in any
+  case (object with a missing value), and str otherwise, with every value's
+  original text (spaces included); a number may have ASCII spaces, tabs,
+  vertical tabs and form feeds around it;
+- a large column is inferred a block of rows at a time (pandas' low_memory
+  blocks, sized by the table's width), the blocks' columns then joined: a
+  mix of dtypes is object, with pandas' DtypeWarning;
 - '' and pandas' default NA strings are missing (keep_default_na), plus
   na_values;
 - an integer outside int64 (pandas' uint64 or object) is NotImplementedError.
@@ -28,11 +32,13 @@ cap (32 MiB) applies only under a finite limit; the 1 MiB field cap always.
 """
 
 import array
+import bisect
 import re
+import warnings
 
 import numpy as np
 
-from .errors import EmptyDataError, ParserError
+from .errors import DtypeWarning, EmptyDataError, ParserError, ParserWarning
 from ._pd_column import Column
 from ._pd_dtypes import STR, resolve_dtype
 from ._pd_datetime import DT
@@ -41,6 +47,7 @@ from ._pd_index import Index, RangeIndex, default_index
 __all__ = ["read_csv"]
 
 _BLOCK = 65536
+_PD_READ = 262144       # (pandas' tokenizer chunk: what it asks a file object's read() for)
 _FIELD_CAP = 1 << 20
 _INPUT_CAP = 32 << 20
 _LIMIT_KEY = "pandas.decoded_bytes"
@@ -50,14 +57,41 @@ _DEFAULT_NA = frozenset([
     "1.#IND", "1.#QNAN", "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a",
     "nan", "null",
 ])
-_TRUE = frozenset(["True", "true", "TRUE"])
-_FALSE = frozenset(["False", "false", "FALSE"])
+# (pandas' C parser: a boolean is true or false in any case, nothing around it; its numbers may have C's isspace()
+# around them (spaces, tabs, line ends, vertical tabs, form feeds: a quoted field's line end too), but not inf and
+# infinity, which are matched as words)
+_TRUES = frozenset(["True", "TRUE", "true"])
+_FALSES = frozenset(["False", "FALSE", "false"])
 
-_INT_RE = re.compile(r"[ \t]*[+-]?[0-9]+[ \t]*")
-_FLOAT_RE = re.compile(r"[ \t]*[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?|inf|infinity)[ \t]*", re.I)
-_INTS_RE = re.compile(r"[ \t]*[+-]?[0-9]+[ \t]*(?:\n[ \t]*[+-]?[0-9]+[ \t]*)*")
-_FLOATS_RE = re.compile(r"[ \t]*[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?|inf|infinity)[ \t]*"
-                        r"(?:\n[ \t]*[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?|inf|infinity)[ \t]*)*", re.I)
+
+def _boolean(text, ci=True):
+    """True or False for a boolean's text, else None: any case for the C parser's (ci), pandas' True/TRUE/true and
+    False/FALSE/false for its index conversion."""
+    if ci:
+        if len(text) == 4 and text.lower() == "true":
+            return True
+        if len(text) == 5 and text.lower() == "false":
+            return False
+        return None
+    if text in _TRUES:
+        return True
+    if text in _FALSES:
+        return False
+    return None
+
+
+_WS = r"[ \t\n\v\f\r]*"
+_INT = _WS + r"[+-]?[0-9]+" + _WS
+_FLOAT = (r"(?:" + _WS + r"[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?)" + _WS
+          + r"|[+-]?(?:inf|infinity))")
+_INT_RE = re.compile(_INT)
+_FLOAT_RE = re.compile(_FLOAT, re.I)
+# (a chunk's texts joined by line ends, none inside a text: around a joined number, no line end, else a blank text
+# between two numbers would be read as their spaces)
+_INT_J = _INT.replace(_WS, r"[ \t\v\f\r]*")
+_FLOAT_J = _FLOAT.replace(_WS, r"[ \t\v\f\r]*")
+_INTS_RE = re.compile(_INT_J + r"(?:\n" + _INT_J + r")*")
+_FLOATS_RE = re.compile(_FLOAT_J + r"(?:\n" + _FLOAT_J + r")*", re.I)
 _LINE_RE = re.compile(r"\r\n|\r|\n")
 _LINE_END_RE = re.compile(r"(\r\n|\r|\n)")
 
@@ -153,17 +187,30 @@ def _make_budget(who="read_csv"):
 
 # --- column builders -------------------------------------------------------
 
+def _wide_first(texts):
+    # (an integer beyond uint64 among texts before the first that isn't an integer)
+    if max(map(len, texts)) < 20:
+        return False
+    for t in texts:
+        if not _INT_RE.fullmatch(t):
+            return False
+        if int(t) > _U64_MAX:
+            return True
+    return False
+
+
 class _Builder(object):
     """One column's values while parsing: 'empty' (only missing so far),
     'int', 'float', 'bool' or 'str'; or a forced dtype."""
 
     __slots__ = ("state", "n", "nums", "cap", "charged", "raw", "widen_at", "lst", "lcap",
-                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl")
+                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl", "ci", "bigs")
 
-    def __init__(self, budget, forced, j, na_f=frozenset()):
-        # (a forced int64 or float64 column is inferred, then cast as pandas does: '1.0' is the int 1, 'TRUE' the
-        # float 1.0, and '1_000' pandas' refusal)
-        self.cast = forced if forced in ("int64", "float64") else None
+    def __init__(self, budget, forced, j, na_f=frozenset(), ci=True):
+        # (a forced int64, float64 or bool column is inferred, then cast as pandas does: '1.0' is the int 1, 'TRUE'
+        # the float 1.0, '1' True, and '1_000' pandas' refusal)
+        self.cast = forced if forced in ("int64", "float64", "bool") else None
+        self.ci = ci            # (booleans in any case: the C parser's; pandas' index conversion has three spellings)
         if self.cast is not None:
             forced = None
         self.na_f = na_f        # (the numeric missing-value markers, as floats: a float column's equal values are NaN)
@@ -184,6 +231,8 @@ class _Builder(object):
         self.forced = forced
         self.j = j
         self.big = None         # (an integer outside int64, while no text has come)
+        self.bigs = 0           # (which such integers: 1 positive within uint64, 2 negative, 4 beyond uint64, 8 one
+                                # beyond uint64 before any float's text: pandas' uint64 parse overflows first)
         self.chunks = None      # [(position, joined original texts)] of non-canonical chunks
 
     # (growth, preflighted)
@@ -263,18 +312,20 @@ class _Builder(object):
             if self.big is not None and not na:
                 if not _FLOAT_RE.fullmatch(text):
                     self.big = None
-                elif not self.fl and not _INT_RE.fullmatch(text):
+                elif not _INT_RE.fullmatch(text):
                     self.fl = True
+                else:
+                    self._mark_big(text)
             self._list_append(float("nan") if na else self._new_str(text))
             return
         if st == "bool":
             if na:
                 self.has_na = True
                 self._list_append(float("nan"))
-            elif text in _TRUE or text in _FALSE:
+            elif _boolean(text, self.ci) is not None:
                 if text != "True" and text != "False":
                     self._keep_raw(self.n, text)
-                self._list_append(text in _TRUE)
+                self._list_append(_boolean(text, self.ci))
             else:
                 self._bool_to_str()
                 self._list_append(self._new_str(text))
@@ -297,7 +348,7 @@ class _Builder(object):
         elif _INT_RE.fullmatch(text) or _FLOAT_RE.fullmatch(text):
             self._start_float_after_na()
             self._add_float(text)
-        elif text in _TRUE or text in _FALSE:
+        elif _boolean(text, self.ci) is not None:
             self.state = "bool"
             self._start_list_after_na()
             self.has_na = self.na_before > 0
@@ -316,7 +367,17 @@ class _Builder(object):
             self.state = "str"
             self._start_list_after_na()
         self.big = text.strip()
+        self._mark_big(text)
         self._list_append(self._new_str(text))
+
+    def _mark_big(self, text):
+        v = int(text)
+        if v > _U64_MAX:
+            self.bigs |= 4 if self.fl else 12
+        elif v < _I64_MIN:
+            self.bigs |= 2
+        elif v > _I64_MAX:
+            self.bigs |= 1
 
     def _add_float(self, text):
         if not self.fl and not _INT_RE.fullmatch(text):
@@ -437,15 +498,6 @@ class _Builder(object):
             if not _I64_MIN <= v <= _I64_MAX:
                 raise OverflowError("Python int too large to convert to C long")
             self._list_append(v)
-        elif d == "bool":
-            if na:
-                raise ValueError("Bool column has NA values in column %d" % self.j)
-            if text in _TRUE or text.strip() == "1":
-                self._list_append(True)
-            elif text in _FALSE or text.strip() == "0":
-                self._list_append(False)
-            else:
-                raise _unsupported("dtype=bool with the value %r" % text)
 
     # (a chunk of one column's fields at once: one regex over the joined
     # texts, then map(); any chunk it can't decide goes value by value)
@@ -474,6 +526,11 @@ class _Builder(object):
                 ints = not self.fl and _INTS_RE.fullmatch(joined)
                 if ints and not (_I64_MIN <= min(map(int, texts)) and max(map(int, texts)) <= _I64_MAX):
                     # (an integer outside int64 among integers and missing values: value by value, _big_int)
+                    for t in texts:
+                        self.add(t, False)
+                    return
+                if not self.fl and not ints and _wide_first(texts):
+                    # (an integer beyond uint64 before the first float's text: pandas' uint64 parse overflows first)
                     for t in texts:
                         self.add(t, False)
                     return
@@ -543,22 +600,40 @@ class _Builder(object):
         if self.cast is None or self.n == 0:
             return self._finish_inferred()
         d, j = self.cast, self.j
+        if d == "bool":
+            return self._cast_bool()
         if self.state == "str" and self.big is not None:
             # (integers outside int64: pandas' uint64, a float64 column's floats, or its int64 refusal)
             if d == "int64":
                 # (pandas: a float's text makes the column float64, a negative or wider integer overflows int64 and
                 # uint64, and uint64 has no missing value)
+                if self.bigs & 8:
+                    raise OverflowError("Overflow")
                 if self.fl:
                     raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
-                if self.big.startswith("-") or int(self.big) > _U64_MAX:
+                # (one beyond uint64 overflows it; negative and positive ones together, or a missing value, are
+                # numpy's refusal of the object array; negative ones alone overflow int64)
+                if self.bigs & 4:
+                    raise OverflowError("Overflow")
+                if self.bigs & 3 == 3:
+                    raise ValueError("Cannot convert to numerical dtype")
+                if self.bigs & 2:
                     raise OverflowError("Overflow")
                 if any(isinstance(v, float) for v in self.lst):
                     raise ValueError("Cannot convert to numerical dtype")
                 raise ValueError("cannot safely convert passed user dtype of int64 for uint64 dtyped data in column %d" % j)
-            vals = [v if isinstance(v, float) else float(v) for v in self.lst]
-            self.lst = None
-            return self._masked(Column("float64", np.array(vals, dtype=np.float64)))
+            return self._big_floats()
         raw, chunks = self.raw, self.chunks
+        if d == "float64" and self.state == "int" and (max(self.nums) > _EXACT or min(self.nums) < -_EXACT):
+            # (an integer beyond 2**53 has no int64 column here: its float made directly, rounded as pandas')
+            n, b = self.n, self.budget
+            b.charge(16 * n, "a column's output")
+            arr = np.array([float(x) for x in self.nums], dtype=np.float64)
+            self.nums = None
+            b.release(self.charged + 8 * n)
+            self.charged = 0
+            _negative_zeros(arr, raw, chunks)
+            return self._masked(Column("float64", arr))
         col = self._finish_inferred()
         dt, v = col.dtype, col._pd_values
         if dt == d:
@@ -566,7 +641,7 @@ class _Builder(object):
                 _negative_zeros(v[:self.widen_at], raw, chunks)
             return self._masked(col) if d == "float64" else col
         if dt in ("int64", "bool") and d == "float64":
-            arr = np.asarray(v).astype(np.float64)
+            arr = _f64(np.asarray(v))
             if dt == "int64":
                 # (an integer's float is its text's, except a zero's sign: '-0' is -0.0, as pandas' float parser)
                 _negative_zeros(arr, raw, chunks)
@@ -611,14 +686,65 @@ class _Builder(object):
                 raise ValueError("could not convert string to float: %r" % x) from None
         raise ValueError("cannot safely convert passed user dtype of %s for object dtyped data in column %d" % (d, j))
 
+    def _big_floats(self):
+        """A column of integers outside int64 (and floats, missing values) as float64, its output charged before
+        it is made."""
+        n = len(self.lst)
+        self.budget.charge(8 * n + _list_charge(n), "a column's output")
+        vals = [v if isinstance(v, float) else float(v) for v in self.lst]
+        col = Column("float64", np.array(vals, dtype=np.float64))
+        vals = None
+        self.budget.release(_list_charge(n))
+        self.lst = None
+        return self._masked(col)
+
+    def _cast_bool(self):
+        """A forced bool column: pandas parses booleans (missing values its refusal), else infers the column and
+        casts it, only 0 and 1 (as numbers) being safe; the refusal names the inferred dtype (integers with missing
+        values are int64 there, as pandas' int parser has them before it widens)."""
+        st, j = self.state, self.j
+
+        def unsafe(what):
+            return ValueError("cannot safely convert passed user dtype of bool for %s dtyped data in column %d" % (what, j))
+
+        if st == "str" and self.big is not None:
+            if self.fl:
+                raise unsafe("float64")
+            if any(isinstance(v, float) for v in self.lst) or self.bigs & 6:
+                raise unsafe("object")
+            raise unsafe("uint64")
+        if st == "empty" or (st == "bool" and self.has_na):
+            raise ValueError("Bool column has NA values in column %d" % j)
+        if st == "str":
+            raise unsafe("object")
+        if st == "float" and not self.fl:
+            raise unsafe("int64")
+        col = self._finish_inferred()
+        if col.dtype == "bool":
+            return col
+        arr = self._masked(col)._pd_values
+        if bool(((arr == 0) | (arr == 1)).all()):
+            return Column("bool", arr != 0)
+        raise unsafe(col.dtype)
+
     def _masked(self, col):
         # (a float column's values equal to a numeric missing-value marker are missing, as pandas' float parser:
         # na_values=['0'] makes '-0' and '0.0' NaN)
+        # (each value looked up in the markers' set itself, as isin's set lookup was (NaN never equal): nothing made
+        # in proportion to the markers.  Charged before they are made: the values as a list of Python floats, the
+        # list of hits and the mask, returned after the values are set)
         if self.na_f and col.dtype == "float64":
             arr = col._pd_values
-            hit = np.isin(arr, np.array(sorted(self.na_f), dtype=np.float64))
-            if hit.any():
-                arr[hit] = np.nan
+            n = len(arr)
+            tmp = 2 * _list_charge(n) + 32 * n + n
+            self.budget.charge(tmp, "a column's missing-value check")
+            try:
+                hit = np.array([v in self.na_f for v in arr.tolist()], dtype=np.bool_)
+                if hit.any():
+                    arr[hit] = np.nan
+            finally:
+                hit = None
+                self.budget.release(tmp)
         return col
 
     def _finish_inferred(self):
@@ -658,6 +784,12 @@ class _Builder(object):
             self.lst = None
             return col
         if st == "str":
+            if self.big is not None and self.fl and not self.bigs & 8:
+                # (integers outside int64 with a float's text before any integer beyond uint64: pandas parses floats)
+                return self._big_floats()
+            if self.big is not None and self.fl and not any(isinstance(v, float) for v in self.lst):
+                # (one beyond uint64 before a float's text, no missing value: pandas keeps the texts)
+                return self._finish_list(STR)
             if self.big is not None:
                 raise NotImplementedError("pandas.read_csv: the integer %s is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset" % self.big)
             return self._finish_list(STR)
@@ -678,14 +810,29 @@ class _Builder(object):
 
 # --- the tokenizer ---------------------------------------------------------
 
-class _Reader(object):
-    """Rows of field texts, a block of lines at a time.
+# (tokenizer.c's states, as _Reader._machine runs them)
+_S_RECORD, _S_FIELD, _S_IN, _S_QUOTED, _S_QQ, _S_CRNL, _S_CRNL_NOP = range(7)
+_S_SKIP_FIELD, _S_SKIP_IN, _S_SKIP_QUOTED, _S_SKIP_QQ = range(7, 11)
 
-    A line without the quote character is split on sep; a line with it is
-    matched by a regex of quoted and unquoted fields, and a quoted field that
-    continues on the next line goes through tokenizer.c's state machine.
-    batch() returns (rows, line numbers), the numbers 1-based physical
-    lines."""
+
+class _Reader(object):
+    """Records of field texts, a block of lines at a time, as tokenizer.c
+    makes them.
+
+    A block without the quote character, and without a lone \\r that
+    tokenizer.c treats otherwise than \\n, is split into lines and the lines
+    on sep.  Otherwise each line is a record: a line without the quote
+    character split on sep, a line with it matched by a regex of quoted and
+    unquoted fields; and a record that isn't one line (a quoted field that
+    continues on the next line, a lone \\r with sep after it, a skipped
+    line beginning with a lone \\r) goes through tokenizer.c's state machine.
+
+    batch() returns (rows, numbers) with blank and skipped records left out
+    (skip and skip_n are _Rows'), each number tokenizer.c's file_lines after
+    the record: records and blank lines counted, a line end inside a quoted
+    field not, so the line its errors name.  An EOF inside a quoted field is
+    raised when its record is wanted, as pandas, which tokenizes only the
+    rows it reads (nrows)."""
 
     def __init__(self, read, sep, quotechar, budget):
         self.read = read
@@ -695,45 +842,120 @@ class _Reader(object):
         self.pending = ""
         self.pending_charge = 0
         self.eof = False
-        self.lines = []
-        self.pos = 0
-        self.line = 0          # (physical lines consumed)
+        self.more = False      # (the pending text ends inside a record: read on before tokenizing again)
+        self.rec = 0           # (tokenizer.c's file_lines)
+        self.error = None      # (the EOF inside a quoted field, raised by the next batch())
+        self.skip = frozenset()
+        self.skip_n = 0
+        self.skip_max = -1
         self.total = 0
-        self.first = True
         self.block_charge = 0
-        self.quoted_block = False
-        self.ends = []
+        # (where pandas' reads begin, as positions in the text: tokenizer.c's WHITESPACE_LINE backs up to a line's
+        # start but not past the read it is in, and a BOM is dropped at a read's start while no line has ended)
+        self.raw = 0
+        self.lead = 0         # (until a line has ended: tokenizer.c's state at a read's end, -1 after)
+        self.cuts = []
+        self.base = 0          # (the pending text's position)
         qe, se = re.escape(quotechar), re.escape(sep)
+        # (a quoted field's closing quote is never followed by a quote: "x""
+        # is a field still open, not x" closed, as tokenizer.c pairs quotes)
         self.field_re = re.compile(
-            "(?:%s((?:[^%s]|%s%s)*)%s([^%s]*)|([^%s]*))(?:%s|$)" % (qe, qe, qe, qe, qe, se, se, se))
+            "(?:%s((?:[^%s]|%s%s)*)%s(?!%s)([^%s]*)|([^%s]*))(?:%s|\\Z)" % (qe, qe, qe, qe, qe, qe, se, se, se))
+        self.stop_re = re.compile("[%s\r\n]" % se)
+        # (sep the quote character: a quote at a field's start opens a quoted field, as tokenizer.c checks the
+        # quote first; such a line goes through the state machine)
+        self.same = sep == quotechar
         budget.charge(_BLOCK * 4 + _FIELD_CAP * 4, "the parser's buffers")
 
+    def skipping(self, skip, skip_n):
+        self.skip = skip
+        self.skip_n = skip_n
+        self.skip_max = max(skip) if skip else -1
+
+    def _skipped(self, rec):
+        # (tokenizer.c's skip_this_line, for the record after rec records)
+        return rec < self.skip_n or rec in self.skip
+
     def _block(self):
-        s = self.read(_BLOCK)
+        # (pandas' read size, so that each read here is one of pandas': a stream returning less than asked has
+        # pandas' reads end where they do here)
+        s = self.read(_PD_READ)
         if not isinstance(s, str):
             raise _unsupported("a binary file object")
         if not s:
             self.eof = True
             return ""
-        if self.first:
-            self.first = False
-            if s.startswith("﻿"):
+        self.raw += len(s)
+        if self.lead >= 0:
+            if s.startswith("\ufeff"):
                 s = s[1:]
+            self._first_line(s)
+        self.cuts.append(self.total)
         self.total += len(s)
         if self.budget.finite and self.total > _INPUT_CAP:
             raise ValueError("read_csv: the input is larger than %d bytes, the cap under Sagebrush's limits (%r is finite)" % (_INPUT_CAP, _LIMIT_KEY))
         return s
 
+    def _first_line(self, s):
+        # (tokenizer.c drops a BOM at a read's start while no line has ended: a line end outside a quoted field,
+        # a blank line's too, over the reads so far.  States: 0 a record's start, 5 only blanks so far
+        # (WHITESPACE_LINE), 6 a field's start after sep, 1 in a field, 2 in a quoted one, 3 a quote in it,
+        # 4 after a record's \r)
+        q, sep, st = self.q, self.sep, self.lead
+        skipped = self._skipped(0)   # (a skipped line has no WHITESPACE_LINE: its quote opens only at a field's start)
+        blanks = False   # (blanks of the line in this read: WHITESPACE_LINE backs up to them, not past the read)
+        for c in s:
+            if st == 4:
+                # (after a record's \r tokenizer.c ends the line at the next character: a BOM starting the next
+                # read is still dropped)
+                self.lead = -1
+                return
+            if st == 2:
+                if c == q:
+                    st = 3
+                continue
+            if st == 3 and c == q:
+                st = 2
+                continue
+            if c == "\n":
+                self.lead = -1
+                return
+            if c == "\r":
+                # (a skipped line's \r ends it at once: SKIP_LINE counts the line, then EAT_CRNL_NOP; so does a
+                # blank line's, START_RECORD's or WHITESPACE_LINE's \r)
+                if st == 0 or st == 5 or skipped:
+                    self.lead = -1
+                    return
+                st = 4
+                continue
+            if (st == 0 or st == 5) and (c == " " or c == "\t") and c != sep and not skipped:
+                st = 5
+                blanks = True
+                continue
+            if st == 5:
+                # (the field begins at the blanks in this read, a quote then a character of it; with none, at c)
+                st = 1 if blanks else 0
+            if st == 0 and skipped:
+                # (a skipped line's first character: a quote opens a quoted field, anything else, sep too, is in a
+                # field, as skip_this_line's branch of START_RECORD)
+                st = 2 if c == q else 1
+                continue
+            # (a field's start checks the quote before sep, as tokenizer.c: sep may be the quote character)
+            st = 2 if (st == 0 or st == 6) and c == q else (6 if c == sep else 1)
+        self.lead = st
+
     def _refill(self):
-        """The next block's complete lines; False at the end."""
+        """(the pending text with the next block, the end of its complete
+        lines), or (None, 0) at the end."""
         b = self.budget
         b.release(self.block_charge)
         self.block_charge = 0
-        self.lines = []
-        self.pos = 0
+        # (a record that continues past the text: at least a block more before it is tokenized again)
+        want = len(self.pending) + _BLOCK if self.more else 0
+        self.more = False
         while True:
             if self.eof and not self.pending:
-                return False
+                return None, 0
             if not self.eof:
                 s = self._block()
                 if s:
@@ -745,89 +967,172 @@ class _Reader(object):
                     self.pending_charge = new
             text = self.pending
             if self.eof:
-                complete, rest = text, ""
+                k = len(text)
             else:
+                if len(text) < want:
+                    continue
                 # (up to the last line end, but not a final \r: a \n may
                 # follow it in the next block)
                 end = len(text) - 1 if text.endswith("\r") else len(text)
-                k = max(text.rfind("\n", 0, end), text.rfind("\r", 0, end))
-                if k < 0:
+                k = max(text.rfind("\n", 0, end), text.rfind("\r", 0, end)) + 1
+                if k == 0:
                     continue
-                complete, rest = text[:k + 1], text[k + 1:]
             # (the block's tokens, before they are created: its lines, its
             # fields and their lists, bounded by its separators and length)
-            nlines = complete.count("\n") + complete.count("\r") + 1
-            nfields = complete.count(self.sep) + nlines
-            charge = 64 * (2 * nlines + 2 * nfields) + 8 * len(complete) + 16 * nfields
+            nlines = text.count("\n", 0, k) + text.count("\r", 0, k) + 1
+            nfields = text.count(self.sep, 0, k) + nlines
+            charge = 64 * (2 * nlines + 2 * nfields) + 8 * k + 16 * nfields
             b.charge(charge, "a block's fields")
             self.block_charge = charge
-            self.quoted_block = self.q in complete
-            if self.quoted_block:
-                # (with each line's end: a quoted field keeps the ends it spans)
-                parts = _LINE_END_RE.split(complete)
-                lines, ends = parts[0::2], parts[1::2]
-                if len(lines) > len(ends) and lines[-1] == "":
-                    lines.pop()
-                self.ends = ends
-            else:
-                lines = _LINE_RE.split(complete)
-                if lines and lines[-1] == "":
-                    lines.pop()
-            self.pending = rest
-            self.lines = lines
-            if lines:
-                return True
-            if self.eof:
-                return False
-
-    def _next_line(self):
-        if self.pos >= len(self.lines):
-            # (a quoted field continues past the block)
-            if not self._refill():
-                return None
-        line = self.lines[self.pos]
-        self.pos += 1
-        self.line += 1
-        return line
+            return text, k
 
     def batch(self):
-        """(rows, line numbers) of the next block, or None at the end."""
-        if self.pos >= len(self.lines) and not self._refill():
-            return None
-        sep = self.sep
-        if not self.quoted_block:
-            seg = self.lines[self.pos:] if self.pos else self.lines
-            self.pos = len(self.lines)
-            first = self.line + 1
-            self.line += len(seg)
-            rows = [line.split(sep) for line in seg]
-            if self.total and len(seg) and max(map(len, seg)) > _FIELD_CAP:
+        """(rows, numbers) of the next block, or None at the end."""
+        while True:
+            if self.error is not None:
+                raise self.error
+            text, k = self._refill()
+            if text is None:
+                return None
+            rows, nums, pos = self._records(text, k)
+            self.pending = text[pos:]
+            self.base += pos
+            cuts = self.cuts
+            if len(cuts) > 64 and cuts[32] <= self.base:
+                del cuts[:bisect.bisect_right(cuts, self.base) - 1]
+            if rows:
+                return rows, nums
+
+    def _records(self, text, k):
+        """The records of text that begin before k (one may end after it):
+        (rows, numbers, where the first record not taken begins)."""
+        q, sep = self.q, self.sep
+        lone = text.count("\r", 0, k) != text.count("\r\n", 0, k)
+        cut = self._cut_lines(text, k)
+        skipping = self.skip_n > self.rec or self.skip_max >= self.rec
+        if (not cut and text.find(q, 0, k) < 0
+                and not (lone and (skipping or text.find("\r" + sep, 0, k + 1) >= 0))):
+            # (no quote, no line a read begins in the leading blanks of, and every lone \r a line end as \n is)
+            lines = _LINE_RE.split(text[:k])
+            if lines and lines[-1] == "":
+                lines.pop()
+            first = self.rec + 1
+            self.rec += len(lines)
+            rows = [line.split(sep) for line in lines]
+            if self.total and lines and max(map(len, lines)) > _FIELD_CAP:
                 for r in rows:
                     _check_fields(r)
-            return rows, range(first, first + len(seg))
+            rows, nums = self._keep(rows, range(first, first + len(lines)))
+            return rows, nums, k
         rows, nums = [], []
-        q = self.q
-        while self.pos < len(self.lines):
-            line = self.lines[self.pos]
-            self.pos += 1
-            self.line += 1
-            nums.append(self.line)
-            if q in line:
-                r = self._quoted(line)
-                # (one field from a line with a quote: "" is an empty record, not a blank line, as pandas')
-                rows.append(_QuotedRow(r) if len(r) == 1 else r)
+        n = len(text)
+        parts = _LINE_END_RE.split(text[:k])
+        if parts[-1] == "":
+            parts.pop()
+        nparts = len(parts)
+        same = self.same
+        pos = 0
+        t = 0
+        while t < nparts:
+            line = parts[t]
+            end = parts[t + 1] if t + 1 < nparts else ""
+            nxt = pos + len(line) + len(end)
+            rec = self.rec
+            skipped = skipping and self._skipped(rec)
+            if (end == "\r" and ((nxt < n and text[nxt] == sep) or (skipped and not line))) or (cut and pos in cut):
+                # (a lone \r with sep after it: after a blank or skipped line, tokenizer.c's EAT_CRNL_NOP eats the
+                # sep; after a record, EAT_CRNL starts the next one at a field, past skip_this_line; a skipped line
+                # beginning with a lone \r runs on to the next line end; and a line whose leading blanks a read
+                # begins in loses those before the read)
+                r = None
+            elif q not in line:
+                self.rec = rec + 1
+                pos = nxt
+                t += 2
+                if not skipped:
+                    r = line.split(sep)
+                    if len(line) > _FIELD_CAP:
+                        _check_fields(r)
+                    if len(r) > 1 or r[0].strip(" \t"):
+                        rows.append(r)
+                        nums.append(rec + 1)
+                continue
             else:
-                r = line.split(sep)
-                if len(line) > _FIELD_CAP:
-                    _check_fields(r)
-                rows.append(r)
-        return rows, nums
+                # (a skipped line's first character is in a field, sep too, so a quote after it is no field's start:
+                # the state machine's)
+                r = None if same or (skipped and line.startswith(sep)) else self._match(line)
+            if r is not None:
+                self.rec = rec + 1
+                pos = nxt
+                t += 2
+                if not skipped:
+                    rows.append(r)
+                    nums.append(rec + 1)
+                continue
+            got = self._machine(text, pos)
+            if got is None:
+                # (the record continues past the text read)
+                self.more = True
+                break
+            rows += got[0]
+            nums += got[1]
+            if self.error is not None:
+                pos = got[2]
+                break
+            # (on to the line the machine stopped at: it stops after a line end)
+            while t < nparts and pos < got[2]:
+                pos += len(parts[t]) + (len(parts[t + 1]) if t + 1 < nparts else 0)
+                t += 2
+            if pos != got[2]:
+                pos = got[2]
+                break
+        return rows, nums, pos
 
-    def _quoted(self, line):
-        fields = self._match(line)
-        if fields is not None:
-            return fields
-        return self._machine(line)
+    def _read_start(self, j):
+        # (where the read holding text[j] begins, in the text; 0 before it)
+        cuts = self.cuts
+        t = bisect.bisect_right(cuts, self.base + j) - 1
+        return max(cuts[t] - self.base, 0) if t >= 0 else 0
+
+    def _cut_lines(self, text, k):
+        """The starts of the lines before k whose leading blanks (not sep) a
+        read begins in, before a character that isn't a line end: tokenizer.c
+        reads them from the read's start."""
+        cuts = self.cuts
+        base = self.base
+        t = bisect.bisect_right(cuts, base)
+        out = None
+        blank = " \t".replace(self.sep, "")
+        n = len(text)
+        while t < len(cuts) and cuts[t] < base + k:
+            c = cuts[t] - base
+            t += 1
+            start = max(text.rfind("\n", 0, c), text.rfind("\r", 0, c)) + 1
+            if start == c or text[start:c].strip(blank):
+                continue
+            j = c
+            while j < n and text[j] in blank:
+                j += 1
+            if j >= n or text[j] not in "\r\n":
+                if out is None:
+                    out = set()
+                out.add(start)
+        return out
+
+    def _keep(self, rows, nums):
+        # (the rows not skipped or blank)
+        skip, skip_n = self.skip, self.skip_n
+        first = nums[0] - 1 if len(nums) else 0
+        nums = list(nums)
+        if (skip_n and first < skip_n) or (skip and self.skip_max >= first):
+            keep = [i for i in range(len(rows)) if first + i >= skip_n and (first + i) not in skip]
+            if len(keep) != len(rows):
+                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
+        if rows and min(map(len, rows)) == 1:
+            keep = [i for i, r in enumerate(rows) if not _is_blank_row(r)]
+            if len(keep) != len(rows):
+                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
+        return rows, nums
 
     def _match(self, line):
         """The fields of a line whose quoted fields all close on it, by
@@ -859,68 +1164,224 @@ class _Reader(object):
                 _check_fields(out)
         return out
 
-    def _machine(self, line):
-        """tokenizer.c's state machine, for a line with a quoted field that
-        may continue on the next lines."""
-        q, sep = self.q, self.sep
-        start_row = self.line - 1
-        fields = []
-        cur = []
+    def _machine(self, text, pos):
+        """tokenizer.c's state machine from the start of a record at pos
+        until it is back at the start of one (past a lone \\r with sep after
+        it, on into the next record): (rows, numbers, the position), or None
+        when the text ends first and more may come."""
+        q, sep, eof = self.q, self.sep, self.eof
+        stop = self.stop_re
+        n = len(text)
+        rec = self.rec
+        rows, nums = [], []
+        fields, cur = [], []
         size = 0
-        state = 0        # 0 start of field, 1 in field, 2 in quotes, 3 quote in quotes
+        i = pos
+        state = _S_RECORD
+        started = chained = False
         while True:
-            for c in line:
-                if state == 0:
+            if state == _S_RECORD and started and not chained:
+                break
+            if i >= n:
+                if not eof:
+                    return None
+                # (parser_handle_eof)
+                if state == _S_QUOTED:
+                    self.error = ParserError("Error tokenizing data. C error: EOF inside string starting at row %d" % rec)
+                elif state in (_S_FIELD, _S_IN, _S_QQ, _S_CRNL):
+                    if state != _S_CRNL:
+                        fields.append("" if state == _S_FIELD else "".join(cur))
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                elif state >= _S_SKIP_FIELD:
+                    rec += 1
+                break
+            c = text[i]
+            if state == _S_RECORD:
+                started = True
+                chained = False
+                if self._skipped(rec):
+                    i += 1
                     if c == q:
-                        state = 2
-                    elif c == sep:
-                        fields.append("")
+                        state = _S_SKIP_QUOTED
+                    elif c == "\n":
+                        rec += 1
                     else:
-                        cur.append(c)
-                        size += 1
-                        state = 1
-                elif state == 1:
-                    if c == sep:
-                        fields.append("".join(cur))
-                        cur = []
-                        size = 0
-                        state = 0
-                    else:
-                        cur.append(c)
-                        size += 1
-                elif state == 2:
-                    if c == q:
-                        state = 3
-                    else:
-                        cur.append(c)
-                        size += 1
+                        # (a lone \r too: skip_this_line's line runs on to the next line end)
+                        state = _S_SKIP_IN
+                    continue
+                if c == "\n":
+                    rec += 1
+                    i += 1
+                    continue
+                if c == "\r":
+                    rec += 1
+                    i += 1
+                    state = _S_CRNL_NOP
+                    continue
+                if (c == " " or c == "\t") and c != sep:
+                    # (WHITESPACE_LINE: a blank line, or back to the line's start as a record)
+                    j = i
+                    while j < n and (text[j] == " " or text[j] == "\t") and text[j] != sep:
+                        j += 1
+                    if j >= n:
+                        if not eof:
+                            return None
+                        i = n
+                        break
+                    if text[j] == "\n":
+                        rec += 1
+                        i = j + 1
+                        continue
+                    if text[j] == "\r":
+                        rec += 1
+                        i = j + 1
+                        state = _S_CRNL_NOP
+                        continue
+                    # (not past the start of the read j is in)
+                    i = max(text.rfind("\n", 0, j) + 1, text.rfind("\r", 0, j) + 1, self._read_start(j))
+                state = _S_FIELD
+                continue
+            if state == _S_FIELD:
+                i += 1
+                if c == "\n":
+                    fields.append("")
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                    fields = []
+                    state = _S_RECORD
+                elif c == "\r":
+                    fields.append("")
+                    state = _S_CRNL
+                elif c == q:
+                    cur = []
+                    size = 0
+                    state = _S_QUOTED
+                elif c == sep:
+                    fields.append("")
                 else:
-                    if c == q:
-                        cur.append(q)
-                        size += 1
-                        state = 2
-                    elif c == sep:
-                        fields.append("".join(cur))
-                        cur = []
-                        size = 0
-                        state = 0
-                    else:
-                        cur.append(c)
-                        size += 1
-                        state = 1
+                    i -= 1
+                    cur = []
+                    size = 0
+                    state = _S_IN
+                continue
+            if state == _S_QUOTED:
+                j = text.find(q, i)
+                if j < 0:
+                    j = n
+                size += j - i
                 if size > _FIELD_CAP:
                     raise ValueError("read_csv: a field is longer than %d characters, Sagebrush's field cap" % _FIELD_CAP)
-            if state != 2:
-                break
-            # (a quoted field continues on the next line, with the line end)
-            end = self.ends[self.pos - 1] if self.pos - 1 < len(self.ends) else ""
-            line = self._next_line()
-            if line is None:
-                raise ParserError("Error tokenizing data. C error: EOF inside string starting at row %d" % start_row)
-            cur.append(end)
-            size += len(end)
-        fields.append("".join(cur))
-        return fields
+                cur.append(text[i:j])
+                i = j
+                if j < n:
+                    i += 1
+                    state = _S_QQ
+                continue
+            if state == _S_IN:
+                m = stop.search(text, i)
+                j = m.start() if m is not None else n
+                size += j - i
+                if size > _FIELD_CAP:
+                    raise ValueError("read_csv: a field is longer than %d characters, Sagebrush's field cap" % _FIELD_CAP)
+                cur.append(text[i:j])
+                i = j
+                if j >= n:
+                    continue
+                c = text[j]
+                i += 1
+                fields.append("".join(cur))
+                if c == "\n":
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                    fields = []
+                    state = _S_RECORD
+                elif c == "\r":
+                    state = _S_CRNL
+                else:
+                    state = _S_FIELD
+                continue
+            if state == _S_QQ:
+                i += 1
+                if c == q:
+                    cur.append(q)
+                    size += 1
+                    state = _S_QUOTED
+                elif c == sep:
+                    fields.append("".join(cur))
+                    state = _S_FIELD
+                elif c == "\n":
+                    fields.append("".join(cur))
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                    fields = []
+                    state = _S_RECORD
+                elif c == "\r":
+                    fields.append("".join(cur))
+                    state = _S_CRNL
+                else:
+                    i -= 1
+                    state = _S_IN
+                continue
+            if state == _S_CRNL:
+                # (the record ends; a sep after the \r begins the next at a field, an empty one ended)
+                rec += 1
+                rows.append(fields)
+                nums.append(rec)
+                fields = []
+                state = _S_RECORD
+                if c == "\n":
+                    i += 1
+                elif c == sep:
+                    i += 1
+                    fields = [""]
+                    state = _S_FIELD
+                continue
+            if state == _S_CRNL_NOP:
+                # (after a blank or skipped line's \r: a \n or sep is eaten)
+                state = _S_RECORD
+                if c == "\n":
+                    i += 1
+                elif c == sep:
+                    i += 1
+                    chained = True
+                continue
+            # (a skipped line: its quotes still pair, as tokenizer.c's *_IN_SKIP_LINE states)
+            if state == _S_SKIP_QUOTED:
+                j = text.find(q, i)
+                if j < 0:
+                    i = n
+                else:
+                    i = j + 1
+                    state = _S_SKIP_QQ
+                continue
+            if state == _S_SKIP_IN:
+                # (to its next sep or line end, the quote character ordinary)
+                m = stop.search(text, i)
+                if m is None:
+                    i = n
+                    continue
+                i = m.start()
+                c = text[i]
+            i += 1
+            if c == "\n":
+                rec += 1
+                state = _S_RECORD
+            elif c == "\r":
+                rec += 1
+                state = _S_CRNL_NOP
+            elif c == q and state != _S_SKIP_IN:
+                state = _S_SKIP_QUOTED
+            elif c == sep:
+                state = _S_SKIP_FIELD
+            else:
+                state = _S_SKIP_IN
+        self.rec = rec
+        return rows, nums, i
 
     def close(self):
         self.budget.release(self.block_charge + self.pending_charge)
@@ -933,13 +1394,8 @@ def _check_fields(fields):
             raise ValueError("read_csv: a field is longer than %d characters, Sagebrush's field cap" % _FIELD_CAP)
 
 
-class _QuotedRow(list):
-    """A one-field row read from a quoted line: never a blank line."""
-    __slots__ = ()
-
-
 def _is_blank_row(r):
-    return len(r) == 1 and not isinstance(r, _QuotedRow) and not r[0].strip(" \t")
+    return len(r) == 1 and not r[0].strip(" \t")
 
 
 # --- read_csv --------------------------------------------------------------
@@ -1052,20 +1508,41 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
              quotechar='"', parse_dates=False, **kwargs):
     for k in kwargs:
         raise _unsupported(k + "=")
-    if not isinstance(sep, str) or len(sep) != 1 or sep in ('"', "\n", "\r"):
+    if not isinstance(sep, str) or len(sep) != 1 or sep in ("\n", "\r"):
         raise _unsupported("sep=%r (only a one-character separator)" % (sep,))
-    if not isinstance(quotechar, str) or len(quotechar) != 1 or quotechar == sep:
+    if not isinstance(quotechar, str) or len(quotechar) != 1:
         raise _unsupported("quotechar=%r" % (quotechar,))
+    if ord(sep) > 127 or ord(quotechar) > 127:
+        # (more than one byte in UTF-8: pandas falls back to its python engine, with a ParserWarning, and the csv
+        # module's rules (a \r in a StringIO's line is its error), not tokenizer.c's)
+        raise _unsupported("%s=%r (a character outside ASCII: pandas reads it with its python engine)"
+                           % ("sep" if ord(sep) > 127 else "quotechar", sep if ord(sep) > 127 else quotechar))
     if parse_dates is not False:
         raise _unsupported("parse_dates=%r" % (parse_dates,))
+    if names is not None:
+        # (pandas' _validate_names: len() first, so names=5 is Python's TypeError)
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate names are not allowed.")
+        if isinstance(names, (str, bytes, set, frozenset)):
+            raise ValueError("Names should be an ordered collection.")
+        names = list(names)
     if header == "infer":
         header = None if names is not None else 0
-    if header is not None and (not isinstance(header, int) or isinstance(header, bool) or header < 0):
-        raise _unsupported("header=%r" % (header,))
-    if names is not None:
-        names = list(names)
-        if len(set(names)) != len(names):
-            raise ValueError("Duplicate names are not allowed.")
+    elif header is not None:
+        # (pandas' validate_header_arg)
+        if isinstance(header, (bool, np.bool_)):
+            raise TypeError("Passing a bool to header is invalid. Use header=None for no header or header=int or "
+                            "list-like of ints to specify the row(s) making up the column names")
+        if isinstance(header, (int, np.integer)):
+            if header < 0:
+                raise ValueError("Passing negative integer to header is invalid. For no header, use header=None instead")
+            header = int(header)
+        elif isinstance(header, (list, tuple)):
+            raise _unsupported("header=%r" % (header,))
+        else:
+            raise ValueError("header must be integer or list of integers")
+    if usecols is not None:
+        usecols = _usecols_arg(usecols)
     if nrows is not None:
         # (pandas' validate_integer: an integral float is its int (int(inf) is Python's OverflowError, int(nan) its
         # ValueError), a bool or any other non-integer is refused)
@@ -1095,10 +1572,12 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
             raise _unsupported("na_values of type %s" % type(na_values).__name__)
     if index_col is not None and index_col is not False and (isinstance(index_col, bool) or not isinstance(index_col, (int, str))):
         raise _unsupported("index_col=%r (only one column)" % (index_col,))
-    if index_col is False:
-        index_col = None
-    if dtype is not None and not isinstance(dtype, dict):
-        resolve_dtype(dtype)
+    if isinstance(dtype, dict):
+        # (pandas reads every entry's dtype, a column's or not)
+        for d in dtype.values():
+            _dtype_arg(d)
+    elif dtype is not None:
+        _dtype_arg(dtype)
 
     budget = _make_budget()
     read, close = _open(filepath_or_buffer)
@@ -1110,10 +1589,171 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
             close()
 
 
-def _range_or_index(col, name):
+_USECOLS_MSG = "'usecols' must either be list-like of all strings, all unicode, all integers or a callable."
+
+
+def _usecols_arg(usecols):
+    """usecols as pandas' _validate_usecols_arg: list-like, all strings or all integers (no bools), as a list without
+    repeats; a callable is refused."""
+    if callable(usecols):
+        raise _unsupported("usecols=<a callable>")
+    if isinstance(usecols, (str, bytes)) or not isinstance(usecols, (list, tuple, set, frozenset, range, dict, np.ndarray)):
+        raise ValueError(_USECOLS_MSG)
+    out = []
+    for u in usecols:
+        if isinstance(u, np.integer):
+            u = int(u)
+        elif isinstance(u, np.str_):
+            u = str(u)
+        if u not in out:
+            out.append(u)
+    if not (all(isinstance(u, int) and not isinstance(u, bool) for u in out) or all(isinstance(u, str) for u in out)):
+        raise ValueError(_USECOLS_MSG)
+    return out
+
+
+# (dtype names pandas understands that the parser doesn't build: numpy's and pandas' extension dtypes; any other
+# string is pandas' TypeError, as numpy's)
+_NP_DTYPE_RE = re.compile(
+    r"[<>=|]?(?:[?bBhHiIlLqQpPefdgFDGSUVOMmac][0-9]*|(?:u?int|float|complex|bool|object|str|bytes|void|datetime64|"
+    r"timedelta64|longlong|ulonglong|short|ushort|intc|uintc|intp|uintp|byte|ubyte|half|single|double|longdouble|"
+    r"csingle|cdouble|clongdouble|str_|bytes_|object_|bool_)[0-9]*)(?:\[[^\]]*\])?")
+_PD_DTYPE_RE = re.compile(
+    r"U?Int(?:8|16|32|64)|Float(?:32|64)|boolean|string(?:\[[a-z]+\])?|category|[Pp]eriod\[[^\]]*\]|"
+    r"[Ii]nterval(?:\[.*\])?|Sparse(?:\[.*\])?|(?:datetime64|M8)\[[^\]]*\]|.+\[pyarrow\]")
+
+
+def _dtype_arg(d):
+    """A dtype argument's validity, as pandas_dtype's: an unknown name or a number is its TypeError (the dtypes
+    the parser doesn't build are refused where a column has them)."""
+    try:
+        resolve_dtype(d)
+        return
+    except NotImplementedError:
+        pass
+    if isinstance(d, str):
+        if not (_NP_DTYPE_RE.fullmatch(d) or _PD_DTYPE_RE.fullmatch(d)):
+            raise TypeError("data type %r not understood" % (d,))
+    elif isinstance(d, (int, float)) and not isinstance(d, bool):
+        raise TypeError("Cannot interpret '%r' as a data type" % (d,))
+
+
+def _index_column(col, convert=True, na_f=None, budget=None):
+    """An index column as pandas' index conversion leaves it: with convert,
+    an object column of numbers (booleans with missing values, or blocks of
+    different dtypes) is numeric, as pandas' maybe_convert_numeric: float64
+    with a float among them, else int64, True 1; then with na_f, a number
+    equal to a numeric missing-value marker is missing, and a boolean equal
+    to one True (pandas puts NaN into the bool array).  Each new array is
+    charged before it is made."""
+    b = budget if budget is not None else _NoBudget()
+    n = len(col)
+    if convert and col.dtype == "object" and n:
+        v = col._pd_values
+        if not any(isinstance(x, str) for x in v):
+            # (the list of numbers on the way charged with the array, returned after)
+            tmp = _list_charge(n) + 32 * n
+            b.charge(8 * n + tmp, "the index's conversion")
+            if any(isinstance(x, float) for x in v):
+                col = Column("float64", np.array([float(x) for x in v], dtype=np.float64))
+            else:
+                col = Column("int64", np.array([int(x) for x in v], dtype=np.int64))
+            b.release(tmp)
+    if na_f and col.dtype in ("int64", "float64", "bool"):
+        arr = col._pd_values
+        # (each label looked up in the markers' set itself, as isin's set lookup was (True equal to 1.0, NaN never
+        # equal): nothing made in proportion to the markers.  Charged before they are made: the labels as a list of
+        # Python numbers and the list of hits, returned after the check; the mask, returned when the index is made)
+        tmp = 2 * _list_charge(n) + 32 * n
+        b.charge(tmp + n, "the index's missing-value check")
+        hit = np.array([v in na_f for v in np.asarray(arr).tolist()], dtype=np.bool_)
+        b.release(tmp)
+        try:
+            if hit.any():
+                if col.dtype == "bool":
+                    b.charge(n, "the index's missing values")
+                    arr = arr.copy()
+                    arr[hit] = True
+                    return Column("bool", arr)
+                b.charge(8 * n, "the index's missing values")
+                arr = _f64(arr)
+                arr[hit] = np.nan
+                col = Column("float64", arr)
+        finally:
+            hit = None
+            b.release(n)
+    return col
+
+
+def _cast_index(col, d, budget):
+    """The index column cast to a dict dtype's entry, as pandas' astype of the index (strings converted as Python
+    converts them), its output and the lists made on the way charged before they are made."""
+    v = col._pd_values
+    n = len(v)
+    if d is STR or d == "object":
+        # (the values as a list: an array's Python numbers too)
+        tmp = _list_charge(n) + (32 * n if isinstance(v, np.ndarray) else 0)
+        if d == "object" or col.dtype is STR:
+            budget.charge(tmp, "the index's cast")
+            return Column(d, v.tolist() if isinstance(v, np.ndarray) else list(v))
+        # (charged before the strings are made: at most 24 characters each, a number's repr; the excess and the
+        # list of numbers returned)
+        bound = _list_charge(n) + n * _string_charge(24)
+        budget.charge(tmp + bound, "the index's cast")
+        vals = v.tolist() if isinstance(v, np.ndarray) else v
+        texts = [x if isinstance(x, str) or (isinstance(x, float) and x != x) else str(x) for x in vals]
+        vals = None
+        budget.release(tmp + bound - _list_charge(n) - sum(_string_charge(len(t)) for t in texts if isinstance(t, str)))
+        return Column(STR, texts)
+    if col.dtype in ("int64", "float64", "bool"):
+        arr = np.asarray(v)
+        budget.charge((1 if d == "bool" else 8) * n, "the index's cast")
+        if d == "float64":
+            return Column("float64", _f64(arr))
+        if d == "bool":
+            return Column("bool", arr.astype(bool))
+        if d == "int64":
+            if col.dtype == "float64":
+                if np.isnan(arr).any():
+                    raise _unsupported("an index of missing values cast to int64")
+                if not bool(((arr == np.floor(arr)) & (arr >= -2.0 ** 63) & (arr < 2.0 ** 63)).all()):
+                    raise ValueError("Trying to coerce float values to integers")
+            return Column("int64", arr.astype(np.int64))
+    if col.dtype is STR or col.dtype == "object":
+        # (strings, read in place: Python's int() and float() of each, a missing value NaN; bool() is a non-empty
+        # string's truth; the list of results charged with the output, returned after)
+        if d == "bool":
+            budget.charge(n + _list_charge(n), "the index's cast")
+            out = Column("bool", np.array([True if isinstance(x, float) else bool(x) for x in v], dtype=bool))
+            budget.release(_list_charge(n))
+            return out
+        if d == "float64":
+            budget.charge(8 * n + _list_charge(n) + 24 * n, "the index's cast")
+            out = Column("float64", np.array([float(x) for x in v], dtype=np.float64))
+            budget.release(_list_charge(n) + 24 * n)
+            return out
+        if d == "int64" and not any(isinstance(x, float) for x in v):
+            # (an integer of a long text is about half its length in bytes)
+            tmp = _list_charge(n) + sum(32 + (len(x) // 2 if isinstance(x, str) else 0) for x in v)
+            budget.charge(8 * n + tmp, "the index's cast")
+            out = [int(x) for x in v]
+            if min(out) < _I64_MIN or max(out) > _I64_MAX:
+                raise _unsupported("an index of integers outside int64")
+            col = Column("int64", np.array(out, dtype=np.int64))
+            out = None
+            budget.release(tmp)
+            return col
+    if col.dtype == d:
+        return col
+    raise _unsupported("an index of %s cast to %s by a dict dtype" % (col.dtype, d))
+
+
+def _range_or_index(col, name, convert=True, na_f=None, budget=None, rng=True):
     """The index from an index_col column: a RangeIndex for at least two
-    evenly spaced int64 labels (pandas' maybe_sequence_to_range)."""
-    if col.dtype == "int64" and len(col) >= 2:
+    evenly spaced int64 labels (pandas' maybe_sequence_to_range), the column
+    first converted as _index_column."""
+    col = _index_column(col, convert, na_f, budget)
+    if rng and col.dtype == "int64" and len(col) >= 2:
         # (read in place, one label at a time: no uncharged copy of the
         # column; astra's PD626-3)
         v = col._pd_values
@@ -1121,10 +1761,6 @@ def _range_or_index(col, name):
         step = int(v[1]) - int(v[0])
         if step != 0 and all(int(v[i + 1]) - int(v[i]) == step for i in range(n - 1)):
             return RangeIndex(int(v[0]), int(v[n - 1]) + step, step, name=name)
-    if col.dtype == "object" and any(isinstance(x, bool) for x in col._pd_values):
-        # (bools with missing labels: pandas' index conversion makes them float64, True 1.0)
-        if all(isinstance(x, bool) or x != x for x in col._pd_values):
-            col = Column("float64", np.array([float(x) for x in col._pd_values], dtype=np.float64))
     index = Index(None, name=name)
     index._pd_col = col
     return index
@@ -1140,30 +1776,16 @@ def _parse(read, sep, quotechar, header, names, index_col, usecols, na, dtype, n
 
 class _Rows(object):
     """The rows that aren't skipped or blank, a batch at a time, with their
-    line numbers; next_row() takes one."""
+    line numbers; next_row() takes one.  The reader leaves out the skipped
+    rows (skiprows counts records, as tokenizer.c's skip_this_line: a quoted
+    newline inside one doesn't count, a blank line does)."""
 
     def __init__(self, reader, skip, skip_n):
         self.reader = reader
-        self.skip = skip
-        self.skip_n = skip_n
+        reader.skipping(skip, skip_n)
         self.rows = []
         self.nums = []
         self.pos = 0
-        self.records = 0       # (records read: skiprows counts them, a quoted newline inside one included, as pandas)
-
-    def _filter(self, rows, nums):
-        skip, skip_n = self.skip, self.skip_n
-        first = self.records
-        self.records += len(rows)
-        if (skip_n and first < skip_n) or skip:
-            keep = [i for i in range(len(rows)) if first + i >= skip_n and (first + i) not in skip]
-            if len(keep) != len(rows):
-                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
-        if rows and min(map(len, rows)) == 1:
-            keep = [i for i, r in enumerate(rows) if not _is_blank_row(r)]
-            if len(keep) != len(rows):
-                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
-        return rows, nums
 
     def batch(self):
         """The rest of the current batch, or the next one; None at the end."""
@@ -1171,13 +1793,10 @@ class _Rows(object):
             rows, nums = self.rows[self.pos:], self.nums[self.pos:]
             self.rows, self.nums, self.pos = [], [], 0
             return rows, nums
-        while True:
-            b = self.reader.batch()
-            if b is None:
-                return None
-            rows, nums = self._filter(b[0], list(b[1]))
-            if rows:
-                return rows, nums
+        b = self.reader.batch()
+        if b is None:
+            return None
+        return b[0], list(b[1])
 
     def next_row(self):
         if self.pos >= len(self.rows):
@@ -1188,6 +1807,14 @@ class _Rows(object):
         r, n = self.rows[self.pos], self.nums[self.pos]
         self.pos += 1
         return r, n
+
+    def peek(self):
+        """Tokenize the next row, kept for batch(): pandas tokenizes the row
+        after the header with it (nrows=0 still sees its errors)."""
+        if self.pos >= len(self.rows):
+            b = self.batch()
+            if b is not None:
+                self.rows, self.nums, self.pos = b[0], b[1], 0
 
 
 def _negative_zeros(arr, raw, chunks):
@@ -1238,12 +1865,147 @@ def _empty_column(d):
     return Column(d, np.array([], dtype=d))
 
 
+def _f64(arr):
+    """An int64, bool or float64 array as float64: an integer beyond 2**53 rounds as Python's float() (numpy's
+    astype here refuses it)."""
+    if arr.dtype == np.int64 and arr.size and (int(arr.max()) > _EXACT or int(arr.min()) < -_EXACT):
+        return np.array([float(x) for x in arr.tolist()], dtype=np.float64)
+    return arr.astype(np.float64)
+
+
+def _block_rows(width):
+    # (pandas' C parser converts a column a block of rows at a time (low_memory): the largest power of two below
+    # 2**20 // the table's width, as its buffer_lines)
+    h = (1 << 20) // max(width, 1)
+    n = 1
+    while n * 2 < h:
+        n *= 2
+    return n
+
+
+def _join_blocks(parts, budget):
+    """One column from its blocks' columns, as pandas' _concatenate_chunks: one dtype stays, int64 with float64 is
+    float64, any other mix object (each value as its block parsed it), then str when every value is a string or
+    missing; and whether the blocks' dtypes, as the parser's numpy dtypes, differed into object or str (pandas'
+    DtypeWarning)."""
+    dts = []
+    for c in parts:
+        if c.dtype not in dts:
+            dts.append(c.dtype)
+    n = sum(len(c) for c in parts)
+    if len(dts) == 1 or all(d in ("int64", "float64") for d in dts):
+        d = dts[0] if len(dts) == 1 else "float64"
+        if d in ("int64", "float64", "bool"):
+            budget.charge((1 if d == "bool" else 8) * n, "a column's blocks joined")
+            col = Column(d, np.concatenate([_f64(np.asarray(c._pd_values)) if d == "float64" else np.asarray(c._pd_values).astype(d) for c in parts]))
+            budget.release(sum((1 if c.dtype == "bool" else 8) * len(c) for c in parts))
+            return col, False
+        budget.charge(_list_charge(n), "a column's blocks joined")
+        out = []
+        for c in parts:
+            out.extend(c._pd_values)
+        return Column(d, out), False
+    budget.charge(_list_charge(n) + 32 * n, "a column's blocks joined")
+    out = []
+    for c in parts:
+        v = c._pd_values
+        out.extend(v.tolist() if isinstance(v, np.ndarray) else v)
+    # (pandas compares the parser's numpy dtypes: strings and booleans with missing values are both object there, so
+    # those blocks alone join without the warning)
+    mixed = len(set("object" if d is STR else d for d in dts)) > 1
+    if all(isinstance(x, str) or (isinstance(x, float) and x != x) for x in out):
+        return Column(STR, out), mixed
+    return Column("object", out), mixed
+
+
+def _reinfer(col, budget, na, na_f):
+    """An index column read as object (a scalar dtype='object'): pandas' index conversion infers it again from its
+    strings, as the parser does but with three spellings of a boolean."""
+    b = _Builder(budget, None, 0, na_f, ci=False)
+    for x in col._pd_values:
+        if isinstance(x, str):
+            b.add(x, x in na)
+        else:
+            b.add("", True)
+    out = b.finish()
+    if out.dtype == "float64":
+        # (maybe_convert_numeric parses '-0' as -0.0, missing values or not)
+        arr = out._pd_values
+        for i, x in enumerate(col._pd_values):
+            if isinstance(x, str) and arr[i] == 0 and x.strip().startswith("-"):
+                arr[i] = -0.0
+    return out
+
+
+def _reinferred_na_f(col, na_f):
+    """The numeric missing-value markers for an index column _reinfer made: pandas' maybe_convert_numeric masks a
+    number equal to one, but booleans come after it (maybe_convert_bool), so a boolean is never masked."""
+    return None if col.dtype in ("bool", "object") else na_f
+
+
+class _BigBlock(object):
+    """A dropped field's block of integers outside int64, not built: pandas' parser dtype for it, uint64 when every
+    value is a non-negative integer and none is missing, else object."""
+
+    def __init__(self, dtype):
+        self.dtype = dtype
+
+
+def _big_block(b):
+    lst = b.lst or []
+    neg = any(isinstance(v, str) and v.strip().startswith("-") for v in lst)
+    na = any(not isinstance(v, str) for v in lst)
+    return _BigBlock("object" if b.bigs & 6 or b.fl or neg or na else "uint64")
+
+
+def _missing_or_empty(col):
+    """Whether every value of a dropped field's converted column is missing or '' (pandas' _check_data_length, on
+    the parser's arrays: strings are an object array there); a _BigBlock has integers, never all missing."""
+    if isinstance(col, _BigBlock):
+        return False
+    v = col._pd_values
+    if isinstance(v, np.ndarray):
+        return v.dtype.kind == "f" and bool(np.isnan(v).all())
+    return all(x is None or (isinstance(x, float) and x != x) or (isinstance(x, str) and x == "") for x in v)
+
+
+def _index_cast(dtype, names, label):
+    """The dtype pandas casts an index to from a dict dtype: its integer keys positions among names (Python's
+    indexing), a later entry replacing an earlier; None without an entry."""
+    clean = _by_label(dtype, names)
+    if label in clean:
+        return _parsed_dtype(resolve_dtype(clean[label]))
+    return None
+
+
+def _by_label(dtype, names):
+    # (a dict dtype by label as pandas' _get_empty_meta and index cast read it: an integer key the label at that
+    # position among names, Python's indexing, a later entry replacing an earlier)
+    clean = {}
+    for key, d in dtype.items():
+        if isinstance(key, int) and not isinstance(key, bool) and key not in names:
+            key = names[key]
+        clean[key] = d
+    return clean
+
+
+def _charge_columns(labels, budget):
+    for lab in labels:
+        budget.charge(1024 + (_string_charge(len(lab)) if isinstance(lab, str) else 0), "a column")
+
+
 def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, skip, skip_n, budget):
     src = _Rows(reader, skip, skip_n)
+    no_index = index_col is False
+    if no_index:
+        index_col = None
 
-    # the header
+    # the header, and the first data row: pandas' table width is the widest of the header row, the names and the
+    # first data row (pandas' _get_header)
     renamed = {} if isinstance(dtype, dict) else None
-    first = fline = None
+    hdr_len = 0
+    unnamed = frozenset()
+    labels = None
     if header is not None:
         seen = 0
         for _ in range(header):
@@ -1255,36 +2017,83 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         if hdr is None:
             if header and seen:
                 raise ParserError("Passed header=%d but only %d lines in file" % (header, seen))
-            raise EmptyDataError("No columns to parse from file")
-        labels = list(names) if names is not None else _mangle(hdr, budget, renamed)
-    else:
-        first, fline = src.next_row()
+            if names is None:
+                raise EmptyDataError("No columns to parse from file")
+            # (no header row, but names: pandas' empty frame of them)
+            hdr = []
+        hdr_len = len(hdr)
+        if names is None:
+            # (an index column whose header is empty has no name, as pandas' unnamed_cols)
+            unnamed = frozenset(i for i, lab in enumerate(hdr) if lab == "")
+            labels = _mangle(hdr, budget, renamed)
+        else:
+            labels = list(names)
+        _charge_columns(labels, budget)
+    first, fline = src.next_row()
+    if labels is None:
         if first is None:
             if names is None:
                 raise EmptyDataError("No columns to parse from file")
             labels = list(names)
         else:
             labels = list(names) if names is not None else list(range(len(first)))
-    width = len(labels)
-    for lab in labels:
-        budget.charge(1024 + (_string_charge(len(lab)) if isinstance(lab, str) else 0), "a column")
-
-    # usecols: which positions to keep
-    if usecols is None:
-        keep = list(range(width))
+        _charge_columns(labels, budget)
+    passed = len(labels)
+    if first is None:
+        width = passed
     else:
-        uc = list(usecols)
-        if all(isinstance(u, int) and not isinstance(u, bool) for u in uc):
-            if [u for u in uc if u >= width or u < 0]:
-                raise _unsupported("usecols positions outside the columns")
-            keep = sorted(set(uc))
-        elif all(isinstance(u, str) for u in uc):
-            missing = [u for u in uc if u not in labels]
+        width = max(hdr_len, len(first), len(names) if names is not None else 0)
+
+    # an implicit index: a table wider than its labels makes the first field the index (pandas' leading_cols),
+    # unless index_col=False (the extra fields dropped) or usecols
+    leading = 0
+    if usecols is not None:
+        if not no_index and len(usecols) != passed:
+            if names is None and len(usecols) < passed and width > passed:
+                if nrows != 0:
+                    raise _unsupported("usecols with an implicit index column (a first row with more fields than the header)")
+                # (no rows read: pandas' empty frame of the columns kept, index_col ignored)
+                index_col = None
+            elif passed != width:
+                raise ValueError("Number of passed names did not match number of header fields in the file")
+    elif width > passed and not no_index and nrows != 0:
+        leading = width - passed
+        if leading > 1:
+            raise _unsupported("an implicit index of %d columns (a first row with %d more fields than the header)" % (leading, leading))
+    idx_pos = None
+    if leading:
+        if index_col is None:
+            idx_pos = 0
+        elif isinstance(index_col, int) and 0 <= index_col <= passed:
+            idx_pos = index_col
+            if idx_pos and isinstance(dtype, dict) and any(lab in dtype for lab in labels):
+                # (pandas applies a label's entry to the field after the implicit index's place, not to the field
+                # the label ends up on)
+                raise _unsupported("a dict dtype by label with an implicit index column not first (index_col=%d)" % idx_pos)
+        else:
+            raise _unsupported("index_col=%r with an implicit index column (a first row with one more field than the header)" % (index_col,))
+        pos = [p for p in range(width) if p != idx_pos]
+    else:
+        pos = list(range(passed))
+
+    # usecols: which labels to keep (pandas: positions past the labels are out of bounds past the widest row)
+    oob = []
+    if usecols is None:
+        keep = list(range(passed))
+    elif usecols and isinstance(usecols[0], int):
+        if passed < len(usecols):
+            missing = [u for u in sorted(usecols) if u not in labels]
             if missing:
                 raise ValueError("Usecols do not match columns, columns expected but not found: %r" % (missing,))
-            keep = sorted(labels.index(u) for u in set(uc))
-        else:
-            raise _unsupported("usecols mixing names and positions")
+        if [u for u in usecols if u < 0]:
+            raise _unsupported("usecols with a negative position")
+        oob = sorted(u for u in usecols if u >= passed)
+        keep = sorted(u for u in usecols if u < passed)
+    else:
+        missing = [u for u in usecols if u not in labels]
+        if missing:
+            raise ValueError("Usecols do not match columns, columns expected but not found: %r" % (missing,))
+        keep = sorted(labels.index(u) for u in usecols)
     kept_labels = [labels[j] for j in keep]
 
     def forced_for(j, carry=True):
@@ -1292,47 +2101,115 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             return None
         if isinstance(dtype, dict):
             # (a renamed column takes its original label's dtype unless its own name has one, as pandas' when rows
-            # are read; its frame of no rows doesn't carry it)
+            # are read; its frame of no rows doesn't carry it; then a column's position, as pandas')
             lab = labels[j]
             if carry and lab not in dtype and j in renamed:
                 lab = renamed[j]
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
+            if pos[j] in dtype:
+                # (an object column by position is str: pandas keeps object only for a column its dtype names)
+                d = _parsed_dtype(resolve_dtype(dtype[pos[j]]))
+                return STR if d == "object" else d
             return None
         return _parsed_dtype(resolve_dtype(dtype))
 
+    scalar = None if dtype is None or isinstance(dtype, dict) else _parsed_dtype(resolve_dtype(dtype))
     na_f = frozenset(_na_floats(na))
-    builders = [_Builder(budget, forced_for(j), j, na_f) for j in keep]
+    # (index_col=False and extra fields: pandas parses them, its dtype's errors included, then drops them with a
+    # warning, unless there is one extra field and it is always empty or missing)
+    lost = no_index and width > passed and usecols is None
+    extra = list(range(passed, width)) if lost else []
+    reads = [pos[j] for j in keep] + ([idx_pos] if leading else []) + extra
+    last = max(reads) if reads else -1
+    # (the warning names: a column's position and label, the implicit index's position alone)
+    names_of = [(pos[j], labels[j]) for j in keep] + ([(idx_pos, None)] if leading else []) + [(p, None) for p in extra]
+
+    if isinstance(dtype, dict):
+        # (the implicit index has no label: its position's entry, as pandas')
+        idx_forced = _parsed_dtype(resolve_dtype(dtype[idx_pos])) if leading and idx_pos in dtype else None
+    else:
+        idx_forced = scalar
+
+    def new_builders():
+        return ([_Builder(budget, forced_for(j), pos[j], na_f) for j in keep]
+                + ([_Builder(budget, idx_forced, idx_pos, na_f)] if leading else [])
+                + [_Builder(budget, extra_forced(p), p, na_f) for p in extra])
+
+    def extra_forced(p):
+        # (a dropped field's dtype: the scalar dtype, or a dict's entry for its position)
+        if isinstance(dtype, dict):
+            if p not in dtype:
+                return None
+            d = _parsed_dtype(resolve_dtype(dtype[p]))
+            return STR if d == "object" else d
+        return scalar
+
+    def finish_all(bs):
+        # (a dropped field's column that Sagebrush can't build (pandas' uint64 or object) is dropped all the same:
+        # its parser dtype alone is kept, for the warnings)
+        out = []
+        for i, b in enumerate(bs):
+            if i < len(bs) - len(extra):
+                out.append(b.finish())
+            else:
+                try:
+                    out.append(b.finish())
+                except NotImplementedError:
+                    out.append(_big_block(b))
+        return out
+
+    builders = new_builders()
+    blocks = []
+    block = _block_rows(width)
+    in_block = 0
     count = 0
-    all_cols = keep == list(range(width))
+    widest = max(hdr_len, len(first)) if first is not None else hdr_len
+    # (more than one extra field always warns; one warns unless its column, converted, is all missing or '')
+    tail = lost and width > passed + 1
 
     def add_rows(rows, nums):
+        nonlocal widest
         lens = set(map(len, rows))
-        if max(lens) > width:
+        top = max(lens)
+        if top > widest:
+            widest = top
+        if top > width and usecols is None:
             for i, r in enumerate(rows):
                 if len(r) > width:
-                    if count == 0 and i == 0 and len(r) == width + 1 and index_col is None:
-                        raise _unsupported("an implicit index column (a first row with one more field than the header)")
                     raise ParserError("Error tokenizing data. C error: Expected %d fields in line %d, saw %d\n" % (width, nums[i], len(r)))
-        if lens == {width}:
-            cols = list(zip(*rows)) if width else []
-            for k, j in enumerate(keep):
-                builders[k].add_many(cols[j], na)
+        if not reads:
             return
-        # (short rows: the missing fields are missing values)
-        for k, j in enumerate(keep):
-            b = builders[k]
+        if min(lens) > last:
+            # (every field read is in every row: zip stops at the shortest)
+            cols = list(zip(*rows))
+            for b, p in zip(builders, reads):
+                b.add_many(cols[p], na)
+            return
+        # (short rows: a missing field is an empty one, a missing value unless '' isn't one)
+        for b, p in zip(builders, reads):
             for r in rows:
-                if j < len(r):
-                    t = r[j]
-                    b.add(t, t in na)
-                else:
-                    b.add("", True)
+                t = r[p] if p < len(r) else ""
+                b.add(t, t in na)
 
-    if first is not None:
-        if nrows is None or nrows > 0:
-            add_rows([first], [fline])
-            count = 1
+    def feed(rows, nums):
+        nonlocal builders, in_block, count
+        while rows:
+            if in_block == block:
+                blocks.append(finish_all(builders))
+                builders = new_builders()
+                in_block = 0
+            room = block - in_block
+            if len(rows) > room:
+                part, pnums, rows, nums = rows[:room], nums[:room], rows[room:], nums[room:]
+            else:
+                part, pnums, rows = rows, nums, None
+            add_rows(part, pnums)
+            in_block += len(part)
+            count += len(part)
+
+    if first is not None and (nrows is None or nrows > 0):
+        feed([first], [fline])
     while nrows is None or count < nrows:
         b = src.batch()
         if b is None:
@@ -1340,35 +2217,165 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         rows, nums = b
         if nrows is not None and count + len(rows) > nrows:
             rows, nums = rows[:nrows - count], nums[:nrows - count]
-        add_rows(rows, nums)
-        count += len(rows)
+        feed(rows, nums)
 
-    cols = [b.finish() for b in builders]
+    if usecols is not None and width > widest and count:
+        # (with usecols the rows aren't padded: pandas compares its width with the widest row)
+        raise ParserError("Too many columns specified: expected %d and found %d" % (width, widest))
+    if oob:
+        if not count:
+            raise _unsupported("usecols positions past the labels, with no rows")
+        out = [u for u in oob if u >= widest]
+        if len(out) != len(oob):
+            raise _unsupported("usecols positions past the labels, within the data's fields")
+        raise ParserError("Defining usecols with out-of-bounds indices is not allowed. %r are out of bounds." % (out,))
+    cols = finish_all(builders)
     builders = None
+    if blocks:
+        blocks.append(cols)
+        cols = []
+        mixed = []
+        for k in range(len(blocks[0])):
+            parts = [blk[k] for blk in blocks]
+            if any(isinstance(c, _BigBlock) for c in parts):
+                # (a dropped field's blocks, one of integers outside int64 that Sagebrush doesn't build: pandas'
+                # parser makes it uint64 (non-negative, none missing) or object, and warns when the blocks' numpy
+                # dtypes differ and join into object, as for any column: probed, uint64 with int64 is silent, with
+                # str it warns, object with int64 warns, with str it is silent)
+                dts = set("object" if c.dtype is STR else c.dtype for c in parts)
+                # (the joined column holds the integers: never all missing, so the dropped field warns)
+                col = next(c for c in parts if isinstance(c, _BigBlock))
+                mix = len(dts) > 1 and not dts <= {"int64", "uint64", "float64"}
+            else:
+                col, mix = _join_blocks(parts, budget)
+            cols.append(col)
+            # (a dropped field's mixed blocks warn too, by its position)
+            if mix:
+                mixed.append(names_of[k])
+        blocks = None
+        if mixed:
+            mixed.sort(key=lambda m: m[0])
+            warnings.warn("Columns (%s) have mixed types. Specify dtype option on import or set low_memory=False."
+                          % ", ".join("%d" % p if lab is None else "%d: %s" % (p, lab) for p, lab in mixed),
+                          DtypeWarning, stacklevel=4)
+    if extra:
+        if not tail and count:
+            tail = not _missing_or_empty(cols[-1])
+        del cols[len(cols) - len(extra):]
     if not keep:
-        # (no columns kept: no rows either, as pandas': usecols=[] is (0, 0))
+        # (no columns kept: no rows either, as pandas': usecols=[] is (0, 0), an index_col's index empty)
         count = 0
+        if index_col is not None:
+            # (the index's label, None for an unnamed header, and its dtype's empty column)
+            if isinstance(index_col, int):
+                labels[index_col]
+                j = index_col % passed
+            elif index_col in labels:
+                j = labels.index(index_col)
+            else:
+                raise ValueError("Index %s invalid" % index_col)
+            name = None if j in unnamed else labels[j]
+            if isinstance(dtype, dict):
+                # (looked up by the index's name: an unnamed one, None, takes no entry)
+                icol = _empty_column(_index_cast(dtype, labels, name))
+            else:
+                icol = _empty_column(scalar)
+            index = Index(None, name=name)
+            index._pd_col = icol
+            from ._pd_frame import DataFrame
+            return DataFrame._pd_new([], Index([], dtype="object"), index)
+    if count == 0 and (leading or (usecols is None and width > passed and not no_index)):
+        # (no rows read: pandas' empty frame has the labels, and no index)
+        leading = 0
+        index_col = None
+        kept_labels = list(labels)
+        keep = list(range(passed))
+    empty_dt = None
     if count == 0:
-        # (no rows: each column empty, of its forced dtype if it has one, else object, as pandas')
-        cols = [_empty_column(forced_for(j, False)) for j in keep]
+        # (no rows: each column empty, of its forced dtype if it has one, else object, as pandas'; a dict dtype read
+        # by label as _get_empty_meta reads it, its integer keys positions among the columns kept, the index's
+        # included (usecols=[]: among the labels); a column's own label's object entry stays object, as pandas 3.1
+        # gives it, whatever a later position's entry)
+        if isinstance(dtype, dict):
+            clean = _by_label(dtype, kept_labels if keep else labels)
+            empty_dt = lambda lab: _parsed_dtype(resolve_dtype(clean[lab])) if lab in clean else None
 
-    index = default_index(count)
-    if index_col is not None:
+            def empty_col_dt(lab):
+                if lab in dtype and _parsed_dtype(resolve_dtype(dtype[lab])) == "object":
+                    return "object"
+                return empty_dt(lab)
+
+            cols = [_empty_column(empty_col_dt(labels[j])) for j in keep]
+        else:
+            cols = [_empty_column(forced_for(j, False)) for j in keep]
+        cols += [_empty_column(idx_forced)] if leading else []
+    if tail and count:
+        warnings.warn("Length of header or names does not match length of data. This leads to a loss of data with "
+                      "index_col=False.", ParserWarning, stacklevel=4)
+
+    index = None
+    cast = None
+    if leading:
+        icol, name = cols.pop(), None
+        if scalar == "object":
+            # (an implicit index of strings read as object is str, as pandas' Index of them)
+            v = icol._pd_values
+            if any(isinstance(x, str) for x in v) and all(isinstance(x, str) or x != x for x in v):
+                icol = Column(STR, v)
+    elif index_col is not None:
         if isinstance(index_col, int):
-            if not 0 <= index_col < len(kept_labels):
+            if not -len(kept_labels) <= index_col < len(kept_labels):
                 raise IndexError("list index out of range")
-            pos = index_col
+            k = index_col % len(kept_labels)
         else:
             if index_col not in kept_labels:
                 raise ValueError("Index %s invalid" % index_col)
-            pos = kept_labels.index(index_col)
-        index = _range_or_index(cols[pos], kept_labels[pos])
+            k = kept_labels.index(index_col)
+        if isinstance(dtype, dict):
+            # (pandas casts the index with a dict dtype whose integer keys are positions among the columns kept,
+            # Python's indexing, a later entry replacing an earlier: so {-1: 'str'} with index_col=-1 is a str
+            # index, and {'a': 'float64', 0: 'str'} an index of '1.0')
+            cast = _index_cast(dtype, kept_labels, kept_labels[k])
+        icol = cols.pop(k)
+        name = None if keep[k] in unnamed else kept_labels[k]
+        if empty_dt is not None:
+            # (no rows: the index's dtype looked up by its name, None for an unnamed one, as _get_empty_meta)
+            icol = _empty_column(empty_dt(name))
+        del kept_labels[k]
+    if leading or index_col is not None:
+        idx_na_f = na_f
+        if scalar == "object" and count and not leading:
+            # (pandas converts the index column itself: '1' is the integer 1 when dtype='object')
+            icol = _reinfer(icol, budget, na, na_f)
+            idx_na_f = _reinferred_na_f(icol, na_f)
+        # (an explicit index column's numbers equal to a numeric missing-value marker are missing, an integer's
+        # too, as pandas' index conversion; an implicit index isn't converted)
+        if leading:
+            index = _range_or_index(icol, name, False)
+        else:
+            obj = False
+            if (cast is not None and cast is not STR and cast != "object" and count and icol.dtype == "object"
+                    and scalar != "object"
+                    and all(isinstance(x, str) or (isinstance(x, float) and x != x) for x in icol._pd_values)):
+                # (an index of strings read as object, cast to a non-string dtype: pandas' index conversion infers
+                # it again first, so '000' is 0 (False as bool); strings left are its object-to-int refusal)
+                icol = _reinfer(icol, budget, na, na_f)
+                idx_na_f = _reinferred_na_f(icol, na_f)
+                obj = icol.dtype is STR
+            icol = _index_column(icol, not (scalar == "object" and count), idx_na_f, budget)
+            if cast is not None and count:
+                if obj and cast == "int64":
+                    # (pandas' maybe_cast_to_integer_array: numpy's astype calls int() on each value, its error first
+                    # ('False'); when every one converts, the strings aren't equal to the integers)
+                    for x in icol._pd_values:
+                        int(x)
+                    raise ValueError("Trying to coerce object values to integers")
+                icol = _cast_index(icol, cast, budget)
+            # (an index a dict dtype casts is never a RangeIndex: pandas' astype makes an Index)
+            index = _range_or_index(icol, name, False, rng=cast is None)
         index._pd_budget = budget
-        del cols[pos]
-        del kept_labels[pos]
-    from ._pd_frame import DataFrame
-    if header is None and names is None and all_cols and index_col is None:
-        columns = RangeIndex(0, width)
     else:
-        columns = Index(kept_labels) if kept_labels else RangeIndex(0, 0)
+        index = default_index(count)
+    from ._pd_frame import DataFrame
+    columns = Index(kept_labels) if kept_labels else Index([], dtype="object")
     return DataFrame._pd_new(cols, columns, index)

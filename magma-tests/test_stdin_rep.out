@@ -1,0 +1,29 @@
+5
+3
+-5
+3
+9
+<2, 9>
+<1, 9>
+5
+RngIntElt
+53
+abc
+6
+[ 0, 4 ]
+
+>> print rep{ x : x in [5,3,4] | x gt 9 };
+         ^
+Runtime error in { ... }: Could not find a representative
+
+AFTER
+
+>> print rep{ x : x in [] };
+         ^
+Runtime error in { ... }: Could not find a representative
+
+
+>> print rep{ y : y in [1] | 1 };
+         ^
+Runtime error in random/rep construction: Logical expected
+END

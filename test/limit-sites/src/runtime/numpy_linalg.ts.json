@@ -1,0 +1,117 @@
+{
+ "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from \"./nd\"; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "engine/nd's shared memory's declared maximum (4 GiB, 1 GiB or 256 MiB, as much as can be reserved), recorded and reported in np.linalg._kernels(); no limit of ours"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const maxitdivn = maxitr * n; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const thresh = Math.max(tol * sminoa, maxitr * (n * (n * LS_SAFMIN))); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: if (!(n * tol * (smin / smax) <= Math.max(LS_EPS, 0.01 * tol))) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: if (iterdivn >= maxitdivn) return false; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: let smax = Math.abs(D(m)), ll = 0, split = false; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: smax = Math.max(smax, abss, abse); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: finish :: if (!(v <= Number.MAX_VALUE)) linalgError(\"SVD did not converge in Linear Least Squares\"); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: lapy2 :: if (z === 0 || w > Number.MAX_VALUE) return w; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: const safmax = 1 / LS_SAFMIN, rtmin = Math.sqrt(LS_SAFMIN), rtmax = Math.sqrt(safmax / 2); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: const u = Math.min(safmax, Math.max(LS_SAFMIN, f1, g1)), fs = f / u, gs = g / u; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: if (f1 > rtmin && f1 < rtmax && g1 > rtmin && g1 < rtmax) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: [ssmin, ssmax, clt, crt, slt, srt] = [ha, fa, 1, 1, 0, 0]; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: let ft = f, fa = Math.abs(ft), ht = h, ha = Math.abs(h), pmax = 1; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: let ssmin: number, ssmax: number, clt: number, crt: number, slt: number, srt: number; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax = 2; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax = 3; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax === 1 ? fsign(1, csr) * fsign(1, csl) * fsign(1, f) : pmax === 2 ? fsign(1, snr) * fsign(1, csl) * fsign(1, g) : fsign(1, snr) * fsign(1, snl) * fsign(1, h); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: return [fsign(ssmin, tsign * fsign(1, f) * fsign(1, h)), fsign(ssmax, tsign), snr, csr, snl, csl]; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmax = fa * a; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmax = ga; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmin = ssmax = clt = crt = slt = srt = 0; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ }
+}

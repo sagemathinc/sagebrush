@@ -1,0 +1,12 @@
+{
+ "engine/web/src/hmfq.rs ::  :: const MAX_DISC: i64 = 1 << 20; #0": {
+  "class": "3",
+  "owner": "HMF/web",
+  "row": "inv-40"
+ },
+ "engine/web/src/hmfq.rs :: bound :: const MAX_SQUAREFREE: u64 = 1 << 62; #0": {
+  "class": "3",
+  "owner": "HMF/web",
+  "row": "inv-40"
+ }
+}

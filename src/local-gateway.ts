@@ -23,10 +23,11 @@
 // fenceInvariant), which the fence asserts, failing closed.
 import { createHash, createPublicKey, webcrypto } from "crypto";
 import { Worker } from "worker_threads";
+import { fork, type ChildProcess } from "child_process";
 import type { Conn, PairServer } from "./notebook-pair";
 import { waveEnvelopeInvalid, newWaveState, waveDecide, waveRecord, waveRunResult, waveStop } from "./wave-policy";
 import { requestCtrlC } from "./runtime/interrupt";
-import { sessionLimits } from "./limits";
+import { sessionLimits, setSessionLimits } from "./limits";
 import { modeFlag } from "./modes";
 
 const MiB = 1024 * 1024;
@@ -126,6 +127,72 @@ export function workerPort(dir: string, entry: string = require.main?.filename ?
   };
 }
 
+/** The port for a native session (design N1 r3: one native engine session per OS process, its claim never reset):
+ * each Worker in a process of its own, this CLI as a session host (sessionHost below), so the Worker a Stop's
+ * fallback, a restart or a takeover starts claims a new process instead of finding this one's claim taken.  The same
+ * messages both ways (structured clones, the Worker's interrupt words kept in the child); terminate ends the child.
+ * (`observe` sees each child, as workerPort's sees each Worker.) */
+export function processPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (c: ChildProcess) => void): SessionPort {
+  return {
+    start(onMessage, onExit) {
+      // (no SAGEBRUSH_LIMITS: the session limits are the first message, already read and selected here; the child
+      //  reads no limits file of its own, which could differ from, or no longer be, the one this gateway read)
+      const env: NodeJS.ProcessEnv = { ...process.env, SAGEBRUSH_SESSION_HOST: dir };
+      delete env.SAGEBRUSH_LIMITS;
+      const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
+      observe?.(child);
+      // (first, the limits this gateway's Worker would have started with: the session host's Worker starts with them)
+      child.send({ $limits: sessionLimits() });
+      let gone = false;
+      const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
+      child.on("message", (m: any) => {
+        if (m && typeof m === "object" && typeof m.$exit === "string") return exit(m.$exit.slice(0, 200));
+        if (!gone) onMessage(m);
+      });
+      child.on("error", (e: any) => exit(`error: ${String(e?.message ?? e).slice(0, 200)}`));
+      child.on("exit", (code, signal) => exit(`exit ${code ?? signal}`));
+      const send = (m: any) => { if (!gone && child.connected) child.send(m); };
+      return {
+        post: (m) => send(m),
+        interrupt: (upTo) => send({ $interrupt: upTo }),
+        terminate: () => { gone = true; child.kill("SIGKILL"); },
+      };
+    },
+  };
+}
+
+/** A session host (processPort's child: this CLI with SAGEBRUSH_SESSION_HOST set to the notebook's directory): one
+ * Worker as workerPort starts it, its messages relayed to the parent and the parent's to it, a {$interrupt} applied to
+ * the Worker's interrupt words here; the Worker's exit is the host's, and so is the parent going away. */
+export function sessionHost(dir: string): void {
+  const send = (m: any, done?: () => void) => { if (process.connected) process.send!(m, undefined, {}, done); else done?.(); };
+  let h: WorkerHandle | null = null;
+  process.on("message", (m: any) => {
+    // (the parent's first message is its session limits (processPort): the Worker starts only then, with exactly
+    //  those; anything else first is refused by ending this host)
+    if (h === null) {
+      if (!m || typeof m !== "object" || !("$limits" in m)) return void send({ $exit: "error: no session limits" }, () => process.exit(1));
+      const lim = m.$limits;
+      if (lim !== null && !(lim && typeof lim === "object" && typeof lim.text === "string" && (lim.name === null || typeof lim.name === "string"))) {
+        return void send({ $exit: "error: malformed session limits" }, () => process.exit(1));
+      }
+      setSessionLimits(lim === null ? null : { text: lim.text, name: lim.name });
+      h = workerPort(dir).start(
+        (w) => send(w),
+        (why) => send({ $exit: why }, () => process.exit(0)),
+      );
+      return;
+    }
+    if (m && typeof m === "object" && typeof m.$interrupt === "number") h.interrupt(m.$interrupt);
+    else h.post(m);
+  });
+  process.on("disconnect", () => process.exit(0));
+}
+
+/** Whether this process's sessions run on the native engine, and so each in a process of its own: an addon given and
+ * wasm not forced (as the app's engine decides it, app/engine/serve.mjs). */
+export const nativeSessions = (env: NodeJS.ProcessEnv = process.env): boolean => !!env.SAGEBRUSH_ADDON && env.SAGEBRUSH_ENGINE !== "wasm";
+
 // ---- records, runs and the binding
 
 type Outcome = Record<string, unknown> & { status: string };
@@ -199,12 +266,22 @@ export type GatewayOptions = {
   port?: SessionPort; // (tests: a scripted Worker)
   dir?: string; // the notebook's directory (the production port's)
   authHold?: (id: string, conn: Conn) => Promise<void>; // (tests: hold a request, by its socket and id, at its await; none in production)
+  // (the native engine faulted, design N1 r3: called once, after every run ended with the engine_fault outcome; the
+  //  process that hosts this gateway ends itself nonzero once what it sends has been flushed)
+  onEngineFault?: (message: string) => void;
 };
+
+/** A run's outcome when the native engine faulted (design N1 r3's engine_fault, as a run's outcome). */
+const FAULT_OUTCOME = (message: string): Outcome => ({ status: "error", reason: "engine_fault", fault: true, detail: message.slice(0, 120) });
 
 export class LocalGateway {
   readonly server: PairServer;
   readonly port: SessionPort;
   readonly authHold: ((id: string, conn: Conn) => Promise<void>) | null;
+  readonly onEngineFault: ((message: string) => void) | null;
+  // (the native engine's fault, once it happened: this process's addon refuses every call from now on, so no Worker
+  //  is started again here, and every later run is refused with it)
+  faulted: string | null = null;
   binding: Binding | null = null;
   worker: WorkerHandle | null = null;
   workerGen = 0; // the current Worker's generation (L43: any other's messages are dropped)
@@ -228,8 +305,10 @@ export class LocalGateway {
 
   constructor(server: PairServer, opts: GatewayOptions = {}) {
     this.server = server;
-    this.port = opts.port ?? workerPort(opts.dir ?? process.cwd());
+    // (native: each Worker in a process of its own, so a replaced Worker gets the native engine again)
+    this.port = opts.port ?? (nativeSessions() ? processPort(opts.dir ?? process.cwd()) : workerPort(opts.dir ?? process.cwd()));
     this.authHold = opts.authHold ?? null;
+    this.onEngineFault = opts.onEngineFault ?? null;
     this.nonce = b64url(webcrypto.getRandomValues(new Uint8Array(16)));
     this.nonceAt = server.timers.now();
   }
@@ -585,13 +664,14 @@ export class LocalGateway {
   // ---- the Worker
 
   private ensureWorker() {
-    if (this.worker) return;
+    if (this.worker || this.faulted) return;
     const gen = ++this.workerGen;
     this.stats.workersStarted++;
     this.worker = this.port.start((m) => this.fromWorker(gen, m), (why) => this.workerGone(gen, why));
   }
   private fromWorker(gen: number, m: any) {
     if (gen !== this.workerGen) { this.stats.staleOutputs++; return; }
+    if (m && typeof m === "object" && typeof m.engineFault === "string") return this.engineFaulted(m.engineFault);
     if (!m || typeof m !== "object" || typeof m.id !== "number") return;
     if (this.completeWaiter && m.id === this.completeWaiter.workerId && (m.matches !== undefined || m.interrupted || m.error !== undefined)) {
       const w = this.completeWaiter;
@@ -599,6 +679,18 @@ export class LocalGateway {
       return w.done(m);
     }
     this.workerRuns.get(m.id)?.(m);
+  }
+  /** The native engine faulted (src/runtime/engine.ts posts {engineFault}): every run ends with the engine_fault
+   *  outcome, the Worker is ended and never restarted in this process, and the host is told once. */
+  private engineFaulted(message: string) {
+    if (this.faulted !== null) return;
+    this.faulted = message.slice(0, 4096);
+    const w = this.worker;
+    this.worker = null;
+    this.workerGen++; // (its late messages are dropped)
+    w?.terminate();
+    this.endAllRuns(FAULT_OUTCOME(this.faulted));
+    this.onEngineFault?.(this.faulted);
   }
   private workerGone(gen: number, why: string) {
     if (gen !== this.workerGen) return;
@@ -618,7 +710,7 @@ export class LocalGateway {
   /** One run's code to the Worker; its messages become the run's events; resolves to its outcome. */
   private execute(run: Run, code: string, p: any, onEvent: (ev: any) => void): Promise<Outcome | null> {
     const w = this.worker;
-    if (!w) return Promise.resolve({ status: "stopped", reason: "kernel exited" });
+    if (!w) return Promise.resolve(this.faulted !== null ? FAULT_OUTCOME(this.faulted) : { status: "stopped", reason: "kernel exited" });
     const id = this.nextWorkerId++;
     run.workerId = id;
     const mode = typeof p.mode === "string" ? p.mode : "python";

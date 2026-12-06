@@ -1,0 +1,47 @@
+{
+ "engine/py/src/lib.rs :: call_bin :: if list.len() > BIN_MAX_PIECES { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
+ "engine/py/src/lib.rs :: call_bin :: return Err(PyValueError::new_err(format!(\"call_bin: a request in more than {} pieces\", BIN_MAX_PIECES))); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
+ "engine/py/src/lib.rs :: call_bin :: return Err(PyValueError::new_err(format!(\"call_bin: a request of {} bytes, past the frame cap of {}\", total, sagebrush_web::bin_ops::FRAME_CAP))); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
+ "engine/py/src/lib.rs :: call_bin :: total = total.checked_add(b.as_bytes().len()).ok_or_else(|| PyValueError::new_err(\"call_bin: a request past the frame cap\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
+ "engine/py/src/lib.rs :: mpoly_call :: const BIN_MAX_PIECES: usize = 1 << 16; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
+ "engine/py/src/lib.rs :: raster_render :: const RASTER_MAX_FILE_BYTES: usize = 256 << 20; #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O",
+  "row": "inv-31"
+ }
+}

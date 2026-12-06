@@ -92,10 +92,14 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
+  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
+  "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
 export const STEP_REVIEWED = {
+  "1ffc5d5e5fa28eea5ba6597826c6a3f0a1720881784feca04531470be4005cb4":
+    "queue-sweep.yml sweep: gh api (list merge_group runs and the gh-readonly-queue refs, read a run's status, POST its cancel or force-cancel), mktemp, sort, sed, grep, wc, sleep, echo; no checkout, nothing fetched is run",
   "ef0f1bf0cdebcdde1bb92469e1483c5485024719b02aef470ad6b848793f8612":
     "package.json build, tsc -p .: the lockfile's TypeScript compiler, writing the project's own outDir",
   "ceb4003e3c11d63da483c19aa262990603b5ecff2ace08b5ed115818df867d0a":
@@ -148,6 +152,18 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml deploy, recover and record the failure: cat in $( ), if/[ ], printf to $RUNNER_TEMP/outcome.json, node deploy/dev-state.mjs recover (rolls back only this run's version), payload.mjs to $RUNNER_TEMP/payload.json, record.mjs failure, attempt.mjs finish, issue.mjs",
   "44585a72f28021da6eb8a58937e08896f5c977cf0dc52afffbff70b7c0c2b716":
     "the cloud-dev.yml record-stop: jq in $( ), node deploy/payload.mjs to $RUNNER_TEMP/payload.json, record.mjs failure, issue.mjs",
+  // (cloud-dev.yml keys-dev: the keys Worker's DEV deploy, after the site's, every step continue-on-error; it writes no
+  // record and rolls nothing back; issues: write only for a line on the open auto-dev issue)
+  "5fe341ef22afdd580b09963678c8ad8bf2023ef867bd777da28b95bd2becba69":
+    "the cloud-dev.yml keys-dev, the check: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs check (verifies the artifact and the keys Worker's control data, reads only) writing $RUNNER_TEMP/keys/check.json, jq in $( ), echo to $GITHUB_OUTPUT",
+  "edfe3db788dedcbe7e9238823819981c7d972679d8679062e606185d200f8afc":
+    "the cloud-dev.yml keys-dev, cf deploy of the keys Worker: mktemp under $RUNNER_TEMP, mkdir/cp of the artifact's keys-dev output into its .cloudflare, the site Worker's lockfile cf (node_modules/.bin/cf) deploy --prebuilt with no secrets file, logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
+  "3ef80f36fd0330ab72243ca6b8e013b5208ccbdb02916a17f475e3fe9fb37228":
+    "the cloud-dev.yml keys-dev, the read-back: node deploy/keys-dev.mjs readback (Cloudflare's API, GETs of the keys Worker's deployments only), writing $RUNNER_TEMP/keys/readback.json",
+  "911011d72693c61f780ba83f42bd1a14f18b9c778969dec880986164355a2428":
+    "the cloud-dev.yml keys-dev, the health check: node deploy/keys-dev.mjs health (GETs of the keys Worker's /healthz, no credential), writing $RUNNER_TEMP/keys/health.json",
+  "1c8b860a5894c73c920c1b1ce39f2958982fbf3098be88f6477213dcf0a14e30":
+    "the cloud-dev.yml keys-dev, the report: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs report (the summary to $GITHUB_STEP_SUMMARY; on a failure, a comment on the open auto-dev issue, never a new one)",
   "0b74c48bad13141c9dc9f85d0b1705bde1c5e6d65ac1ff8d33356834f161738c":
     "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
   "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
@@ -213,6 +229,10 @@ export const ENV_REVIEWED = {
   PROD_MESSAGE: "the cloud-prod.yml: this run's message on its Worker versions (cf deploy --message)",
   CLOUD_SHA: "the DEV size probe and purge canary: the commit deployed, in their records",
   CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
+  KEYS_NPM: "the cloud-dev.yml keys-dev: the cf CLI install step's outcome, read by keys-dev.mjs report",
+  APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
+  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
+  KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)

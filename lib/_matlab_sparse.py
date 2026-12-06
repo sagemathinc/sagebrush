@@ -472,6 +472,9 @@ def assign(S, args, v):
         J = np.arange(n, dtype=_I) if args[1] is COLON else _m._ivec(args[1], n, 1, True)[0]
         tk = (J.reshape((-1, 1)) * m + I.reshape((1, -1))).reshape(-1)
     if vals.size != 1 and vals.size != tk.size:
+        if vals.size == 0 and len(args) == 1:
+            raise _err("In an assignment  A(I) = B, the number of elements in B and I must be the same.",
+                       "MATLAB:index_assign_element_count_mismatch")
         raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
     # the old nonzeros, where nothing is assigned, and the assigned values (the last one at a place)
     old = _cols(S) * m + S.ir
@@ -511,13 +514,13 @@ def delete(S, args):
             return make(total, 1, k, np.zeros(k.size, dtype=_I), S.pr[keep])
         return make(1, total, np.zeros(k.size, dtype=_I), k, S.pr[keep])
     d = [m, n]
-    which = [k for k in range(2) if not (args[k] is COLON or _m._covers(args[k], d[k]))]
+    which = [k for k, arg in enumerate(args) if arg is not COLON]
+    if len(which) > 1:
+        raise _err("A null assignment can have only one non-colon index.", "MATLAB:badnullassign")
     for k in range(2, len(args)):
         _m._ivec(args[k], 1, k, False)
-    if not which:
+    if not which or which[0] >= 2:
         return zeros(0, n, S)
-    if len(which) > 1:
-        raise _err("A null assignment can have only one non-colon index.", "MATLAB:nullAssignmentNonColonIndex")
     k = which[0]
     R = np.unique(_m._ivec(args[k], d[k], k, False)[0])
     rows, cols = S.ir, _cols(S)

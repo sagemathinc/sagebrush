@@ -1,0 +1,32 @@
+{
+ "src/runtime/re.ts ::  :: const MAXREPEAT = 4294967295; #0": {
+  "class": "coverage",
+  "owner": "pyjs regex",
+  "row": "src-9"
+ },
+ "src/runtime/re.ts :: has :: if (lo >= MAXREPEAT || (hi !== Infinity && hi >= MAXREPEAT)) raise(T.OverflowError, \"the repetition number is too large\"); #0": {
+  "class": "coverage",
+  "owner": "pyjs regex",
+  "row": "src-9"
+ },
+ "src/runtime/re.ts :: jsError :: const sh = Shape.shape(t.src, (msg) => raise(T.NotImplementedError, msg), (msg) => patternError(msg)); #0": {
+  "class": "coverage",
+  "owner": "pyjs regex",
+  "row": "src-9"
+ },
+ "src/runtime/re.ts :: jsError :: raise(T.NotImplementedError, \"this pattern could not be read back after its translation to a JavaScript regular expression (a limit of Sagebrush's re)\"); #0": {
+  "class": "coverage",
+  "owner": "pyjs regex",
+  "row": "src-9"
+ },
+ "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "refuses nothing beyond CPython: the census matches 'max' in maxsplit, re.split's argument, taken by __index__ as CPython's Py_ssize_t converter takes it"
+ },
+ "src/runtime/re.ts :: ssize :: if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
+ }
+}
