@@ -225,6 +225,17 @@ try {
   const left2 = await ev(fenceState);
   ok(node0 === 1 && picked.startsWith("answer = c(42)") && kept1[0] === picked && !kept1[1] && sameNode && left1[0] === "" && left1[1] && kept2[0] === picked && kept2[1] && left2[0] === "" && !left2[1],
     "a selected unlabelled fence keeps its selection and nodes through a mode switch, and is drawn in the new language once the selection leaves it (Python to R and back): " + J({ picked, kept1, sameNode, left1, kept2, left2 }));
+  // (a caret inside the fence: the fence is drawn in the new language and the caret is put back at its place in the text)
+  const caretAt3 = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"); const w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT); const t = w.nextNode(); getSelection().collapse(t, 3); return [t.textContent, getSelection().anchorOffset]; })()`;
+  const caretNow = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"), s = getSelection(); if (!code.contains(s.anchorNode)) return [s.isCollapsed, false]; const r = document.createRange(); r.setStart(code, 0); r.setEnd(s.anchorNode, s.anchorOffset); return [s.isCollapsed, true, r.toString().length, !!code.querySelector(".hf")]; })()`;
+  const carets = [];
+  for (const m of ["r", "python"]) {
+    const set = await ev(caretAt3);
+    await ev(`(sagebrush.notebook.setMode("${m}"), 1)`);
+    carets.push([set, await ev(caretNow)]);
+  }
+  await ev("(getSelection().removeAllRanges(), 1)");
+  ok(carets.every(([, now], i) => now[0] && now[1] && now[2] === 3 && now[3] === (i === 0)), "a caret inside an unlabelled fence keeps its place in the text through a mode switch, and the fence is drawn in the new language, both ways: " + J(carets));
   // (and a selection from the paragraph before into the fence keeps both ends)
   await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "s2", type: "markdown", code: "before\n\n```\nanswer = c(42)\n```\n\nafter" }] })}), 1)`);
   await until(allRendered, 15000);

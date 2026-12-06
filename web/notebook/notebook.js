@@ -2215,29 +2215,43 @@ export function createNotebook(root, opts = {}) {
     : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
     : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
-  // (a fence a selection touches isn't drawn again while it does: its nodes, and so the selection, stay as they are; it
-  // is drawn in the notebook's language once the selection leaves it)
+  // (a fence a selection range covers isn't drawn again while it does: its nodes, and so the selection, stay as they
+  // are; it is drawn in the notebook's language once the selection leaves it. A caret inside a fence drawn again is
+  // put back at the same place in its text)
   const staleFences = new Set();
-  function fenceSelected(code) {
+  function fenceCovered(code) {
     const sel = document.getSelection();
-    // (a caret selects nothing: only a range over some text keeps the fence as it is)
     for (let i = 0; i < (sel?.rangeCount ?? 0); i++) { const r = sel.getRangeAt(i); if (!r.collapsed && r.intersectsNode(code)) return true; }
     return false;
   }
+  function textOffset(el, node, off) {
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEnd(node, off);
+    return r.toString().length;
+  }
+  function textPoint(el, n) {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode()); ) { if (n <= t.length) return [t, n]; n -= t.length; }
+    return [el, el.childNodes.length];
+  }
   function paintFence(code) {
+    const sel = document.getSelection();
+    const caret = sel?.rangeCount === 1 && sel.isCollapsed && code.contains(sel.anchorNode) ? textOffset(code, sel.anchorNode, sel.anchorOffset) : null;
     const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
     code.innerHTML = html;
+    if (caret !== null) sel.collapse(...textPoint(code, caret));
   }
   function rehighlightFences(root) {
     for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
-      if (fenceSelected(code)) staleFences.add(code);
+      if (fenceCovered(code)) staleFences.add(code);
       else paintFence(code);
     }
   }
   const onSelectionChange = () => {
     for (const code of staleFences) {
       if (!code.isConnected) staleFences.delete(code);
-      else if (!fenceSelected(code)) { staleFences.delete(code); paintFence(code); }
+      else if (!fenceCovered(code)) { staleFences.delete(code); paintFence(code); }
     }
   };
   document.addEventListener("selectionchange", onSelectionChange);
