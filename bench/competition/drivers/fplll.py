@@ -6,7 +6,8 @@
 Runs `fplll -a lll -d 0.99 -e 0.51` (fplll's default eta) on the basis. The time
 is the whole process (start, reading and printing the matrix included), as
 fplll offers no in-process timing from the command line; for these sizes
-start-up is a few milliseconds. Same timing rule as the other drivers.
+start-up is a few milliseconds. Same timing rule as the other drivers,
+including BENCH_CAP (seconds, default 300).
 """
 import json
 import os
@@ -14,7 +15,7 @@ import subprocess
 import sys
 import time
 
-CAP, SLOW = 300.0, 10.0
+CAP, SLOW = float(os.environ.get("BENCH_CAP", "300")), 10.0
 FPLLL = os.environ.get("FPLLL", "fplll")
 
 
@@ -43,6 +44,10 @@ def main():
                 doc["results"][pid] = {"status": "error", "error": p.stderr[-500:], "times": times}
                 break
             out = p.stdout
+            if dt > CAP:
+                doc["results"][pid] = {"status": "timeout", "time": dt, "times": times,
+                                       "error": "one run took %.1f s, over the %d s cap" % (dt, CAP)}
+                break
             if len(times) >= 3 or times[0] > SLOW or sum(times) > CAP:
                 rows = [line.strip().strip("[]").split() for line in out.strip().splitlines()]
                 rows = [r for r in rows if r]
