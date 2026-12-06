@@ -1817,6 +1817,11 @@ class Axes:
         # in place, no list of the kept ones, so a long sample needs no more memory than before)
         data = _list(x)
         ws = _list(weights) if weights is not None else None
+        # (float32 data: NumPy's edges for a bin count are float32 and the bin index is found in float32, from the
+        # data's own limits, or with an explicit range in double from the float32 offset)
+        f32 = str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
+            str(getattr(v, "dtype", "")) == "float32" for v in x)
+        kind = ("f32data" if range is None else "f32range") if f32 else None
         lo = hi = None
         for v in data:
             if v == v:
@@ -1825,18 +1830,23 @@ class Axes:
         lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
+            if kind == "f32data":
+                lo, hi = _f32(lo), _f32(hi)
         if isinstance(bins, int):
             # (NumPy's linspace edges, the last exactly hi, so the largest value is counted)
-            edges = _linspace_edges(float(lo), float(hi), bins)
+            edges = _linspace_edges(float(lo), float(hi), bins, kind)
+            # (values kept between the range's own ends, not the edges: an overflowing range's first edge is NaN)
+            first, last = (_f32(lo), _f32(hi)) if f32 else (float(lo), float(hi))
         else:
             edges = [float(b) for b in bins]
+            first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
         nb = len(edges) - 1
         counts = [0.0] * nb
         for i, v in enumerate(data):
             v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
-            if v != v or v < edges[0] or v > edges[-1]:
+            if v != v or v < first or v > last:
                 continue
-            k = _uniform_bin(v, edges, nb) if isinstance(bins, int) else _bisect(edges, v)
+            k = _uniform_bin(v, edges, nb, float(lo), float(hi), kind) if isinstance(bins, int) else _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
@@ -1846,7 +1856,9 @@ class Axes:
                     return a / b
                 return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
             total = sum(counts)
-            counts = [fdiv(fdiv(c, edges[i + 1] - edges[i]), total) for i, c in enumerate(counts)]
+            width = (lambda i: _f32(edges[i + 1] - edges[i])) if f32 and isinstance(bins, int) else (
+                lambda i: edges[i + 1] - edges[i])
+            counts = [fdiv(fdiv(c, width(i)), total) for i, c in enumerate(counts)]
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
             # from the right, anything else true from the left)
@@ -3592,28 +3604,50 @@ def _write(fname, data, text=False):
         f.write(data)
 
 
-def _linspace_edges(lo, hi, n):
+def _f32(v):
+    """v rounded to float32, NumPy's float32 (back as a Python float)"""
+    import struct
+    try:
+        return struct.unpack("f", struct.pack("f", v))[0]
+    except OverflowError:
+        return math.copysign(math.inf, v)
+
+
+def _linspace_edges(lo, hi, n, kind=None):
     """NumPy's linspace(lo, hi, n + 1), the edges of n equal bins (ported from NumPy 2.5.1's linspace and
     histogram, BSD-3-Clause; NOTICE.md): i * ((hi - lo) / n) + lo, the last edge hi itself; refused, as NumPy's
-    histogram refuses them, when two edges coincide"""
-    delta = hi - lo
-    step = delta / n
+    histogram refuses them, when two edges coincide.  For float32 data the edges are float32: every step in
+    float32 from the data's own limits (kind "f32data"), or in double and then rounded (kind "f32range")"""
+    r = _f32 if kind == "f32data" else float
+    delta = r(hi - lo)
+    step = r(delta / n)
     if step == 0:
-        edges = [i / n * delta + lo for i in builtin_range(n + 1)]
+        edges = [r(r(r(i / n) * delta) + lo) for i in builtin_range(n + 1)]
     else:
-        edges = [i * step + lo for i in builtin_range(n + 1)]
+        edges = [r(r(i * step) + lo) for i in builtin_range(n + 1)]
     edges[-1] = hi
+    if kind is not None:
+        edges = [_f32(e) for e in edges]
     if any(edges[i] >= edges[i + 1] for i in builtin_range(n)):
         raise ValueError("Too many bins for data range. Cannot create %d finite-sized bins." % n)
     return edges
 
 
-def _uniform_bin(v, edges, n):
+def _uniform_bin(v, edges, n, lo, hi, kind=None):
     """the bin of v (lo <= v <= hi) among n equal bins, as NumPy's histogram finds it (ported from NumPy 2.5.1,
     BSD-3-Clause; NOTICE.md): the scaled offset truncated, hi in the last bin, then moved by one where it is
-    within an ulp of an edge"""
-    lo, hi = edges[0], edges[-1]
-    k = int((v - lo) / (hi - lo) * n)
+    within an ulp of an edge.  The offset is from the range's own ends (not the edges, whose first is NaN when
+    hi - lo overflows), in float32 for float32 data from its own limits, from a float32 difference otherwise"""
+    if kind == "f32data":
+        f = _f32(_f32(_f32(v - lo) / _f32(hi - lo)) * n)
+    elif kind == "f32range":
+        f = _f32(v - _f32(lo)) / (hi - lo) * n
+    else:
+        f = (v - lo) / (hi - lo) * n
+    if not math.isfinite(f):
+        # (NumPy's cast of a NaN or infinite index to an integer, the most negative one, then its indexing error)
+        raise IndexError("index -9223372036854775808 is out of bounds for axis 0 with size %d" % (n + 1))
+    k = int(f)
     if k == n:
         k -= 1
     if v < edges[k]:
