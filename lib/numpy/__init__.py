@@ -3588,6 +3588,102 @@ def concatenate(arrays, axis=0, out=None, dtype=None):
 concat = concatenate
 
 
+class _AxisConcatenator:
+    """Translates slice objects to concatenation along an axis: the class of
+    np.r_ and np.c_.  Ported from NumPy 2.5.1's lib/_index_tricks_impl.py
+    (AxisConcatenator), BSD-3-Clause; NOTICE.md.  The 'r' and 'c' directives
+    and a string expression make an np.matrix, which Sagebrush does not have:
+    they raise NotImplementedError."""
+    __slots__ = ("axis", "matrix", "ndmin", "trans1d")
+
+    def __init__(self, axis=0, matrix=False, ndmin=1, trans1d=-1):
+        self.axis, self.matrix, self.trans1d, self.ndmin = axis, matrix, trans1d, ndmin
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            raise NotImplementedError("np.r_ of a string expression makes an np.matrix, which is not in Sagebrush")
+        if not isinstance(key, tuple):
+            key = (key,)
+        trans1d, ndmin, axis = self.trans1d, self.ndmin, self.axis
+        objs, result_type_objs = [], []
+        for k, item in enumerate(key):
+            scalar = False
+            if isinstance(item, slice):
+                start = 0 if item.start is None else item.start
+                step = 1 if item.step is None else item.step
+                if isinstance(step, (complexfloating, complex)):
+                    # (a complex step: that many points from start to stop, inclusive)
+                    newobj = linspace(start, item.stop, num=int(abs(step)))
+                else:
+                    newobj = arange(start, item.stop, step)
+                if ndmin > 1:
+                    newobj = array(newobj, copy=None, ndmin=ndmin)
+                    if trans1d != -1:
+                        newobj = swapaxes(newobj, -1, trans1d)
+            elif isinstance(item, str):
+                if k != 0:
+                    raise ValueError("special directives must be the first entry.")
+                if item in ("r", "c"):
+                    raise NotImplementedError("np.r_[%r, ...] makes an np.matrix, which is not in Sagebrush" % item)
+                if "," in item:
+                    vec = item.split(",")
+                    try:
+                        axis, ndmin = [int(x) for x in vec[:2]]
+                        if len(vec) == 3:
+                            trans1d = int(vec[2])
+                        continue
+                    except Exception as e:
+                        raise ValueError("unknown special directive %r" % (item,)) from e
+                try:
+                    axis = int(item)
+                    continue
+                except (ValueError, TypeError) as e:
+                    raise ValueError("unknown special directive") from e
+            elif type(item) in (int, float, complex, bool, bytes, memoryview) or isinstance(item, generic):
+                scalar = True
+                newobj = item
+            else:
+                item_ndim = ndim(item)
+                newobj = array(item, copy=None, subok=True, ndmin=ndmin)
+                if trans1d != -1 and item_ndim < ndmin:
+                    # (a lower-dimensional item's own axes moved to trans1d, the new ones around them)
+                    k2 = ndmin - item_ndim
+                    k1 = trans1d
+                    if k1 < 0:
+                        k1 += k2 + 1
+                    defaxes = list(range(ndmin))
+                    newobj = transpose(newobj, defaxes[:k1] + defaxes[k2:] + defaxes[k1:k2])
+            objs.append(newobj)
+            result_type_objs.append(item if scalar else newobj.dtype)
+        if result_type_objs:
+            final_dtype = result_type(*result_type_objs)
+            objs = [array(obj, copy=None, subok=True, ndmin=ndmin, dtype=final_dtype) for obj in objs]
+        return concatenate(tuple(objs), axis=axis)
+
+    def __len__(self):
+        return 0
+
+
+class _RClass(_AxisConcatenator):
+    """np.r_: concatenation along the first axis (slices are ranges)."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, 0)
+
+
+class _CClass(_AxisConcatenator):
+    """np.c_: 1-D items stacked as columns, concatenated along the last axis."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, -1, ndmin=2, trans1d=0)
+
+
+r_ = _RClass()
+c_ = _CClass()
+
+
 def stack(arrays, axis=0, out=None):
     arrs = [asarray(a) for a in arrays]
     if not arrs:
