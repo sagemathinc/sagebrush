@@ -2254,3 +2254,37 @@ test("native engine fault: the run ends engine_fault, the Worker is ended and ne
     assert.equal(t.port.workers.length, workers, "no Worker started by a restart");
   } finally { await t.s.close(); }
 });
+
+// ================= a chunk's kind (#2577): the run's error and its value go on with their stream events
+
+test("output kinds: a run's error ({exception, mark}) and value ({result, mark}) go on with their events; malformed ones are dropped, the text stays (gateway.py's test_output_kind_carried, the same cases)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const r = await admitRun(t, b, "req-1");
+    const on = (m: any) => t.port.last().onMessage({ id: r.workerId, ...m });
+    on({ stream: "stderr", text: "Traceback...\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 3 });
+    on({ stream: "stdout", text: "2\n", result: true, mark: 4 });
+    on({ stream: "stdout", text: "plain\n" });
+    on({ stream: "stderr", text: "a\n", exception: { ename: 7, evalue: "x" }, mark: 5 }); // (ename not a string)
+    on({ stream: "stdout", text: "b\n", result: "yes", mark: 6 }); // (result not true)
+    on({ stream: "stdout", text: "c\n", result: true, mark: true }); // (a boolean is no mark)
+    on({ stream: "stderr", text: "d\n", exception: { ename: "E".repeat(100), evalue: "v".repeat(5000) }, mark: 0 });
+    on({ display: { "text/plain": "M" }, result: true });
+    on({ display: { "text/plain": "D" } });
+    r.finish();
+    await until(() => t.s.gateway.binding!.runs.get("req-1")!.outcome !== null, "the run ended");
+    const ev = t.s.gateway.binding!.runs.get("req-1")!.events.filter((e: any) => e.type === "stream" || e.type === "display").map(({ seq, ...e }: any) => e);
+    assert.deepEqual(ev, [
+      { type: "stream", name: "stderr", text: "Traceback...\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 3 },
+      { type: "stream", name: "stdout", text: "2\n", result: true, mark: 4 },
+      { type: "stream", name: "stdout", text: "plain\n" },
+      { type: "stream", name: "stderr", text: "a\n" },
+      { type: "stream", name: "stdout", text: "b\n" },
+      { type: "stream", name: "stdout", text: "c\n", result: true },
+      { type: "stream", name: "stderr", text: "d\n", exception: { ename: "E".repeat(64), evalue: "v".repeat(4096) } },
+      { type: "display", data: { "text/plain": "M" }, result: true },
+      { type: "display", data: { "text/plain": "D" } },
+    ]);
+  } finally { await t.s.close(); }
+});

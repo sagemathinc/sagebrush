@@ -107,6 +107,46 @@ def test_values_output_errors():
     assert out == "10\n", out
 
 
+def test_error_and_value_marked():
+    # (the run's error and its value are said apart, as src/notebook-session.ts's tagged: each chunk of a traceback
+    #  carries exception {ename, evalue} and one mark; a value's text carries result and its own mark; printed text,
+    #  display() and show() carry nothing, so the page saves Jupyter's error, execute_result and streams)
+    k = kernel()
+
+    def msgs(rid):
+        with k.cv:
+            return [m for m in k.msgs if m.get("id") == rid and ("stream" in m or "display" in m)]
+
+    k.run("print('p')\n6 * 7")
+    ms = msgs("r%d" % k.n)
+    assert [(m["out"], m.get("result"), "exception" in m) for m in ms] == [("p\n", None, False), ("42\n", True, False)], ms
+    first = ms[1]["mark"]
+    k.run("6 * 7")
+    ms = msgs("r%d" % k.n)
+    assert ms[0].get("result") is True and ms[0]["mark"] > first, ms  # (two values in a row: two outputs)
+    _, err, _, done = k.run("raise ValueError('bad')")
+    ms = msgs("r%d" % k.n)
+    assert ms and all(m["stream"] == "stderr" and m["exception"] == {"ename": "ValueError", "evalue": "bad"} for m in ms), ms
+    assert len({m["mark"] for m in ms}) == 1 and "ValueError: bad" in err and done.get("ename") == "ValueError", (ms, done)
+    # (a long one: every chunk tagged, the same mark, its evalue clipped, each line within the wire's bound)
+    k.run("raise ValueError('x' * 200000)")
+    ms = msgs("r%d" % k.n)
+    assert len(ms) > 2 and len({m["mark"] for m in ms}) == 1, len(ms)
+    assert all(m["exception"] == {"ename": "ValueError", "evalue": "x" * 4096} for m in ms)
+    assert max(len(json.dumps(m)) for m in ms) <= 64 * 1024 + 1024, max(len(json.dumps(m)) for m in ms)
+    # (an error whose str() raises: an empty evalue, still the error)
+    k.run("class E(Exception):\n    def __str__(self):\n        raise RuntimeError\nraise E()")
+    ms = msgs("r%d" % k.n)
+    assert ms and all(m["exception"] == {"ename": "E", "evalue": ""} for m in ms), ms
+    # (a rich value: its display says result; display() and a value's show() don't)
+    k.run("class R:\n    def _repr_html_(self):\n        return '<b>r</b>'\ndisplay(R())\nR()")
+    ms = msgs("r%d" % k.n)
+    assert [("display" in m, m.get("result")) for m in ms] == [(True, None), (True, True)], ms
+    k.run("shown = __pyjs_display__(R())")  # (show()'s path; a statement, so no value of its own)
+    ms = msgs("r%d" % k.n)
+    assert [("display" in m, m.get("result")) for m in ms] == [(True, None)], ms
+
+
 def test_sage_mode():
     k = kernel()
     out, err, _, done = k.run("2^10", mode="sage")

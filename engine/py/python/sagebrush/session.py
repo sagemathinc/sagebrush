@@ -332,11 +332,14 @@ class _Capture:
     changes under the sender's lock (and, in the main thread, within a
     Ctrl-C hold).  The reply keeps the first REPLY_HEAD and last REPLY_TAIL
     characters (both streams, as printed), with exact per-stream counts in
-    characters and UTF-8 bytes."""
+    characters and UTF-8 bytes.  A write may carry a tag (a run's error,
+    {"exception": {ename, evalue}, "mark": n}, or its value, {"result": True,
+    "mark": n}): it is sent in messages of its own, each with the tag, so the
+    page keeps it as Jupyter's error or execute_result."""
 
     def __init__(self, sender, rid=None):
         self.sender, self.rid = sender, rid  # (rid: the request's id, echoed in every chunk)
-        self.buf, self.pending = [], 0   # [[stream, [text, ...]]] not yet sent; their bytes
+        self.buf, self.pending = [], 0   # [[stream, [text, ...], tag]] not yet sent; their bytes
         self.head = ""
         self.tail, self.tail_n = [], 0
         self.chars = {"stdout": 0, "stderr": 0}
@@ -350,7 +353,7 @@ class _Capture:
     def stream(self, name):
         return _Stream(self, name)
 
-    def write(self, text, stream="stdout"):
+    def write(self, text, stream="stdout", tag=None):
         if not isinstance(text, str):
             raise TypeError("write() argument must be str, not %s" % type(text).__name__)
         if not text:
@@ -374,20 +377,23 @@ class _Capture:
                 if self.tail_n > 2 * REPLY_TAIL:
                     t = "".join(self.tail)[-REPLY_TAIL:]
                     self.tail, self.tail_n = [t], len(t)
-            if self.buf and self.buf[-1][0] == stream:
+            if self.buf and self.buf[-1][0] == stream and self.buf[-1][2] is tag:
                 self.buf[-1][1].append(text)
             else:
-                self.buf.append([stream, [text]])
+                self.buf.append([stream, [text], tag])
             self.pending += n
             if self.pending >= WIRE_MAX:
                 self._flush()
         return len(text)
 
-    def _piece(self, stream, text):
+    def _message(self, stream, text, tag):
+        return {"out": text, "stream": stream, "id": self.rid, **tag} if tag else {"out": text, "stream": stream, "id": self.rid}
+
+    def _piece(self, stream, text, tag=None):
         """The longest prefix of text whose message fits WIRE_MAX bytes."""
         k = min(len(text), WIRE_MAX)
         while True:
-            size = len(self.sender.dumps({"out": text[:k], "stream": stream, "id": self.rid})) + 1  # (ASCII: escaped)
+            size = len(self.sender.dumps(self._message(stream, text[:k], tag))) + 1  # (ASCII: escaped)
             if size <= WIRE_MAX or k == 1:
                 return k
             k = max(1, min(k - 1, k * (WIRE_MAX - 64) // size))
@@ -400,9 +406,9 @@ class _Capture:
     def _flush(self):
         while self.buf:
             seg = self.buf[0]
-            stream, text = seg[0], "".join(seg[1])
+            stream, text, tag = seg[0], "".join(seg[1]), seg[2]
             seg[1] = [text]
-            k = self._piece(stream, text)
+            k = self._piece(stream, text, tag)
             piece = text[:k]
 
             def committed(seg=seg, text=text, k=k, piece=piece):
@@ -413,7 +419,7 @@ class _Capture:
                     seg[1] = [text[k:]]
                 self.pending -= len(piece.encode("utf-8", "surrogatepass"))
 
-            self.sender.send({"out": piece, "stream": stream, "id": self.rid}, committed)
+            self.sender.send(self._message(stream, piece, tag), committed)
 
     def text(self):
         tail = "".join(self.tail)[-REPLY_TAIL:]

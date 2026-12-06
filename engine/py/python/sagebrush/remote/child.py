@@ -13,8 +13,14 @@ In:
 Out:
     {ready: true, python: "3.x.y", pid}
     {id, start: true}
-    {out: text, stream: "stdout" | "stderr", id}     (session._Capture's chunks, each line <= 64 KiB)
-    {id, display: {mime: data}}                     (a value's MIME bundle; each at most DISPLAY_MAX)
+    {out: text, stream: "stdout" | "stderr", id, exception?, result?, mark?}
+                                                    (session._Capture's chunks, each line <= 64 KiB; `exception`:
+                                                    {ename, evalue}, the text is the run's error's traceback;
+                                                    `result`: true, the text is the run's value; `mark`: which
+                                                    one, the same number in each chunk of one, as
+                                                    src/notebook-session.ts says them)
+    {id, display: {mime: data}, result?}            (a MIME bundle, each at most DISPLAY_MAX; `result`: the run's
+                                                    value, not a display() call's)
     {id, done: true, ms, error?: true, ename?}     (ename: the exception's type name, KeyboardInterrupt for a Stop)
     {id, matches: [...], prefix}                    (completion)
 SIGINT interrupts the running code (KeyboardInterrupt, the Rust engines too).
@@ -31,6 +37,7 @@ import time
 
 DISPLAY_MAX = 768 * 1024  # (one display's JSON: a relay frame is at most 1 MiB, with its envelope)
 FLUSH_S = 0.05            # (printed output goes out at most every 50 ms while code runs)
+EVALUE_MAX = 4096         # (an error's str() as its evalue, clipped: it goes with each chunk of its traceback)
 _NAME = re.compile(r"^[^\W\d]\w*$")
 _SEED = re.compile(r"^[0-9a-fA-F]{64}$")
 _CELL = re.compile(r"^[A-Za-z0-9]+$")
@@ -81,9 +88,17 @@ class _Kernel:
         self.out = None
         self.seeded = False
         self.sage = False
+        self.marks = 0  # (one number per tagged write in this kernel: two values in a row are two outputs)
 
     # ---- output
-    def display_bundle(self, bundle):
+    def tagged(self, text, stream, tag):
+        """text written as the run's error or its value: in messages of its own, each with tag and its mark."""
+        self.out.flush()
+        self.marks += 1
+        self.out.write(text, stream, {**tag, "mark": self.marks})
+        self.out.flush()
+
+    def display_bundle(self, bundle, result=False):
         try:
             text = json.dumps(bundle)
         except (TypeError, ValueError):
@@ -95,7 +110,7 @@ class _Kernel:
             bundle = {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}
         if self.out is not None:
             self.out.flush()
-        self.sender.send({"id": self.rid, "display": bundle})
+        self.sender.send({"id": self.rid, "display": bundle, "result": True} if result else {"id": self.rid, "display": bundle})
 
     def display(self, *objs):
         """builtins.display, as Jupyter's."""
@@ -107,11 +122,14 @@ class _Kernel:
                 b.setdefault("text/plain", repr(v))
                 self.display_bundle(b)
 
-    def show_value(self, v, mode):
+    def show_value(self, v, mode, result=False):
+        """v shown: the run's value when result (its last expression's), else a display (show(), IPython.display)."""
         b = _bundle(v)
         if b is not None:
             b.setdefault("text/plain", repr(v))
-            self.display_bundle(b)
+            self.display_bundle(b, result)
+        elif result and self.out is not None:
+            self.tagged(self.text_of(v, mode) + "\n", "stdout", {"result": True})
         else:
             sys.stdout.write(self.text_of(v, mode) + "\n")
 
@@ -217,7 +235,7 @@ class _Kernel:
                         v = eval(compile(ast.Expression(last.value), "<cell>", "eval"), self.ns)
                         if v is not None:
                             self.ns["_"] = v
-                            self.show_value(v, mode)
+                            self.show_value(v, mode, result=True)
                     self.figures()
                 except KeyboardInterrupt:
                     error, ename = True, "KeyboardInterrupt"
@@ -225,7 +243,12 @@ class _Kernel:
                 except BaseException as e:  # (SystemExit too: the kernel survives)
                     error, ename = True, type(e).__name__
                     text = _format_exception(e, e.__traceback__)
-                    sys.stderr.write(re.sub(r"\b_cell_[A-Za-z0-9]+(?=_\w)", "", text) + "\n")
+                    try:
+                        evalue = str(e)
+                    except Exception:
+                        evalue = ""
+                    self.tagged(re.sub(r"\b_cell_[A-Za-z0-9]+(?=_\w)", "", text) + "\n", "stderr",
+                                {"exception": {"ename": ename[:64], "evalue": evalue[:EVALUE_MAX]}})
         except KeyboardInterrupt:
             error, ename = True, "KeyboardInterrupt"
         finally:

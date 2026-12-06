@@ -119,6 +119,26 @@ def summary(o):
     return s if enc(s) <= GATEWAY_LIMITS["summary"] else frame_text({"status": str(o["status"])[:32]})
 
 
+EVALUE_MAX = 4096  # (sagebrush.remote.child's: an error's evalue as a stream event carries it)
+
+
+def _output_kind(m):
+    """A child's chunk's kind, for its stream event: the run's error ({exception: {ename, evalue}, mark}) or its value
+    ({result: true, mark}), as src/local-gateway.ts passes them on; anything malformed is dropped (the text stays)."""
+    mark = m.get("mark")
+    mark = mark if isinstance(mark, int) and not isinstance(mark, bool) and 0 < mark < 2 ** 53 else None
+    x = m.get("exception")
+    if isinstance(x, dict) and isinstance(x.get("ename"), str) and isinstance(x.get("evalue"), str):
+        k = {"exception": {"ename": x["ename"][:64], "evalue": x["evalue"][:EVALUE_MAX]}}
+    elif m.get("result") is True:
+        k = {"result": True}
+    else:
+        return {}
+    if mark is not None:
+        k["mark"] = mark
+    return k
+
+
 # ---- the kernel, behind a port (tests inject a scripted one that speaks the same messages)
 
 class ChildPort:
@@ -841,9 +861,10 @@ class Gateway:
             if m.get("start"):
                 return on_event({"type": "start"})
             if isinstance(m.get("stream"), str):
-                return on_event({"type": "stream", "name": "stderr" if m["stream"] == "stderr" else "stdout", "text": str(m.get("out", ""))})
+                return on_event({"type": "stream", "name": "stderr" if m["stream"] == "stderr" else "stdout", "text": str(m.get("out", "")),
+                                 **_output_kind(m)})
             if "display" in m:
-                return on_event({"type": "display", "data": m["display"]})
+                return on_event({"type": "display", "data": m["display"], **({"result": True} if m.get("result") is True else {})})
             if m.get("done"):
                 self.worker_runs.pop(wid, None)  # (resolved just below: not dropped)
                 ms = m.get("ms") if isinstance(m.get("ms"), (int, float)) and not isinstance(m.get("ms"), bool) else 0

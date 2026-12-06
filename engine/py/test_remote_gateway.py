@@ -1353,6 +1353,60 @@ async def test_ename_carried():
 
 
 @aio
+async def test_output_kind_carried():
+    # (a chunk's kind, the run's error or its value, goes on with its stream event, as src/local-gateway.ts's
+    #  outputKind; a malformed one is dropped and its text stays; a value's display says result)
+    port = Scripted(auto=False)
+    s, c, gw, p = await bound(port)
+    p.frame("g.run", {"b": "b1"}, run_body("r1"))
+    await settle()
+    h = port.h.on_message
+    h({"id": 1, "start": True})
+    h({"id": 1, "out": "Traceback...\n", "stream": "stderr", "exception": {"ename": "ValueError", "evalue": "bad"}, "mark": 3})
+    h({"id": 1, "out": "2\n", "stream": "stdout", "result": True, "mark": 4})
+    h({"id": 1, "out": "plain\n", "stream": "stdout"})
+    h({"id": 1, "out": "a\n", "stream": "stderr", "exception": {"ename": 7, "evalue": "x"}, "mark": 5})  # (ename not a string)
+    h({"id": 1, "out": "b\n", "stream": "stdout", "result": "yes", "mark": 6})  # (result not true)
+    h({"id": 1, "out": "c\n", "stream": "stdout", "result": True, "mark": True})  # (a bool is no mark)
+    h({"id": 1, "out": "d\n", "stream": "stderr", "exception": {"ename": "E" * 100, "evalue": "v" * 5000}, "mark": 0})
+    h({"id": 1, "display": {"text/plain": "M"}, "result": True})
+    h({"id": 1, "display": {"text/plain": "D"}})
+    h({"id": 1, "done": True, "ms": 2})
+    await settle()
+    ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display")]
+    assert ev == [
+        {"type": "stream", "name": "stderr", "text": "Traceback...\n", "exception": {"ename": "ValueError", "evalue": "bad"}, "mark": 3},
+        {"type": "stream", "name": "stdout", "text": "2\n", "result": True, "mark": 4},
+        {"type": "stream", "name": "stdout", "text": "plain\n"},
+        {"type": "stream", "name": "stderr", "text": "a\n"},
+        {"type": "stream", "name": "stdout", "text": "b\n"},
+        {"type": "stream", "name": "stdout", "text": "c\n", "result": True},
+        {"type": "stream", "name": "stderr", "text": "d\n", "exception": {"ename": "E" * 64, "evalue": "v" * G.EVALUE_MAX}},
+        {"type": "display", "data": {"text/plain": "M"}, "result": True},
+        {"type": "display", "data": {"text/plain": "D"}},
+    ], ev
+
+
+@aio
+async def test_real_kernel_error_and_value_marked():
+    s, c, gw, p = await real()
+    try:
+        p.frame("g.run", {"b": "b1"}, run_body("r1", code="print('hi')\n1 + 1"))
+        await until(lambda: gw.binding.runs["r1"].outcome)
+        st = [e for e in events_of(gw, "r1") if e["type"] == "stream"]
+        assert [(e["text"], e.get("result")) for e in st] == [("hi\n", None), ("2\n", True)], st
+        assert isinstance(st[1].get("mark"), int) and st[1]["mark"] > 0, st
+        p.frame("g.run", {"b": "b1"}, run_body("r2", code="raise ValueError('bad')"))
+        await until(lambda: gw.binding.runs["r2"].outcome)
+        st = [e for e in events_of(gw, "r2") if e["type"] == "stream"]
+        assert st and all(e["name"] == "stderr" and e.get("exception") == {"ename": "ValueError", "evalue": "bad"} for e in st), st
+        assert len({e["mark"] for e in st}) == 1 and st[0]["mark"] != 0, st
+        assert "ValueError: bad" in "".join(e["text"] for e in st), st
+    finally:
+        gw.shutdown()
+
+
+@aio
 async def test_real_kernel_sage_and_complete():
     s, c, gw, p = await real()
     try:

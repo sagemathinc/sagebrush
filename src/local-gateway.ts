@@ -271,6 +271,21 @@ export type GatewayOptions = {
   onEngineFault?: (message: string) => void;
 };
 
+const EVALUE_MAX = 4096; // (engine/py/python/sagebrush/remote/child.py's: an error's evalue as a stream event carries it)
+// (a session's chunk's kind, for its stream event: the run's error ({exception: {ename, evalue}, mark}) or its value
+//  ({result: true, mark}), src/notebook-session.ts tagged, so the page saves them as Jupyter's error and
+//  execute_result; anything malformed is dropped, the text stays; gateway.py's _output_kind, the same)
+export function outputKind(m: any): Record<string, unknown> {
+  const mark = Number.isSafeInteger(m?.mark) && m.mark > 0 ? m.mark : null;
+  const x = m?.exception;
+  let k: Record<string, unknown>;
+  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") k = { exception: { ename: x.ename.slice(0, 64), evalue: x.evalue.slice(0, EVALUE_MAX) } };
+  else if (m?.result === true) k = { result: true };
+  else return {};
+  if (mark !== null) k.mark = mark;
+  return k;
+}
+
 /** A run's outcome when the native engine faulted (design N1 r3's engine_fault, as a run's outcome). */
 const FAULT_OUTCOME = (message: string): Outcome => ({ status: "error", reason: "engine_fault", fault: true, detail: message.slice(0, 120) });
 
@@ -722,8 +737,8 @@ export class LocalGateway {
     return new Promise((resolve) => {
       this.workerRuns.set(id, (m) => {
         if (m.start) return onEvent({ type: "start" });
-        if (typeof m.stream === "string") return onEvent({ type: "stream", name: m.stream === "stderr" ? "stderr" : "stdout", text: String(m.text ?? "") });
-        if (m.display) return onEvent({ type: "display", data: m.display });
+        if (typeof m.stream === "string") return onEvent({ type: "stream", name: m.stream === "stderr" ? "stderr" : "stdout", text: String(m.text ?? ""), ...outputKind(m) });
+        if (m.display) return onEvent({ type: "display", data: m.display, ...(m.result === true ? { result: true } : {}) });
         if (m.clear) return onEvent({ type: "clear" });
         if (m.interact) return onEvent({ type: "stream", name: "stderr", text: "(interactive controls aren't shown from a remote kernel yet)\n" });
         if (m.skipped) { this.workerRuns.delete(id); return resolve({ status: "refused", reason: "cancelled" }); }

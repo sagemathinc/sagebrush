@@ -14,8 +14,9 @@ os._exit, a crash) is started again at the next run, which says so.
 What it maps (Jupyter's iopub, for the run's own request only):
     stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
-    execute_result                          -> {id, display: bundle}   (each at most child.DISPLAY_MAX)
-    error                                   -> its traceback on stderr, then {id, done, error, ename}
+    execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
+    error                                   -> its traceback on stderr, each piece with {exception: {ename,
+                                               evalue}, mark} (child.py's tag), then {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
 Sage mode: a kernel whose language is Sage (sagemath's) is sent the cell as written; any other is sent it
@@ -44,6 +45,7 @@ from sagebrush.remote.child import DISPLAY_MAX, _CELL, _NAME, _SEED
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
 OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
+TAGGED_PIECE = OUT_PIECE - 8 * 1024  # (a traceback's pieces: room in the line for its tag, an evalue of at most 4096)
 IPC_PATH_MAX = 100  # (an ipc socket's path, under AF_UNIX's 104-108 bytes with the port's digits)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -92,6 +94,7 @@ class JupyterKernel:
         self.language = (self.spec.language or "").lower()
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
+        self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
         self.start()
 
     def start(self):
@@ -271,9 +274,10 @@ class JupyterKernel:
             msg["ename"] = (ename or "Exception")[:64]
         self.send(msg)
 
-    def _out(self, text, stream, rid):
-        for i in range(0, len(text), OUT_PIECE):
-            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid})
+    def _out(self, text, stream, rid, tag=None):
+        n = TAGGED_PIECE if tag else OUT_PIECE
+        for i in range(0, len(text), n):
+            self.send({"out": text[i:i + n], "stream": stream, "id": rid, **(tag or {})})
 
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
@@ -298,10 +302,16 @@ class JupyterKernel:
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
-                self.send({"id": rid, "display": _cap(c.get("data", {}))})
+                msg = {"id": rid, "display": _cap(c.get("data", {}))}
+                if t == "execute_result":
+                    msg["result"] = True
+                self.send(msg)
             elif t == "error":
                 tb = "\n".join(c.get("traceback") or ["%s: %s" % (ename, c.get("evalue", ""))])
-                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid)
+                self.marks += 1
+                tag = {"exception": {"ename": str(c.get("ename") or "Exception")[:64], "evalue": str(c.get("evalue", ""))[:4096]},
+                       "mark": self.marks}
+                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag)
         try:
             reply = self.kc.get_shell_msg(timeout=5)
             while reply.get("parent_header", {}).get("msg_id") != mid:
