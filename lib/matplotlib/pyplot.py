@@ -131,7 +131,8 @@ def _first_dim_shape(v):
     return tuple(np.atleast_1d(a).shape)
 
 
-def _list(v):
+def _list(v, keep_none=False):
+    """v as a list of floats (its rows kept as lists); keep_none keeps a None in it (plot's coordinates, a gap)"""
     if v is None:
         return None
     if isinstance(v, (int, float)):
@@ -139,7 +140,7 @@ def _list(v):
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
         v = tolist()
-    return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
 
 
 def _given_data(given, drawn):
@@ -1367,14 +1368,15 @@ class Axes:
                         g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         out = []
         for x, y, fmt in groups:
-            ys = _list(y)
+            # (a None among the coordinates kept, as matplotlib's object array, read back as given and drawn as a gap)
+            ys = _list(y, keep_none=True)
             if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
                 cols = list(zip(*ys))
-                xs0 = _list(x) if x is not None else list(range(len(ys)))
+                xs0 = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
                 for col in cols:
                     out.extend(self.plot(xs0, list(col), fmt, **kw))
                 continue
-            xs = _list(x) if x is not None else list(range(len(ys)))
+            xs = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
             fc, fm, fl = _parse_fmt(fmt)
             ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))

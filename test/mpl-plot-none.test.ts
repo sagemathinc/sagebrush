@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// plot with None among the coordinates (test/mpl_plot_none_cases.py), against what Matplotlib 3.11.1 printed for the
+// same program (CPython 3.14.10, NumPy 2.5.1): the line reads back the None as given and the axis limits leave it out.
+const TEST = __dirname + "/../../test/";
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+const expected = "y None inf [(['0.0', '1.0', '2.0'], ['0.0', None, 'inf']), (-0.055, 0.055), (-0.055, 0.055)]\ny None first [(['0.0', '1.0', '2.0'], [None, '1.0', '2.0']), (0.95, 2.05), (0.95, 2.05)]\ny all None [(['0.0', '1.0'], [None, None]), (-0.055, 0.055), (-0.055, 0.055)]\nx None [(['0.0', None, '2.0'], ['1.0', '2.0', '3.0']), (-0.1, 2.1), (0.9, 3.1)]\ny only [(['0.0', '1.0', '2.0'], ['3.0', None, '5.0']), (-0.1, 2.1), (2.9, 5.1)]\nmarker only [(['0.0', '1.0', '2.0'], ['1.0', None, '3.0']), (-0.1, 2.1), (0.9, 3.1)]\nobject array [(['0.0', '1.0', '2.0'], ['1.0', None, '3.0']), (-0.1, 2.1), (0.9, 3.1)]\n2-D y [(['0.0', '1.0'], ['1.0', '2.0']), (['0.0', '1.0'], [None, '3.0']), (-0.05, 1.05), (0.9, 3.1)]\ntuple [(['0.0', '1.0', '2.0'], ['1.0', None, '2.0']), (-0.1, 2.1), (0.95, 2.05)]\n";
+
+test("plot keeps a None among the coordinates, as Matplotlib's", () => {
+  assert.equal(run([TEST + "mpl_plot_none_cases.py"]), expected);
+});
+
+test("a None coordinate is drawn as a gap in the line, as a NaN is", () => {
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+for v in (None, float("nan")):
+    plt.figure()
+    plt.plot([0, 1, 2, 3], [0, 1, v, 3])
+    print(re.findall(r'<path d="([^"]*)"[^>]*stroke="#1f77b4"', plt.gcf()._svg()))`]);
+  const [none, nan] = out.trim().split("\n");
+  assert.equal(none, nan);
+  assert.equal((none.match(/M/g) || []).length, 2);
+});
