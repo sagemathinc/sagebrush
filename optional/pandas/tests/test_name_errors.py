@@ -137,24 +137,30 @@ case("public-slots", lambda: [(lambda e, r: ("name" in e.__dict__, "obj" in e.__
     raised(o, "no_such_name"), __import__("pickle").loads(__import__("pickle").dumps(raised(o, "no_such_name"))))
     for o in (pd, s, df, df.columns)])
 
-# (a hinted error with attributes set (a caller's _hint and _pd_hint among them) and a note added: all kept through
-# pickle, copy.copy and copy.deepcopy, as pandas'; of pandas.errors, the module and an object)
-def tagged(o):
+# (a hinted error with attributes set (a caller's own under the hooks' names, old and new, among them) and a note
+# added: all kept through pickle, copy.copy and copy.deepcopy, as pandas'; of pandas.errors, the module and an object.
+# A caller's value under a hook's name replaces the hook, so the hint goes: the error is as pandas' then)
+def tagged(o, hooks_too=True):
     e = raised(o, "review_no_such_name")
     e.review_tag = {"record": 42}
     e._hint = "retry with column x"
     e._pd_hint = "a caller's own"
+    if hooks_too:
+        e._sagebrush_hint = "a caller's third"
+        e._pd_missing_hint = ["a caller's fourth"]
     e.add_note("load step failed")
     return e
 
 
-def kept_row(o, f):
-    r = f(tagged(o))
+def kept_row(o, f, hooks_too=True):
+    r = f(tagged(o, hooks_too))
     return (type(r) is builtins.AttributeError, getattr(r, "review_tag", None), r.__dict__.get("_hint"),
-            r.__dict__.get("_pd_hint"), getattr(r, "__notes__", None), r.name, "not in Sagebrush" in str(r))
+            r.__dict__.get("_pd_hint"), r.__dict__.get("_sagebrush_hint"), r.__dict__.get("_pd_missing_hint"),
+            getattr(r, "__notes__", None), r.name, "not in Sagebrush" in str(r))
 
 
 for how, f in (("pickle", lambda e: __import__("pickle").loads(__import__("pickle").dumps(e))),
                ("copy", lambda e: __import__("copy").copy(e)),
                ("deepcopy", lambda e: __import__("copy").deepcopy(e))):
     case("kept." + how, lambda: [kept_row(o, f) for o in (pd.errors, pd, s, df, df.columns)])
+    case("kept-hint." + how, lambda: [kept_row(o, f, False) for o in (pd.errors, pd, s, df, df.columns)])

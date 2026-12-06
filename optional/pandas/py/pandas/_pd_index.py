@@ -9,7 +9,7 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
-from ._pd_errors import unsupported_name, NotInSagebrushYet, context
+from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing, infer
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
@@ -228,7 +228,7 @@ class Index(object):
             raise context(AttributeError("'%s' object has no attribute '%s'" % (t.__name__, name)), name, self)
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
         e = context(NotInSagebrushYet("'%s' object has no attribute '%s'" % (_OWN_CLASSES[t], name)), name, self)
-        e._pd_missing_hint = _OWN_CLASSES[t]
+        e._pd_missing_hint = _OWN_HINTS[t]
         raise e
 
     __str__ = __repr__
@@ -397,6 +397,7 @@ class RangeIndex(Index):
 
 # (the classes defined here, by identity, and their names: a miss on one of them says it is not in Sagebrush yet)
 _OWN_CLASSES = {Index: "Index", DatetimeIndex: "DatetimeIndex", RangeIndex: "RangeIndex"}
+_OWN_HINTS = {t: hint("pandas." + n) for t, n in _OWN_CLASSES.items()}
 
 
 def default_index(n):

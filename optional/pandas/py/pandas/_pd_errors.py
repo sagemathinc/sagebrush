@@ -27,13 +27,11 @@ class AttributeError(_BuiltinAttributeError):
     that a traceback reads as CPython's; the hint is made only when it is shown, so hasattr() costs no more."""
     __module__ = "builtins"
     # (name and obj: the builtin's slots, out of the instance dict, as CPython's)
-    _pd_missing_hint = _sagebrush_hint = None
 
     def __str__(self):
-        # (_pd_missing_hint: missing()'s; _sagebrush_hint: the runtime's, from __sagebrush_missing__)
-        s, h = _BuiltinAttributeError.__str__(self), self._pd_missing_hint or self._sagebrush_hint
-        if isinstance(h, str):
-            h = hint("pandas." + h)
+        # (_pd_missing_hint: missing()'s; _sagebrush_hint: the runtime's, from __sagebrush_missing__; each a Hook, so
+        # that a caller's own attribute of either name is never taken for one)
+        s, h = _BuiltinAttributeError.__str__(self), _hook(self, "_pd_missing_hint") or _hook(self, "_sagebrush_hint")
         return s if h is None else s + h(self.name)
 
     def __repr__(self):
@@ -41,10 +39,10 @@ class AttributeError(_BuiltinAttributeError):
 
     def __reduce__(self):
         # (pickled and copied as the builtin it is named for, with the message as shown: a plain AttributeError, as
-        # pandas'; its instance dict kept (an attribute set on it, its __notes__) and its name, the hint's hooks and
-        # obj not, as the core library's)
+        # pandas'; its instance dict kept (an attribute set on it, its __notes__, a caller's own value under a hook's
+        # name) and its name, the hint's hooks (by their type, never by name) and obj not, as the core library's)
         state = {k: v for k, v in _BuiltinAttributeError.__getstate__(self).items()
-                 if k not in ("_pd_missing_hint", "_sagebrush_hint", "obj", "args")}
+                 if k not in ("obj", "args") and not (k in _HOOK_NAMES and type(v) is Hook)}
         state["name"] = self.name
         return (_BuiltinAttributeError, (str(self),), state)
 
@@ -60,13 +58,30 @@ def context(e, name, obj):
     return e
 
 
-def hint(what):
-    """__sagebrush_missing__ for pandas' module or class `what`: the hint for a public name it lacks"""
-    def h(name):
+class Hook:
+    """__sagebrush_missing__ for pandas' module or class `what`: called with a public name it lacks, the hint"""
+    __slots__ = ("what",)
+
+    def __init__(self, what):
+        self.what = what
+
+    def __call__(self, name):
         return (": %s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python,"
-                " or the search box)" % (what, name, name))
-    h.error = NotInSagebrushYet
-    return h
+                " or the search box)" % (self.what, name, name))
+
+
+Hook.error = NotInSagebrushYet
+_HOOK_NAMES = ("_pd_missing_hint", "_sagebrush_hint")
+
+
+def hint(what):
+    return Hook(what)
+
+
+def _hook(e, name):
+    """the hook e holds under `name`, or None: only a Hook counts, a caller's own value of that name doesn't"""
+    h = (_BuiltinAttributeError.__getstate__(e) or {}).get(name)
+    return h if type(h) is Hook else None
 
 
 def missing(message, h, name, obj=None):
