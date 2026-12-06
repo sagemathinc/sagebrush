@@ -199,13 +199,31 @@ class Line2D:
         if orig:
             p = self._prim
             return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
-        return self._processed()[0]
+        return self._cached("x")[0]
 
     def get_ydata(self, orig=True):
         if orig:
             p = self._prim
             return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
-        return self._processed()[1]
+        return self._cached("y")[1]
+
+    def _cached(self, axis):
+        # (matplotlib's processed data is cached: made when the line is first read or first set, made again only when
+        # the coordinate read has been set since; reading x after a new y returns the x cached)
+        p = self._prim
+        if getattr(p, "_proc", None) is None or axis in getattr(p, "_stale", set()):
+            p._proc = self._processed()
+            p._stale = set()
+        return p._proc
+
+    def _mark_stale(self, axis):
+        p = self._prim
+        if getattr(p, "_proc", None) is None:
+            try:
+                p._proc = self._processed()
+            except ValueError:
+                p._proc = None
+        p._stale = getattr(p, "_stale", set()) | {axis}
 
     def _processed(self):
         # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
@@ -229,12 +247,14 @@ class Line2D:
 
     def set_xdata(self, x):
         # (drawn as before; the values as given kept for get_xdata)
+        self._mark_stale("x")
         p = self._prim
         p.xs = [None if v is None else float(v) for v in _list(x)]
         p._xgiven = list(p.xs)
 
     def set_ydata(self, y):
         # (drawn as before; the values as given kept for get_ydata)
+        self._mark_stale("y")
         p = self._prim
         p.ys = [None if v is None else float(v) for v in _list(y)]
         p._ygiven = list(p.ys)

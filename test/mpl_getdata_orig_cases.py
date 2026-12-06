@@ -54,4 +54,27 @@ def bcast(setter):
 print("orig=False one x", repr(bcast(lambda l: l.set_xdata([7]))))
 print("orig=False one y", repr(bcast(lambda l: l.set_data([1, 2, 3], [9]))))
 print("orig=False lengths 3 and 2", repr(bcast(lambda l: l.set_data([1, 2, 3], [9, 10]))))
-case("orig truth value", lambda ax: ax.plot([0, 1, 2], [3, 4, 5])[0].get_ydata(orig=bool([1])) is not None)
+import numpy as np
+case("orig an array", lambda ax: ax.plot([0, 1, 2], [3, 4, 5])[0].get_ydata(orig=np.array([True, False])))
+print("cached x after a new y", repr(bcast(lambda l: (l.set_data([7], [3]), l.get_xdata(orig=False), l.set_ydata([3, 4, 5])))))
+
+
+def order(ax):
+    (l,) = ax.plot([7], [3])
+    l.set_ydata([3, 4, 5])
+    first = vals(l.get_xdata(orig=False))
+    y = vals(l.get_ydata(orig=False))
+    return [first, y, vals(l.get_xdata(orig=False))]
+
+
+case("x read before and after y", order)
+
+
+def swapped(ax):
+    (l,) = ax.plot([3], [7])
+    l.set_xdata([3, 4, 5])
+    return [vals(l.get_ydata(orig=False)), vals(l.get_xdata(orig=False)), vals(l.get_ydata(orig=False))]
+
+
+case("swapped", swapped)
+case("x after an incompatible y", lambda ax: (lambda l: (l.set_ydata([9, 10]), vals(l.get_xdata(orig=False))))(ax.plot([1, 2, 3], [4, 5, 6])[0]))
