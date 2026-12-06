@@ -884,10 +884,10 @@ function raiseMissing(msg: string, h: any, name: string, o: any): never {
   const plain = h === undefined || name.startsWith("_") || h.$submodules?.includes(name);
   const e = newException(plain ? T.AttributeError : h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
   missingNameObj(e, name, o);
-  // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _hint)
+  // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _sagebrush_hint)
   if (!plain) {
     if (h.$notYet === true) Object.defineProperty(e, "$hint", { value: h, writable: true, enumerable: false, configurable: true });
-    else e._hint = h;
+    else e._sagebrush_hint = h;
   }
   if (handledExceptions.length !== 0) setContext(e);
   throw e;

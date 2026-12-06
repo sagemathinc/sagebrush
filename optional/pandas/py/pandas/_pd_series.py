@@ -734,7 +734,7 @@ class Series(object):
             raise context(AttributeError("'Series' object has no attribute '%s'" % name), name, self)
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
         e = context(NotInSagebrushYet("'Series' object has no attribute '%s'" % name), name, self)
-        e._pd_hint = _HINT
+        e._pd_missing_hint = _HINT
         raise e
 
     # --- selection ---------------------------------------------------------

@@ -137,19 +137,21 @@ case("public-slots", lambda: [(lambda e, r: ("name" in e.__dict__, "obj" in e.__
     raised(o, "no_such_name"), __import__("pickle").loads(__import__("pickle").dumps(raised(o, "no_such_name"))))
     for o in (pd, s, df, df.columns)])
 
-# (a hinted error with an attribute set and a note added: both kept through pickle, copy.copy and copy.deepcopy, as
-# pandas'; of pandas.errors, the module and an object)
+# (a hinted error with attributes set (a caller's _hint and _pd_hint among them) and a note added: all kept through
+# pickle, copy.copy and copy.deepcopy, as pandas'; of pandas.errors, the module and an object)
 def tagged(o):
     e = raised(o, "review_no_such_name")
     e.review_tag = {"record": 42}
+    e._hint = "retry with column x"
+    e._pd_hint = "a caller's own"
     e.add_note("load step failed")
     return e
 
 
 def kept_row(o, f):
     r = f(tagged(o))
-    return (type(r) is builtins.AttributeError, getattr(r, "review_tag", None), getattr(r, "__notes__", None),
-            r.name, "not in Sagebrush" in str(r))
+    return (type(r) is builtins.AttributeError, getattr(r, "review_tag", None), r.__dict__.get("_hint"),
+            r.__dict__.get("_pd_hint"), getattr(r, "__notes__", None), r.name, "not in Sagebrush" in str(r))
 
 
 for how, f in (("pickle", lambda e: __import__("pickle").loads(__import__("pickle").dumps(e))),

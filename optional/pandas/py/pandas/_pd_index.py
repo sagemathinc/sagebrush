@@ -228,7 +228,7 @@ class Index(object):
             raise context(AttributeError("'%s' object has no attribute '%s'" % (t.__name__, name)), name, self)
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
         e = context(NotInSagebrushYet("'%s' object has no attribute '%s'" % (_OWN_CLASSES[t], name)), name, self)
-        e._pd_hint = _OWN_CLASSES[t]
+        e._pd_missing_hint = _OWN_CLASSES[t]
         raise e
 
     __str__ = __repr__

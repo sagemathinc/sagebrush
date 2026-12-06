@@ -1863,10 +1863,10 @@ export function notYetMissing(msg: any, name: any, mod: any): any {
   const plain = typeof name !== "string" || h === undefined || h === null || name.startsWith("_") || h.$submodules?.includes(name);
   const e = plain ? T.AttributeError(msg) : Ty.NotYetError(msg);
   missingNameObj(e, name, mod ?? null);
-  // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _hint)
+  // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _sagebrush_hint)
   if (!plain) {
     if (h.$notYet === true) Object.defineProperty(e, "$hint", { value: h, writable: true, enumerable: false, configurable: true });
-    else e._hint = h;
+    else e._sagebrush_hint = h;
   }
   return e;
 }
