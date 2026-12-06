@@ -414,3 +414,19 @@ for rot in (90, 45, 15):
     plt.close("all")`]);
   assert.equal(out, "[90.0] True True True True\n[45.0] True True True True\n[15.0] True True True True\n");
 });
+
+test("a long turned left label beside a twin's label overflowing the figure moves the plot by half the twin's room at most: the plot on the canvas", () => {
+  // (the review of #4926 at ec2301ca: on a 3x3-inch figure, a 44-character minor label turned 15 degrees on the left
+  // and a twin's label longer than the figure; matplotlib 3.11.1 draws the line on the canvas. In master's place the
+  // plot is at x=8 and the twin's label starts at 34, 266 units on the canvas; bringing the turned label onto the
+  // canvas would take more than that, so the plot moves by half of it, 133: the plot from 141, the twin's from 167)
+  const out = run(["-c", PANELS + `
+fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
+ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
+ax.set_yticks([]); ax.set_yticks([.35], ["Pre-treatment systolic blood pressure (mmHg)"], minor=True, rotation=15)
+tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["Mean temperature during calibration (°C)"])
+svg, (b, *_) = panels(fig)
+x = float(re.search(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>Mean', svg)[1])
+print(turned(svg, "Pre-treatment systolic blood pressure (mmHg)"), round(b[0], 2), b[2], b[0] + b[2] <= 300, x)`]);
+  assert.equal(out, "[15.0] 141.0 20.0 True 167.0\n");
+});

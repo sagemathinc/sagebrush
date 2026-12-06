@@ -2438,11 +2438,13 @@ class Panel:
             # pushes it right only by the room the right labels leave on the canvas in master's place (each ends 4
             # units inside its room, an upright one where its measured width ends), so no label drawn whole there moves
             # off it; if they overflow there, only as far as brings the turned labels, which end 4 units inside their
-            # room, onto the canvas (4 units in at most): nothing beside the canvas's left edge. A right extra moves
-            # nothing)
+            # room, onto the canvas (4 units in at most; nothing beside the canvas's left edge), and by half the room
+            # the right labels, 6 units out, have on the canvas there at most: the plot stays on the canvas and they
+            # keep half of what they show there. A right extra moves nothing)
+            fig = (getattr(self, "_fig", None) or (math.inf,))[0]
             reach = max(right - 4, self._twin_right(w, h, top, bottom, reach=True))
-            slack = (getattr(self, "_fig", None) or (math.inf,))[0] - (x + left - el + 20 + reach)
-            left -= el - min(el, slack if slack >= 0 else max(el - x, 0.0))
+            slack = fig - (x + left - el + 20 + reach)
+            left -= el - min(el, slack if slack >= 0 else max(min(el - x, (fig - (x + left - el + 26)) / 2), 0.0))
         return left, right
 
     def _upright_reach(self, yt, lo, hi, log):
