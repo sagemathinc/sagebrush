@@ -115,6 +115,22 @@ def _parse_fmt(fmt):
     return color, marker, ls
 
 
+def _first_dim_shape(v):
+    """the shape matplotlib's plot checks for x or y: the value as a NumPy array, at least 1-D (a scalar is (1,)); a
+    sized value NumPy here doesn't read as a sequence (an array.array, a deque, a dict's values or keys, integers past
+    2**53) by its length"""
+    import numpy as np
+    if isinstance(v, np.ndarray):
+        return tuple(np.atleast_1d(v).shape)
+    try:
+        a = np.asarray(v)
+    except (TypeError, ValueError, NotImplementedError, OverflowError):
+        a = None
+    if a is None or (a.ndim == 0 and hasattr(v, "__len__") and not isinstance(v, (str, bytes))):
+        return (len(v),) if hasattr(v, "__len__") else (len(_list(v)),)
+    return tuple(np.atleast_1d(a).shape)
+
+
 def _list(v):
     if v is None:
         return None
@@ -1301,6 +1317,40 @@ class Axes:
 
     # ---------------------------------------------------------------- plots
     def plot(self, *args, **kw):
+        # (an alias given with its name is matplotlib's TypeError, before anything is made)
+        if "color" in kw and "c" in kw:
+            raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        args = list(args)
+        groups = []
+        while args:
+            a = args.pop(0)
+            if args and not isinstance(args[0], str):
+                x, y = a, args.pop(0)
+            else:
+                x, y = None, a
+            fmt = args.pop(0) if args and isinstance(args[0], str) else ""
+            groups.append((x, y, fmt))
+        # (every x, y pair checked first, as matplotlib's _plot_args: a pair whose first dimensions differ is its
+        # ValueError before any line is added or any limit held)
+        def refused(k, message):
+            # (matplotlib makes the earlier groups' lines, unadded, before this group's error: each one that would
+            # take the cycle's color has taken it)
+            # (a color= or c= keyword decides, None too, over a format's color, as matplotlib's)
+            keyed = "color" in kw or "c" in kw
+            explicit = kw.get("color", kw.get("c")) is not None
+            for x0, y0, fmt0 in groups[:k]:
+                if not explicit and (keyed or _parse_fmt(fmt0)[0] is None):
+                    s0 = _first_dim_shape(y0)
+                    self._ci += s0[1] if len(s0) > 1 else 1
+            raise ValueError(message)
+
+        for k, (x, y, fmt) in enumerate(groups):
+            if y is None:
+                refused(k, "x, y, and format string must not be None")
+            if x is not None:
+                sx, sy = _first_dim_shape(x), _first_dim_shape(y)
+                if sx[:1] != sy[:1]:
+                    refused(k, "x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
         # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
         # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -1315,16 +1365,6 @@ class Axes:
                     if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                      and g._opts.get(a + "max") is None):
                         g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
-        args = list(args)
-        groups = []
-        while args:
-            a = args.pop(0)
-            if args and not isinstance(args[0], str):
-                x, y = a, args.pop(0)
-            else:
-                x, y = None, a
-            fmt = args.pop(0) if args and isinstance(args[0], str) else ""
-            groups.append((x, y, fmt))
         out = []
         for x, y, fmt in groups:
             ys = _list(y)
