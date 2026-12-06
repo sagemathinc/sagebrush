@@ -130,10 +130,27 @@ def _parse_fmt(fmt):
 
 
 def _step_expand(xs, ys, where):
-    """the vertices a step line is drawn through: where 'post' each value holds until the next x, else ('pre') each
-    value holds from the previous x"""
+    """the vertices a step line is drawn through: where 'post' each value holds until the next x, 'mid' from halfway
+    to the previous x to halfway to the next, else ('pre') each value holds from the previous x"""
     sx, sy = [], []
-    for i in builtin_range(min(len(xs), len(ys))):
+    n = min(len(xs), len(ys))
+    if where == "mid" and n:
+        # (matplotlib's pts_to_midstep: the jumps halfway between the x values, the ends the first and last)
+        def half(a, b):
+            # (a 2-D x's rows halfway, value by value)
+            if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+                return [half(p, q) for p, q in zip(a, b)]
+            try:
+                return (a + b) / 2
+            except TypeError:
+                return None
+        sx, sy = [xs[0]], [ys[0]]
+        for i in builtin_range(1, n):
+            m = half(xs[i - 1], xs[i])
+            sx += [m, m]
+            sy += [ys[i - 1], ys[i]]
+        return sx + [xs[n - 1]], sy + [ys[n - 1]]
+    for i in builtin_range(n):
         if i == 0:
             sx.append(xs[0])
             sy.append(ys[0])
@@ -228,6 +245,48 @@ def _column(rows, j):
     import numpy as np
     numeric = all(isinstance(v, (int, float, np.number)) for r in rows for v in r)
     return [float(v) if numeric else v for v in (r[j if len(r) > 1 else 0] for r in rows)]
+
+
+def _plot_shape(v):
+    """the shape matplotlib's plot reads for x or y: NumPy's, else for a plain list of rows NumPy here reads only by
+    its length (integers past 2**53) the number of rows and of the first row's values (an array-like is NumPy's)"""
+    s = _first_dim_shape(v)
+    if len(s) == 1 and isinstance(v, (list, tuple)) and not hasattr(v, "__array__") and not hasattr(v, "tolist") \
+            and v and isinstance(v[0], (list, tuple)):
+        s = (len(v), len(v[0]))
+    return s
+
+
+def _plot_lines(sx, sy):
+    """how many lines plot makes of an x and a y of shapes sx and sy: one per column, none for no columns"""
+    ncx, ncy = (sx[1] if len(sx) > 1 else 1), (sy[1] if len(sy) > 1 else 1)
+    return max(ncx, ncy) if ncx and ncy else 0
+
+
+def _rows(v):
+    """plot's x or y with each row that is a NumPy array of one or more dimensions as a list (a list of NumPy rows is
+    a 2-D array to NumPy); anything else as it is"""
+    if isinstance(v, (list, tuple)) and any(getattr(t, "ndim", 0) >= 1 and hasattr(t, "tolist") for t in v):
+        return [t.tolist() if getattr(t, "ndim", 0) >= 1 and hasattr(t, "tolist") else t for t in v]
+    return v
+
+
+def _plot_groups(args):
+    """plot's positional arguments as (x, y, fmt) groups, x None when not given, as matplotlib's _process_plot_var_args
+    reads them; and the indices of the groups whose x was given as None"""
+    args, groups, none_x = list(args), [], set()
+    while args:
+        a = args.pop(0)
+        if args and not isinstance(args[0], str):
+            x, y = a, args.pop(0)
+            if x is None:
+                # (an x given as None: matplotlib's ValueError, not the indices)
+                none_x.add(len(groups))
+        else:
+            x, y = None, a
+        fmt = args.pop(0) if args and isinstance(args[0], str) else ""
+        groups.append((None if x is None else _rows(x), _rows(y), fmt))
+    return groups, none_x
 
 
 def _list(v, keep_none=False):
@@ -438,8 +497,9 @@ class Line2D:
         if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
             sx, sy = _step_expand(p._xgiven, p._ygiven, where)
             # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
-            # isn't a number (a date) as given)
+            # isn't a number (a date) as given; its markers at the data points)
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
+            p.marker_xs, p.marker_ys = ([_step_vertex(v) for v in g] for g in (p._xgiven, p._ygiven))
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -1520,24 +1580,7 @@ class Axes:
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
     # ---------------------------------------------------------------- plots
-    def plot(self, *args, **kw):
-        # (an alias given with its name is matplotlib's TypeError, before anything is made)
-        if "color" in kw and "c" in kw:
-            raise TypeError("Got both 'color' and 'c', which are aliases of one another")
-        args = list(args)
-        groups = []
-        none_x = set()
-        while args:
-            a = args.pop(0)
-            if args and not isinstance(args[0], str):
-                x, y = a, args.pop(0)
-                if x is None:
-                    # (an x given as None: matplotlib's ValueError, not the indices)
-                    none_x.add(len(groups))
-            else:
-                x, y = None, a
-            fmt = args.pop(0) if args and isinstance(args[0], str) else ""
-            groups.append((x, y, fmt))
+    def _check_plot_groups(self, groups, none_x, kw):
         # (every x, y pair checked first, as matplotlib's _plot_args: a pair whose first dimensions differ is its
         # ValueError before any line is added or any limit held)
         def refused(k, message):
@@ -1548,8 +1591,9 @@ class Axes:
             explicit = kw.get("color", kw.get("c")) is not None
             for x0, y0, fmt0 in groups[:k]:
                 if not explicit and (keyed or _parse_fmt(fmt0)[0] is None):
-                    s0 = _first_dim_shape(y0)
-                    self._ci += s0[1] if len(s0) > 1 else 1
+                    sy0 = _plot_shape(y0)
+                    sx0 = _plot_shape(x0) if x0 is not None else sy0[:1]
+                    self._ci += _plot_lines(sx0, sy0)
             raise ValueError(message)
 
         for k, (x, y, fmt) in enumerate(groups):
@@ -1563,10 +1607,22 @@ class Axes:
                             "Input could not be cast to an at-least-1D NumPy array" if x is None else
                             "setting an array element with a sequence. The requested array has an inhomogeneous shape "
                             "after %d dimensions. The detected shape was %r + inhomogeneous part." % (len(detected), detected))
-            if x is not None:
-                sx, sy = _first_dim_shape(x), _first_dim_shape(y)
-                if sx[:1] != sy[:1]:
-                    refused(k, "x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
+            sy = _plot_shape(y)
+            sx = _plot_shape(x) if x is not None else sy[:1]
+            if sx[:1] != sy[:1]:
+                refused(k, "x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
+            if len(sx) > 2 or len(sy) > 2:
+                refused(k, "x and y can be no greater than 2D, but have shapes %s and %s" % (sx, sy))
+            ncx, ncy = (sx[1] if len(sx) > 1 else 1), (sy[1] if len(sy) > 1 else 1)
+            if ncx > 1 and ncy > 1 and ncx != ncy:
+                refused(k, "x has %d columns but y has %d columns" % (ncx, ncy))
+
+    def plot(self, *args, **kw):
+        # (an alias given with its name is matplotlib's TypeError, before anything is made)
+        if "color" in kw and "c" in kw:
+            raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        groups, none_x = _plot_groups(args)
+        self._check_plot_groups(groups, none_x, kw)
         # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
         # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -1585,11 +1641,18 @@ class Axes:
         for x, y, fmt in groups:
             # (a None among the coordinates kept, as matplotlib's object array, read back as given and drawn as a gap)
             ys = _list(y, keep_none=True)
-            if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
-                cols = list(zip(*ys))
-                xs0 = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
-                for col in cols:
-                    out.extend(self.plot(xs0, list(col), fmt, **kw))
+            sy = _plot_shape(y)
+            sx = _plot_shape(x) if x is not None else (len(ys),)
+            if len(sx) > 1 or len(sy) > 1:
+                # (a 2-D x or y: one line per column, a single column used with each of the other's, as matplotlib's
+                # _plot_args; none for an array with no columns)
+                xs0 = _list(x, keep_none=True) if x is not None else list(builtin_range(len(ys)))
+                xcols = [[r[j] for r in xs0] for j in builtin_range(sx[1])] if len(sx) > 1 else [xs0]
+                ycols = [[r[j] for r in ys] for j in builtin_range(sy[1])] if len(sy) > 1 else [ys]
+                if xcols and ycols:
+                    for j in builtin_range(max(len(xcols), len(ycols))):
+                        out.extend(self.plot(xcols[j % len(xcols)], ycols[j % len(ycols)], fmt, scalex=scalex,
+                                             scaley=scaley, **kw))
                 continue
             xs = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
             fc, fm, fl = _parse_fmt(fmt)
@@ -2348,13 +2411,44 @@ class Axes:
         return ErrorbarContainer((data, tuple(caplines), tuple(barlines)), has_xerr=xe is not None, has_yerr=ye is not None)
 
     def step(self, x, y, *args, where="pre", **kw):
+        # (the arguments read as plot reads them, every group checked before any line is drawn, as matplotlib's step
+        # passes them all to plot; more groups each stepped, an x not given the indices)
+        if "color" in kw and "c" in kw:
+            raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        # (step's x and y are always data, a string y too; its format and any more groups follow)
+        fmt0 = args[0] if args and isinstance(args[0], str) else ""
+        more, more_none = _plot_groups(args[1 if fmt0 else 0:])
+        groups = [(_rows(x), _rows(y), fmt0)] + more
+        none_x = ({0} if x is None else set()) | {k + 1 for k in more_none}
+        self._check_plot_groups(groups, none_x, kw)
+        if len(groups) > 1:
+            out = []
+            for gx, gy, gfmt in groups:
+                # (an x not given: the indices of y's rows, one for a single value)
+                gx = list(builtin_range(_plot_shape(gy)[0])) if gx is None else gx
+                out += self.step(gx, gy, *([gfmt] if gfmt else []), where=where, **kw)
+            return out
+        x, y, fmt = groups[0]
+        fmt = (fmt,) if fmt else ()
         xs, ys = _list(x), _list(y)
         sx, sy = _step_expand(xs, ys, where)
-        lines = self.plot(sx, sy, *args, **kw)
         # (the lines read back the data as given, as matplotlib's, whose drawstyle draws the steps; a 2-D x or y one
-        # line per column, each its own column)
-        cols = isinstance(ys[0], (list, tuple)) if ys else False
-        xcols = isinstance(xs[0], (list, tuple)) if xs else False
+        # line per column, each its own column. plot is given a rectangular 2-D x's vertices as floats (a value
+        # that isn't one, a date, None), each line then drawn through its columns' steps; an x or y with no rows as
+        # it is, its columns kept)
+        cols, xcols = len(_plot_shape(y)) > 1, len(_plot_shape(x)) > 1
+
+        def number(v):
+            f = _step_vertex(v)
+            return f if f is None or isinstance(f, float) else None
+
+        if not xs:
+            px = x
+        elif xcols:
+            px = [[number(v) for v in r] for r in sx]
+        else:
+            px = sx
+        lines = self.plot(px, sy if ys else y, *fmt, **kw)
         for j, l in enumerate(lines):
             p = l._prim
             p._step_where = where
@@ -2365,6 +2459,8 @@ class Axes:
             if xcols or cols:
                 # (each line drawn through its own columns' steps)
                 l._restep()
+            # (its markers at the data points, not the steps' corners, as matplotlib's drawstyle draws only the line)
+            p.marker_xs, p.marker_ys = ([number(v) for v in g] for g in (p._xgiven, p._ygiven))
         return lines
 
     def stem(self, x, y=None, **kw):
