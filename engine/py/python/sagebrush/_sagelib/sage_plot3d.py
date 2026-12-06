@@ -640,7 +640,8 @@ class Graphics3d:
         # (any other _html (a subclass's method, an instance attribute, a descriptor's) is the HTML, as before: read
         # once from the instance, as self._html() reads it)
         h = self._html
-        html = viewer_html(scene, svg, title) if getattr(h, "__func__", None) is Graphics3d._html else h()
+        html = (viewer_html(scene, svg, title) if getattr(h, "__func__", None) is Graphics3d._html
+                and getattr(h, "__self__", None) is self else h())
         return {SCENE_MIME: scene, "image/svg+xml": svg, "text/html": html, "text/plain": repr(self)}
 
     def show(self, **options):

@@ -164,6 +164,10 @@ class D(p3.Graphics3d):
     _html = Desc()
 prims = p3.line3d([(0, 0, 0), (1, 1, 1)])._primitives
 print(Inst(prims)._repr_mimebundle_()["text/html"], D(prims)._repr_mimebundle_()["text/html"])
+source = p3.line3d([(0, 0, 0), (7, 8, 9)], title="Source figure")
+class Preview(p3.Graphics3d):
+    _html = source._html
+print("Source figure" in Preview(prims, title="Destination figure")._repr_mimebundle_()["text/html"])
 A, B, C = (0, 0, 0), (1, 1, 1), (2, 0, 1)
 class Odd(list):
     def __iter__(self):
@@ -181,6 +185,7 @@ print(struct.pack(">d", p3._significant([x], 5, p3._r)[0]).hex(), p3._f1((0.25,)
   assert.equal(out, [
     "<!-- branded -->",
     "<p>instance</p> <p>descriptor</p>",
+    "True",
     "[[0, 0, 0, 2.0, 0, 1.0, 2.0, 0, 1.0, 1.0, 1.0, 1.0]]",
     "TypeError can only concatenate tuple (not \"list\") to tuple",
     "7ff8000000000000 0.2",
