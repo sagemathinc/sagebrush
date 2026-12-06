@@ -1,5 +1,5 @@
 {
-  "about": "make test's tiers (scripts/test.mjs). `make test` runs every Linux job of ci.yml except full_only; `make test-full` runs them all. minutes: each job's measured time on one lane of a 32-vCPU VM (the night run's master control, Dec 4 2026), which packs the lanes; a job not listed weighs its ci.yml timeout. Moving a job between tiers, or deleting a test, is a line in ci/test-ledger.md. linux_only: jobs that read Linux's /proc, so they don't run on macOS (CI runs them on Linux).",
+  "about": "make test's tiers (scripts/test.mjs). `make test` runs every Linux job of ci.yml except full_only; `make test-full` runs them all. minutes: each job's measured time on one lane of a 32-vCPU VM (the night run's master control, Dec 4 2026), which packs the lanes; a job not listed weighs its ci.yml timeout. Moving a job between tiers, or deleting a test, is a line in ci/test-ledger.md. linux_only: jobs that read Linux's /proc, so they don't run on macOS (CI runs them on Linux). alone: jobs that calibrate against the machine's own timing, run on 4 cores no lane uses (or, under 8 cores, after every lane and retry), so another lane's load never skews them.",
   "full_only": [
     "web-browser",
     "language-node"
@@ -31,6 +31,9 @@
     "changes": 0.1,
     "examples": 0.1
   },
+  "alone": [
+    "interrupt-matrix"
+  ],
   "linux_only": [
     "interrupt-matrix"
   ]
