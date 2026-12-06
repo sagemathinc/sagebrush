@@ -62,11 +62,13 @@ export function historyOf(git, base, main, nOf) {
   return { ok: true };
 }
 
-// The version an adopted run deployed, from its own deploy job's log, for a failure record written before records
-// carried deployed_version: the run is this repository's cloud-dev.yml on master; its attempt has exactly one job named
-// deploy; that job's log has exactly one `after:` line of dev-state.mjs (ours and live one version, deployed true), and
-// cf deploy's one Current Version ID is the same version.  Job logs are written only by the job itself and read here
-// through the API with the plan's actions: read; nothing a person supplies.  -> the version id, or throws
+// The version an adopted run deployed, from its own deploy job's log, always (a failure record's deployed_version, when
+// present, must be the same: the bot that writes records is shared by every workflow of this repository, so a record
+// alone never proves which run deployed what): the run is this repository's cloud-dev.yml on master, by its id; its
+// attempt has exactly one job named deploy; that job's log has exactly one `after:` line of dev-state.mjs (ours and
+// live one version, deployed true), and cf deploy's one Current Version ID is the same version.  Job logs are written
+// only by the job itself and read here through the API with the plan's actions: read; nothing a person supplies.
+//   -> the version id, or throws
 export const WORKFLOW = ".github/workflows/cloud-dev.yml";
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 export function versionFromLog(log) {
@@ -82,7 +84,7 @@ export function versionFromLog(log) {
 }
 export async function runVersion(gh, repo, run, attempt) {
   const r = await gh.get(`/repos/${repo}/actions/runs/${run}`);
-  if (r?.path !== WORKFLOW || r?.repository?.full_name !== repo || r?.head_repository?.full_name !== repo || r?.head_branch !== "master") throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master`);
+  if (String(r?.id) !== String(run) || r?.path !== WORKFLOW || r?.repository?.full_name !== repo || r?.head_repository?.full_name !== repo || r?.head_branch !== "master") throw new Error(`run ${run} isn't this repository's ${WORKFLOW} on master`);
   const { items, complete } = await gh.list(`/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs`, "jobs");
   const jobs = items.filter((j) => j.name === "deploy");
   if (!complete || jobs.length !== 1 || !Number.isSafeInteger(jobs[0].id)) throw new Error(`run ${run} attempt ${attempt} hasn't exactly one deploy job`);
@@ -91,22 +93,30 @@ export async function runVersion(gh, repo, run, attempt) {
   return versionFromLog(log);
 }
 
-// The adoption for the input adopt_run (gates.mjs adoptionOf, then the run's n, derived from its cloud commit, and the
-// version it deployed: its failure record's deployed_version, else its deploy job's log): the facts dev-state.mjs prior
-// identifies the live version by, or { reason }.
-export async function adoptionFor(gh, repo, records, run, nOf) {
+// The adoption for the input adopt_run (gates.mjs adoptionOf, then the run's n, derived from its cloud commit; the
+// version it deployed, from its deploy job's log (runVersion), equal to its failure record's deployed_version when that
+// is present; and DEV's D1 inventory, adopted): the facts dev-state.mjs prior identifies the live version by, and the
+// D1 gate's inventory, or { reason }.
+// (the D1 inventory: the adopted run passed the D1 gate against this same baseline (nothing between is a success) with
+// the migration files at its commit (its decision.deploy.migrations, git.migrations of its cloud), so those are exactly
+// the baseline's plus the files it acknowledged as applied: no record carries that acknowledgment, the commit does)
+const mkey = (m) => `${m.name} ${m.sha256}`;
+export async function adoptionFor(gh, git, repo, records, run, nOf) {
   const a = adoptionOf(records, run);
   if (a.reason) return a;
   const refuse = (why) => ({ reason: `adopt_run ${JSON.stringify(run)}: ${why}` });
-  let n, version = a.deployed_version, from = "record";
+  let n, version, migrations;
   try { n = nOf(a.cloud); } catch (e) { return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${e.message}`); }
   if (!Number.isSafeInteger(n) || n < 1) return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${JSON.stringify(n)}`);
-  if (!version) {
-    from = "log";
-    try { version = await runVersion(gh, repo, run, a.run_attempt); } catch (e) { return refuse(`the version it deployed can't be identified: ${e.message}`); }
-  }
+  try { version = await runVersion(gh, repo, run, a.run_attempt); } catch (e) { return refuse(`the version it deployed can't be identified: ${e.message}`); }
+  if (a.deployed_version && a.deployed_version !== version) return refuse(`its failure record's deployed_version ${a.deployed_version} isn't ${version}, the version its deploy job's log names`);
+  const base = baselineOf(records);
+  if (!git.has(a.cloud)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't in the clone: its D1 inventory can't be read`);
+  try { migrations = git.migrations(a.cloud); } catch (e) { return refuse(`its D1 inventory: ${e.message}`); }
+  const at = new Set(migrations.map(mkey)), missing = base.migrations_applied.map(mkey).filter((k) => !at.has(k));
+  if (missing.length) return refuse(`the migration files at its commit lack the baseline's ${missing.join(", ")}: its deploy can't have passed the D1 gate`);
   const { deployed_version, ...facts } = a;
-  return { ...facts, n, version, version_from: from };
+  return { ...facts, n, version, version_from: deployed_version ? "record and log" : "log", migrations_applied: migrations };
 }
 
 // (how far back the candidate is looked for: master's push runs are one running and one pending, a newer push replacing
@@ -172,7 +182,7 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
   const base = baselineOf(records);
   // (adopt_run: the adopted run's live deploy, for the prior-state check only; every gate stays the real baseline's)
-  const adoption = inputs.adoptRun ? await adoptionFor(gh, repo, records, inputs.adoptRun, nOf) : null;
+  const adoption = inputs.adoptRun ? await adoptionFor(gh, git, repo, records, inputs.adoptRun, nOf) : null;
   // (from here, `main` is C: the commit checked, built, deployed and recorded)
   const found = await candidateOf(gh, git, repo, head, base);
   const main = found.target, ci = found.ci;

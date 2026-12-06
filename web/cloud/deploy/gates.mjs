@@ -6,7 +6,8 @@
 //     switch (web/cloud/deploy/auto-dev.config.json at M); event, the run's; ack, ackDrift, ackSync and resume, a person's
 //     dispatch inputs (migrations_applied, ack_drift, ack_sync, resume): see haltOf, ackRefusal, driftAckRefusal and
 //     syncAckRefusal below; mode, the dispatch's; adoption, for the input adopt_run (null without it): plan.mjs's
-//     adoptionOf answer with the run's n and deployed version, or { reason }; it changes no gate's baseline.  A drift
+//     adoptionOf answer with the run's n, deployed version and D1 inventory, or { reason }; it changes no gate's
+//     baseline, and adds to D1's inventory only the files the adopted run acknowledged as applied.  A drift
 //     stop carries the drifted files, all of them, as `drift`; a sync stop, and a deploy that acknowledges one, the
 //     changed sync files as `sync`, and that deploy `probe: true`: the deploy job runs the DEV size probe and purge
 //     canary on it.
@@ -72,9 +73,13 @@ const key = (m) => `${m.name} ${m.sha256}`;
 // The adopted run's facts come ONLY from the records the workflow's bot wrote for it: the newest deploy attempt after
 // the baseline is the run's (its message, attempt, commits), and a failure record of the run written after that
 // attempt has deployed true, halt and outcome "rollback failed" or "restore check failed".  Every record naming the run
-// must be the bot's.  The version it deployed: the failure record's deployed_version (written since recover reports
-// it), else plan.mjs reads it from that run's own deploy job log (its `after:` line and cf's Current Version ID).
-// dev-state.mjs prior then requires the live version to be that one, serving derive(cloud) and a stamp with its core.
+// must be the bot's.  The version it deployed: plan.mjs reads it from that run's own deploy job log, the run proven
+// this repository's cloud-dev.yml on master with one deploy job (its `after:` line and cf's Current Version ID); the
+// failure record's deployed_version (written since recover reports it), when present, must be the same version, and is
+// never enough alone.  dev-state.mjs prior then requires the live version to be that one, serving derive(cloud) and a
+// stamp with its core.  One exception to "every gate from the real baseline": the D1 inventory is the baseline's plus
+// the files the adopted run acknowledged as applied (plan.mjs adoptionFor, adoption.migrations_applied), since DEV's D1
+// has those; a file of it removed or changed since is gone, and stops.
 //   adoptionOf(records, run) -> { run_id, run_attempt, message, cloud, core, outcome, deployed_version } | { reason }
 export const ADOPTABLE = ["rollback failed", "restore check failed"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -172,7 +177,7 @@ export function decideDeploy({ main, n = null, history = null, ci, records, migr
   if (halt && !(person && resume === true)) return { action: "skip", reason: `halted since run ${halt.run_id ?? "?"} (${halt.outcome ?? halt.reason ?? "unknown"}): a person clears it (dispatch deploy with resume)` };
   const newest = (records ?? [])[0];
   if (newest && newest.cloud === main && !(person && resume === true)) return { action: "skip", reason: `${main.slice(0, 8)} was already handled (${newest.state}${newest.reason ? `: ${newest.reason}` : ""})` };
-  if (adoption !== null && (adoption.reason || !Number.isSafeInteger(adoption.n) || !UUID.test(adoption.version ?? ""))) return { action: "stop", reason: adoption.reason ?? "adopt_run: the adopted run has no n or version" };
+  if (adoption !== null && (adoption.reason || !Number.isSafeInteger(adoption.n) || !UUID.test(adoption.version ?? "") || !Array.isArray(adoption.migrations_applied))) return { action: "stop", reason: adoption.reason ?? "adopt_run: the adopted run has no n, version or D1 inventory" };
   const base = baselineOf(records);
   if (!base) return { action: "stop", reason: "no baseline: record the seed (the current DEV) first" };
   // (the release order: n is per commit, so a deploy never goes below what DEV serves; an equal n only for the same
@@ -183,12 +188,13 @@ export function decideDeploy({ main, n = null, history = null, ci, records, migr
   if (Number.isSafeInteger(base.n) && (n < base.n || (n === base.n && base.cloud !== main))) return { action: "stop", reason: `release n ${n} isn't above DEV's n ${base.n} (${base.cloud.slice(0, 8)}): a deploy never goes back; revert on master and deploy the new head` };
   // (adopted: DEV serves the adopted run's n, so a deploy never goes below that either)
   if (adoption !== null && (n < adoption.n || (n === adoption.n && adoption.cloud !== main))) return { action: "stop", reason: `release n ${n} isn't above the adopted run's n ${adoption.n} (${adoption.cloud.slice(0, 8)}), which DEV serves: a deploy never goes back` };
-  const want = new Set((migrations ?? []).map(key)), have = new Set(base.migrations_applied.map(key));
+  // (D1's inventory: the baseline's; adopted, the baseline's plus what the adopted run acknowledged, which DEV's D1 has)
+  const want = new Set((migrations ?? []).map(key)), have = new Set((adoption !== null ? adoption.migrations_applied : base.migrations_applied).map(key));
   const pending = [...want].filter((m) => !have.has(m)), gone = [...have].filter((m) => !want.has(m));
   let acknowledged = false;
   if (pending.length || gone.length) {
     const why = person && ack !== null ? ackRefusal(ack, pending, gone) : "no acknowledgment";
-    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; apply by hand, then a person's dispatch acknowledges them (migrations_applied)` };
+    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's${adoption !== null ? ` (with run ${adoption.run_id}'s acknowledged files)` : ""} (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; apply by hand, then a person's dispatch acknowledges them (migrations_applied)` };
     acknowledged = true;
   }
   const drifted = (drift ?? []).filter((f) => DRIFT.some((re) => re.test(f)));

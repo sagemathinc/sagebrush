@@ -283,7 +283,7 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
   const BOT = "github-actions[bot]", RUN = "47541768323", MSG = `auto-dev run ${RUN} attempt 1`;
   const at = { id: 3, creator: BOT, payload: { attempt: true, cloud: OLD, core: OLD, run_id: RUN, run_attempt: "1", message: MSG, prior_version: "16fe8a04-3040-4694-bfc4-738e19cad3f5" }, state: "failure" };
   const fail = { id: 4, creator: BOT, payload: { cloud: OLD, core: OLD, run_id: RUN, deployed: "true", halt: true, outcome: "rollback failed", step: "post-deploy-checks" }, state: "failure" };
-  const RUNINFO = { path: ".github/workflows/cloud-dev.yml", repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master" };
+  const RUNINFO = { id: Number(RUN), path: ".github/workflows/cloud-dev.yml", repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master" };
   const w = (o = {}) => {
     const x = world({ records: o.records ?? [fail, at, SEEDREC] });
     x.routes[`/repos/${REPO}/actions/runs/${RUN}`] = { ...RUNINFO, ...o.run };
@@ -298,12 +298,38 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
   const d = await plan(w(), { git: { diffNames }, inputs: person });
   assert.equal(d.deploy.action, "deploy", d.deploy.reason);
   assert.match(d.deploy.reason, new RegExp(`over the baseline 44444444 \\(the seed\\), adopting run ${RUN}'s live deploy \\(${V1}, its rollback failed\\) for the prior-state check`));
-  assert.deepEqual(d.deploy.adoption, { run_id: RUN, run_attempt: "1", message: MSG, cloud: OLD, core: OLD, outcome: "rollback failed", n: 70, version: V1, version_from: "log" });
+  assert.deepEqual(d.deploy.adoption, { run_id: RUN, run_attempt: "1", message: MSG, cloud: OLD, core: OLD, outcome: "rollback failed", n: 70, version: V1, version_from: "log", migrations_applied: MIG });
   assert.deepEqual(d.deploy.baseline, { cloud: SEED, core: CORE0, seed: true, n: 63, worker_version: null, stamp: false }, "the real baseline");
   assert.deepEqual(seen.filter(([, , l]) => l !== TOOLING_PATHS.length), [[SEED, M, 0], [CORE0, M, 2]], "drift and the sync gate from the real baseline");
-  // (a failure record with deployed_version: from the record, no log read)
-  const r = await plan(w({ records: [{ ...fail, payload: { ...fail.payload, deployed_version: V2 } }, at, SEEDREC], log: "nothing" }), { inputs: person });
-  assert.deepEqual([r.deploy.action, r.deploy.adoption.version, r.deploy.adoption.version_from], ["deploy", V2, "record"]);
+  // (final review, finding 2: a failure record with deployed_version gets the same proof from the run itself: this
+  // repository's cloud-dev.yml on master, one deploy job, its one after line and cf's version, equal to the record's)
+  const withV = (v) => [{ ...fail, payload: { ...fail.payload, deployed_version: v } }, at, SEEDREC];
+  const r = await plan(w({ records: withV(V1) }), { inputs: person });
+  assert.deepEqual([r.deploy.action, r.deploy.adoption.version, r.deploy.adoption.version_from], ["deploy", V1, "record and log"]);
+  for (const [o, re] of [[{ run: { path: ".github/workflows/ci.yml" } }, /can't be identified: run 47541768323 isn't this repository's \.github\/workflows\/cloud-dev\.yml on master/],
+    [{ run: { id: 1 } }, /isn't this repository's/], [{ log: "nothing" }, /can't be identified: the deploy job's log has 0 "after/], [{ log: jobLog({ afters: [] }) }, /0 "after/],
+    [{ log: jobLog({ afters: [`after: ours ${V2}, live ${V2}, deployed true`], cf: V2 }) }, new RegExp(`its failure record's deployed_version ${V1} isn't ${V2}, the version its deploy job's log names`)]]) {
+    const x = await plan(w({ records: withV(V1), ...o }), { inputs: person });
+    assert.equal(x.deploy.action, "stop", JSON.stringify(o));
+    assert.match(x.deploy.reason, /^adopt_run "47541768323": /);
+    assert.match(x.deploy.reason, re);
+    assert.equal(x.deploy.adoption, null);
+  }
+  assert.match((await plan(w({ records: withV(V2) }), { inputs: person })).deploy.reason, /deployed_version 2222.* isn't 0800eb97-4bd2-4b00-9217-b35d9181a857/);
+  // (final review, finding 1: the operator applied 0002 and acknowledged it on the adopted run's dispatch (the files at
+  // its commit), and the newer candidate removed it: DEV's D1 still has it, so it is gone and the cycle stops)
+  const M2 = { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) };
+  const migs = (atM) => ({ migrations: (rev) => (rev === OLD ? [...MIG, M2] : rev === M ? atM : MIG) });
+  const g = await plan(w(), { git: migs(MIG), inputs: person });
+  assert.equal(g.deploy.action, "stop", g.deploy.reason);
+  assert.match(g.deploy.reason, /^D1: migration files differ from the baseline's \(with run 47541768323's acknowledged files\) \(new or changed: none; gone: web\/share\/migrations\/0002\.sql/);
+  // (kept: deployed with no acknowledgment again, and the success record's inventory, the decision's, holds 0002)
+  const k = await plan(w(), { git: migs([...MIG, M2]), inputs: person });
+  assert.equal(k.deploy.action, "deploy", k.deploy.reason);
+  assert.deepEqual([k.deploy.adoption.migrations_applied, k.deploy.migrations], [[...MIG, M2], [...MIG, M2]]);
+  // (the adopted commit's files lack the baseline's: it can't have passed the D1 gate; its commit not in the clone)
+  assert.match((await plan(w(), { git: { migrations: (rev) => (rev === OLD ? [] : MIG) }, inputs: person })).deploy.reason, /^adopt_run "47541768323": the migration files at its commit lack the baseline's web\/share\/migrations\/0001_init\.sql 1{64}: its deploy can't have passed the D1 gate/);
+  assert.match((await plan(w(), { git: { has: (rev) => rev !== OLD && ORDER.includes(rev) }, inputs: person })).deploy.reason, /^adopt_run "47541768323": its commit 77777777 isn't in the clone/);
   // (finding 2: the sync change since the real baseline's core still stops for the probe, with adopt_run)
   const sy = await plan(w(), { git: { diffNames: (a, b, paths) => (paths.length === 2 ? ["web/sync-protocol/p.ts"] : []) }, inputs: person });
   assert.equal(sy.deploy.action, "stop");

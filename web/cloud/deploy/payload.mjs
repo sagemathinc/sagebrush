@@ -27,6 +27,12 @@ export function successPayload({ decision, runId, artifactDir, afterState }) {
   if (m.cloud !== d.main || m.core !== d.core) throw new Error("the artifact isn't the decision's commits");
   const rel = artifactRelease(artifactDir);
   if (!rel.ok) throw new Error(rel.reason);
+  // (adopted: the D1 inventory DEV has includes what the adopted run acknowledged, and the gate let nothing of it go, so
+  // the record's migrations_applied, the next baseline's inventory, holds all of it)
+  if (d.adoption) {
+    const have = new Set(d.migrations.map((x) => `${x?.name} ${x?.sha256}`));
+    if (!Array.isArray(d.adoption.migrations_applied) || !d.adoption.migrations_applied.every((x) => have.has(`${x?.name} ${x?.sha256}`))) throw new Error("the migration list doesn't hold the adopted run's D1 inventory");
+  }
   // (a deploy with adopt_run notes the run whose live deploy it replaced: an audit note only, which nothing reads back)
   const adopted = d.adoption ? { adopted_run: String(d.adoption.run_id) } : {};
   return { cloud: d.main, core: d.core, n: rel.release.n, engine: m.engine, worker_version: afterState.ours, stamp: d.versionRoute === true, migrations_applied: d.migrations, run_id: String(runId), manifest_sha256: createHash("sha256").update(bytes).digest("hex"), ...adopted };
