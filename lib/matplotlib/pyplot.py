@@ -2233,7 +2233,12 @@ class Axes:
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
         stacked = kw.pop("stacked", False)
+        if label is not None:
+            # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
+            label = [str(label)] if isinstance(label, (str, int, float)) else [str(v) for v in label]
         sets = _hist_datasets(x)
+        if sets == []:
+            sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
         if sets is not None and len(sets) > 1:
             return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
                                    edgecolor, histtype, stacked or histtype == "barstacked")
@@ -2242,24 +2247,36 @@ class Axes:
             x = sets[0]
         counts, edges = self._hist_counts(x, bins, range, density, cumulative, weights)
         col = self._color(color) if alpha is None else _opaque(self._color(color))
-        self._hist_draw(counts, edges, col, alpha, label, edgecolor, histtype)
+        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype)
         import sys
         np = sys.modules.get("numpy")
         if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
             counts, edges = np.array(counts), np.array(edges)
         return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
 
-    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None):
-        """a histogram's bars (rects as (x, y, width, height), the full bins unless given) or its step outline"""
+    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None):
+        """a histogram's bars (rects as (x, y, width, height), the full bins unless given), its step outline, or
+        its filled step (stepfilled); base: the heights a stacked step stands on (the previous dataset's tops)"""
         nb = len(counts)
-        if histtype == "step":
-            xs, ys = [edges[0]], [0.0]
+        if histtype in ("step", "stepfilled"):
+            # (matplotlib's step path: from the base at the first edge, along the tops, down to the base at the
+            # last; a filled step closes back along the base)
+            base = base or [0.0] * nb
+            xs, ys = [edges[0]], [base[0] if nb else 0.0]
             for i in builtin_range(nb):
                 xs += [edges[i], edges[i + 1]]
                 ys += [counts[i], counts[i]]
             xs.append(edges[-1])
-            ys.append(0.0)
-            self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
+            ys.append(base[-1] if nb else 0.0)
+            if histtype == "step":
+                self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
+            else:
+                for i in builtin_range(nb - 1, 0, -1):
+                    xs += [edges[i], edges[i]]
+                    ys += [base[i], base[i - 1]]
+                xs.append(xs[0])
+                ys.append(ys[0])
+                self._add(Polygon(xs, ys, color=col, alpha=alpha, label=label))
         else:
             if rects is None:
                 rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
@@ -2312,8 +2329,9 @@ class Axes:
             _, edges = self._hist_counts(joined, bins, range, False, False, None, ends32=ends32)
         else:
             _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
-        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=f32 and
-                                  isinstance(bins, int))[0] for xi, wi in zip(sets, wsets)]
+        e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
+        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+                for xi, wi in zip(sets, wsets)]
         nb = len(edges) - 1
         widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
         if stacked:
@@ -2332,13 +2350,14 @@ class Axes:
                     acc += shares[i]
                     out[i] = acc
                 tops[k] = out
-        labels = [] if label is None else ([label] if isinstance(label, str) else [str(v) for v in label])
+        labels = label or []
         prims = []
         if histtype == "step" or histtype == "stepfilled":
-            # (drawn last dataset first, as matplotlib's; returned in order)
+            # (drawn last dataset first, as matplotlib's; returned in order; a stacked one on the one before)
             for k in builtin_range(nx - 1, -1, -1):
-                self._hist_draw(tops[k], edges, cols[k], alpha, labels[k] if k < len(labels) else None, edgecolor,
-                                "step")
+                col = cols[k] if alpha is None or histtype == "step" else _opaque(cols[k])
+                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
+                                histtype, base=tops[k - 1] if stacked and k else None)
                 prims.append(self._prims[-1])
             prims.reverse()
         else:
@@ -2374,7 +2393,12 @@ class Axes:
         # (float32 data: NumPy's edges for a bin count are float32 and the bin index is found in float32, from the
         # data's own limits, or with an explicit range in double from the float32 offset)
         f32 = _hist_is_f32(x)
-        kind = "f32data" if ends32 else ("f32data" if range is None else "f32range") if f32 else None
+        if ends32 is None and range is not None:
+            # (range ends given as float32 values: NumPy's linspace runs in float32, whatever the data's type)
+            ends32 = all(str(getattr(r, "dtype", "")) == "float32" for r in range)
+        # (the edges' arithmetic, and the bin index's: float32 only for float32 data)
+        ekind = "f32data" if ends32 or f32 and range is None else "f32range" if f32 else None
+        kind = ("f32data" if range is None or ends32 else "f32range") if f32 else "f32ends" if ends32 else None
         lo = hi = None
         for v in data:
             if v == v:
@@ -2396,11 +2420,11 @@ class Axes:
         lo, hi = (float(lo), float(hi)) if range is None and lo is not None else (range or (0.0, 1.0))
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
-            if kind == "f32data":
+            if ekind == "f32data":
                 lo, hi = _f32(lo), _f32(hi)
         if isinstance(bins, int):
             # (NumPy's linspace edges, the last exactly hi, so the largest value is counted)
-            edges = _linspace_edges(float(lo), float(hi), bins, kind)
+            edges = _linspace_edges(float(lo), float(hi), bins, ekind)
             # (values kept between the range's own ends, not the edges: an overflowing range's first edge is NaN)
             first, last = (_f32(lo), _f32(hi)) if f32 else (float(lo), float(hi))
         else:
@@ -4551,6 +4575,9 @@ def _uniform_bin(v, edges, n, lo, hi, kind=None):
         f = _f32(_f32(_f32(v - lo) / _f32(hi - lo)) * n)
     elif kind == "f32range":
         f = _f32(v - _f32(lo)) / (hi - lo) * n
+    elif kind == "f32ends":
+        # (float64 data over float32 range ends: the ends' difference is float32's)
+        f = (v - lo) / _f32(hi - lo) * n
     else:
         f = (v - lo) / (hi - lo) * n
     if not math.isfinite(f):
