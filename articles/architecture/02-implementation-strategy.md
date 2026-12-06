@@ -133,7 +133,7 @@ Where results are promised to be the same, they are the same in Chrome, Safari a
   - Whole runs take about 28 min; the longest jobs are on the JavaScript and Python side, at 14–18 min.
   - Pull requests that don't change the engine fetch the pinned modules instead of building them.
 
-### 7. Open questions for William
+### 7. Open questions
 
 1. **Browser threads for `engine/nd`.** These need cross-origin isolation wherever Sagebrush is embedded. Go ahead, or keep the browser single-threaded?
 2. **NumPy storage in wasm memory.** Should ndarray data that wasm kernels touch live in wasm memory by default, removing the copy at the boundary at the cost of a different allocator?
