@@ -2234,14 +2234,28 @@ export function createNotebook(root, opts = {}) {
     const sel = document.getSelection();
     for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
       const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
-      // (a selection with an end inside the fence: that end as an offset in its text, the other as it is, and its
-      // direction kept (anchor and focus); one with both ends outside is left alone)
-      const a = sel?.rangeCount ? [sel.anchorNode, sel.anchorOffset] : null, f = sel?.rangeCount ? [sel.focusNode, sel.focusOffset] : null;
-      const kept = a && (code.contains(a[0]) || code.contains(f[0])) ? [fenceSelectionEnd(code, ...a), fenceSelectionEnd(code, ...f)] : null;
+      // (a selection with an end inside the fence: that end as an offset in its text, the other as it is; one range
+      // keeps its direction (anchor and focus), several (Firefox) are each kept; one with no end inside is left alone)
+      const n = sel?.rangeCount ?? 0;
+      const ends = n === 1 ? [[[sel.anchorNode, sel.anchorOffset], [sel.focusNode, sel.focusOffset]]]
+        : Array.from({ length: n }, (_, i) => { const r = sel.getRangeAt(i); return [[r.startContainer, r.startOffset], [r.endContainer, r.endOffset]]; });
+      const touched = ends.some((e) => e.some(([node]) => code.contains(node)));
+      const kept = touched ? ends.map((e) => e.map(([node, off]) => fenceSelectionEnd(code, node, off))) : null;
       code.innerHTML = html;
       if (!kept) continue;
-      const [ka, kf] = kept.map((k) => (typeof k === "number" ? textPoint(code, k) : k));
-      sel.setBaseAndExtent(ka[0], ka[1], kf[0], kf[1]);
+      const back = (k) => (typeof k === "number" ? textPoint(code, k) : k);
+      if (n === 1) {
+        const [ka, kf] = kept[0].map(back);
+        sel.setBaseAndExtent(ka[0], ka[1], kf[0], kf[1]);
+        continue;
+      }
+      sel.removeAllRanges();
+      for (const [s0, s1] of kept) {
+        const r = document.createRange();
+        r.setStart(...back(s0));
+        r.setEnd(...back(s1));
+        sel.addRange(r);
+      }
     }
   }
   async function renderMd(cell) {
