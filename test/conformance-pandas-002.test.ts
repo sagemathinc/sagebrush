@@ -29,7 +29,14 @@ function validateFixtures(inputs: any, golden: any, known: any, provenance: any,
   assert.deepEqual(golden.cases.map((r: Row) => r.id), ids);
   assert.equal(provenance.case_count, ids.length);
   assert.equal(digest(raw("cases.json")), provenance.cases_sha256);
-  assert.equal(digest(raw("record.py")), provenance.recorder_sha256);
+  // Issue #4205 / PR #4411 lifetime repair: preserve generating provenance,
+  // and bind the current input-closing recorder separately.
+  const integrity = read("recorder-integrity.json");
+  assert.equal(integrity.format, 1);
+  assert.equal(digest(raw("record.py")), integrity.current_recorder_sha256);
+  assert.equal(digest(raw("record.generating.txt")), provenance.recorder_sha256);
+  assert.equal(integrity.historical_recorder_sha256, provenance.recorder_sha256);
+  assert.equal(digest(raw("provenance.json")), integrity.historical_provenance_sha256);
   assert.equal(digest(goldenText), provenance.golden_sha256);
   for (const row of golden.cases) assert.ok(Object.hasOwn(row, "value") && !Object.hasOwn(row, "exception"), row.id);
   for (const [id, entry] of Object.entries(known.cases) as [string, {reason: string; observed: Row}][]) {

@@ -2615,6 +2615,18 @@ function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any 
   return pyScalarOf(ct, [wrapped], 0);
 }
 
+// unaryRaw's result for a float64 0-d operand of value v, for an operation whose result is float64 (see u_ below),
+// else undefined
+const ONE_IN = new Float64Array(1), ONE_OUT = new Float64Array(1);
+function f64Unary(op: string, v: number): number | undefined {
+  const spec = UN[op];
+  if (spec === undefined || spec.out === "bool" || typeof spec.f !== "function" || op === "invert") return undefined;
+  ONE_IN[0] = v;
+  if ((op === "exp" || op === "log") && wasmUnary(op === "exp" ? "vexp" : "vlog", op === "exp" ? EXP_TABLES : LOG_TABLES, ONE_IN, 0, 1, ONE_OUT)) return ONE_OUT[0];
+  if ((op === "sin" || op === "cos") && wasmSinCos(op === "cos", CR.SINCOS_TABLE, ONE_IN, 0, 1, ONE_OUT, op === "cos" ? CR.cos : CR.sin)) return ONE_OUT[0];
+  const r = spec.f(v);
+  return typeof r === "number" ? r : undefined;
+}
 export function unary(op: string, x: any): any {
   const r = unaryRaw(op, x);
   if (r instanceof NDArray && isWide(r.dt)) {
@@ -5156,11 +5168,24 @@ function strWhere(c: NDArray, x: any, y: any): StrArray {
   loop3(shape, bstrides(c, shape), c.offset, bstrides(N(X), shape), X.offset, bstrides(N(Y), shape), Y.offset, (pc, px, py, k) => (od[k] = c.data[pc] !== 0 ? X.data[px] : Y.data[py]));
   return out;
 }
+// (concatenate's shape checks, as NumPy's, for every dtype: each array against the first, its number of
+// dimensions and then each dimension but the axis, in NumPy's words with the index of the array that differs)
+function concatShapes(shapes: number[][], ax: number): void {
+  const first = shapes[0], nd = first.length;
+  for (let i = 1; i < shapes.length; i++) {
+    const sh = shapes[i];
+    if (sh.length !== nd) raise(T.ValueError, `all the input arrays must have same number of dimensions, but the array at index 0 has ${nd} dimension(s) and the array at index ${i} has ${sh.length} dimension(s)`);
+    for (let d = 0; d < nd; d++) {
+      if (d !== ax && sh[d] !== first[d]) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension ${d}, the array at index 0 has size ${first[d]} and the array at index ${i} has size ${sh[d]}`);
+    }
+  }
+}
+
 function strConcat(arrs: StrArray[], axis: number): StrArray {
   const nd = arrs[0].ndim;
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
-  for (const a of arrs.slice(1)) if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
+  concatShapes(arrs.map((a) => a.shape), ax);
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = strEmpty(shape, strDtype(Math.max(...arrs.map((a) => a.dt.n))));
@@ -5742,7 +5767,7 @@ function objConcat(arrs: any[], axis: number): ObjArray {
   const nd = os[0].ndim;
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
-  for (const a of os.slice(1)) if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
+  concatShapes(os.map((a: ObjArray) => a.shape), ax);
   const shape = os[0].shape.slice();
   shape[ax] = os.reduce((s, a) => s + a.shape[ax], 0);
   const out = objEmpty(shape);
@@ -6365,6 +6390,13 @@ newBuiltinModule("_numpy", (m) => {
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
   for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
+    // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
+    // bits, without making the arrays, #4191)
+    const v = O.f64Scalar(x);
+    if (v !== undefined) {
+      const r = f64Unary(op, v);
+      if (r !== undefined) return O.f64Make(r);
+    }
     if (UN_BIG[op] !== undefined) {
       const w = pyScalar(x, true);
       if (w?.dt && isWide(w.dt)) {
@@ -6756,6 +6788,11 @@ newBuiltinModule("_numpy", (m) => {
     objScalarType = cls;
     return null;
   });
+  // (np.float64's operator fast path in ops.ts, once lib/numpy's methods are final, #4191)
+  fn("register_float64_fast", (cls: any, t: any, f: any) => {
+    O.registerFloat64Fast(cls, t, f);
+    return null;
+  });
   fn("register_scalar", (name: string, cls: any) => {
     scalarCtors[name] = cls;
     typeDtypes.set(cls, D[name]);
@@ -6811,11 +6848,9 @@ function concat(arrs: NDArray[], axis: number): NDArray {
   const nd = arrs[0].ndim;
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
+  concatShapes(arrs.map((a) => a.shape), ax);
   let dt = arrs[0].dt;
-  for (const a of arrs.slice(1)) {
-    if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
-    dt = promote(dt, a.dt);
-  }
+  for (const a of arrs.slice(1)) dt = promote(dt, a.dt);
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = empty(shape, dt);

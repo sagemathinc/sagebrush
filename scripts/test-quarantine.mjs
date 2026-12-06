@@ -26,7 +26,13 @@ assert.ok(Array.isArray(read(LIST)), "the checked-in list is well formed");
 n += 3;
 const bad = [
   [{ ...node, owner: "x" }, /unknown key owner/],
-  [{ ...node, suite: "web", file: undefined }, /suite must be node or rust/],
+  [{ ...node, suite: "browser", file: undefined }, /suite must be node, rust or web/],
+  [{ ...node, suite: "web", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/test-a.mjs" }, /file is for node entries/],
+  [{ ...node, suite: "web", name: "../web/test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/helper.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/./test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/../test-a.mjs", file: undefined }, /a web name is its suite's script/],
   [{ ...node, name: "" }, /name must be one line/],
   [{ ...node, name: "a\nb" }, /name must be one line/],
   [{ ...node, name: "x".repeat(301) }, /name must be one line/],
@@ -93,7 +99,7 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
 }
 
 // ---- the shards packed by recorded seconds (test/node-test-weights.json): each file once, heaviest first into the
-// lightest shard, a file without a weight counting the median, the given order kept within a shard
+// shard that would finish soonest with it, a file without a weight counting the median, the given order kept within a shard
 {
   const f = (x) => `dist/test/${x}.test.js`;
   const files = ["a", "b", "c", "d", "e", "f"].map(f);
@@ -115,7 +121,41 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   assert.ok(Object.values(recorded).every((v) => Number.isFinite(v) && v >= 0), "weights: seconds");
   const loads = [1, 2, 3, 4].map((k) => shardFiles(names, [k, 4], recorded).reduce((t, x) => t + recorded[x], 0));
   assert.ok(Math.max(...loads) <= 1.1 * Math.min(...loads), `weights: 4 shards within 10% (${loads.map(Math.round).join(", ")} s)`);
-  n += 12;
+  // (with node --test's slots: a shard finishes when its files, started in path order in the first free slot, end.
+  // One slot (the default) is the least-loaded packing above; with 2, the same files by least load leave shard 1 a
+  // tail: d 2 and e 4 fill both slots, then z 6 starts at 2 and ends at 8; packed by finish, both shards end at 6)
+  const tail = ["a", "b", "c", "d", "e", "z"].map(f);
+  const tw = { [f("a")]: 2, [f("b")]: 4, [f("c")]: 4, [f("d")]: 2, [f("e")]: 4, [f("z")]: 6 };
+  assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw)), [[f("d"), f("e"), f("z")], [f("a"), f("b"), f("c")]], "one slot: by load");
+  assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw, 2)), [[f("e"), f("z")], [f("a"), f("b"), f("c"), f("d")]], "two slots: by finish");
+  assert.deepEqual([1, 2].map((k) => shardFiles([...tail].reverse(), [k, 2], tw, 2)), [[f("z"), f("e")], [f("d"), f("c"), f("b"), f("a")]], "two slots: path order, not the given order, and the given order kept");
+  for (const slots of [2, 3, 4])
+    for (const n of [1, 2, 3, 4, 7]) {
+      const seen = [];
+      for (let k = 1; k <= n; k++) seen.push(...shardFiles(tail, [k, n], tw, slots));
+      assert.deepEqual(seen.sort(), [...tail].sort(), `${n} shards of ${slots} slots: each file once`);
+    }
+  // (one slot is the least-loaded packing to the bit: fractional seconds summed in another order would tie-break
+  // differently; and any number of slots, past the files, Infinity or a fraction, packs as many as there are files)
+  const frac = ["a", "b", "c", "d", "e"].map(f);
+  const fw = { [f("a")]: 0.4, [f("b")]: 0.4, [f("c")]: 0.2, [f("d")]: 0.1, [f("e")]: 0.2 };
+  assert.deepEqual([1, 2].map((k) => shardFiles(frac, [k, 2], fw, 1)), [[f("a"), f("c"), f("d")], [f("b"), f("e")]], "one slot: by load exactly");
+  for (const slots of [6, 200000, Infinity, 2.5]) {
+    const want = [1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots === 2.5 ? 2 : 6));
+    assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots)), want, `${slots} slots: no crash, as ${slots === 2.5 ? 2 : "the files' count"}`);
+  }
+  // (the committed weights at CI's 4 slots: no shard later than by least load, and within 15% of the best any packing
+  // could do, the larger of a quarter of a shard's share and the heaviest file)
+  const end = (fs) => {
+    const free = [0, 0, 0, 0];
+    for (const x of [...fs].sort()) free[free.indexOf(Math.min(...free))] += recorded[x];
+    return Math.max(...free);
+  };
+  const byLoad = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded))));
+  const byEnd = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded, 4))));
+  const best = Math.max(Object.values(recorded).reduce((t, v) => t + v, 0) / 16, ...Object.values(recorded));
+  assert.ok(byEnd <= byLoad && byEnd <= 1.15 * best, `weights: 4 shards of 4 slots end by ${Math.round(byEnd)} s (by load ${Math.round(byLoad)}, best ${Math.round(best)})`);
+  n += 36;
 }
 {
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));

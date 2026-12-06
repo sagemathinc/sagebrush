@@ -267,11 +267,13 @@ jobs:
         # (4 shards, Dec 5 2026: with 2, shard 1 ran 23.4 min of tests (merge group 47371651995); with 3 by file
         #  position, the R tests (lib/_rill) took shard 1 to 22-38 min and timed it out at 40 twice (#3828, #4126).
         #  quarantine.mjs packs the files by the seconds in test/node-test-weights.json (every Nth file left them 8 to
-        #  15 min apart); setup is about a minute on the spot VMs, so the count is changed here alone)
-        shard: [1, 2, 3, 4]
+        #  15 min apart); setup is about a minute on the spot VMs, so the count is changed here alone.
+        #  5 shards, Dec 6 2026, a measured experiment: with 4 the slowest shard averaged 16.9 min of tests over 10 merge
+        #  groups; kept only if 5 brings that down 2 min or more over 10 groups, for about 1 runner-minute more a group)
+        shard: [1, 2, 3, 4, 5]
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the 4 packed shards
-    #  should take about 11, so this is only the ceiling for a stuck one)
+    # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the packed shards
+    #  take 12-19, so this is only the ceiling for a stuck one)
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1525,6 +1527,9 @@ jobs:
           CHROME: google-chrome
           # (not GROUPS: that is a Bash special name, the user's group ids; avoided, though the environment does set it)
           WEB_GROUPS: ${{ matrix.groups }}
+          # (board-a's first-paint gate: off only where a merge group, a pull request or a push shares a loaded runner,
+          # #4611; on in the nightly run, a dispatch and scripts/ci-local.py (github.event_name 'local'))
+          BOARD_PAINT_GATE: ${{ (github.event_name == 'merge_group' || github.event_name == 'pull_request' || github.event_name == 'push') && '0' || '1' }}
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
@@ -2759,3 +2764,28 @@ jobs:
           case " $RESULTS " in
             *" failure "*|*" cancelled "*) exit 1 ;;
           esac
+
+  # (a failed nightly run, the schedule's long tier: one open "Nightly long tier is red" issue, labelled backlog, made or
+  # commented on with the failed jobs and the suites and tests their logs name: scripts/nightly-red.mjs.  The CI health
+  # ruling, Dec 1 2026: a flake moved to the long tier must still be seen.)
+  # (windows-smoke and size-base run outside ci's aggregate: a nightly run where only one of them fails is red too)
+  nightly-red:
+    needs: [ci, windows-smoke, size-base]
+    if: always() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'schedule' && (needs.ci.result == 'failure' || needs.windows-smoke.result == 'failure' || needs.size-base.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: open or update the nightly-red issue (scripts/nightly-red.mjs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/nightly-red.mjs
