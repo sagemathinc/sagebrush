@@ -1228,3 +1228,13 @@ port changes these assumptions. Its author should revise it:
    refused in both.
 10. **The RHS copy** (its §2.5) already matches the port: both copy `y`, a deliberate difference from SciPy's view
     (4.6 here).
+
+
+## Implementation requirements (spec frozen Dec 6)
+
+The spec is frozen at this revision by the coordinator's ruling. Numeric review CLEARed it. Codex's last spec review (at `3597060763aa7ce3861b7b471d363e3a5ee6a0a7`) left the items below open. Each is a requirement the implementing author must meet, with a test, and the code review checks it. Where an item conflicts with the text above, the item wins.
+
+1. **F19 fails G2 with the pinned LU.** With identical F19 matrix bytes, SciPy 1.18.1 on SkylakeX reports `1934/771/47` for `nfe/nst/nje`. Substituting the specified Sagebrush LU gives `1739/746/37`. The actual comparator rejects the 10.1% RHS-count difference. Regenerating the matrix independently also changes its bits across kernels. Pin the matrix, validate the count bands on both kernels, and specify F19’s value ceiling.
+2. **The pinned LU can turn a valid three-state Newton solve into NaNs.** Set `s = 2⁻¹⁰⁷⁴`, `P = [[1,s,0],[1,0,1],[0,0,2]]`, and `b = [1,2,2]`. Haswell LAPACK returns `[1,-0.0,1]`. The literal Sagebrush recipe overflows the pivot reciprocal and returns `[NaN,NaN,NaN]`. Pin the subnormal-pivot behavior and add this case to the LU gate.
+3. **Early wrapper errors can leave both workspace lengths zero.** For scalar decay from `1` on `[0,1]` with `ixpr=2` or `mxhnil=-1`, SciPy warns “Illegal input,” repeats `[1]`, and reports `lenrw/leniw = 0/0` with zero RHS calls. The Sagebrush design says these options have no effect and places the `36/21` workspace assignment before the checks. Pin which validations precede the assignment. Also scope G2’s `nfe == calls` assertion to current snapshots. With `rtol=atol=1e-20`, SciPy makes one initial callback and returns a stale `nfe=0`.
+4. **The specified full-tier invocation misses the long corpus.** With a stand-in long program, selecting its actual corpus directory gives `1/1` agreement. The specified `--dir long` from the numeric harness’s working directory raises `FileNotFoundError`. Pass the resolved corpus directory or specify the working directory explicitly.

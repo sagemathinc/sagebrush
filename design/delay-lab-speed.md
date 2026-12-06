@@ -575,3 +575,26 @@ summary line above is for humans.
 - `cb.py`, `alias2.py`: 4.4's returns and aliasing;
 - `bridge.py`: bridge costs;
 - `calls.py`, `rhs0d.py`: call overheads and RHS arithmetic by type.
+
+
+## Implementation requirements (spec frozen Dec 6)
+
+The spec is frozen at this revision by the coordinator's ruling. Numeric review CLEARed it. Codex's last spec review (at `473a7d6a64f08ee3566150efbd5a5957b4e75c0d`) left the items below open. Each is a requirement the implementing author must meet, with a test, and the code review checks it. Where an item conflicts with the text above, the item wins.
+
+1. **D1–D3 do not reproduce the published oracle results.** I ran Appendix A verbatim. Both CPython versions produced the same counts and endpoints. The callback count equaled VODE’s NFE at all 14,000 outputs.
+
+   | Input | SciPy RHS calls | SciPy final value in hex | Revision 2 RHS calls |
+   |---|---:|---|---:|
+   | D1 | 8,709 | `0x1.e6aeb438abb79p-1` | 8,190 |
+   | D2 | 39,716 | `0x1.6b942564de113p-1` | 39,964 |
+   | D3 | 12,459 | `0x1.057f89619542fp-35`, `0x1.cc1599e8e9d3fp+0` | 12,482 |
+
+   The published endpoints also exceed the stated value ceiling on every fixture. On the first 100 outputs of the exact grids, Sagebrush used 800 RHS calls each, compared with SciPy’s 457, 448, and 482. With a deliberately broken counter, Appendix A’s `--check` printed 100 mismatches and exited successfully. Make the driver, expected results, and exit status agree before using it as a gate.
+
+2. **The scalar `interp1d` fast path loses the output shape.** With `x=[0.,1.,2.]`, `y=[[[0.,1.,2.],[10.,12.,14.]],[[20.,23.,26.],[30.,34.,38.]]]`, `axis=-1`, C-contiguous prepared history, and query `.5`, SciPy and Sagebrush both return a writable `(2,2)` view containing `[[0.5,11.0],[21.5,32.0]]`. The proposed `(k,)` result is `(4,)`. Preserve the output shape or limit the fast path to two-dimensional histories.
+
+3. **The out-of-bounds fallback changes which exception wins.** For `interp1d([0.], [[1.],[2.]], bounds_error=True)(-1.)` under `np.errstate(divide='raise')`, SciPy raises `FloatingPointError: divide by zero encountered in divide`. Sagebrush raises the bounds `ValueError`, which is also what the specified fallback would do. Gate floating-point status before the bounds check as well as before fill assignment.
+
+4. **The VODE callback conversion rule misses an observable error.** For two states and an RHS returning `np.complex128(2+1j)`, SciPy emits `ComplexWarning` and raises `ValueError: Function to integrate must not return a tuple.` Sagebrush raises `TypeError: can't convert complex to float`. The proposed rule predicts the length-NEQ `ValueError`. Pin the warning and final exception together.
+
+5. **A file-wide expected failure can hide required checks.** In a program containing the one-knot NaN query and the eight-knot periodic tie, NumPy returns `5.0` and `4.0`. Sagebrush returns NaN and `7.0`. The current corpus ratchet accepted the exempt program both with the one-knot regression and with that row corrected. Give deferred cases their own programs or compare expected failures per case.

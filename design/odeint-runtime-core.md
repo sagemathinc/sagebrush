@@ -733,3 +733,14 @@ One PR, two commits, reviewed together. Commit 1 can merge alone if commit 2 sli
   isn't importable (never when a TS core was requested explicitly), or for `Dfun` calls (3.3).
   - This is decided before the first RHS call.
   - Never after an exception, and never mid-solve.
+
+
+## Implementation requirements (spec frozen Dec 6)
+
+The spec is frozen at this revision by the coordinator's ruling. Numeric review CLEARed it. Codex's last spec review (at `5527ef6820afe8c1a6fb69662c329fd53bb7d05c`) left the items below open. Each is a requirement the implementing author must meet, with a test, and the code review checks it. Where an item conflicts with the text above, the item wins.
+
+1. **Trace binding still disagrees (§4 and trace §10).** With `t=[0,0]`, `y0=[2]`, and `args=(25,)`, SciPy returns `[[2.0], [2.0]]` with zero RHS calls. The trace design requires zero binds. The runtime design models one bind, which can parse and trace. For an active solve, both models bind `(25,)` and evaluate `25*y[0]` as `50.0`. Bind at the first RHS evaluation. The proposed counter gate also passes if both cores evaluate the trace and always use the adapter result. Require a post-validation trace result to be consumed on active cases, and assert zero trace work on no-op cases.
+2. **Working-memory admission still undercounts (§2.3).** With 23,160 states, three output times, and no trace args, the existing combined cap requires `MemoryError` for 4,295,253,720 bytes. The proposed separate Sagebrush checks admit both the 4,294,697,880-byte scratch and the 555,840-byte result. The revised scratch-only boundary is 23,161 states. Admit scratch and outputs together, and make the allocation test measure the reserved footprint. Summing every fresh RHS copy cannot equal a formula that reserves one copy.
+3. **The anchor gate misses driver-only paths (§3.2).** For `t=[0,0]`, SciPy returns both initial rows with zero RHS calls. The modeled Sagebrush driver reaches its repeated-time exit and emits `[]` for the per-attempt log. Changing the driver path while returning the same rows still emits `[]`. Record driver and `_lsoda` anchors outside `stoda` attempts so the required coverage can observe those paths.
+4. **The output interrupt test depends on timing (§2.6).** For the proposed 10-million-row test, the required result is `KeyboardInterrupt` at `out`. With one state and order one, the warmed Node model returned normally in 92–97 ms on three runs, before the 100 ms Stop. Trigger Stop from a synchronized in-loop hook. The RHS-triggered cases fix the previous pre-entry false positive, and an interior LU case should also pin the promised polling cadence.
+5. **The square-root helper specifies the wrong exception text (§3.1).** For `sqrt(-1.0)`, CPython 3.14.10 and pinned Sagebrush both raise `ValueError("expected a nonnegative input, got -1.0")`. The proposed helper raises `ValueError("math domain error")`. Reuse the runtime behavior and pin the message.

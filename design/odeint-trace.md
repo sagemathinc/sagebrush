@@ -614,3 +614,12 @@ scalar takes 11 µs (B continues on this).
 
    No date is promised before RC lands. The design depends on RC only through the slot and the `bindArgs`
    amendment.
+
+
+## Implementation requirements (spec frozen Dec 6)
+
+The spec is frozen at this revision by the coordinator's ruling. Numeric review CLEARed it. Codex's last spec review (at `5527ef6820afe8c1a6fb69662c329fd53bb7d05c`) left the items below open. Each is a requirement the implementing author must meet, with a test, and the code review checks it. Where an item conflicts with the text above, the item wins.
+
+1. **Bind at the first RHS evaluation in both cores.** With `y0=[1.0]`, `t=[0,0]`, and `args=(25,)`, SciPy and baseline Sagebrush return `[[1.0],[1.0]]` with zero RHS calls. The trace §10 model also makes zero `bindArgs` calls. The runtime-core §4 model makes one, triggering the trace setup that revision 3 requires this solve to skip. The positive-interval control binds once and evaluates to `[50.0]` under both contracts. Align the timing and assert zero bind and trace attempts in both cores on the zero grid.
+2. **Guard mutable ufunc instance state before folding or reuse.** Warm an RHS returning `[1.0 + np.absolute(t - 0.5)]`, set `np.absolute._op = "negative"`, and solve again from zero through `t=1`. NumPy’s operation is unchanged and SciPy ends at `1.2500000475183048`. Untraced Sagebrush ends at `1.0`. The cached trace model ends at `1.2499995044528047` after all three validation calls match. The mutation preserves the identities and class state checked by §5a. A separate instance override also let a modeled constant fold invoke a user hook. Guard the instance dispatch state or bail before folding and reuse.
+3. **Apply the work budget before constant folding.** An RHS with defaults `a=2, b=262144` that assigns `big = a**b` and returns `[1.0]` gives `[1.0]` in CPython and untraced Sagebrush. The specified Sagebrush fold computes a 262,145-bit integer while charging no opcode or container element and a fixed number of node visits. Larger exponents grow the allocation under the same budget charge. Preflight the size and work of exact-integer folds.
