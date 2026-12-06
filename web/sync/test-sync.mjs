@@ -79,11 +79,17 @@ const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only
 
 let failures = 0;
 let count = 0;
+// (the last answer a socket's ask() got, printed with a failure by its shape only: its type, code, req and field names,
+//  never a value, as an answer can hold a ticket or a session: a merge-group run failed every row of one block with no
+//  clue what the server said, Dec 6)
+let lastAnswer;
+const shapeOf = (m) => (m === null || typeof m !== "object" ? { value: m === null ? null : typeof m } : { t: m.t, code: m.code ?? m.error?.code, req: m.req, fields: Object.keys(m).sort() });
 function ok(cond, what) {
   count++;
   if (!cond) {
     failures++;
     console.log("FAIL", what);
+    if (lastAnswer !== undefined) console.log("  (last answer, shape only:", JSON.stringify(shapeOf(lastAnswer)) + ")");
   }
 }
 
@@ -268,7 +274,7 @@ async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
     async ask(m) {
       const r = ++req;
       s.send({ ...m, req: r });
-      return s.next((x) => x.req === r);
+      return (lastAnswer = await s.next((x) => x.req === r));
     },
   };
   return s;

@@ -313,6 +313,10 @@
    "class": "EXEMPT",
    "why": "the cleanup: kept versions pruned; only orphaned bytes (no entry names them) deleted"
   },
+  "board/images.ts|1|const t = d.transaction(STORE, \"readwrite\");": {
+   "class": "NOT-SOURCE",
+   "why": "a board picture's bytes kept in this browser (database sagebrush-board-images, store blobs, keyed by the picture's content name): none of history's sources"
+  },
   "board/outcache.ts|1|const db = await this.open(), t = db.transaction([\"entries\", \"docs\"], \"readwrite\"), es = t.objectStore(\"entries\"), now = Date.now();": {
    "class": "NOT-SOURCE",
    "why": "the board output cache's own database (its own entries/docs stores), not the workspace's"
