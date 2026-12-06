@@ -8,6 +8,7 @@ module supplies Rational and a handful of Sage's number theory functions.
 
 import math as _math
 import operator as _operator
+import _parents
 import sys as _sys_limit
 
 # (as Sage: not CPython's 4300-digit limit on an int's decimal conversions;
@@ -486,11 +487,18 @@ def parent(x):
 
         sage: parent(2), parent(2/3), parent(1.5)
         (Integer Ring, Rational Field, Real Field with 53 bits of precision)
-        sage: parent(True), parent([1, 2])
-        (<class 'bool'>, <class 'list'>)
+        sage: parent(True), parent([1, 2]), parent(float(1)), parent(complex(1))
+        (<class 'bool'>, <class 'list'>, <class 'float'>, <class 'complex'>)
+        sage: import numpy
+        sage: parent(numpy.int64(2)), parent(numpy.float64(1))
+        (<class 'numpy.int64'>, <class 'numpy.float64'>)
     """
-    if isinstance(x, bool):
-        return type(x)  # (before .parent(): bools are ints, which carry Integer's methods here)
+    T = type(x)
+    if T is bool or T is float or T.__module__ == "numpy":
+        # (a bool, a float and NumPy's scalars are their own parents, as in
+        # Sage; before .parent(): bools and NumPy's integers are ints here,
+        # which carry Integer's methods)
+        return T
     if hasattr(x, "parent"):
         return x.parent()
     if isinstance(x, int):
@@ -498,7 +506,7 @@ def parent(x):
     if isinstance(x, _Fraction):
         return QQ
     # anything else (a list, a str, ...): its Python type, as Sage's parent() gives
-    return type(x)
+    return T
 
 
 from _pyjs_docsearch import search_doc
@@ -534,15 +542,76 @@ def _lift(name):
     # Do the arithmetic on a plain Fraction: with a Rational operand, Python
     # would try Rational's reflected method first and recurse.
     op = getattr(_Fraction, name)
+    reflected = name.startswith("__r")
+    base = name.strip("_")[1:] if reflected else name.strip("_")
+    # (the four operators the coercion model answers for a Python object;
+    # a power keeps Python's error, as Sage's)
+    binop = getattr(_operator, base) if base in ("add", "sub", "mul", "truediv") else None
 
     def f(a, b):
         if _real_kind(b) in ("rr", "rdf"):
             # (RR and RDF convert the rational: Fraction would use a float)
             return NotImplemented
         try:
-            return _q(op(_Fraction._from_coprime_ints(a._numerator, a._denominator), b))
+            r = _q(op(_Fraction._from_coprime_ints(a._numerator, a._denominator), b))
         except ZeroDivisionError:
             raise ZeroDivisionError("rational division by zero") from None
+        if r is NotImplemented and binop is not None and _plain(b):
+            # (a Python object that isn't a number, a str, a list, None, a
+            # NumPy array: the coercion model, which gives Sage's answer or
+            # its TypeError; another family's element keeps its own code)
+            return _parents.coercion_model.bin_op(b, a, binop, reflected=True) if reflected \
+                else _parents.coercion_model.bin_op(a, b, binop)
+        return r
+    f.__name__ = name
+    return f
+
+
+def _plain(b):
+    """Whether b is a Python object the coercion model decides for (its parent
+    is its type: no parent(), or a NumPy scalar), not another family's
+    element, which keeps its own code (cheap: no parent() call)."""
+    return getattr(b, "parent", None) is None or type(b).__module__ == "numpy"
+
+
+def _q_double(q):
+    """The double nearest the rational q (past the doubles: an infinity), as
+    Sage's RDF(q)."""
+    try:
+        return float(q)
+    except OverflowError:
+        return float("inf") if q > 0 else float("-inf")
+
+
+def _rational_cmp(name):
+    # Rational's comparisons: exact with an integer or a rational; with a
+    # float in RDF, the pushout of QQ and float (QQ(1/3) == float(1/3) is
+    # True, as in Sage), with a complex in CDF; a Python object that isn't a
+    # number through the coercion model (None is below everything; any other
+    # order is Sage's TypeError)
+    cmp = getattr(_operator, name.strip("_"))
+    negate = cmp is _operator.ne
+    fop = getattr(_Fraction, "__eq__" if negate else name)
+
+    def f(a, b):
+        t = type(b)
+        if t is Rational or t is int or t is bool:
+            r = fop(a, b)
+            return not r if negate else r
+        # (a float or complex, or a subclass as the value it stores, never its own __float__ or
+        # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
+        # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
+        # comparison below, as on master, never a rounded rational)
+        if issubclass(t, float) and _real_kind(b) == "float":
+            return cmp(_q_double(a), b if t is float else float.__float__(b))
+        if issubclass(t, complex):
+            return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
+        r = fop(a, b)
+        if r is not NotImplemented:
+            return not r if negate else r
+        if _plain(b):
+            return _parents.coercion_model.richcmp(a, b, cmp)
+        return r
     f.__name__ = name
     return f
 
@@ -775,6 +844,14 @@ class Rational(_Fraction):
     __rmul__ = _lift("__rmul__")
     __truediv__ = _lift("__truediv__")
     __rtruediv__ = _lift("__rtruediv__")
+    __eq__ = _rational_cmp("__eq__")
+    __ne__ = _rational_cmp("__ne__")
+    __lt__ = _rational_cmp("__lt__")
+    __le__ = _rational_cmp("__le__")
+    __gt__ = _rational_cmp("__gt__")
+    __ge__ = _rational_cmp("__ge__")
+    __hash__ = _Fraction.__hash__
+
     _pow = _lift("__pow__")
     _rpow = _lift("__rpow__")
 
@@ -1813,6 +1890,8 @@ def Integer(x=0, base=0):
 
 def _int_value(x=0, base=0):
     """Integer(x, base) as a Python int (also CPython's Integer class's)."""
+    if type(x) is int:
+        return x
     if isinstance(x, bytes):
         x = x.decode()
     if isinstance(x, str):
@@ -1821,8 +1900,12 @@ def _int_value(x=0, base=0):
         return 0
     if isinstance(x, bool):
         return int(x)
+    if type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "bool":
+        # (Sage refuses NumPy's bool, which doesn't coerce into ZZ either)
+        raise TypeError("unable to coerce %s to an integer" % type(x))
     if isinstance(x, int):
-        return x
+        # (an int subclass, NumPy's integers: its value, in ZZ)
+        return x if type(x) is int else int(x)
     if _real_kind(x) is not None:
         return _integral_real(x)
     if isinstance(x, _Fraction):
@@ -1939,6 +2022,8 @@ def _QQ_exact(x, d=None):
     if d is None and x is None:
         # (QQ(None) is 0, as in Sage)
         x = 0
+    if d is None and type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "bool":
+        raise TypeError("unable to convert %r to a rational" % (x,))
     if d is None and hasattr(x, "_rational_"):
         x = x._rational_()
     try:
@@ -2404,13 +2489,13 @@ def _padic_left(a, b):
     return None
 
 
-def _rational_cmp(name, op):
+def _padic_rational_cmp(name, op):
     # a rational on the left of a p-adic comparison: Sage answers by the
     # operand order at unequal precisions, so the p-adic is asked with the
     # rational first (in pyjs an Integer is Python's int, and stays
     # reflected until it is a type of its own: design/integer.md, M1b;
     # CPython's Integer asks the same way, _sage_lang)
-    base = getattr(_Fraction, name)
+    base = getattr(Rational, name)
 
     def f(self, b):
         c = _padic_left(self, b)
@@ -2423,7 +2508,7 @@ def _rational_cmp(name, op):
 
 import operator as _op_cmp
 for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cmp.gt), ("__ge__", _op_cmp.ge)):
-    setattr(Rational, _n, _rational_cmp(_n, _o))
+    setattr(Rational, _n, _padic_rational_cmp(_n, _o))
 del _n, _o
 
 class Primes:
