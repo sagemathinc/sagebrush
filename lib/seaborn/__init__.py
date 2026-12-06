@@ -359,7 +359,10 @@ def _groups(data, x, y, orient, order=None):
         if data is None:
             raise TypeError("No data was given")
         cols = None
-        if isinstance(data, (list, tuple)) and data and all(isinstance(e, (list, tuple, np.ndarray)) or
+        if isinstance(data, (list, tuple)) and any(isinstance(e, np.ndarray) and e.ndim == 0 for e in data):
+            # (seaborn takes len() of each element: a 0-d array has none)
+            raise TypeError("len() of unsized object")
+        if isinstance(data, (list, tuple)) and data and all(isinstance(e, (list, tuple, range, np.ndarray)) or
                                                           hasattr(e, "__array__") for e in data):
             # (a list of vectors: one group per vector, seaborn's wide form, ragged lengths too, as a dict of them
             # keyed 0, 1, ...; a 2-D array is one group per column, below)

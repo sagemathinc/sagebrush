@@ -101,7 +101,7 @@ else:
     print("margy", r([p.get_y() for p in g.ax_marg_y.patches]), r([p.get_width() for p in g.ax_marg_y.patches]))
     print("labels", [g.ax_joint.get_xlabel(), g.ax_joint.get_ylabel()])
 # (a list of lists: one box per inner list, seaborn's wide form, ragged too; both orientations)
-for data in ([[0, 1, 2, 3, 9], [0, 0, 1, 2, 2]], [[1.0, 2.0, 3.0], [4.0, 5.0]]):
+for data in ([[0, 1, 2, 3, 9], [0, 0, 1, 2, 2]], [[1.0, 2.0, 3.0], [4.0, 5.0]], [range(1, 4), range(6, 10)]):
     for orient in ("v", "h"):
         if SB:
             fig, ax = plt.subplots()
@@ -114,3 +114,10 @@ for data in ([[0, 1, 2, 3, 9], [0, 0, 1, 2, 2]], [[1.0, 2.0, 3.0], [4.0, 5.0]]):
         for i, st in enumerate(stats):
             print("lists", orient, "box", i, r([st["q1"], st["med"], st["q3"], st["whislo"], st["whishi"]]),
                   r(sorted(st["fliers"])))
+# (a list holding 0-d arrays: seaborn's TypeError, as it takes len() of each)
+try:
+    sns.boxplot(data=[np.array(1), np.array(4), np.array(8)])
+    print("0-d list -> drawn")
+except TypeError as e:
+    print("0-d list -> TypeError", e)
+plt.close("all")
