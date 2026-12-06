@@ -1,7 +1,7 @@
 // One cycle's decision (plan-auto-dev-deploy r2 §1.4, r3; since the hosted service moved into sagebrush, one
 // repository and no core.lock to bump), made with no secret: whether to deploy to DEV the newest commit C on master's
-// first-parent line whose own push run of ci is green (the candidate, below; C is master's head M when M's is).  Reads
-// only: the GitHub API (this repository) and git (a full clone of it).  Every list is read to its end or the cycle waits.
+// first-parent line whose own run of ci (master's push, or the merge queue's at that commit) is green (the candidate,
+// below; C is master's head M when M's is).  Reads only: the GitHub API (this repository) and git (a full clone of it).  Every list is read to its end or the cycle waits.
 //   planCycle({ gh, git, repo, checkoutHead, nOf, inputs }) -> decision: { repo, head, main, lock, enabled, candidate, deploy }
 //     (head: M; main: C, the commit checked, built, deployed and recorded; lock: C again, the commit the build checks
 //      out; candidate: how C was found; nOf(commit): its release n, release-id.mjs derive)
@@ -17,27 +17,42 @@ import { readRecords } from "../deploy/records.mjs";
 import { derive } from "../deploy/release-id.mjs";
 import { reportedVersion } from "../deploy/dev-state.mjs";
 
-// (master's push run of `ci` at M, and the jobs the hosted service needs in it)
+// (`ci`, run at a commit by master's push or the merge queue, and the jobs the hosted service needs in it)
 export const CI_WORKFLOW = "ci";
 export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)", "web-sync (hosted-ui)", "web-sync (hosted-tiered)", "web-sync (hosted-portable)", "web-sync (lti)", "web-sync (lti-b)"];
 
-// every `ci` run at M, read from the API: a push to master, its first attempt, completed green, and each required job
-// green: { green } | { wait } | { red }.  Nothing here comes from an event payload a pull request could set.
+// every `ci` run at a commit, read from the API: master's push runs and the merge queue's runs at that same commit
+// (a merge group's commit is the one the queue then puts on master, so its run tested exactly that tree; at the queue's
+// rate it is often the only run there is: master's push run of the same commit is pending, replaced by a newer push, and
+// a superseded group's run is cancelled).  Each counted run is its first attempt; a red one, or a required job red in a
+// green one, is red; a cancelled run (a superseded group, a replaced push) is no answer, and so is a merge group's run
+// without the required jobs (its change didn't affect them); one run green with every required job: { green }; else
+// { wait }.  Nothing here comes from an event payload a pull request could set: a merge group's branch and repository
+// are GitHub's own (gh-readonly-queue/master/..., this repository), and a fork can't add to the queue.
+export const QUEUE_PREFIX = "gh-readonly-queue/master/";
+const counted = (repo, main) => (r) => r.name === CI_WORKFLOW && r.head_sha === main && ((r.event === "push" && r.head_branch === "master") || (r.event === "merge_group" && String(r.head_branch ?? "").startsWith(QUEUE_PREFIX) && r.head_repository?.full_name === repo));
 export async function ciGreen(gh, repo, runs, main) {
-  const mine = runs.filter((r) => r.name === CI_WORKFLOW && r.event === "push" && r.head_branch === "master" && r.head_sha === main);
-  if (!mine.length) return { wait: true, reason: `no push run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
+  const mine = runs.filter(counted(repo, main));
+  if (!mine.length) return { wait: true, reason: `no push or merge-queue run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
+  let green = false, wait = null;
   for (const r of mine) {
-    if (r.run_attempt !== 1) return { red: true, reason: `${CI_WORKFLOW} run ${r.id} was re-run (attempt ${r.run_attempt})` };
-    if (r.status !== "completed") return { wait: true, reason: `${CI_WORKFLOW} run ${r.id} is ${r.status}` };
-    if (r.conclusion !== "success") return { red: true, reason: `${CI_WORKFLOW} run ${r.id} concluded ${r.conclusion}` };
+    const what = `${CI_WORKFLOW} run ${r.id}${r.event === "merge_group" ? " (merge queue)" : ""}`;
+    if (r.run_attempt !== 1) return { red: true, reason: `${what} was re-run (attempt ${r.run_attempt})` };
+    if (r.status !== "completed") { wait ??= `${what} is ${r.status}`; continue; }
+    if (r.conclusion === "cancelled") { wait ??= `${what} was cancelled (${r.event === "merge_group" ? "a superseded merge group" : "replaced by a newer push"})`; continue; }
+    if (r.conclusion !== "success") return { red: true, reason: `${what} concluded ${r.conclusion}` };
     const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/1/jobs`, "jobs");
     if (!complete) return { wait: true, reason: `run ${r.id}'s jobs weren't all read` };
+    let all = true;
     for (const j of REQUIRED_JOBS) {
       const js = jobs.filter((x) => x.name === j);
+      // (a merge group's run leaves out the jobs its change doesn't affect: no required job there is no answer)
+      if (r.event === "merge_group" && js.length === 0) { all = false; wait ??= `${what} didn't run job ${j}`; continue; }
       if (js.length !== 1 || js[0].conclusion !== "success") return { red: true, reason: `run ${r.id}: job ${j} ${js.length === 1 ? js[0].conclusion : `x${js.length}`}` };
     }
+    if (all) green = true;
   }
-  return { green: true };
+  return green ? { green: true } : { wait: true, reason: wait };
 }
 
 // A person's dispatch inputs, from the environment the workflow gives the plan step (never inside a run: script):
@@ -136,9 +151,9 @@ export async function adoptionFor(gh, git, repo, records, run, nOf, head) {
 // the pending one, so at the merge queue's rate M's own run is seldom finished when a cycle looks)
 export const CANDIDATE_DEPTH = 40;
 
-// One commit's readiness: its push runs of ci green (ciGreen), and its wasm pins its own source's build.
+// One commit's readiness: its runs of ci green (ciGreen), and its wasm pins its own source's build.
 async function readyAt(gh, git, repo, c) {
-  const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}&event=push&branch=master`, "workflow_runs");
+  const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${c}`, "workflow_runs");
   const ci = runs.complete ? await ciGreen(gh, repo, runs.items, c) : { wait: true, reason: "master's runs weren't all read" };
   if (!ci.green) return ci;
   // (an engine whose wasm pins aren't its own source's build is never built: core-wasm.mjs --release refuses it)
