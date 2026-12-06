@@ -200,5 +200,5 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        sys.stderr.write(json.dumps({'fatal':type(error).__name__,'message':str(error)})+'\n')
+        sys.stderr.write(json.dumps({'fatal':type(error).__name__,'message':str(error),'notes':getattr(error,'__notes__',[])})+'\n')
         sys.exit(1)

@@ -38,20 +38,17 @@ def main():
     require(evidence.is_dir(), 'existing private evidence directory required')
     module = runpy.run_path(str(fixture/'observer-controls.py'))
     life = module['LIFETIME']
-    raw = {name:(fixture/name).read_bytes() for name in life['FIXTURES']}
-    source = {name:(fixture/name).read_bytes() for name in ['observer-lifecycle.py','record.py','recorder-integrity.json']}
     results = []
     digest = lambda value: hashlib.sha256(value).hexdigest()
     with life['fixture_run'](fixture, evidence):
+        raw = {name:(fixture/name).read_bytes() for name in life['FIXTURES']}
+        source = {name:(fixture/name).read_bytes() for name in ['observer-lifecycle.py','record.py','recorder-integrity.json']}
         journal = os.environ[life['REGISTRY']]
         def cleanup():
             rows = [row for row in life['descendants'](journal, os.getpid()) if row['pid'] != os.getpid()]
             life['stop_groups'](rows)
             life['reap_groups'](rows)
-            for name, data in raw.items():
-                (fixture/name).write_bytes(data)
-            for name, data in source.items():
-                (fixture/name).write_bytes(data)
+            life['restore_owned']()
 
         def force(mode, timer, stubborn=False, expected_failure=None):
             name = mode+'-'+timer+('-stubborn' if stubborn else '')+('-'+expected_failure if expected_failure else '')
@@ -141,23 +138,23 @@ os.execv({args.python!r},[{args.python!r},*sys.argv[1:]])
             if args.sensitivity:
                 path=fixture/'observer-lifecycle.py'
                 original=source['observer-lifecycle.py'].decode()
-                anchor="                for name, data in original.items():\n                    (fixture/name).write_bytes(data)"
+                anchor="                restore_owned()"
                 require(original.count(anchor)==1, 'restoration sensitivity anchor not unique')
-                path.write_text(original.replace(anchor,'                pass  # sensitivity: omit parent fixture restoration'))
+                life['write_fixture']('observer-lifecycle.py', original.replace(anchor,'                pass  # sensitivity: omit parent fixture restoration').encode())
                 force('normal','full',stubborn=True,expected_failure='restoration')
                 anchor='def stop_groups(rows):\n'
                 require(original.count(anchor)==1, 'process sensitivity anchor not unique')
-                path.write_text(original.replace(anchor,anchor+'    return  # sensitivity: omit owned-subtree termination\n'))
+                life['write_fixture']('observer-lifecycle.py', original.replace(anchor,anchor+'    return  # sensitivity: omit owned-subtree termination\n').encode())
                 force('normal','full',expected_failure='processes')
                 # Reintroduce only the unclosed-input expression, keeping the
                 # current metadata/observer contract and before-import warnings.
                 text=source['record.py'].decode()
                 anchor='with open(sys.argv[1]) as stream:\n    inputs = json.load(stream)'
                 require(text.count(anchor)==1, 'input closure sensitivity anchor not unique')
-                (fixture/'record.py').write_text(text.replace(anchor,'inputs = json.load(open(sys.argv[1]))'))
+                life['write_fixture']('record.py', text.replace(anchor,'inputs = json.load(open(sys.argv[1]))').encode())
                 integrity=json.loads(source['recorder-integrity.json'])
                 integrity['current_recorder_sha256']=digest((fixture/'record.py').read_bytes())
-                (fixture/'recorder-integrity.json').write_text(json.dumps(integrity)+'\n')
+                life['write_fixture']('recorder-integrity.json', (json.dumps(integrity)+'\n').encode())
                 dest=evidence/'unclosed-input-revert'
                 dest.mkdir()
                 env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',PYTHONDEVMODE='1')
@@ -180,5 +177,5 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        sys.stderr.write(json.dumps({'fatal':type(error).__name__,'message':str(error)})+'\n')
+        sys.stderr.write(json.dumps({'fatal':type(error).__name__,'message':str(error),'notes':getattr(error,'__notes__',[])})+'\n')
         sys.exit(1)

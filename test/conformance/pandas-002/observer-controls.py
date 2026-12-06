@@ -106,7 +106,7 @@ def validate_fixtures(raw):
 SAFE_REFERENCE = """import sys,runpy,json,warnings
 warnings.showwarning=lambda m,c,f,n,file=None,line=None:sys.stderr.write(json.dumps({'warning_category':{'module':c.__module__,'name':c.__name__},'message':str(m)})+'\\n')
 warnings.formatwarning=lambda m,c,f,n,line=None:c.__name__+': '+str(m)+'\\n'
-sys.excepthook=lambda cls,error,tb:sys.stderr.write(json.dumps({'fatal':cls.__name__,'message':str(error)})+'\\n')
+sys.excepthook=lambda cls,error,tb:sys.stderr.write(json.dumps({'fatal':cls.__name__,'message':str(error),'notes':getattr(error,'__notes__',[])})+'\\n')
 """
 LIVE_RELEASE_CHECK = """
 import platform,pandas as pd,numpy as np
@@ -139,23 +139,22 @@ def execute(args, fixture, evidence):
     summary = []
 
     def restore():
-        for name, data in files.items():
-            (fixture/name).write_bytes(data)
+        LIFETIME['restore_owned']()
 
     def inject(rows, no_known=False):
         source = files['record.py'].decode()
         anchor = 'print(json.dumps(result, sort_keys=True, allow_nan=False))'
         require(source.count(anchor) == 1, 'recorder replay anchor not unique')
         statement = 'result = json.loads(' + repr(json.dumps(rows)) + ')\n'
-        (fixture/'record.py').write_text(source.replace(anchor, statement+anchor))
+        LIFETIME['write_fixture']('record.py', source.replace(anchor, statement+anchor).encode())
         integrity = json.loads(files['recorder-integrity.json'])
         # Only current replay integrity changes; generating provenance never does.
         integrity['current_recorder_sha256'] = hashlib.sha256((fixture/'record.py').read_bytes()).hexdigest()
-        (fixture/'recorder-integrity.json').write_text(json.dumps(integrity)+'\n')
+        LIFETIME['write_fixture']('recorder-integrity.json', (json.dumps(integrity)+'\n').encode())
         if no_known:
             known = json.loads(files['KNOWN.json'])
             known['cases'] = {}
-            (fixture/'KNOWN.json').write_text(json.dumps(known)+'\n')
+            LIFETIME['write_fixture']('KNOWN.json', (json.dumps(known)+'\n').encode())
 
     def run(name, expected_pass, marker):
         command = [args.node, '--test', '--test-reporter=tap', '--test-timeout=110000',
@@ -227,5 +226,5 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        sys.stderr.write(json.dumps({'fatal':type(error).__name__, 'message':str(error)})+'\n')
+        sys.stderr.write(json.dumps({'fatal':type(error).__name__, 'message':str(error),'notes':getattr(error,'__notes__',[])})+'\n')
         sys.exit(1)
