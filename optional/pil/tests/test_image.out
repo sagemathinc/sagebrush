@@ -464,6 +464,7 @@ merge 1 [L]: !! ValueError: images do not match
 merge L [I;16]: !! ValueError: images do not match
 merge I;16 [L]: !! ValueError: images do not match
 merge RGB [I;16, L, L]: RGB (1, 1) {} (1, 1, 3) uint8 crc=390336fb head=[44, 1, 2]
+merge RGB [I;16 4x2, L, L]: RGB (4, 2) {} (2, 4, 3) uint8 crc=9b5dcffd head=[44, 7, 7, 1, 7, 7]
 merge RGB [1, L, L]: RGB (1, 1) {} (1, 1, 3) uint8 crc=909fb2f2 head=[1, 1, 1]
 merge LA [LA, L]: !! ValueError: image has wrong mode
 merge P [P]: RGBA (9, 6) {} (6, 9, 4) uint8 crc=ebb09c5f head=[138, 165, 152, 0, 102, 89]

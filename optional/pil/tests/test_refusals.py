@@ -90,3 +90,11 @@ pcx = bytes([10, 5, 1, 8, 0, 0, 0, 0, 1, 0, 0, 0]) + b"\0" * 53 + bytes([1, 2, 0
 for name, data in [("PPM", b"P5 2 1 255\n\1\2"), ("PGM text", b"P2 2 1 255\n1 2\n"), ("SGI", sgi), ("PCX", pcx),
                    ("TGA", tga), ("WEBP", b"RIFF\x24\0\0\0WEBPVP8 " + b"\0" * 24)]:
     refuse("open " + name, lambda: Image.open(io.BytesIO(data)))
+# a P image whose palette repeats a color, made smaller two ways: its indices may differ though its colors
+# don't (Pillow: False here), so equality refuses rather than answer True
+dup4 = png(4, 1, 8, 3, b"\0\0\1\0\1", extra=chunk(b"PLTE", b"\x0a\x14\x1e" * 2))
+t1, t2 = Image.open(io.BytesIO(dup4)), Image.open(io.BytesIO(dup4))
+t1.thumbnail((1, 1), Image.Resampling.NEAREST)
+t2.thumbnail((2, 1), Image.Resampling.NEAREST)
+t2.thumbnail((1, 1), Image.Resampling.NEAREST)
+refuse("p_dup thumbnail eq", lambda: t1 == t2)

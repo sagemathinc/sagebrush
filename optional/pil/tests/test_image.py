@@ -247,6 +247,9 @@ for mode, bm in [("I;16", "I;16"), ("1", "1"), ("L", "1"), ("1", "L"), ("L", "I;
     run("merge %s [%s]" % (mode, bm), lambda: Image.merge(mode, [Image.new(bm, (2, 1), 300 if bm == "I;16" else 1)]))
 run("merge RGB [I;16, L, L]", lambda: Image.merge("RGB", [Image.new("I;16", (1, 1), 300), Image.new("L", (1, 1), 1),
                                                          Image.new("L", (1, 1), 2)]))
+run("merge RGB [I;16 4x2, L, L]", lambda: Image.merge("RGB", [
+    Image.frombytes("I;16", (4, 2), np.array([300, 600, 900, 1200, 5, 6, 7, 8], dtype="<u2").tobytes()),
+    Image.new("L", (4, 2), 7), Image.new("L", (4, 2), 7)]))
 run("merge RGB [1, L, L]", lambda: Image.merge("RGB", [Image.new("1", (1, 1), 1), Image.new("L", (1, 1), 1),
                                                       Image.new("L", (1, 1), 1)]))
 run("merge LA [LA, L]", lambda: Image.merge("LA", [Image.new("LA", (1, 1)), Image.new("L", (1, 1))]))

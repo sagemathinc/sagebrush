@@ -1206,6 +1206,8 @@ class Image:
             im = self.resize(final_size, resample, box=None, reducing_gap=reducing_gap)
             self._pil_a = im._pil_a
             self._pil_size = final_size
+            # (new pixels: no longer the file's, so not known to have the indices of another copy read from it)
+            self._pil_token = im._pil_token
         self.readonly = 0
 
     # -- bands
@@ -1296,7 +1298,7 @@ class Image:
             if self._pil_mode == "P" and self._pil_ambig:
                 # (its colors, which is what a viewer shows of Pillow's P file)
                 im = self._pil_from_palette("RGBA", dict(self.info))
-                return _pil_png.encode("RGBA", im._pil_a, compress_level=1)
+                return _pil_png.encode("RGBA", im._pil_a, compress_level=1, icc=self.info.get("icc_profile"))
             return self._pil_png_bytes({"compress_level": 1})
         except Exception:
             return None
@@ -1471,8 +1473,11 @@ def merge(mode, bands):
     first._pil_need_indices("merge")
     a0 = arrs[0]
     if first.mode == "I;16":
-        # (the band's first byte per pixel: the low byte of I;16's little-endian values)
-        a0 = (a0 & 255).astype(np.uint8)
+        # (ImagingMerge reads the band's rows as bytes: each row's first `width` bytes of I;16's little-endian
+        # values, low byte then high byte, so pixel x takes byte x of its row)
+        h, w = a0.shape
+        a0 = np.stack([(a0 & 255).astype(np.uint8), (a0 >> 8).astype(np.uint8)], axis=2).reshape((h, 2 * w))[:, :w]
+        a0 = np.ascontiguousarray(a0)
     return first._pil_new(mode, np.stack([a0] + arrs[1:], axis=2))
 
 

@@ -115,3 +115,9 @@ p1 = Image.open("data/p1.png")
 for t in [2, 0, 1, 300, -1, b"\x00\x01\x02", b""]:
     run("P transparency %r" % (t,), lambda: roundtrip(p1, transparency=t))
 run("L transparency np", lambda: roundtrip(Image.new("L", (1, 1)), transparency=np.int64(3)))
+
+# a P image whose palette repeats a color, with a profile: its notebook display keeps the profile and the colors
+dupicc = Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", extra=chunk(b"iCCP", b"name\0\0" + zlib.compress(prof))
+                                   + chunk(b"PLTE", b"\x0a\x14\x1e" * 2))))
+back = Image.open(io.BytesIO(dupicc._repr_png_()))
+print("repr_png p_dup icc", back.info.get("icc_profile") == prof, np.asarray(back.convert("RGBA")).tolist())
