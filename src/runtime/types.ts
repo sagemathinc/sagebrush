@@ -539,7 +539,8 @@ bindClass(PySuper, superType);
 method(superType, "__repr__", (s: PySuper) => `<super: <class '${s.cls.$name}'>, ${s.obj === undefined ? "NULL" : `<${isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj.$name : typeName(s.obj)} object>`}>`);
 method(superType, "__getattribute__", (s: PySuper, name: string) => {
   const start = s.obj === undefined ? null : isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
-  const mro = start === null ? [] : start.$mro;
+  // (never __class__ from the MRO: the super object's own, as CPython's super_getattro skips it)
+  const mro = start === null || name === "__class__" ? [] : start.$mro;
   for (let i = mro.indexOf(s.cls) + 1; i < mro.length; i++) {
     const d = mro[i].$dict.get(name);
     if (d === undefined) continue;
@@ -548,7 +549,7 @@ method(superType, "__getattribute__", (s: PySuper, name: string) => {
     if (g !== undefined) return g(d, isType(s.obj) && start === s.obj ? null : s.obj, start);
     return d;
   }
-  if (name === "__class__") return superType;
+  if (name === "__class__") return typeOf(s);
   if (name === "__thisclass__") return s.cls;
   if (name === "__self__") return s.obj ?? null;
   if (name === "__self_class__") return start;
