@@ -193,13 +193,13 @@ class Line2D:
 
     get_c, get_ls, get_lw, get_ms = get_color, get_linestyle, get_linewidth, get_markersize
 
-    def get_xdata(self):
+    def get_xdata(self, orig=True):
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
-        # the drawn ones skip them)
+        # the drawn ones skip them. orig=False is matplotlib's data after unit conversion, which here is the same)
         p = self._prim
         return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
 
-    def get_ydata(self):
+    def get_ydata(self, orig=True):
         p = self._prim
         return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
 
@@ -243,11 +243,11 @@ class _AxLine2D(Line2D):
     """What axhline and axvline return: its data is matplotlib's, the line's
     ends in axes fractions along the panel and its value along the other axis."""
 
-    def get_xdata(self):
+    def get_xdata(self, orig=True):
         p = self._prim
         return [p.value, p.value] if p.vertical else list(p.span)
 
-    def get_ydata(self):
+    def get_ydata(self, orig=True):
         p = self._prim
         return list(p.span) if p.vertical else [p.value, p.value]
 
