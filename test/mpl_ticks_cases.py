@@ -217,3 +217,22 @@ def angle(v):
     return f
 for v in (1e20, 280, -30, 720.5, float("nan"), float("inf"), "default", "auto", ("default", 400), ("auto", -10), "sideways", ("up", 3)):
     r3("labelrotation %r" % (v,), angle(v))
+# a second tick_params call after labelrotation: reset=True (matplotlib remakes the ticks of both kinds from their kept
+# parameters, which='s cleared: a set_yticks(rotation=) lost, another kind's labelrotation kept) or labelrotation=None
+# (upright, as Text.set_rotation takes it), by which, on either axis, after tick_params' rotation or set_yticks'
+def again(first, which, second, axis="y"):
+    def f(ax):
+        st = getattr(ax, "set_%sticks" % axis)
+        rot = {} if first == "tick_params" else {"rotation": 45}
+        st([.2], ["M"], **rot); st([.5], ["m"], minor=True, **rot)
+        if first == "tick_params":
+            ax.tick_params(axis=axis, which="both", labelrotation=45)
+        ax.tick_params(axis=axis, which=which, **second)
+        return [R(getattr(ax, "get_%sticklabels" % axis)(minor=m)) for m in (False, True)]
+    return f
+for first in ("tick_params", "set_ticks"):
+    for which in ("minor", "major", "both"):
+        for second in ({"reset": True}, {"labelrotation": None}, {"reset": True, "labelrotation": 30}):
+            for axis in ("y", "x"):
+                r3("%s, %s %s %r" % (first, axis, which, second), again(first, which, second, axis))
+r3("labelrotation ('default', None)", angle(("default", None)))

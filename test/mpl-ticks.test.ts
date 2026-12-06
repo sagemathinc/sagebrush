@@ -247,3 +247,61 @@ except ValueError as e:
     print(e)`]);
   assert.equal(out, "[0.0] [0.0]\n[0.0] [0.0]\n[30.0] [30.0]\n[40.0] [40.0]\n'sideways' is not a valid value for labelrotation. Supported values are 'auto', 'default'\n");
 });
+
+test("upright minor y labels take no room, as before rotation counted; turned ones' room never leaves the plot under 20 units", () => {
+  // (the review of #4926, final round: a long upright minor label on a 3x3-inch figure, the major ticks cleared, left
+  // the plot box where it was before (x 8, width 274) and the red line inside the 300 px canvas; turned ones, major,
+  // minor or a twin's, as long, cut to the plot's 20 units, the box inside the canvas)
+  const out = run(["-c", PANELS + `
+L = "Pre-treatment systolic blood pressure (mmHg)"
+fig, ax = plt.subplots(figsize=(3, 3))
+ax.plot([0, 1], [0, 1], color="red"); ax.set_yticks([]); ax.set_yticks([.5], [L], minor=True)
+svg, (b,) = panels(fig)
+xs = [float(v) for v in re.search(r'<path d="M([-\\d.]+) [-\\d.]+L([-\\d.]+) [-\\d.]+" fill="none" stroke="red"', svg).groups()]
+print(b, 0 <= min(xs) and max(xs) <= 300, ">" + L + "<" in svg)
+for rot in (30, 45):
+    for kind in ("major", "minor", "twin"):
+        fig, ax = plt.subplots(figsize=(3, 3))
+        t = ax.twinx() if kind == "twin" else ax
+        t.set_yticks([.1], [L + " and more"], minor=kind == "minor", rotation=rot)
+        _, (b, *_) = panels(fig)
+        print(rot, kind, b[2] >= 20 and b[3] >= 20 and b[0] >= 0 and b[0] + b[2] <= 300 and b[1] + b[3] <= 300)
+        plt.close("all")`]);
+  assert.equal(out, "[8.0, 12.0, 274.0, 255.69] True True\n" + [30, 45].flatMap((r) => ["major", "minor", "twin"].map((k) => `${r} ${k} True`)).join("\n") + "\n");
+});
+
+test("a minor reset (tick_params reset=True) or labelrotation=None draws the minor labels upright again, as matplotlib's", () => {
+  const out = run(["-c", PANELS + `
+for twin in (False, True):
+    for second in ({"reset": True}, {"labelrotation": None}):
+        fig, ax = plt.subplots()
+        t = ax.twinx() if twin else ax
+        t.set_yticks([.2], ["MAJ"]); t.set_yticks([.5], ["mn"], minor=True)
+        t.tick_params(axis="y", which="both", labelrotation=45); t.tick_params(axis="y", which="minor", **second)
+        svg, _ = panels(fig)
+        print(turned(svg, "MAJ"), turned(svg, "mn"))
+        plt.close(fig)`]);
+  assert.equal(out, "[45.0] [0.0]\n".repeat(4));
+});
+
+test("a colorbar's turned label: the bar moved toward matplotlib's place, the label drawn from there, whatever its length", () => {
+  // (a 4x3-inch figure: matplotlib 3.11.1 draws every label from x=334.77, its bar at 313.50-325.05; Sagebrush's upright
+  // ones from 388.47 ('5'), 413.89 ('50.0'), its bar placed by their room; a turned one's bar at its box's far side,
+  // 322-342 here, the label from 348, as wide as matplotlib's (16.19, 31.74 and 57.20 px at 45 degrees; 13.89 at 90;
+  // 14.74, 33.79, 64.97 at -30): the one- and four-character ones inside the 400 px canvas, the main Axes untouched)
+  const out = run(["-c", PANELS + `
+for lab in ("5", "50.0", "50.00000"):
+    for rot in (45, 90, -30):
+        fig, ax = plt.subplots(figsize=(4, 3))
+        cb = fig.colorbar(ax.imshow([[0, 100], [100, 0]], aspect="auto"))
+        cb.ax.set_yticks([50], [lab], rotation=rot)
+        svg, (a, b) = panels(fig)
+        print(lab, rot, a, b[:3], turned(svg, lab))
+        plt.close("all")`]);
+  const rows: string[] = [];
+  for (const lab of ["5", "50.0", "50.00000"])
+    for (const rot of [45, 90, -30]) rows.push(`${lab} ${rot} [56.36, 12.0, 253.64, 255.69] [322.0, 27.0, 20.0] [${((rot % 360) + 360) % 360}.0]`);
+  assert.equal(out, rows.join("\n") + "\n");
+  const width: Record<string, number[]> = { "5": [16.19, 13.89, 14.74], "50.0": [31.74, 13.89, 33.79] };
+  for (const ws of Object.values(width)) for (const w of ws) assert.ok(322 + 20 + 6 + w <= 400);
+});

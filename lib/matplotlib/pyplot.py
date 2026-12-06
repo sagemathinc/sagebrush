@@ -2985,20 +2985,31 @@ class Axes:
         which = kw.get("which", "major")
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
-        rot = _labelrotation(kw["labelrotation"]) if kw.get("labelrotation") is not None else None
+        rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if labelsize is not None:
             # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
                 if axis in (a, "both"):
                     self._opts["_%stick_size" % a] = self._opts["tick_size"]
-        # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360)
+        # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
+        # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
+        # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
+        # is lost, another kind's labelrotation stays)
         for a in ("x", "y"):
-            if rot is not None and axis in (a, "both"):
-                if which in ("major", "both"):
-                    self._opts[a + "tick_rotation"] = rot
-                if which in ("minor", "both"):
-                    self._opts["_" + a + "minor_rotation"] = rot
+            if axis not in (a, "both"):
+                continue
+            for kind, key in (("major", a + "tick_rotation"), ("minor", "_" + a + "minor_rotation")):
+                kept = "_" + key.lstrip("_") + "_kw"
+                if kw.get("reset") and which in (kind, "both"):
+                    self._opts.pop(kept, None)
+                if kw.get("reset"):
+                    if self._opts.get(kept) is None:
+                        self._opts.pop(key, None)
+                    else:
+                        self._opts[key] = self._opts[kept]
+                if rot is not None and which in (kind, "both"):
+                    self._opts[key] = self._opts[kept] = rot
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
@@ -3869,7 +3880,7 @@ def _rotation(r):
 def _labelrotation(r):
     """tick_params' labelrotation as matplotlib's Tick takes it: an angle, a mode ('default' or 'auto', upright on an
     Axes such as these, as matplotlib's) or (mode, angle); the angle mod 360, as Text.get_rotation reports it (1e20
-    is 280, nan stays nan)"""
+    is 280, nan stays nan; None upright, as Text.set_rotation takes it)"""
     if isinstance(r, str):
         mode, angle = r, 0
     elif isinstance(r, (tuple, list)):
@@ -3878,7 +3889,7 @@ def _labelrotation(r):
         mode, angle = "default", r
     if mode not in ("auto", "default"):
         raise ValueError("%r is not a valid value for labelrotation. Supported values are 'auto', 'default'" % (mode,))
-    return float(angle) % 360
+    return float(angle if angle is not None else 0) % 360
 
 
 def _tick_text_extent(s, px):
