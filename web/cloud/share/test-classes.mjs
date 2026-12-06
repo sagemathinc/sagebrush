@@ -26,7 +26,7 @@ let failures = 0, count = 0;
 const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 400)); } };
 
 const SITE = "https://sagebrush.test";
-const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ADMIN2 = "abababab-abab-4bab-8bab-abababababab", ADMIN3 = "acacacac-acac-4cac-8cac-acacacacacac";
+const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ADMIN2 = "abababab-abab-4bab-8bab-abababababab", ADMIN3 = "acacacac-acac-4cac-8cac-acacacacacac", ADMIN4 = "adadadad-adad-4dad-8dad-adadadadadad";
 const PROF = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", TA = "b0b0b0b0-b0b0-4b0b-8b0b-b0b0b0b0b0b0";
 const S1 = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1", S2 = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2", S3 = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3";
 const STALE = "c4c4c4c4-c4c4-4c4c-8c4c-c4c4c4c4c4c4", NOBODY = "c5c5c5c5-c5c5-4c5c-8c5c-c5c5c5c5c5c5", GONE = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
@@ -43,7 +43,7 @@ rmSync(tmp, { recursive: true, force: true });
 
 const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const base = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: "client_01TESTCLIENT", WORKOS_ISSUER: "https://api.workos.test/user_management/client_01TESTCLIENT", WORKOS_API_KEY: "sk_test_x",
-  REFRESH_KEYS: `v1:${Buffer.alloc(32, 7).toString("base64")}`, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SAGEBRUSH_ADMINS: [ADMIN, ADMIN2, ADMIN3].join(",") };
+  REFRESH_KEYS: `v1:${Buffer.alloc(32, 7).toString("base64")}`, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SAGEBRUSH_ADMINS: [ADMIN, ADMIN2, ADMIN3, ADMIN4].join(",") };
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: base, outboundService: () => new Response("no", { status: 599 }) }] }));
 const db = await mf.getD1Database("SHARE_DB");
 for (const { path } of migrations())
@@ -289,7 +289,7 @@ let cls;
   let c = await make();
   await call(`/api/admin/classes/${c.id}/emails`, { add: ["one@uni.test"] });
   let r = await call(`/api/admin/classes/${c.id}/emails`, { remove: ["one@uni.test"], add: ["two@uni.test", "three@uni.test"] },
-    async () => { await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) VALUES (?1, 'filler@uni.test', 1, 'x')").bind(c.id).run(); });
+    async () => { await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, 'filler@uni.test', 1, 'x', 'seed')").bind(c.id).run(); });
   ok(r.status === 409 && (await listOf(c.id)) === "filler@uni.test,one@uni.test", `X2 a concurrent fill makes the swap pass the seats: 409, both addresses stay (${r.status}, ${await listOf(c.id)})`);
 
   // (3) the class's window ends while edits are in flight: three 409s, nothing changed
@@ -356,6 +356,37 @@ let cls;
   ok((await call(`/api/admin/classes/${c.id}/emails`, { add: ["early@uni.test"] })).status === 200, "B1 an upcoming class's list can be set up before it starts");
   ok((await call("/api/admin/classes", { request_id: reqId(), holder: PROF, title: "X", seats: 2, term_ends_at: 9007199254740991, valid_from: 9007199254654591 })).status === 400, "B2 a term end past 2100: 400");
 
+  // (final round 1) each event counts exactly its own edit's rows: a retry in the same second writes no event, and two
+  // overlapping edits each count their own row.  (Another admin from here: the rows above spent ADMIN2's rate)
+  {
+  const live4 = await sessionFor(ADMIN4);
+  const h4 = sha(live4.slice(live4.indexOf("=") + 1));
+  const deps4 = (beforeWrite) => ({ session: async () => ({ kind: "ok", id: ADMIN4, session: h4, reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite });
+  const call = (path, b, before) => K.handleClassesAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(JSON.stringify(b))) }, body: JSON.stringify(b) }), new URL(SITE + path), db, ADMIN4, deps4(before));
+  const make = async (over = {}) => (await body(await call("/api/admin/classes", { request_id: reqId(), holder: PROF, title: "F", seats: 2, term_ends_at: term, ...over }))).class;
+  let c, r;
+  c = await make({ seats: 5 });
+  await call(`/api/admin/classes/${c.id}/emails`, { add: ["keep@uni.test", "drop@uni.test"] });
+  r = await call(`/api/admin/classes/${c.id}/emails`, { remove: ["drop@uni.test"] });
+  const again = await body(await call(`/api/admin/classes/${c.id}/emails`, { remove: ["drop@uni.test"] }));
+  ok(again?.removed === 0 && (await events(c.id)).join() === "emails:added 2, removed 0,emails:added 0, removed 1", "F1 a same-second retry of a removal writes no second event", await events(c.id));
+  r = await call(`/api/admin/classes/${c.id}/emails`, { add: ["outer@uni.test"] }, async () => { await call(`/api/admin/classes/${c.id}/emails`, { add: ["inner@uni.test"] }); });
+  ok((await events(c.id)).slice(2).join() === "emails:added 1, removed 0,emails:added 1, removed 0", "F1 two overlapping edits: each event counts its own one address", await events(c.id));
+  await call(`/api/admin/classes/${c.id}/instructors`, { add: [{ account_id: TA }] });
+  await call(`/api/admin/classes/${c.id}/instructors`, { remove: [TA] });
+  await call(`/api/admin/classes/${c.id}/instructors`, { remove: [TA] });
+  ok((await events(c.id)).filter((e) => e.startsWith("instructors")).join() === "instructors:added 1, removed 0,instructors:added 0, removed 1", "F1 an instructor removal retried writes no second event", await events(c.id));
+
+  // (final round 2) a revoked class's reason is erased when its holder is purged, as every grant's is
+  const HOLD2 = "c8c8c8c8-c8c8-4c8c-8c8c-c8c8c8c8c8c8";
+  await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(HOLD2).run();
+  c = await make({ holder: HOLD2 });
+  await post(`/api/admin/grants/${c.id}/revoke`, live4, { reason: "free text that may name someone" });
+  ok((await one("SELECT revoke_reason FROM grants WHERE id = ?1", c.id))?.revoke_reason === "free text that may name someone", "F2 control: the reason as written");
+  await post("/api/share/delete-everything", await sessionFor(HOLD2), { confirm: "delete" });
+  ok((await one("SELECT revoke_reason FROM grants WHERE id = ?1", c.id))?.revoke_reason === "removed", "F2 the holder's purge erases a revoked class's reason");
+  }
+
   // (11) retention: due at exactly 90 days, and every due class in one sweep
   const due = nowS() - 90 * DAY, ids = [];
   // (written straight into D1, past the admin rate: 51 ended well before the cutoff, the last exactly at it)
@@ -364,7 +395,7 @@ let cls;
     await db.batch([
       db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, 5, ?3, ?4, 'admin', ?1, 1, 'x')").bind(k, PROF, due - 200 * DAY, i === 51 ? due : due - DAY),
       db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, created_at) VALUES (?1, 1, 1)").bind(k),
-      db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) VALUES (?1, ?2, 1, 'x')").bind(k, `r${i}@uni.test`),
+      db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, ?2, 1, 'x', 'seed')").bind(k, `r${i}@uni.test`),
     ]);
     ids.push(k);
   }
@@ -377,7 +408,7 @@ let cls;
   await db.batch([
     db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, 5, ?3, ?4, 'admin', ?1, 1, 'x')").bind(young, PROF, nowS() - 200 * DAY, nowS() - 89 * DAY),
     db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, created_at) VALUES (?1, 1, 1)").bind(young),
-    db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) VALUES (?1, 'young@uni.test', 1, 'x')").bind(young),
+    db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, 'young@uni.test', 1, 'x', 'seed')").bind(young),
   ]);
   await fetchAt("/__scheduled", { method: "POST" });
   ok((await listOf(young)) === "young@uni.test", "X11 a class that ended 89 days ago keeps its list");

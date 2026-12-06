@@ -188,7 +188,7 @@ if (process.argv[2] === "--serve-bound") {
       await db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by, revoked_at, revoked_by) VALUES (?1, ?2, 5, ?3, ?4, 'admin', ?1, ?3, 'admin', ?5, ?6)")
         .bind(id, "holder-" + id, t - 600, t + 86400, revoked, revoked === null ? null : "admin").run();
       await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, ?2)").bind(id, t, 2 * 1024 ** 3).run();
-      await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by) VALUES (?1, ?2, ?3, 'admin')").bind(id, email, t).run();
+      await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, ?2, ?3, 'admin', 'seed')").bind(id, email, t).run();
     }
   };
   await run("e5", { SYNC_ADMIT: "all", SYNC_ACCOUNTS: "", SYNC_EMAILS: "" }, [REAL, T, U5, OTHER], { workos: true, before: classes, emails: {

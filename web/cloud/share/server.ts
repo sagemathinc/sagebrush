@@ -1799,9 +1799,10 @@ function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
     db.prepare(`UPDATE grants SET revoked_at = COALESCE(revoked_at, ?3), revoked_by = COALESCE(revoked_by, 'purge'), revoke_reason = 'removed',
       note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, account_id = ?2,
       source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)`).bind(account, h, t),
-    // (a class it holds: its holder anonymized, its request id replaced, and its title too (an admin may have typed a
-    // name there); it stays active for its students, who don't need the title)
-    db.prepare(`UPDATE grants SET account_id = ?2, source_ref = 'purged:' || id, request_hash = NULL, note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END WHERE account_id = ?1 AND id IN (SELECT grant_id FROM grant_classes)`).bind(account, h),
+    // (a class it holds: its holder anonymized, its request id replaced, and its free text erased as every grant's is: its
+    // revocation reason, and its title (an admin may have typed a name there); it stays active for its students, who
+    // don't need the title)
+    db.prepare(`UPDATE grants SET account_id = ?2, source_ref = 'purged:' || id, request_hash = NULL, note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, revoke_reason = CASE WHEN revoke_reason IS NULL THEN NULL ELSE 'removed' END WHERE account_id = ?1 AND id IN (SELECT grant_id FROM grant_classes)`).bind(account, h),
     db.prepare("UPDATE grants SET created_by = ?2 WHERE created_by = ?1").bind(account, h),
     db.prepare("UPDATE grants SET revoked_by = ?2 WHERE revoked_by = ?1").bind(account, h),
     db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1").bind(account),

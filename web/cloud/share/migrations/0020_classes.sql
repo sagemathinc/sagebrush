@@ -18,7 +18,8 @@ CREATE TABLE grant_classes (
 );
 
 -- A class's students: one row per address added, never edited but by its removal (or the purge and retention, which
--- replace the address with 'removed').  At most one active row per (class, address); the seat cap is the route's,
+-- replace the address with 'removed').  added_edit and removed_edit name the edit (a random id per request) that added
+-- and removed the row, so an edit's event counts exactly its own rows.  At most one active row per (class, address); the seat cap is the route's,
 -- inside each insert.
 CREATE TABLE grant_emails (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,6 +29,8 @@ CREATE TABLE grant_emails (
   added_by TEXT NOT NULL CHECK (length(added_by) BETWEEN 1 AND 100),
   removed_at INTEGER CHECK (removed_at IS NULL OR typeof(removed_at) = 'integer'),
   removed_by TEXT CHECK (removed_by IS NULL OR length(removed_by) BETWEEN 1 AND 100),
+  added_edit TEXT NOT NULL CHECK (length(added_edit) BETWEEN 1 AND 64),
+  removed_edit TEXT CHECK (removed_edit IS NULL OR length(removed_edit) BETWEEN 1 AND 64),
   CHECK ((removed_at IS NULL) = (removed_by IS NULL)),
   CHECK (email <> 'removed' OR removed_at IS NOT NULL)
 );
@@ -45,6 +48,8 @@ CREATE TABLE grant_instructors (
   added_by TEXT NOT NULL CHECK (length(added_by) BETWEEN 1 AND 100),
   removed_at INTEGER CHECK (removed_at IS NULL OR typeof(removed_at) = 'integer'),
   removed_by TEXT CHECK (removed_by IS NULL OR length(removed_by) BETWEEN 1 AND 100),
+  added_edit TEXT NOT NULL CHECK (length(added_edit) BETWEEN 1 AND 64),
+  removed_edit TEXT CHECK (removed_edit IS NULL OR length(removed_edit) BETWEEN 1 AND 64),
   CHECK ((removed_at IS NULL) = (removed_by IS NULL))
 );
 CREATE UNIQUE INDEX grant_instructors_active ON grant_instructors(grant_id, account_id) WHERE removed_at IS NULL;
