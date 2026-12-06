@@ -5,14 +5,20 @@ ap=argparse.ArgumentParser();ap.add_argument('--sage-python',nargs='+',required=
 cases=[{k:v for k,v in c.items() if k != 'solve_rhs'} for c in json.loads((p/'cases.json').read_text())]
 prefix='CASES_JSON = '+repr(json.dumps(cases,separators=(',',':')))+'\n'
 v=p/'version-probe.py';v.write_text('from sage.version import version\nimport json, platform, sys\nprint(json.dumps(dict(version=version, platform=platform.platform(), python=sys.version), sort_keys=True))\n')
-r=subprocess.run(a.sage_python+[str(v)],capture_output=True,text=True,check=True,timeout=120);assert not r.stderr,r.stderr
-runtime=json.loads(r.stdout);version=runtime['version'];assert version == '10.10',version
+r=subprocess.run(a.sage_python+[str(v)],capture_output=True,text=True,check=True,timeout=120)
+if not (not r.stderr):
+    raise AssertionError(r.stderr)
+runtime=json.loads(r.stdout);version=runtime['version']
+if not (version == '10.10'):
+    raise AssertionError(version)
 rhs_source=prefix+(p/'rhs-probe.py').read_text()
 (p/'rhs-input.py').write_text(rhs_source)
 rhs_run=subprocess.run(a.sage_python+[str(p/'rhs-input.py')],capture_output=True,text=True,check=True,timeout=120)
-assert not rhs_run.stderr,rhs_run.stderr
+if not (not rhs_run.stderr):
+    raise AssertionError(rhs_run.stderr)
 rhs_rows=[json.loads(line) for line in rhs_run.stdout.splitlines()]
-assert [x[0] for x in rhs_rows]==[c['id'] for c in cases if c['operation']=='solve']
+if not ([x[0] for x in rhs_rows]==[c['id'] for c in cases if c['operation']=='solve']):
+    raise AssertionError
 rhs=dict(rhs_rows)
 for c in cases:
     if c['operation']=='solve': c['solve_rhs']=rhs[c['id']]
@@ -22,9 +28,13 @@ prefix='CASES_JSON = '+repr(json.dumps(cases,separators=(',',':')))+'\n'
 source=prefix+(p/'session.py').read_text()
 (p/'oracle-input.py').write_text(source)
 r=subprocess.run(a.sage_python+[str(p/'oracle-input.py')],capture_output=True,text=True,check=True,timeout=120)
-assert not r.stderr,r.stderr
+if not (not r.stderr):
+    raise AssertionError(r.stderr)
 (p/'oracle-stdout.jsonl').write_text(r.stdout);(p/'oracle-stderr.txt').write_text(r.stderr)
-rows=[json.loads(line) for line in r.stdout.splitlines()];assert [x[0] for x in rows]==[c['id'] for c in cases]
-assert all('value' in row[1] for row in rows),'unexpected top-level oracle refusal'
+rows=[json.loads(line) for line in r.stdout.splitlines()]
+if not ([x[0] for x in rows]==[c['id'] for c in cases]):
+    raise AssertionError
+if not (all('value' in row[1] for row in rows)):
+    raise AssertionError('unexpected top-level oracle refusal')
 f={'schema':1,'oracle':{'name':'SageMath','version':version,'recorded_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'method':'Real Sage Python executable command; public exact arithmetic APIs; JSON stdout recorded verbatim','platform':runtime['platform'],'python':runtime['python'],'rhs_input_sha256':hashlib.sha256(rhs_source.encode()).hexdigest(),'rhs_stdout_sha256':hashlib.sha256(rhs_run.stdout.encode()).hexdigest(),'input_sha256':hashlib.sha256(source.encode()).hexdigest(),'stdout_sha256':hashlib.sha256(r.stdout.encode()).hexdigest(),'clean_room':'CLEAN-ROOM: no reference source read'},'cases':[{**c,'expected':row[1]} for c,row in zip(cases,rows)]}
 (p/'fixture.json').write_text(json.dumps(f,indent=2)+'\n');print('Recorded',len(cases),'cases from',version)

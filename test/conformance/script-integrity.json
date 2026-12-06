@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "previous_source_commit": "6803097ffdedffa36940d23cc21ffeb36c2568f4",
+  "note": "Current operational script integrity after explicit-exception guard repair. Previous committed source hashes preserve the exact historical source revision; only existing recording provenance establishes which source generated a golden. No reference was re-recorded.",
+  "scripts": {
+    "numeric-001/record.py": {
+      "current_sha256": "70b0a6746a216dd0c0ac1b59c2f63febe41111414525cfaab71e6b11611ac3ca",
+      "previous_committed_sha256": "06dd69c41e1032cb08e93ebd816f424808534337bdd86155b107c9fa3450eb86"
+    },
+    "numeric-002/record.py": {
+      "current_sha256": "c30afd3bd53b5a729baeb88a18dcdc4f9633fcaf8643e809a1d79faa1764efdd",
+      "previous_committed_sha256": "2401e5c61147933484b3f40aeaeb1bfd4a9e609497f9b4a4ddddc15fdac90c61"
+    },
+    "numeric-003/record.py": {
+      "current_sha256": "5e1094c8a3e770b3c9db401a0f19d84323e0a594289588501bcdc928dbabcb17",
+      "previous_committed_sha256": "91dc4d1646b998dfea85a29e486aac79b47dd4ada8909d9baf14adb27fc2effa"
+    },
+    "numpy-002/record.py": {
+      "current_sha256": "a655c03e49550d8833ab04046b007d7aa35a86d590921c302a5d664edce9be41",
+      "previous_committed_sha256": "c11bbb00fb40ae4512959badf8898a0488cae14985333f2b908dcba4765839be"
+    },
+    "python-numeric-001/record.py": {
+      "current_sha256": "45a5872458a3f8e10a2d318c7527b64bcf133b7a6afbb22cc7a39498440b4979",
+      "previous_committed_sha256": "8f41f7d70ffdef5d8432542d4d1da333a54f7d1e61509ad5324888ba5f2e044d"
+    },
+    "sage-002/generate.py": {
+      "current_sha256": "fe02423be508819ebbc5e93c5db0a416cd31106750c5b392e8696cfb86570b01",
+      "previous_committed_sha256": "9dbc235be072636abb725b33c21f1c4402164d4038b1b4b7ffd56242dbdb5481"
+    },
+    "sage-002/record.py": {
+      "current_sha256": "55174cec0efd4563ee55f8d49f744c1c9947db7b32438ff08c28be9d02092c9f",
+      "previous_committed_sha256": "26a960499973870c399ee9c0a943be8304fc5adcf79c775bcbc6317669587b59"
+    },
+    "sklearn-001/record.py": {
+      "current_sha256": "41ba174a67e97223f8d30d26185c0189984be78b9c0c2fbe449f558e1aa60d00",
+      "previous_committed_sha256": "3a39277d11e15009a1e29429708661f0b8db29fd86781d8fbee6641617c8195e"
+    }
+  }
+}
