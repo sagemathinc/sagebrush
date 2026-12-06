@@ -1,4 +1,4 @@
-"""plotly.express for Sagebrush: line_3d, drawn in Sagebrush's 3D viewer (see the plotly package's docstring).
+"""plotly.express for Sagebrush: line_3d, drawn by the notebook's lazy Plotly.js renderer (see the plotly package's docstring).
 
     px.line_3d(x=t, y=y, z=z, labels=dict(x="t", y="y", z="z")).show()
     px.line_3d(data, x="R", y="J", z="T", color="group").show()   # data: a dict of columns or a DataFrame
@@ -8,7 +8,7 @@ from plotly.colors import qualitative as _qualitative
 
 __all__ = ["line_3d", "Figure"]
 
-# (a line's width in the viewer, plotly's 2 px)
+# Plotly's line width in CSS pixels.
 _WIDTH = 2.0
 
 
@@ -17,11 +17,12 @@ class _Trace:
     type = "scatter3d"
     mode = "lines"
 
-    def __init__(self, x, y, z, name, color):
+    def __init__(self, x, y, z, name, color, json_coords=None):
         self.x, self.y, self.z = x, y, z
         self.name = name
         self.line = _Line(color)
         self.showlegend = bool(name)
+        self._json_coords = json_coords
 
     def __repr__(self):
         return "Scatter3d(name=%r, %d points)" % (self.name, len(self.x))
@@ -34,7 +35,7 @@ class _Line:
 
 class Figure:
     """A plotly figure of 3D lines: .data (its traces), titles for the axes and the legend, and show(), which
-    draws it in Sagebrush's 3D viewer (in a notebook, a view that turns with the mouse)."""
+    draws it with Plotly.js in the notebook."""
 
     def __init__(self, data, axis_titles, title=None, legend_title=None):
         self.data = tuple(data)
@@ -46,38 +47,46 @@ class Figure:
     def layout(self):
         return _Layout(self._axis_titles, self._title, self._legend_title)
 
-    def _scene(self):
-        from sage_plot3d import Graphics3d, Lines, Text3
-        prims, every = [], []
+    def _figure(self):
+        """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""
+        import math
+        def coords(values):
+            return [v if v is None or math.isfinite(v) else None for v in values]
+        data = []
         for t in self.data:
-            pts = [None if None in p else p for p in zip(t.x, t.y, t.z)]
-            prims.append(Lines(pts, color=t.line.color, thickness=_WIDTH, legend_label=t.name or None))
-            every.extend(p for p in pts if p is not None)
-        if not every:
-            return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title)
-        lo = [min(p[k] for p in every) for k in range(3)]
-        hi = [max(p[k] for p in every) for k in range(3)]
-        span = [(b - a) or 1.0 for a, b in zip(lo, hi)]
-        named = [t for t in self.data if t.name]
-        if len(self.data) > 1 and named:
-            # (the viewer has no legend: the names, in their colors, stacked down from the top of the box's back
-            # corner, inside the data's ranges)
-            for i, t in enumerate(named):
-                prims.append(Text3(t.name, (lo[0], hi[1], hi[2] - i * 0.08 * span[2]), color=t.line.color))
-        # (a cube, as plotly's scene shows lines of unlike ranges: each axis scaled by its range)
-        m = max(span)
-        return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title,
-                          aspect_ratio=[m / span[0], m / span[1], m / span[2]])
+            x, y, z = t._json_coords or (coords(t.x), coords(t.y), coords(t.z))
+            hover = ["%s=%%{%s}" % (name, key) for name, key in zip(self._axis_titles, ("x", "y", "z"))]
+            if self._legend_title is not None:
+                hover.insert(0, "%s=%s" % (self._legend_title, t.name))
+            data.append(dict(type=t.type, mode=t.mode, x=x, y=y, z=z,
+                             name=t.name, showlegend=t.showlegend, legendgroup=t.name,
+                             scene="scene", hovertemplate="<br>".join(hover) + "<extra></extra>",
+                             line=dict(color=t.line.color, dash="solid")))
+        scene = {key: dict(title=dict(text=text)) for key, text in
+                 zip(("xaxis", "yaxis", "zaxis"), self._axis_titles)}
+        layout = dict(scene=scene)
+        if self._title is not None:
+            layout["title"] = dict(text=self._title)
+        if self._legend_title is not None:
+            layout["legend"] = dict(title=dict(text=self._legend_title))
+        return dict(data=data, layout=layout, config=dict(responsive=True))
 
     def show(self, renderer=None, **kwargs):
-        """Show the figure: Sagebrush's 3D view of it (renderer= and plotly's display options are accepted
-        and change nothing)."""
-        self._scene().show()
+        """Display the figure through the notebook's Plotly JSON renderer."""
+        import builtins
+        display = getattr(builtins, "__pyjs_display__", None)
+        if display is not None:
+            display(self)
+            return
+        from _graphics import host_display
+        if not host_display(self):
+            print(repr(self))
 
     def _repr_mimebundle_(self, include=None, exclude=None):
-        out = self._scene()._repr_mimebundle_(include, exclude)
-        out["text/plain"] = repr(self)
-        return out
+        import json
+        out = {"application/vnd.plotly.v1+json": json.dumps(self._figure()), "text/plain": repr(self)}
+        return {k: v for k, v in out.items()
+                if (include is None or k in include) and (exclude is None or k not in exclude)}
 
     def __repr__(self):
         return "Figure(%d trace%s: %s)" % (len(self.data), "" if len(self.data) == 1 else "s",
@@ -125,6 +134,35 @@ def _values(v):
     return out
 
 
+def _json_column(values, dtype=None):
+    """Plotly's public typed-array JSON representation, observed through to_dict().
+
+    Keep the existing facade's float-list trace attributes unchanged. Capture
+    input types before that conversion, so integer/float dtype metadata survives
+    the renderer migration. Unsupported binary dtypes use ordinary JSON arrays.
+    """
+    import base64
+    import struct
+    dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
+    values = values.tolist() if hasattr(values, "tolist") else list(values)
+    if not values or any(v is None or isinstance(v, bool) for v in values):
+        return values
+    if dtype in ("float32", "float64"):
+        code = "f4" if dtype == "float32" else "f8"
+    elif all(isinstance(v, int) for v in values):
+        lo, hi = min(values), max(values)
+        code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),
+                    ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295)) if low <= lo and hi <= high), None)
+        if code is None:
+            return values
+    elif all(isinstance(v, (int, float)) for v in values):
+        code = "f8"
+    else:
+        return values
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u4": "I"}[code]
+    return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+
+
 def _column(data, key, what):
     if data is None:
         raise ValueError("Value of '%s' is not the name of a column in 'data_frame'. Expected one of [] but received: %s"
@@ -142,7 +180,7 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
     """plotly.express.line_3d: one 3D line through the points (x, y, z), or one per value of the color column,
     each in the next color of plotly's palette. x, y and z are arrays, or names of columns of data_frame (a
     dict of columns or a DataFrame). labels renames the axes: by x/y/z, or by column name. Returns a Figure;
-    its show() draws it in Sagebrush's 3D viewer.
+    its show() displays Plotly figure JSON in the notebook.
 
     Arguments of plotly's line_3d that change how the lines look or behave on hover (text, hover_name,
     markers, symbol, line_dash, the axis ranges and log scales, width, height, template, ...) are accepted and
@@ -155,15 +193,20 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         if kwargs.get(name) is not None:
             raise NotImplementedError("line_3d(%s=...): facets are not in Sagebrush's plotly" % name)
     labels = dict(labels or {})
-    names, cols = [], []
+    names, cols, originals = [], [], []
     for key, v in (("x", x), ("y", y), ("z", z)):
         if v is None:
             raise ValueError("line_3d needs x, y and z (%s is missing)" % key)
         if isinstance(v, str):
             names.append(labels.get(v, v))
-            cols.append(_values(_column(data_frame, v, key)))
+            original = _column(data_frame, v, key)
+            original = original if hasattr(original, "tolist") else list(original)
+            originals.append(original)
+            cols.append(_values(original))
         else:
             names.append(labels.get(key, key))
+            v = v if hasattr(v, "tolist") else list(v)
+            originals.append(v)
             cols.append(_values(v))
     n = len(cols[0])
     for k, (key, before) in enumerate((("y", "['x']"), ("z", "['x', 'y']")), 1):
@@ -171,8 +214,11 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             raise ValueError("All arguments should have the same length. The length of argument `%s` is %d, whereas "
                              "the length of previously-processed arguments %s is %d" % (key, len(cols[k]), before, n))
     palette = list(color_discrete_sequence or _qualitative.Plotly)
+    if color_discrete_sequence is None:
+        # The default public Plotly template spells its first color this way.
+        palette[0] = "#636efa"
     if color is None:
-        traces = [_Trace(cols[0], cols[1], cols[2], "", palette[0])]
+        traces = [_Trace(cols[0], cols[1], cols[2], "", palette[0], [_json_column(v) for v in originals])]
         legend_title = None
     else:
         keys = _column(data_frame, color, "color") if isinstance(color, str) else color
@@ -188,7 +234,8 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         for i, k in enumerate(order):
             idx = [j for j in range(n) if keys[j] == k]
             traces.append(_Trace([cols[0][j] for j in idx], [cols[1][j] for j in idx], [cols[2][j] for j in idx],
-                                 str(k), palette[i % len(palette)]))
+                                 str(k), palette[i % len(palette)],
+                                 [_json_column([v[j] for j in idx], getattr(v, "dtype", "")) for v in originals]))
         legend_title = labels.get(color, color) if isinstance(color, str) else "color"
     return Figure(traces, names, title, legend_title)
 
