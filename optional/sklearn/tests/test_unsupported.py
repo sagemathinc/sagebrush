@@ -51,3 +51,11 @@ case("pipeline.routing", routing)
 from sklearn.metrics import confusion_matrix
 case("cm.int-weights-past-2**53", lambda: confusion_matrix([0, 0], [0, 0], sample_weight=np.array([2**53 - 1, 2], np.int64)))
 case("cm.int-weights-running-sum-past-2**53", lambda: confusion_matrix([0, 0, 0], [0, 0, 0], sample_weight=np.array([2**53 - 1, 2, -2], np.int64)))
+
+# (OneHotEncoder: SciPy sparse output, infrequent categories and inverse_transform)
+from sklearn.preprocessing import OneHotEncoder
+case("onehot.sparse-output", lambda: OneHotEncoder().fit([["a"], ["b"]]).transform([["a"]]))
+case("onehot.infrequent", lambda: OneHotEncoder(min_frequency=2, sparse_output=False).fit([["a"], ["b"], ["b"]]))
+case("onehot.inverse-transform", lambda: OneHotEncoder(sparse_output=False).fit([["a"], ["b"]]).inverse_transform([[1.0, 0.0]]))
+case("onehot.structured-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=np.dtype([("a", "f8")])).fit([["a"], ["b"]]).transform([["a"]]))
+case("onehot.string-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=str).fit([["a"], ["b"]]).transform([["a"]]))

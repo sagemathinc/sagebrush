@@ -1,4 +1,4 @@
-// ci: web-sync.1 order=17
+// ci: web-sync.1 order=17 solo
 // The fleet's write gate and its signer path (signer-session-gate-d1.md §3, §7 G1, G3), through the site's real
 // SignerGate in Miniflare (web/cloud/share/signer-harness.mjs: a service binding to the named entrypoint, as the keys
 // Worker's), with real D1s: SHARE_DB's signer and app sessions, written as the sign-ins write them, and FLEET_DB with

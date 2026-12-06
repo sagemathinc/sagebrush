@@ -59,7 +59,7 @@ const dir = mkdtempSync(join(tmpdir(), "sb-intr-"));
 const now = () => Number(process.hrtime.bigint()) / 1e6; // the one observer clock (ms)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- the cases (the pilot's CI set; web/interrupt-matrix.json holds the full table later)
+// ---- the cases (the pilot's CI set; the generated matrix, scripts/records.mjs, holds the full table)
 // setup and target are Python source with S for the size; grow(s, ratio) gives the next size.
 const CASES = [
   { id: "P1", mode: "python", calibration: "nonterminating", setup: "k = 0", target: "while True:\n    k += 1", probe: "assert sum(range(10)) == 45" },

@@ -61,7 +61,7 @@
    }
   },
   "owner": "sklearn + configuration",
-  "reason": "sklearn.matrix_cells: opt-in budget of optional/sklearn's allocations sized by a product of counts beyond the input (confusion matrix cells, StratifiedKFold allocation, Dummy predictions); unlimited by default, read via sagebrush.limit, MemoryError before allocating."
+  "reason": "sklearn.matrix_cells: opt-in budget of optional/sklearn's allocations sized by a product of counts beyond the input (confusion matrices, StratifiedKFold, Dummy predictions, OneHotEncoder and PolynomialFeatures outputs); unlimited by default, read via sagebrush.limit, MemoryError before allocating."
  },
  "lib/_limits.py ::  :: \"sklearn.resample_samples\": (UNLIMITED, 1, 2 ** 62), #0": {
   "class": "3",

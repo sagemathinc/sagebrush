@@ -32,6 +32,10 @@ FLOATS = ("float64", "float32")
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
 
 
+# (pandas.StringDtype's default na_value, pd.NA, which the subset doesn't have: the str dtype's NaN stands in)
+_NA_DEFAULT = object()
+
+
 class StringDtype(object):
     """pandas' StringDtype, its default str dtype: storage 'python', missing
     values NaN (there is no pyarrow here)."""
@@ -40,6 +44,26 @@ class StringDtype(object):
     name = "str"
     storage = "python"
     kind = "O"
+
+    def __new__(cls, storage=None, na_value=_NA_DEFAULT):
+        # (pandas.StringDtype(storage=None, na_value=pd.NA): only the str dtype, na_value=np.nan with Python storage,
+        # is in the subset; pyarrow storage is refused. With no na_value, the str dtype too, as before this class
+        # was public (and as a pickle written then loads): known.json's value_divergences)
+        if storage is not None and not isinstance(storage, str):
+            raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
+        if storage == "pyarrow":
+            raise NotImplementedError("pandas.StringDtype with storage='pyarrow' is not in Sagebrush's pandas 0.x "
+                                      "subset (there is no pyarrow here)")
+        if storage not in (None, "python"):
+            raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
+        if na_value is _NA_DEFAULT:
+            return object.__new__(cls)
+        if not (isinstance(na_value, float) and na_value != na_value):
+            raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
+        return object.__new__(cls)
+
+    def __getnewargs__(self):
+        return ("python", float("nan"))
 
     @property
     def na_value(self):
@@ -60,8 +84,20 @@ class StringDtype(object):
     def __hash__(self):
         return hash("str")
 
+    def __reduce_ex__(self, protocol):
+        # (the str dtype itself pickles as itself, so that a pickled column's dtype is still STR; another instance,
+        # or a subclass's with its attributes, as any object: a new one of its class)
+        if self is STR:
+            return (_string_dtype, ())
+        return object.__reduce_ex__(self, protocol)
 
-STR = StringDtype()
+
+STR = StringDtype(na_value=float("nan"))
+
+
+def _string_dtype():
+    """The str dtype, as a pickled StringDtype loads."""
+    return STR
 
 
 def is_missing(v):

@@ -170,7 +170,7 @@
      n = n + 1
 --- a/py/mpmath/libmp/libmpi.py
 +++ b/py/mpmath/libmp/libmpi.py
-@@ -933,3 +933,94 @@
+@@ -933,3 +933,138 @@
  
  def mpi_factorial(z, prec): return mpi_gamma(z, prec, type=1)
  def mpci_factorial(z, prec): return mpci_gamma(z, prec, type=1)
@@ -265,3 +265,47 @@
 +
 +    def mpf_loggamma(x, prec, rnd='d'):
 +        return _mpi_outward(lambda p, r: _upstream_loggamma(x, p, r), rnd, prec, _mpi_integral(x))
++
++    # (atan2 of an interval, as upstream's but at the cut and the origin, with mpmath's scalar
++    # convention: the principal angle approaches -pi from below the cut and is +pi on it, and
++    # atan2(0, 0) is 0. So a negative x with ya < 0 <= yb gives [-pi, pi] (upstream gave
++    # [pi, -3*pi/4] for y in [-1, 0], x = -1), and y = 0 with x in [-1, 0] gives [0, pi].
++    # The endpoints are the checked mpf_atan2 and mpf_pi above, rounded outward)
++    def mpi_atan2(y, x, prec):
++        ya, yb = y
++        xa, xb = x
++        # Constrained to the real line
++        if ya == yb == fzero:
++            if mpf_ge(xa, fzero):
++                return mpi_zero
++            a, b = mpi_pi(prec)
++            return (fzero if mpf_ge(xb, fzero) else a), b
++        # Right half-plane
++        if mpf_ge(xa, fzero):
++            if mpf_ge(ya, fzero):
++                a = mpf_atan2(ya, xb, prec, round_floor)
++            else:
++                a = mpf_atan2(ya, xa, prec, round_floor)
++            if mpf_ge(yb, fzero):
++                b = mpf_atan2(yb, xa, prec, round_ceiling)
++            else:
++                b = mpf_atan2(yb, xb, prec, round_ceiling)
++        # Upper half-plane
++        elif mpf_ge(ya, fzero):
++            b = mpf_atan2(ya, xa, prec, round_ceiling)
++            if mpf_lt(xb, fzero):
++                a = mpf_atan2(yb, xb, prec, round_floor)
++            else:
++                a = mpf_atan2(ya, xb, prec, round_floor)
++        # Lower half-plane, the cut excluded
++        elif mpf_lt(yb, fzero):
++            a = mpf_atan2(yb, xa, prec, round_floor)
++            if mpf_le(xb, fzero):
++                b = mpf_atan2(ya, xb, prec, round_ceiling)
++            else:
++                b = mpf_atan2(yb, xb, prec, round_ceiling)
++        # Covering the origin, or crossing or touching the cut from below
++        else:
++            b = mpf_pi(prec, round_ceiling)
++            a = mpf_neg(b)
++        return a, b

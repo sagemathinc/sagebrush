@@ -8,8 +8,10 @@ import { dirname, join } from "node:path";
 
 // The js-arraybuffer gate (plan-d0-2-gate r3; plan-d0-browser-capacity r5
 // section 2.1, errata E1 and E1r2): the census of every call, `new` and lib
-// read in the browser worker's sources, its classifications, the frozen base
-// census, and the controls the plan names, each against a small fixture.
+// read in the browser worker's sources, its classifications, the comparison of
+// two trees' records (scripts/records.mjs: the frozen base census and its
+// deltas ledger are retired, Dec 1 2026), and the controls the plan names, each
+// against a small fixture.
 const ROOT = join(__dirname, "..", "..");
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const S = require(join(ROOT, "scripts/arraybuffer-sites.mjs"));
@@ -43,9 +45,8 @@ const one = (c: any, text: string) => {
   return rs[0];
 };
 
-test("the gate passes on this tree: every record classified, nothing stale, the derived section current, the base matched", () => {
-  const base = JSON.parse(readFileSync(join(ROOT, G.BASE), "utf8"));
-  const g = G.gate(ROOT, { base });
+test("the gate passes on this tree: every record classified, nothing stale", () => {
+  const g = G.gate(ROOT);
   assert.deepEqual(g.problems.slice(0, 20), []);
   // r5 5b: the inventory's counts, per class
   const by: Record<string, number> = {};
@@ -57,7 +58,7 @@ test("the gate passes on this tree: every record classified, nothing stale, the 
 // (train-16, r9, r10) the tracked tree only: each kind of reference into build/, built and not
 const GEN = "scripts/build-cli.mjs";
 const LM = "build/cli/lib-meta.gen.js";
-const GEN_INPUTS: { path: string; text: string }[] = ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
+const GEN_INPUTS: { path: string; text: string }[] = ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
 const GEN_FILES = Object.fromEntries(GEN_INPUTS.map((i) => [i.path, i.text]));
 const LIB_META = 'globalThis.__SAGEBRUSH_BUILD_ID__ = "b";\nglobalThis.__SAGEBRUSH_VERSION__ = "v";\nglobalThis.__SAGEBRUSH_NOTICES__ = [];\n';
 const FX_OPTS = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
@@ -267,7 +268,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     writeFileSync(join(dir, GEN), `import "./extra.mjs";\n${main}`);
     writeFileSync(join(dir, "scripts/extra.mjs"), 'import "./deeper.mjs";\n');
     const c = S.generatorClosure(dir, GEN);
-    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"]);
+    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"]);
     assert.deepEqual(c.missing, ["scripts/deeper.mjs"]);
     // an input that's a link into build/ is missing, never read
     mkdirSync(join(dir, "build"));
@@ -282,41 +283,10 @@ test("train-16: a generated module is bound to its generator's whole input closu
   // the gate: each way it fails, and the reviewed one passing
   const cur = (g: object) => ({ header: { generated: [{ path: LM, from: ["web/worker.ts"], generator: GEN, inputs: GEN_INPUTS.map((i) => i.path), generator_sha256: want, contract: null, ...g }] } });
   assert.deepEqual(G.generatedProblems(cur({})), []);
-  assert.match(G.generatedProblems(cur({ generator_sha256: "0".repeat(64) }))[0].detail, /its generator changed \(closure scripts\/build-cli\.mjs, scripts\/build-id\.mjs, scripts\/check-no-server-imports\.mjs, scripts\/lazy-lib\.mjs, scripts\/packages\.mjs, scripts\/sandbox-env\.mjs: sha256 0+, reviewed \w+\): review it and renew GENERATED/);
+  assert.match(G.generatedProblems(cur({ generator_sha256: "0".repeat(64) }))[0].detail, /its generator changed \(closure scripts\/build-cli\.mjs, scripts\/build-id\.mjs, scripts\/check-no-server-imports\.mjs, scripts\/lazy-lib\.mjs, scripts\/packages\.mjs, scripts\/plotly-notices\.mjs, scripts\/sandbox-env\.mjs: sha256 0+, reviewed \w+\): review it and renew GENERATED/);
   assert.match(G.generatedProblems(cur({ contract: "x" }))[0].detail, /breaks the contract \(x\)/);
   assert.match(G.generatedProblems(cur({ generator: null }))[0].detail, /with no reviewed generator/);
   assert.match(G.generatedProblems({ header: { generated: [{ path: "build/cli/other.gen.js", from: ["web/worker.ts"], generator: GEN, inputs: [], generator_sha256: want, contract: null }] } })[0].detail, /with no reviewed generator/);
-});
-
-test("the base census is the census recomputed at its commit, byte for byte", () => {
-  const text = readFileSync(join(ROOT, G.BASE), "utf8");
-  const base = JSON.parse(text);
-  const B: string = base.header.commit;
-  assert.match(B, /^[0-9a-f]{40}$/);
-  const git = (...a: string[]) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  try {
-    git("cat-file", "-e", B + "^{commit}");
-  } catch {
-    git("fetch", "--quiet", "--depth=1", "origin", B);
-  }
-  const dir = mkdtempSync(join(tmpdir(), "ab-base-"));
-  try {
-    // (the census's tracked inputs at B: its tsconfig, the directories it scans, and each reviewed generator's
-    // input closure it checks a generated module's contract in; one missing at B fails the archive, loudly)
-    const generators = [...new Set((base.header.generated ?? []).flatMap((g: any) => g.inputs ?? []))] as string[];
-    const tar = execFileSync("git", ["archive", B, "tsconfig.json", ...base.header.dirs, ...generators], { cwd: ROOT, maxBuffer: 1 << 30 });
-    execFileSync("tar", ["-x", "-C", dir], { input: tar });
-    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
-    const now: string = S.censusText(S.census(dir, { commit: B }));
-    if (now !== text) {
-      const a = now.split("\n");
-      const b = text.split("\n");
-      const i = a.findIndex((l, j) => l !== b[j]);
-      assert.fail(`the base census drifted at line ${i + 1}: renew it (section 1.6)\n  now:  ${a[i]?.slice(0, 300)}\n  base: ${b[i]?.slice(0, 300)}`);
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("E1r2.1: an any or unknown anywhere in the type graph is flagged, not only at the top", () => {
@@ -481,76 +451,50 @@ test("section 3.1: a same-file producer change stales a sink; every non-constant
   }
 });
 
-// section 1: synthetic censuses for the delta and lifecycle rules
-const rec = (key: string, kind: string, decl = "d1", extra: any = {}) => ({ key, kind, decl, ...extra });
-const cen = (records: any[], clean: string[] = [], decls: string[] = []) => ({
-  records,
-  allSites: new Map([...records.map((r) => [r.key, r.kind] as [string, string]), ...clean.map((k) => [k, "clean"] as [string, string])]),
-  decls: new Map(decls.map((d) => [d, {}])),
-});
-const K = (file: string, decl: string, text: string, n = 0) => `${file} :: ${decl} :: ${text} #${n}`;
-
-test("section 1: a silent disappearance, an unrecorded change, a wrong delta and a store made clean all fail", () => {
-  const a = K("src/runtime/a.ts", "f", "g ( )");
-  const s = K("src/runtime/a.ts", "f", "new Uint8Array ( 4 )");
-  const base = { records: [rec(a, "opaque"), rec(s, "store")] };
-  const ok = G.compareBase(base, cen([rec(a, "opaque"), rec(s, "store")], [], ["d1"]), []);
-  assert.deepEqual(ok, []);
-  assert.ok(G.compareBase(base, cen([rec(s, "store")], [], ["d2"]), []).some((p: any) => p.problem === "disappeared"));
-  assert.ok(G.compareBase(base, cen([rec(s, "store")], [a], ["d1"]), []).some((p: any) => p.problem === "changed"));
-  const ann = { key: a, before: "opaque", after: "clean", decl: "src/runtime/a.ts :: g", annotation: "(): number" };
-  assert.deepEqual(G.compareBase(base, cen([rec(s, "store")], [a], ["d1"]), [ann]), []);
-  assert.ok(G.compareBase(base, cen([rec(s, "store")], [a], ["d1"]), [{ ...ann, before: "store" }]).some((p: any) => p.problem === "delta"));
-  assert.ok(G.compareBase(base, cen([rec(a, "opaque"), rec(s, "store")], [], ["d1"]), [ann]).some((p: any) => /after is clean/.test(p.detail)));
-  assert.ok(G.compareBase(base, cen([rec(a, "opaque")], [s], ["d1"]), [{ key: s, before: "store", after: "clean", decl: "x", annotation: "y" }]).some((p: any) => /never a delta to clean/.test(p.detail)));
-  assert.ok(G.compareBase(base, cen([rec(a, "opaque"), rec(s, "store")], [], ["d1"]), [{ key: "nope", before: "opaque", after: "clean", decl: "x", annotation: "y" }]).some((p: any) => /key the base doesn't have/.test(p.detail)));
-});
-
-test("section 1.5: absent and moved are reviewed states; their four mutants fail", () => {
-  const a = K("src/runtime/a.ts", "f", "g ( )");
-  const base = { records: [rec(a, "opaque", "old")] };
-  // a deletion with no entry
-  assert.ok(G.compareBase(base, cen([], [], ["new"]), []).some((p: any) => p.problem === "disappeared"));
-  // absent while its declaration is unchanged
-  assert.ok(G.compareBase(base, cen([], [], ["old"]), [{ key: a, before: "opaque", after: "absent", replacement: "none" }]).some((p: any) => /declaration is unchanged/.test(p.detail)));
-  // absent with replacement none while a same-text site is new
-  const b = K("src/runtime/a.ts", "f2", "g ( )");
-  assert.ok(G.compareBase(base, cen([rec(b, "opaque", "new")], [], ["new"]), [{ key: a, before: "opaque", after: "absent", replacement: "none" }]).some((p: any) => /looks like one/.test(p.detail)));
-  assert.deepEqual(G.compareBase(base, cen([rec(b, "opaque", "new")], [], ["new"]), [{ key: a, before: "opaque", after: "absent", replacement: [b] }]), []);
-  assert.deepEqual(G.compareBase(base, cen([], [], ["new"]), [{ key: a, before: "opaque", after: "absent", replacement: "none" }]), []);
-  // moved to a key with other text, or another kind
-  assert.deepEqual(G.compareBase(base, cen([rec(b, "opaque", "new")], [], ["new"]), [{ key: a, before: "opaque", after: "moved", to: b }]), []);
-  const c2 = K("src/runtime/a.ts", "f2", "h ( )");
-  assert.ok(G.compareBase(base, cen([rec(c2, "opaque", "new")], [], ["new"]), [{ key: a, before: "opaque", after: "moved", to: c2 }]).some((p: any) => /different text/.test(p.detail)));
-  assert.ok(G.compareBase(base, cen([rec(b, "store", "new")], [], ["new"]), [{ key: a, before: "opaque", after: "moved", to: b }]).some((p: any) => /kind changed/.test(p.detail)));
+// section 1 (since Dec 1 2026): two trees' generated records compared, as CI does for a pull request and its base
+test("section 1: a kind changed, a store gone or made clean and a newly allocating declaration need a sign-off; the rest is reported", () => {
+  const D = (decl: string, cls: string, via?: string) => ({ decl, class: cls, ...(via ? { via } : {}) });
+  const a = "src/runtime/a.ts :: f :: g ( ) #0", s = "src/runtime/a.ts :: f :: new Uint8Array ( 4 ) #0", o = "src/runtime/a.ts :: f :: h ( ) #0";
+  const base = { records: { [a]: "opaque", [s]: "store", [o]: "opaque" }, derived: { f1: D("src/runtime/a.ts :: f", "no-new-store") } };
+  const same = G.compareRecords(base, base);
+  for (const k of ["arraybuffer:kind-changed", "arraybuffer:store-gone", "arraybuffer:allocates", "mechanical"]) assert.deepEqual(same[k], [], k);
+  // an unrecorded change of kind
+  assert.deepEqual(G.compareRecords(base, { ...base, records: { ...base.records, [a]: "delegating" } })["arraybuffer:kind-changed"], [`opaque -> delegating: ${a}`]);
+  // a store record made clean (or deleted) is never silent
+  const { [s]: _s, ...noStore } = base.records;
+  assert.deepEqual(G.compareRecords(base, { ...base, records: noStore })["arraybuffer:store-gone"], [`store: ${s}`]);
+  // an opaque record gone is only reported
+  const { [o]: _o, ...noOpaque } = base.records;
+  const gone = G.compareRecords(base, { ...base, records: noOpaque });
+  assert.deepEqual([gone["arraybuffer:store-gone"], gone.mechanical], [[], [`record gone: ${o}`]]);
+  // a declaration newly allocating; the same declaration edited (a new fingerprint) and allocating before and after: nothing
+  assert.deepEqual(G.compareRecords(base, { ...base, derived: { f1: D("src/runtime/a.ts :: f", "allocates", "x") } })["arraybuffer:allocates"], ["src/runtime/a.ts :: f, via x"]);
+  const alloc = { records: {}, derived: { f1: D("src/runtime/a.ts :: f", "allocates", "x") } };
+  assert.deepEqual(G.compareRecords(alloc, { records: {}, derived: { f2: D("src/runtime/a.ts :: f", "allocates", "x") } })["arraybuffer:allocates"], []);
+  // a store record's text edited in its declaration (a new key, the same kind): reported, not a sign-off
+  const { [s]: _e, ...edited } = base.records;
+  assert.deepEqual(G.compareRecords(base, { ...base, records: { ...edited, ["src/runtime/a.ts :: f :: new Uint8Array ( 8 ) #0"]: "store" } })["arraybuffer:store-gone"], []);
 });
 
-test("section 1.6: renewal is a checked fold with N computed; its seven mutants fail", () => {
-  const a = K("f.ts", "f", "a ( )");
-  const b = K("f.ts", "f", "b ( )");
-  const m = K("f.ts", "f2", "b ( )");
-  const n = K("f.ts", "f", "n ( )");
-  const u = K("f.ts", "f", "u ( )");
-  const old = { records: [rec(a, "opaque"), rec(b, "opaque"), rec(u, "delegating")] };
-  const entries = [{ key: b, before: "opaque", after: "moved", to: m }];
-  const cur = { records: [rec(a, "opaque"), rec(m, "opaque"), rec(n, "store"), rec(u, "delegating")] };
-  const good = G.renewal(old, entries, cur, []);
-  assert.deepEqual(good.problems, []);
-  assert.deepEqual(good.N, [n], "N is current minus the transformed base, computed");
-  // 1: dropping an entry
-  assert.ok(G.renewal(old, [], cur, []).problems.length > 0);
-  // 2: a record added that isn't in N: an authored base with an extra key
-  assert.ok(G.renewal({ records: [...old.records, rec(K("f.ts", "f", "x ( )"), "opaque")] }, entries, cur, []).problems.length > 0);
-  // 3: N lacking a record of current(B'): the base claims n with another kind
-  assert.ok(G.renewal({ records: [...old.records, rec(n, "opaque")] }, entries, cur, []).problems.length > 0);
-  // 4: an N record with no current reviewed classification: the gate at B' has a problem
-  assert.ok(G.renewal(old, entries, cur, [{ problem: "unclassified", key: n }]).problems.length > 0);
-  // 5: a kind changed
-  assert.ok(G.renewal(old, entries, { records: [rec(a, "store"), rec(m, "opaque"), rec(n, "store"), rec(u, "delegating")] }, []).problems.length > 0);
-  // 6: over a stale classification
-  assert.ok(G.renewal(old, entries, cur, [{ problem: "stale", key: a }]).problems.length > 0);
-  // 7: discharging an unproved record (the delegating record gone from B')
-  assert.ok(G.renewal(old, entries, { records: [rec(a, "opaque"), rec(m, "opaque"), rec(n, "store")] }, []).problems.length > 0);
+// two lexical declarations sharing "file :: name" (nested helpers): an edit that makes the non-allocating one
+// allocate is signed off, never masked by its allocating twin (a real census, as the review's probe built it)
+test("section 1: an edited declaration whose name a twin shares still signs off a new allocation", () => {
+  const T = G.readTable(ROOT);
+  const recordOf = (src: string) => {
+    const c = fixture({ "src/runtime/probe.ts": src });
+    return G.recordOf(c, G.derivedEntries(c, G.derive(c, T)));
+  };
+  const two = (l: string) => `export function left(): any {\n  function helper(): any { return ${l}; }\n  return helper();\n}\nexport function right(): any {\n  function helper(): any { return new Uint8Array(4); }\n  return helper();\n}\n`;
+  const base = recordOf(two("1")), head = recordOf(two("new Uint8Array(8)"));
+  assert.ok(G.compareRecords(base, head)["arraybuffer:allocates"].some((x: string) => x.startsWith("src/runtime/probe.ts :: helper")), JSON.stringify(G.compareRecords(base, head)));
+});
+
+// the record of this tree: every record by its kind, and the derived entries the gate computes
+test("record(): this tree's records and derived entries, as the gate computes them", () => {
+  const r = G.record(ROOT);
+  const g = G.gate(ROOT);
+  assert.equal(Object.keys(r.records).length, g.cur.records.length);
+  assert.deepEqual(r.derived, g.derived);
 });
 
 test("section 4: pyparse's closure stays in pyparse/src; a dynamic edge leaves the group for its own record", () => {

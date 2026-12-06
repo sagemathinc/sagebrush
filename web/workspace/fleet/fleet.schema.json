@@ -1538,6 +1538,73 @@
               "$ref": "#/$defs/id"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at_ms",
+            "aud",
+            "auth_time_ms",
+            "fleet",
+            "key_fp",
+            "machine",
+            "op",
+            "prev",
+            "project",
+            "repo_id",
+            "seq"
+          ],
+          "properties": {
+            "fleet": {
+              "$ref": "#/$defs/id"
+            },
+            "aud": {
+              "$ref": "#/$defs/aud"
+            },
+            "seq": {
+              "$ref": "#/$defs/count"
+            },
+            "prev": {
+              "type": "string",
+              "pattern": "^(|[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$",
+              "maxLength": 43
+            },
+            "at_ms": {
+              "$ref": "#/$defs/ms"
+            },
+            "auth_time_ms": {
+              "$ref": "#/$defs/ms"
+            },
+            "op": {
+              "const": "repo"
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "machine": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "repo_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "key_fp": {
+              "$ref": "#/$defs/b64_32"
+            },
+            "replaces": {
+              "$ref": "#/$defs/count"
+            }
+          },
+          "$comment": "pod-e2e-backup.md K1: a machine's backup repo (rustic's 64-hex repo id) and its key's fingerprint (chain.mjs repoKeyFp), keyed by project and machine: the unit of saved work is a student's machine (William, Dec 2). replaces: the seq of the live binding it replaces (the entry that set it), exactly when there is one."
         }
       ],
       "$comment": "§2.1. Who may sign each op (tiers, recovery key, the predecessor rule) is checked by the verifier, not the schema. bind and unbind are device-binding-and-browser-channel-d1.md §2's: the rules over bound (purposes, algs, distinct keys, key separation across bindings), supersedes, not_after_ms, account and request are the verifier's (chain.mjs apply)."
@@ -1769,8 +1836,31 @@
         },
         "name": {
           "$ref": "#/$defs/name"
+        },
+        "topology": {
+          "enum": [
+            "full",
+            "star"
+          ]
+        },
+        "hub": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "host",
+            "agent"
+          ],
+          "properties": {
+            "host": {
+              "$ref": "#/$defs/id"
+            },
+            "agent": {
+              "$ref": "#/$defs/id"
+            }
+          }
         }
-      }
+      },
+      "$comment": "Amended Dec 3 2026: a tag is a network of agents, and topology says who in it may message whom. \"full\" (or absent, as before) lets every member message every other; \"star\" lets a member message only the hub, and the hub any member, so spoke to spoke is refused. hub names the hub by its host AND its agent (an agent id alone can't say where it lives, and the same id on another host never stands in for it); it is present exactly when topology is \"star\". The hub may live on another host (a master on one machine, workers on others): when hub.host is this grant's host, hub.agent must be one of this grant's agents and carry the tag, otherwise only the ids' forms can be checked here. Every host that carries the tag must carry the identical {topology, hub}: two grants that define it differently admit no pair through it. An entry without topology and hub has the same canonical bytes as before. Narrowing: full to star narrows; star to full, another hub (host or agent), or a new tag widens."
     },
     "host-cert": {
       "type": "object",
@@ -3169,6 +3259,118 @@
           "$ref": "#/$defs/ms"
         }
       }
+    },
+    "repo-key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at_ms",
+        "aud",
+        "chain_seq",
+        "fleet",
+        "host",
+        "key_fp",
+        "machine",
+        "not_after_ms",
+        "project",
+        "repo_id"
+      ],
+      "properties": {
+        "fleet": {
+          "$ref": "#/$defs/id"
+        },
+        "aud": {
+          "$ref": "#/$defs/aud"
+        },
+        "host": {
+          "$ref": "#/$defs/id"
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "machine": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "repo_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "key_fp": {
+          "$ref": "#/$defs/b64_32"
+        },
+        "chain_seq": {
+          "$ref": "#/$defs/count"
+        },
+        "at_ms": {
+          "$ref": "#/$defs/ms"
+        },
+        "not_after_ms": {
+          "$ref": "#/$defs/ms"
+        }
+      },
+      "$comment": "pod-e2e-backup.md K1/K2: a device's release of a machine's repo key to one host (verify.mjs verifyRepoKey). The key itself travels beside it on the channel; key_fp binds it. Lives at most 10 minutes."
+    },
+    "repo-offer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at_ms",
+        "aud",
+        "fleet",
+        "host",
+        "key_fp",
+        "machine",
+        "not_after_ms",
+        "project",
+        "repo_id"
+      ],
+      "properties": {
+        "fleet": {
+          "$ref": "#/$defs/id"
+        },
+        "aud": {
+          "$ref": "#/$defs/aud"
+        },
+        "host": {
+          "$ref": "#/$defs/id"
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "machine": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "repo_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "key_fp": {
+          "$ref": "#/$defs/b64_32"
+        },
+        "at_ms": {
+          "$ref": "#/$defs/ms"
+        },
+        "not_after_ms": {
+          "$ref": "#/$defs/ms"
+        }
+      },
+      "$comment": "pod-e2e-backup.md K1: a host's offer of the repo it made for a machine and its new key's fingerprint, signed with the host's certified sign key (verify.mjs verifyRepoOffer), before a device binds it in the chain. Lives at most 10 minutes."
     }
   }
 }

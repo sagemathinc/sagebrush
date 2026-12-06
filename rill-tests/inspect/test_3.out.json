@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "str-chr-omitted-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:2] \"a\" ...\n"
+  },
+  {
+   "id": "str-chr-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ s: chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\n"
+  },
+  {
+   "id": "str-chr-in-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t26 obs. of  1 variable:\n $ s: chr  \"a\" \"b\" \"c\" \"d\" ...\n"
+  },
+  {
+   "id": "str-nested-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ a: Named num 1\n  ..- attr(*, \"names\")= chr \"x\"\n"
+  },
+  {
+   "id": "str-nested-names-deeper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ a:List of 1\n  ..$ b: Named num [1:2] 1 2\n  .. ..- attr(*, \"names\")= chr [1:2] \"x\" \"y\"\n"
+  },
+  {
+   "id": "str-list-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 99\n $ : int 1\n $ : int 2\n $ : int 3\n $ : int 4\n $ : int 5\n $ : int 6\n $ : int 7\n $ : int 8\n $ : int 9\n $ : int 10\n $ : int 11\n $ : int 12\n $ : int 13\n $ : int 14\n $ : int 15\n $ : int 16\n $ : int 17\n $ : int 18\n $ : int 19\n $ : int 20\n $ : int 21\n $ : int 22\n $ : int 23\n $ : int 24\n $ : int 25\n $ : int 26\n $ : int 27\n $ : int 28\n $ : int 29\n $ : int 30\n $ : int 31\n $ : int 32\n $ : int 33\n $ : int 34\n $ : int 35\n $ : int 36\n $ : int 37\n $ : int 38\n $ : int 39\n $ : int 40\n $ : int 41\n $ : int 42\n $ : int 43\n $ : int 44\n $ : int 45\n $ : int 46\n $ : int 47\n $ : int 48\n $ : int 49\n $ : int 50\n $ : int 51\n $ : int 52\n $ : int 53\n $ : int 54\n $ : int 55\n $ : int 56\n $ : int 57\n $ : int 58\n $ : int 59\n $ : int 60\n $ : int 61\n $ : int 62\n $ : int 63\n $ : int 64\n $ : int 65\n $ : int 66\n $ : int 67\n $ : int 68\n $ : int 69\n $ : int 70\n $ : int 71\n $ : int 72\n $ : int 73\n $ : int 74\n $ : int 75\n $ : int 76\n $ : int 77\n $ : int 78\n $ : int 79\n $ : int 80\n $ : int 81\n $ : int 82\n $ : int 83\n $ : int 84\n $ : int 85\n $ : int 86\n $ : int 87\n $ : int 88\n $ : int 89\n $ : int 90\n $ : int 91\n $ : int 92\n $ : int 93\n $ : int 94\n $ : int 95\n $ : int 96\n $ : int 97\n $ : int 98\n $ : int 99\n"
+  },
+  {
+   "id": "str-list-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 100\n $ : int 1\n $ : int 2\n $ : int 3\n $ : int 4\n $ : int 5\n $ : int 6\n $ : int 7\n $ : int 8\n $ : int 9\n $ : int 10\n $ : int 11\n $ : int 12\n $ : int 13\n $ : int 14\n $ : int 15\n $ : int 16\n $ : int 17\n $ : int 18\n $ : int 19\n $ : int 20\n $ : int 21\n $ : int 22\n $ : int 23\n $ : int 24\n $ : int 25\n $ : int 26\n $ : int 27\n $ : int 28\n $ : int 29\n $ : int 30\n $ : int 31\n $ : int 32\n $ : int 33\n $ : int 34\n $ : int 35\n $ : int 36\n $ : int 37\n $ : int 38\n $ : int 39\n $ : int 40\n $ : int 41\n $ : int 42\n $ : int 43\n $ : int 44\n $ : int 45\n $ : int 46\n $ : int 47\n $ : int 48\n $ : int 49\n $ : int 50\n $ : int 51\n $ : int 52\n $ : int 53\n $ : int 54\n $ : int 55\n $ : int 56\n $ : int 57\n $ : int 58\n $ : int 59\n $ : int 60\n $ : int 61\n $ : int 62\n $ : int 63\n $ : int 64\n $ : int 65\n $ : int 66\n $ : int 67\n $ : int 68\n $ : int 69\n $ : int 70\n $ : int 71\n $ : int 72\n $ : int 73\n $ : int 74\n $ : int 75\n $ : int 76\n $ : int 77\n $ : int 78\n $ : int 79\n $ : int 80\n $ : int 81\n $ : int 82\n $ : int 83\n $ : int 84\n $ : int 85\n $ : int 86\n $ : int 87\n $ : int 88\n $ : int 89\n $ : int 90\n $ : int 91\n $ : int 92\n $ : int 93\n $ : int 94\n $ : int 95\n $ : int 96\n $ : int 97\n $ : int 98\n $ : int 99\n  [list output truncated]\n"
+  },
+  {
+   "id": "str-list-100-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ a:List of 100\n  ..$ : int 1\n  ..$ : int 2\n  ..$ : int 3\n  ..$ : int 4\n  ..$ : int 5\n  ..$ : int 6\n  ..$ : int 7\n  ..$ : int 8\n  ..$ : int 9\n  ..$ : int 10\n  ..$ : int 11\n  ..$ : int 12\n  ..$ : int 13\n  ..$ : int 14\n  ..$ : int 15\n  ..$ : int 16\n  ..$ : int 17\n  ..$ : int 18\n  ..$ : int 19\n  ..$ : int 20\n  ..$ : int 21\n  ..$ : int 22\n  ..$ : int 23\n  ..$ : int 24\n  ..$ : int 25\n  ..$ : int 26\n  ..$ : int 27\n  ..$ : int 28\n  ..$ : int 29\n  ..$ : int 30\n  ..$ : int 31\n  ..$ : int 32\n  ..$ : int 33\n  ..$ : int 34\n  ..$ : int 35\n  ..$ : int 36\n  ..$ : int 37\n  ..$ : int 38\n  ..$ : int 39\n  ..$ : int 40\n  ..$ : int 41\n  ..$ : int 42\n  ..$ : int 43\n  ..$ : int 44\n  ..$ : int 45\n  ..$ : int 46\n  ..$ : int 47\n  ..$ : int 48\n  ..$ : int 49\n  ..$ : int 50\n  ..$ : int 51\n  ..$ : int 52\n  ..$ : int 53\n  ..$ : int 54\n  ..$ : int 55\n  ..$ : int 56\n  ..$ : int 57\n  ..$ : int 58\n  ..$ : int 59\n  ..$ : int 60\n  ..$ : int 61\n  ..$ : int 62\n  ..$ : int 63\n  ..$ : int 64\n  ..$ : int 65\n  ..$ : int 66\n  ..$ : int 67\n  ..$ : int 68\n  ..$ : int 69\n  ..$ : int 70\n  ..$ : int 71\n  ..$ : int 72\n  ..$ : int 73\n  ..$ : int 74\n  ..$ : int 75\n  ..$ : int 76\n  ..$ : int 77\n  ..$ : int 78\n  ..$ : int 79\n  ..$ : int 80\n  ..$ : int 81\n  ..$ : int 82\n  ..$ : int 83\n  ..$ : int 84\n  ..$ : int 85\n  ..$ : int 86\n  ..$ : int 87\n  ..$ : int 88\n  ..$ : int 89\n  ..$ : int 90\n  ..$ : int 91\n  ..$ : int 92\n  ..$ : int 93\n  ..$ : int 94\n  ..$ : int 95\n  ..$ : int 96\n  ..$ : int 97\n  ..$ : int 98\n  ..$ : int 99\n  .. [list output truncated]\n"
+  },
+  {
+   "id": "str-named-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Factor w/ 2 levels \"a\",\"b\": 1 2\n - attr(*, \"names\")= chr [1:2] \"x\" \"y\"\n"
+  },
+  {
+   "id": "str-ordered-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Ord.factor w/ 26 levels \"a\"<\"b\"<\"c\"<\"d\"<..: 1 2 3 4 5 6 7 8 9 10 ...\n"
+  },
+  {
+   "id": "str-factor-escaped-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Factor w/ 3 levels \"a\\\"b\",\"c\\\\d\",..: 1 2 3\n"
+  },
+  {
+   "id": "str-num-almost-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:13] 1 1 2 3 4 ...\n"
+  },
+  {
+   "id": "str-num-nonfinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:6] 1e+15 -1e+15 NA NaN Inf ...\n num [1:3] NA 1.5 -2\n"
+  },
+  {
+   "id": "str-num-scipen",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 10000000000 1\n"
+  },
+  {
+   "id": "str-object-empty",
+   "status": 1,
+   "stderr": "Error in str.default(object = ) : \n  argument \"object\" is missing, with no default\nCalls: str -> str.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "str-object-twice",
+   "status": 1,
+   "stderr": "Error in str(object = 1:3, object = 4:5) : \n  formal argument \"object\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "str-extra-not-evaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int 1\n"
+  },
+  {
+   "id": "str-num-near-three-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:12] 1.23 1.23 1.23 1.23 1.23 ...\nList of 1\n $ a: num [1:12] 1.23 1.23 1.23 1.23 1.23 ...\n num [1:20] 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1 ...\n"
+  },
+  {
+   "id": "str-chr-combining-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:2] \"a\" \"éééééééééééééééééééééééééééééééé\"\n chr [1:2] \"a\" \"éééééééééééééééééééééééééééééééé\"\n chr [1:2] \"a\" ...\n"
+  }
+ ],
+ "file": "rill-tests/inspect/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

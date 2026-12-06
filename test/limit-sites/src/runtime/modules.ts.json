@@ -217,6 +217,11 @@
   "owner": "python (@sagebrush-python)",
   "row": "src-1"
  },
+ "src/runtime/modules.ts :: setDigits :: const saved = intDigits.max; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
  "src/runtime/modules.ts :: setDigits :: const setDigits = (maxdigits: any) => { #0": {
   "class": "3",
   "owner": "python (@sagebrush-python)",
@@ -232,15 +237,35 @@
   "owner": "python (@sagebrush-python)",
   "row": "src-1"
  },
+ "src/runtime/modules.ts :: setDigits :: intDigits.max = 0; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
  "src/runtime/modules.ts :: setDigits :: intDigits.max = n; #0": {
   "class": "3",
   "owner": "python (@sagebrush-python)",
   "row": "src-1"
  },
+ "src/runtime/modules.ts :: setDigits :: intDigits.max = saved; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
+ "src/runtime/modules.ts :: setDigits :: m._sagebrush_unlimited_digits = builtin((convert: any, value: any) => { #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
+ },
  "src/runtime/modules.ts :: setDigits :: m.float_info = Ty.structseq(\"sys.float_info\", [\"max\", \"max_exp\", \"max_10_exp\", \"min\", \"min_exp\", \"min_10_exp\", \"dig\", \"mant_dig\", \"epsilon\", \"radix\", \"rounds\"], [new FloatBox(1.7976931348623157e308), 1024, 308, 2.2250738585072014e-308, -1021, -307, 15, 53, 2.220446049250313e-16, 2, 1]); #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "sys.float_info's values (max is the largest double, a FloatBox): the census word max as a field's name, refusing nothing"
+ },
+ "src/runtime/modules.ts :: setDigits :: }, \"_sagebrush_unlimited_digits\"); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._sagebrush_unlimited_digits: decimal's conversions, which CPython's C module makes without the int-str digit limit, lift it for one call and restore it; no Sagebrush computation limit"
  },
  "src/runtime/modules.ts :: str :: const ZONE_READ_MAX = (1 << 20) + 1; #0": {
   "class": "1",

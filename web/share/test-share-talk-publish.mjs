@@ -78,6 +78,16 @@ const TEX = "\\documentclass{beamer}\\begin{document}\\begin{frame}A\\end{frame}
 const TALK_SAVE_FAILED = "Couldn't save the document, so nothing was shared. Try again in a moment.";
 const TALK_SCOPE = "Shares this document and the files it uses, ticked below. The other files in its folder are listed unticked: tick any it needs that weren't found.";
 const statusText = () => ev("document.querySelector('#sbfolderdlg [role=status]')?.textContent ?? ''");
+// (the status line once the dialog has settled: its rows drawn and the line the same for 200 ms, read once; a check
+//  read right after shareTalk() could meet a line still changing, as a CI run did)
+const settledStatus = async () => {
+  await until("document.querySelectorAll('#sbfolderdlg .row').length > 0", 15000);
+  let last = await statusText(), since = Date.now();
+  for (const t0 = Date.now(); Date.now() - t0 < 10000 && Date.now() - since < 200; await sleep(25)) {
+    const now = await statusText(); if (now !== last) { last = now; since = Date.now(); }
+  }
+  return last;
+};
 const hasUpload = () => ev("[...document.querySelectorAll('#sbfolderdlg button')].some((b) => b.textContent === 'Upload')");
 // (the editor's side, stood in for: its fid and path, the text on screen, and its save, which window.__talk steers)
 const shareTalk = async (path, fid, text = TEX) => {
@@ -110,7 +120,8 @@ try {
   // ---- 1. a document at the top of the files (William, Nov 12: no moving it into a folder first): it and what it uses
   // at the top, ticked; nothing from the folders below that it doesn't use (its helper.py isn't at the top)
   await shareTalk("/top.tex", topFid);
-  ok((await statusText()) === "", "a document at the top of the files: no line about moving it (" + (await statusText()) + ")");
+  const topStatus = await settledStatus();
+  ok(topStatus === "", "a document at the top of the files: no line about moving it (" + topStatus + ")");
   ok(J(await rows()) === J([["Welcome.ipynb", false], ["top.tex", true]]) && (await hasUpload()), `…listed with Upload: itself ticked, the other file at the top unticked, nothing from the folders below (${J(await rows())})`);
   ok((await ev("document.querySelector('#sbfolderdlg b').textContent")) === "Share “top.tex”", "…titled for the document, not for a folder");
   const r0 = await upload();
@@ -150,7 +161,8 @@ try {
   const notes = await ev("[...document.querySelectorAll('#sbfolderdlg p.note')].map((p) => p.textContent)");
   ok(notes.includes(TALK_SCOPE), "…with the scope line");
   ok(notes.some((t) => t.startsWith("Publishes a copy of this document and the files it uses")), "…and the note says this document and the files it uses");
-  ok((await statusText()) === "", "…something to share (no \"no notebook\" line)");
+  const stStatus = await settledStatus();
+  ok(stStatus === "", "…something to share (no \"no notebook\" line) (" + stStatus + ")");
   const r1 = await upload();
   ok(/\/s\/[a-z2-7]{12}$/.test(r1.url ?? ""), `uploaded: ${r1.url} (${J(r1.notes)})`);
   const id = idOf(r1.url);

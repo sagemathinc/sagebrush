@@ -37,6 +37,10 @@ class Tableau:
 
     def __init__(self, rows):
         self._rows = [list(r) for r in rows]
+        if any(not row for row in self._rows):
+            raise ValueError("a tableau must not have empty rows")
+        if any(len(a) < len(b) for a, b in zip(self._rows, self._rows[1:])):
+            raise ValueError("a tableau must be a list of iterables of weakly decreasing length")
 
     def __repr__(self):
         return repr(self._rows)
@@ -122,6 +126,8 @@ class Tableau:
             sage: Tableau([[1, 2], [3]]).schuetzenberger_involution(n=4)
             [[2, 4], [3]]
         """
+        if not self.is_semistandard() or not all(x > 0 for row in self._rows for x in row):
+            raise ValueError("the tableau must be semistandard")
         w = self.to_word()
         if n is None:
             n = max(w) if w else 0
@@ -141,6 +147,100 @@ class Tableau:
             all(r[i][j] < r[i + 1][j] for i in range(len(r) - 1) for j in range(len(r[i + 1])))
 
 
+class _FiniteWords:
+    def __init__(self, alphabet):
+        if alphabet is None:
+            self._letters = None
+            self._ranks = None
+        elif isinstance(alphabet, int):
+            self._letters = range(1, alphabet + 1)
+            self._ranks = None
+        else:
+            try:
+                letters = iter(alphabet)
+            except TypeError:
+                raise ValueError("unable to construct an alphabet from the given parameters") from None
+            self._letters = tuple(dict.fromkeys(letters))
+            self._ranks = {letter: i for i, letter in enumerate(self._letters)}
+
+    def __repr__(self):
+        if self._letters is None:
+            return "Finite words over Set of Python objects of class 'object'"
+        return "Finite words over {%s}" % ", ".join(map(repr, self._letters))
+
+    def __eq__(self, other):
+        if not isinstance(other, _FiniteWords):
+            return NotImplemented
+        return self._letters == other._letters
+
+    def __hash__(self):
+        return hash(self._letters)
+
+    def __call__(self, letters):
+        return Word(letters, alphabet=self)
+
+    def accepts(self, letter):
+        if self._letters is None:
+            return True
+        if self._ranks is None:
+            # (an integer alphabet 1..n: a letter equal to one of its integers,
+            # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
+            # scan of the range)
+            i = _integer_value(letter)
+            if i is not None:
+                return i in self._letters
+            # (no integer value found: compared with each integer, as Sage's
+            # alphabet does, only for an alphabet small enough to compare)
+            # (the range's size by its ends: len() overflows past 2^63)
+            small = self._letters.stop - self._letters.start <= 1 << 16
+            return small and _equal_member(letter, self._letters)
+        return letter in self._ranks
+
+    def rank(self, letter):
+        if self._ranks is not None:
+            return self._ranks[letter]
+        i = _integer_value(letter)
+        return self._letters.index(letter if i is None else i)
+
+
+def _equal_member(letter, letters):
+    try:
+        return letter in letters
+    except TypeError:
+        return False
+
+
+def _integer_value(letter):
+    """The integer a letter equals, or None, as Sage's integer alphabets take
+    it, never by a scan of the alphabet: its int(); for a letter with none,
+    its lift() (Qp(5)(1), Zp(5)(1)) or the integer its text reads as
+    (GF(4, 'a')(1)); each only when the letter equals it."""
+    candidates = []
+    try:
+        candidates.append(int(letter))
+    except (TypeError, ValueError, OverflowError, ArithmeticError):
+        lift = getattr(letter, "lift", None)
+        if callable(lift):
+            try:
+                candidates.append(int(lift()))
+            except Exception:
+                pass
+        try:
+            candidates.append(int(str(letter)))
+        except (TypeError, ValueError, OverflowError):
+            pass
+    for i in candidates:
+        try:
+            if i == letter:
+                return i
+        except (TypeError, ArithmeticError):
+            pass
+    return None
+
+
+_ALL_WORDS = _FiniteWords(None)
+
+
 class Word:
     """A finite word (printed as Sage prints words).
 
@@ -150,10 +250,26 @@ class Word:
         (word: 312, word: 10,2)
     """
 
-    def __init__(self, letters):
+    def __init__(self, letters, alphabet=None):
         self._w = list(letters)
+        if alphabet is None:
+            self._parent = _ALL_WORDS
+        else:
+            self._parent = alphabet if isinstance(alphabet, _FiniteWords) else _FiniteWords(alphabet)
+            for letter in self._w:
+                if not self._parent.accepts(letter):
+                    raise ValueError("%s not in alphabet" % letter)
+
+    def parent(self):
+        """The finite words over the word's alphabet."""
+        return self._parent
 
     def __repr__(self):
+        # (past 40 letters, the first 40 and "...", as Sage prints, B71-F33)
+        if len(self._w) > 40:
+            # (a comma when one of the letters shown has several characters)
+            sep = "" if all(len(str(x)) == 1 for x in self._w[:40]) else ","
+            return "word: " + str(Word(self._w[:40])) + sep + "..."
         return "word: " + str(self)
 
     def __str__(self):
@@ -174,12 +290,13 @@ class Word:
         return len(self._w)
 
     def __getitem__(self, k):
-        return self._w[k]
+        letters = self._w[k]
+        return Word(letters, alphabet=self._parent) if isinstance(k, slice) else letters
 
     def __eq__(self, other):
         if isinstance(other, Word):
             return self._w == other._w
-        return self._w == list(other) if isinstance(other, (list, tuple)) else NotImplemented
+        return NotImplemented
 
     def __hash__(self):
         return hash(tuple(self._w))
@@ -196,6 +313,21 @@ class Word:
             3
         """
         return len(self._w)
+
+    def is_lyndon(self):
+        """Whether the word is nonempty and smaller than each proper suffix."""
+        letters = self._w
+        if self._parent._letters is not None:
+            letters = [self._parent.rank(letter) for letter in letters]
+        matched = 0
+        for i in range(1, len(letters)):
+            if letters[matched] == letters[i]:
+                matched += 1
+            elif letters[matched] < letters[i]:
+                matched = 0
+            else:
+                return False
+        return bool(letters) and matched == 0
 
 
 def _rsk_insert(word):

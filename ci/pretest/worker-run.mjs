@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+// The pretest worker's run (design: the pretest service, §1 "On the worker").  It runs on a fresh worker VM as the
+// unprivileged PR uid, started by the controller over SSH:
+//
+//   sudo -n -u pr -- /usr/bin/node /opt/pretest/worker-run.mjs --repo URL --master SHA --head SHA --tree TREE
+//       --jobs a,b,c [--jobs d,e] --out /var/lib/pretest/result.json [--dir /var/lib/pretest/repo] [--long]
+//       [--ci-local FILE] [--tmp DIR] [--wasm-dir DIR]
+//
+// (--ci-local lays a trusted ci-local.py over M's, for merges whose own one predates --list-json and --report-json.
+// --tmp is the TMPDIR of every step: an argument, since glibc drops TMPDIR from the environment of a node with file
+// capabilities.
+// --wasm-dir: the modules the run built once from M's engine (oneshot.mjs), laid into wasm/ instead of the pinned ones.
+// --jobs may repeat: each argv word is at most 200 characters.  sudo resets the environment, so the toolchains'
+// variables come from the image's /opt/pretest/env.json, and are given to git and to ci-local.py's steps.)
+//
+// 1. fetches master and the PR head anonymously into the image's warm clone (--dir);
+// 2. builds M, the merge of head into master, with `git merge-tree --write-tree`, and checks its tree is the
+//    controller's --tree (a consistency check that catches mistakes, not the binding: the controller posts only what
+//    it chose and merged);
+// 3. checks out M as a commit, fetches the WebAssembly modules M's pins name (the image's are master's at its bake),
+//    and runs M's scripts/ci-local.py over the --jobs that M's own workflow still has (one shard of the run; a job
+//    M removed isn't run, so the controller sees it missing);
+// 4. writes the result, strict JSON of at most 1 MB, through a temporary file and a rename, so a half-written file
+//    is never read:
+//      {v: 1, tree, commit, failed, interrupted, unresolved, error, absent, jobs: [{name, ok, seconds}], started_ms, finished_ms}
+//    `error` is null, or one of ERRORS: a run that didn't get as far as its jobs.  Nothing here is trusted by the
+//    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const ERRORS = ["bad_args", "env", "fetch", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
+export const MAX_RESULT = 1024 * 1024;
+export const ENV_FILE = "/opt/pretest/env.json";
+
+// The image's toolchain environment: an object of strings (PATH, RUSTUP_HOME, CARGO_HOME, ...), or none
+export function imageEnv(file) {
+  if (!file || !existsSync(file)) return {};
+  const e = JSON.parse(readFileSync(file, "utf8"));
+  if (!e || typeof e !== "object" || Array.isArray(e) || !Object.entries(e).every(([k, v]) => /^[A-Z_][A-Z0-9_]*$/.test(k) && typeof v === "string")) {
+    throw new Error(`${file} isn't an object of NAME: string`);
+  }
+  return e;
+}
+const SHA = /^[0-9a-f]{40}$/;
+const JOB = /^[a-z0-9][a-z0-9-]*$/;
+const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+
+export function parseArgs(argv) {
+  const a = { dir: "/var/lib/pretest/repo", env: ENV_FILE, long: false };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    if (k === "--long") a.long = true;
+    else if (k === "--jobs" && i + 1 < argv.length) a.jobs = a.jobs ? `${a.jobs},${argv[++i]}` : argv[++i];
+    else if (k === "--ci-local" && i + 1 < argv.length) a.ciLocal = argv[++i];
+    else if (k === "--tmp" && i + 1 < argv.length) a.tmp = argv[++i];
+    else if (k === "--wasm-dir" && i + 1 < argv.length) a.wasmDir = argv[++i];
+    else if (["--repo", "--master", "--head", "--tree", "--out", "--dir", "--env"].includes(k) && i + 1 < argv.length) a[k.slice(2)] = argv[++i];
+    else throw new Error(`unknown argument ${JSON.stringify(k)}`);
+  }
+  for (const k of ["repo", "master", "head", "tree", "jobs", "out"]) if (!a[k]) throw new Error(`--${k} is required`);
+  for (const k of ["master", "head", "tree"]) if (!SHA.test(a[k])) throw new Error(`--${k} isn't a full sha`);
+  a.jobs = a.jobs.split(",");
+  if (!a.jobs.every((j) => JOB.test(j))) throw new Error("--jobs isn't a list of job names");
+  return a;
+}
+
+// The built modules (every sagebrush-*.wasm in from) copied into the checkout's wasm/; none is an error
+export const MODULE = /^sagebrush-[a-z0-9-]+\.wasm$/;
+export function layModules(from, to) {
+  const names = readdirSync(from).filter((n) => MODULE.test(n));
+  if (!names.length) throw new Error(`no modules in ${from}`);
+  mkdirSync(to, { recursive: true });
+  for (const n of names) copyFileSync(join(from, n), join(to, n));
+  return names;
+}
+
+let ENV = process.env;
+const git = (dir, args, opts = {}) =>
+  spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
+    cwd: dir, encoding: "utf8", env: { ...ENV, ...GIT_ENV }, maxBuffer: 64 << 20, ...opts,
+  });
+
+export function writeResult(out, result) {
+  let text = JSON.stringify(result);
+  if (Buffer.byteLength(text) > MAX_RESULT) {
+    text = JSON.stringify({ ...result, jobs: [], error: result.error ?? "no_report", truncated: true });
+  }
+  const tmp = out + ".tmp";
+  writeFileSync(tmp, text + "\n", { mode: 0o644 });
+  chmodSync(tmp, 0o644);
+  renameSync(tmp, out);
+}
+
+export function run(a, log = (s) => process.stderr.write(s + "\n")) {
+  const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, jobs: [], started_ms: Date.now(), finished_ms: null };
+  const done = (error) => ((result.error = error), (result.finished_ms = Date.now()), result);
+  try {
+    ENV = { ...process.env, ...imageEnv(a.env), ...(a.tmp ? { TMPDIR: a.tmp } : {}) };
+  } catch (e) {
+    return log(e.message), done("env");
+  }
+  // 1. both commits, anonymously (the head by its sha: the controller chose it)
+  const f = git(a.dir, ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", a.repo, a.master, a.head]);
+  if (f.status !== 0) return log(`fetch failed: ${f.stderr.trim()}`), done("fetch");
+  // 2. M's tree, as the controller computed it
+  const m = git(a.dir, ["merge-tree", "--write-tree", "--no-messages", a.master, a.head]);
+  if (m.status === 1) return done("conflict");
+  const tree = m.stdout.split("\n")[0].trim();
+  if (m.status !== 0 || !SHA.test(tree)) return log(`merge-tree failed: ${m.stderr.trim()}`), done("fetch");
+  result.tree = tree;
+  if (tree !== a.tree) return log(`M's tree is ${tree}, the controller's is ${a.tree}`), done("tree_mismatch");
+  // 3. M as a commit (its parents master and head, as a merge group's), checked out over the warm clone: ignored
+  // caches (node_modules, target, wasm) stay, anything else untracked goes
+  const c = git(a.dir, ["-c", "user.name=pretest", "-c", "user.email=pretest@invalid", "commit-tree", tree, "-p", a.master, "-p", a.head, "-m", "pretest"], {
+    env: { ...ENV, ...GIT_ENV, GIT_AUTHOR_DATE: "@0 +0000", GIT_COMMITTER_DATE: "@0 +0000" },
+  });
+  const commit = c.stdout.trim();
+  if (c.status !== 0 || !SHA.test(commit)) return log(`commit-tree failed: ${c.stderr.trim()}`), done("checkout");
+  result.commit = commit;
+  const co = git(a.dir, ["checkout", "--quiet", "--force", "--detach", commit]);
+  const cl = co.status === 0 ? git(a.dir, ["clean", "-ffdq"]) : co;
+  if (cl.status !== 0) return log(`checkout failed: ${cl.stderr.trim()}`), done("checkout");
+  if (a.ciLocal) {
+    try { copyFileSync(a.ciLocal, join(a.dir, "scripts", "ci-local.py")); } catch { return log(`no ${a.ciLocal}`), done("checkout"); }
+  }
+  // 4. M's own pins and plan, then M's own ci-local.py over this shard's jobs (a PR that changes ci.yml or
+  // ci-local.py is tested with its own)
+  // (--wasm-dir: the modules the run built once from M's own engine source, laid in instead of the pinned ones, so
+  //  every job tests M's engine, as CI's do when its wasm-modules job builds them)
+  if (a.wasmDir) {
+    try { layModules(a.wasmDir, join(a.dir, "wasm")); } catch (e) { return log(`the built modules: ${e.message}`), done("wasm_fetch"); }
+  } else {
+    const wf = spawnSync("node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
+    if (wf.status !== 0) return log(`wasm-fetch exited ${wf.status ?? wf.signal}`), done("wasm_fetch");
+  }
+  const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
+  let have;
+  try { have = new Set(JSON.parse(pl.stdout).jobs.map((j) => j.name)); } catch { return log(`ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`), done("no_plan"); }
+  const jobs = a.jobs.filter((j) => have.has(j));
+  result.absent = a.jobs.filter((j) => !have.has(j));
+  if (!jobs.length) return (result.failed = false), done(null);
+  // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
+  const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
+  rmSync(report, { force: true });
+  const args = ["scripts/ci-local.py", "--only", jobs.join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
+  const r = spawnSync("python3", args, { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
+  log(`ci-local.py exited ${r.status ?? r.signal}`);
+  let rep;
+  try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }
+  if (rep?.v !== 1 || !Array.isArray(rep.jobs)) return done("no_report");
+  result.failed = rep.failed !== false || r.status !== 0;
+  result.interrupted = typeof rep.interrupted === "string" ? rep.interrupted : null;
+  result.unresolved = rep.unresolved == null ? null : String(rep.unresolved);
+  result.jobs = rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
+  return done(null);
+}
+
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain()) {
+  let a;
+  try {
+    a = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`worker-run: ${e.message}`);
+    const out = process.argv[process.argv.indexOf("--out") + 1];
+    if (process.argv.includes("--out") && out && existsSync(join(out, ".."))) {
+      writeResult(out, { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: "bad_args", jobs: [], started_ms: Date.now(), finished_ms: Date.now() });
+    }
+    process.exit(2);
+  }
+  rmSync(a.out, { force: true });
+  const result = run(a);
+  writeResult(a.out, result);
+  process.exit(result.error || result.failed ? 1 : 0);
+}
