@@ -26,7 +26,7 @@
 //    `error` is null, or one of ERRORS: a run that didn't get as far as its jobs.  Nothing here is trusted by the
 //    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -157,7 +157,10 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   return done(null);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: import.meta.url is the path with its links resolved, argv[1] the path as
+//  given, so argv[1] is resolved too; ctl-1 runs ci/pretest through /opt/pretest-ctl/current, a link)
+const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };
+if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

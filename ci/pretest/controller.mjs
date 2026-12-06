@@ -356,7 +356,10 @@ export async function wire(a) {
   return { vm, post, check };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+// (whether node was started with this file: import.meta.url is the path with its links resolved, argv[1] the path as
+//  given, so argv[1] is resolved too; ctl-1 runs ci/pretest through /opt/pretest-ctl/current, a link)
+const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };
+if (isMain() && process.argv.length <= 2) {
   // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
   //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
   //  wait on each other and node exits 13)
@@ -364,7 +367,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
     console.error(`controller: ${e.message}`);
     process.exit(1);
   });
-} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+} else if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

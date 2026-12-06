@@ -13,7 +13,7 @@
 // result".  The files may hold anything else (console noise); only `sb-result {json}` lines count, the last one, and
 // only for the PR and head that were launched there.  Every value shown is checked against its form, so a line can't
 // put links or markup in the table.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -100,7 +100,10 @@ export function table({ master, prs, results, control = null }) {
   return lines.join("\n") + "\n";
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: import.meta.url is the path with its links resolved, argv[1] the path as
+//  given, so argv[1] is resolved too; ctl-1 runs ci/pretest through /opt/pretest-ctl/current, a link)
+const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };
+if (isMain()) {
   const argv = process.argv.slice(2);
   const at = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
   const master = at("--master"), prsFile = at("--prs"), controlFile = at("--control");

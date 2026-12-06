@@ -20,7 +20,7 @@
 // name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
@@ -253,7 +253,10 @@ export function parseArgs(argv) {
   return { ...a, max };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: import.meta.url is the path with its links resolved, argv[1] the path as
+//  given, so argv[1] is resolved too; ctl-1 runs ci/pretest through /opt/pretest-ctl/current, a link)
+const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };
+if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

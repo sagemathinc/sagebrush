@@ -2,10 +2,10 @@
 // ci: checks.6 order=37
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
 
@@ -150,6 +150,25 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     });
     ok(r.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(r.stdout) && /^controller: /m.test(r.stderr) && !/unsettled|Warning: Detected/.test(r.stderr),
       `controller.mjs with no arguments (the installed unit) starts the service (exit ${r.status}; ${(r.stdout + r.stderr).trim().split("\n").slice(0, 2).join(" | ").slice(0, 160)})`);
+    // (and as ctl-1's unit runs it: through a link, /opt/pretest-ctl/current/ci/pretest/controller.mjs. Node resolves
+    //  the entry's links for import.meta.url but not process.argv[1], so a guard comparing the two as given never ran
+    //  the service there: the unit exited 0 at once, silent (Dec 6). The repository's root through a link is that shape)
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    symlinkSync(root, join(d3, "current"));
+    const entry = join(d3, "current", "ci", "pretest", "controller.mjs");
+    const l = spawnSync(process.execPath, [entry], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    ok(l.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(l.stdout),
+      `controller.mjs run through a linked directory (ctl-1's /opt/pretest-ctl/current) starts the service (exit ${l.status}; ${JSON.stringify(l.stdout.split("\n")[0].slice(0, 100))})`);
+    // (imported through the same link, it starts nothing: the guard still tells a run from an import)
+    const imp = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(entry).href)})`],
+      { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    ok(imp.status === 0 && imp.stdout === "", `controller.mjs imported through the link starts nothing (exit ${imp.status}, stdout ${JSON.stringify(imp.stdout.slice(0, 80))})`);
+    // (every ci/pretest entry script has this same guard, comparing argv[1]'s real path; none compares it as given)
+    const guard = "const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };";
+    for (const f of ["controller", "oneshot", "service", "table", "worker-run"]) {
+      const src = readFileSync(join(root, "ci", "pretest", `${f}.mjs`), "utf8");
+      ok(src.includes(guard) && !src.includes("pathToFileURL(process.argv[1]"), `${f}.mjs's entry guard resolves argv[1]'s links`);
+    }
   } finally {
     rmSync(d3, { recursive: true, force: true });
   }

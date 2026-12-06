@@ -31,7 +31,7 @@
 // --pr 0 is the CONTROL: master itself (--head must be --master), run the same way, so the table can tell a job that
 // fails on master too (the environment) from one the PR broke.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { masterPlan, mergeTree, planShards } from "./controller.mjs";
@@ -394,7 +394,10 @@ export function writeOut(out, r) {
   return text;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: import.meta.url is the path with its links resolved, argv[1] the path as
+//  given, so argv[1] is resolved too; ctl-1 runs ci/pretest through /opt/pretest-ctl/current, a link)
+const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };
+if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));
