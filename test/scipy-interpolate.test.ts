@@ -131,8 +131,17 @@ try:
     interp1d([0., 1.], [2., 3.], bounds_error=np.array([True, False]))(0.5)
 except ValueError:
     print("ValueError")
+class LazyLinear(interp1d):
+    def __init__(self, x, y):
+        self.pending = (x, y)
+    def _prepare_x(self, x):
+        if self.pending is not None:
+            super().__init__(*self.pending)
+            self.pending = None
+        return super()._prepare_x(x)
+print(float(LazyLinear([0., 1.], [10., 20.])(0.5)))
 y = np.arange(65536.).reshape(8, 8192)
 print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
 `);
-  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "(2, 8192)", ""].join("\n"));
+  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)", ""].join("\n"));
 });

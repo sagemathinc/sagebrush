@@ -326,9 +326,12 @@ class interp1d(_Interpolator1D):
         # and np.interp bisect the floats of x) and float operations as below on each, without the array round
         # trips; whatever else, the general path)
         # (only for data of at most _FAST_X_MAX columns, checked first, so that wider data pays nothing for it)
-        _y = self._y
-        pts = (_fast_points(x) if type(self) is interp1d and type(_y) is np.ndarray and _y.ndim == 2
-               and _y.shape[1] <= _FAST_X_MAX else None)
+        # (interp1d itself only, checked before any attribute is read: a subclass may set them up lazily)
+        pts = None
+        if type(self) is interp1d:
+            _y = self._y
+            if type(_y) is np.ndarray and _y.ndim == 2 and _y.shape[1] <= _FAST_X_MAX:
+                pts = _fast_points(x)
         if pts is not None:
             y = self._evaluate_points(pts[0])
             if y is not None:
