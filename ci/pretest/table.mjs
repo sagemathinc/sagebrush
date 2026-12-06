@@ -100,9 +100,13 @@ export function table({ master, prs, results, control = null }) {
   return lines.join("\n") + "\n";
 }
 
-// (whether node was started with this file: import.meta.url is the path with its links resolved, argv[1] the path as
-//  given, so argv[1] is resolved too; ctl-1 runs ci/pretest through /opt/pretest-ctl/current, a link)
-const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+), else argv[1] as given
+//  or with its links resolved, as import.meta.url is either, by --preserve-symlinks-main; ctl-1 runs ci/pretest through
+//  /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  try { return [process.argv[1], realpathSync(process.argv[1])].some((p) => import.meta.url === pathToFileURL(p).href); } catch { return false; }
+};
 if (isMain()) {
   const argv = process.argv.slice(2);
   const at = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);

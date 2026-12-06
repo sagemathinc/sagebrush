@@ -164,10 +164,14 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
     ok(imp.status === 0 && imp.stdout === "", `controller.mjs imported through the link starts nothing (exit ${imp.status}, stdout ${JSON.stringify(imp.stdout.slice(0, 80))})`);
     // (every ci/pretest entry script has this same guard, comparing argv[1]'s real path; none compares it as given)
-    const guard = "const isMain = () => { try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; } };";
+    // (with --preserve-symlinks-main, import.meta.url keeps the link's path: the service still starts)
+    const pl = spawnSync(process.execPath, ["--preserve-symlinks-main", entry], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    ok(pl.status === 1 && /^controller: the service, /m.test(pl.stdout), `... and with --preserve-symlinks-main too (exit ${pl.status}; ${JSON.stringify(pl.stdout.split("\n")[0].slice(0, 100))})`);
+    // (every ci/pretest entry script has this same guard: node's import.meta.main, else argv[1] as given or resolved)
+    const guard = 'if (typeof import.meta.main === "boolean") return import.meta.main;\n  try { return [process.argv[1], realpathSync(process.argv[1])].some((p) => import.meta.url === pathToFileURL(p).href); } catch { return false; }';
     for (const f of ["controller", "oneshot", "service", "table", "worker-run"]) {
       const src = readFileSync(join(root, "ci", "pretest", `${f}.mjs`), "utf8");
-      ok(src.includes(guard) && !src.includes("pathToFileURL(process.argv[1]"), `${f}.mjs's entry guard resolves argv[1]'s links`);
+      ok(src.includes(guard) && !src.includes("pathToFileURL(process.argv[1]"), `${f}.mjs's entry guard is import.meta.main, else argv[1] as given or resolved`);
     }
   } finally {
     rmSync(d3, { recursive: true, force: true });
