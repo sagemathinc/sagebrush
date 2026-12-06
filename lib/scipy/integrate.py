@@ -1098,6 +1098,8 @@ class ode:
         d, slots = state if isinstance(state, tuple) else (state, None)
         if d:
             d = {k: v for k, v in d.items() if k not in ("_solver", "_solver_busy")}
+        if slots:
+            slots = {k: v for k, v in slots.items() if k not in ("_solver", "_solver_busy")}
         return (d, slots) if isinstance(state, tuple) else d
 
     @property

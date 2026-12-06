@@ -287,6 +287,11 @@ r.tag = "trial-7"
 r.set_initial_value([0.0], 0.0)
 r.integrate(0.1)
 print("slots", copy.copy(r).tag, copy.deepcopy(r).tag, type(pickle.dumps(r)).__name__)
+class Slotted(ode):
+    __slots__ = ("_solver",)
+s = Slotted(fone).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+s.integrate(0.1)
+print("solver slot", type(pickle.dumps(s)).__name__)
 for at in (np.array(1e-6, dtype=object), np.array("0.000001", dtype="U8")):
     q = ode(fone).set_integrator("dopri5", atol=at).set_initial_value([0.0], 0.0)
     print("atol", round(q.integrate(0.1)[0], 12), q.get_return_code())
@@ -310,5 +315,5 @@ cap.v = 0.001
 q.integrate(0.02)
 print("cap", q.t < 0.02, q.get_return_code())
 `);
-  assert.equal(out, ["slots trial-7 trial-7 bytes", "atol 0.1 1", "atol 0.1 1", "cap True -2", ""].join("\n"));
+  assert.equal(out, ["slots trial-7 trial-7 bytes", "solver slot bytes", "atol 0.1 1", "atol 0.1 1", "cap True -2", ""].join("\n"));
 });
