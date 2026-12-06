@@ -10,6 +10,7 @@
 
 import { KERNELS_WASM, KERNELS_RELAXED_WASM } from "./kernels_wasm";
 import { growTo } from "./wasm_room";
+import { pollInterrupt } from "./ops";
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -354,27 +355,38 @@ export function wasmUnary(op: "vexp" | "vlog", tab: Float64Array, src: Float64Ar
 export function wasmSinCos(cos: boolean, tab: Float64Array, src: Float64Array, off: number, n: number, dst: Float64Array, slow: (x: number) => number): boolean {
   if (n < UNARY_MIN || !kernels()) return false;
   const R = relaxed();
-  let left: number, mem: WebAssembly.Memory, ix: number;
-  if (R) {
-    const [t, x, idx] = rlayout(R, tab.length, n, (n + 1) >> 1);
-    if (R.tab !== "sincos") R.f64.set(tab, t / 8);
-    R.tab = "sincos";
-    R.f64.set(src.subarray(off, off + n), x / 8);
-    left = R.e.vsincos(x, x, n, t, +cos, idx);
-    dst.set(R.f64.subarray(x / 8, x / 8 + n));
-    [mem, ix] = [R.e.memory, idx];
-  } else {
-    const key = "sincos", keep = resident === key;
-    const [t, x, idx] = layout(tab.length, n, (n + 1) >> 1);
-    if (!keep) view(t, tab.length).set(tab);
-    view(x, n).set(src.subarray(off, off + n));
-    left = K!.vsincos(x, x, n, t, +cos, idx);
-    dst.set(view(x, n));
-    resident = key;
-    [mem, ix] = [K!.memory, idx];
+  // HARD-343-1: a single wasm call cannot observe Stop. Bound both its
+  // classification pass and copies, then poll between chunks. Scalar slow
+  // reductions poll at the same interval as numpy's strided unary kernel.
+  const chunk = 1 << 16;
+  for (let start = 0; start < n; start += chunk) {
+    const count = Math.min(chunk, n - start);
+    let left: number, mem: WebAssembly.Memory, ix: number;
+    if (R) {
+      const [t, x, idx] = rlayout(R, tab.length, count, (count + 1) >> 1);
+      if (R.tab !== "sincos") R.f64.set(tab, t / 8);
+      R.tab = "sincos";
+      R.f64.set(src.subarray(off + start, off + start + count), x / 8);
+      left = R.e.vsincos(x, x, count, t, +cos, idx);
+      dst.set(R.f64.subarray(x / 8, x / 8 + count), start);
+      [mem, ix] = [R.e.memory, idx];
+    } else {
+      const key = "sincos", keep = resident === key;
+      const [t, x, idx] = layout(tab.length, count, (count + 1) >> 1);
+      if (!keep) view(t, tab.length).set(tab);
+      view(x, count).set(src.subarray(off + start, off + start + count));
+      left = K!.vsincos(x, x, count, t, +cos, idx);
+      dst.set(view(x, count), start);
+      resident = key;
+      [mem, ix] = [K!.memory, idx];
+    }
+    const I = new Int32Array(mem.buffer, ix, left);
+    for (let k = 0; k < left; k++) {
+      dst[start + I[k]] = slow(src[off + start + I[k]]);
+      if ((k & 1023) === 1023) pollInterrupt();
+    }
+    pollInterrupt();
   }
-  const I = new Int32Array(mem.buffer, ix, left);
-  for (let k = 0; k < left; k++) dst[I[k]] = slow(src[off + I[k]]);
   return true;
 }
 
