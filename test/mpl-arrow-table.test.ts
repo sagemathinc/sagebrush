@@ -228,3 +228,25 @@ print(tr(lambda: fig.canvas.draw()))  # (refusal, not a hang)
   assert.equal(out, ["9.0 True",
     "NotImplementedError: table text of font size 1.15292e+18 at 100 dpi is not in Sagebrush yet", ""].join("\n"));
 });
+
+test("review rows: a descriptor raising on class access not raised from; a converging custom loop past 10**6 steps", () => {
+  const out = py(pre + `
+import time
+from matplotlib.table import Cell
+class D:
+    def __get__(self, obj, cls=None):
+        if obj is None: raise AttributeError("class access")
+        return lambda *a: 0.05
+class C(Cell): pass
+fig, ax = plt.subplots(); t = ax.table(cellText=[['y']])
+c = C((0, 0), .1, .2, text='x'); c.set_fontsize(10); t[0, 0] = c
+C.get_required_width = D()
+fig.canvas.draw(); print(c.get_fontsize())
+class E(Cell):
+    def get_required_width(self, *a): return .11
+fig, ax = plt.subplots(); t = ax.table(cellText=[['y']])
+e = E((0, 0), .1, .2, text='x'); e.get_text().set_visible(False); e.set_fontsize(1_000_002); t[0, 0] = e
+t0 = time.time(); fig.canvas.draw(); print(e.get_fontsize(), time.time() - t0 < 30)
+`);
+  assert.equal(out, ["10.0", "1.0 True", ""].join("\n"));
+});

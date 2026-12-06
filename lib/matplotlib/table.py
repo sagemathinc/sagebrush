@@ -114,13 +114,25 @@ class Cell(Rectangle):
         return self._text_width(dpi, iw, ix) * (1.0 + (2.0 * self.PAD))
 
     _MEASURE = ("get_fontsize", "set_fontsize", "get_width", "get_required_width", "_text_width")
-    _MAX_STEPS = 10 ** 6
+    _MAX_STEPS = 2 ** 24
 
     def _builtin_measure(self):
         # (the size steps measured by Sagebrush's own methods, none overridden on the class or the instance, and a
         # Text of its own: then fitting is monotone in the size and the steps can be binary searched)
-        cls, own = type(self), getattr(self, "__dict__", {})
-        if any(getattr(cls, n) is not getattr(Cell, n) or n in own for n in self._MEASURE):
+        # (looked up in each class's own __dict__ along the MRO, never through getattr, so a descriptor that raises
+        # on class access can't raise here; anything unexpected counts as overridden: matplotlib's loop)
+        try:
+            own = object.__getattribute__(self, "__dict__")
+            for klass in type(self).__mro__:
+                if klass is Cell:
+                    break
+                if any(n in vars(klass) for n in self._MEASURE):
+                    return False
+            else:
+                return False
+            if any(n in own for n in self._MEASURE):
+                return False
+        except Exception:
             return False
         pad = self.PAD
         return (type(self._text) is Text and isinstance(pad, (int, float)) and not isinstance(pad, bool)
