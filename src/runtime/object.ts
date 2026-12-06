@@ -840,11 +840,10 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
       if (v !== lazy) return v;
     }
     if (dflt !== undefined) return dflt;
-    const own = Object.prototype.hasOwnProperty.call(o, "__sagebrush_missing__") ? o.__sagebrush_missing__ : undefined;
-    raise(T.AttributeError, `module '${o.__name__}' has no attribute '${name}'${missingHint(own, name)}`);
+    raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o);
   }
   if (dflt !== undefined) return dflt;
-  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${missingHint(lookupType(t, "__sagebrush_missing__"), name)}`);
+  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`, t.$dict.get("__sagebrush_missing__"), name, o);
 }
 
 // A builtin descriptor's __get__ -> whether its get of o would raise its own AttributeError (types.ts: a
@@ -861,14 +860,37 @@ function descrMisses(d: any, o: any): boolean {
   return p !== undefined && p(d, o);
 }
 
-// What a library class or module of Sagebrush's adds to the AttributeError
-// for a name it lacks: its __sagebrush_missing__(name), a plain function
-// (lib/matplotlib/pyplot.py: a name of matplotlib's that Sagebrush does not
-// have yet, and where to search for what it has), or "".
-function missingHint(h: any, name: string): string {
-  if (h === undefined || name.startsWith("_")) return "";
-  const r = callObj(h, [name]);
-  return typeof r === "string" ? r : "";
+// (a miss's name and obj, set on its error as CPython's: in AttributeError's name and obj slots (types.ts), never
+// the instance dict; pickled, name kept and obj not, as CPython's AttributeError_getstate)
+export function missingNameObj(e: any, name: any, obj: any): any {
+  Object.defineProperty(e, "$attr_name", { value: name, writable: true, enumerable: false, configurable: true });
+  Object.defineProperty(e, "$attr_obj", { value: obj, writable: true, enumerable: false, configurable: true });
+  return e;
+}
+
+// What a library class or module of Sagebrush's that lacks a public name
+// raises: its __sagebrush_missing__'s `error`, whose str() adds the hook's
+// hint, where to search for what Sagebrush has (the _not_yet module,
+// modules.ts: a name of numpy's, matplotlib's, ... not in Sagebrush yet).
+function ownMissing(m: any): any {
+  return Object.prototype.hasOwnProperty.call(m, "__sagebrush_missing__") ? m.__sagebrush_missing__ : undefined;
+}
+// (the AttributeError of the hook's own type, its `error`, which adds the hint
+// only when it is shown, from its name and hook: a miss that hasattr() catches
+// costs no more than a plain one)
+function raiseMissing(msg: string, h: any, name: string, o: any): never {
+  // (a private name, or a package's submodule not imported yet: CPython's plain AttributeError; either way with name
+  // and obj, as CPython's)
+  const plain = h === undefined || name.startsWith("_") || h.$submodules?.includes(name);
+  const e = newException(plain ? T.AttributeError : h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
+  missingNameObj(e, name, o);
+  // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _sagebrush_hint)
+  if (!plain) {
+    if (h.$notYet === true) Object.defineProperty(e, "$hint", { value: h, writable: true, enumerable: false, configurable: true });
+    else e._sagebrush_hint = h;
+  }
+  if (handledExceptions.length !== 0) setContext(e);
+  throw e;
 }
 
 // An AttributeError from a descriptor's __get__ falls back to __getattr__.

@@ -6,7 +6,7 @@ derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 
 import numpy as np
 
-from ._pd_errors import unsupported_name
+from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, set_values, astype_column
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_datetime import DT, NaT, FIELDS
@@ -69,6 +69,9 @@ def _compare_values(values, n, broadcast):
     if isinstance(values, Index):
         values = values.tolist()
     return column_from(values.copy() if isinstance(values, np.ndarray) else list(values))
+
+
+_HINT = hint("pandas.Series")
 
 
 class Series(object):
@@ -725,7 +728,14 @@ class Series(object):
         from ._pd_names import SERIES
         if name in SERIES:
             raise unsupported_name("Series.%s" % name)
-        raise AttributeError("'Series' object has no attribute '%s'" % name)
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
+        # AttributeError, with its name and obj, as pandas')
+        if name.startswith("_") or type(self) is not Series:
+            raise context(AttributeError("'Series' object has no attribute '%s'" % name), name, self)
+        # (missing()'s error, made here: a hasattr() probe pays no call for it)
+        e = context(NotInSagebrushYet("'Series' object has no attribute '%s'" % name), name, self)
+        e._pd_missing_hint = _HINT
+        raise e
 
     # --- selection ---------------------------------------------------------
 

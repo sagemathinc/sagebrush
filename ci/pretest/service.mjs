@@ -214,7 +214,8 @@ export async function serve(a, deps, { sleep, passes = Infinity, log = console.l
     try {
       await pass(a, { ...deps, log });
     } catch (e) {
-      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+      // (500: a refusal of rights carries GCP's own words, clipped at 300 by the controller)
+      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 500);
       log(`service: the pass failed: ${why}`);
       if (/refused a right/.test(why)) gap = RIGHTS_GAP_MS;
     }
