@@ -1,0 +1,567 @@
+{
+ "lllE1": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0006713300244882703
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0008852200116962194
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.00015013001393526793
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0031508200000001096
+  }
+ },
+ "lllE2": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0006621199427172542
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0008939499966800213
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.00015503994654864073
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0035923000000002148
+  }
+ },
+ "lllE3": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.002387790009379387
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0029291599057614803
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0005245900247246027
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.007265928999999893
+  }
+ },
+ "lllE4": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0030022599967196584
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0035898099886253476
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0008497489616274834
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.004039750000000009
+  }
+ },
+ "lllE5": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0042291899444535375
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0049856099067255855
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0012606600066646934
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0043769989999997705
+  }
+ },
+ "lllE6": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.019960229052230716
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.02621538902167231
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.008212799089960754
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.016100148999999675
+  }
+ },
+ "lllE7": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.02791156806051731
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.035608496982604265
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.01640182896517217
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.03170531799999976
+  }
+ },
+ "lllE8": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.055034057004377246
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.06632631598040462
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.027567107928916812
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.045781937000000106
+  }
+ },
+ "lllN01": {
+  "pari-lindep": {
+   "log10max": 17.7,
+   "spurious": true,
+   "status": "ok",
+   "time": 0.040933577925898135
+  },
+  "pari-qflll": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.73,
+   "log10_min_gs": 17.79,
+   "status": "ok",
+   "time": 0.04912592703476548
+  },
+  "sage-fplll": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.72,
+   "log10_min_gs": 17.78,
+   "status": "ok",
+   "time": 0.031454058014787734
+  },
+  "sagebrush": {
+   "excludes_10^h": true,
+   "log10_excluded": 16.72,
+   "log10_min_gs": 17.77,
+   "status": "ok",
+   "time": 0.10119429300000071
+  }
+ },
+ "lllN02": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllN03": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllN04": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllN05": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllN06": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP01": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0036672099959105253
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.004533470026217401
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.0013493199367076159
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.004058859000000137
+  }
+ },
+ "lllP02": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.03286284802015871
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.035996358026750386
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.01689043897204101
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.03301314799999977
+  }
+ },
+ "lllP03": {
+  "pari-lindep": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.1371109599713236
+  },
+  "pari-qflll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.14528126898221672
+  },
+  "sage-fplll": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.10766135295853019
+  },
+  "sagebrush": {
+   "solved": true,
+   "status": "ok",
+   "time": 0.24847986199999994
+  }
+ },
+ "lllP04": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP05": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP06": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP07": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP08": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP09": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP10": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP11": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP12": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP13": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP14": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP15": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP16": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllP17": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllS01": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ },
+ "lllS02": {
+  "pari-lindep": {
+   "status": "missing"
+  },
+  "pari-qflll": {
+   "status": "missing"
+  },
+  "sage-fplll": {
+   "status": "missing"
+  },
+  "sagebrush": {
+   "status": "missing"
+  }
+ }
+}
