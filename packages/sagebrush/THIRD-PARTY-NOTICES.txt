@@ -547,8 +547,13 @@ Agreement.
 `lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
 has: its histogram bins (`seaborn/_stats/counting.py`), its KDE settings
 (`seaborn/_statistics.py`), its categorical plots' widths, jitter and
-violin scaling and its swarm placement (`seaborn/categorical.py`), and its
-"deep" palette (`seaborn/palettes.py`).
+violin scaling and its swarm placement (`seaborn/categorical.py`), its
+plotting contexts' sizes (`seaborn/rcmod.py`), and the colors of its six named
+palettes (deep, muted, pastel, bright, dark and colorblind, as
+`seaborn/palettes.py` lists them). `lib/seaborn/_cm.py` is data from seaborn
+0.13.2: the 256 RGB colors of each of its colormaps rocket and icefire (the
+defaults of `heatmap`), as seaborn's `seaborn/cm.py` lists them, written by
+`scripts/seaborn_cm_gen.py`.
 
 ```
 Copyright (c) 2012-2023, Michael L. Waskom
