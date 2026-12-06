@@ -202,6 +202,17 @@ try {
   await ev(`(sagebrush.notebook.setMode("r"), 1)`);
   ok(await ev(`(() => { const md = sagebrush.notebook.cells()[0].md; return md.querySelector('img[data-kept="1"]') !== null && !md.querySelector("button.remote-picture") && md.querySelector("pre.code code").textContent.startsWith("x <- c(1L)") && !!md.querySelector("pre.code code .hf"); })()`),
     "a mode switch keeps the loaded picture (the same element, no load button), and its fence is drawn as R");
+  // (a selection in an unlabelled fence stays selected when the fence is highlighted again for a mode switch)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "s1", type: "markdown", code: "```\nanswer = c(42)\n```" }] })}), 1)`);
+  await until(allRendered, 15000);
+  const selectFence = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"); const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()`;
+  const picked = await ev(selectFence);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  const kept1 = await ev(`[getSelection().toString(), !!sagebrush.notebook.cells()[0].md.querySelector("pre.code code .hf")]`);
+  await ev(`(sagebrush.notebook.setMode("python"), 1)`);
+  const kept2 = await ev(`[getSelection().toString(), !!sagebrush.notebook.cells()[0].md.querySelector("pre.code code .hf")]`);
+  ok(picked.startsWith("answer = c(42)") && kept1[0] === picked && kept1[1] && kept2[0] === picked && !kept2[1],
+    "a selection in an unlabelled fence stays selected through Python to R and R to Python, as the fence is drawn again: " + J({ picked, kept1, kept2 }));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

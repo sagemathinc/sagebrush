@@ -415,7 +415,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/notebook/notebook.js :: rehighlightFences :: code.innerHTML = mdHighlight(src, \"\") ?? esc(src); #0": {
+  "web/notebook/notebook.js :: rehighlightFences :: code.innerHTML = html; #0": {
    "kind": "host",
    "owner": "host"
   },

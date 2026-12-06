@@ -2215,10 +2215,31 @@ export function createNotebook(root, opts = {}) {
     : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
     : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
+  // (a selection inside a fence is kept across its highlighting: as offsets in its text, put back on the new nodes)
+  function textOffset(el, node, off) {
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEnd(node, off);
+    return r.toString().length;
+  }
+  function textPoint(el, n) {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode()); ) { if (n <= t.length) return [t, n]; n -= t.length; }
+    return [el, el.childNodes.length];
+  }
   function rehighlightFences(root) {
+    const sel = document.getSelection();
     for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
-      const src = code.textContent;
-      code.innerHTML = mdHighlight(src, "") ?? esc(src);
+      const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
+      const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+      const kept = r && code.contains(r.startContainer) && code.contains(r.endContainer) ? [textOffset(code, r.startContainer, r.startOffset), textOffset(code, r.endContainer, r.endOffset)] : null;
+      code.innerHTML = html;
+      if (!kept) continue;
+      const nr = document.createRange();
+      nr.setStart(...textPoint(code, kept[0]));
+      nr.setEnd(...textPoint(code, kept[1]));
+      sel.removeAllRanges();
+      sel.addRange(nr);
     }
   }
   async function renderMd(cell) {
