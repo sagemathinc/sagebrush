@@ -4240,6 +4240,14 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
     # (a text of n characters: the largest b with 2^b <= 10^n, exactly)
     prec = max(int(min_prec), max((10 ** len(t)).bit_length() - 1 for t in texts) + int(pad))
     parts = [_complex_part(t, prec) for t in texts]
+    if prec == 53:
+        # (an element of CC, of doubles: a part written as a subnormal that no
+        # double holds exactly, 1e-320j's '1e-320', is refused, as CC('1e-320')
+        # is; a number part already a double, subnormal or not, is CC's own)
+        import _sage_matrix
+        for x, part in zip((s_real,) if s_imag is None else (s_real, s_imag), parts):
+            if isinstance(x, str) and _sage_matrix._beyond_doubles(x):
+                raise NotImplementedError("CC(%s): complex numbers beyond the range of doubles are not available in sagebrush yet" % (part,))
     return ComplexField(prec)(*parts)
 
 

@@ -5667,8 +5667,9 @@ _MIN_NORMAL = 2.2250738585072014e-308
 def _beyond_doubles(x):
     """Whether x (a string, a real or complex number of more range than a
     double, a rational) has a finite nonzero part that is infinite or 0 as a
-    double, or subnormal and not exactly a double (a subnormal keeps fewer than
-    53 bits: CC('1e-320') was 9.99988867182683e-321; 2^-1074 is exact)."""
+    double, or, written in a string (an imaginary literal's part), subnormal
+    and not exactly a double (a subnormal keeps fewer than 53 bits:
+    CC('1e-320') was 9.99988867182683e-321; 2^-1074 is exact)."""
     if type(x) in (int, bool, float, complex) or x is None:
         return False  # (RR's numbers past the doubles are float subclasses)
     if isinstance(x, str):
@@ -5688,14 +5689,11 @@ def _beyond_doubles(x):
         return True
     except (TypeError, ValueError):
         return False
-    if f != 0 and f == f and _MIN_NORMAL <= abs(f) != float("inf"):
-        return False
     if f != 0 and f == f and abs(f) != float("inf"):
-        # (a subnormal: past the doubles only when it isn't one exactly, as 1e-320 isn't; 2^-1074 is)
-        try:
-            return _F(f) != _F(str(_sa().QQ(x)))
-        except (TypeError, ValueError, ArithmeticError):
-            return True
+        # (a number already in the double range, a subnormal included, as on
+        # master: CC(5e-324, 1).log() is Sage's; a subnormal literal in a
+        # string is checked above)
+        return False
     try:
         r = _sa().RR(x)
     except Exception:
