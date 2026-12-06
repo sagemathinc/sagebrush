@@ -1525,6 +1525,9 @@ jobs:
           CHROME: google-chrome
           # (not GROUPS: that is a Bash special name, the user's group ids; avoided, though the environment does set it)
           WEB_GROUPS: ${{ matrix.groups }}
+          # (board-a's first-paint gate: off only where a merge group, a pull request or a push shares a loaded runner,
+          # #4611; on in the nightly run, a dispatch and scripts/ci-local.py (github.event_name 'local'))
+          BOARD_PAINT_GATE: ${{ (github.event_name == 'merge_group' || github.event_name == 'pull_request' || github.event_name == 'push') && '0' || '1' }}
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
