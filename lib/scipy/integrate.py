@@ -1043,6 +1043,19 @@ _ODE_PARAMS = {"rtol", "atol", "nsteps", "method", "with_jacobian", "lband", "ub
                "beta", "verbosity"}
 
 
+def _ode_options(it):
+    """ode's integrator settings by value: an option array or list changed in place compares unequal"""
+    def value(v):
+        if isinstance(v, np.ndarray):
+            return ("a", str(v.dtype), v.shape, v.tobytes())
+        if isinstance(v, (list, tuple)):
+            return (type(v), tuple(value(e) for e in v))
+        if isinstance(v, float):
+            return ("f", v.hex() if v == v else "nan")
+        return ("o", type(v), repr(v))
+    return tuple((k, value(it[k])) for k in sorted(it))
+
+
 class ode:
     """A generic interface to ODE integrators, as SciPy's scipy.integrate.ode: y' = f(t, y, *f_params).
 
@@ -1073,6 +1086,13 @@ class ode:
         self._success = None
         self._code = None
         self._solver = None
+
+    def __getstate__(self):
+        # (pickled and copied without the kept solver, which holds a local function and belongs to this object)
+        state = dict(self.__dict__)
+        state.pop("_solver", None)
+        state.pop("_solver_busy", None)
+        return state
 
     @property
     def y(self):
@@ -1157,42 +1177,52 @@ class ode:
         # f, f_params, the integrator and its options, y's kind and shape. A restart is a new solver's every step,
         # the fresh first step included, so the values are a new solver's; only the wrapping of f and the
         # validated tolerances are kept)
+        # (the options by value too, so that an rtol, atol or max_step array changed in place is a change; kept only
+        # by this object, never by a copy, and never restarted by a call made inside one of its own f's calls)
         key = (it, f, args, it["rtol"], it["atol"], it["max_step"], it["first_step"])
-        shape = (self._y.dtype.kind, self._y.shape)
+        shape = (self._y.dtype.kind, self._y.shape, id(self), _ode_options(it))
         cached = getattr(self, "_solver", None)
-        if cached is not None and cached[1] == shape and all(u is v for u, v in zip(cached[0], key)):
-            solver = cached[2]
-            try:
-                solver._restart(self.t, self._y, t)
-            except BaseException:
-                self._solver = None
-                raise
-        else:
-            self._solver = None
-            cls = DOP853 if it["name"] == "dop853" else RK45
-            solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
-                         rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
-            # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call)
-            if all(v > 100 * _EPS for v in solver._rtol):
-                self._solver = (key, shape, solver)
-        steps = 0
-        while solver.status == "running":
-            if steps >= it["nsteps"]:
-                # (the integrator's step budget used up: SciPy's words for it, as a UserWarning)
-                warnings.warn(words, UserWarning, stacklevel=2)
-                self.t, self._y = solver.t, solver.y
-                self._success, self._code = False, excess
-                return self._y
-            message = solver.step()
-            steps += 1
-            if solver.status == "failed":
-                warnings.warn("%s: %s" % (it["name"], message), UserWarning, stacklevel=2)
-                self.t, self._y = solver.t, solver.y
-                self._success, self._code = False, -1
-                return self._y
-        self.t, self._y = t, solver.y
-        self._success, self._code = True, ok
-        return self._y
+        busy = getattr(self, "_solver_busy", False)
+        if not busy:
+            self._solver_busy = True
+        try:
+            if not busy and cached is not None and cached[1] == shape and all(u is v for u, v in zip(cached[0], key)):
+                solver = cached[2]
+                try:
+                    solver._restart(self.t, self._y, t)
+                except BaseException:
+                    self._solver = None
+                    raise
+            else:
+                if not busy:
+                    self._solver = None
+                cls = DOP853 if it["name"] == "dop853" else RK45
+                solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
+                             rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
+                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call)
+                if not busy and all(v > 100 * _EPS for v in solver._rtol):
+                    self._solver = (key, shape, solver)
+            steps = 0
+            while solver.status == "running":
+                if steps >= it["nsteps"]:
+                    # (the integrator's step budget used up: SciPy's words for it, as a UserWarning)
+                    warnings.warn(words, UserWarning, stacklevel=2)
+                    self.t, self._y = solver.t, solver.y
+                    self._success, self._code = False, excess
+                    return self._y
+                message = solver.step()
+                steps += 1
+                if solver.status == "failed":
+                    warnings.warn("%s: %s" % (it["name"], message), UserWarning, stacklevel=2)
+                    self.t, self._y = solver.t, solver.y
+                    self._success, self._code = False, -1
+                    return self._y
+            self.t, self._y = t, solver.y
+            self._success, self._code = True, ok
+            return self._y
+        finally:
+            if not busy:
+                self._solver_busy = False
 
     def successful(self):
         """Whether the last integrate() succeeded."""

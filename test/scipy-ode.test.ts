@@ -205,3 +205,66 @@ for name in ("dopri5", "dop853"):
   // (a new solver at the first call and at each call after a set_* (calls 6, 9 and 12); kept at every other)
   assert.equal(out, ["dopri5 True True .kkkkk.kk.kk.kk", "dop853 True True .kkkkk.kk.kk.kk", ""].join("\n"));
 });
+
+test("the kept solver: an option array changed in place, a copy, a nested call and pickling, each as a new ode per call", () => {
+  // (an rtol, atol or max_step array changed in place is a change; a copy or a deep copy never shares the solver;
+  // a call made from inside f, on the object or a copy of it, never restarts the solver the outer call is using;
+  // the object pickles and copies without it. Each line is what master gives)
+  const out = py(`
+import copy, pickle, warnings
+import numpy as np
+from scipy.integrate import ode
+warnings.simplefilter("ignore")
+rt = [1e-3]
+r = ode(lambda t, y: y).set_integrator("dopri5", rtol=rt).set_initial_value([1.0], 0.0)
+r.integrate(0.01)
+rt[0] = 1e-12
+print("rtol", abs(r.integrate(4.0)[0] - np.exp(4.0)) < 1e-9)
+at = np.array([1e-6])
+r = ode(lambda t, y: [1.0]).set_integrator("dopri5", atol=at).set_initial_value([0.0], 0.0)
+r.integrate(0.01)
+at[0] = -1
+try:
+    r.integrate(0.02)
+    print("atol ok")
+except ValueError as e:
+    print("atol", e)
+ms = np.array(1.0)
+r = ode(lambda t, y: [1.0]).set_integrator("dopri5", max_step=ms, nsteps=3).set_initial_value([0.0], 0.0)
+r.integrate(0.01)
+ms[()] = 0.001
+r.integrate(0.02)
+print("max_step", r.t < 0.02, r.get_return_code())
+p = [1]
+r = ode(lambda t, y, p: [p[0]]).set_integrator("dopri5").set_f_params(p).set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+q = copy.deepcopy(r)
+q.f_params[0][0] = 2
+print("deepcopy", round(q.integrate(0.2)[0], 12), round(r.integrate(0.2)[0], 12))
+box = {}
+def g(t, y):
+    if box.get("c") is not None and not box.get("done"):
+        box["done"] = True
+        box["c"].integrate(0.2)
+    return [1.0]
+r = ode(g).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+box["c"] = copy.copy(r)
+print("nested copy", round(r.integrate(0.3)[0], 12), round(box["c"].y[0], 12), round(r.integrate(0.4)[0], 12))
+box2 = {}
+def h(t, y):
+    if box2.get("r") is not None and not box2.get("done"):
+        box2["done"] = True
+        box2["r"].integrate(box2["r"].t + 0.05)
+    return [1.0]
+r = ode(h).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+box2["r"] = r
+print("nested self", round(r.integrate(0.3)[0], 12), round(r.integrate(0.4)[0], 12))
+r = ode(lambda t, y: [1.0]).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+print("pickle state", "_solver" in r.__dict__, "_solver" in r.__getstate__(), "_solver" in copy.copy(r).__dict__)
+`);
+  assert.equal(out, ["rtol True", "atol `atol` must be positive.", "max_step True -2", "deepcopy 0.3 0.2",
+    "nested copy 0.3 0.2 0.4", "nested self 0.3 0.4", "pickle state True False False", ""].join("\n"));
+});
