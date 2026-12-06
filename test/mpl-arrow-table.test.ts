@@ -210,3 +210,21 @@ c.set_fontsize(2**60); t0 = time.time(); fig.canvas.draw(); print(c.get_fontsize
 `);
   assert.equal(out, ["1.0 True", "1.0 True", "1.0 True", "1.0 True", "1.0 True", "1.152921504606847e+18 True", ""].join("\n"));
 });
+
+test("review rows: a Cell subclass's own get_required_width stepped one point at a time, as Matplotlib's loop", () => {
+  const out = py(pre + `
+from matplotlib.table import Cell
+class C(Cell):
+    def get_required_width(self, *args):
+        return .09 if self.get_fontsize() == 9 else .11
+fig, ax = plt.subplots(); t = ax.table(cellText=[['y']])
+c = C((0, 0), .1, .2, text='x'); c.set_fontsize(10); t[0, 0] = c
+fig.canvas.draw(); print(c.get_fontsize(), t[0, 0] is c)
+class W(Cell):
+    def get_width(self): return 0.0
+fig, ax = plt.subplots(); t = ax.table(cellText=[['y']]); w = W((0, 0), .1, .2, text='x'); w.set_fontsize(2**60); t[0, 0] = w
+print(tr(lambda: fig.canvas.draw()))  # (refusal, not a hang)
+`);
+  assert.equal(out, ["9.0 True",
+    "NotImplementedError: table text of font size 1.15292e+18 at 100 dpi is not in Sagebrush yet", ""].join("\n"));
+});

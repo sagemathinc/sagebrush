@@ -113,8 +113,39 @@ class Cell(Rectangle):
     def get_required_width(self, dpi, iw, ix=0.0):
         return self._text_width(dpi, iw, ix) * (1.0 + (2.0 * self.PAD))
 
+    _MEASURE = ("get_fontsize", "set_fontsize", "get_width", "get_required_width", "_text_width")
+    _MAX_STEPS = 10 ** 6
+
+    def _builtin_measure(self):
+        # (the size steps measured by Sagebrush's own methods, none overridden on the class or the instance, and a
+        # Text of its own: then fitting is monotone in the size and the steps can be binary searched)
+        cls, own = type(self), getattr(self, "__dict__", {})
+        if any(getattr(cls, n) is not getattr(Cell, n) or n in own for n in self._MEASURE):
+            return False
+        pad = self.PAD
+        return (type(self._text) is Text and isinstance(pad, (int, float)) and not isinstance(pad, bool)
+                and 1.0 + 2.0 * pad >= 0)
+
+    def _auto_set_font_size_steps(self, dpi, iw, ix=0.0):
+        # (matplotlib's loop exactly, one point at a time, for a measurement Sagebrush doesn't know is monotone;
+        # refused where a step leaves the size as it was or past _MAX_STEPS steps, instead of a hang)
+        fontsize = self.get_fontsize()
+        required = self.get_required_width(dpi, iw, ix)
+        steps = 0
+        while fontsize > 1 and required > self.get_width():
+            if fontsize - 1 == fontsize or steps >= self._MAX_STEPS:
+                raise NotImplementedError("table text of font size %g at %g dpi is not in Sagebrush yet"
+                                          % (fontsize, dpi))
+            fontsize -= 1
+            steps += 1
+            self.set_fontsize(fontsize)
+            required = self.get_required_width(dpi, iw, ix)
+        return fontsize
+
     def auto_set_font_size(self, dpi, iw, ix=0.0):
         """Shrink the font size until the text fits the cell's width (at least 1), as matplotlib's: returns it."""
+        if not self._builtin_measure():
+            return self._auto_set_font_size_steps(dpi, iw, ix)
         fontsize = self.get_fontsize()
         width = self.get_width()
         required = self.get_required_width(dpi, iw, ix)
