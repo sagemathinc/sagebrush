@@ -48,3 +48,19 @@ def two_d(ax):
 
 
 case("2-D y", two_d)
+
+
+# a 2-D x and y: each line its own columns; set_ydata on one leaves the x limits computable
+def two_d_xy(ax):
+    lines = ax.step([[0, 10], [1, 20], [2, 30]], [[1, 10], [2, 20], [3, 30]], where="post")
+    out = [data(l) for l in lines]
+    lines[0].set_ydata([4, 5, 6])
+    out.append(data(lines[0]))
+    try:
+        out.append(tuple(round(float(v), 6) for v in ax.get_xlim()))
+    except Exception as e:
+        out.append(type(e).__name__)
+    return out
+
+
+case("2-D x and y", two_d_xy)
