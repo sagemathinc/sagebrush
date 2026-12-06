@@ -4288,11 +4288,13 @@ class Colorbar:
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
     a scatter colored by values, a ScalarMappable)."""
 
-    def __init__(self, mappable, cax):
-        self.mappable, self.ax = mappable, cax
+    def __init__(self, mappable, cax, orientation="vertical"):
+        self.mappable, self.ax, self.orientation = mappable, cax, orientation
+        across = orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
             L = mappable.levels
-            rects = [(0.0, L[i], 1.0, L[i + 1] - L[i]) for i in builtin_range(len(L) - 1)]
+            rects = [(L[i], 0.0, L[i + 1] - L[i], 1.0) if across else (0.0, L[i], 1.0, L[i + 1] - L[i])
+                     for i in builtin_range(len(L) - 1)]
             cax._prims = [Rects(rects, colors=list(mappable._band))]
             lo, hi = L[0], L[-1]
         else:
@@ -4306,27 +4308,39 @@ class Colorbar:
             lo, hi = float(lo), float(hi)
             if not hi > lo:
                 lo, hi = lo - 0.5, hi + 0.5
-            # (256 rows of the colormap, the highest value at the top)
+            # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
-            px = np.zeros((256, 1, 4), dtype=np.uint8)
+            px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
             for i in builtin_range(256):
-                r, g, b = _rgb(colormap((255 - i) / 255, cmap or _default_cmap()))
-                px[i, 0] = (r, g, b, 255)
-            cax._prims = [Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar from %s to %s" % (_short(lo), _short(hi)))]
+                if across:
+                    px[0, i] = tuple(_rgb(colormap(i / 255, cmap or _default_cmap()))) + (255,)
+                else:
+                    px[i, 0] = tuple(_rgb(colormap((255 - i) / 255, cmap or _default_cmap()))) + (255,)
+            what = "colorbar from %s to %s" % (_short(lo), _short(hi))
+            cax._prims = [Image(_png_url(px), lo, hi, 0.0, 1.0, first_col_x=lo, what=what) if across else
+                          Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]
         self.vmin, self.vmax = lo, hi
-        cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
-                          "yaxis_side": "right", "_colorbar": True})
+        if across:
+            cax._opts.update({"xmin": lo, "xmax": hi, "ymin": 0.0, "ymax": 1.0, "margins": 0, "yticks": [],
+                              "_colorbar": True})
+        else:
+            cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
+                              "yaxis_side": "right", "_colorbar": True})
+
+    def _long(self):
+        # (the axis the values run along: y, x for a horizontal colorbar)
+        return "x" if self.orientation == "horizontal" else "y"
 
     def set_label(self, label="", labelpad=None, **kw):
-        self.ax._opts["ylabel"] = str(label)
+        self.ax._opts[self._long() + "label"] = str(label)
         if labelpad is not None:
-            self.ax._opts["ylabel_pad"] = float(labelpad) * PT
+            self.ax._opts[self._long() + "label_pad"] = float(labelpad) * PT
 
     def set_ticks(self, ticks, labels=None, **kw):
-        self.ax.set_yticks(ticks, labels)
+        getattr(self.ax, "set_%sticks" % self._long())(ticks, labels)
 
     def set_ticklabels(self, labels, **kw):
-        self.ax.set_yticklabels(labels)
+        getattr(self.ax, "set_%sticklabels" % self._long())(labels)
 
 
 _NO_MAPPABLE = ("No mappable was found to use for colorbar creation. First define a mappable such as an image "
@@ -4353,8 +4367,16 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         fx, fy, fw, fh = parent._rect
         if getattr(parent, "_cb_rect", None) is None:
             parent._cb_rect = parent._rect
-        parent._rect = (fx, fy, fw * 0.82, fh)
-        cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
+        if g["location"] in ("bottom", "top"):
+            # (below or above the Axes, as matplotlib's make_axes: the Axes' height less the colorbar's fraction and
+            # pad, the colorbar placed by its geometry)
+            room = fh * (g["fraction"] + g["pad"])
+            parent._rect = (fx, fy if g["location"] == "bottom" else fy + room, fw, fh - room)
+            cax = Axes(fig, (fx, fy + fh - fh * g["fraction"] if g["location"] == "bottom" else fy, fw, fh * g["fraction"]))
+            cax._cb_exact = True
+        else:
+            parent._rect = (fx, fy, fw * 0.82, fh)
+            cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
         cax._opts["exact"] = parent._opts.get("exact", False)
         if getattr(parent, "name", None) == "3d":
             # (a 3-D Axes is placed as matplotlib places it: its colorbar too)
@@ -4362,7 +4384,8 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
         fig.axes.append(cax)
-    cb = Colorbar(mappable, cax)
+    orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
+    cb = Colorbar(mappable, cax, orientation)
     if kw.get("label"):
         cb.set_label(kw["label"])
     return cb
