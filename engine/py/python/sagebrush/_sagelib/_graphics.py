@@ -676,7 +676,18 @@ class Primitive:
         return "%s defined by %d points" % (type(self).__name__, len(getattr(self, "xs", ())))
 
 
+def _no_none(vals):
+    for v in vals:
+        if v is None:
+            return False
+    return True
+
+
 def _bbox(xs, ys):
+    if type(xs) is list and type(ys) is list and len(xs) == len(ys) and _no_none(xs) and _no_none(ys):
+        # (no point missing: min and max of the lists themselves, the same values as the loop's below, NaN and
+        # order as they come, without its pairs; a plot's ranges ask for each line's box several times)
+        return (min(xs), max(xs), min(ys), max(ys)) if xs else None
     fx = [x for x, y in zip(xs, ys) if x is not None and y is not None]
     fy = [y for x, y in zip(xs, ys) if x is not None and y is not None]
     if not fx:
@@ -735,12 +746,17 @@ class Line(Primitive):
     def svg(self, P):
         o = self.options
         parts, pen, f = [], False, _fmt
-        for p in P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]:
-            if p is None:
-                pen = False
-                continue
-            parts.append(("L" if pen else "M") + f(p[0]) + " " + f(p[1]))
-            pen = True
+        sx, sy = _mapped_text(P, self.xs, self.ys)
+        if sx is not None:
+            # (the pen down after a point drawn, up after one left out, as below)
+            parts = [("M" if q is None else "L") + a + " " + b for q, a, b in zip([None] + sx, sx, sy) if a is not None]
+        else:
+            for p in P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]:
+                if p is None:
+                    pen = False
+                    continue
+                parts.append(("L" if pen else "M") + f(p[0]) + " " + f(p[1]))
+                pen = True
         color = to_color(o.get("color"), "#1f77b4")
         out = ""
         if parts:
@@ -798,8 +814,11 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None)
     ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
-    pts = P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
-    if not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square"):
+    plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    # (circles: their centers' text in one loop, _mapped_text, where it applies)
+    sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
+    pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
+    if plain:
         # (the markers a plot of many points uses, each the same text as
         # _marker's, built from the parts all the points share)
         f, c = _fmt, _esc(color)
@@ -835,9 +854,14 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None)
                     out.append('<rect x="' + f(p[0] - r) + '" y="' + f(p[1] - r) + tail)
         else:
             tail = '" r="%s" fill="%s"%s/>' % (f(max(1.0, r * 0.45)) if marker == "." else f(r), c, st)
-            for p in pts:
-                if p is not None:
-                    out.append('<circle cx="' + f(p[0]) + '" cy="' + f(p[1]) + tail)
+            if sx is not None:
+                for a, b in zip(sx, sy):
+                    if a is not None:
+                        out.append('<circle cx="' + a + '" cy="' + b + tail)
+            else:
+                for p in pts:
+                    if p is not None:
+                        out.append('<circle cx="' + f(p[0]) + '" cy="' + f(p[1]) + tail)
     else:
         for i, p in enumerate(pts):
             if p is None:
@@ -1629,6 +1653,125 @@ class _Placed:
         return out
 
 
+# (_fmt_int's text of each hundredth m, after its integer part)
+_HUNDREDTHS = ["" if m == 0 else ".0" + str(m) if m < 10 else "." + str(m // 10) if m % 10 == 0 else "." + str(m)
+               for m in range(100)]
+
+
+def _floats_or_none(vals):
+    """whether vals is a list of floats and Nones, no NaN among them: (True, whether a None is), or (False, False)"""
+    if type(vals) is not list:
+        return False, False
+    none = False
+    for v in vals:
+        if type(v) is not float:
+            if v is not None:
+                return False, False
+            none = True
+        elif v != v:
+            return False, False
+    return True, none
+
+
+def _mapped_text_np(xs, ys, left, w, x0, dx, bottom, h, y0, dy):
+    """_mapped_text by numpy, the same float operations in the same order on each point, or None where that isn't
+    certain: data other than floats and Nones, a NaN, a placement not all floats, a zero span (map_all raises)"""
+    okx, nx = _floats_or_none(xs)
+    oky, ny = _floats_or_none(ys) if okx else (False, False)
+    if not oky or len(xs) != len(ys) or dx == 0 or dy == 0 or any(type(v) is not float for v in (left, w, x0, dx, bottom, h, y0, dy)):
+        return None
+    import numpy as np
+    nan = math.nan
+    # (fromiter: float() of each, a float itself)
+    X = np.fromiter([nan if v is None else v for v in xs] if nx else xs, float, len(xs))
+    Y = np.fromiter([nan if v is None else v for v in ys] if ny else ys, float, len(ys))
+    # (a None, now a NaN: the point left out, as map_all's)
+    gone = np.isnan(X) | np.isnan(Y) if nx or ny else None
+    out = []
+    # (no warning or error where the plain arithmetic gives an infinity or a NaN quietly: those are printf's below)
+    with np.errstate(all="ignore"):
+        cols = []
+        for v in (left + (X - x0) / dx * w, bottom - (Y - y0) / dy * h):
+            if np.any(v < -1e5) or np.any(v > 1e5):
+                v = np.where(v < -1e5, -1e5, np.where(v > 1e5, 1e5, v))
+            n = v * 100.0
+            f = np.floor(n)
+            d = n - f
+            e = d - 0.5
+            # (_fmt_int's own text: within a hair of half a hundredth, or a NaN (an infinite span, or a None), printf's;
+            # clamped, no other value is too large for it)
+            bad = ((e > -1e-6) & (e < 1e-6)) | np.isnan(n)
+            r = f + (d > 0.5)
+            if np.any(bad):
+                r = np.where(bad, 0.0, r)
+                odd = np.nonzero(bad & ~gone if gone is not None else bad)[0].tolist()
+            else:
+                odd = ()
+            cols.append((v, odd, r.astype(np.int64).tolist()))
+    for v, odd, r in cols:
+        hund = _HUNDREDTHS
+        t = ["-" + str(-k // 100) + hund[-k % 100] if k < 0 else str(k // 100) + hund[k % 100] for k in r]
+        for i in odd:
+            t[i] = _fmt_printf(float(v[i]))
+        if gone is not None:
+            for i in np.nonzero(gone)[0].tolist():
+                t[i] = None
+        out.append(t)
+    return out[0], out[1]
+
+
+def _mapped_text(P, xs, ys):
+    """(sx, sy): _fmt of each point's map_all coordinates, None for a point left out, in one loop without the pairs
+    or the calls (the same text: a plot of many points spends its time here); (None, None) where it doesn't apply
+    (a log axis, another placement, CPython's printf)"""
+    if type(P) is not _Placed or P.xlog or P.ylog or _fmt is not _fmt_int:
+        return None, None
+    left, w, x0, dx = P.left, P.w, P._x0, P._x1 - P._x0
+    bottom, h, y0, dy = P.top + P.h, P.h, P._y0, P._y1 - P._y0
+    if type(xs) is list and len(xs) >= 64:
+        # (many points: numpy's, where it is certainly the same)
+        r = _mapped_text_np(xs, ys, left, w, x0, dx, bottom, h, y0, dy)
+        if r is not None:
+            return r
+    hund, floor, printf = _HUNDREDTHS, math.floor, _fmt_printf
+    out_x, out_y = [], []
+    for x, y in zip(xs, ys):
+        if x is None or y is None:
+            out_x.append(None)
+            out_y.append(None)
+            continue
+        # (map_all's arithmetic and clamp, then _fmt_int's, for x and for y)
+        px = left + (x - x0) / dx * w
+        py = bottom - (y - y0) / dy * h
+        px = -1e5 if px < -1e5 else 1e5 if px > 1e5 else px
+        py = -1e5 if py < -1e5 else 1e5 if py > 1e5 else py
+        n = px * 100.0
+        if not -1e15 < n < 1e15:
+            s = printf(px)
+        else:
+            f = floor(n)
+            d = n - f
+            if -1e-6 < d - 0.5 < 1e-6:
+                s = printf(px)
+            else:
+                r = f + 1 if d > 0.5 else f
+                s = "-" + str(-r // 100) + hund[-r % 100] if r < 0 else str(r // 100) + hund[r % 100]
+        out_x.append(s)
+        n = py * 100.0
+        if not -1e15 < n < 1e15:
+            s = printf(py)
+        else:
+            f = floor(n)
+            d = n - f
+            if -1e-6 < d - 0.5 < 1e-6:
+                s = printf(py)
+            else:
+                r = f + 1 if d > 0.5 else f
+                s = "-" + str(-r // 100) + hund[-r % 100] if r < 0 else str(r // 100) + hund[r % 100]
+        out_y.append(s)
+    return out_x, out_y
+
+
 def _without_alpha(c):
     """a CSS color without its alpha: '#rrggbbaa' and '#rgba' as '#rrggbb' and '#rgb', 'rgba(r, g, b, a)' as
     '#rrggbb'; another as it is"""
@@ -2049,10 +2192,13 @@ class Panel:
         self.primitives = list(primitives or [])
         self.options = options
 
-    def data_bbox(self):
+    def data_bbox(self, boxes=None):
         """(xmin, xmax, ymin, ymax) of the primitives' data, None where none
-        has any (an axhline has a y only), or None"""
-        boxes = [b for b in (p.bbox() for p in self._data_prims()) if b is not None]
+        has any (an axhline has a y only), or None; boxes: each of
+        _data_prims()'s bbox(), where the caller has them"""
+        if boxes is None:
+            boxes = [p.bbox() for p in self._data_prims()]
+        boxes = [b for b in boxes if b is not None]
         if not boxes:
             return None
 
@@ -2071,7 +2217,10 @@ class Panel:
         xlog, ylog = o.get("xscale") == "log", o.get("yscale") == "log"
         # (matplotlib's log autoscaling, unless a front end keeps the log-domain rule: log_autoscale "domain")
         mlog = o.get("autoscale") == "matplotlib" and o.get("log_autoscale") != "domain"
-        bb = self.data_bbox()
+        # (each primitive's box once: the data's box and the checks below read it, a line's a walk of its points)
+        prims = self._data_prims()
+        boxes = [p.bbox() for p in prims]
+        bb = self.data_bbox(boxes)
         xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
         if xlog or ylog:
             # (only positive values have a place on a log axis: each coordinate dropped on its own, as matplotlib's
@@ -2079,7 +2228,7 @@ class Panel:
             xs, ys = [], []
             # (whether each axis has data at all, positive or not: matplotlib warns when none of it is positive)
             had = [False, False]
-            for p in self._data_prims():
+            for p, b in zip(prims, boxes):
                 if isinstance(p, Rects):
                     # (a rectangle with a corner not finite adds nothing, as matplotlib's path of it)
                     pts = [(x + dx, y + dy) for x, y, w, h in p.rects
@@ -2087,7 +2236,6 @@ class Panel:
                 elif mlog and isinstance(p, (AxLine, Image)):
                     # (an image's extent and a reference line's value are data limits on a log axis too, each
                     # coordinate on its own, as matplotlib's)
-                    b = p.bbox()
                     for i, vals, log in ((0, xs, xlog), (2, ys, ylog)):
                         if b is not None and b[i] is not None:
                             had[i // 2] = True
@@ -2146,14 +2294,13 @@ class Panel:
         sx, sy = o.get("xsticky") or (), o.get("ysticky") or ()
         # (a line, markers, bars or patches without a finite point: matplotlib autoscales from nothing finite)
         # (a reference line asked to autoscale its axis without a finite value: that axis too)
-        prims = self._data_prims()
-        nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments, Quiver)) and p.bbox() is None
-                                for p in prims)
+        nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments, Quiver)) and b is None
+                                for p, b in zip(prims, boxes))
         # (an inverted axis is a view set: data without a finite value keeps it, as matplotlib's mutated viewLim)
         # (a plot that made no line asks to autoscale too, as matplotlib's plot always does: that axis from nothing)
         nf = [(nonfinite or (mpl and o.get(a + "autoscale_empty"))
-               or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
-                               and p.options.get("autoscale_request") for p in prims)))
+               or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and b is None
+                               and p.options.get("autoscale_request") for p, b in zip(prims, boxes))))
               and not o.get(a + "invert") for a in ("x", "y")]
         if mx:
             xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nf[0])
