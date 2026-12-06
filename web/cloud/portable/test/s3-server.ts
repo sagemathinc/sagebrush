@@ -48,14 +48,14 @@ export async function serverPorts(): Promise<number[]> {
   return [...taken];
 }
 
-// (a port taken by another process between the probe and SeaweedFS's bind: the server exits at once saying so, and a
-//  new server on new ports is started, at most twice more)
+// (a port taken by another process between the probe and SeaweedFS's bind: the server exits at once saying so, in either
+//  of SeaweedFS 4.53's two ways, and a new server on new ports is started, at most twice more)
 export async function startTestS3(root: string, bucket = "sagebrush-test"): Promise<TestS3> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await startOnce(root, bucket);
     } catch (e) {
-      if (attempt >= 3 || !/address already in use/.test((e as Error).message)) throw e;
+      if (attempt >= 3 || !/address already in use|Port allocation failed/.test((e as Error).message)) throw e;
     }
   }
 }
