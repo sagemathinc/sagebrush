@@ -139,3 +139,42 @@ for a, b, axis, lim, adjust in ((211, 224, "x", 7, None), (121, 224, "y", 7, Non
     "[0, 2, 4, 6, 8] [0, 2, 4, 6, 8]",
   ]);
 });
+
+test("a shared axis's tick space is the one its locator came from when it joined: crossed sharing, a later join, the lead's label size, a log axis", () => {
+  const out = run(["-c", `
+import math, matplotlib.pyplot as plt
+T = lambda v: [round(float(t), 6) for t in v]
+fig, (a, b) = plt.subplots(1, 2)
+a.sharex(b)
+b.sharey(a)
+print("cross", T(a.get_xticks()), T(b.get_yticks()))
+plt.close(fig)
+fig = plt.figure(figsize=(6.4, 4.8))
+a, b, c = fig.add_subplot(221), fig.add_subplot(224), fig.add_subplot(212)
+a.sharex(b)
+b.sharex(c)
+c.set_xlim(0, 7)
+print("later", T(a.get_xticks()), T(b.get_xticks()), T(c.get_xticks()))
+plt.close(fig)
+fig, (a, b) = plt.subplots(2, 1)
+b.sharex(a)
+a.set_xlim(0, 7)
+a.tick_params(axis="y", labelsize=36)
+print("labelsize", T(b.get_xticks()))
+plt.close(fig)
+fig = plt.figure(figsize=(6.4, 4.8))
+a, b = fig.add_subplot(211), fig.add_subplot(224)
+b.sharex(a)
+b.set_xscale("log")
+b.set_xlim(1, 1e12)
+print("log", [round(math.log10(t)) for t in a.get_xticks()], [round(math.log10(t)) for t in b.get_xticks()])
+plt.close(fig)
+`]);
+  // (matplotlib 3.11.2: a joins b's locator, which b keeps after b joins c; the follower's labels' size is its own)
+  assert.deepEqual(out.trim().split("\n"), [
+    "cross [0.0, 0.2, 0.4, 0.6, 0.8, 1.0] [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]",
+    "later [0.0, 2.0, 4.0, 6.0, 8.0] [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0] [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]",
+    "labelsize [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]",
+    "log [-2, 0, 2, 4, 6, 8, 10, 12, 14] [-2, 0, 2, 4, 6, 8, 10, 12, 14]",
+  ]);
+});

@@ -1063,6 +1063,9 @@ class Axes:
         # _sharex/_sharey)
         self._shared = {"x": None, "y": None}
         self._share_lead = {"x": None, "y": None}
+        # (whose tick locator each axis has: its own, or, once it joins an axis, the one that axis had then, as
+        # matplotlib's sharex/sharey take the joined axis's Ticker; a later join of that axis doesn't change it)
+        self._tick_src = {"x": None, "y": None}
 
     def _cycle(self):
         return self._style.get("_cycle", TAB10)
@@ -1157,6 +1160,7 @@ class Axes:
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
+        self._tick_src[a] = getattr(other, "_tick_src", {}).get(a) or other
         other._sync(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
@@ -2793,7 +2797,7 @@ class Axes:
 
     clear = cla
 
-    def _tick_bins(self, size):
+    def _tick_bins(self, size, follow=True):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
@@ -2828,15 +2832,13 @@ class Axes:
         pt = size / PT
         bins = {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
-        # (a shared axis: one locator for all its Axes, matplotlib's sharex/sharey, which reads the tick space of the
-        # Axes it was made for, the one the others joined)
-        for a in ("x", "y"):
-            lead, seen = self, {id(self)}
-            while getattr(lead, "_share_lead", {}).get(a) is not None and id(lead._share_lead[a]) not in seen:
-                lead = lead._share_lead[a]
-                seen.add(id(lead))
-            if lead is not self:
-                bins[a] = lead._tick_bins(lead._opts.get("tick_size", lead._style["_sizes"].get("tick_size", size)))[a]
+        # (a shared axis: the tick space of the Axes whose locator it took when it joined, as matplotlib's shared
+        # Ticker reads it; that Axes' own box, not followed further; the labels' size this Axes')
+        if follow:
+            for a in ("x", "y"):
+                src = getattr(self, "_tick_src", {}).get(a)
+                if src is not None and src is not self:
+                    bins[a] = src._tick_bins(size, follow=False)[a]
         return bins
 
     def get_xticks(self, *, minor=False):
@@ -2865,7 +2867,8 @@ class Axes:
             r = p.ranges(500, 400)
             lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
             if lo > 0 and math.isfinite(hi):
-                pos = self.get_position()
+                # (a shared axis: the tick space of the Axes whose locator it took, as _tick_bins)
+                pos = ((getattr(self, "_tick_src", {}).get(axis)) or self).get_position()
                 fw, fh = self.figure._size
                 length = (pos.width * fw if axis == "x" else pos.height * fh) * 72
                 space = int(math.floor(length / (10.0 * (3 if axis == "x" else 2))))
