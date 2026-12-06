@@ -15,6 +15,11 @@ import itertools as _itertools
 import _numpy as _np
 from _numpy import ndarray, dtype
 from _pyjs_types import stands_for_c as _stands_for_c
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 from numpy import exceptions  # noqa: E402
 from numpy.exceptions import AxisError as _AxisError
 _dtype_of = dtype  # (the class, where a parameter is named dtype)
@@ -236,6 +241,111 @@ class float64(float, floating):
 
     def is_integer(self):
         return float.is_integer(self)
+
+
+# (float64's arithmetic and comparisons with a float64, a Python float or a Python int of at most 2**53 in magnitude,
+# the operands of a course right-hand side: the builtin float operation is NumPy's there (IEEE double, the same
+# result bit for bit; an int that size converts exactly), without the ufunc machinery, #4191. Division only by a
+# nonzero, and a non-finite result takes the ufunc too (NumPy's inf or nan and its warning come from it); //, %, **
+# and the rest keep the ufunc.)
+_F = float
+_FMAX = 1.7976931348623157e308
+_f64new = float.__new__
+_fabs, _fle = _F.__abs__, _F.__le__
+
+
+def _fin(v, _fle=_fle, _fabs=_fabs, _FMAX=_FMAX):
+    # (finite, tested without making a NaN or an infinity: none is computed on this path, as a NaN made here can
+    # change the bits a later NaN result gets)
+    return _fle(_fabs(v), _FMAX)
+
+
+def _f64_fast(op, rop, _cls=float64, _F=_F, _f64new=_f64new, _fin=_fin, _FMAX=_FMAX):
+    fwd = getattr(_F, op)
+    slow, rslow = float64.__dict__[op], float64.__dict__[rop]
+
+    def f(self, other):
+        t = type(other)
+        if (t is _cls or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                type(self) is _cls and _fin(self) and (t is int or _fin(other)):
+            v = fwd(self, other)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return slow(self, other)
+
+    def r(self, other):
+        t = type(other)
+        if type(self) is _cls and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                _fin(self) and (t is int or _fin(other)):
+            v = fwd(_F(other), self)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return rslow(self, other)
+    f.__name__, r.__name__ = op, rop
+    return f, r
+
+
+for _op in ("add", "sub", "mul"):
+    _fw, _rv = _f64_fast("__%s__" % _op, "__r%s__" % _op)
+    setattr(float64, "__%s__" % _op, _fw)
+    setattr(float64, "__r%s__" % _op, _rv)
+
+
+def _f64_truediv_fast(_cls=float64, _F=_F, _f64new=_f64new, _fin=_fin, _FMAX=_FMAX):
+    slow, rslow = float64.__dict__["__truediv__"], float64.__dict__["__rtruediv__"]
+    div = _F.__truediv__
+
+    def f(self, other):
+        t = type(other)
+        if (t is _cls or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                (other != 0 if t is int else _F.__ne__(other, 0.0) and _fin(other)) and type(self) is _cls and \
+                _fin(self):
+            v = div(self, other)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return slow(self, other)
+
+    def r(self, other):
+        t = type(other)
+        if type(self) is _cls and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                _F.__ne__(self, 0.0) and _fin(self) and (t is int or _fin(other)):
+            v = div(_F(other), self)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return rslow(self, other)
+    f.__name__, r.__name__ = "__truediv__", "__rtruediv__"
+    return f, r
+
+
+float64.__truediv__, float64.__rtruediv__ = _f64_truediv_fast()
+
+
+def _f64_cmp_fast(op, _t, _f, _cls=float64, _F=_F):
+    fwd = getattr(_F, op)
+    slow = float64.__dict__[op]
+
+    def f(self, other):
+        t = type(other)
+        if type(self) is _cls and (t is _cls or t is _F or
+                                      (t is int and -9007199254740992 <= other <= 9007199254740992)):
+            return _t if fwd(self, other) else _f
+        return slow(self, other)
+    f.__name__ = op
+    return f
+
+
+
+
+def _f64_unop(fast, slow, _cls=float64, _F=_F, _f64new=_f64new):
+    def f(self):
+        # (a NaN keeps the ufunc's path: its sign bit as NumPy sets it)
+        return _f64new(_cls, fast(self)) if type(self) is _cls and _F.__eq__(self, self) else slow(self)
+    f.__name__ = slow.__name__
+    return f
+
+
+float64.__neg__ = _f64_unop(_F.__neg__, float64.__dict__["__neg__"])
+float64.__abs__ = _f64_unop(_F.__abs__, float64.__dict__["__abs__"])
 
 
 def _f32(v):
@@ -1095,11 +1205,19 @@ class ufunc:
         self.nout = 1
         self._op = op or name
         self.identity = identity
+        # (a call with only its operands goes straight to the loop: what __call__ does first then is a no-op for it,
+        # but for the ops _bool_loop changes, #4191)
+        self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
+                                       "floor_divide", "remainder")
 
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
     def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
+        if (out is None and dtype is None and where is True and type(casting) is str and str.__eq__(casting, "same_kind")
+                and not kw and self._plain
+                and len(args) == self.nin):
+            return self._apply(args)
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
                 out = args[-1]
@@ -6001,7 +6119,8 @@ def __getattr__(name):
     if name == "polynomial":
         import numpy.polynomial
         return numpy.polynomial
-    raise AttributeError(f"module 'numpy' has no attribute {name!r}")
+    msg = f"module 'numpy' has no attribute {name!r}"
+    raise _missing(msg, name, __name__)
 
 
 def __dir__():
@@ -6033,3 +6152,17 @@ del _v, _f, _n
 import warnings as _warnings  # noqa: E402
 _warnings.simplefilter("always", exceptions.RankWarning)
 del _warnings
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
+
+# (last: the runtime's operator fast path for np.float64 (ops.ts), now that float64's methods are final; a later
+# change to the class turns it off, #4191)
+# (the comparisons' fast methods, bound to np.True_ and np.False_ as made here, not to the module's names)
+for _op in ("__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"):
+    setattr(float64, _op, _f64_cmp_fast(_op, True_, False_))
+float64.__hash__ = float.__hash__
+_np.register_float64_fast(float64, True_, False_)

@@ -44,7 +44,8 @@ except AttributeError as e:
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
-    "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name'",
+    // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
+    "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
     "",
   ].join("\n"));
 });

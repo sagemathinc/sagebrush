@@ -267,7 +267,7 @@
       }
     ],
     "differs": [
-      "Rectilinear Axes only: projection='3d' or 'polar' raises NotImplementedError.",
+      "Rectilinear and 3-D Axes: projection='3d' makes mpl_toolkits.mplot3d's Axes3D, which draws plot_surface and plot_wireframe (its other plotting methods raise NotImplementedError); 'polar' and the map projections raise NotImplementedError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",
@@ -670,6 +670,244 @@
       {
         "code": "import matplotlib.pyplot as plt\nplt.figure(figsize=(5, 3)).get_size_inches()",
         "expected": "array([5., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.tight_layout",
+    "kind": "method",
+    "signature": "(self, *, pad=1.08, h_pad=None, w_pad=None, rect=None)",
+    "summary": "Subplot parameters that leave room for each subplot's tick labels, axis labels and title, and the figure's title, as Matplotlib computes them.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, axs = plt.subplots(2, 1)\naxs[0].plot([0, 1000, 2000], [0, 1, 0.5])\naxs[0].set_title('Signal')\naxs[1].plot([0, 1, 2], [-50, 25, 0])\naxs[1].set_xlabel('time (s)')\nfig.tight_layout()\nprint([round(float(v), 4) for v in axs[0].get_position().bounds])\nprint([round(float(v), 4) for v in axs[1].get_position().bounds])",
+        "expected": "[0.0855, 0.5633, 0.8911, 0.361]\n[0.0855, 0.1219, 0.8911, 0.361]\n[figure 1: Figure with 2 plots: \"Signal\"; line through 3 points; x from -100 to 2100, y from -0.05 to 1.05 | line through 3 points; x (time (s)) from -0.1 to 2.1, y from -53.75 to 28.75]\n"
+      }
+    ],
+    "differs": [
+      "Texts are measured as Matplotlib's Agg renderer measures its default font, DejaVu Sans, at the named sizes (xx-small to xx-large of 10 pt) and 100 dpi; at other sizes or dpi, and for characters outside ASCII, within a pixel or so.",
+      "Axes from a GridSpec, and figures with colorbars, keep their subplot parameters: tight_layout isn't computed for them.",
+      "Legends, texts and annotations placed outside an Axes aren't counted.",
+      "The grid's subplots are drawn where Matplotlib puts them, the box the plot area. Axes from a GridSpec, and Axes with a colorbar, keep their positions."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.tight_layout",
+    "kind": "function",
+    "signature": "(*, pad=1.08, h_pad=None, w_pad=None, rect=None)",
+    "summary": "The current figure's tight_layout: room for each subplot's labels and title.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.figure()\nplt.plot([1, 2, 3], [10, 250, 40])\nplt.ylabel('count')\nplt.tight_layout(pad=0.5)\nprint([round(float(v), 4) for v in plt.gca().get_position().bounds])",
+        "expected": "[0.0986, 0.0637, 0.8905, 0.9219]\n[figure 1: Plot: line through 3 points; x from 0.9 to 3.1, y (count) from -2 to 262]\n"
+      }
+    ],
+    "differs": [
+      "As Figure.tight_layout."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.subplots_adjust",
+    "kind": "method",
+    "signature": "(self, left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)",
+    "summary": "Set the subplot parameters: where the grid of subplots sits in the figure and the room between its subplots.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, axs = plt.subplots(1, 2)\nfig.subplots_adjust(left=0.1, right=0.95, wspace=0.4)\nprint([round(float(v), 4) for v in axs[1].get_position().bounds])",
+        "expected": "[0.5958, 0.11, 0.3542, 0.77]\n[figure 1: Figure with 2 plots: empty; x from 0 to 1, y from 0 to 1 | empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "The grid's subplots are drawn where Matplotlib puts them, the box the plot area. Axes from a GridSpec, and Axes with a colorbar, keep their positions."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.subplots_adjust",
+    "kind": "function",
+    "signature": "(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)",
+    "summary": "The current figure's subplots_adjust.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, axs = plt.subplots(3, 1)\nplt.subplots_adjust(hspace=0)\nprint([round(float(v), 4) for v in axs[1].get_position().bounds])",
+        "expected": "[0.125, 0.3667, 0.775, 0.2567]\n[figure 1: Figure with 3 plots: empty; x from 0 to 1, y from 0 to 1 | empty; x from 0 to 1, y from 0 to 1 | empty; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "As Figure.subplots_adjust."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.arrow",
+    "kind": "method",
+    "signature": "(self, x, y, dx, dy, **kwargs)",
+    "summary": "An arrow from (x, y) by (dx, dy): a FancyArrow patch (width, head_width, head_length, shape, overhang, ...) added to the Axes.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\na = ax.arrow(1, 2, 2, 0, width=0.1, head_width=0.4, head_length=0.5)\nprint(a.get_path().vertices.tolist())\nprint(ax.get_xlim(), len(ax.patches))\nplt.close('all')",
+        "expected": "[[3.5, 2.0], [3.0, 1.8], [3.0, 1.95], [1.0, 1.95], [1.0, 2.05], [3.0, 2.05], [3.0, 2.2], [3.5, 2.0]]\n(np.float64(0.875), np.float64(3.625)) 1\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "The arrow's vertices are Matplotlib 3.11.1's to the last bit. Its keywords are the FancyArrow options and color, facecolor (fc), edgecolor (ec), fill, alpha, linewidth (lw) and label; another Patch property (zorder, linestyle, hatch, transform, ...) raises NotImplementedError; so do float32 (or other non-float64 NumPy float) and array arguments."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.arrow",
+    "kind": "function",
+    "signature": "(x, y, dx, dy, **kwargs)",
+    "summary": "An arrow from (x, y) by (dx, dy) on the current Axes: Axes.arrow.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\na = plt.arrow(0, 0, 1, 1, width=0.05, color='tab:red', label='v')\nprint(type(a).__name__, a.get_label(), a.get_facecolor())\nplt.close('all')",
+        "expected": "FancyArrow v (0.8392156862745098, 0.15294117647058825, 0.1568627450980392, 1.0)\n"
+      },
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.arrow(0, 0, 1, 1, width=0.05, color='tab:red')\nplt.title('An arrow')\nplt.show()",
+        "expected": "[figure 1: Plot: \"An arrow\"; filled region; x from -0.07652 to 1.218, y from -0.07652 to 1.218]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "The arrow's vertices are Matplotlib 3.11.1's to the last bit. Its keywords are the FancyArrow options and color, facecolor (fc), edgecolor (ec), fill, alpha, linewidth (lw) and label; another Patch property (zorder, linestyle, hatch, transform, ...) raises NotImplementedError; so do float32 (or other non-float64 NumPy float) and array arguments."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.table",
+    "kind": "method",
+    "signature": "(self, cellText=None, cellColours=None, cellLoc='right', colWidths=None, rowLabels=None, rowColours=None, rowLoc='left', colLabels=None, colColours=None, colLoc='center', loc='bottom', bbox=None, edges='closed', **kwargs)",
+    "summary": "A table of cellText (or cellColours) rows on the Axes, placed by loc or in bbox; returns the Table, its cells table[row, col].",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nt = ax.table(cellText=[['1', '2'], ['3', '4']], colLabels=['a', 'b'], loc='center')\nprint(sorted(t.get_celld()), t[0, 1].get_text().get_text())\nfig.canvas.draw()\nprint(t[1, 0].get_xy())\nplt.close('all')",
+        "expected": "[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)] b\n(np.float64(5.551115123125783e-17), np.float64(0.47745310245310246))\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "The cells' positions after drawing are Matplotlib 3.11.1's to the last bit. The automatic font size and row-label column width use an estimated text width (0.6 em a character), not the font's own metrics. Table properties other than fontsize, label and visible raise NotImplementedError, as does drawing text larger than 2**15 pixels."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.table",
+    "kind": "function",
+    "signature": "(cellText=None, cellColours=None, cellLoc='right', colWidths=None, rowLabels=None, rowColours=None, rowLoc='left', colLabels=None, colColours=None, colLoc='center', loc='bottom', bbox=None, edges='closed', **kwargs)",
+    "summary": "A table on the current Axes: Axes.table.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nt = plt.table(cellText=[['x', 'y']], bbox=[0.1, 0.1, 0.8, 0.2], edges='horizontal')\nprint(t[0, 0].visible_edges, t[0, 0].get_path().codes.tolist(), len(plt.gca().tables))\nplt.close('all')",
+        "expected": "BT [1, 2, 1, 2, 1] 1\n"
+      },
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.table(cellText=[['1', '2'], ['3', '4']], colLabels=['a', 'b'], loc='center')\nplt.axis('off')\nplt.show()",
+        "expected": "[figure 1: Plot: table of 6 cells; x from 0 to 1, y from 0 to 1]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "The cells' positions after drawing are Matplotlib 3.11.1's to the last bit. The automatic font size and row-label column width use an estimated text width (0.6 em a character), not the font's own metrics. Table properties other than fontsize, label and visible raise NotImplementedError, as does drawing text larger than 2**15 pixels."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.add_table",
+    "kind": "method",
+    "signature": "(self, tab)",
+    "summary": "Add a matplotlib.table.Table to the Axes (drawn in axes coordinates, not clipped); returns it.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfrom matplotlib.table import Table\nfig, ax = plt.subplots()\nt = Table(ax, loc='center')\nc = t.add_cell(0, 0, width=0.3, height=0.1, text='x')\nprint(ax.add_table(t) is t, len(ax.tables), c.get_text().get_text())\nplt.close('all')",
+        "expected": "True 1 x\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_autoscalex_on",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the x axis autoscales from the data: False after set_xlim or autoscale(False).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xlim(0, 2)\nprint(ax.get_autoscalex_on(), ax.get_autoscaley_on(), ax.get_autoscale_on())\nplt.close('all')",
+        "expected": "False True False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_autoscaley_on",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether the y axis autoscales from the data: False after set_ylim or autoscale(False).",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xlim(0, 2)\nprint(ax.get_autoscalex_on(), ax.get_autoscaley_on(), ax.get_autoscale_on())\nplt.close('all')",
+        "expected": "False True False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_autoscale_on",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "Whether both axes autoscale from the data.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_xlim(0, 2)\nprint(ax.get_autoscalex_on(), ax.get_autoscaley_on(), ax.get_autoscale_on())\nplt.close('all')",
+        "expected": "False True False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.sca",
+    "kind": "function",
+    "signature": "(ax)",
+    "summary": "Make ax the current Axes, and its figure the current figure.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, (a, b) = plt.subplots(1, 2)\nplt.sca(a)\nprint(plt.gca() is a)\nplt.close('all')",
+        "expected": "True\n"
       }
     ],
     "differs": [

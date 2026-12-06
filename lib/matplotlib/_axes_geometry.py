@@ -9,6 +9,15 @@ from matplotlib import rcParams
 from matplotlib.transforms import Bbox
 
 
+def subplot_params(fig):
+    """A figure's subplot parameters (left, right, bottom, top, wspace, hspace): those subplots_adjust or
+    tight_layout set, else rcParams' as they were when it was made, as matplotlib's SubplotParams."""
+    sp = (getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None)) if fig is not None else None
+    if sp is None:
+        sp = {k: float(rcParams["figure.subplot." + k]) for k in ("left", "right", "bottom", "top", "wspace", "hspace")}
+    return sp
+
+
 def grid_bbox(nrows, ncols, row, col, pars=None):
     """The Bbox of cell (row, col) of an nrows x ncols grid of subplots, by
     matplotlib's GridSpec arithmetic (the figure's subplot parameters, pars:
@@ -158,7 +167,7 @@ def position(ax, original=False):
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
         return pb
-    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+    (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
     tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
     ty = math.log10 if ax.get_yscale() == "log" else (lambda v: v)
     xsize, ysize = abs(tx(x1) - tx(x0)), abs(ty(y1) - ty(y0))
@@ -206,7 +215,7 @@ def apply_aspect(ax):
         return
     (fx, ix), (fy, iy) = _scale(ax, "x"), _scale(ax, "y")
     try:
-        (x0, x1), (y0, y1) = [fx(v) for v in ax.get_xlim()], [fy(v) for v in ax.get_ylim()]
+        (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]
     except ValueError:  # (limits at or below 0 on a log axis)
         return
     # (the data, as matplotlib's log transform takes it: at or below 0 is
@@ -251,7 +260,7 @@ def ticks_view(ax, a, ticks):
     autoscale() scales it again."""
     if not ticks:
         return
-    lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
+    lo, hi = ax._xlim() if a == "x" else ax._ylim()
     inv = hi < lo
     vlo, vhi = (hi, lo) if inv else (lo, hi)
     nlo, nhi = min(vlo, min(ticks)), max(vhi, max(ticks))
@@ -375,7 +384,7 @@ def ticks_now(ax, a):
 
 class FigureCanvas:
     """A figure's canvas: draw() lays it out as saving it does (the aspects
-    applied), get_width_height() its size in pixels."""
+    applied, the tables' cells placed), get_width_height() its size in pixels."""
 
     def __init__(self, figure):
         self.figure = figure
@@ -383,6 +392,13 @@ class FigureCanvas:
     def draw(self):
         for ax in self.figure.axes:
             ax._apply_aspect()
+            for p in ax._prims:
+                if p.kind == "table" and p.table.get_visible():
+                    p.table._update_positions()  # (its cells laid out, as matplotlib's draw lays them out)
+        # (each line's processed data made again, as matplotlib's draw does)
+        recache = getattr(self.figure, "_recache_lines", None)
+        if recache is not None:
+            recache()
 
     def draw_idle(self):
         self.draw()
@@ -430,7 +446,7 @@ def autoscale(ax, enable, axis, tight=None):
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    views = {a: (ax.get_xlim() if a == "x" else ax.get_ylim()) for a in ("x", "y")}
+    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -453,7 +469,8 @@ def autoscale(ax, enable, axis, tight=None):
                 ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
                 and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
                 and not ax._opts.get(a + "invert"))
-            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off"):
+            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off",
+                      "_" + a + "auto_kept"):
                 ax._opts.pop(k, None)
             ax._opts[a + "invert"] = bool(hi < lo)
             if not ax._has_data(a):
@@ -470,10 +487,11 @@ def autoscale(ax, enable, axis, tight=None):
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
-            lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
+            lo, hi = ax._xlim() if a == "x" else ax._ylim()
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
+            ax._opts.pop("_" + a + "auto_kept", None)
             # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
             # flag is each Axes' own; their view is this one's again when they autoscale)
             ax._opts["_" + a + "off"] = True

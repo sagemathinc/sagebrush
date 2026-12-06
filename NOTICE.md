@@ -178,6 +178,9 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ### NumPy (BSD 3-Clause)
 
+`lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
+`linspace` in `numpy/_core/function_base.py` and `histogram` in `numpy/lib/_histograms_impl.py`; and
+`_pairwise_sum`, a sum as NumPy's, from its pairwise summation in `numpy/_core/src/umath/loops_utils.h.src`),
 `lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
@@ -414,6 +417,50 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### Pillow (MIT-CMU licence, HPND)
+
+The optional package `optional/pil` (Sagebrush's `PIL`) ports parts of
+Pillow 12.3.0 (github.com/python-pillow/Pillow, tag 12.3.0): its resampling,
+reducing and mode conversions (`src/libImaging/Resample.c`, `Reduce.c`,
+`Geometry.c`, `Convert.c`), the pixel rules of `src/_imaging.c`, and parts of
+`src/PIL/Image.py`, `PngImagePlugin.py` and `ImageColor.py`, and the file
+format tests (`_accept`) of its image plugins.
+`optional/pil/NOTICE.md` lists each file and function; the package ships the
+licence as `PIL/_pil_license.py`.
+
+```
+The Python Imaging Library (PIL) is
+
+    Copyright © 1997-2011 by Secret Labs AB
+    Copyright © 1995-2011 by Fredrik Lundh and contributors
+
+Pillow is the friendly PIL fork. It is
+
+    Copyright © 2010 by Jeffrey 'Alex' Clark and contributors
+
+Like PIL, Pillow is licensed under the open source MIT-CMU License:
+
+By obtaining, using, and/or copying this software and/or its associated
+documentation, you agree that you have read, understood, and will comply
+with the following terms and conditions:
+
+Permission to use, copy, modify and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appears in all copies, and that
+both that copyright notice and this permission notice appear in supporting
+documentation, and that the name of Secret Labs AB or the author not be
+used in advertising or publicity pertaining to distribution of the software
+without specific, written prior permission.
+
+SECRET LABS AB AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+IN NO EVENT SHALL SECRET LABS AB OR THE AUTHOR BE LIABLE FOR ANY SPECIAL,
+INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+```
+
 ### seaborn (BSD 3-Clause)
 
 `lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
@@ -515,6 +562,15 @@ axis at a time, without the locator's other options (`integer`,
 `symmetric`, `prune`, other steps) and without its classic or
 round-numbers modes. The named colors of `lib/matplotlib/colors.py`
 (`CSS4_COLORS`) are the CSS Color Module's, as matplotlib lists them.
+`lib/mpl_toolkits/mplot3d/` follows matplotlib's `mpl_toolkits.mplot3d` (3.11.1) so that a 3-D Axes is drawn
+as matplotlib draws it: `_proj.py` is its projection (`proj3d.world_transformation`, `_view_axes`,
+`_view_transformation_uvw`, `_persp_transformation`, `_ortho_transformation`, `Axes3D.get_proj` and
+`set_box_aspect`), the box's panes, axis lines, ticks and labels (`axis3d.Axis._get_coord_info`,
+`_get_axis_line_edge_points`, `_draw_ticks`, `_draw_labels`, `draw_grid`, `active_pane`), and a surface's patches
+and shading (`cbook._array_perimeter`, `art3d._generate_normals`, `_shade_colors`); `axes3d.py` and `art3d.py` its
+`plot_surface`, `plot_wireframe`, autoscaling (`auto_scale_xyz`, `autoscale_view`) and depth order; and
+`lib/_graphics.py`'s `mpl_ticks(three_d=True)` the 3-D step of `MaxNLocator._raw_ticks`. The changes
+made: rewritten in plain Python without NumPy, for a vertical z axis and linear scales only.
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.
@@ -539,6 +595,16 @@ Cameron Davidson-Pilon, replicated styles from FiveThirtyEight.com"),
 the sixteen `seaborn-v0_8*.mplstyle` files ("Seaborn common parameters",
 "Seaborn deep palette", "Seaborn notebook context" and the like: the
 seaborn styles matplotlib ships, which it renamed `seaborn-v0_8-*` in 3.6).
+`lib/matplotlib/table.py` ports from matplotlib 3.11.1's
+`lib/matplotlib/table.py` (original code copyright 2004 John Gill and John
+Hunter; subsequent changes the Matplotlib development team): the automatic
+font size (`Cell.auto_set_font_size`, `Table._auto_set_font_size`), the
+automatic column width, the cell text position (`Cell._set_text_position`)
+and `table()`'s DataFrame handling and `fontsize=`. Changes: text widths are
+Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
+matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
+`lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
+`font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
 
 `lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
 four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its

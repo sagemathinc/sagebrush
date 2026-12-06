@@ -81,8 +81,8 @@ const signer = (f) => G.kmsSigner({ token: async () => SA_TOKEN, fetch: f });
   ok(/not app.json's/.test(why) && calls.length === before + 1 && /\/installation$/.test(calls.at(-1).url), "an installation that isn't app.json's is refused before a token is minted");
   const logs = [];
   const { f: f2, calls: c2 } = fakeFetch();
-  ok(await G.postNeutral({ v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "red", wall_seconds: 1, vm_minutes: 1, jobs: { checks: "pass" }, seconds: {} }, { appId: "123456", installationId: "7", sign: signer(f2), fetch: f2, now, log: (s) => logs.push(s) }) === false
-    && !c2.some((c) => /access_tokens|check-runs/.test(c.url)) && logs.length === 1, "postNeutral with another installation's number: no token, no post, one line logged");
+  ok(await G.postCheck({ v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "red", wall_seconds: 1, vm_minutes: 1, jobs: { checks: "pass" }, seconds: {} }, { shadow: true, appId: "123456", installationId: "7", sign: signer(f2), fetch: f2, now, log: (s) => logs.push(s) }) === false
+    && !c2.some((c) => /access_tokens|check-runs/.test(c.url)) && logs.length === 1, "postCheck with another installation's number: no token, no post, one line logged");
   ok(G.KMS_KEY === G.kmsKey(1) && G.kmsKey(3).endsWith("/cryptoKeys/github-app/cryptoKeyVersions/3"), "the key version is a parameter, 1 by default");
   for (const v of [0, -1, 1.5, "2", NaN, 10000]) {
     let threw = false;
@@ -127,7 +127,7 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
 {
   const { f, calls } = fakeFetch();
   const logs = [];
-  const r = await G.postNeutral(line, { appId: "123456", sign: signer(f), fetch: f, now, log: (s) => logs.push(s) });
+  const r = await G.postCheck(line, { shadow: true, appId: "123456", sign: signer(f), fetch: f, now, log: (s) => logs.push(s) });
   const c = calls.at(-1);
   ok(r === true && c.url === "https://api.github.com/repos/sagemathinc/sagebrush/check-runs" && c.method === "POST" && c.headers.Authorization === `token ${INST_TOKEN}`,
     "one check run, posted with the installation token");
@@ -140,7 +140,7 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
   for (const [what, over] of [["KMS refuses", { asymmetricSign: [403, {}] }], ["no installation", { "/installation$": [404, {}] }], ["no token", { access_tokens: [422, {}] }], ["the post is refused", { "check-runs$": [500, { message: "x" }] }]]) {
     const { f } = fakeFetch(over);
     const logs = [];
-    const r = await G.postNeutral(line, { appId: "123456", sign: signer(f), fetch: f, now, log: (s) => logs.push(s) });
+    const r = await G.postCheck(line, { shadow: true, appId: "123456", sign: signer(f), fetch: f, now, log: (s) => logs.push(s) });
     const text = logs.join("\n");
     ok(r === false && logs.length === 1 && /not posted/.test(text) && !text.includes(SA_TOKEN) && !text.includes(INST_TOKEN) && !text.includes("eyJ"),
       `${what}: not posted, one line logged with no token or JWT in it, and nothing thrown`);
@@ -149,7 +149,7 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
     // (GitHub's stateless installation tokens are about 520 characters: forwarded unchanged: Codex round 2 on #3717)
     const LONG = "ghs_" + "A".repeat(516);
     const { f, calls } = fakeFetch({ access_tokens: [201, { token: LONG }] });
-    const r = await G.postNeutral(line, { appId: "123456", sign: signer(f), fetch: f, now });
+    const r = await G.postCheck(line, { shadow: true, appId: "123456", sign: signer(f), fetch: f, now });
     ok(r === true && calls.at(-1).headers.Authorization === `token ${LONG}`, "a 520-character installation token is used as it is");
   }
   // (Codex on #3717: a 201 whose body isn't JSON, and a token holding a newline, log one line with nothing of the
@@ -161,7 +161,7 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
   ]) {
     const { f } = fakeFetch(over);
     const logs = [];
-    const r = await G.postNeutral(line, { appId: "123456", sign: signer(f), fetch: f, now, log: (s) => logs.push(s) });
+    const r = await G.postCheck(line, { shadow: true, appId: "123456", sign: signer(f), fetch: f, now, log: (s) => logs.push(s) });
     const text = logs.join("\n");
     ok(r === false && logs.length === 1 && !text.includes("\n") && !text.includes(LEAK) && !text.includes("LEAKED") && /not posted/.test(text),
       `${what}: not posted, one single-line log with no fragment of the response`);
@@ -170,19 +170,51 @@ const line = { v: 1, run: "7-x", pr: 7, master: M, head: H, tree: T, outcome: "r
     // (any other exception, the network's or a signer's, is logged by its class only: its message may hold data)
     const { f } = fakeFetch();
     const logs = [];
-    const r = await G.postNeutral(line, { appId: "123456", sign: async () => { throw new TypeError(`fetch failed: ${LEAK}`); }, fetch: f, now, log: (s) => logs.push(s) });
+    const r = await G.postCheck(line, { shadow: true, appId: "123456", sign: async () => { throw new TypeError(`fetch failed: ${LEAK}`); }, fetch: f, now, log: (s) => logs.push(s) });
     ok(r === false && logs.length === 1 && !logs[0].includes(LEAK) && /\(TypeError\)/.test(logs[0]), "another exception: logged by its class only, never its message");
   }
   const { f, calls } = fakeFetch();
-  ok((await G.postNeutral({ ...line, head: "HEAD" }, { appId: "123456", sign: signer(f), fetch: f, now })) === false && calls.length === 0, "a line with no full head sha posts nothing");
+  ok((await G.postCheck({ ...line, head: "HEAD" }, { shadow: true, appId: "123456", sign: signer(f), fetch: f, now })) === false && calls.length === 0, "a line with no full head sha posts nothing");
+}
+
+// ---- F2: the conclusion, by outcome: gating posts success only for green and failure for every other outcome, never
+// neutral; neutral only with shadow: true
+{
+  const want = { green: "success", red: "failure", infra: "failure", conflict: "failure", rights: "failure", error: "failure", capacity: "failure", "": "failure", undefined: "failure" };
+  for (const [o, c] of Object.entries(want)) {
+    for (const shadow of [false, true]) {
+      const { f, calls } = fakeFetch();
+      const r = await G.postCheck({ ...line, outcome: o === "undefined" ? undefined : o }, { shadow, appId: "123456", sign: signer(f), fetch: f, now, log: () => {} });
+      const got = calls.at(-1).body?.conclusion;
+      ok(r === true && got === (shadow ? "neutral" : c), `outcome ${JSON.stringify(o)}, ${shadow ? "shadow" : "gating"}: ${shadow ? "neutral" : c} (${got})`);
+    }
+  }
+  for (const s of [undefined, "true", 1, null]) {
+    let threw = false;
+    try { await G.postCheck(line, { shadow: s, appId: "123456", sign: async () => Buffer.alloc(0), fetch: async () => { throw new Error("no call"); }, now }); } catch { threw = true; }
+    ok(threw, `shadow ${JSON.stringify(s)}: refused, never taken for either mode`);
+  }
+  ok(G.conclusionOf("green", "true") === "success" && G.conclusionOf("red", 1) === "failure", "only shadow === true is neutral");
+}
+
+// ---- wire(): app.json's mode reaches the PR poster (the real poster through a fake fetch): neutral only with --shadow
+for (const [extra, want] of [[[], "failure"], [["--shadow"], "neutral"]]) {
+  const { f, calls } = fakeFetch();
+  const a = C.parseArgs(["--prs", "1", "--bare", "b", "--master-checkout", "m", "--out", "o", "--post", "--app-id", "123456", ...extra]);
+  const w = await C.wire(a, { vmModule: { pretestVm: () => ({}), metadataToken: async () => SA_TOKEN }, fetch: f });
+  await w.post(line);
+  const post = calls.find((c) => c.url.endsWith("/check-runs") && c.method === "POST");
+  ok(post?.body?.conclusion === want, `wire(): ${extra.length ? "--shadow" : "no --shadow"}: a red measurement posts ${want} (${post?.body?.conclusion})`);
 }
 
 // ---- C4: the text is the controller's own words only
 {
-  const t = G.checkText(line);
+  const t = G.checkText(line, { shadow: true });
   ok(t.title === "measured: red vs master aaaaaaaa, 4 jobs, 38 min", `the title: outcome, master, jobs and minutes (${t.title})`);
   ok(/- fail: web-sync/.test(t.summary) && /- missing: engine-wasm/.test(t.summary) && /- jobs: 1 fail, 1 missing, 2 pass/.test(t.summary) && /neutral/.test(t.summary) && /VM-minutes: 131.5/.test(t.summary),
-    "the summary: the failing and missing jobs by name, the passing ones counted, informational");
+    "the summary: the failing and missing jobs by name, the passing ones counted, informational in shadow mode");
+  const g = G.checkText(line);
+  ok(g.title === t.title && !/neutral|informational/.test(g.summary) && /success only when every job passed/.test(g.summary), "gating (the default): the summary says what a success means, and nothing of neutral");
   const hostile = G.checkText({ ...line, outcome: "green <b>", master: "@everyone", tree: "x".repeat(40),
     jobs: { "@everyone": "fail", "a](https://evil.example)": "fail", "<img src=x>": "pass", ok: "pass\n<script>", fine: "fail" } });
   const all = hostile.title + "\n" + hostile.summary;

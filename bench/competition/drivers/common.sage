@@ -10,12 +10,17 @@
 # run over 300 s is reported as a timeout). Each run builds its input afresh,
 # so no answer cached on an object is reused. OUT_JSON is rewritten after every
 # problem. Output formats are described in ../README.md.
+#
+# Environment: BENCH_CAP (seconds, default 300) replaces the 300 s above;
+# LLL_ALGORITHM (Sage only; unset by default) is passed to M.LLL as
+# algorithm=..., e.g. "pari" for PARI's qflll. Every id starting with "lll" is
+# an LLL problem (the integer-relation lattices of relations/ too).
 import json
 import os
 import sys
 import time
 
-CAP = 300.0
+CAP = float(os.environ.get("BENCH_CAP", "300"))
 SLOW = 10.0
 # Answers both systems may keep on a cached object (number fields and modular
 # symbols spaces are cached by their definition): time the first run only.
@@ -139,7 +144,12 @@ def setup_mat(base):
     return s
 
 
+LLL_ALGORITHM = os.environ.get("LLL_ALGORITHM") or None
+
+
 def run_lll(M):
+    if SYSTEM == "sage" and LLL_ALGORITHM:
+        return M.LLL(delta=0.99, algorithm=LLL_ALGORITHM)
     return M.LLL(delta=0.99)
 
 
@@ -317,8 +327,20 @@ PROBLEMS = {
 }
 
 
+LLL = (setup_mat(ZZ), run_lll, canon_lll)
+
+
+def handler(pid):
+    """The (setup, run, canon) of a problem id, or None."""
+    if pid in PROBLEMS:
+        return PROBLEMS[pid]
+    if pid.startswith("lll"):
+        return LLL
+    return None
+
+
 def time_problem(pid, inp):
-    setup, run, canon = PROBLEMS[pid]
+    setup, run, canon = handler(pid)
     times = []
     answer = None
     total = 0.0
@@ -345,7 +367,7 @@ def system_version():
     if SYSTEM == "sage":
         try:
             from sage.version import version as v
-            return "SageMath " + str(v)
+            return "SageMath " + str(v) + (" (LLL algorithm=%s)" % LLL_ALGORITHM if LLL_ALGORITHM else "")
         except Exception:
             return "sage"
     return os.environ.get("SAGEBRUSH_REV", "sagebrush")
@@ -359,7 +381,7 @@ def main(argv):
     ids = argv[3:] or json.load(open(os.path.join(indir, "problems.json")))
     doc = {"system": SYSTEM, "version": system_version(), "results": {}}
     for pid in ids:
-        if pid not in PROBLEMS:
+        if handler(pid) is None:
             doc["results"][pid] = {"status": "not supported", "error": "no driver code for this problem"}
             continue
         inp = json.load(open(os.path.join(indir, pid + ".json")))

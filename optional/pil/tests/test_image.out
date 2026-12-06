@@ -1,0 +1,474 @@
+constants 0 2 3 1 4 5 0 1 2 3 4 5 6 3 0
+enums <Resampling.BILINEAR: 2> ['NEAREST', 'BOX', 'BILINEAR', 'HAMMING', 'BICUBIC', 'LANCZOS'] ['FLIP_LEFT_RIGHT', 'FLIP_TOP_BOTTOM', 'ROTATE_90', 'ROTATE_180', 'ROTATE_270', 'TRANSPOSE', 'TRANSVERSE'] ['NONE', 'ORDERED', 'RASTERIZE', 'FLOYDSTEINBERG'] True True
+new RGB 0: RGB (3, 2) {} (2, 3, 3) uint8 crc=671bcf4d head=[0, 0, 0, 0, 0, 0]
+new RGB (10, 20, 30): RGB (3, 2) {} (2, 3, 3) uint8 crc=4bd8f989 head=[10, 20, 30, 10, 20, 30]
+new RGB 'red': RGB (3, 2) {} (2, 3, 3) uint8 crc=cf3e1269 head=[255, 0, 0, 255, 0, 0]
+new RGB '#123': RGB (3, 2) {} (2, 3, 3) uint8 crc=28fc39a7 head=[17, 34, 51, 17, 34, 51]
+new RGBA '#11223344': RGBA (3, 2) {} (2, 3, 4) uint8 crc=36283e94 head=[17, 34, 51, 68, 17, 34]
+new RGBA (1, 2, 3): RGBA (3, 2) {} (2, 3, 4) uint8 crc=cf8c0f36 head=[1, 2, 3, 255, 1, 2]
+new L 7: L (3, 2) {} (2, 3) uint8 crc=575a6053 head=[7, 7, 7, 7, 7, 7]
+new L 'white': L (3, 2) {} (2, 3) uint8 crc=41d9ed00 head=[255, 255, 255, 255, 255, 255]
+new L (300,): L (3, 2) {} (2, 3) uint8 crc=41d9ed00 head=[255, 255, 255, 255, 255, 255]
+new L -5: L (3, 2) {} (2, 3) uint8 crc=b1c2a1a3 head=[0, 0, 0, 0, 0, 0]
+new LA (9, 8): LA (3, 2) {} (2, 3, 2) uint8 crc=8caff665 head=[9, 8, 9, 8, 9, 8]
+new LA 'blue': LA (3, 2) {} (2, 3, 2) uint8 crc=a6673ff9 head=[29, 255, 29, 255, 29, 255]
+new 1 1: 1 (3, 2) {} (2, 3) uint8 crc=909c5733 head=[1, 1, 1, 1, 1, 1]
+new 1 'white': 1 (3, 2) {} (2, 3) uint8 crc=909c5733 head=[1, 1, 1, 1, 1, 1]
+new 1 0: 1 (3, 2) {} (2, 3) uint8 crc=b1c2a1a3 head=[0, 0, 0, 0, 0, 0]
+new RGB -5: RGB (3, 2) {} (2, 3, 3) uint8 crc=7e739031 head=[251, 255, 255, 251, 255, 255]
+new RGB 287454020: RGB (3, 2) {} (2, 3, 3) uint8 crc=5f6bf7f7 head=[68, 51, 34, 68, 51, 34]
+new RGBA 287454020: RGBA (3, 2) {} (2, 3, 4) uint8 crc=0269db73 head=[68, 51, 34, 17, 68, 51]
+new LA 300: LA (3, 2) {} (2, 3, 2) uint8 crc=3eed7a34 head=[44, 0, 44, 0, 44, 0]
+new I;16 70000: I;16 (3, 2) {} (2, 3) uint16 crc=751a0afc head=[4464, 4464, 4464, 4464, 4464, 4464]
+new I;16 513: I;16 (3, 2) {} (2, 3) uint16 crc=dfac026d head=[513, 513, 513, 513, 513, 513]
+new RGB None: RGB (3, 2) {} (2, 3, 3) uint8 crc=671bcf4d head=[0, 0, 0, 0, 0, 0]
+new RGB 'hsl(120, 50%, 40%)': RGB (3, 2) {} (2, 3, 3) uint8 crc=bff42564 head=[51, 153, 51, 51, 153, 51]
+new L 0.5: !! TypeError: color must be int or single-element tuple
+new RGB 0.5: !! TypeError: color must be int or tuple
+new RGB [1, 2, 3]: !! TypeError: color must be int or tuple
+new RGB (1, 2): !! TypeError: color must be int, or tuple of one, three or four elements
+new L (1, 2): !! TypeError: color must be int or single-element tuple
+new RGB 'nocolor': !! ValueError: unknown color specifier: 'nocolor'
+new RGB (1.5, 2, 3): !! TypeError: 'float' object cannot be interpreted as an integer
+new default: RGB (2, 2) {} (2, 2, 3) uint8 crc=7bd5c66f head=[0, 0, 0, 0, 0, 0]
+new 0x0: L (0, 0) {} (0, 0) uint8 crc=00000000 head=[]
+new list size: L (2, 3) {} (3, 2) uint8 crc=34b97be3 head=[4, 4, 4, 4, 4, 4]
+new size (2,): !! ValueError: Size must be a sequence of length 2
+new size (-1, 2): !! ValueError: Width and height must be >= 0
+new size 'ab': !! ValueError: Size must be a list or tuple
+new size (1.5, 2): !! TypeError: 'float' object cannot be interpreted as an integer
+new bad mode: !! ValueError: unrecognized image mode
+fromarray (3, 4) uint8: L (4, 3) {} (3, 4) uint8 crc=3799ef7d head=[60, 47, 35, 22, 9, 253]
+fromarray (3, 4, 2) uint8: LA (4, 3) {} (3, 4, 2) uint8 crc=b29152b5 head=[60, 47, 35, 22, 9, 253]
+fromarray (3, 4, 3) uint8: RGB (4, 3) {} (3, 4, 3) uint8 crc=e1dd4b42 head=[60, 47, 35, 22, 9, 253]
+fromarray (3, 4, 4) uint8: RGBA (4, 3) {} (3, 4, 4) uint8 crc=1452a831 head=[60, 47, 35, 22, 9, 253]
+fromarray (3, 4) bool: 1 (4, 3) {} (3, 4) uint8 crc=fcfc3b4b head=[0, 0, 0, 0, 0, 1]
+fromarray (5,) uint8: L (1, 5) {} (5, 1) uint8 crc=05ede838 head=[60, 47, 35, 22, 9]
+fromarray (3, 2) uint8: L (2, 3) {} (3, 2) uint8 crc=6e77c2a8 head=[60, 35, 9, 240, 215, 190]
+fromarray (4, 3, 3) uint8: RGB (3, 4) {} (4, 3, 3) uint8 crc=4cf0620b head=[231, 219, 206, 193, 181, 168]
+fromarray (2, 0) uint8: L (0, 2) {} (2, 0) uint8 crc=00000000 head=[]
+fromarray (3, 4, 5) uint8: !! TypeError: Cannot handle this data type: (1, 1, 5), |u1
+fromarray (3, 4, 1) uint8: !! TypeError: Cannot handle this data type: (1, 1, 1), |u1
+fromarray (3, 4) int64: !! TypeError: Cannot handle this data type: (1, 1), <i8
+fromarray (3, 4, 3) float64: !! TypeError: Cannot handle this data type: (1, 1, 3), <f8
+fromarray (2, 2, 2, 2) uint8: !! TypeError: Cannot handle this data type: (1, 1, 2, 2), |u1
+fromarray (3, 4, 3) bool: !! TypeError: Cannot handle this data type: (1, 1, 3), |b1
+fromarray mode: L (4, 3) {} (3, 4) uint8 crc=3799ef7d head=[60, 47, 35, 22, 9, 253]
+fromarray image: !! TypeError: a bytes-like object is required, not 'Image'
+fromarray list: !! AttributeError: 'list' object has no attribute '__array_interface__'
+bool pixels 255 0 b'\x80'
+roundtrip L (5, 6) uint8 True False True float64
+roundtrip LA (5, 6, 2) uint8 True False True float64
+roundtrip RGB (5, 6, 3) uint8 True False True float64
+roundtrip RGBA (5, 6, 4) uint8 True False True float64
+roundtrip 1 (5, 6) bool True False True float64
+tobytes L 15 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1'
+frombytes L: L (5, 3) {} (3, 5) uint8 crc=ef1c23d4 head=[60, 47, 35, 22, 9, 253]
+tobytes LA 30 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1'
+frombytes LA: LA (5, 3) {} (3, 5, 2) uint8 crc=40779da9 head=[60, 47, 35, 22, 9, 253]
+tobytes RGB 45 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1'
+frombytes RGB: RGB (5, 3) {} (3, 5, 3) uint8 crc=03d9ac94 head=[60, 47, 35, 22, 9, 253]
+tobytes RGBA 60 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1'
+frombytes RGBA: RGBA (5, 3) {} (3, 5, 4) uint8 crc=624b2e0f head=[60, 47, 35, 22, 9, 253]
+tobytes 1 6 b'\x07\xe0\xfe\x00\x0f\xe0'
+frombytes 1: 1 (11, 3) {} (3, 11) uint8 crc=364728ec head=[0, 0, 0, 0, 0, 1]
+tobytes I;16 b'\x01\x02\x01\x02'
+frombytes I;16: I;16 (2, 1) {} (1, 2) uint16 crc=b63cfbcd head=[513, 1027]
+frombytes short: !! ValueError: not enough image data
+frombytes long: L (2, 2) {} (2, 2) uint8 crc=8bb98613 head=[0, 1, 2, 3]
+crop (1, 2, 5, 6): RGB (4, 4) {} (4, 4, 3) uint8 crc=a96ca56d head=[230, 217, 204, 192, 179, 167]
+crop (0, 0, 9, 7): RGB (9, 7) {} (7, 9, 3) uint8 crc=63f8cfcc head=[181, 168, 156, 143, 130, 118]
+crop (-2, -1, 3, 4): RGB (5, 5) {} (5, 5, 3) uint8 crc=5b818133 head=[0, 0, 0, 0, 0, 0]
+crop (6, 5, 12, 10): RGB (6, 5) {} (5, 6, 3) uint8 crc=91c02d1e head=[42, 30, 17, 5, 248, 235]
+crop (2.4, 1.5, 6.6, 5.5): RGB (5, 4) {} (4, 5, 3) uint8 crc=7cfd4ba3 head=[192, 179, 167, 154, 141, 129]
+crop (3, 3, 3, 3): RGB (0, 0) {} (0, 0, 3) uint8 crc=00000000 head=[]
+crop (0.5, 2.5, 1.5, 3.5): RGB (2, 2) {} (2, 2, 3) uint8 crc=c221892d head=[11, 255, 242, 230, 217, 204]
+crop None: RGB (9, 7) {} (7, 9, 3) uint8 crc=63f8cfcc head=[181, 168, 156, 143, 130, 118]
+crop bad x: !! ValueError: Coordinate 'right' is less than 'left'
+crop bad y: !! ValueError: Coordinate 'lower' is less than 'upper'
+crop P: P (3, 3) {} (3, 3) uint8 crc=cc532312 head=[4, 2, 0, 1, 2, 2]
+crop P rgb: RGB (11, 3) {} (3, 11, 3) uint8 crc=c40d8b09 head=[41, 28, 58, 138, 165, 152]
+copy independent True (1, 2, 3)
+transpose L FLIP_LEFT_RIGHT: L (5, 3) {} (3, 5) uint8 crc=1cd5a617 head=[9, 22, 35, 47, 60, 202]
+transpose L FLIP_TOP_BOTTOM: L (5, 3) {} (3, 5) uint8 crc=54046b04 head=[190, 177, 165, 152, 139, 253]
+transpose L ROTATE_90: L (3, 5) {} (5, 3) uint8 crc=f30d8b77 head=[9, 202, 139, 22, 215, 152]
+transpose L ROTATE_180: L (5, 3) {} (3, 5) uint8 crc=d7bc7a99 head=[139, 152, 165, 177, 190, 202]
+transpose L ROTATE_270: L (3, 5) {} (5, 3) uint8 crc=6ebc9b76 head=[190, 253, 60, 177, 240, 47]
+transpose L TRANSPOSE: L (3, 5) {} (5, 3) uint8 crc=24b59c17 head=[60, 253, 190, 47, 240, 177]
+transpose L TRANSVERSE: L (3, 5) {} (5, 3) uint8 crc=c17db506 head=[139, 202, 9, 152, 215, 22]
+rotate L 0: L (5, 3) {} (3, 5) uint8 crc=ef1c23d4 head=[60, 47, 35, 22, 9, 253]
+rotate L 180: L (5, 3) {} (3, 5) uint8 crc=d7bc7a99 head=[139, 152, 165, 177, 190, 202]
+rotate L 360: L (5, 3) {} (3, 5) uint8 crc=ef1c23d4 head=[60, 47, 35, 22, 9, 253]
+rotate L 180.0: L (5, 3) {} (3, 5) uint8 crc=d7bc7a99 head=[139, 152, 165, 177, 190, 202]
+rotate L -180: L (5, 3) {} (3, 5) uint8 crc=d7bc7a99 head=[139, 152, 165, 177, 190, 202]
+rotate L 540: L (5, 3) {} (3, 5) uint8 crc=d7bc7a99 head=[139, 152, 165, 177, 190, 202]
+rotate L 0 expand: L (5, 3) {} (3, 5) uint8 crc=ef1c23d4 head=[60, 47, 35, 22, 9, 253]
+rotate L 90 expand: L (3, 5) {} (5, 3) uint8 crc=f30d8b77 head=[9, 202, 139, 22, 215, 152]
+rotate L 180 expand: L (5, 3) {} (3, 5) uint8 crc=d7bc7a99 head=[139, 152, 165, 177, 190, 202]
+rotate L 270 expand: L (3, 5) {} (5, 3) uint8 crc=6ebc9b76 head=[190, 253, 60, 177, 240, 47]
+rotate L -90 expand: L (3, 5) {} (5, 3) uint8 crc=6ebc9b76 head=[190, 253, 60, 177, 240, 47]
+rotate L 360 expand: L (5, 3) {} (3, 5) uint8 crc=ef1c23d4 head=[60, 47, 35, 22, 9, 253]
+rotate L 450 expand: L (3, 5) {} (5, 3) uint8 crc=f30d8b77 head=[9, 202, 139, 22, 215, 152]
+transpose RGBA FLIP_LEFT_RIGHT: RGBA (5, 3) {} (3, 5, 4) uint8 crc=d7829182 head=[114, 101, 89, 76, 165, 152]
+transpose RGBA FLIP_TOP_BOTTOM: RGBA (5, 3) {} (3, 5, 4) uint8 crc=fe47b012 head=[67, 55, 42, 29, 17, 4]
+transpose RGBA ROTATE_90: RGBA (3, 5) {} (5, 3, 4) uint8 crc=e0852601 head=[114, 101, 89, 76, 118, 105]
+transpose RGBA ROTATE_180: RGBA (5, 3) {} (3, 5, 4) uint8 crc=c55d1bdd head=[121, 109, 96, 84, 172, 159]
+transpose RGBA ROTATE_270: RGBA (3, 5) {} (5, 3, 4) uint8 crc=dca56fde head=[67, 55, 42, 29, 64, 51]
+transpose RGBA TRANSPOSE: RGBA (3, 5) {} (5, 3, 4) uint8 crc=197aa1ad head=[60, 47, 35, 22, 64, 51]
+transpose RGBA TRANSVERSE: RGBA (3, 5) {} (5, 3, 4) uint8 crc=4a8a7d3d head=[121, 109, 96, 84, 118, 105]
+rotate RGBA 0: RGBA (5, 3) {} (3, 5, 4) uint8 crc=624b2e0f head=[60, 47, 35, 22, 9, 253]
+rotate RGBA 180: RGBA (5, 3) {} (3, 5, 4) uint8 crc=c55d1bdd head=[121, 109, 96, 84, 172, 159]
+rotate RGBA 360: RGBA (5, 3) {} (3, 5, 4) uint8 crc=624b2e0f head=[60, 47, 35, 22, 9, 253]
+rotate RGBA 180.0: RGBA (5, 3) {} (3, 5, 4) uint8 crc=c55d1bdd head=[121, 109, 96, 84, 172, 159]
+rotate RGBA -180: RGBA (5, 3) {} (3, 5, 4) uint8 crc=c55d1bdd head=[121, 109, 96, 84, 172, 159]
+rotate RGBA 540: RGBA (5, 3) {} (3, 5, 4) uint8 crc=c55d1bdd head=[121, 109, 96, 84, 172, 159]
+rotate RGBA 0 expand: RGBA (5, 3) {} (3, 5, 4) uint8 crc=624b2e0f head=[60, 47, 35, 22, 9, 253]
+rotate RGBA 90 expand: RGBA (3, 5) {} (5, 3, 4) uint8 crc=e0852601 head=[114, 101, 89, 76, 118, 105]
+rotate RGBA 180 expand: RGBA (5, 3) {} (3, 5, 4) uint8 crc=c55d1bdd head=[121, 109, 96, 84, 172, 159]
+rotate RGBA 270 expand: RGBA (3, 5) {} (5, 3, 4) uint8 crc=dca56fde head=[67, 55, 42, 29, 64, 51]
+rotate RGBA -90 expand: RGBA (3, 5) {} (5, 3, 4) uint8 crc=dca56fde head=[67, 55, 42, 29, 64, 51]
+rotate RGBA 360 expand: RGBA (5, 3) {} (3, 5, 4) uint8 crc=624b2e0f head=[60, 47, 35, 22, 9, 253]
+rotate RGBA 450 expand: RGBA (3, 5) {} (5, 3, 4) uint8 crc=e0852601 head=[114, 101, 89, 76, 118, 105]
+transpose 1 FLIP_LEFT_RIGHT: 1 (5, 3) {} (3, 5) uint8 crc=64e98120 head=[0, 0, 0, 0, 0, 1]
+transpose 1 FLIP_TOP_BOTTOM: 1 (5, 3) {} (3, 5) uint8 crc=2da2d4a1 head=[1, 1, 1, 1, 1, 1]
+transpose 1 ROTATE_90: 1 (3, 5) {} (5, 3) uint8 crc=381bcbc2 head=[0, 1, 1, 0, 1, 1]
+transpose 1 ROTATE_180: 1 (5, 3) {} (3, 5) uint8 crc=2da2d4a1 head=[1, 1, 1, 1, 1, 1]
+transpose 1 ROTATE_270: 1 (3, 5) {} (5, 3) uint8 crc=9c381f68 head=[1, 1, 0, 1, 1, 0]
+transpose 1 TRANSPOSE: 1 (3, 5) {} (5, 3) uint8 crc=381bcbc2 head=[0, 1, 1, 0, 1, 1]
+transpose 1 TRANSVERSE: 1 (3, 5) {} (5, 3) uint8 crc=9c381f68 head=[1, 1, 0, 1, 1, 0]
+rotate 1 0: 1 (5, 3) {} (3, 5) uint8 crc=64e98120 head=[0, 0, 0, 0, 0, 1]
+rotate 1 180: 1 (5, 3) {} (3, 5) uint8 crc=2da2d4a1 head=[1, 1, 1, 1, 1, 1]
+rotate 1 360: 1 (5, 3) {} (3, 5) uint8 crc=64e98120 head=[0, 0, 0, 0, 0, 1]
+rotate 1 180.0: 1 (5, 3) {} (3, 5) uint8 crc=2da2d4a1 head=[1, 1, 1, 1, 1, 1]
+rotate 1 -180: 1 (5, 3) {} (3, 5) uint8 crc=2da2d4a1 head=[1, 1, 1, 1, 1, 1]
+rotate 1 540: 1 (5, 3) {} (3, 5) uint8 crc=2da2d4a1 head=[1, 1, 1, 1, 1, 1]
+rotate 1 0 expand: 1 (5, 3) {} (3, 5) uint8 crc=64e98120 head=[0, 0, 0, 0, 0, 1]
+rotate 1 90 expand: 1 (3, 5) {} (5, 3) uint8 crc=381bcbc2 head=[0, 1, 1, 0, 1, 1]
+rotate 1 180 expand: 1 (5, 3) {} (3, 5) uint8 crc=2da2d4a1 head=[1, 1, 1, 1, 1, 1]
+rotate 1 270 expand: 1 (3, 5) {} (5, 3) uint8 crc=9c381f68 head=[1, 1, 0, 1, 1, 0]
+rotate 1 -90 expand: 1 (3, 5) {} (5, 3) uint8 crc=9c381f68 head=[1, 1, 0, 1, 1, 0]
+rotate 1 360 expand: 1 (5, 3) {} (3, 5) uint8 crc=64e98120 head=[0, 0, 0, 0, 0, 1]
+rotate 1 450 expand: 1 (3, 5) {} (5, 3) uint8 crc=381bcbc2 head=[0, 1, 1, 0, 1, 1]
+transpose P FLIP_LEFT_RIGHT: P (9, 6) {} (6, 9) uint8 crc=73ecd704 head=[3, 2, 1, 0, 4, 4]
+transpose P FLIP_TOP_BOTTOM: P (9, 6) {} (6, 9) uint8 crc=a135f131 head=[0, 1, 2, 2, 3, 4]
+transpose P ROTATE_90: P (6, 9) {} (9, 6) uint8 crc=fef05ef8 head=[3, 4, 1, 3, 4, 1]
+transpose P ROTATE_180: P (9, 6) {} (6, 9) uint8 crc=d54020b0 head=[1, 0, 4, 4, 3, 2]
+transpose P ROTATE_270: P (6, 9) {} (9, 6) uint8 crc=2de35371 head=[0, 3, 2, 0, 3, 2]
+transpose P TRANSPOSE: P (6, 9) {} (9, 6) uint8 crc=0841fd52 head=[2, 3, 0, 2, 3, 0]
+transpose P TRANSVERSE: P (6, 9) {} (9, 6) uint8 crc=67613cdf head=[1, 4, 3, 1, 4, 3]
+rotate P 0: P (9, 6) {} (6, 9) uint8 crc=d7f05176 head=[2, 3, 3, 4, 4, 0]
+rotate P 180: P (9, 6) {} (6, 9) uint8 crc=d54020b0 head=[1, 0, 4, 4, 3, 2]
+rotate P 360: P (9, 6) {} (6, 9) uint8 crc=d7f05176 head=[2, 3, 3, 4, 4, 0]
+rotate P 180.0: P (9, 6) {} (6, 9) uint8 crc=d54020b0 head=[1, 0, 4, 4, 3, 2]
+rotate P -180: P (9, 6) {} (6, 9) uint8 crc=d54020b0 head=[1, 0, 4, 4, 3, 2]
+rotate P 540: P (9, 6) {} (6, 9) uint8 crc=d54020b0 head=[1, 0, 4, 4, 3, 2]
+rotate P 0 expand: P (9, 6) {} (6, 9) uint8 crc=d7f05176 head=[2, 3, 3, 4, 4, 0]
+rotate P 90 expand: P (6, 9) {} (9, 6) uint8 crc=fef05ef8 head=[3, 4, 1, 3, 4, 1]
+rotate P 180 expand: P (9, 6) {} (6, 9) uint8 crc=d54020b0 head=[1, 0, 4, 4, 3, 2]
+rotate P 270 expand: P (6, 9) {} (9, 6) uint8 crc=2de35371 head=[0, 3, 2, 0, 3, 2]
+rotate P -90 expand: P (6, 9) {} (9, 6) uint8 crc=2de35371 head=[0, 3, 2, 0, 3, 2]
+rotate P 360 expand: P (9, 6) {} (6, 9) uint8 crc=d7f05176 head=[2, 3, 3, 4, 4, 0]
+rotate P 450 expand: P (6, 9) {} (9, 6) uint8 crc=fef05ef8 head=[3, 4, 1, 3, 4, 1]
+transpose I;16 FLIP_LEFT_RIGHT: I;16 (4, 5) {} (5, 4) uint16 crc=35d6a1d2 head=[45210, 48307, 51404, 54758, 32053, 35406]
+transpose I;16 FLIP_TOP_BOTTOM: I;16 (4, 5) {} (5, 4) uint16 crc=474b0dff head=[2898, 65337, 62240, 58886, 15799, 12702]
+transpose I;16 ROTATE_90: I;16 (5, 4) {} (4, 5) uint16 crc=10769e48 head=[45210, 32053, 19152, 5995, 58886, 48307]
+transpose I;16 ROTATE_180: I;16 (4, 5) {} (5, 4) uint16 crc=3173a44f head=[58886, 62240, 65337, 2898, 5995, 9348]
+transpose I;16 ROTATE_270: I;16 (5, 4) {} (4, 5) uint16 crc=0153f66e head=[2898, 15799, 28956, 41857, 54758, 65337]
+transpose I;16 TRANSPOSE: I;16 (5, 4) {} (4, 5) uint16 crc=04d7dc46 head=[54758, 41857, 28956, 15799, 2898, 51404]
+transpose I;16 TRANSVERSE: I;16 (5, 4) {} (4, 5) uint16 crc=2387dfe5 head=[58886, 5995, 19152, 32053, 45210, 62240]
+rotate I;16 0: I;16 (4, 5) {} (5, 4) uint16 crc=bb0c0738 head=[54758, 51404, 48307, 45210, 41857, 38760]
+rotate I;16 180: I;16 (4, 5) {} (5, 4) uint16 crc=3173a44f head=[58886, 62240, 65337, 2898, 5995, 9348]
+rotate I;16 360: I;16 (4, 5) {} (5, 4) uint16 crc=bb0c0738 head=[54758, 51404, 48307, 45210, 41857, 38760]
+rotate I;16 180.0: I;16 (4, 5) {} (5, 4) uint16 crc=3173a44f head=[58886, 62240, 65337, 2898, 5995, 9348]
+rotate I;16 -180: I;16 (4, 5) {} (5, 4) uint16 crc=3173a44f head=[58886, 62240, 65337, 2898, 5995, 9348]
+rotate I;16 540: I;16 (4, 5) {} (5, 4) uint16 crc=3173a44f head=[58886, 62240, 65337, 2898, 5995, 9348]
+rotate I;16 0 expand: I;16 (4, 5) {} (5, 4) uint16 crc=bb0c0738 head=[54758, 51404, 48307, 45210, 41857, 38760]
+rotate I;16 90 expand: I;16 (5, 4) {} (4, 5) uint16 crc=10769e48 head=[45210, 32053, 19152, 5995, 58886, 48307]
+rotate I;16 180 expand: I;16 (4, 5) {} (5, 4) uint16 crc=3173a44f head=[58886, 62240, 65337, 2898, 5995, 9348]
+rotate I;16 270 expand: I;16 (5, 4) {} (4, 5) uint16 crc=0153f66e head=[2898, 15799, 28956, 41857, 54758, 65337]
+rotate I;16 -90 expand: I;16 (5, 4) {} (4, 5) uint16 crc=0153f66e head=[2898, 15799, 28956, 41857, 54758, 65337]
+rotate I;16 360 expand: I;16 (4, 5) {} (5, 4) uint16 crc=bb0c0738 head=[54758, 51404, 48307, 45210, 41857, 38760]
+rotate I;16 450 expand: I;16 (5, 4) {} (4, 5) uint16 crc=10769e48 head=[45210, 32053, 19152, 5995, 58886, 48307]
+rotate square 90: RGB (4, 4) {} (4, 4, 3) uint8 crc=cf22798c head=[202, 190, 177, 51, 38, 26]
+rotate square 270: RGB (4, 4) {} (4, 4, 3) uint8 crc=29bb6bf1 head=[118, 105, 92, 13, 1, 244]
+rotate square -270: RGB (4, 4) {} (4, 4, 3) uint8 crc=cf22798c head=[202, 190, 177, 51, 38, 26]
+transpose bad: !! ValueError: No such transpose operation
+getpixel (0, 0): (60, 47, 35)
+getpixel (3, 2): (156, 143, 130)
+getpixel (-1, -1): (156, 143, 130)
+getpixel (-4, -3): (60, 47, 35)
+getpixel (4, 0): !! IndexError: image index out of range
+getpixel (0, 3): !! IndexError: image index out of range
+getpixel (-5, 0): !! IndexError: image index out of range
+getpixel [1, 1]: (127, 114, 101)
+getpixel (1.9, 0.9): (22, 9, 253)
+getpixel (1,): !! TypeError: argument must be sequence of length 2
+getpixel (1, 2, 3): !! TypeError: argument must be sequence of length 2
+getpixel str: !! TypeError: an integer is required
+putpixel L 7 -> 7
+putpixel L 300 -> 255
+putpixel L -1 -> 0
+putpixel L (5,) -> 5
+putpixel L (1, 2): !! TypeError: color must be int or single-element tuple
+putpixel L (1, 2) -> 0
+putpixel L (1, 2, 3): !! TypeError: color must be int or single-element tuple
+putpixel L (1, 2, 3) -> 0
+putpixel L (1, 2, 3, 4): !! TypeError: color must be int or single-element tuple
+putpixel L (1, 2, 3, 4) -> 0
+putpixel L (1, 2, 3, 4, 5): !! TypeError: color must be int or single-element tuple
+putpixel L (1, 2, 3, 4, 5) -> 0
+putpixel L 16909060 -> 255
+putpixel L 1.5: !! TypeError: color must be int or single-element tuple
+putpixel L 1.5 -> 0
+putpixel L [1, 2, 3]: !! TypeError: color must be int or single-element tuple
+putpixel L [1, 2, 3] -> 0
+putpixel L (1.5, 2, 3): !! TypeError: color must be int or single-element tuple
+putpixel L (1.5, 2, 3) -> 0
+putpixel L (999, -3, 4): !! TypeError: color must be int or single-element tuple
+putpixel L (999, -3, 4) -> 0
+putpixel LA 7 -> (7, 0)
+putpixel LA 300 -> (44, 0)
+putpixel LA -1 -> (255, 255)
+putpixel LA (5,) -> (5, 0)
+putpixel LA (1, 2) -> (1, 2)
+putpixel LA (1, 2, 3): !! TypeError: color must be int, or tuple of one or two elements
+putpixel LA (1, 2, 3) -> (0, 0)
+putpixel LA (1, 2, 3, 4): !! TypeError: color must be int, or tuple of one or two elements
+putpixel LA (1, 2, 3, 4) -> (0, 0)
+putpixel LA (1, 2, 3, 4, 5): !! TypeError: color must be int, or tuple of one or two elements
+putpixel LA (1, 2, 3, 4, 5) -> (0, 0)
+putpixel LA 16909060 -> (4, 1)
+putpixel LA 1.5: !! TypeError: color must be int or tuple
+putpixel LA 1.5 -> (0, 0)
+putpixel LA [1, 2, 3]: !! TypeError: color must be int or tuple
+putpixel LA [1, 2, 3] -> (0, 0)
+putpixel LA (1.5, 2, 3): !! TypeError: color must be int, or tuple of one or two elements
+putpixel LA (1.5, 2, 3) -> (0, 0)
+putpixel LA (999, -3, 4): !! TypeError: color must be int, or tuple of one or two elements
+putpixel LA (999, -3, 4) -> (0, 0)
+putpixel RGB 7 -> (7, 0, 0)
+putpixel RGB 300 -> (44, 1, 0)
+putpixel RGB -1 -> (255, 255, 255)
+putpixel RGB (5,) -> (5, 0, 0)
+putpixel RGB (1, 2): !! TypeError: color must be int, or tuple of one, three or four elements
+putpixel RGB (1, 2) -> (0, 0, 0)
+putpixel RGB (1, 2, 3) -> (1, 2, 3)
+putpixel RGB (1, 2, 3, 4) -> (1, 2, 3)
+putpixel RGB (1, 2, 3, 4, 5): !! TypeError: color must be int, or tuple of one, three or four elements
+putpixel RGB (1, 2, 3, 4, 5) -> (0, 0, 0)
+putpixel RGB 16909060 -> (4, 3, 2)
+putpixel RGB 1.5: !! TypeError: color must be int or tuple
+putpixel RGB 1.5 -> (0, 0, 0)
+putpixel RGB [1, 2, 3]: !! TypeError: color must be int or tuple
+putpixel RGB [1, 2, 3] -> (0, 0, 0)
+putpixel RGB (1.5, 2, 3): !! TypeError: 'float' object cannot be interpreted as an integer
+putpixel RGB (1.5, 2, 3) -> (0, 0, 0)
+putpixel RGB (999, -3, 4) -> (255, 0, 4)
+putpixel RGBA 7 -> (7, 0, 0, 0)
+putpixel RGBA 300 -> (44, 1, 0, 0)
+putpixel RGBA -1 -> (255, 255, 255, 255)
+putpixel RGBA (5,) -> (5, 0, 0, 0)
+putpixel RGBA (1, 2): !! TypeError: color must be int, or tuple of one, three or four elements
+putpixel RGBA (1, 2) -> (0, 0, 0, 0)
+putpixel RGBA (1, 2, 3) -> (1, 2, 3, 255)
+putpixel RGBA (1, 2, 3, 4) -> (1, 2, 3, 4)
+putpixel RGBA (1, 2, 3, 4, 5): !! TypeError: color must be int, or tuple of one, three or four elements
+putpixel RGBA (1, 2, 3, 4, 5) -> (0, 0, 0, 0)
+putpixel RGBA 16909060 -> (4, 3, 2, 1)
+putpixel RGBA 1.5: !! TypeError: color must be int or tuple
+putpixel RGBA 1.5 -> (0, 0, 0, 0)
+putpixel RGBA [1, 2, 3]: !! TypeError: color must be int or tuple
+putpixel RGBA [1, 2, 3] -> (0, 0, 0, 0)
+putpixel RGBA (1.5, 2, 3): !! TypeError: 'float' object cannot be interpreted as an integer
+putpixel RGBA (1.5, 2, 3) -> (0, 0, 0, 0)
+putpixel RGBA (999, -3, 4) -> (255, 0, 4, 255)
+putpixel 1 7 -> 7
+putpixel 1 300 -> 255
+putpixel 1 -1 -> 0
+putpixel 1 (5,) -> 5
+putpixel 1 (1, 2): !! TypeError: color must be int or single-element tuple
+putpixel 1 (1, 2) -> 0
+putpixel 1 (1, 2, 3): !! TypeError: color must be int or single-element tuple
+putpixel 1 (1, 2, 3) -> 0
+putpixel 1 (1, 2, 3, 4): !! TypeError: color must be int or single-element tuple
+putpixel 1 (1, 2, 3, 4) -> 0
+putpixel 1 (1, 2, 3, 4, 5): !! TypeError: color must be int or single-element tuple
+putpixel 1 (1, 2, 3, 4, 5) -> 0
+putpixel 1 16909060 -> 255
+putpixel 1 1.5: !! TypeError: color must be int or single-element tuple
+putpixel 1 1.5 -> 0
+putpixel 1 [1, 2, 3]: !! TypeError: color must be int or single-element tuple
+putpixel 1 [1, 2, 3] -> 0
+putpixel 1 (1.5, 2, 3): !! TypeError: color must be int or single-element tuple
+putpixel 1 (1.5, 2, 3) -> 0
+putpixel 1 (999, -3, 4): !! TypeError: color must be int or single-element tuple
+putpixel 1 (999, -3, 4) -> 0
+putpixel I;16 7 -> 7
+putpixel I;16 300 -> 300
+putpixel I;16 -1 -> 65535
+putpixel I;16 (5,) -> 5
+putpixel I;16 (1, 2): !! TypeError: color must be int or single-element tuple
+putpixel I;16 (1, 2) -> 0
+putpixel I;16 (1, 2, 3): !! TypeError: color must be int or single-element tuple
+putpixel I;16 (1, 2, 3) -> 0
+putpixel I;16 (1, 2, 3, 4): !! TypeError: color must be int or single-element tuple
+putpixel I;16 (1, 2, 3, 4) -> 0
+putpixel I;16 (1, 2, 3, 4, 5): !! TypeError: color must be int or single-element tuple
+putpixel I;16 (1, 2, 3, 4, 5) -> 0
+putpixel I;16 16909060 -> 772
+putpixel I;16 1.5: !! TypeError: color must be int or single-element tuple
+putpixel I;16 1.5 -> 0
+putpixel I;16 [1, 2, 3]: !! TypeError: color must be int or single-element tuple
+putpixel I;16 [1, 2, 3] -> 0
+putpixel I;16 (1.5, 2, 3): !! TypeError: color must be int or single-element tuple
+putpixel I;16 (1.5, 2, 3) -> 0
+putpixel I;16 (999, -3, 4): !! TypeError: color must be int or single-element tuple
+putpixel I;16 (999, -3, 4) -> 0
+putpixel at (2, 0): !! IndexError: image index out of range
+putpixel at (0, -3): !! IndexError: image index out of range
+putpixel at (1.5, 0): !! TypeError: 'float' object cannot be interpreted as an integer
+putpixel at [[0, 0], [9, 9]]
+putpixel P 4 (41, 28, 58)
+split: L (4, 3) {} (3, 4) uint8 crc=83c777c2 head=[60, 9, 215, 165, 114, 64]
+split: L (4, 3) {} (3, 4) uint8 crc=f6f48852 head=[47, 253, 202, 152, 101, 51]
+split: L (4, 3) {} (3, 4) uint8 crc=59653483 head=[35, 240, 190, 139, 89, 38]
+split: L (4, 3) {} (3, 4) uint8 crc=cc900dc5 head=[22, 228, 177, 127, 76, 26]
+merge RGB: RGB (4, 3) {} (3, 4, 3) uint8 crc=4b390b59 head=[60, 47, 35, 9, 253, 240]
+merge RGBA: RGBA (4, 3) {} (3, 4, 4) uint8 crc=eb8f46c5 head=[22, 35, 47, 60, 228, 240]
+merge LA: LA (4, 3) {} (3, 4, 2) uint8 crc=63bb524b head=[47, 35, 253, 240, 202, 190]
+merge count: !! ValueError: wrong number of bands
+merge size: !! ValueError: size mismatch
+merge mode: !! ValueError: mode mismatch
+getchannel A: L (4, 3) {} (3, 4) uint8 crc=cc900dc5 head=[22, 228, 177, 127, 76, 26]
+getchannel 1: L (4, 3) {} (3, 4) uint8 crc=f6f48852 head=[47, 253, 202, 152, 101, 51]
+getchannel X: !! ValueError: The image has no channel "X"
+split L: L (2, 2) {} (2, 2) uint8 crc=e2d55be8 head=[60, 47, 35, 22]
+repr <PIL.Image.Image image mode=RGBA size=4x3 at 0x?>
+repr open <PIL.PngImagePlugin.PngImageFile image mode=RGB size=13x9 at 0x?>
+eq True False False True True False
+attrs PNG None {} 0 None
+getrgb red (255, 0, 0) 76 (255, 0, 0, 255)
+getrgb RED (255, 0, 0) 76 (255, 0, 0, 255)
+getrgb #abc (170, 187, 204) 184 (170, 187, 204, 255)
+getrgb #abcd (170, 187, 204, 221) 184 (170, 187, 204, 221)
+getrgb #a1b2c3 (161, 178, 195) 175 (161, 178, 195, 255)
+getrgb #A1B2C3D4 (161, 178, 195, 212) 175 (161, 178, 195, 212)
+getrgb rgb(1, 2,3) (1, 2, 3) 2 (1, 2, 3, 255)
+getrgb rgb(10%,20%,30%) (26, 51, 77) 46 (26, 51, 77, 255)
+getrgb hsl(120,50%,40%) (51, 153, 51) 111 (51, 153, 51, 255)
+getrgb hsv(200,30%,60%) (107, 138, 153) 130 (107, 138, 153, 255)
+getrgb hsb(10,5%,99%) (252, 242, 240) 245 (252, 242, 240, 255)
+getrgb rgba(1,2,3,4) (1, 2, 3, 4) 2 (1, 2, 3, 4)
+getrgb rebeccapurple (102, 51, 153) 78 (102, 51, 153, 255)
+getrgb nope: !! ValueError: unknown color specifier: 'nope'
+colormap 148 #ffa500
+p_dup crop: RGBA (3, 4) {} (4, 3, 4) uint8 crc=355ecf5d head=[10, 20, 30, 255, 10, 20]
+p_dup transpose: RGB (2, 3) {} (3, 2, 3) uint8 crc=018f3516 head=[200, 100, 50, 10, 20, 30]
+p_dup resize: L (5, 3) {} (3, 5) uint8 crc=4ecfe3b1 head=[18, 18, 18, 124, 124, 124]
+p_dup copy: LA (3, 2) {} (2, 3, 2) uint8 crc=25ea8b46 head=[18, 255, 18, 255, 124, 255]
+own pixels transpose L 7
+own pixels transpose LA (7, 7)
+own pixels transpose RGBA (7, 7, 7, 7)
+own pixels rotate L 7
+own pixels rotate LA (7, 7)
+own pixels rotate RGBA (7, 7, 7, 7)
+own pixels split L 7
+own pixels split LA (7, 7)
+own pixels split RGBA (7, 7, 7, 7)
+own pixels getchannel L 7
+own pixels getchannel LA (7, 7)
+own pixels getchannel RGBA (7, 7, 7, 7)
+own pixels convert RGB L 7
+own pixels convert RGB LA (7, 7)
+own pixels convert RGB RGBA (7, 7, 7, 7)
+own pixels convert L L 7
+own pixels convert L LA (7, 7)
+own pixels convert L RGBA (7, 7, 7, 7)
+own pixels crop L 7
+own pixels crop LA (7, 7)
+own pixels crop RGBA (7, 7, 7, 7)
+own pixels resize L 7
+own pixels resize LA (7, 7)
+own pixels resize RGBA (7, 7, 7, 7)
+own pixels merge L 7
+own pixels merge LA (7, 7)
+own pixels merge RGBA (7, 7, 7, 7)
+asarray copy [[7]] False False True True False False
+asarray setflags: !! ValueError: cannot set WRITEABLE flag to True of this array
+fromarray shared (2, 2) 19 1
+fromarray px set: !! ValueError: image is readonly
+   after putpixel [19, 19, 21, 21] 3 7 0
+fromarray shared (2, 2, 4) (19, 19, 19, 19) 1
+fromarray px set: !! ValueError: image is readonly
+   after putpixel [19, 19, 19, 19] (3, 3, 3, 3) (7, 7, 7, 7) 0
+fromarray shared (2, 2, 3) (7, 7, 7) 0
+   after putpixel [19, 19, 19, 19] (3, 3, 3) (7, 7, 7) 0
+fromarray shared (2, 2, 2) (7, 7) 0
+   after putpixel [19, 19, 19, 19] (3, 3) (7, 7) 0
+fromarray shared (3,) 19 1
+fromarray px set: !! ValueError: image is readonly
+   after putpixel [19, 7, 21] 3 7 0
+fromarray not contiguous 7 1
+fromarray copies 1 7 7 0
+fromarray thumbnail 6 0
+px float 35 5
+px list get: !! TypeError: argument must be sequence of length 2
+px list set: !! TypeError: argument must be sequence of length 2
+px np color: !! TypeError: color must be int or single-element tuple
+px after thumbnail 1 4 4
+px after thumbnail set 4
+px after close 4
+transpose float: !! TypeError: 'float' object cannot be interpreted as an integer
+transpose str: !! TypeError: 'str' object cannot be interpreted as an integer
+getchannel float: !! TypeError: 'float' object cannot be interpreted as an integer
+getchannel None: !! TypeError: 'NoneType' object cannot be interpreted as an integer
+getchannel I;16: !! ValueError: image has wrong mode
+resize filter float: !! TypeError: 'float' object cannot be interpreted as an integer
+resize 1 filter float: 1 (2, 2) {} (2, 2) uint8 crc=2144df1c head=[0, 0, 0, 0]
+resize box 3: !! TypeError: argument 3 must be tuple of length 4, not 3
+resize box 5: !! TypeError: argument 3 must be tuple of length 4, not 5
+resize box list: RGB (2, 2) {} (2, 2, 3) uint8 crc=3e49f745 head=[1, 2, 3, 1, 2, 3]
+resize size 3: !! TypeError: argument 1 must be tuple of length 2, not 3
+resize size 1: !! TypeError: argument 1 must be tuple of length 2, not 1
+reduce 1: !! TypeError: argument 1 must be tuple of length 2, not 1
+reduce 3: !! TypeError: argument 1 must be tuple of length 2, not 3
+reduce float: !! TypeError: 'float' object cannot be interpreted as an integer
+reduce list: RGB (2, 2) {} (2, 2, 3) uint8 crc=3e49f745 head=[1, 2, 3, 1, 2, 3]
+reduce box 3: !! TypeError: argument 2 must be tuple of length 4, not 3
+new np.uint8: !! TypeError: color must be int or single-element tuple
+new RGB np.int64: !! TypeError: color must be int or tuple
+new RGB np tuple: RGB (1, 1) {} (1, 1, 3) uint8 crc=008c1a2c head=[13, 1, 2]
+new I;16 np: !! TypeError: color must be int or single-element tuple
+putpixel np: !! TypeError: color must be int or single-element tuple
+frombytes int: !! TypeError: a bytes-like object is required, not 'int'
+frombytes 1 int: !! TypeError: a bytes-like object is required, not 'int'
+frombytes list: !! TypeError: a bytes-like object is required, not 'list'
+frombytes 1 list: !! TypeError: a bytes-like object is required, not 'list'
+frombytes str: !! TypeError: a bytes-like object is required, not 'str'
+frombytes 1 str: !! TypeError: a bytes-like object is required, not 'str'
+frombytes bytearray: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+frombytes 1 bytearray: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes memoryview: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+frombytes 1 memoryview: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes ndarray: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+frombytes 1 ndarray: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes ndarray u16: L (1, 1) {} (1, 1) uint8 crc=3c0c8ea1 head=[2]
+frombytes 1 ndarray u16: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes not contiguous: !! ValueError: ndarray is not C-contiguous
+frombytes 1 not contiguous: !! ValueError: ndarray is not C-contiguous
+frombytes None empty: L (0, 0) {} (0, 0) uint8 crc=00000000 head=[]
+merge I;16 [I;16]: I;16 (2, 1) {} (1, 2) uint16 crc=8454fe95 head=[300, 300]
+merge 1 [1]: 1 (2, 1) {} (1, 2) uint8 crc=2fc51328 head=[1, 1]
+merge L [1]: !! ValueError: images do not match
+merge 1 [L]: !! ValueError: images do not match
+merge L [I;16]: !! ValueError: images do not match
+merge I;16 [L]: !! ValueError: images do not match
+merge RGB [I;16, L, L]: RGB (1, 1) {} (1, 1, 3) uint8 crc=390336fb head=[44, 1, 2]
+merge RGB [I;16 4x2, L, L]: RGB (4, 2) {} (2, 4, 3) uint8 crc=9b5dcffd head=[44, 7, 7, 1, 7, 7]
+merge RGB [1, L, L]: RGB (1, 1) {} (1, 1, 3) uint8 crc=909fb2f2 head=[1, 1, 1]
+merge LA [LA, L]: !! ValueError: image has wrong mode
+merge P [P]: RGBA (9, 6) {} (6, 9, 4) uint8 crc=ebb09c5f head=[138, 165, 152, 0, 102, 89]
+P channel P {'transparency': 2} True True
+P channel P {'transparency': 2} True True
+P channel P {'transparency': 2} True True
+p_dup eq True True False P {} bytes

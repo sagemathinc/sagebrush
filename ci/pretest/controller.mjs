@@ -24,6 +24,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { clean } from "./vm.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -164,7 +165,9 @@ export function workerArgv({ repo, master, head, tree, jobs, long }) {
   return ["--repo", repo, "--master", master, "--head", head, "--tree", tree, ...chunks.flatMap((c) => ["--jobs", c]), "--out", RESULT, ...(long ? ["--long"] : [])];
 }
 
-// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  No
+// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  A run that
+// outlives its timeout on a live VM is the PR's (a hang, as a GitHub job's timeout is): red, final, never retried, so a
+// PR can't buy itself another VM's minutes by hanging (sec2 F4).  No
 // capacity (vm.mjs's WORKERS or DAY_USD, a quota, or no spot capacity) is waited out with backoff, never a failure of
 // the PR under test, and doesn't use up the retry.  A refusal of rights isn't retried: the project isn't as set up, so
 // the controller stops.
@@ -206,7 +209,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
       created = await vm.create({ run, shard });
     } catch (e) {
       const code = String(e?.code ?? "create");
-      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20) });
+      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20), detail: detailOf(e) });
     }
     name = created.name;
     setName(name);
@@ -217,7 +220,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     const timeoutMs = (jobs.minutes + 20) * 60_000;
     const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
-    if (x.timedOut) return out("infra", { why: "timeout" });
+    if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
     if (!res.ok) return out("infra", { why: res.why });
@@ -225,7 +228,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code });
     return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code });
   } catch (e) {
-    return out("infra", { why: "error", detail: String(e?.message ?? e).slice(0, 200) });
+    return out("infra", { why: "error", detail: detailOf(e) });
   }
 }
 
@@ -242,14 +245,24 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     : finals.includes("red") ? "red" : "green";
   const jobs = {}, seconds = {};
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
-  return {
+  // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
+  const details = [...new Set(results.flatMap((r) => r.attempts).map((a) => a.detail).filter(Boolean))].slice(0, 5);
+  const line = {
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
     shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
     jobs, seconds,
   };
+  if (details.length) Object.defineProperty(line, DETAILS, { value: details, enumerable: false });
+  return line;
 }
+// (an error's words for the log: a VmError's (code set), which are the controller's own and gcpWhy's allowlist; of any
+//  other error only its class, as its message may quote anything)
+const detailOf = (e) => (typeof e?.code === "string" ? clean(e.message, 300) : clean(e?.name ?? "error", 60));
+// (a line's attempts' own words: a symbol, never serialized; empty for a line without them)
+const DETAILS = Symbol("details");
+export const detailsOf = (line) => line?.[DETAILS] ?? [];
 
 export function parseArgs(argv) {
   const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
@@ -257,6 +270,7 @@ export function parseArgs(argv) {
     const k = argv[i];
     if (k === "--long") a.long = true;
     else if (k === "--post") a.post = true;
+    else if (k === "--shadow") a.shadow = true;
     else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
     else if (k === "--installation-id" && i + 1 < argv.length) a.installationId = argv[++i];
     else if (k === "--kms-key-version" && i + 1 < argv.length) a.kmsKeyVersion = argv[++i];
@@ -301,11 +315,12 @@ export function makeVm(vmModule, a) {
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
 export function runPreflight(log = console.log) {
   const r = spawnSync(process.execPath, [new URL("./preflight.mjs", import.meta.url).pathname], { encoding: "utf8", timeout: 15 * 60_000 });
-  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 200)}`);
+  // (600: a check's own text and GCP's message, itself clipped at 200 by vm.mjs clean, both fit)
+  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 600)}`);
   return r.status === 0;
 }
 
-// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, a neutral check posted)
+// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, its check posted)
 export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   let wrote = 0;
@@ -339,8 +354,9 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     wrote++;
     if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
-    // (a refusal of rights means the project isn't as set up: stop, for a person to look)
-    if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
+    for (const d of detailsOf(line)) log(`PR ${pr}: ${d}`);
+    // (a refusal of rights means the project isn't as set up: stop, for a person to look, with GCP's words when it said any)
+    if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped${detailsOf(line).length ? `: ${detailsOf(line)[0]}` : ""}`);
   }
   return wrote;
 }
@@ -352,17 +368,26 @@ export async function wire(a, { vmModule = null, fetch: f = fetch } = {}) {
   const vm = makeVm(vmModule, a);
   let post = null, check = null;
   if (a.post) {
-    const { checkRun, kmsKey, kmsSigner, postNeutral } = await import("./github.mjs");
+    const { checkRun, kmsKey, kmsSigner, postCheck } = await import("./github.mjs");
     const sign = kmsSigner({ token: vmModule.metadataToken, key: kmsKey(Number(a.kmsKeyVersion ?? 1)), fetch: f });
     const installationId = a.installationId ?? null;
-    post = (line) => postNeutral(line, { appId: a.appId, installationId, sign, fetch: f });
+    post = (line) => postCheck(line, { appId: a.appId, installationId, shadow: a.shadow === true, sign, fetch: f });
     // (a train's check run: created, then updated: train.mjs)
     check = (id, body) => checkRun(id, body, { appId: a.appId, installationId, sign, fetch: f, what: "train check" });
   }
   return { vm, post, check };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain() && process.argv.length <= 2) {
   // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
   //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
   //  wait on each other and node exits 13)
@@ -370,7 +395,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
     console.error(`controller: ${e.message}`);
     process.exit(1);
   });
-} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+} else if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

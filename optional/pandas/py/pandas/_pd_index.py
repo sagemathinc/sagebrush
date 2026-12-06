@@ -9,7 +9,7 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
-from ._pd_errors import unsupported_name
+from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing, infer
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
@@ -221,7 +221,15 @@ class Index(object):
         from ._pd_names import INDEX
         if not name.startswith("_") and name in INDEX:
             raise unsupported_name("%s.%s" % (type(self).__name__, name))
-        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+        # (a private name, or a user's subclass, told by identity, reading nothing of the user's (no metaclass's
+        # __hash__ or __eq__ either): the plain AttributeError, with the class's own name, name and obj, as pandas')
+        t = type(self)
+        if name.startswith("_") or not (t is Index or t is DatetimeIndex or t is RangeIndex):
+            raise context(AttributeError("'%s' object has no attribute '%s'" % (t.__name__, name)), name, self)
+        # (missing()'s error, made here: a hasattr() probe pays no call for it)
+        e = context(NotInSagebrushYet("'%s' object has no attribute '%s'" % (_OWN_CLASSES[t], name)), name, self)
+        e._pd_missing_hint = _OWN_HINTS[t]
+        raise e
 
     __str__ = __repr__
 
@@ -385,6 +393,11 @@ class RangeIndex(Index):
 
     def tolist(self):
         return list(range(self._pd_start, self._pd_stop, self._pd_step))
+
+
+# (the classes defined here, by identity, and their names: a miss on one of them says it is not in Sagebrush yet)
+_OWN_CLASSES = {Index: "Index", DatetimeIndex: "DatetimeIndex", RangeIndex: "RangeIndex"}
+_OWN_HINTS = {t: hint("pandas." + n) for t, n in _OWN_CLASSES.items()}
 
 
 def default_index(n):
