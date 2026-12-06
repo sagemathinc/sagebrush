@@ -5093,7 +5093,12 @@ class Colorbar:
         # (the axis the values run along: y, x for a horizontal colorbar)
         return "x" if self.orientation == "horizontal" else "y"
 
-    def set_label(self, label="", labelpad=None, **kw):
+    def set_label(self, label, *, loc=None, labelpad=None, **kw):
+        # (the label required, loc one along the long axis, checked before the label changes, as matplotlib's)
+        places = ("left", "center", "right") if self._long() == "x" else ("bottom", "center", "top")
+        if loc is not None and loc not in places:
+            raise ValueError("%r is not a valid value for loc. Supported values are %s"
+                             % (loc, ", ".join("'%s'" % v for v in places)))
         # (None clears it, as matplotlib's Text.set_text(None))
         self.ax._opts[self._long() + "label"] = "" if label is None else str(label)
         if labelpad is not None:
@@ -5162,8 +5167,9 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         fig.axes.append(cax)
     orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
     cb = Colorbar(mappable, cax, orientation)
-    if kw.get("label"):
-        cb.set_label(kw["label"])
+    # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
+    # matplotlib's)
+    cb.set_label(kw.get("label", ""))
     if current is not None:
         fig._ca = (current, len(fig.axes))
     return cb
