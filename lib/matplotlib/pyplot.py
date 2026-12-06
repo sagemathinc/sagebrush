@@ -116,12 +116,19 @@ def _parse_fmt(fmt):
 
 
 def _first_dim_shape(v):
-    """the shape matplotlib's plot checks for x or y: the value as a NumPy array, at least 1-D (a scalar is (1,))"""
+    """the shape matplotlib's plot checks for x or y: the value as a NumPy array, at least 1-D (a scalar is (1,)); a
+    sized value NumPy here doesn't read as a sequence (an array.array, a deque, a dict's values or keys, integers past
+    2**53) by its length"""
     import numpy as np
+    if isinstance(v, np.ndarray):
+        return tuple(np.atleast_1d(v).shape)
     try:
-        return tuple(np.shape(np.atleast_1d(np.asarray(v))))
-    except (TypeError, ValueError):
-        return (len(_list(v)),)
+        a = np.asarray(v)
+    except (TypeError, ValueError, NotImplementedError, OverflowError):
+        a = None
+    if a is None or (a.ndim == 0 and hasattr(v, "__len__") and not isinstance(v, (str, bytes))):
+        return (len(v),) if hasattr(v, "__len__") else (len(_list(v)),)
+    return tuple(np.atleast_1d(a).shape)
 
 
 def _list(v):

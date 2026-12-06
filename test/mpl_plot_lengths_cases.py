@@ -33,6 +33,16 @@ case("equal lengths", lambda ax: ax.plot([1, 2, 3], [1, 2, 3]))
 case("2-D columns match", lambda ax: ax.plot([1, 2, 3], np.zeros((3, 2))))
 case("y only", lambda ax: ax.plot([1, 2, 3]))
 
+# sized values NumPy reads otherwise: an array.array, a deque, a dict's values or keys, integers past 2**53
+import array
+from collections import deque
+case("array.array x", lambda ax: ax.plot(array.array("i", [1, 2, 3]), [1, 2, 3]))
+case("deque x", lambda ax: ax.plot(deque([1, 2, 3]), [1, 4, 9]))
+case("dict values and keys", lambda ax: ax.plot({"a": 1, "b": 2}.values(), {1: 0, 2: 0}.keys()))
+case("big ints", lambda ax: ax.plot([2 ** 60, 2 ** 60 + 1], [0, 1]))
+case("deque lengths differ", lambda ax: ax.plot(deque([1, 2, 3]), [1, 2]))
+case("array.array lengths differ", lambda ax: ax.plot(array.array("i", [1, 2]), [1, 2, 3]))
+
 
 def after_line(ax):
     ax.plot([0, 10], [0, 10])
