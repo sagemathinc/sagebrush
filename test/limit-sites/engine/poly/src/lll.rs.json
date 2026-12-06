@@ -402,6 +402,11 @@
   "owner": "lattice reduction (engine/poly lll)",
   "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
  },
+ "engine/poly/src/lll.rs :: l2_route :: let ex = crate::l2::exact_check_bytes(d, w, cap)?; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
+ },
  "engine/poly/src/lll.rs :: l2_route :: let kept = rows(d, w, cap)?.checked_add(cut_bytes(d, w, cap)?)?; #0": {
   "class": "2",
   "disposition": {
@@ -422,6 +427,16 @@
   "owner": "lattice reduction (engine/poly lll)",
   "reason": "the L^2 route's sizes and the cut's reservations: bounds reserved through the engine Budget before the state is built"
  },
+ "engine/poly/src/lll.rs :: l2_route_admits_its_exact_check_within_the_exact_lll :: let (r, rep) = crate::l2::l2_budgeted_path(&b, m.clone(), rt.cap, crate::l2::ProofPath::Exact); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll.rs :: l2_route_admits_its_exact_check_within_the_exact_lll :: let b = Budget::new(Limits { memory: h + lx, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
  "engine/poly/src/lll.rs :: l2_route_plain :: forced(L2Route { cap, state, kept: 0 }, e) #0": {
   "class": "2",
   "disposition": {
@@ -441,6 +456,11 @@
   },
   "owner": "lattice reduction (engine/poly lll)",
   "reason": "the L^2 route's sizes and choice: L^2 only where its whole peak is no larger than the exact LLL's, through the engine Budget's memory"
+ },
+ "engine/poly/src/lll.rs :: l2_route_plain :: let ex = crate::l2::exact_check_bytes(d, w, cap)?; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly lll)",
+  "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
  },
  "engine/poly/src/lll.rs :: l2_route_plain :: let state = crate::l2::l2_bytes(d, w, cap)?; #0": {
   "class": "2",
