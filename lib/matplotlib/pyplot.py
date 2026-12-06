@@ -2243,9 +2243,12 @@ class Axes:
             elif type(label).__name__ == "ndarray":
                 many = label.ndim >= 1
             else:
-                # (a dict, or a subclass, is one object to np.asarray, its str the label; other mappings, a
-                # UserDict or a ChainMap, are read as their keys)
-                many = hasattr(label, "__len__") and hasattr(label, "__getitem__") and not isinstance(label, dict)
+                # (np.asarray asks PySequence_Check: the C mappings, a dict (or a subclass) and a mappingproxy,
+                # are one object, their str the label; a mapping class written in Python, a UserDict or a
+                # ChainMap, is a sequence of its keys)
+                import types
+                many = (hasattr(label, "__len__") and hasattr(label, "__getitem__")
+                        and not isinstance(label, (dict, types.MappingProxyType)))
             label = [str(v) for v in label] if many else [str(label)]
         sets = _hist_datasets(x)
         if sets == []:
