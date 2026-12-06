@@ -64,18 +64,17 @@ test("roundSignificant(v, 5) is float('%.5g' % v), and formatFixed1Short is sage
 const FIGURES = `
 import builtins, math, os, zlib
 import sage_plot3d as p3
-import plotly.express as px
 from sage_plot3d import line3d, point3d, sphere, text3d, plot3d
 h = lambda s: "%08x-%d" % (zlib.crc32(s.encode()), len(s))
 t = [i / 9 for i in range(600)]
 x = [3.25 * math.cos(v) for v in t]; y = [math.sin(2 * v) - 0.25 * v for v in t]; z = [v / 4 for v in t]
 x[40] = float("nan"); y[41] = -0.0; z[42] = 5e-324; x[43] = 123465.0; y[44] = 0.25; z[44] = -1e-300
-a = px.line_3d({"x": x, "y": y, "z": z, "g": ["a" if i < 350 else "b" for i in range(600)]}, x="x", y="y", z="z", color="g", title="ties")
+a = line3d(list(zip(x, y, z))[:350], color="blue") + line3d(list(zip(x, y, z))[350:], color="orange")
 pts = [(1.25 * i, (i % 7) * 0.75, -0.125 * i) for i in range(60)]
 pts[30] = (float("nan"), 0, 0)
 b = (line3d(pts, color="red") + point3d([(0.25, -0.75, 1e-310), (12346.5, 0, 2)], size=5) + sphere((0, 0, 1), 0.5)
      + text3d("P", (1, 1, 1)) + plot3d(lambda u, v: u * v / 4, (-2, 2), (-1, 1), plot_points=12))
-for name, f in (("px", a), ("sage", b)):
+for name, f in (("lines", a), ("sage", b)):
     m = f._repr_mimebundle_()
     print(name, " ".join("%s=%s" % (k.split("/")[-1], h(m[k])) for k in sorted(m)))
     g = f._scene() if not hasattr(f, "_layout") else f
@@ -129,14 +128,14 @@ for _ in range(2):
 });
 
 const EXPECTED = [
-  "px vnd.sagebrush.scene3d+json=6b30489c-27337 svg+xml=78e80d92-60570 html=42ab316f-179549 plain=66dc5804-82",
-  "px saved b24b56a8-179863 78e80d92-60570",
-  "px jupyter svg+xml=78e80d92-60570 html=b4ddbe29-179549 plain=66dc5804-82 []",
-  "px jupyter html=7f7ecb43-205 plain=66dc5804-82 [('plot3d-v2-6b30489c-6ac9.html', '27f6e3c3-179870')]",
+  "lines vnd.sagebrush.scene3d+json=628976cb-27148 svg+xml=3b16183f-59268 html=5bb5ef8e-178058 plain=5a77a68d-17",
+  "lines saved cd0eca1e-178342 3b16183f-59268",
+  "lines jupyter svg+xml=3b16183f-59268 html=2dc1dd77-178058 plain=5a77a68d-17 []",
+  "lines jupyter html=0af5a792-205 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c.html', '459b3d33-178349')]",
   "sage vnd.sagebrush.scene3d+json=b3a1691f-40113 svg+xml=0a7cd29b-73364 html=dd11c6af-205119 plain=5a77a68d-17",
   "sage saved d2b8bf3b-205403 0a7cd29b-73364",
-  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-6b30489c-6ac9.html', '27f6e3c3-179870')]",
-  "sage jupyter html=d5cb27e9-205 plain=5a77a68d-17 [('plot3d-v2-6b30489c-6ac9.html', '27f6e3c3-179870'), ('plot3d-v2-b3a1691f-9cb1.html', 'b7bf4977-205410')]",
+  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c.html', '459b3d33-178349')]",
+  "sage jupyter html=d5cb27e9-205 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c.html', '459b3d33-178349'), ('plot3d-v2-b3a1691f-9cb1.html', 'b7bf4977-205410')]",
   "",
 ].join("\n");
 
