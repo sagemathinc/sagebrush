@@ -2463,4 +2463,7 @@ def minimize_scalar(fun, bracket=None, bounds=None, args=(), method=None, tol=No
 line_search = line_search_wolfe2
 
 
-__import__("_not_yet").install(__name__)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

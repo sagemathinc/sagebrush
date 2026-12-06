@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 // A public name of numpy, scipy, sympy, matplotlib or plotly that Sagebrush
@@ -284,4 +284,47 @@ test("the error shown: a traceback reads AttributeError, with the hint", () => {
     err = String(e.stderr);
   }
   assert.match(err, /\nAttributeError: module 'numpy' has no attribute 'fill_diagonal': numpy\.fill_diagonal is not in Sagebrush yet \(to find what is: sagebrush --search fill_diagonal --mode python, or the search box\)\n$/);
+});
+
+test("every name the modules had still resolves: a private helper (scipy.optimize._admit), a module's own __getattr__, a lazy submodule", () => {
+  // (the hook acts only on a miss, after the module's dict and its own __getattr__; audited against the build before
+  // the hook, numpy, scipy, sympy, matplotlib, plotly and pandas: dir() and each class's dir(), every name resolving
+  // there resolving here to the same kind of object)
+  const out = run(`
+import scipy, scipy.optimize as opt, plotly.express as px, numpy
+print(opt._admit.__name__, callable(px.__getattr__), scipy.stats.__name__, numpy.linalg.__name__)
+`);
+  assert.equal(out, "_admit True scipy.stats numpy.linalg\n");
+});
+
+test("each module's _not_yet lines are guarded, so CPython loads the file by path as before (scipy-tests' memory trace of lib/scipy/optimize.py)", () => {
+  const bad: string[] = [];
+  for (const r of roots) {
+    const files: string[] = [];
+    const visit = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) visit(p); else if (f.endsWith(".py")) files.push(p); } };
+    for (const top of FACADES) if (existsSync(join(r, top))) visit(join(r, top));
+    for (const p of files) {
+      const lines = readFileSync(p, "utf8").split("\n");
+      lines.forEach((l, i) => {
+        if (/^(__import__\("_not_yet"\)|from _not_yet import)/.test(l)) bad.push(`${p}:${i + 1}`);
+        else if (/^ {4}(__import__\("_not_yet"\)|from _not_yet import)/.test(l) && !(lines[i - 1] === "try:" && /^except ImportError\b/.test(lines[i + 1] ?? ""))) bad.push(`${p}:${i + 1}`);
+      });
+    }
+  }
+  // (packages/*/py run only under Sagebrush, never loaded by CPython)
+  assert.deepEqual(bad.filter((p) => !p.includes("/packages/")), []);
+  const py = process.env.PYTHON_ORACLE ?? "python3";
+  try {
+    execFileSync(py, ["-c", "import numpy"], { stdio: "ignore" });
+  } catch {
+    return; // (no CPython with NumPy here: the scipy corpus ratchet runs the file so)
+  }
+  const out = execFileSync(py, ["-I", "-c", `
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("sb_optimize", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+print(m._admit.__name__, hasattr(m, "nope"))
+`, join(ROOT, "lib/scipy/optimize.py")], { encoding: "utf8" });
+  assert.equal(out, "_admit False\n");
 });

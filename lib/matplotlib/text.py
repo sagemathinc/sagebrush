@@ -40,4 +40,7 @@ class Text:
         return "Text(%r, %r, %r)" % (self._x, self._y, self.get_text())
 
 
-__import__("_not_yet").install(__name__)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

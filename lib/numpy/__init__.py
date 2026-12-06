@@ -15,7 +15,11 @@ import itertools as _itertools
 import _numpy as _np
 from _numpy import ndarray, dtype
 from _pyjs_types import stands_for_c as _stands_for_c
-from _not_yet import missing as _missing
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 from numpy import exceptions  # noqa: E402
 from numpy.exceptions import AxisError as _AxisError
 _dtype_of = dtype  # (the class, where a parameter is named dtype)
@@ -6037,4 +6041,7 @@ _warnings.simplefilter("always", exceptions.RankWarning)
 del _warnings
 
 
-__import__("_not_yet").install(__name__)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

@@ -2,7 +2,11 @@
 renderer in _graphics.  Figures display inline in the notebook and save as
 SVG; see matplotlib.pyplot for what is supported."""
 
-from _not_yet import missing as _missing
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 import re as _re
 
 __version__ = "3.10.0+sagebrush"
@@ -389,4 +393,7 @@ def __getattr__(name):
     raise _missing(msg, name, __name__)
 
 
-__import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+try:
+    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

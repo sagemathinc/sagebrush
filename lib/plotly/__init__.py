@@ -14,7 +14,11 @@ __version__ = "7.1.0"
 
 __all__ = ["express", "colors"]
 
-from _not_yet import missing as _missing
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 
 
 def __getattr__(name):
@@ -22,4 +26,7 @@ def __getattr__(name):
     raise _missing("module 'plotly' has no attribute %r" % (name,), name, __name__)
 
 
-__import__("_not_yet").install(__name__, "express", "colors")
+try:
+    __import__("_not_yet").install(__name__, "express", "colors")
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

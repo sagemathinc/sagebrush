@@ -403,4 +403,7 @@ def ifftshift(x, axes=None):
     return _shift(x, axes, -1)
 
 
-__import__("_not_yet").install(__name__)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

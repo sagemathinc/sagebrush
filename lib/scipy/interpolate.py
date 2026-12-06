@@ -14,7 +14,11 @@ routines, n-dimensional interpolation, PPoly.roots and solve) raises
 NotImplementedError, never a plausible answer.  (Under CPython, use SciPy
 itself.)
 """
-from _not_yet import missing as _missing
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 import numpy as np
 
 __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator",
@@ -925,4 +929,7 @@ class CubicSpline(CubicHermiteSpline):
         return validated_bc, y
 
 
-__import__("_not_yet").install(__name__)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

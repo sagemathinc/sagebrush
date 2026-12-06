@@ -4,7 +4,11 @@ simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
 PPoly), scipy.optimize (minimize, minimize_scalar), scipy.special and
 scipy.stats' distributions.  (Under CPython, use SciPy itself.)"""
 __version__ = "0.0.sagebrush"
-from _not_yet import missing as _missing
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 
 _SUBMODULES = ("integrate", "interpolate", "io", "optimize", "special", "stats")
 
@@ -22,4 +26,7 @@ def __dir__():
     return sorted(list(globals()) + list(_SUBMODULES))
 
 
-__import__("_not_yet").install(__name__)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

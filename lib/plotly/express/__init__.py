@@ -193,4 +193,19 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
     return Figure(traces, names, title, legend_title)
 
 
-__import__("_not_yet").install(__name__)
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
+
+
+def __getattr__(name):
+    # (the module's own __getattr__, as before: plotly's message, a public name saying it is not in Sagebrush yet)
+    raise _missing("module 'plotly.express' has no attribute %r" % (name,), name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

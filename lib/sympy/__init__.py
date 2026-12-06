@@ -1185,4 +1185,7 @@ class _Printer(object):
 from sympy.matrices import Matrix  # noqa: E402
 
 
-__import__("_not_yet").install(__name__, "abc")
+try:
+    __import__("_not_yet").install(__name__, "abc")
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

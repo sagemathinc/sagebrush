@@ -10,4 +10,7 @@ def imread(fname, format=None):
     return _png.read(fname, format)
 
 
-__import__("_not_yet").install(__name__)
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
