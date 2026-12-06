@@ -427,7 +427,7 @@ async function account(req: Request, env: ShareEnv, ctx?: Ctx): Promise<Who | nu
 }
 
 export type SessionResult =
-  | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null }
+  | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null; sessionKind: string }
   | { kind: "none" }
   | { kind: "unavailable" };
 
@@ -437,9 +437,9 @@ export type SessionResult =
  * With `ctx`, the request's activity counts toward last_active.  Fails closed: a session that is "unavailable"
  * (see sessionResult) is none here; a caller that can say "retry" uses sessionResult.
  */
-export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number } | null> {
+export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string } | null> {
   const r = await sessionResult(req, env, ctx);
-  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created } : null;
+  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind } : null;
 }
 
 export interface SessionRow {
@@ -517,7 +517,7 @@ export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, give
     // through past the session's stored end)
     if (!(expires > now())) return { kind: "none" };
   }
-  return { kind: "ok", id: row.account_id, session, expires, created: row.created, reauthMs: row.reauth_ms };
+  return { kind: "ok", id: row.account_id, session, expires, created: row.created, reauthMs: row.reauth_ms, sessionKind: row.kind };
 }
 
 /** How often a session with an idle limit records its holder's activity (seconds): at most once an hour, and always

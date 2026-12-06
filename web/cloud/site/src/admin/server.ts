@@ -1,6 +1,6 @@
 // The admin page (admin-visibility-plan r1h): a read-only view of the cloud's metadata for this deployment's admins,
-// at ADMIN_PATH on the site Worker.  Every view: a session made within the last 12 hours (an older one signs in again);
-// its account on ADMIN_ACCOUNTS, this deployment's own reviewed list, read every view (no call to any other service);
+// at ADMIN_PATH on the site Worker.  Every view: a session made within the last 12 hours (an older one signs in again)
+// by the deployment's real sign-in (adminKind: never DEV's test sign-in); its account on ADMIN_ACCOUNTS, this deployment's own reviewed list, read every view (no call to any other service);
 // then the view's audit row, written before anything is read (a failed write shows nothing); then read-only D1
 // queries (./queries.ts) and plain
 // HTML (./render.ts), with no script.  Never content or file names.  The account browser (admin-account-browse r2)
@@ -8,7 +8,7 @@
 // after the read and before the page is sent: a failed write shows nothing.  Its search is a POST from this page only,
 // so what is typed is never in a URL, and is never stored or logged.
 import { activityBody, activityDetail, activityRoute, type ActivityView } from "./activity.ts";
-import { sessionOf, sha256Hex, type Ctx, type D1, type ShareEnv } from "../../../share/server.ts";
+import { localMode, sessionOf, sha256Hex, workosMode, type Ctx, type D1, type ShareEnv } from "../../../share/server.ts";
 import { EMAIL_SQL, ORDER, SQL, type Sort } from "./queries.ts";
 import { inDomain } from "../relay-token.ts";
 import * as html from "./render.ts";
@@ -43,6 +43,9 @@ export interface AdminHooks {
   beforeRead?: (view: string) => Promise<void>;
   beforeRender?: (view: string) => Promise<void>;
 }
+/** The one session kind /admin accepts: the deployment's real sign-in's ('workos', 'local', or the CoCalc sign-in's
+ * 'legacy'), never DEV's test sign-in ('dev', which mints a session for any account its token's holder names). */
+export const adminKind = (env: AdminEnv) => (workosMode(env) ? "workos" : localMode(env) ? "local" : "legacy");
 /** Whether `id` is on ADMIN_ACCOUNTS: an exact match of one entry, the entries trimmed; an id that isn't a UUID never is. */
 export function isAdmin(env: AdminEnv, id: string): boolean {
   if (!UUID.test(id)) return false;
@@ -164,9 +167,10 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
   // the session, and a fresh one: an older session signs in again first
   const who = await sessionOf(req, env);
   if (!who || who.created < now() - FRESH_SECONDS) return respond(302, null, { location: `/auth/login?return=${encodeURIComponent(ADMIN_PATH)}` });
-  // the account on this deployment's list, read every view: off the list, refused (and the refusal recorded)
+  // a real sign-in's session (never DEV's test sign-in) of an account on this deployment's list, read every view:
+  // anything else refused (and the refusal recorded)
   const t = now();
-  if (!isAdmin(env, who.id)) {
+  if (who.kind !== adminKind(env) || !isAdmin(env, who.id)) {
     await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});
     return refuse(403, "not an admin");
   }

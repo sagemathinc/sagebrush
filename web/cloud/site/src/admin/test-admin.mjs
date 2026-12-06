@@ -105,10 +105,17 @@ async function signIn(account) {
   const token = sc.split(";")[0].split("=")[1];
   return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account };
 }
+/** a real sign-in's session for `account`: /auth/dev's session, made the CoCalc sign-in's kind ('legacy', this
+ * deployment's real one with AUTH_PROVIDER unset), as no sign-in but /auth/dev runs here; /admin never takes 'dev' */
+async function realSignIn(account) {
+  const u = await signIn(account);
+  await R.db.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(u.hash).run();
+  return u;
+}
 /** the next admin of the pool, signed in */
 let nextAdmin = 0;
 async function admin() {
-  return signIn(POOL[nextAdmin++ % POOL.length]);
+  return realSignIn(POOL[nextAdmin++ % POOL.length]);
 }
 const admitted = (r) => r.status === 200 && /<h1>/.test(r.text);
 /** the account browser's search, as its form sends it (a same-origin POST, urlencoded) */
@@ -131,16 +138,23 @@ async function T1() {
   r = await site("/admin", { cookie: u.cookie });
   c("ok", admitted(r), "a listed admin: " + r.status);
   // (the entry with spaces round it, trimmed)
-  r = await site("/admin", { cookie: (await signIn(POOL[1])).cookie });
+  r = await site("/admin", { cookie: (await realSignIn(POOL[1])).cookie });
   c("trimmed", admitted(r), "an entry with spaces: " + r.status);
   // not on the list: refused, nothing shown, the refusal recorded; every view asks the list again
-  const na = await signIn(randomUUID());
+  const na = await realSignIn(randomUUID());
   r = await site("/admin", { cookie: na.cookie });
   const denied = await R.db.prepare("SELECT detail FROM admin_views WHERE admin_id = ?1 AND view = 'denied'").bind(na.account).first();
   c("notlisted", r.status === 403 && !/<h1>/.test(r.text) && denied?.detail === "not-admin", `not listed: ${r.status} ${JSON.stringify(denied)}`);
   // an id inside an entry, not the entry itself, isn't one
-  r = await site("/admin", { cookie: (await signIn(NOT_ADMIN_INSIDE)).cookie });
+  r = await site("/admin", { cookie: (await realSignIn(NOT_ADMIN_INSIDE)).cookie });
   c("substring", r.status === 403 && !admitted(r), "an id inside another entry: " + r.status);
+  // DEV's test sign-in, for an account on the list: refused, the refusal recorded (its token mints any account)
+  const dv = await signIn(POOL[2]);
+  r = await site("/admin", { cookie: dv.cookie });
+  const dvDenied = await R.db.prepare("SELECT detail FROM admin_views WHERE admin_id = ?1 AND view = 'denied'").bind(POOL[2]).first();
+  c("dev-session", r.status === 403 && !admitted(r) && dvDenied?.detail === "not-admin", `a dev session of a listed account: ${r.status} ${JSON.stringify(dvDenied)}`);
+  r = await site("/admin", { cookie: (await realSignIn(POOL[2])).cookie });
+  c("ok", admitted(r), "the same account's real sign-in: " + r.status);
   // the cocalc.ai handoff is gone: its paths are no page, and nothing redirects off the site
   const gone = [await site("/admin/auth/start", { cookie: u.cookie }), await site("/admin/auth/callback?code=x&state=y", { cookie: u.cookie })];
   c("no-handoff", gone.every((x) => x.status === 404 && !x.headers.get("location")), "the handoff's paths: " + gone.map((x) => x.status));
@@ -490,7 +504,9 @@ const MUTANTS = {
   C1: [["T1"], [["S", '.some((e) => e === id);', '.some(() => true) || (env.ADMIN_ACCOUNTS ?? "").includes(id);']], ["T1.notlisted", "T1.substring"]],
   C2: [["T1"], [["S", '.some((e) => e === id);', '.some((e) => e === id) || (env.ADMIN_ACCOUNTS ?? "").includes(id);']], ["T1.substring"]],
   C3: [["T1"], [["S", '.split(",").map((s) => s.trim()).some(', '.split(",").some(']], ["T1.trimmed"]],
-  C10: [["T1"], [["S", 'await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});', ""]], ["T1.notlisted"]],
+  C4b: [["T1"], [["S", "who.kind !== adminKind(env) || ", ""]], ["T1.dev-session"]],
+  C4c: [["T1"], [["S", 'localMode(env) ? "local" : "legacy"', 'localMode(env) ? "local" : "dev"']], ["T1.ok", "T1.trimmed", "T1.dev-session", "T1.no-handoff"]],
+  C10: [["T1"], [["S", 'await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});', ""]], ["T1.notlisted", "T1.dev-session"]],
   C17: [["T5"], [["S", "await db.prepare(SQL.DENIED)", "await db.prepare(\"INSERT INTO admin_views (at, admin_id, view, detail) VALUES (?1, ?2, 'denied', ?3)\")"]], ["T5.source"]],
   // (the account browser, admin-account-browse r2)
   C39: [["T9"], [["S", `    } catch {\n      return refuse(503, "the accounts shown couldn't be recorded, so nothing is shown");\n    }\n`, "    } catch {\n    }\n"]], ["T9.targets-fail"]],

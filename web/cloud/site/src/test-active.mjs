@@ -352,6 +352,8 @@ async function cases() {
 // ---- T-V1 and T-V.country: the admin view, as ADMIN_ACCOUNTS' admin with a fresh session
 async function asAdmin(T0) {
   const s = await devSession(ADMIN);
+  // (made the real sign-in's kind, 'legacy' with AUTH_PROVIDER unset: /admin never takes DEV's test sign-in)
+  await R.db.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(s.hash).run();
   // (the session is created on the share server's real clock, so its creation is pinned to a minute before T0, inside
   // the admin page's 12-hour freshness on its pinned clock)
   await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(T0 - 60, s.hash).run();
