@@ -52,3 +52,10 @@ test("hist with a bin count: NumPy's linspace edges (the last exactly the maximu
     "dropped 0\n" +
     "ValueError Too many bins for data range. Cannot create 10 finite-sized bins.\n");
 });
+
+test("hist with a bin count moves a value within an ulp of an edge by one, down and up, as NumPy's index does under matplotlib", () => {
+  const out = run("import matplotlib.pyplot as plt\nfor x in ([-3.9326297813416478, 2.8133884554323747, 3.5629460372961557], [-7.312715117751976, -7.312511061731385, -7.312460047726237]):\n    c, e, _ = plt.hist(x, bins=10)\n    print([float(v) for v in c], [float(v) for v in e])\n    plt.close('all')");
+  assert.equal(out,
+    "[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0] [-3.9326297813416478, -3.1830721994778672, -2.433514617614087, -1.683957035750307, -0.9343994538865266, -0.18484187202274605, 0.5647157098410336, 1.314273291704814, 2.0638308735685946, 2.813388455432375, 3.5629460372961557]\n" +
+    "[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0] [-7.312715117751976, -7.312689610749402, -7.312664103746828, -7.312638596744255, -7.312613089741681, -7.3125875827391065, -7.312562075736532, -7.312536568733958, -7.312511061731385, -7.312485554728811, -7.312460047726237]\n");
+});
