@@ -15,6 +15,9 @@ const file = new URL("./vectors.json", import.meta.url);
 const V = JSON.parse(readFileSync(file, "utf8"));
 const update = process.argv.includes("--update");
 const J = JSON.stringify;
+// (a value with every object's keys sorted: two results that differ only in key order are the same result)
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+const same = (a, b) => J(sorted(a)) === J(sorted(b));
 // (a stored outline value in a notebook's metadata, wherever withOutline() keeps it: a marker outline is stored and then
 // replaced by the value as is, so malformed values (false, 0, "") are stored too; null means none)
 const MARK = { v: 1, paper: "letter", exercises: [{ id: "m", title: "M", cell: "m", pages: 1 }] };
@@ -37,7 +40,7 @@ const run = {
   outlineHash: (c) => outlineHash(c.outline),
   // (the keys themselves, given as whole metadata: which one is read, and what writing an outline leaves)
   metadataRead: (c) => readOutline(c.metadata),
-  metadataWrite: (c) => withOutline(structuredClone(c.metadata), c.outline),
+  metadataWrite: (c) => { const given = structuredClone(c.metadata); return { result: withOutline(given, c.outline), given }; },
   contentBox: (c) => contentBox(c.paper),
   paginate: (c) => paginate(c.blocks, c.H),
   fit: (c) => fit(c.stages, c.H, c.budget),
@@ -58,7 +61,7 @@ for (const [section, f] of Object.entries(run)) {
     const got = JSON.parse(J(f(c)) ?? "null");
     if (update) { c.out = got; return; }
     checks++;
-    if (J(got) !== J(c.out)) fails.push(`${section}[${i}] ${c.name ?? J(c.in ?? c.paper ?? "")}: expected ${J(c.out)}, got ${J(got)}`);
+    if (!same(got, c.out)) fails.push(`${section}[${i}] ${c.name ?? J(c.in ?? c.paper ?? "")}: expected ${J(c.out)}, got ${J(got)}`);
   });
 }
 if (update && fails.length) {

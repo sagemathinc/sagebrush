@@ -1,6 +1,6 @@
 {
  "version": 3,
- "about": "Shared test vectors for the Gradescope PDF's pure parts (outline.ts, layout.ts), run by Sagebrush (test-gradescope-vectors.mjs) and by any implementation that vendors those files. Every 'out' is the expected result; the readOutline and outlineFor cases give only the outline object, which each side stores in a notebook's metadata with its own withOutline(), so these vectors don't depend on the metadata key. Heights are CSS pixels. Version 2: unknown fields in a stored outline are ignored on reading, not refused (readOutline cases 5 and 10). Version 3: the metadataRead and metadataWrite groups pin the metadata keys themselves (metadata.gradescope, shared, and Sagebrush's earlier metadata.sagebrush.gradescope): which is read, and what a write leaves.",
+ "about": "Shared test vectors for the Gradescope PDF's pure parts (outline.ts, layout.ts), run by Sagebrush (test-gradescope-vectors.mjs) and by any implementation that vendors those files. Every 'out' is the expected result; the readOutline and outlineFor cases give only the outline object, which each side stores in a notebook's metadata with its own withOutline(), so these vectors don't depend on the metadata key. Heights are CSS pixels. Version 2: unknown fields in a stored outline are ignored on reading, not refused (readOutline cases 5 and 10). Version 3: the metadataRead and metadataWrite groups pin the metadata keys themselves (metadata.gradescope, shared, and Sagebrush's earlier metadata.sagebrush.gradescope): which is read, and what a write leaves (its result, and the metadata it was given, which a write must not change). Objects compare without regard to key order.",
  "headingOf": [
   {
    "in": "**Exercise 1.** Plot it",
@@ -8430,6 +8430,40 @@
    "out": {
     "error": "the notebook's Gradescope outline isn't an object"
    }
+  },
+  {
+   "name": "an unknown version under the neutral key is an error, not a fall back to the earlier key",
+   "metadata": {
+    "gradescope": {
+     "v": 2,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "a",
+       "title": "A",
+       "cell": "a",
+       "pages": 1
+      }
+     ]
+    },
+    "sagebrush": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     }
+    }
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has an unknown version"
+   }
   }
  ],
  "metadataWrite": [
@@ -8453,20 +8487,27 @@
     ]
    },
    "out": {
-    "kernelspec": {
-     "name": "python3"
+    "result": {
+     "kernelspec": {
+      "name": "python3"
+     },
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "exercise-1",
+        "title": "Exercise 1",
+        "cell": "c",
+        "pages": 1
+       }
+      ]
+     }
     },
-    "gradescope": {
-     "v": 1,
-     "paper": "letter",
-     "exercises": [
-      {
-       "id": "exercise-1",
-       "title": "Exercise 1",
-       "cell": "c",
-       "pages": 1
-      }
-     ]
+    "given": {
+     "kernelspec": {
+      "name": "python3"
+     }
     }
    }
   },
@@ -8501,17 +8542,35 @@
     ]
    },
    "out": {
-    "gradescope": {
-     "v": 1,
-     "paper": "letter",
-     "exercises": [
-      {
-       "id": "exercise-1",
-       "title": "Exercise 1",
-       "cell": "c",
-       "pages": 1
+    "result": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "exercise-1",
+        "title": "Exercise 1",
+        "cell": "c",
+        "pages": 1
+       }
+      ]
+     }
+    },
+    "given": {
+     "sagebrush": {
+      "gradescope": {
+       "v": 1,
+       "paper": "a4",
+       "exercises": [
+        {
+         "id": "exercise-2",
+         "title": "Exercise 2",
+         "cell": "f",
+         "pages": 2
+        }
+       ]
       }
-     ]
+     }
     }
    }
   },
@@ -8547,20 +8606,39 @@
     ]
    },
    "out": {
-    "sagebrush": {
-     "other": 1
+    "result": {
+     "sagebrush": {
+      "other": 1
+     },
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "exercise-1",
+        "title": "Exercise 1",
+        "cell": "c",
+        "pages": 1
+       }
+      ]
+     }
     },
-    "gradescope": {
-     "v": 1,
-     "paper": "letter",
-     "exercises": [
-      {
-       "id": "exercise-1",
-       "title": "Exercise 1",
-       "cell": "c",
-       "pages": 1
-      }
-     ]
+    "given": {
+     "sagebrush": {
+      "gradescope": {
+       "v": 1,
+       "paper": "a4",
+       "exercises": [
+        {
+         "id": "exercise-2",
+         "title": "Exercise 2",
+         "cell": "f",
+         "pages": 2
+        }
+       ]
+      },
+      "other": 1
+     }
     }
    }
   },
@@ -8595,19 +8673,37 @@
     ]
    },
    "out": {
-    "gradescope": {
-     "later": 1,
-     "v": 1,
-     "paper": "a4",
-     "exercises": [
-      {
-       "points": 5,
-       "id": "exercise-1",
-       "title": "Exercise 1",
-       "cell": "c",
-       "pages": 1
-      }
-     ]
+    "result": {
+     "gradescope": {
+      "later": 1,
+      "v": 1,
+      "paper": "a4",
+      "exercises": [
+       {
+        "points": 5,
+        "id": "exercise-1",
+        "title": "Exercise 1",
+        "cell": "c",
+        "pages": 1
+       }
+      ]
+     }
+    },
+    "given": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "exercise-1",
+        "title": "Exercise 1",
+        "cell": "c",
+        "pages": 1,
+        "points": 5
+       }
+      ],
+      "later": 1
+     }
     }
    }
   },
@@ -8644,8 +8740,362 @@
    },
    "outline": null,
    "out": {
+    "result": {
+     "sagebrush": {
+      "other": 1
+     }
+    },
+    "given": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "exercise-1",
+        "title": "Exercise 1",
+        "cell": "c",
+        "pages": 1
+       }
+      ]
+     },
+     "sagebrush": {
+      "gradescope": {
+       "v": 1,
+       "paper": "a4",
+       "exercises": [
+        {
+         "id": "exercise-2",
+         "title": "Exercise 2",
+         "cell": "f",
+         "pages": 2
+        }
+       ]
+      },
+      "other": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "migrating from the earlier key keeps its unknown fields",
+   "metadata": {
     "sagebrush": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1,
+        "points": 5
+       }
+      ],
+      "later": 1
+     }
+    }
+   },
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "a",
+      "title": "A",
+      "cell": "a",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "result": {
+     "gradescope": {
+      "later": 1,
+      "v": 1,
+      "paper": "a4",
+      "exercises": [
+       {
+        "points": 5,
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     }
+    },
+    "given": {
+     "sagebrush": {
+      "gradescope": {
+       "v": 1,
+       "paper": "letter",
+       "exercises": [
+        {
+         "id": "a",
+         "title": "A",
+         "cell": "a",
+         "pages": 1,
+         "points": 5
+        }
+       ],
+       "later": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "with both keys, a write leaves only the neutral one (other sagebrush fields kept)",
+   "metadata": {
+    "gradescope": {
+     "v": 1,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "a",
+       "title": "A",
+       "cell": "a",
+       "pages": 1
+      }
+     ]
+    },
+    "sagebrush": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     },
      "other": 1
+    }
+   },
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "a",
+      "title": "A",
+      "cell": "a",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "result": {
+     "gradescope": {
+      "v": 1,
+      "paper": "a4",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     },
+     "sagebrush": {
+      "other": 1
+     }
+    },
+    "given": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     },
+     "sagebrush": {
+      "gradescope": {
+       "v": 1,
+       "paper": "letter",
+       "exercises": [
+        {
+         "id": "a",
+         "title": "A",
+         "cell": "a",
+         "pages": 1
+        }
+       ]
+      },
+      "other": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "with both keys, the neutral key's unknown fields are kept, not the earlier key's",
+   "metadata": {
+    "gradescope": {
+     "v": 1,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "a",
+       "title": "A",
+       "cell": "a",
+       "pages": 1,
+       "points": 5
+      }
+     ],
+     "later": 1
+    },
+    "sagebrush": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1,
+        "points": 9
+       }
+      ],
+      "later": 2
+     }
+    }
+   },
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "a",
+      "title": "A",
+      "cell": "a",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "result": {
+     "gradescope": {
+      "later": 1,
+      "v": 1,
+      "paper": "a4",
+      "exercises": [
+       {
+        "points": 5,
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     }
+    },
+    "given": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1,
+        "points": 5
+       }
+      ],
+      "later": 1
+     },
+     "sagebrush": {
+      "gradescope": {
+       "v": 1,
+       "paper": "letter",
+       "exercises": [
+        {
+         "id": "a",
+         "title": "A",
+         "cell": "a",
+         "pages": 1,
+         "points": 9
+        }
+       ],
+       "later": 2
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "an exercise renumbered at the same first cell keeps its unknown fields",
+   "metadata": {
+    "gradescope": {
+     "v": 1,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "a",
+       "title": "A",
+       "cell": "a",
+       "pages": 1,
+       "points": 5
+      }
+     ],
+     "later": 1
+    }
+   },
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "b",
+      "title": "B",
+      "cell": "a",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "result": {
+     "gradescope": {
+      "later": 1,
+      "v": 1,
+      "paper": "a4",
+      "exercises": [
+       {
+        "points": 5,
+        "id": "b",
+        "title": "B",
+        "cell": "a",
+        "pages": 1
+       }
+      ]
+     }
+    },
+    "given": {
+     "gradescope": {
+      "v": 1,
+      "paper": "letter",
+      "exercises": [
+       {
+        "id": "a",
+        "title": "A",
+        "cell": "a",
+        "pages": 1,
+        "points": 5
+       }
+      ],
+      "later": 1
+     }
     }
    }
   }
