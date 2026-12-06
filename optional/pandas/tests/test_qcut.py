@@ -133,3 +133,11 @@ case("bad-strings-q", lambda: pd.qcut(["a", "b"], 0))
 case("bad-scalar", lambda: pd.qcut(5, 2))
 case("bad-str-x", lambda: pd.qcut("abc", 2))
 case("bad-set", lambda: pd.qcut({1, 2, 3}, 2))
+
+# (pickle round trips the classes this change gave a module: a str Series, Series.cat's class, a numpy dtype's class)
+import pickle
+case("pickle-str-series", lambda: pickle.loads(pickle.dumps(pd.Series(["x"]))).tolist())
+case("pickle-str-series-dtype", lambda: str(pickle.loads(pickle.dumps(pd.Series(["x", None]))).dtype))
+case("pickle-cat-accessor-class", lambda: (lambda T: pickle.loads(pickle.dumps(T)) is T)(type(pd.Series(["x"], dtype="category").cat)))
+case("pickle-qcut-cat-accessor-class", lambda: (lambda T: pickle.loads(pickle.dumps(T)) is T)(type(pd.Series(pd.qcut(data, 2)).cat)))
+case("pickle-dtype-class", lambda: (lambda T: pickle.loads(pickle.dumps(T)) is T)(type(np.dtype("f8"))))

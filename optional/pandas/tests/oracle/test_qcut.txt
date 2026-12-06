@@ -315,3 +315,13 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! ValueError: Input array must be 1 dimensional
 == bad-set
 !! ValueError: Input array must be 1 dimensional
+== pickle-str-series
+['x']
+== pickle-str-series-dtype
+'str'
+== pickle-cat-accessor-class
+True
+== pickle-qcut-cat-accessor-class
+True
+== pickle-dtype-class
+True

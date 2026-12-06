@@ -46,6 +46,23 @@ test("a string dtype reaches no numeric operation: a typed array is never made o
   assert.deepEqual(got, ["True True True", "refused", "refused", "refused"]);
 });
 
+// Each dtype's class lives in numpy.dtypes (lib/numpy/dtypes.py), so pickle finds it by its __module__; the
+// expected lines are NumPy 2.5.1's (python3 -I)
+test("a dtype's class pickles by reference, from numpy.dtypes, as NumPy's", () => {
+  const got = run([
+    "import pickle, numpy as np, numpy.dtypes",
+    "ds = ['f8', 'f4', 'i8', 'i4', 'i2', 'i1', 'u8', 'u4', 'u2', 'u1', '?', 'c16', 'c8', 'O', 'U3']",
+    "print(all(pickle.loads(pickle.dumps(type(np.dtype(c)))) is type(np.dtype(c)) for c in ds))",
+    "print(' '.join(type(np.dtype(c)).__name__ for c in ds))",
+    "print(numpy.dtypes.Float64DType is type(np.dtype('f8')), numpy.dtypes.StrDType is type(np.dtype('U1')), issubclass(numpy.dtypes.StrDType, np.dtype))",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "True",
+    "Float64DType Float32DType Int64DType Int32DType Int16DType Int8DType UInt64DType UInt32DType UInt16DType UInt8DType BoolDType Complex128DType Complex64DType ObjectDType StrDType",
+    "True True True",
+  ]);
+});
+
 // A noncontiguous array's .flat is a copy, read-only, so a write raises instead of being lost
 // (NumPy writes through its flatiter; grader's U30)
 test("a write to a noncontiguous string array's flat raises, the array unchanged", () => {

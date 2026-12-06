@@ -60,8 +60,17 @@ class StringDtype(object):
     def __hash__(self):
         return hash("str")
 
+    def __reduce__(self):
+        # (pickled as the dtype itself, which pandas.StringDtype, outside the subset, would not find by name)
+        return (_string_dtype, ())
+
 
 STR = StringDtype()
+
+
+def _string_dtype():
+    """The str dtype, as a pickled StringDtype loads."""
+    return STR
 
 
 def is_missing(v):
