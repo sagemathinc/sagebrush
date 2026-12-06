@@ -3,7 +3,8 @@
 // implementation that vendors those files byte-identical runs the same cases: headings, detection with repeated
 // numbers, readOutline's checks and limits, an exercise whose first cell is gone (sections, outlineFor), the layout's
 // short name, pages packed and fitted, and the fixed and variable plans with their errors. A case's outline is given
-// alone and stored with withOutline(), so the vectors don't name the metadata key.
+// alone and stored with withOutline(), so those vectors don't name the metadata key; the metadataRead and metadataWrite
+// cases do, to pin the shared key metadata.gradescope and the earlier metadata.sagebrush.gradescope.
 //   bun web/notebook/gradescope/test-gradescope-vectors.mjs            (--update: write each case's out from this code)
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -34,6 +35,9 @@ const run = {
   },
   outlineFor: (c) => outlineFor({ cells: c.cells, metadata: meta(c.outline) }),
   outlineHash: (c) => outlineHash(c.outline),
+  // (the keys themselves, given as whole metadata: which one is read, and what writing an outline leaves)
+  metadataRead: (c) => readOutline(c.metadata),
+  metadataWrite: (c) => withOutline(structuredClone(c.metadata), c.outline),
   contentBox: (c) => contentBox(c.paper),
   paginate: (c) => paginate(c.blocks, c.H),
   fit: (c) => fit(c.stages, c.H, c.budget),
