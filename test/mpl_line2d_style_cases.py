@@ -52,6 +52,30 @@ def setters(ax):
 case("after setters", setters)
 with matplotlib.rc_context({"lines.linewidth": 2.0, "lines.markersize": 8.0, "lines.linestyle": "--"}):
     case("rc defaults", lambda ax: ax.plot([0, 1]))
+with matplotlib.rc_context({"lines.marker": "s"}):
+    case("rc marker", lambda ax: ax.plot([0, 1]))
+
+
+# a label cleared after the line is made reads back as set; an empty label at creation is the default one
+def cleared(ax):
+    (l,) = ax.plot([0, 1], label="a")
+    (m,) = ax.plot([0, 1])
+    l.set_label(None)
+    m.set_label(None)
+    return [l.get_label(), m.get_label()]
+
+
+def labels_only(label, f):
+    fig, ax = plt.subplots()
+    print(label, repr(f(ax)))
+    plt.close(fig)
+
+
+labels_only("label cleared", cleared)
+labels_only("empty label", lambda ax: [ax.plot([0, 1], label="")[0].get_label(), ax.plot([0, 1], label="")[0].get_label()])
+labels_only("empty label set later", lambda ax: (lambda l: (l.set_label(""), l.get_label())[1])(ax.plot([0, 1])[0]))
+# a list color as given, its type kept
+labels_only("list color", lambda ax: (lambda c: (type(c).__name__, c))(ax.plot([0, 1], color=[0.1, 0.2, 0.3])[0].get_color()))
 plt.figure()
 (l,) = plt.plot([0, 1], "k:")
 print("pyplot", repr(style(l)))

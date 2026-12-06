@@ -139,15 +139,21 @@ class Line2D:
         self._prim = prim
 
     def set_label(self, s):
+        if hasattr(self._prim, "_style_spec"):
+            self._prim._style_spec["label_set"] = True
         o = self._prim.options
         o["label_given"] = None if s is None else str(s)
         o["label"] = None if s is None or str(s).startswith("_") else str(s)
 
     def get_label(self):
-        # (none given: matplotlib's '_child<n>', n the artists the Axes held when the line was added)
+        # (none given when the line was made, or an empty one: matplotlib's '_child<n>', n the artists the Axes held
+        # when it was added; a label set since, None too, as set)
         o = self._prim.options
         given = o.get("label_given", o.get("label"))
-        return given if given is not None else self._spec().get("child_label")
+        sp = self._spec()
+        if not sp.get("label_set") and given in (None, "") and "child_label" in sp:
+            return sp["child_label"]
+        return given
 
     def set_color(self, c):
         o = self._prim.options
@@ -1134,6 +1140,9 @@ class Axes:
                 color = _opaque(color)
             ls = kw.get("linestyle", kw.get("ls", fl or rcParams["lines.linestyle"]))
             marker = kw.get("marker", fm)
+            if marker is None:
+                # (rcParams' marker the default, as matplotlib's)
+                marker = rcParams["lines.marker"]
             lw = kw.get("linewidth", kw.get("lw", rcParams["lines.linewidth"]))
             ms = kw.get("markersize", kw.get("ms", rcParams["lines.markersize"]))
             label = kw.get("label")
@@ -1155,8 +1164,6 @@ class Axes:
                 # (the Axes' cycle as its style set it, else rcParams', as matplotlib's prop_cycle gives it)
                 specs = self._style.get("_cycle_specs") or list(rcParams["axes.prop_cycle"].by_key()["color"])
                 cspec = specs[ci % len(specs)] if specs and self._ci > ci else given
-            if isinstance(cspec, list):
-                cspec = tuple(cspec)
             lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
             p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                              "marker": "None" if marker in (None, "", " ", "none") else marker,
