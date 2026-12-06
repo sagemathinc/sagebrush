@@ -390,7 +390,10 @@ def _groups(data, x, y, orient, order=None):
                     continue
                 if np.ndim(e) == 0:
                     # (a plain number: a constant column, broadcast to the longest entry, as a DataFrame makes it)
-                    longest = max((len(x) for x in data.values() if np.ndim(x) == 1), default=1)
+                    # (over the columns read, as order= keeps them: an entry left out is never touched)
+                    longest = max((len(data[k]) for k in cols if (wanted is None or str(k) in wanted)
+                                   and not (isinstance(data[k], np.ndarray) and data[k].ndim == 0)
+                                   and np.ndim(data[k]) == 1), default=1)
                     e = [e] * longest
                 elif np.ndim(e) > 1:
                     raise ValueError("Data must be 1-dimensional, got ndarray of shape %s instead" % (np.shape(e),))
