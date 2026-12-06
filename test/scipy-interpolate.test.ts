@@ -110,3 +110,29 @@ for copy in (True, False):
 `);
   assert.equal(out, "2400 0 5\nFalse False True True True\nFalse False True True True\n");
 });
+
+test("interp1d's fast paths leave to the general path: a read-only provider's array, complex data, a non-bool bounds_error, a wide row", () => {
+  // (each as master gives it: the constructor's arrays writable copies; a complex fill's NaN bytes kept; a
+  // bounds_error array's ambiguous truth raised; a wide 2-D y evaluated by the array kernels)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+class Frozen:
+    def __array__(self, dtype=None, copy=None):
+        a = np.array([2., 3.], dtype=dtype)
+        a.flags.writeable = False
+        return a
+f = interp1d([0., 1.], Frozen())
+f.y[0] = 9.
+print(float(f(0.0)))
+fill = np.frombuffer(bytes.fromhex("0000000000000040785600000000f07f"), dtype=np.complex128)
+print(interp1d([0., 1.], [1.+3j, 2.+4j], kind="nearest", bounds_error=False, fill_value=fill)(2.0).tobytes().hex())
+try:
+    interp1d([0., 1.], [2., 3.], bounds_error=np.array([True, False]))(0.5)
+except ValueError:
+    print("ValueError")
+y = np.arange(65536.).reshape(8, 8192)
+print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
+`);
+  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "(2, 8192)", ""].join("\n"));
+});

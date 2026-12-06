@@ -223,7 +223,8 @@ class interp1d(_Interpolator1D):
             if _ascending_f64(x, y, axis):
                 # (already ascending: the stable sort's permutation is the identity and its gathers fresh C-order
                 # copies, as np.array(copy=True) has just made; a solver's history, rebuilt every step, skips the sort)
-                if not (copy and x.flags.c_contiguous and y.flags.c_contiguous):
+                if not (copy and x.flags.c_contiguous and y.flags.c_contiguous and x.flags.writeable
+                        and y.flags.writeable):
                     x = x.copy()
                     y = y.copy()
             else:
@@ -337,6 +338,9 @@ class interp1d(_Interpolator1D):
         x = self.x
         if type(x) is not np.ndarray or x.dtype != _F64 or x.ndim != 1 or x.shape[0] < 2:
             return None
+        # (bounds_error a bool, whose truth _check_bounds reads at every call; anything else the general path's)
+        if not self._extrapolate and type(self.bounds_error) is not bool:
+            return None
         n = x.shape[0]
         call = self._call
         if call is interp1d._call_linear_np:
@@ -377,6 +381,9 @@ class interp1d(_Interpolator1D):
                 return None
             dtype = _y.dtype
             ncols = _y.shape[1]
+            # (float64 data only, and a few columns: a wide row is the array kernels' to make faster)
+            if dtype != _F64 or ncols > _FAST_X_MAX:
+                return None
             rows = []
             if call is interp1d._call_linear:
                 # (_call_linear's interval, clipped to the inner ones, and its two weights, in its order)
@@ -397,8 +404,6 @@ class interp1d(_Interpolator1D):
                             return None  # (a NaN: the array kernels' to make, sign bit and all)
                     rows.append(row)
             elif call is interp1d._call_nearest or call is interp1d._call_previousnext:
-                if dtype != _F64 and dtype != np.complex128:
-                    return None
                 if call is interp1d._call_nearest:
                     bds, shift, i_lo, i_hi = self.x_bds, 0, 0, n - 1
                 else:
