@@ -4471,15 +4471,6 @@ def _CallableReal(x):
 _RR_BIG = None
 
 
-def _ieee_div(a, b):
-    """a / b for doubles, as IEEE divides (and MPFR): x/0 is an infinity, 0/0 NaN."""
-    import math
-    try:
-        return a / b
-    except ZeroDivisionError:
-        return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
-
-
 def _real_log_of_base(base):
     """The natural logarithm, a double, of a logarithm's base, which Sage converts to a real number: a symbolic or
     complex base by its printed form, so SR(2) and SR(2.0) are numbers while SR(1/2), sqrt(2), e and I are refused;
@@ -4503,7 +4494,11 @@ def _real_log_of_base(base):
         return -math.inf if x == 0 else float(x.log())
     if v < 0:
         raise TypeError("unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>")
-    return -math.inf if v == 0 else math.log(v)
+    if v == 0 or v == math.inf:
+        return -math.inf if v == 0 else math.inf
+    # (correctly rounded, as the other branch's)
+    import _sage_real
+    return float(_sage_real.RealField_(53, "RNDN")(v).log())
 
 
 def _cc_of_nonreal_number(o):
@@ -5084,6 +5079,18 @@ class ComplexNumber(complex):
             (0.804718956217050 + 0.463647609000806*I, 3.14159265358979*I, 0.693147180559945 + 3.14159265358979*I)
             sage: CC(-1).log(2), CC(0).log(), CC(2, 1).log(1)
             (4.53236014182719*I, -infinity, +infinity + +infinity*I)
+            sage: CC(2).log(1), CC(0).log(2), CC(2).log(SR(2)), CC(-8).log(2)
+            (+infinity + NaN*I, -infinity, 1.00000000000000, 3.00000000000000 + 4.53236014182719*I)
+
+        A base past the doubles has its logarithm in MPFR's exponent range, and
+        a symbolic base is converted by its printed form, as Sage's::
+
+            sage: CC(2, 3).log(RR('1e400'))
+            0.00139242919038355 + 0.00106705472713867*I
+            sage: CC(2).log(e)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert 'e' to a real number
 
         |z| as Sage's CC computes it, each step rounded (here 1 - 2^-53, not
         the correctly rounded 1)::
@@ -5116,7 +5123,7 @@ class ComplexNumber(complex):
             return ComplexNumber(rho, theta)
         # (both parts over log(base), the correctly rounded logarithm in RR, each
         # quotient as MPFR's: over log(1) = +0, +-infinity, or NaN for 0 / 0)
-        lb = float(_sage_real.RealField_(53, "RNDN")(float(_sa().RR(base))).log())
+        lb = _real_log_of_base(base)
 
         def over(x):
             if lb:
@@ -5286,44 +5293,18 @@ class ComplexNumber(complex):
         return complex.__eq__(self, o)
 
     def __abs__(self):
-        return self.abs()
-
-    def log(self, base=None):
-        """The principal logarithm (to a base: over the base's, a real number), as Sage's: log(0) is -infinity, with
-        the angle of a signed zero (CC(-0.0).log() is -infinity + pi*I).
+        """|z| as an element of RR.
 
         EXAMPLES::
 
-            sage: CC(-2).log(), CC(1, 1).log(), CC(0).log(), CC(-0.0).log()
-            (0.693147180559945 + 3.14159265358979*I, 0.346573590279973 + 0.785398163397448*I, -infinity, -infinity + 3.14159265358979*I)
-            sage: CC(-8).log(2), CC(0, 1) == I, CC(0, 1) == I/2, abs(CC(3, 4))
-            (3.00000000000000 + 4.53236014182719*I, True, False, 5.00000000000000)
-            sage: CC(2) == pi, CC(2) != pi, I == CC(0, 1), CC(0, 1) == 1.0*I
-            (2.00000000000000 == pi, 2.00000000000000 != pi, True, True)
+            sage: abs(CC(3, 4)), CC(0, 1) == I, CC(0, 1) == I/2, I == CC(0, 1), CC(0, 1) == 1.0*I
+            (5.00000000000000, True, False, True, True)
+            sage: CC(2) == pi, CC(2) != pi
+            (2.00000000000000 == pi, 2.00000000000000 != pi)
             sage: bool(CC(0, RR('+inf')) == 10^400*I), bool(10^400*I == CC(0, RR('+inf')))
             (False, False)
-            sage: CC(2).log(1), CC(0).log(2), CC(2).log(SR(2))
-            (+infinity + NaN*I, -infinity, 1.00000000000000)
-            sage: CC(2, 3).log(RR('1e400'))
-            0.00139242919038355 + 0.00106705472713867*I
-            sage: CC(2).log(e)
-            Traceback (most recent call last):
-            ...
-            TypeError: unable to convert 'e' to a real number
         """
-        import cmath
-        import math
-        z = complex(self)
-        if z == 0:
-            w = complex(-float("inf"), math.atan2(z.imag, z.real))
-        else:
-            w = cmath.log(z)
-        if base is not None:
-            # (divided part by part by the base's real logarithm, as Sage's: CC(2).log(1) is +infinity + NaN*I,
-            # CC(0).log(2) is -infinity)
-            lb = _real_log_of_base(base)
-            w = complex(_ieee_div(w.real, lb), _ieee_div(w.imag, lb))
-        return ComplexNumber(w)
+        return self.abs()
 
     def __ne__(self, o):
         r = self.__eq__(o)

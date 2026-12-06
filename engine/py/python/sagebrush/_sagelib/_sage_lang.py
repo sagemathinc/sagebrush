@@ -496,46 +496,6 @@ class RealNumber(float):
         import _sage_real
         return _sage_real.RealField_(53)(self)
 
-    def is_infinity(self):
-        """Whether infinite.
-
-        EXAMPLES::
-
-            sage: RR(1).is_infinity(), RR('-infinity').is_infinity()
-            (False, True)
-        """
-        return self._as_mp().is_infinity()
-
-    def is_positive_infinity(self):
-        """Whether +infinity.
-
-        EXAMPLES::
-
-            sage: RR('+infinity').is_positive_infinity(), RR(1).is_positive_infinity()
-            (True, False)
-        """
-        return self._as_mp()._special == "+inf"
-
-    def is_negative_infinity(self):
-        """Whether -infinity.
-
-        EXAMPLES::
-
-            sage: RR('-infinity').is_negative_infinity(), RR(-1).is_negative_infinity()
-            (True, False)
-        """
-        return self._as_mp()._special == "-inf"
-
-    def is_NaN(self):
-        """Whether NaN.
-
-        EXAMPLES::
-
-            sage: RR(1).is_NaN(), RR('NaN').is_NaN()
-            (False, True)
-        """
-        return self._as_mp().is_NaN()
-
     def sign_mantissa_exponent(self):
         """(sign, mantissa, exponent) with self = sign * mantissa * 2^exponent, the mantissa of 53 bits.
 
