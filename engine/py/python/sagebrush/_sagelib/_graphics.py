@@ -2487,7 +2487,10 @@ class Panel:
             if xlabel:
                 has_xt = bool(xt)
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
-                    _fmt(P.left + pw / 2), _fmt(P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0), _fmt(ls), _fill(o.get("label_color")), rich(xlabel, ls)))
+                    _fmt(P.left + pw / 2), _fmt(P.top - (ts * 1.75 if has_xt else 4) - ls * 0.3 - float(o.get("xlabel_pad", 0))
+                                            if o.get("xaxis_side") == "top" else
+                                            P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0 + float(o.get("xlabel_pad", 0))),
+                    _fmt(ls), _fill(o.get("label_color")), rich(xlabel, ls)))
             if ylabel:
                 lwr = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
                 pad = float(o.get("ylabel_pad", 0))
@@ -2535,9 +2538,16 @@ class Panel:
             skip_y = yv if (P.xlo < 0 < P.xhi and yv == 0.0) else None
         labels, ylabels, ytick = [], [], []
         xrot = float(o.get("xtick_rotation") or 0) % 360
+        top_x = o.get("xaxis_side") == "top"
         for v, s in xt:
             p = P.map(v, P.ylo, clamp=False)
             if p is None:
+                continue
+            if top_x:
+                # (the x axis above the panel, as a colorbar above its Axes has it: the ticks up, their labels above)
+                tick.append("M%s %sv-4" % (_fmt(p[0]), _fmt(P.top)))
+                if o.get("xtick_labels") is not False:
+                    labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - ts * 0.6), s))
                 continue
             tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "4" if frame else "3"))
             if skip_x is not None and abs(v - skip_x) < 1e-12:
@@ -2617,11 +2627,13 @@ class Panel:
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(lx), _fmt(p[1])) if mrot else ""
                         ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle"%s>%s</text>' % (
                             _fmt(lx), _fmt(p[1]), rot, lab))
-        # (matplotlib's offset texts: x at the right end below the tick labels, y above the axis's top)
+        # (matplotlib's offset texts: x at the right end below the tick labels, or above them when the x axis
+        # is on top, as a top colorbar's; y above the axis's top)
         offs = getattr(self, "_offset_text", {})
         if offs.get("x") and o.get("xtick_labels") is not False:
+            oy = P.top - ts * 1.9 if o.get("xaxis_side") == "top" else P.top + P.h + ts * 2.9
             labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
-                _fmt(P.left + P.w), _fmt(P.top + P.h + ts * 2.9), offs["x"]))
+                _fmt(P.left + P.w), _fmt(oy), offs["x"]))
         # (ticks on the right, as a colorbar's: the y one above the axis's top right, right-aligned there, as
         # matplotlib's offset text position 'right')
         if offs.get("y") and o.get("ytick_labels") is not False:
